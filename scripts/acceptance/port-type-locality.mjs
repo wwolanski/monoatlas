@@ -40,8 +40,49 @@ function write(relativePath, contents) {
   return target;
 }
 
+function snapshotConsumer() {
+  const files = [];
+  const visit = (relative = "") => {
+    const directory = path.join(consumer, relative);
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
+      if (!relative && [".git", "node_modules"].includes(entry.name)) continue;
+      const name = relative ? `${relative}/${entry.name}` : entry.name;
+      const filename = path.join(consumer, name);
+      const mode = fs.lstatSync(filename).mode & 0o777;
+      if (entry.isSymbolicLink()) files.push([name, "link", fs.readlinkSync(filename), mode]);
+      else if (entry.isDirectory()) {
+        files.push([name, "directory", mode]);
+        visit(name);
+      } else files.push([name, "file", createHash("sha256").update(fs.readFileSync(filename)).digest("hex"), mode]);
+    }
+  };
+  visit();
+  return createHash("sha256").update(JSON.stringify(files)).digest("hex");
+}
+
 function command(args, status = 0) {
   return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+}
+
+function rejectedWithoutChanges(args, description) {
+  const before = snapshotConsumer();
+  const result = spawnSync(process.execPath, [cli, ...args, "--format", "json"], {
+    cwd: consumer,
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    timeout: 180_000,
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+  });
+  if (result.error) throw result.error;
+  assert.equal(result.status, 1, `${description} must exit with status 1: ${result.stdout}\n${result.stderr}`);
+  if (result.stdout.trim()) {
+    const report = JSON.parse(result.stdout);
+    assert.ok(Array.isArray(report.errors) && report.errors.length > 0, `${description} must report a rejected command`);
+  } else {
+    assert.match(result.stderr, /^RepoAtlas failed: Unknown repoatlas check option: --fix\./,
+      `${description} must report the plain-text check option error when JSON output cannot be produced`);
+  }
+  assert.equal(snapshotConsumer(), before, `${description} must not change consumer files`);
 }
 
 function lintChecks(status = 1) {
@@ -87,8 +128,17 @@ function pack(packageName) {
 function verifyInstalledHelp() {
   for (const name of ["check", "lint"]) {
     const help = run(process.execPath, [cli, name, "--help"]);
-    assert.ok(help.includes("--fix, --cache and additional file patterns are rejected before execution"));
-    assert.ok(!help.includes("repoatlas lint --eslint-only --fix"));
+    const normalizedHelp = help.replace(/\s+/g, " ").trim();
+    assert.ok(normalizedHelp.includes("--cache and additional file patterns are rejected before execution; file selection and rule controls come from .repoatlas."),
+      `${name} help must explain that file-selection arguments are rejected`);
+    if (name === "check") {
+      assert.ok(normalizedHelp.includes("--fix is available only with repoatlas lint."));
+      assert.ok(!normalizedHelp.includes("repoatlas check --fix"));
+    } else {
+      assert.ok(normalizedHelp.includes("repoatlas lint --eslint-only --fix"),
+        "lint help must retain the supported --eslint-only --fix invocation");
+      assert.ok(normalizedHelp.includes("--fix cannot be combined with --checks-only."));
+    }
     assert.ok(!help.includes("[eslint args]"));
   }
   const referenceHelp = run(process.execPath, [cli, "reference", "--help"]);
@@ -96,9 +146,18 @@ function verifyInstalledHelp() {
   assert.ok(referenceHelp.includes("unqualified architecture flags are rejected"));
   assert.ok(referenceHelp.includes("repoatlas plan --help"));
   assert.equal(command(["reference"]).applications[0].id, "client");
+
+  rejectedWithoutChanges(["check", "--fix"], "check --fix");
+  rejectedWithoutChanges(["lint", "--checks-only", "--fix"], "lint --checks-only --fix");
+  rejectedWithoutChanges(["check", "--cache"], "check --cache");
+  rejectedWithoutChanges(["lint", "--eslint-only", "--cache"], "lint --eslint-only --cache");
+  rejectedWithoutChanges(["check", "client/src/features/orders/domain/model.ts"], "check with an additional file pattern");
+  rejectedWithoutChanges(["lint", "--eslint-only", "client/src/features/orders/domain/model.ts"], "lint with an additional file pattern");
+
   const configBefore = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8");
   run(process.execPath, [cli, "reference", "--feature", "orders"], consumer, 1);
-  command(["lint", "--eslint-only", "--fix"], 1);
+  const fixed = command(["lint", "--eslint-only", "--fix"]);
+  assert.deepEqual(fixed.errors, [], "lint --eslint-only --fix is a supported command");
   assert.equal(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"), configBefore);
 }
 
@@ -116,6 +175,15 @@ function verifyMixedProfiles(portPath, portSource) {
   ], packages: [], unmanaged: [] });
   Object.assign(config.workspaces, server.workspaces);
   Object.assign(config.applications, server.applications);
+  for (const [id, sourceRoot] of [["admin", "src"], ["api", "src"]]) {
+    config.testingSystem.owners.push({
+      owner: `application:${id}`,
+      sourceRoots: [sourceRoot],
+      testRoot: "tests",
+      management: "unmanaged",
+      reason: "TYPE-004 mixed-profile acceptance fixture only; this added application does not define an executable application test suite.",
+    });
+  }
   const portFiles = new Map([["client", portPath]]);
 
   for (const [id, root, units] of [["admin", "admin", "features"], ["api", "services/api", "modules"]]) {

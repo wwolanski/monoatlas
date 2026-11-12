@@ -180,7 +180,7 @@ function aggregateKnip(owners, knipConfigs) {
   for (const owner of owners) {
     if (owner.kind === "package") workspaces[owner.root] = { entry: ["src/index.ts"], project: ["src/**/*.ts", "tests/**/*.mjs"] };
     if (owner.kind === "server" && !workspaces[owner.root]) {
-      workspaces[owner.root] = { entry: ["src/app/bootstrap/main.ts", "tests/**/*.test.ts"], project: ["src/**/*.ts", "tests/**/*.ts"] };
+      workspaces[owner.root] = { entry: ["src/app/bootstrap/main.ts", "tests/**/*.integration.test.ts"], project: ["src/**/*.ts", "tests/**/*.ts"] };
     }
   }
   if (owners.some((owner) => owner.entries.some((entry) => entry.path === ".repoatlas/index.js")) && !workspaces["."]) {
@@ -209,7 +209,8 @@ function aggregateTypes(owners, typeConfigs) {
   }
   const compilerOptions = {
     target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", jsx: "react-jsx",
-    lib: ["ES2023", "DOM", "DOM.Iterable"], noEmit: true, strict: true, skipLibCheck: true, baseUrl: ".",
+    lib: ["ES2023", "DOM", "DOM.Iterable"], noEmit: true, allowImportingTsExtensions: true,
+    strict: true, skipLibCheck: true, baseUrl: ".",
     ...(pathAliases.size ? { paths: Object.fromEntries([...pathAliases].sort(([a], [b]) => lexical(a, b))) } : {}),
     ...(types.size ? { types: [...types].sort(lexical) } : {}),
   };

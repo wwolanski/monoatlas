@@ -43,3 +43,6 @@ export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
+export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
+export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
+export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";

@@ -1,0 +1,28 @@
+import { describe, it } from "vitest";
+
+import { clientTestRules } from "@/domain/rules/registry/tests/client-testing.js";
+import { testingSystemMessages } from "@/domain/rules/registry/tests/testing-system.js";
+import { expectRegistryRule } from "#tests/support/registry-rule.js";
+
+describe("atomic client testing registry rules", () => {
+  it.each([
+    ["testsOutsideSource", "TEST-005", "TEST", "file-presence", "client-test-layout"],
+    ["requiredTestFiles", "TEST-007", "TEST", "file-presence", "client-test-required-files"],
+    ["exactRunnerCoverageVersion", "DEPS-014", "DEPS", "package-manifest", "client-test-tooling"],
+  ])("declares %s as a fixed native requirement", (name, code, family, subject, executor) => {
+    expectRegistryRule(clientTestRules[name], {
+      code, family, subject, provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      executors: [{ provider: "repoatlas", integration: "native", rule: executor, file: "src/infrastructure/repository/checks/client-testing.js" }],
+    });
+  });
+
+  it("declares the shared owner mirror rule with both static checkers", () => {
+    expectRegistryRule(testingSystemMessages.mirroredTestDirectories, {
+      code: "TEST-008", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      executors: [
+        { provider: "repoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
+        { provider: "repoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" },
+      ],
+    });
+  });
+});

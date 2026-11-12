@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
@@ -48,7 +49,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection, unusedDependencies = []) {
+function check(directory, cli, projection, unusedDependencies = [], { additionalParticipantFiles = [] } = {}) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -67,7 +68,7 @@ function check(directory, cli, projection, unusedDependencies = []) {
     development ? "DEPS-002" : "DEPS-001", "warning", "knip",
     development ? "devDependencies" : "dependencies", development ? "devDependencies" : "dependencies", name]);
   assert.deepEqual(unused.sort(), expected.sort(), "only explicitly expected unconsumed starter dependencies may be reported");
-  assertSeedProviderOutcome(result, { root: directory, projections: [projection],
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles,
     additionalDiagnosticKeys: expected.map(([file, rule]) => `${file}:${rule}`) });
 }
 
@@ -126,6 +127,7 @@ try {
   assert.match(files["client/src/features/orders/ui/components/_order-fulfillment.example.tsx"], /Fulfill order 1042/);
   assert.match(files["client/src/features/orders/infrastructure/workflow-effects/_submit-order.example.ts"], /Inventory confirmation timed out/);
   materialize(project, appRoot, installedModules);
+  await assignIsolatedPlaywrightPort(path.join(appRoot, project.design.applications.client.root));
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli, project.entries);
   run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
@@ -353,7 +355,14 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "client/tests/e2e/xstate-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/xstate-runtime.e2e.test.ts", `/*
+ * @scenario-id acceptance-xstate-runtime
+ * @targets application:client
+ * @scenario Mounted workflow actors progress independently beside other application state.
+ * @flow Browser workflow actions → actor state transitions → rendered feature views.
+ * @expect Workflow instances remain independent from cache and draft state.
+ */
+import { expect, test } from "@playwright/test";
 
 test("workflow transitions and mounted actors remain independent of Query cache and Zustand drafts", async ({ page }) => {
   const errors: string[] = [];
@@ -448,8 +457,10 @@ test("cancel, remount and unmount abort in-flight effects and ignore late resolu
 });
 `);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli, project.entries);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/xstate-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries, [], {
+    additionalParticipantFiles: ["client/tests/e2e/xstate-runtime.e2e.test.ts"],
+  });
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/xstate-runtime.e2e.test.ts"], appRoot);
   console.log("PASS browser transitions, instance isolation, Query/Zustand independence, AbortSignal cleanup and ignored late completions");
   passed = true;
 } finally {

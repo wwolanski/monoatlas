@@ -1,5 +1,6 @@
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -40,7 +41,7 @@ function serverManifest(design, packageName) {
       build: "tsc -p tsconfig.build.json",
       dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
       start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
-      test: "node --env-file-if-exists=.env --import tsx --test tests/*.test.ts",
+      test: "node --env-file-if-exists=.env --import tsx --test \"tests/**/*.integration.test.ts\"",
       typecheck: "tsc --noEmit -p tsconfig.json",
     },
     dependencies,
@@ -67,7 +68,7 @@ function serverConfig(design, architecture) {
       knip: { enabled: true, config: ".repoatlas/knip.json", project: paths.tsconfig },
     },
   });
-  return materializeRepositoryConfig({
+  const config = materializeRepositoryConfig({
     workspaces: { [design.applicationId]: { root, manifest: `${root}/package.json` } },
     applications: {
       [design.applicationId]: {
@@ -75,7 +76,7 @@ function serverConfig(design, architecture) {
         profile: { id: "node-server", version: 1 },
         units: design.units,
         architecture,
-        testing: { runner: "node-test", environment: "node", files: ["tests/**/*.test.ts"] },
+        testing: { runner: "node-test", environment: "node", files: ["tests/**/*.integration.test.ts"] },
         scaffolding: null,
         rules: {},
       },
@@ -84,6 +85,12 @@ function serverConfig(design, architecture) {
     unmanaged: {},
     tooling: Object.fromEntries(repositoryToolingFields.map((field) => [field, materialized[field]])),
   });
+  config.testingSystem = generatedTestingSystem(config, [generatedTestSuite({
+    id: `${design.applicationId}-integration`, owner: `application:${design.applicationId}`, kind: "integration",
+    runner: "node-test", runnerVersion: runtimeCatalog.node.reference, cwd: root,
+    files: ["tests/**/*.integration.test.ts"], environment: "node",
+  })]);
+  return config;
 }
 
 function knipConfig(design, architecture) {
@@ -91,7 +98,7 @@ function knipConfig(design, architecture) {
     ? architecture.fastify.autoloadEntries
     : [];
   const moduleConfig = {
-    entry: ["src/app/bootstrap/main.ts", "tests/**/*.test.ts", ...autoloadEntries],
+    entry: ["src/app/bootstrap/main.ts", "tests/**/*.integration.test.ts", ...autoloadEntries],
     project: ["src/**/*.ts", "tests/**/*.ts"],
   };
   return {
@@ -117,6 +124,8 @@ function tsconfig() {
       noUncheckedIndexedAccess: true,
       noImplicitOverride: true,
       verbatimModuleSyntax: true,
+      allowImportingTsExtensions: true,
+      rewriteRelativeImportExtensions: true,
       moduleDetection: "force",
       skipLibCheck: true,
       esModuleInterop: true,
@@ -138,7 +147,7 @@ function buildTsconfig() {
 function bootstrapSource() {
   return String.raw`import { pathToFileURL } from "node:url";
 
-import { buildApp } from "../assembly/build-app.js";
+import { buildApp } from "../assembly/build-app.ts";
 
 export interface RuntimeConfig {
   host: string;
@@ -247,9 +256,9 @@ export default async function registerApplication(app: FastifyInstance): Promise
   }
 
   imports.push(`import type { FastifyInstance } from "fastify";`,
-    `import healthPlugin from "../plugins/health.js";`);
+    `import healthPlugin from "../plugins/health.ts";`);
   design.units.forEach((unit, index) => {
-    imports.push(`import registerModule${index} from "../../modules/${unit}/index.js";`);
+    imports.push(`import registerModule${index} from "../../modules/${unit}/index.ts";`);
   });
   return `${imports.join("\n")}\n\nexport default async function registerApplication(app: FastifyInstance): Promise<void> {\n` +
     `  await app.register(healthPlugin);\n` +
@@ -262,7 +271,7 @@ function buildAppSource() {
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
-import registerApplication from "./index.js";
+import registerApplication from "./index.ts";
 
 const DEFAULT_BODY_LIMIT = 1_048_576;
 
@@ -324,14 +333,14 @@ function exampleModuleFiles(workspaceRoot, unit) {
 }
 
 `),
-    generatedEntry(`${root}/application/ports/example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.js";
+    generatedEntry(`${root}/application/ports/example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.ts";
 
 export interface ExampleRepository {
   save(record: ExampleRecord): Promise<ExampleRecord>;
 }
 `),
-    generatedEntry(`${root}/application/create-example.ts`, String.raw`import type { ExampleRecord } from "../domain/example-record.js";
-import type { ExampleRepository } from "./ports/example-repository.js";
+    generatedEntry(`${root}/application/create-example.ts`, String.raw`import type { ExampleRecord } from "../domain/example-record.ts";
+import type { ExampleRepository } from "./ports/example-repository.ts";
 
 export function createExampleUseCase(repository: ExampleRepository) {
   return (record: ExampleRecord): Promise<ExampleRecord> => repository.save(record);
@@ -339,8 +348,8 @@ export function createExampleUseCase(repository: ExampleRepository) {
 
 export type CreateExample = ReturnType<typeof createExampleUseCase>;
 `),
-    generatedEntry(`${root}/infrastructure/adapters/in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.js";
-import type { ExampleRepository } from "../../application/ports/example-repository.js";
+    generatedEntry(`${root}/infrastructure/adapters/in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.ts";
+import type { ExampleRepository } from "../../application/ports/example-repository.ts";
 
 export class InMemoryExampleRepository implements ExampleRepository {
   readonly #records = new Map<string, ExampleRecord>();
@@ -355,7 +364,7 @@ export class InMemoryExampleRepository implements ExampleRepository {
     generatedEntry(`${root}/presentation/http/example-route.ts`, String.raw`import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
-import type { CreateExample } from "../../application/create-example.js";
+import type { CreateExample } from "../../application/create-example.ts";
 
 const errorResponse = {
   type: "object",
@@ -419,9 +428,9 @@ export function createExampleRoutePlugin(createExample: CreateExample) {
 `),
     generatedEntry(`${root}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
 
-import { createExampleUseCase } from "../application/create-example.js";
-import { InMemoryExampleRepository } from "../infrastructure/adapters/in-memory-example-repository.js";
-import { createExampleRoutePlugin } from "../presentation/http/example-route.js";
+import { createExampleUseCase } from "../application/create-example.ts";
+import { InMemoryExampleRepository } from "../infrastructure/adapters/in-memory-example-repository.ts";
+import { createExampleRoutePlugin } from "../presentation/http/example-route.ts";
 
 export default async function registerExampleModule(app: FastifyInstance): Promise<void> {
   const repository = new InMemoryExampleRepository();
@@ -443,7 +452,7 @@ export default async function registerModule${index}(app: FastifyInstance): Prom
 }
 
 function moduleFacade(workspaceRoot, unit) {
-  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/index.ts`, `export { default } from "./composition/fastify-plugin.js";\n`);
+  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/index.ts`, `export { default } from "./composition/fastify-plugin.ts";\n`);
 }
 
 function testSource(design) {
@@ -471,14 +480,21 @@ test("declared example validates input and returns the module use case result", 
     "{ type: \"object\", properties: { value: { type: \"string\" } }, required: [\"value\"], additionalProperties: false } as const";
   const requestPayload = design.example ? "{ label: \"12345678901234567890\" }" : "{ value: \"12345678901234567890\" }";
   const url = design.example ? "/examples/probe" : "/__test/validation";
-  return String.raw`import assert from "node:assert/strict";
+  return String.raw`/*
+ * @scenario-id server-runtime-${design.applicationId}
+ * @targets application:${design.applicationId}
+ * @scenario Serwer udostępnia stabilny kontrakt HTTP i poprawnie zamyka zasoby.
+ * @flow Publiczny serwer Fastify → trasy aplikacji → odpowiedź HTTP oraz shutdown.
+ * @expect Żądania otrzymują jawne odpowiedzi, a zamknięcie usuwa własne zasoby procesu.
+ */
+import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
-import { buildApp } from "../src/app/assembly/build-app.js";
-import { readRuntimeConfig, startServer } from "../src/app/bootstrap/main.js";
+import { buildApp } from "../../src/app/assembly/build-app.ts";
+import { readRuntimeConfig, startServer } from "../../src/app/bootstrap/main.ts";
 
 const app = buildApp();
 const bodySchema = ${body};
@@ -594,7 +610,7 @@ export function createServerRuntime(design, architecture) {
     generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource()),
     generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design)),
     generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource()),
-    generatedEntry(`${root}/tests/server.test.ts`, testSource(design)),
+    generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design)),
   ];
 
   design.units.forEach((unit, index) => {

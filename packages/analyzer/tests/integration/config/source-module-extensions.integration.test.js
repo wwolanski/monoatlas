@@ -1,0 +1,132 @@
+/*
+ * @scenario-id repoatlas-analyzer-config-source-module-extensions
+ * @targets package:analyzer
+ * @scenario applies core JavaScript rules to MJS and preserves module parsing
+ * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
+ * @expect The analyzer reports the verified result: applies core JavaScript rules to MJS and preserves module parsing
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { ESLint } from "eslint";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { createConfig } from "../../support/create-config.js";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-module-extensions-"));
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+fs.writeFileSync(
+  path.join(root, "package.json"),
+  JSON.stringify({ name: "module-extension-fixture", type: "module" }),
+);
+fs.writeFileSync(
+  path.join(root, "tsconfig.json"),
+  JSON.stringify({
+    compilerOptions: { strict: true, noEmit: true, target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext" },
+    include: ["src/**/*"],
+  }),
+);
+
+for (const extension of ["cjs", "mjs", "cts", "mts"]) {
+  const file = path.join(root, "src", `module.${extension}`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "export {};\n");
+}
+
+const eslint = new ESLint({
+  cwd: root,
+  overrideConfigFile: true,
+  overrideConfig: createConfig({
+    config: {
+      root,
+      paths: {
+        source: "src",
+        features: null,
+        packages: null,
+        tests: null,
+        tsconfig: "tsconfig.json",
+      },
+      typescript: {
+        manifest: ["src/**/*.mts", "src/**/*.cts"],
+        projects: ["tsconfig.json"],
+        lintProject: "tsconfig.json",
+        defaultProjectFiles: [],
+      },
+    },
+  }),
+});
+
+async function lint(extension, source) {
+  const filePath = path.join(root, "src", `module.${extension}`);
+  fs.writeFileSync(filePath, `${source}\n`);
+  const [result] = await eslint.lintText(source, { filePath });
+  return result.messages;
+}
+
+describe("source module extensions receive matching ESLint contracts", () => {
+  it("applies core JavaScript rules to MJS and preserves module parsing", async () => {
+    const config = await eslint.calculateConfigForFile("src/module.mjs");
+    expect(config.languageOptions.sourceType).toBe("module");
+    expect(config.languageOptions.parserOptions.ecmaFeatures.jsx).toBe(true);
+    expect(config.rules["no-debugger"][0]).toBe(2);
+    expect(config.rules["react/no-find-dom-node"][0]).toBe(2);
+
+    const messages = await lint("mjs", "debugger; export const value = 1;");
+    expect(messages.map(({ ruleId }) => ruleId)).toContain("no-debugger");
+    const reactMessages = await lint(
+      "mjs",
+      'import * as ReactDOM from "react-dom"; export function lookup(node) { return ReactDOM.findDOMNode(node); }',
+    );
+    expect(reactMessages.map(({ ruleId }) => ruleId)).toContain("react/no-find-dom-node");
+    const validReactMessages = await lint(
+      "mjs",
+      'import * as ReactDOM from "react-dom"; export function render(node, container) { return ReactDOM.createPortal(node, container); }',
+    );
+    expect(validReactMessages.map(({ ruleId }) => ruleId)).not.toContain("react/no-find-dom-node");
+  });
+
+  it("applies core JavaScript rules to CJS without forcing module syntax", async () => {
+    const config = await eslint.calculateConfigForFile("src/module.cjs");
+    expect(config.languageOptions.sourceType).toBe("commonjs");
+    expect(config.languageOptions.parserOptions.ecmaFeatures?.jsx).not.toBe(true);
+    expect(config.rules["no-debugger"][0]).toBe(2);
+    expect(config.rules["no-with"][0]).toBe(2);
+    expect(config.rules["react/no-find-dom-node"][0]).toBe(2);
+
+    const messages = await lint(
+      "cjs",
+      'const path = require("node:path"); var value = 1; delete value; with (value) { debugger; } module.exports = path.sep + value;',
+    );
+    expect(messages.map(({ ruleId }) => ruleId)).toEqual(
+      expect.arrayContaining(["no-debugger", "no-delete-var", "no-with"]),
+    );
+    expect(messages.some(({ fatal }) => fatal)).toBe(false);
+    expect(messages.map(({ ruleId }) => ruleId)).not.toContain("no-undef");
+  });
+
+  it.each(["mts", "cts"])("applies TypeScript and local type checks to .%s when included in the manifest", async (extension) => {
+    const config = await eslint.calculateConfigForFile(`src/module.${extension}`);
+    expect(config.rules["@typescript-eslint/no-explicit-any"][0]).toBe(2);
+    expect(config.rules["local/type-files-only"][0]).toBe(2);
+    expect(config.rules["repoatlas-react-hooks/rules-of-hooks"][0]).toBe(2);
+    expect(config.rules["react/prop-types"][0]).toBe(0);
+
+    const messages = await lint(
+      extension,
+      'import { useEffect } from "react"; export function Component({ enabled }: { enabled: boolean }): null { const value: any = 1; if (enabled) useEffect(() => {}, []); return null; } export { value };',
+    );
+    expect(messages.map(({ ruleId }) => ruleId)).toContain("@typescript-eslint/no-explicit-any");
+    expect(messages.map(({ ruleId }) => ruleId)).toContain("repoatlas-react-hooks/rules-of-hooks");
+    expect(messages.map(({ ruleId }) => ruleId)).not.toContain("react/prop-types");
+    expect(messages.some(({ fatal }) => fatal)).toBe(false);
+    const validMessages = await lint(
+      extension,
+      'import { useEffect } from "react"; export function Component({ enabled }: { enabled: boolean }): null { useEffect(() => {}, [enabled]); return null; }',
+    );
+    expect(validMessages.map(({ ruleId }) => ruleId)).not.toContain("repoatlas-react-hooks/rules-of-hooks");
+    expect(validMessages.map(({ ruleId }) => ruleId)).not.toContain("react/prop-types");
+  });
+});

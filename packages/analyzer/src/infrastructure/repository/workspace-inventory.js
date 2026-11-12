@@ -6,6 +6,8 @@ import { minimatch } from "minimatch";
 import semver from "semver";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
@@ -124,12 +126,14 @@ export function discoverWorkspaceInventory({ root, config }) {
     declaredRoots,
     ignorePatterns: config.tooling.ignores,
   });
-  const manifest = readManifest(root, "package.json", issues);
-  const { manager, patterns } = workspacePatterns(root, manifest, issues);
+  const npmRepository = fs.existsSync(path.join(root, "package.json")) || config.model.applications.length > 0 || config.model.packages.length > 0;
+  const manifest = npmRepository ? readManifest(root, "package.json", issues) : {};
+  const { manager, patterns } = npmRepository ? workspacePatterns(root, manifest, issues)
+    : { manager: { name: "none", declaration: null, lockfiles: [] }, patterns: [] };
   const model = config.model;
   const hasDeclaredRootWorkspace = Object.values(config.workspaces).some((workspace) => workspace.root === "." && workspace.manifest === "package.json");
-  const nodes = hasDeclaredRootWorkspace ? [] : [{ id: "$root", workspaceId: "$root", root: ".", manifestPath: "package.json", manifest,
-    owner: { kind: "repository" }, managed: true, packagePolicy: null }];
+  const nodes = hasDeclaredRootWorkspace ? [] : [{ id: "$root", workspaceId: "$root", root: ".", manifestPath: npmRepository ? "package.json" : null, manifest,
+    owner: { kind: "repository" }, managed: true, packagePolicy: null, ...(!npmRepository ? { technical: true } : {}) }];
   const declaredManifests = new Set(["package.json", ...Object.values(config.workspaces).map((workspace) => workspace.manifest)]);
   const manifests = allFiles.filter((filename) => filename !== ".repoatlas/package.json" && filename.endsWith("/package.json") &&
     (declaredManifests.has(filename) || !ignoredPath(filename, config.tooling.ignores)));
@@ -137,14 +141,16 @@ export function discoverWorkspaceInventory({ root, config }) {
     const app = model.applications.find((value) => value.owner.workspaceId === workspaceId);
     const pkg = model.packages.find((value) => value.owner.workspaceId === workspaceId);
     const unmanaged = model.unmanaged.find((value) => value.workspaceId === workspaceId);
+    const technical = (model.technical ?? []).find((value) => value.workspaceId === workspaceId);
     const node = { id: workspaceId, workspaceId, ...declaration,
-      manifestPath: declaration.manifest, manifest: readManifest(root, declaration.manifest, issues),
-      owner: app?.owner ?? pkg?.owner ?? null, managed: !unmanaged,
+      manifestPath: declaration.manifest, manifest: declaration.manifest === null ? {} : readManifest(root, declaration.manifest, issues),
+      owner: app?.owner ?? pkg?.owner ?? technical?.owner ?? null, managed: !unmanaged,
+      ...(technical ? { technical: true, language: technical.language } : {}),
       profile: app?.profile ?? null, sourceRoot: app?.paths.source ?? null,
       capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null,
       packageContract: pkg?.contract ?? null };
     if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
-    if (declaration.root !== "." && !matchesWorkspace(declaration.root, patterns) && !unmanaged) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
+    if (declaration.root !== "." && !matchesWorkspace(declaration.root, patterns) && !unmanaged && !technical) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
     nodes.push(node);
   }
   for (const filename of manifests) {
@@ -158,7 +164,7 @@ export function discoverWorkspaceInventory({ root, config }) {
   for (const node of nodes) {
     const name = node.manifest.name;
     if (typeof name !== "string" || !name) {
-      if (node.managed) issues.push({ field: node.manifestPath, code: "missing-package-name", message: "Every managed manifest needs an unambiguous package name." });
+      if (node.managed && !node.technical) issues.push({ field: node.manifestPath, code: "missing-package-name", message: "Every managed manifest needs an unambiguous package name." });
       continue;
     }
     if (names.has(name)) issues.push({ field: node.manifestPath, code: "duplicate-package-name", message: `Package name ${name} is also owned by ${names.get(name)}.` });
@@ -197,8 +203,14 @@ export function discoverWorkspaceInventory({ root, config }) {
   }
   const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
+  const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
+  const resolvedTesting = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
+  const testingRoles = resolvedTesting ? new Map(collectTestingInventory({ root,
+    owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
+  }).files.map((file) => [file.path, file.role])) : null;
+  const testingOnlyRoles = new Set(["test", "support", "fixture", "setup", "snapshot", "unclassified-candidate"]);
   inventory.directories = directories;
-  for (const filename of allFiles.filter((value) => sourcePattern.test(value))) {
+  for (const filename of sourceFiles) {
     const node = workspaceNodeForPath(inventory, filename);
     const ignored = config.tooling.ignores.some((pattern) => minimatch(filename, pattern, { dot: true }));
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
@@ -206,7 +218,8 @@ export function discoverWorkspaceInventory({ root, config }) {
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
       toolingConfig: path.posix.dirname(path.posix.relative(node.root, filename)) === "." &&
         rootToolingConfigPattern.test(path.posix.basename(filename)),
-      testOnly: /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
+      testOnly: testingRoles ? testingOnlyRoles.has(testingRoles.get(filename))
+        : /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });
   }
@@ -218,7 +231,7 @@ function fingerprintInputs(root, observedPaths, config) {
   const requiredPaths = new Set(["package.json", ".repoatlas/config.yaml"]);
   const requiredPatterns = new Set();
   for (const workspace of Object.values(config?.workspaces ?? {})) {
-    requiredPaths.add(workspace.manifest);
+    if (workspace.manifest !== null) requiredPaths.add(workspace.manifest);
     for (const filename of lockfileNames) requiredPaths.add(`${workspace.root}/${filename}`);
   }
   for (const filename of lockfileNames) requiredPaths.add(filename);

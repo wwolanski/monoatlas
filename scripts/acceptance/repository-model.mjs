@@ -100,6 +100,13 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
     policy: renderedPackage.policy,
     contract: renderedPackage.contract,
   };
+  authored.testingSystem.owners.push({
+    owner: `package:${packageId}`,
+    sourceRoots: ["src"],
+    testRoot: "tests",
+    management: "unmanaged",
+    reason: "Repository sync acceptance fixture for package contract preservation; this package fixture does not define an executable package test suite.",
+  });
   fs.writeFileSync(configPath, yaml.stringify(authored));
   const rootManifestPath = path.join(root, "package.json");
   const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));

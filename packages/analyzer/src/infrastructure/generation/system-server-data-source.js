@@ -4,14 +4,6 @@ function source(lines) {
 
 export function renderDomainNoteSource() {
   return source([
-    "export interface Note {",
-    "  id: string;",
-    "  tenantId: string;",
-    "  title: string;",
-    "  createdAt: Date;",
-    "  tag: string | null;",
-    "}",
-    "",
     "export class InvalidNoteError extends Error {",
     "  readonly code = \"INVALID_NOTE\";",
     "",
@@ -53,9 +45,32 @@ export function renderDomainNoteSource() {
   ]);
 }
 
+export function renderDomainNoteTypesSource() {
+  return source([
+    "export interface Note {",
+    "  id: string;",
+    "  tenantId: string;",
+    "  title: string;",
+    "  createdAt: Date;",
+    "  tag: string | null;",
+    "}",
+  ]);
+}
+
 export function renderRepositoryPortSource() {
   return source([
-    "import type { Note } from \"../../domain/note.js\";",
+    "export class PersistenceUnavailableError extends Error {",
+    "  constructor() {",
+    "    super(\"The persistence service is unavailable.\");",
+    "    this.name = \"PersistenceUnavailableError\";",
+    "  }",
+    "}",
+  ]);
+}
+
+export function renderRepositoryPortTypesSource() {
+  return source([
+    "import type { Note } from \"../../domain/note.types.ts\";",
     "",
     "export interface CreateNoteRecord {",
     "  tenantId: string;",
@@ -76,22 +91,11 @@ export function renderRepositoryPortSource() {
     "  ready(): Promise<void>;",
     "  close(): Promise<void>;",
     "}",
-    "",
-    "export class PersistenceUnavailableError extends Error {",
-    "  constructor() {",
-    "    super(\"The persistence service is unavailable.\");",
-    "    this.name = \"PersistenceUnavailableError\";",
-    "  }",
-    "}",
   ]);
 }
 
-export function renderCreateNoteUseCaseSource() {
+export function renderCreateNoteCommandTypesSource() {
   return source([
-    "import { normalizeTitle } from \"@example/core\";",
-    "import { assertIdempotencyKey, assertNoteTitle } from \"../../domain/note.js\";",
-    "import type { NotesRepository } from \"../ports/notes-repository.js\";",
-    "",
     "export interface CreateNoteCommand {",
     "  tenantId: string;",
     "  title: string;",
@@ -99,6 +103,15 @@ export function renderCreateNoteUseCaseSource() {
     "  requestKey: string | null;",
     "  signal: AbortSignal;",
     "}",
+  ]);
+}
+
+export function renderCreateNoteUseCaseSource() {
+  return source([
+    "import { normalizeTitle } from \"@example/core\";",
+    "import { assertIdempotencyKey, assertNoteTitle } from \"../../domain/note.ts\";",
+    "import type { CreateNoteCommand } from \"./create-note.types.ts\";",
+    "import type { NotesRepository } from \"../ports/notes-repository.types.ts\";",
     "",
     "export function createCreateNote(repository: NotesRepository) {",
     "  return async function createNote(command: CreateNoteCommand) {",
@@ -119,7 +132,7 @@ export function renderCreateNoteUseCaseSource() {
 
 export function renderListNotesUseCaseSource() {
   return source([
-    "import type { NotesRepository } from \"../ports/notes-repository.js\";",
+    "import type { NotesRepository } from \"../ports/notes-repository.types.ts\";",
     "",
     "export function createListNotes(repository: NotesRepository) {",
     "  return (tenantId: string, signal: AbortSignal) => repository.listByTenant(tenantId, signal);",
@@ -130,7 +143,7 @@ export function renderListNotesUseCaseSource() {
 export function renderNoteDtoMapperSource() {
   return source([
     "import type { NoteDto } from \"@example/contracts/v1\";",
-    "import type { Note } from \"../../domain/note.js\";",
+    "import type { Note } from \"../../domain/note.types.ts\";",
     "",
     "export function toNoteDto(note: Note): NoteDto {",
     "  return {",
@@ -147,11 +160,11 @@ export function renderMemoryRepositorySource() {
   return source([
     "import { randomUUID } from \"node:crypto\";",
     "",
-    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.js\";",
-    "import type { Note } from \"../../domain/note.js\";",
-    "import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"../../application/ports/notes-repository.js\";",
+    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.ts\";",
+    "import type { Note } from \"../../domain/note.types.ts\";",
+    "import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"../../application/ports/notes-repository.types.ts\";",
     "",
-    "export interface MemoryNotesRepositoryOptions {",
+    "interface MemoryNotesRepositoryOptions {",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
     "}",
     "",
@@ -254,9 +267,10 @@ export function renderPostgresRepositorySource() {
     "import { randomUUID } from \"node:crypto\";",
     "import { Client, Pool, Query, type PoolClient, type QueryResult, type QueryResultRow } from \"pg\";",
     "",
-    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.js\";",
-    "import type { Note } from \"../../domain/note.js\";",
-    "import { PersistenceUnavailableError, type CreateNoteRecord, type CreateNoteResult, type NotesRepository } from \"../../application/ports/notes-repository.js\";",
+    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.ts\";",
+    "import type { Note } from \"../../domain/note.types.ts\";",
+    "import { PersistenceUnavailableError } from \"../../application/ports/notes-repository.ts\";",
+    "import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"../../application/ports/notes-repository.types.ts\";",
     "",
     "const SCHEMA_VERSION = 1;",
     "const ABORTED = Symbol(\"request-aborted\");",
@@ -270,7 +284,7 @@ export function renderPostgresRepositorySource() {
     "  }",
     "}",
     "",
-    "export interface PostgresNotesRepositoryOptions {",
+    "interface PostgresNotesRepositoryOptions {",
     "  connectionString: string;",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
     "}",

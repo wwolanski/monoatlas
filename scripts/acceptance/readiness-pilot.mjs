@@ -6,6 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-readiness-pilot-"));
@@ -31,11 +32,25 @@ function run(executable, args, cwd, expectedStatus = 0, timeout = 300_000) {
   return { stdout: result.stdout, stderr: result.stderr };
 }
 
+function runClientBrowserTests() {
+  return run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=4"], consumer, 0, 600_000);
+}
+
 function write(root, relativePath, contents) {
   const filename = path.join(root, relativePath);
   fs.mkdirSync(path.dirname(filename), { recursive: true });
   fs.writeFileSync(filename, contents);
   return filename;
+}
+
+function addWorkspacePattern(manifest, pattern) {
+  if (Array.isArray(manifest.workspaces)) {
+    manifest.workspaces = [...new Set([...manifest.workspaces, pattern])];
+    return;
+  }
+  const workspaces = manifest.workspaces && typeof manifest.workspaces === "object" ? manifest.workspaces : {};
+  workspaces.packages = [...new Set([...(Array.isArray(workspaces.packages) ? workspaces.packages : []), pattern])];
+  manifest.workspaces = workspaces;
 }
 
 function walkFiles(root, relative = "") {
@@ -76,6 +91,37 @@ function analyze(args = ["check"], expectedStatus = 0) {
 
 function assertClean(result, phase) {
   assert.deepEqual(result.diagnostics, [], `${phase} diagnostics:\n${JSON.stringify(result.diagnostics, null, 2)}`);
+}
+
+function removeOptionalCommentOnlyStarters(design) {
+  const sourceRoot = design.paths.source;
+  const clientRoot = design.applications.client.root;
+  // This pilot completes the generated consumer, so discard only these optional stubs after proving they contain comments alone.
+  const placeholders = [
+    `${clientRoot}/src/app/providers/dependencies.ts`,
+    `${clientRoot}/src/app/routes/routes.ts`,
+    `${sourceRoot}/shared/domain/domain.ts`,
+    ...design.featureNames.flatMap((feature) => [
+      `${sourceRoot}/features/${feature}/application/use-cases/use-cases.ts`,
+      `${sourceRoot}/features/${feature}/composition/create-feature.ts`,
+      `${sourceRoot}/features/${feature}/domain/model.ts`,
+      `${sourceRoot}/features/${feature}/infrastructure/storage/storage.ts`,
+      `${sourceRoot}/features/${feature}/ui/components/view-model.ts`,
+    ]),
+    ...(design.featureNames.includes("orders") ? [`${sourceRoot}/features/orders/infrastructure/api/gateway.ts`] : []),
+    ...(design.featureNames.includes("filters") ? [`${sourceRoot}/features/filters/ui/state/store/state.ts`] : []),
+  ];
+  const removed = [];
+  for (const relativePath of placeholders) {
+    const filename = path.join(consumer, relativePath);
+    if (!fs.existsSync(filename)) continue;
+    const contents = fs.readFileSync(filename, "utf8");
+    const implementation = contents.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").trim();
+    assert.equal(implementation, "", `${relativePath} is an optional comment-only starter before removal`);
+    fs.unlinkSync(filename);
+    removed.push(relativePath);
+  }
+  return removed;
 }
 
 const report = {
@@ -138,6 +184,8 @@ try {
   write(consumer, "pilot-design.json", `${JSON.stringify(design, null, 2)}\n`);
   const seeded = JSON.parse(run(process.execPath,
     [installedCli, "seed", "--design", "pilot-design.json", "--format", "json"], consumer).stdout);
+  const removedOptionalPlaceholders = removeOptionalCommentOnlyStarters(design);
+  await assignIsolatedPlaywrightPort(path.join(consumer, design.applications.client.root));
   assert.equal(seeded.dryRun, false);
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false,
     "seeding must not install consumer dependencies implicitly");
@@ -147,9 +195,29 @@ try {
     featureNames: design.featureNames,
     selectedExamples: design.selection.examples,
     projectionEntries: seeded.projection?.entries?.length ?? seeded.projection?.files?.length ?? null,
+    removedOptionalCommentOnlyStarters: removedOptionalPlaceholders,
   };
 
   const sourceRoot = "client/src";
+  write(consumer, `${sourceRoot}/shared/http/client.ts`,
+    `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {\n  const headers = new Headers(options.headers);\n  if (options.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");\n  const response = await fetch(path, { ...options, headers });\n  if (!response.ok) throw new Error("Request failed with status " + response.status + ".");\n  return response.json() as Promise<T>;\n}\n`);
+  const oldFetchJsonImport = 'import { fetchJson } from "@/shared/http/_fetch-json.example.js";';
+  for (const relativePath of [
+    `${sourceRoot}/features/orders/infrastructure/api/_list-orders-api.example.ts`,
+    `${sourceRoot}/features/orders/infrastructure/api/_change-order-status-api.example.ts`,
+  ]) {
+    const source = fs.readFileSync(path.join(consumer, relativePath), "utf8");
+    assert.equal(source.split(oldFetchJsonImport).length - 1, 1, `${relativePath} consumes the selected shared transport helper`);
+    write(consumer, relativePath, source.replace(oldFetchJsonImport,
+      'import { fetchJson } from "@/shared/http/client.js";'));
+  }
+  const exampleTransport = `${sourceRoot}/shared/http/_fetch-json.example.ts`;
+  assert.ok(fs.existsSync(path.join(consumer, exampleTransport)), "the selected helper is replaced by the required shared client");
+  fs.unlinkSync(path.join(consumer, exampleTransport));
+  const staleTransportImports = walkFiles(consumer, sourceRoot).filter((relativePath) =>
+    fs.readFileSync(path.join(consumer, relativePath), "utf8").includes("_fetch-json.example"));
+  assert.deepEqual(staleTransportImports, [], "all API examples use the required shared HTTP client");
+  report.phases.seed.sharedHttpClientPath = `${sourceRoot}/shared/http/client.ts`;
   const globalStyles = `${sourceRoot}/shared/ui/styles/globals.css`;
   const packageRoot = "packages/shared-catalog";
   for (const layer of ["application", "infrastructure", "ui", "composition"]) {
@@ -167,9 +235,13 @@ try {
 
   const rootManifestPath = path.join(consumer, "package.json");
   const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));
-  rootManifest.workspaces = ["packages/*"];
-  rootManifest.dependencies = { ...rootManifest.dependencies, "@pilot/shared-catalog": "1.0.0" };
+  addWorkspacePattern(rootManifest, "packages/*");
   write(consumer, "package.json", `${JSON.stringify(rootManifest, null, 2)}\n`);
+  const clientRoot = design.applications.client.root;
+  const clientManifestPath = `${clientRoot}/package.json`;
+  const clientManifest = JSON.parse(fs.readFileSync(path.join(consumer, clientManifestPath), "utf8"));
+  clientManifest.dependencies = { ...clientManifest.dependencies, "@pilot/shared-catalog": "1.0.0" };
+  write(consumer, clientManifestPath, `${JSON.stringify(clientManifest, null, 2)}\n`);
 
   const configPath = ".repoatlas/config.yaml";
   const config = JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8"));
@@ -196,6 +268,13 @@ try {
         typeLocality: false,
     },
   };
+  config.testingSystem.owners.push({
+    owner: `package:${packageId}`,
+    sourceRoots: ["src"],
+    testRoot: "tests",
+    management: "unmanaged",
+    reason: "Readiness pilot dependency for workspace graph and type declarations; this package fixture does not define package-owned tests.",
+  });
   write(consumer, configPath, `${JSON.stringify(config, null, 2)}\n`);
 
   const mainPath = `${sourceRoot}/app/main.ts`;
@@ -208,30 +287,32 @@ try {
   stylesheet += "\n:root { --pilot-accent: rgb(23, 85, 120); }\n";
   write(consumer, globalStyles, stylesheet);
 
-  const inventoryReservationTest = `${design.paths.tests}/readiness-inventory-reservation.test.ts`;
+  const inventoryReservationTest = `${design.paths.tests}/src/features/inventory/application/use-cases/readiness-inventory-reservation.unit.test.ts`;
   const inventoryApplicationPath = `${sourceRoot}/features/inventory/application/use-cases/reserve-inventory.ts`;
   write(consumer, inventoryApplicationPath,
     `export async function reserveInventory(port: { read(sku: string): Promise<number>; write(sku: string, available: number): Promise<void> }, reserve: (available: number, requested: number) => number, sku: string, requested: number): Promise<number> {\n  const available = await port.read(sku);\n  const remaining = reserve(available, requested);\n  await port.write(sku, remaining);\n  return remaining;\n}\n`);
   const inventoryFeatureEntry = `${sourceRoot}/features/inventory/index.ts`;
-  write(consumer, inventoryFeatureEntry,
-    `${fs.readFileSync(path.join(consumer, inventoryFeatureEntry), "utf8")}\nexport { reserveInventory } from "@/features/inventory/application/use-cases/reserve-inventory.js";\n`);
   write(consumer, inventoryReservationTest,
-    `import { expect, test } from "vitest";\nimport { reserveInventory, reserveStock } from "@/features/inventory/index.js";\n\ntest("reserves stock through the application port and preserves it on failure", async () => {\n  let available = 8;\n  const port = {\n    read() { return Promise.resolve(available); },\n    write(_sku: string, next: number) { available = next; return Promise.resolve(); },\n  };\n  await expect(reserveInventory(port, reserveStock, "SKU-1", 3)).resolves.toBe(5);\n  expect(available).toBe(5);\n  await expect(reserveInventory(port, reserveStock, "SKU-1", 6)).rejects.toThrow("requested stock exceeds availability");\n  expect(available).toBe(5);\n});\n`);
-  const filtersStateTest = `${design.paths.tests}/readiness-filter-state.test.tsx`;
-  const filtersFeatureEntry = `${sourceRoot}/features/filters/index.ts`;
-  write(consumer, filtersFeatureEntry,
-    `${fs.readFileSync(path.join(consumer, filtersFeatureEntry), "utf8")}\nexport { useProductFilters } from "@/features/filters/ui/hooks/ui-state/_use-product-filters.example.js";\n`);
+    `import { expect, test } from "vitest";\nimport { reserveInventory } from "@/features/inventory/application/use-cases/reserve-inventory.js";\nimport { reserveStock } from "@/features/inventory/domain/examples/_reserve-stock.example.js";\n\ntest("reserves stock through the application port and preserves it on failure", async () => {\n  let available = 8;\n  const port = {\n    read() { return Promise.resolve(available); },\n    write(_sku: string, next: number) { available = next; return Promise.resolve(); },\n  };\n  await expect(reserveInventory(port, reserveStock, "SKU-1", 3)).resolves.toBe(5);\n  expect(available).toBe(5);\n  await expect(reserveInventory(port, reserveStock, "SKU-1", 6)).rejects.toThrow("requested stock exceeds availability");\n  expect(available).toBe(5);\n});\n`);
+  const filtersStateTest = `${design.paths.tests}/src/features/filters/ui/readiness-filter-state.unit.test.tsx`;
   write(consumer, filtersStateTest,
-    `import { fireEvent, render, screen } from "@testing-library/react";\nimport { expect, test } from "vitest";\nimport { FeatureProductFiltersScope, useProductFilters } from "@/features/filters/index.js";\n\nfunction FilterProbe() {\n  const filters = useProductFilters();\n  return <><output data-testid="search">{filters.searchPhrase}</output><button onClick={() => filters.actions.editSearchPhrase("tea")}>Search tea</button></>;\n}\n\ntest("updates filter state through the generated UI binding", () => {\n  render(<FeatureProductFiltersScope><FilterProbe /></FeatureProductFiltersScope>);\n  expect(screen.getByTestId("search")).toHaveTextContent("");\n  fireEvent.click(screen.getByRole("button", { name: "Search tea" }));\n  expect(screen.getByTestId("search")).toHaveTextContent("tea");\n});\n`);
-  const pilotBrowserTest = `${design.paths.tests}/e2e/readiness-pilot.spec.ts`;
+    `import { fireEvent, render, screen } from "@testing-library/react";\nimport { expect, test } from "vitest";\nimport { FeatureProductFiltersScope } from "@/features/filters/index.js";\nimport { useProductFilters } from "@/features/filters/ui/hooks/ui-state/_use-product-filters.example.js";\n\nfunction FilterProbe() {\n  const filters = useProductFilters();\n  return <><output data-testid="search">{filters.searchPhrase}</output><button onClick={() => filters.actions.editSearchPhrase("tea")}>Search tea</button></>;\n}\n\ntest("updates filter state through the generated UI binding", () => {\n  render(<FeatureProductFiltersScope><FilterProbe /></FeatureProductFiltersScope>);\n  expect(screen.getByTestId("search")).toHaveTextContent("");\n  fireEvent.click(screen.getByRole("button", { name: "Search tea" }));\n  expect(screen.getByTestId("search")).toHaveTextContent("tea");\n});\n`);
+  const pilotBrowserTest = `${design.paths.tests}/e2e/readiness-pilot.e2e.test.ts`;
   write(consumer, pilotBrowserTest,
-    `import { expect, test } from "@playwright/test";\n\ntest("preserves the welcome flow and reads the shared package and global style", async ({ page }) => {\n  await page.goto("/");\n  await expect(page.getByRole("region", { name: "welcome greeting" }).getByRole("textbox", { name: "Name" })).toBeVisible();\n  await page.getByRole("region", { name: "welcome greeting" }).getByRole("textbox", { name: "Name" }).fill("Ada");\n  await page.getByRole("region", { name: "welcome greeting" }).getByRole("button", { name: "Greet" }).click();\n  await expect(page.getByRole("region", { name: "welcome greeting" }).getByRole("status")).toHaveText("Hello, Ada!");\n  await expect(page.locator("body")).toHaveAttribute("data-shared-catalog-label", "INVENTORY-42");\n  await expect.poll(() => page.locator("body").evaluate((element) =>\n    getComputedStyle(element).getPropertyValue("--pilot-accent").trim()))\n    .toBe("rgb(23, 85, 120)");\n});\n`);
+    `/*\n * @scenario-id readiness-pilot-browser-flow\n * @targets application:client\n * @scenario The welcome journey reads the shared package and global style.\n * @flow Browser greeting submission → rendered response and shared workspace assets.\n * @expect Greeting, package label, and global style are visible.\n */\nimport { expect, test } from "@playwright/test";\n\ntest("preserves the welcome flow and reads the shared package and global style", async ({ page }) => {\n  await page.goto("/");\n  await expect(page.getByRole("region", { name: "welcome greeting" }).getByRole("textbox", { name: "Name" })).toBeVisible();\n  await page.getByRole("region", { name: "welcome greeting" }).getByRole("textbox", { name: "Name" }).fill("Ada");\n  await page.getByRole("region", { name: "welcome greeting" }).getByRole("button", { name: "Greet" }).click();\n  await expect(page.getByRole("region", { name: "welcome greeting" }).getByRole("status")).toHaveText("Hello, Ada!");\n  await expect(page.locator("body")).toHaveAttribute("data-shared-catalog-label", "INVENTORY-42");\n  await expect.poll(() => page.locator("body").evaluate((element) =>\n    getComputedStyle(element).getPropertyValue("--pilot-accent").trim()))\n    .toBe("rgb(23, 85, 120)");\n});\n`);
 
   const semanticReviewPath = `${sourceRoot}/features/inventory/domain/runtime-context.ts`;
   write(consumer, semanticReviewPath,
     `export function runtimeContext(): { instant: number; nonce: number; mode: string } {\n  return { instant: Date.now(), nonce: Math.random(), mode: import.meta.env.MODE };\n}\n`);
+  const inventoryIndexPath = path.join(consumer, inventoryFeatureEntry);
+  const inventoryIndex = fs.readFileSync(inventoryIndexPath, "utf8");
+  const reserveStockExport = 'export { reserveStock } from "@/features/inventory/domain/examples/_reserve-stock.example.js";';
+  assert.equal(fs.readFileSync(path.join(consumer, mainPath), "utf8").includes("reserveStock"), false,
+    "reserveStock has no production consumer in the completed pilot");
+  assert.equal(inventoryIndex.split(reserveStockExport).length - 1, 1,
+    "remove only the unused generated reserveStock public export");
   write(consumer, inventoryFeatureEntry,
-    `${fs.readFileSync(path.join(consumer, inventoryFeatureEntry), "utf8")}\nexport { runtimeContext } from "@/features/inventory/domain/runtime-context.js";\n`);
+    `${inventoryIndex.replace(`${reserveStockExport}\n`, "")}\nexport { runtimeContext } from "@/features/inventory/domain/runtime-context.js";\n`);
 
   const workspaceInstall = run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], consumer, 0, 600_000);
@@ -251,11 +332,11 @@ try {
   const baselineBuild = run(npm, ["run", "build"], consumer, 0, 600_000);
   const baselineCheck = analyze(["check"], 0);
   assertClean(baselineCheck, "baseline check");
-  const ordersQueryJourney = `${design.paths.tests}/e2e/_orders-orders.example.spec.ts`;
+  const ordersQueryJourney = `${design.paths.tests}/e2e/_orders-orders.example.e2e.test.ts`;
   assert.ok(fs.existsSync(path.join(consumer, ordersQueryJourney)),
     "the selected Query example should contribute an API/cache behavior journey");
   const baselineVitest = run(npm, ["test"], consumer, 0, 600_000);
-  const baselinePlaywright = run(npm, ["run", "test:e2e"], consumer, 0, 600_000);
+  const baselinePlaywright = runClientBrowserTests();
   report.phases.baseline = {
     buildOutputTail: baselineBuild.stdout.trim().split("\n").slice(-3),
     diagnosticCount: baselineCheck.diagnostics.length,
@@ -292,12 +373,36 @@ try {
   const addApply = command(["apply", addFeaturePlanPath]);
   assert.equal(addApply.ok, true);
   assert.ok(fs.existsSync(path.join(consumer, "client/src/features/reports")));
+  const removedReportsPlaceholders = removeOptionalCommentOnlyStarters({ ...design, featureNames: ["reports"] });
+  const reportsEntry = `${sourceRoot}/features/reports/index.ts`;
+  const reportsView = `${sourceRoot}/features/reports/ui/components/reports.tsx`;
+  const reportsScaffold = fs.readFileSync(path.join(consumer, reportsEntry), "utf8");
+  assert.equal(reportsScaffold.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").trim(), "",
+    "manual feature implementation replaces only the generated comment-only facade");
+  write(consumer, reportsView,
+    'import type { ReactElement } from "react";\n\nexport function ReportsFeature(): ReactElement {\n  return <section aria-label="reports"><h2>Reports</h2></section>;\n}\n');
+  write(consumer, reportsEntry, 'export { ReportsFeature } from "@/features/reports/ui/components/reports.js";\n');
+  const reportsHeading = 'createElement("h1", null, "Your RepoAtlas project"),';
+  const mainBeforeReports = fs.readFileSync(path.join(consumer, mainPath), "utf8");
+  assert.equal(mainBeforeReports.split(reportsHeading).length - 1, 1, "the application has one root heading before adding the reports view");
+  const welcomeImport = /^(import [^\n]+ from "@\/features\/welcome\/index\.js";)$/m;
+  assert.ok(welcomeImport.test(mainBeforeReports), "the completed feature import joins the existing feature import group");
+  write(consumer, mainPath, mainBeforeReports
+    .replace(welcomeImport, 'import { ReportsFeature } from "@/features/reports/index.js";\n$1')
+    .replace(reportsHeading, `${reportsHeading}\n    createElement(ReportsFeature, { key: "reports" }),`));
+  const completedBrowserScenario = fs.readFileSync(path.join(consumer, pilotBrowserTest), "utf8")
+    .replace("The welcome journey reads the shared package and global style.", "The welcome and reports journeys expose feature views and shared workspace assets.")
+    .replace("Browser greeting submission → rendered response and shared workspace assets.", "Browser navigation and greeting submission → feature views, rendered response and shared workspace assets.")
+    .replace("Greeting, package label, and global style are visible.", "Feature views, greeting, package label, and global style are visible.");
+  write(consumer, pilotBrowserTest, completedBrowserScenario + '\ntest("renders the completed reports feature", async ({ page }) => {\n  await page.goto("/");\n  await expect(page.getByRole("region", { name: "reports" }).getByRole("heading", { name: "Reports", exact: true })).toBeVisible();\n});\n');
   report.phases.dailyAddition = {
     status: addPlan.status,
     validated: true,
     dryRun: true,
     applied: true,
     newFeatureDirectory: "client/src/features/reports",
+    manualImplementationFiles: [reportsEntry, reportsView, mainPath],
+    removedOptionalCommentOnlyStarters: removedReportsPlaceholders,
   };
 
   const forbiddenPath = "client/src/features/inventory/domain/forbidden-react.ts";
@@ -314,7 +419,7 @@ try {
   assertClean(repairedCheck, "check after repairing BOUNDARY-014");
   const semanticInspection = command(["inspect", semanticReviewPath]);
   const inspectionPayload = semanticInspection.inspection ?? semanticInspection;
-  assert.equal(inspectionPayload.apiVersion, "repoatlas.path-inspection/v3");
+  assert.equal(inspectionPayload.apiVersion, "repoatlas.repository-path-inspection/v1");
   const domainPolicy = inspectionPayload.context?.policies?.find(({ id }) => id === "domain-responsibility-review");
   assert.ok(domainPolicy, "path inspection must expose the exact domain responsibility policy");
   assert.ok(domainPolicy.checks.some(({ kind }) => kind === "review"),
@@ -387,7 +492,7 @@ try {
   assertClean(transitionCheck, "check after completing split stylesheet tasks");
   const transitionBuild = run(npm, ["run", "build"], consumer, 0, 600_000);
   const finalVitest = run(npm, ["test"], consumer, 0, 600_000);
-  const finalPlaywright = run(npm, ["run", "test:e2e"], consumer, 0, 600_000);
+  const finalPlaywright = runClientBrowserTests();
   report.phases.styles = {
     planStatus: stylePlan.status,
     tasks: stylePlan.tasks,

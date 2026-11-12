@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -34,9 +35,9 @@ function check(status = 0) {
   assert.deepEqual(result.errors, []);
   return result;
 }
-function clean(projections) {
+function clean(projections, { additionalParticipantFiles = [] } = {}) {
   const result = check();
-  assertSeedProviderOutcome(result, { root: consumer, projections });
+  assertSeedProviderOutcome(result, { root: consumer, projections, additionalParticipantFiles });
   return result;
 }
 function write(relative, contents) {
@@ -81,6 +82,7 @@ try {
   });
   write("design.json", `${JSON.stringify(design, null, 2)}\n`);
   const consumerSeed = command(["seed", "--design", "design.json"]);
+  await assignIsolatedPlaywrightPort(path.join(consumer, design.applications.client.root));
   assert.equal(fs.existsSync(installedModules), false);
 
   // Install the packed analyzer and CLI, then resolve dependencies only from this consumer.
@@ -198,9 +200,9 @@ try {
       .map((entry) => [entry.path, entry.content]));
     for (const owner of featureNames) {
       const featureRoot = `client/src/features/${owner}`;
-      assert.ok(generated[`client/tests/e2e/_${owner}-orders.example.spec.ts`],
+      assert.ok(generated[`client/tests/e2e/_${owner}-orders.example.e2e.test.ts`],
         "generated Playwright journeys belong under the Vitest-excluded E2E root");
-      assert.equal(generated[`client/tests/${owner}-orders.spec.ts`], undefined);
+      assert.equal(generated[`client/tests/${owner}-orders.e2e.test.ts`], undefined);
       const choice = features[owner].decisions;
       const exampleSource = (artifact, pathHint = "") => project.entries.find((entry) => entry.exampleSet === "tanstack-query-orders" &&
         entry.owner === owner && entry.path.startsWith(featureRoot) && entry.path.includes(pathHint) &&
@@ -398,6 +400,7 @@ try {
   });
   write("design.json", `${JSON.stringify(customDesign, null, 2)}\n`);
   const customSeed = command(["seed", "--design", "design.json"]);
+  await assignIsolatedPlaywrightPort(path.join(consumer, customDesign.applications.client.root));
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
   clean([customSeed.projection]);
   run(npm, ["run", "build"]);
@@ -514,7 +517,14 @@ createRoot(container).render(<StrictMode><main><TestApplication appId="app-a" />
 <body><div id="root"></div><script type="module" src="/src/app/query-lifecycle-test.tsx"></script></body></html>
 `);
   const testRoot = `${customDesign.paths.tests}/e2e`;
-  write(`${testRoot}/query-lifecycle.spec.ts`, `import { expect, test } from "@playwright/test";
+  write(`${testRoot}/query-lifecycle.e2e.test.ts`, `/*
+ * @scenario-id acceptance-query-lifecycle
+ * @targets application:client
+ * @scenario Query invalidation remains active after a feature unmounts.
+ * @flow Browser journey → event cache invalidation → mounted feature list.
+ * @expect The active list remains scoped and updates after an event.
+ */
+import { expect, test } from "@playwright/test";
 
 test("keeps event invalidation alive after a feature unmounts and scopes it per client and feature", async ({ page }) => {
   let releaseMutation = () => {};
@@ -610,7 +620,7 @@ test("disconnects the app composition scope when its provider unmounts during a 
   assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "BOUNDARY-024" && location?.file === billingQuery),
     "TanStack Query should remain scoped to the feature that selected it with custom paths and layers");
   fs.rmSync(path.join(consumer, billingQuery));
-  clean([customSeed.projection]);
+  clean([customSeed.projection], { additionalParticipantFiles: [`${testRoot}/query-lifecycle.e2e.test.ts`] });
   console.log("PASS custom paths/layers build, and a second feature does not inherit the Query decision");
 
   passed = true;

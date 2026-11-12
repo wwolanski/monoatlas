@@ -148,7 +148,7 @@ export function createSeedProject(input, operations, { compose = true } = {}) {
   if (!compose) return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
     references: source.references, entries: ownerEntries, fingerprint: seedDataFingerprint(ownerEntries) };
   if (typeof composeRepositorySeed !== "function") throw new TypeError("Seed project operations require composeRepositorySeed.");
-  const configuration = JSON.parse(seedTooling[".repoatlas/config.yaml"]);
+  const configuration = JSON.parse(runtime.tooling[".repoatlas/config.yaml"]);
   const [[id, application]] = Object.entries(design.applications);
   const projection = composeRepositorySeed({ config: configuration, owners: [{ kind: "application", id, workspaceId: id,
     root: application.root, profile: "react-client", entries: ownerEntries }] });

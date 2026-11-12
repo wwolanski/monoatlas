@@ -10,7 +10,7 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 
 export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-005";
-export const CLIENT_TEST_MIRROR_RULE_ID = "TEST-006";
+export const CLIENT_TEST_MIRROR_RULE_ID = "TEST-008";
 export const CLIENT_TEST_FILES_RULE_ID = "TEST-007";
 export const CLIENT_TEST_SYMLINK_RULE_ID = "STRUCTURE-003";
 const TEST_DEPENDENCY_RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-014"];
@@ -169,7 +169,13 @@ export function checkClientTesting(config = {}, options = {}) {
   for (const [ruleId, control] of Object.entries(controls)) {
     if (Object.keys(control.options).length) throw new TypeError(`rules.${ruleId}.options does not accept options`);
   }
+  const declaration = config.testingSystem ?? config.model?.testingSystem;
+  const testingSystemOwnsLayout = declaration?.owners?.some((owner) => owner.testRoot === plan.root) ?? false;
   const enabled = Object.fromEntries(RULE_IDS.map((ruleId) => [ruleId, controls[ruleId].enabled]));
+  if (testingSystemOwnsLayout) {
+    enabled[CLIENT_TEST_LAYOUT_RULE_ID] = false;
+    enabled[CLIENT_TEST_MIRROR_RULE_ID] = false;
+  }
   if (RULE_IDS.every((ruleId) => !enabled[ruleId])) return [];
   const layoutScanEnabled = enabled[CLIENT_TEST_LAYOUT_RULE_ID] || enabled[CLIENT_TEST_MIRROR_RULE_ID] || enabled[CLIENT_TEST_SYMLINK_RULE_ID];
   const toolingEnabled = enabled[CLIENT_TEST_FILES_RULE_ID] || TEST_DEPENDENCY_RULE_IDS.some((ruleId) => enabled[ruleId]) || enabled[CLIENT_TEST_SYMLINK_RULE_ID];
@@ -210,7 +216,7 @@ export function checkClientTesting(config = {}, options = {}) {
   const sourceTests = sourceFiles.filter((file) => TEST_FILE.test(file));
   for (const file of enabled[CLIENT_TEST_LAYOUT_RULE_ID] ? sourceTests : []) {
     const relativeSource = path.posix.relative(plan.source, file);
-    const destination = `${plan.root}/${relativeSource}`;
+    const destination = `${plan.mirrorRoot ?? `${plan.root}/src`}/${relativeSource}`;
     const finding = diagnostic({
       ruleId: CLIENT_TEST_LAYOUT_RULE_ID,
       control: controls[CLIENT_TEST_LAYOUT_RULE_ID],
@@ -226,17 +232,18 @@ export function checkClientTesting(config = {}, options = {}) {
 
   const setup = plan.setupFile;
   const support = `${plan.supportRoot}/`;
-  const e2e = `${plan.e2eRoot}/`;
-  for (const file of enabled[CLIENT_TEST_MIRROR_RULE_ID] ? clientFiles.filter((candidate) => TEST_FILE.test(candidate) && !candidate.startsWith(e2e)) : []) {
-    if (file === setup || file.startsWith(support)) continue;
+  const reserved = new Set(["integration", "e2e", "fixtures", "support"]);
+  const mirrorRoot = plan.mirrorRoot ?? `${plan.root}/src`;
+  for (const file of enabled[CLIENT_TEST_MIRROR_RULE_ID] ? clientFiles.filter((candidate) => TEST_FILE.test(candidate) &&
+    !candidate.startsWith(support) && candidate !== setup && !candidate.split("/").includes("fixtures") &&
+    !reserved.has(candidate.slice(plan.root.length + 1).split("/")[0])) : []) {
     const parent = path.posix.dirname(file);
-    const mirroredParent = parent === plan.root
-      ? plan.source
-      : parent.startsWith(`${plan.root}/`)
-        ? `${plan.source}/${path.posix.relative(plan.root, parent)}`
-        : parent;
+    const mirroredRelative = path.posix.relative(mirrorRoot, parent);
+    const mirroredParent = parent === mirrorRoot || parent.startsWith(`${mirrorRoot}/`)
+      ? mirroredRelative && mirroredRelative !== "." ? `${plan.source}/${mirroredRelative}` : plan.source
+      : null;
     if (!sourceDirectories.has(mirroredParent)) {
-      const expected = `${plan.root}/${path.posix.relative(plan.root, parent)}`;
+      const expected = mirroredParent === null ? mirrorRoot : `${mirrorRoot}/${path.posix.relative(plan.source, mirroredParent)}`;
       const finding = diagnostic({
         ruleId: CLIENT_TEST_MIRROR_RULE_ID,
         control: controls[CLIENT_TEST_MIRROR_RULE_ID],
@@ -244,7 +251,7 @@ export function checkClientTesting(config = {}, options = {}) {
         rules,
         ignores,
         file,
-        message: `Test file "${file}" is in an orphan test directory. Place it under the directory that mirrors its existing application source responsibility beneath "${plan.root}".`,
+        message: `Test file "${file}" is not under the mirror of an existing ${kind} source responsibility. Place it beneath "${expected}" or under a reserved scenario, fixture, or support directory.`,
         evidence: { path: file, parent, expected, kind: "orphan-test-directory" },
       });
       if (finding) diagnostics.push(finding);

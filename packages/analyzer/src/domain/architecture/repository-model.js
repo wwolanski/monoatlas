@@ -8,6 +8,7 @@ import { validateExternalPackageContracts } from "#src/domain/architecture/exter
 import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
 import { validateRepositoryToolingValues } from "#src/domain/architecture/repository-tooling-validation.js";
+import { validateTestingSystemConfig } from "#src/domain/architecture/testing-system.js";
 
 export const repositoryModelCatalog = catalog;
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
@@ -19,8 +20,8 @@ const normalizedPath = (value) => repositoryPath(value) && value !== "." &&
 
 function isRepositoryMetadataWorkspace(config, id, workspace) {
   if (workspace.root !== ".repoatlas" || workspace.manifest !== ".repoatlas/package.json") return false;
-  const owners = ["applications", "packages", "unmanaged"].flatMap((kind) =>
-    Object.values(config[kind]).filter((entry) => entry.workspaceId === id).map(() => kind));
+  const owners = ["applications", "packages", "technical", "unmanaged"].flatMap((kind) =>
+    Object.values(config[kind] ?? {}).filter((entry) => entry.workspaceId === id).map(() => kind));
   return owners.length === 1 && owners[0] === "unmanaged";
 }
 
@@ -43,23 +44,26 @@ export function validateRepositoryModelConfig(config) {
   for (const [id, workspace] of workspaces) {
     const metadataWorkspace = isRepositoryMetadataWorkspace(config, id, workspace);
     if (workspace.root !== "." && !normalizedPath(workspace.root) && !metadataWorkspace) issue(`workspaces.${id}.root`, "invalid-path", "Use a normalized repository-relative workspace directory or . for an explicitly owned root workspace.");
-    if ((!normalizedPath(workspace.manifest) && !metadataWorkspace) || workspace.manifest !== workspacePath(workspace.root, "package.json")) {
-      issue(`workspaces.${id}.manifest`, "invalid-manifest", "The workspace manifest must be package.json directly inside its declared root.");
+    const technical = Object.values(config.technical ?? {}).some((entry) => entry.workspaceId === id);
+    if (technical ? workspace.manifest !== null : (!normalizedPath(workspace.manifest) && !metadataWorkspace) || workspace.manifest !== workspacePath(workspace.root, "package.json")) {
+      issue(`workspaces.${id}.manifest`, "invalid-manifest", technical
+        ? "A technical owner must declare manifest: null; its native toolchain does not require an npm manifest."
+        : "The workspace manifest must be package.json directly inside its declared root.");
     }
   }
   for (let index = 0; index < workspaces.length; index += 1) for (const [otherId, other] of workspaces.slice(index + 1)) {
     const [id, workspace] = workspaces[index];
-    if (workspace.root === other.root || workspace.root !== "." && other.root !== "." && overlap(workspace.root, other.root)) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
-    if (workspace.manifest === other.manifest) issue(`workspaces.${id}.manifest`, "duplicate-manifest", `Manifest is already declared by workspace ${otherId}.`, [`workspaces.${otherId}.manifest`]);
+    if (workspace.root.toLocaleLowerCase("en-US") === other.root.toLocaleLowerCase("en-US")) issue(`workspaces.${id}.root`, "overlapping-roots", `Workspace roots conflict: ${workspace.root} and ${other.root}.`, [`workspaces.${otherId}.root`]);
+    if (workspace.manifest !== null && workspace.manifest === other.manifest) issue(`workspaces.${id}.manifest`, "duplicate-manifest", `Manifest is already declared by workspace ${otherId}.`, [`workspaces.${otherId}.manifest`]);
   }
   const assignments = new Map();
-  for (const kind of ["applications", "packages", "unmanaged"]) for (const [id, entry] of Object.entries(config[kind])) {
+  for (const kind of ["applications", "packages", "technical", "unmanaged"]) for (const [id, entry] of Object.entries(config[kind] ?? {})) {
     const field = `${kind}.${id}.workspaceId`;
     if (!Object.hasOwn(config.workspaces, entry.workspaceId)) issue(field, "unknown-workspace", `Unknown workspace ${entry.workspaceId}.`);
     if (assignments.has(entry.workspaceId)) issue(field, "duplicate-owner", `Workspace ${entry.workspaceId} has more than one owner.`, [assignments.get(entry.workspaceId)]);
     assignments.set(entry.workspaceId, field);
   }
-  for (const [id] of workspaces) if (!assignments.has(id)) issue(`workspaces.${id}`, "unassigned-workspace", "Assign this workspace to an application, package, or an explicit unmanaged declaration.");
+  for (const [id] of workspaces) if (!assignments.has(id)) issue(`workspaces.${id}`, "unassigned-workspace", "Assign this workspace to an application, package, technical owner, or an explicit unmanaged declaration.");
   for (const [id, app] of Object.entries(config.applications)) {
     const field = `applications.${id}`;
     if (app.profile.id === "node-server") {
@@ -136,6 +140,7 @@ export function validateRepositoryModelConfig(config) {
   issues.push(...validateExternalPackageContracts(config));
   issues.push(...validateRepositorySystemConfig(config));
   issues.push(...validateRepositoryToolingValues(config));
+  if (config.testingSystem !== undefined) issues.push(...validateTestingSystemConfig(config.testingSystem, config));
   return issues;
 }
 
@@ -158,8 +163,11 @@ export function resolveRepositoryModel(config) {
   const packages = Object.entries(config.packages).map(([packageId, pkg]) => ({ ...structuredClone(pkg), id: packageId,
     root: config.workspaces[pkg.workspaceId].root, owner: { kind: "package", packageId, workspaceId: pkg.workspaceId } }));
   const unmanaged = Object.entries(config.unmanaged).map(([id, value]) => ({ id, ...value, root: config.workspaces[value.workspaceId].root }));
+  const technical = Object.entries(config.technical ?? {}).map(([id, value]) => ({ id, ...structuredClone(value),
+    root: config.workspaces[value.workspaceId].root, owner: { kind: "technical", technicalId: id, workspaceId: value.workspaceId } }));
   return { apiVersion: "repoatlas.repository-model/v1", catalogVersion: catalog.version,
-    fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, unmanaged,
+    fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, technical, unmanaged,
+    ...(config.testingSystem === undefined ? {} : { testingSystem: structuredClone(config.testingSystem) }),
     tooling: structuredClone(config.tooling), ...(config.system === undefined ? {} : { system: structuredClone(config.system) }),
     ...(config.externalPackages === undefined ? {} : { externalPackages: structuredClone(config.externalPackages) }),
     analysis: { status: "not-run" } };
@@ -185,6 +193,10 @@ export function resolveRepositoryOwner(model, path) {
     // auto requires observed directories in R2/R3; a file's name cannot establish a role.
     const role = Object.entries(pkg.observedRoles ?? resolvePackageRoles(pkg)).find(([, directory]) => inside(workspacePath(pkg.root, directory), path))?.[0] ?? null;
     return { status: "declared", owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, applicationId: null, packageId: pkg.id, unitId: null, role, path: pkg.root };
+  }
+  for (const entry of model.technical ?? []) if (entry.workspaceId === owningWorkspaceId) {
+    return { status: "declared", owner: entry.owner, scope: { kind: "technical", technicalId: entry.id },
+      applicationId: null, packageId: null, technicalId: entry.id, unitId: null, role: null, path: entry.root };
   }
   const unmanaged = model.unmanaged.find((entry) => entry.workspaceId === owningWorkspaceId);
   return { status: path === "." ? "repository" : "unmanaged", owner: path === "." ? { kind: "repository" } : null,

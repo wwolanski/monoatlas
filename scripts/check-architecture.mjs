@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isBuiltin } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
@@ -10,8 +10,8 @@ const codePattern = /\.(?:[cm]?js|tsx?)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
 const layeredOwners = {
   domain: ["architecture", "configuration", "rules", "diagnostics"],
-  application: ["analysis", "inspection", "seed", "changes"],
-  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions"],
+  application: ["analysis", "inspection", "seed", "changes", "testing"],
+  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions", "testing", "testing-evidence"],
   composition: [],
   public: [],
 };
@@ -28,6 +28,7 @@ const layeredOwnerDependencies = {
     inspection: [],
     seed: [],
     changes: [],
+    testing: [],
   },
   infrastructure: {
     repository: ["configuration", "eslint"],
@@ -38,6 +39,8 @@ const layeredOwnerDependencies = {
     generation: [],
     workspace: ["configuration", "eslint", "generation", "repository"],
     extensions: ["repository", "configuration"],
+    testing: [],
+    "testing-evidence": ["testing"],
   },
 };
 const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
@@ -291,15 +294,33 @@ export function getArchitectureIssues(root = repositoryRoot) {
   }
   // Browser-safe exports must stay safe transitively, even when the web build tree-shakes them.
   const visitedBrowser = new Set();
+  // The shared selector matcher is a pure dependency. Audit its complete
+  // installed dependency graph instead of maintaining a second glob grammar.
+  const browserPureDependencies = new Set(["minimatch", "brace-expansion", "balanced-match"]);
   const checkBrowser = (file) => {
     if (visitedBrowser.has(file)) return;
     visitedBrowser.add(file);
     for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
       if (typeOnly) continue;
       if (isBuiltin(specifier)) report(file, "This module is reachable from a browser export and cannot import Node runtime modules.");
-      const target = resolveLocal(file, specifier);
-      if (!target && !isBuiltin(specifier)) report(file, `Browser data exports must remain independent of runtime packages such as ${specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
-      if (target && fileSet.has(target)) checkBrowser(target);
+      let target = resolveLocal(file, specifier);
+      if (!target && !isBuiltin(specifier) && browserPureDependencies.has(specifier)) {
+        try {
+          const require = createRequire(path.join(root, file));
+          const manifestPath = require.resolve(`${specifier}/package.json`);
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+          const browserEntry = (value) => typeof value === "string" ? value
+            : value && typeof value === "object" ? ["browser", "import", "default"].map((condition) => browserEntry(value[condition])).find(Boolean) : null;
+          const entry = browserEntry(manifest.exports?.["."] ?? manifest.exports) ?? manifest.module ?? manifest.main;
+          if (!entry) throw Object.assign(new Error("No supported browser/import entry."), { code: "BROWSER_EXPORT_UNAVAILABLE" });
+          const resolved = path.resolve(path.dirname(manifestPath), entry);
+          target = path.relative(root, resolved).split(path.sep).join("/");
+        } catch (error) { report(file, `Declared pure browser dependency ${specifier} is unavailable: ${error.code}.`); }
+      } else if (!target && !isBuiltin(specifier)) report(file, `Browser data exports must remain independent of runtime packages such as ${specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
+      if (target && (fileSet.has(target) || file.includes("node_modules/") || target.includes("node_modules/"))) {
+        if (fs.existsSync(path.join(root, target))) checkBrowser(target);
+        else report(file, `Browser dependency does not resolve: ${specifier}.`);
+      }
     }
   };
   for (const subpath of ["./architecture", "./registry"]) {

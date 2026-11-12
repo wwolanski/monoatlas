@@ -1,0 +1,127 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
+  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { createConfig } from "../../../support/create-config.js";
+import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
+import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
+const applications = { storefront: { kind: "react-client", root: "apps/storefront", testing: { coverage: "none" } } };
+const resolve = (value) => resolveRepositoryConfig(explicitFixtureConfig(value), process.cwd());
+
+describe("identified application boundaries", () => {
+  it("keeps identity separate from location and derives all application paths", () => {
+    expect(resolveClientApplication(applications)).toMatchObject({
+      id: "storefront", kind: "react-client", root: "apps/storefront",
+      paths: { source: "apps/storefront/src", features: "apps/storefront/src/features", tests: "apps/storefront/tests" },
+    });
+    expect(resolveClientApplication({ storefront: { ...applications.storefront, root: "web" } })).toMatchObject({
+      id: "storefront", paths: { source: "web/src", tests: "web/tests" },
+    });
+  });
+
+  it("uses the same paths and test choices in seed, persisted config, checker and ESLint", () => {
+    const design = createSeedDesign({ applications, paths: { packages: "packages" } });
+    const project = createSeedProject(JSON.parse(JSON.stringify(design)));
+    const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
+    const config = JSON.parse(files[".repoatlas/config.yaml"]);
+    expect(config).not.toHaveProperty("configVersion");
+    expect(config).toMatchObject({ catalogVersion: 1,
+      workspaces: { storefront: { root: "apps/storefront", manifest: "apps/storefront/package.json" } },
+      applications: { storefront: { workspaceId: "storefront", profile: { id: "react-client", version: 1 }, units: design.featureNames,
+        testing: { coverage: "none" } } },
+      packages: {}, unmanaged: {},
+    });
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    expect(config.tooling.paths.packages).toBe("apps/storefront/packages");
+    expect(config.tooling.paths).toHaveProperty("tsconfig");
+    const manifest = JSON.parse(files["apps/storefront/package.json"]);
+    expect(manifest.scripts).not.toHaveProperty("test:coverage");
+    expect(manifest.devDependencies).not.toHaveProperty("@vitest/coverage-v8");
+    expect(files["apps/storefront/vitest.config.js"]).not.toContain('provider: "v8"');
+    expect(files["apps/storefront/README.md"]).not.toContain("npm run test:coverage");
+    expect(JSON.parse(files["package.json"]).workspaces).toEqual(["apps/storefront"]);
+  });
+
+  it("keeps test adoption explicit for an existing application", () => {
+    const config = resolve({ applications: { web: { kind: "react-client", root: "apps/web" } } });
+    expect(config.model.applications[0].paths.tests).toBe("apps/web/tests");
+    expect(config.model.applications[0].testing).toBeNull();
+    expect(createSeedDesign().applications.client.testing.coverage).toBe("v8");
+  });
+
+  it("explains derived paths without suggesting overrides and permits absent optional feature test subtrees", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-app-layout-"));
+    try {
+      fs.mkdirSync(path.join(root, "apps/storefront/src/features"), { recursive: true });
+      fs.mkdirSync(path.join(root, "apps/storefront/src/app"), { recursive: true });
+      fs.writeFileSync(path.join(root, "apps/storefront/src/app/main.tsx"), "export {};\n");
+      fs.writeFileSync(path.join(root, "apps/storefront/package.json"), JSON.stringify({ name: "storefront" }));
+      const config = resolveRepositoryConfig(explicitFixtureConfig({ applications, paths: { packages: null, tsconfig: null },
+        tools: { knip: { enabled: false }, typecheck: { enabled: false } } }), root);
+      const issue = validateRepositoryLayout(config, { command: "lint" }).find((entry) => entry.field.includes("tests"));
+      expect(issue.hint).toContain("owning application");
+      expect(issue.hint).not.toContain("tests: null");
+      fs.mkdirSync(path.join(root, "apps/storefront/tests"));
+      expect(validateRepositoryLayout(config, { command: "lint" })).toEqual([]);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.each(["source", "features", "tests"])("rejects independent authored paths.%s and tampered seed projections", (key) => {
+    const oldShape = explicitFixtureConfig({ applications });
+    oldShape.paths = { [key]: "elsewhere" };
+    expect(() => resolveRepositoryConfig(oldShape, process.cwd())).toThrow("incomplete or invalid explicit configuration");
+    expect(() => createSeedDesign({ applications, paths: { [key]: "elsewhere" } })).toThrow("unknown field");
+    const design = createSeedDesign({ applications });
+    expect(() => createSeedProject({ ...design, paths: { ...design.paths, [key]: "elsewhere" } })).toThrow("derived application projection");
+    expect(() => createConfig({ config: oldShape })).toThrow();
+  });
+
+  it("rejects duplicate testing ownership and resolves the deepest nested package owner", () => {
+    const duplicateTesting = explicitFixtureConfig({ applications });
+    duplicateTesting.testing = { client: {} };
+    expect(() => resolveRepositoryConfig(duplicateTesting, process.cwd())).toThrow("incomplete or invalid explicit configuration");
+    expect(() => createSeedDesign({ applications, paths: { packages: "apps" } })).toThrow("overlap");
+    const nestedPackage = repositoryModelConfig({
+      apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
+      servers: [], unmanaged: [],
+      packages: [{ id: "nested", workspaceId: "nested", root: "apps/storefront/packages/nested", name: "@shop/nested", capabilities: ["node"] }],
+    });
+    expect(validateRepositoryModelConfig(nestedPackage)).toEqual([]);
+    expect(resolveRepositoryOwner(resolveRepositoryModel(nestedPackage), "apps/storefront/packages/nested/src/index.js").owner)
+      .toMatchObject({ kind: "package", packageId: "nested" });
+
+    const sameRootPackage = repositoryModelConfig({
+      apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
+      servers: [], unmanaged: [],
+      packages: [{ id: "same", workspaceId: "same", root: "apps/storefront", name: "@shop/same", capabilities: ["node"] }],
+    });
+    expect(validateRepositoryModelConfig(sameRootPackage)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "overlapping-roots" }),
+    ]));
+  });
+
+  it.each([
+    {},
+    { first: { kind: "react-client", root: "first" }, second: { kind: "react-client", root: "second" } },
+    { client: { kind: "server", root: "server" } },
+    { "invalid/id": { kind: "react-client", root: "client" } },
+    ...[".", "", "../client", "/client", "client/../other", "client//web", ".repoatlas", "node_modules/client"].map((root) => ({ client: { kind: "react-client", root } })),
+    { client: { kind: "react-client", root: "client", source: "custom" } },
+  ])("rejects unsupported or ambiguous declarations: %j", (value) => {
+    expect(() => normalizeApplications(value)).toThrow();
+  });
+
+  it("keeps fixed choices and configurable choices represented in the same catalog and schema", () => {
+    for (const [key, choices] of Object.entries(clientTestingCatalog.options)) {
+      expect(Object.keys(clientTestingCatalog.decisions[key].options)).toEqual(choices);
+      expect(applicationsConfigSchema.additionalProperties.properties.testing.properties[key].enum).toEqual(choices);
+    }
+    expect(applicationsConfigSchema.maxProperties).toBe(1);
+    expect(clientTestingCatalog.scope).toBe("application");
+  });
+});

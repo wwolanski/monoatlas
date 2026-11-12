@@ -1,0 +1,101 @@
+import { describe, expect, it } from "vitest";
+
+import { lintMessageRegistry, inspectRule } from "@/domain/rules/registry/index.js";
+import { defineMessage } from "@/domain/rules/registry/define-message.js";
+import { withProjectionLimitation } from "@/domain/rules/registry/architecture-metadata.js";
+import { getRuleArchitectureMetadata } from "@/composition/policy-effects.js";
+import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js";
+
+const inspection = (id) => inspectRule(lintMessageRegistry, id);
+const inventoryRuleIds = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code));
+
+describe("M5 architecture inventory declarations", () => {
+  it("adds an explicit unmapped reason while retaining and extending rule inputs", () => {
+    const definition = defineMessage({
+      code: "INVENTORY-TEST",
+      summary: "Inventory fixture.",
+      configuration: { inputs: [{ path: "paths.source", role: "scope", description: "Source root." }] },
+      executors: [],
+    });
+    const mapped = withProjectionLimitation(definition, "No spatial evaluator is available.", [
+      { path: "architecture", role: "profile", description: "Resolved architecture profile." },
+    ]);
+
+    expect(mapped.configuration.architecture).toEqual({
+      status: "unmapped", effects: [], reason: "No spatial evaluator is available.",
+    });
+    expect(mapped.configuration.inputs.map(({ path }) => path)).toEqual(["paths.source", "architecture"]);
+  });
+
+  it("gives every inventoried rule an explicit projection status and reason", () => {
+    for (const id of inventoryRuleIds) {
+      const metadata = inspection(id).configuration.architecture;
+      expect(metadata.reason, id).not.toMatch(/No architecture effects are mapped yet/);
+      expect(metadata.status, id).toMatch(/^(declared|unmapped)$/);
+      expect(Array.isArray(metadata.effects), id).toBe(true);
+      expect(metadata.status !== "unmapped" || metadata.effects.length === 0, id).toBe(true);
+      const inputs = inspection(id).configuration.inputs;
+      expect(inputs.length, id).toBeGreaterThan(id.startsWith("REACT-") ? -1 : 0);
+      const referencedDecisions = inputs.map(({ path }) =>
+        path.match(/^architecture(?:\.features\.<feature>)?\.decisions\.([^.]+)$/)?.[1]).filter(Boolean);
+      expect(referencedDecisions.every((decision) => Object.hasOwn(architectureDecisionCatalog.decisions, decision)), id).toBe(true);
+    }
+  });
+
+  it("exposes concrete integration and analysis-scope inputs through inspect-rule", () => {
+    const cases = [
+      ["BOUNDARY-024", "architecture.features.<feature>.decisions.workflow-engine"],
+      ["STATE-001", "architecture.features.<feature>.decisions.state-engine"],
+      ["BOUNDARY-031", "architecture.features.<feature>.decisions.state-selectors"],
+      ["PURITY-001", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["PURITY-001", "architecture.features.<feature>.decisions.ui-model"],
+      ["PURITY-002", "architecture.features.<feature>.decisions.ui-state-selectors"],
+      ["PURITY-002", "architecture.features.<feature>.decisions.ui-model"],
+      ["STATE-009", "architecture.features.<feature>.decisions.state-access"],
+      ["STATE-009", "architecture.features.<feature>.decisions.ui-state-access"],
+      ["PLACEMENT-001", "architecture.features.<feature>.decisions.ui-hooks"],
+      ["STATE-012", "architecture.features.<feature>.decisions.ui-local-state"],
+      ["BOUNDARY-033", "architecture.features.<feature>.decisions.ui-model"],
+      ["QUERY-001", "architecture.features.<feature>.decisions.server-cache-library"],
+      ["QUERY-006", "typescript.manifest"],
+      ["QUERY-006", "typescript.lintProject"],
+      ["QUERY-006", "typescript.projects"],
+      ["QUERY-006", "paths.tsconfig"],
+      ["ZUSTAND-001", "architecture.features.<feature>.decisions.state-subscriptions"],
+      ["ZUSTAND-003", "paths.features"],
+      ["ZUSTAND-003", "resolved store target and statePolicy.subscriptions"],
+      ["XSTATE-001", "architecture.features.<feature>.decisions.workflow-engine"],
+      ["DEPS-008", "architecture.features.<feature>.decisions.server-cache-library"],
+      ["IMPORT-001", "paths.source"],
+      ["TEST-005", "testing"],
+      ["TYPE-001", "typeLocality.ignoredPrefixes"],
+      ["VITEST-001", "testingSystem.suites[].runner"],
+      ...["TYPESCRIPT-001", "TYPESCRIPT-003", "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007"]
+        .flatMap((id) => ["typescript.manifest", "typescript.lintProject", "typescript.projects", "paths.tsconfig"]
+          .map((path) => [id, path])),
+    ];
+
+    for (const [id, path] of cases) {
+      expect(inspection(id).configuration.inputs.map((input) => input.path), id).toContain(path);
+    }
+  });
+
+  it("limits typed Query parser-project inputs to QUERY-006", () => {
+    const typedInputs = ["typescript.manifest", "typescript.lintProject", "typescript.projects", "paths.tsconfig"];
+    const queryInputs = (id) => inspection(id).configuration.inputs.map(({ path }) => path);
+    for (const path of typedInputs) expect(queryInputs("QUERY-006")).toContain(path);
+    for (const id of ["QUERY-001", "QUERY-002", "QUERY-003", "QUERY-004", "QUERY-005", "QUERY-007"]) {
+      expect(queryInputs(id).filter((path) => typedInputs.includes(path)), id).toEqual([]);
+    }
+  });
+
+  it("keeps import and integration rules explicitly outside spatial projection", () => {
+    for (const id of ["BOUNDARY-001", "BOUNDARY-024", "QUERY-001", "XSTATE-001", "DEPS-008"]) {
+      const metadata = getRuleArchitectureMetadata(id);
+      expect(metadata.status, id).toBe("unmapped");
+      expect(metadata.effects, id).toEqual([]);
+      expect(metadata.projection.support, id).toBe("unsupported");
+      expect(metadata.projection.reason, id).not.toBe("");
+    }
+  });
+});

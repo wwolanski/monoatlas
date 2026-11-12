@@ -1,6 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
+import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
 
 const apiVersion = "repoatlas.change-plan/v3";
 const packageCreationApiVersion = "repoatlas.package-creation/v1";
@@ -142,6 +143,11 @@ export function planPackageCreation({ root, change } = {}, operations) {
       policy: rendered.policy,
       contract: rendered.contract,
     };
+  }
+  addTestingOwnerScope(targetContract, { owner: `package:${change.packageId}` });
+  if (targetContract.testingSystem?.owners.some((entry) => entry.owner === `package:${change.packageId}`)) {
+    task("configure-testing-owner", `packages.${change.packageId}`,
+      `Declare a primary test suite for package:${change.packageId} before treating its testing as managed.`);
   }
   const tsconfigPath = `${targetRoot}/tsconfig.json`;
   const projectPaths = targetContract.tooling.typescript.projects;
@@ -370,6 +376,10 @@ export function planPackageCreation({ root, change } = {}, operations) {
     configurationPaths: [
       `packages.${change.packageId}`,
       `workspaces.${change.workspaceId}`,
+      ...(targetContract.testingSystem ? [
+        "testingSystem.owners",
+        ...targetContract.testingSystem.gates.map((_, index) => `testingSystem.gates.${index}.scopeOwners`),
+      ] : []),
       "tooling.typescript.projects",
       "tooling.typescript.manifest",
       "tooling.tools.typecheck.projects",

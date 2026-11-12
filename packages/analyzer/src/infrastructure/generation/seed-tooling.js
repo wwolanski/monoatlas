@@ -1,6 +1,7 @@
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 /** React application tooling is rendered from data for identical browser and CLI output. */
@@ -62,6 +63,13 @@ export function createSeedTooling(design, sourceEntries) {
     tooling,
     externalPackages: generatedBrowserPackageContracts(toolingProjection.architecture),
   });
+  const owner = `application:${applicationId}`;
+  const repositoryTestRoot = repositoryPath(design.paths.tests);
+  const testRoot = root === "." ? repositoryTestRoot : repositoryTestRoot.slice(root.length + 1);
+  const suites = application.testing ? [generatedTestSuite({ id: `${applicationId}-unit`, owner, kind: "unit", runner: "vitest",
+    runnerVersion: "4.1.9", cwd: root, environment: application.testing.environment ?? "jsdom",
+    files: [`${testRoot}/src/**/*.unit.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] })] : [];
+  config.testingSystem = generatedTestingSystem(config, suites);
   const knip = {
     $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".repoatlas/**"],
     project: [...new Set([paths.source, paths.packages, paths.tests].filter(Boolean))]

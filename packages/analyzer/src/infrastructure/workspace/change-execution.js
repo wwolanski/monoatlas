@@ -21,10 +21,42 @@ function appendReviewedSequence(document, path, targetValues, allowedAddition) {
     throw new Error(`Configuration update would replace existing values in ${path.join(".")}. Recompute the plan.`);
   }
   const additions = targetValues.slice(currentValues.length);
-  if (additions.length > 1 || additions.some((value) => value !== allowedAddition)) {
+  if (additions.length > 1 || additions.some((value) => canonicalJson(value) !== canonicalJson(allowedAddition))) {
     throw new Error(`Configuration update contains an unreviewed value in ${path.join(".")}. Recompute the plan.`);
   }
   for (const value of additions) sequence.add(value);
+}
+
+function appendPackageTestingScope(document, targetContract, packageId) {
+  const current = document.toJS().testingSystem;
+  if (!current) return;
+
+  const target = targetContract.testingSystem;
+  const owner = `package:${packageId}`;
+  const expectedOwner = {
+    owner,
+    sourceRoots: ["src"],
+    testRoot: "tests",
+    management: "unmanaged",
+    reason: "The owner was added by a repository change without an established primary test suite; declare its suite before treating testing as managed.",
+  };
+  appendReviewedSequence(document, ["testingSystem", "owners"], target?.owners, expectedOwner);
+
+  if (!Array.isArray(current.gates) || !Array.isArray(target?.gates) || current.gates.length !== target.gates.length) {
+    throw new Error("Configuration update would replace testingSystem.gates while adding a package. Recompute the plan.");
+  }
+  for (const [index, gate] of current.gates.entries()) {
+    const targetGate = target.gates[index];
+    if (!Array.isArray(gate?.scopeOwners) || !Array.isArray(targetGate?.scopeOwners)) {
+      throw new TypeError(`Configuration field testingSystem.gates.${index}.scopeOwners must remain a YAML sequence.`);
+    }
+    const expectedGate = structuredClone(gate);
+    if (!expectedGate.scopeOwners.includes(owner)) expectedGate.scopeOwners.push(owner);
+    if (canonicalJson(targetGate) !== canonicalJson(expectedGate)) {
+      throw new Error(`Configuration update contains an unreviewed change to testingSystem.gates.${index}. Recompute the plan.`);
+    }
+    appendReviewedSequence(document, ["testingSystem", "gates", index, "scopeOwners"], targetGate.scopeOwners, owner);
+  }
 }
 
 function setTargetConfiguration(document, plan) {
@@ -48,6 +80,7 @@ function setTargetConfiguration(document, plan) {
       plan.targetContract.tooling.typescript.manifest, `${plan.change.root}/src/**/*.ts`);
     appendReviewedSequence(document, ["tooling", "tools", "typecheck", "projects"],
       plan.targetContract.tooling.tools.typecheck.projects, tsconfigPath);
+    appendPackageTestingScope(document, plan.targetContract, plan.change.packageId);
     return;
   }
   throw new TypeError("Configuration updates require reviewed repository model paths.");

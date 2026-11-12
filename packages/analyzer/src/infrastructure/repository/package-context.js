@@ -29,9 +29,16 @@ function packageInventory(settings = {}, cwd = process.cwd()) {
   const packagesPath = settings.paths?.packages;
   if (!packagesPath || settings.packagePolicy?.enabled === false) return [];
   const policy = normalizePackagePolicy(settings.packagePolicy, packagesPath);
-  const cacheKey = JSON.stringify([repositoryRoot, packagesPath, policy]);
+  const declarations = Array.isArray(settings.declaredPackageInventory) ? settings.declaredPackageInventory : null;
+  const cacheKey = JSON.stringify([repositoryRoot, packagesPath, policy, declarations]);
   if (inventoryCache.has(cacheKey)) return inventoryCache.get(cacheKey);
-  const inventory = scanPackageInventory(repositoryRoot, { scope: packagesPath });
+  const declarationsByRoot = new Map((declarations ?? []).map(({ root, policy: declaredPolicy }) => [root, declaredPolicy]));
+  const inventory = declarations
+    ? { packages: declarations.flatMap(({ root }) => {
+      const declared = scanPackageInventory(repositoryRoot, { scope: root }).packages.find((entry) => entry.relative === root);
+      return declared ? [declared] : [];
+    }) }
+    : scanPackageInventory(repositoryRoot, { scope: packagesPath });
   const packageNames = new Map();
   const result = inventory.packages.map((entry) => {
     const manifest = readPackageManifest(entry, { requireName: true });
@@ -43,7 +50,12 @@ function packageInventory(settings = {}, cwd = process.cwd()) {
       );
     }
     packageNames.set(name, entry.relative);
-    const packagePolicy = policy.packages[entry.relative] ?? {
+    const declaredPolicy = declarationsByRoot.get(entry.relative);
+    const scopedPolicy = declaredPolicy
+      ? normalizePackagePolicy({ enabled: true, defaultLayout: declaredPolicy.layout,
+        typeLocality: declaredPolicy.typeLocality, packages: { [entry.relative]: declaredPolicy } }, entry.relative).packages[entry.relative]
+      : null;
+    const packagePolicy = scopedPolicy ?? policy.packages[entry.relative] ?? {
       enabled: true,
       layout: policy.defaultLayout,
       enforcePublicImports: true,

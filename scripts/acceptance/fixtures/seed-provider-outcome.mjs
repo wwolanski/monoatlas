@@ -59,13 +59,37 @@ function commentOnlyCandidates({ projections, operations }) {
 export function assertSeedProviderOutcome(analysis, {
   root,
   projections = [],
+  participantProjections = projections,
   operations = [],
   additionalDiagnosticKeys = [],
+  additionalParticipantFiles = [],
 }) {
   assert.deepEqual(analysis.errors, []);
   assert.deepEqual(analysis.unknown, []);
   assert.ok(Array.isArray(analysis.execution?.records), "analysis must include execution records");
-  assert.deepEqual(analysis.execution.records.filter(({ status }) => ["failed", "unknown"].includes(status)), []);
+  assert.ok(Array.isArray(additionalParticipantFiles), "additional participant files must be an array");
+  const generatedE2e = new Set(participantProjections.flat().filter((entry) => entry?.kind === "file" && /\.e2e\.test\.[cm]?[jt]sx?$/.test(entry.path))
+    .map(({ path: file }) => file));
+  for (const relativePath of additionalParticipantFiles) {
+    assert.equal(typeof relativePath, "string", "additional participant file paths must be strings");
+    assert.ok(/\.e2e\.test\.[cm]?[jt]sx?$/i.test(relativePath),
+      `additional participant file must be an E2E test: ${relativePath}`);
+    assert.ok(!relativePath.includes("\\"), `additional participant file must use a consumer-relative POSIX path: ${relativePath}`);
+    const absolutePath = absoluteProjectionPath(root, relativePath);
+    const fileStat = fs.lstatSync(absolutePath);
+    assert.ok(fileStat.isFile() && fileStat.size > 0,
+      `additional participant file must be a nonempty regular file: ${relativePath}`);
+    const realRoot = fs.realpathSync(root);
+    const realPath = fs.realpathSync(absolutePath);
+    const relativeRealPath = path.relative(realRoot, realPath);
+    assert.ok(relativeRealPath && relativeRealPath !== ".." && !relativeRealPath.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relativeRealPath), `additional participant file must stay inside its consumer: ${relativePath}`);
+    generatedE2e.add(relativePath);
+  }
+  assert.deepEqual(analysis.execution.records.filter(({ status, ruleId, executor, scope }) => status === "failed" || status === "unknown" &&
+    !(ruleId === "TEST-025" && executor.provider === "repoatlas" && executor.rule === "testing-system" && scope.coverage === "unknown" &&
+      scope.paths.length > 0 && scope.paths.every((file) => generatedE2e.has(file)))), [],
+  "only static participant inspection of projected or explicitly named browser scenarios may retain unknown execution coverage");
 
   const expectedWarnings = [...commentOnlyCandidates({ projections, operations })]
     .filter(([relativePath, projectedContents]) => {

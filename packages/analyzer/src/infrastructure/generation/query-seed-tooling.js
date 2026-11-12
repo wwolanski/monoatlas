@@ -21,7 +21,7 @@ function relativePosixPath(from, to) {
 }
 
 /** Vite serves the generated app and its local, deterministic demo API. */
-export function createQuerySeedTooling(testRoot, features, exampleSet, applicationRoot = ".") {
+export function createQuerySeedTooling(testRoot, features, exampleSet, applicationRoot = ".", applicationId = "client") {
   if (features.length === 0) return { files: {}, fileMetadata: {}, viteImport: "", vitePlugin: "", readme: "" };
   if (!exampleSet) throw new TypeError("TanStack Query tooling needs the selected example set identity.");
   const demoApiPath = "scripts/_orders-demo-api.example.js";
@@ -78,7 +78,14 @@ export function ordersDemoApi() {
   };
 }
 `;
-  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/_${owner}-orders.example.spec.ts`, `import { expect, test } from "@playwright/test";
+  const tests = Object.fromEntries(features.map(({ owner }) => [`${testRoot}/_${owner}-orders.example.e2e.test.ts`, `/*
+ * @scenario-id seed-${applicationId}-${owner}-query-orders
+ * @targets application:${applicationId}
+ * @scenario The selected query example loads and changes an order through the demo API.
+ * @flow Browser journey → query-backed feature → local demo API.
+ * @expect The page loads orders, updates status, and reports API failure without stale invalidation.
+ */
+import { expect, test } from "@playwright/test";
 
 interface DemoOrder {
   readonly id: string;

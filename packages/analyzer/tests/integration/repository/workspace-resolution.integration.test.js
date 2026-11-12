@@ -1,0 +1,670 @@
+/*
+ * @scenario-id repoatlas-analyzer-repository-workspace-resolution
+ * @targets package:analyzer
+ * @scenario ignores installer links inside workspace node_modules without following them
+ * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
+ * @expect The analyzer reports the verified result: ignores installer links inside workspace node_modules without following them
+ */
+
+import fs from "node:fs";
+import { isBuiltin } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
+import { createWorkspaceResolver } from "../../../src/infrastructure/repository/workspace-resolver.js";
+import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
+import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
+import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
+import { evaluateWorkspaceGraphResult } from "../../../src/domain/architecture/workspace-graph.js";
+
+const roots = [];
+afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+const write = (root, filename, value) => {
+  fs.mkdirSync(path.dirname(path.join(root, filename)), { recursive: true });
+  fs.writeFileSync(path.join(root, filename), typeof value === "string" ? value : JSON.stringify(value));
+};
+function fixture(manager = "npm") {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-resolution-")); roots.push(root);
+  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }],
+    packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/nested/contracts", name: "@shop/contracts", capabilities: ["node", "browser"] }], unmanaged: [] });
+  config.model = resolveRepositoryModel(config);
+  write(root, "package.json", { name: "root", private: true, type: "module", packageManager: `${manager}@1.0.0`, workspaces: ["services/*", "packages/**"] });
+  if (manager === "pnpm") write(root, "pnpm-workspace.yaml", "packages:\n  - services/*\n  - packages/**\n");
+  write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0", dependencies: { "@shop/contracts": manager === "pnpm" ? "workspace:*" : "*" } });
+  write(root, "packages/nested/contracts/package.json", { name: "@shop/contracts", version: "1.0.0", type: "module", exports: {
+    ".": { types: "./dist/index.d.ts", browser: "./dist/browser.js", node: { import: "./dist/index.js", require: "./dist/index.cjs" } },
+    "./features/*": "./src/*.js", "./features/private/*": null,
+  }, imports: { "#local": "./src/internal.js" } });
+  write(root, "services/api/src/main.ts", "export {};\n");
+  write(root, "packages/nested/contracts/src/index.ts", "export const value = 1;\n");
+  write(root, "packages/nested/contracts/src/internal.js", "export const hidden = 1;\n");
+  write(root, "packages/nested/contracts/src/order.js", "export const order = 1;\n");
+  fs.mkdirSync(path.join(root, "node_modules/@shop"), { recursive: true });
+  fs.symlinkSync(path.join(root, "packages/nested/contracts"), path.join(root, "node_modules/@shop/contracts"), "dir");
+  const inventory = () => discoverWorkspaceInventory({ root, config });
+  const resolver = (projects = []) => createWorkspaceResolver({ root, config, inventory: inventory(), projects, resolverContext: createResolverContext() });
+  return { root, config, inventory, resolver };
+}
+
+function testingSuite(id, owner, include) {
+  return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.9", bridgeVersion: null,
+    cwd: ".", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],
+    files: { include: [include], exclude: [] }, timeoutMs: 30000, environment: "node", participants: [],
+    variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["all"] }], prerequisites: [],
+    coverage: { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] } };
+}
+
+describe("R2 workspace discovery", () => {
+  it("ignores installer links inside workspace node_modules without following them", () => {
+    const { root, inventory } = fixture();
+    const installed = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-installed-link-")); roots.push(installed);
+    write(installed, "package.json", { name: "installed-link-target" });
+    write(installed, "src/should-not-be-observed.ts", "export {};");
+    fs.symlinkSync(installed, path.join(root, "services/api/node_modules"), "dir");
+    const result = inventory();
+    expect(result.issues.filter(({ code }) => code === "source-symlink")).toEqual([]);
+    expect(result.files.some(({ path: filename }) => filename.includes("node_modules"))).toBe(false);
+  });
+
+  it("uses declared testing roles instead of a generic tests path segment for testOnly", () => {
+    const { root, config } = fixture();
+    write(root, "packages/nested/contracts/src/domain/rules/registry/tests/index.ts", "export const productionRule = true;\n");
+    write(root, "packages/nested/contracts/tests/support/test-helper.ts", "export const helper = true;\n");
+    write(root, "packages/nested/contracts/tests/src/contract.unit.test.js", "import { test } from 'vitest'; test('contract', () => {});\n");
+    config.testingSystem = {
+      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [
+        { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null },
+      ],
+      suites: [
+        testingSuite("api-unit", "application:api", "services/api/tests/**/*.unit.test.js"),
+        testingSuite("contracts-unit", "package:contracts", "packages/nested/contracts/tests/**/*.unit.test.js"),
+        testingSuite("repository-unit", "repository", "tests/**/*.unit.test.js"),
+      ],
+      gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+    const files = discoverWorkspaceInventory({ root, config }).files;
+    const byPath = (filename) => files.find((file) => file.path === filename);
+    expect(byPath("packages/nested/contracts/src/domain/rules/registry/tests/index.ts")).toMatchObject({
+      owner: { kind: "package", packageId: "contracts" }, testOnly: false,
+    });
+    expect(byPath("packages/nested/contracts/tests/support/test-helper.ts")).toMatchObject({ testOnly: true });
+    expect(byPath("packages/nested/contracts/tests/src/contract.unit.test.js")).toMatchObject({ testOnly: true });
+  });
+
+  it("treats non-executable files under the declared E2E root as test support for dependency ownership", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "packages/nested/contracts/package.json", {
+      name: "@shop/contracts", version: "1.0.0", type: "module",
+      exports: { "./features/*": "./src/*.js" },
+      devDependencies: { "@playwright/test": "^1.64.1" },
+    });
+    write(root, "packages/nested/contracts/tests/e2e/helpers.ts", 'import { expect } from "@playwright/test"; export const check = expect;\n');
+    write(root, "packages/nested/contracts/tests/e2e/journey.e2e.test.ts", 'import { test } from "@playwright/test"; import { check } from "./helpers.js"; test("journey", () => { void check; });\n');
+    write(root, "packages/nested/contracts/src/runtime.ts", 'import { expect } from "@playwright/test"; void expect;\n');
+    write(root, "node_modules/@playwright/test/package.json", { name: "@playwright/test", version: "1.64.1", main: "index.js" });
+    write(root, "node_modules/@playwright/test/index.js", "exports.expect = () => {}; exports.test = () => {};\n");
+    config.testingSystem = {
+      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [
+        { owner: "application:api", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "This fixture exercises package-owned E2E dependency classification only." },
+        { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+      ],
+      suites: [{ ...testingSuite("contracts-e2e", "package:contracts", "packages/nested/contracts/tests/e2e/**/*.e2e.test.ts"),
+        kind: "e2e", runner: "playwright", runnerVersion: "1.64.1", environment: "browser" }],
+      gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+
+    const observedInventory = inventory();
+    expect(observedInventory.files.find(({ path: file }) => file === "packages/nested/contracts/tests/e2e/helpers.ts"))
+      .toMatchObject({ testOnly: true });
+    const graph = observeWorkspaceImports({ root, config, inventory: observedInventory, projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges.find(({ path: file, packageName }) => file === "packages/nested/contracts/tests/e2e/helpers.ts" && packageName === "@playwright/test"))
+      .toMatchObject({ status: "resolved", testOnly: true });
+    expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
+      .toEqual([
+        { ruleId: "DEPS-015", path: "packages/nested/contracts/src/runtime.ts" },
+        { ruleId: "DEPS-015", path: "packages/nested/contracts/src/runtime.ts" },
+      ]);
+  });
+
+  it("rejects executor paths that escape the declared repository", () => {
+    const config = repositoryModelConfig();
+    config.tooling.typescript.projects = ["../outside/tsconfig.json"];
+    config.tooling.tools.knip.directory = "/outside";
+    expect(() => resolveRepositoryModel(config)).toThrow(/Executor inputs must be normalized paths inside this repository/);
+  });
+  it.each(["npm", "pnpm"])("discovers %s scoped nested workspace once and permits installer symlinks", (manager) => {
+    const { inventory } = fixture(manager);
+    const observed = inventory();
+    expect(observed.issues).toEqual([]);
+    expect(observed.nodes.map((node) => node.id)).toEqual(["$root", "api", "contracts"]);
+    expect(observed.files.find((file) => file.path.endsWith("main.ts"))).toMatchObject({ workspaceId: "api", host: "node" });
+    expect(observed.manager.name).toBe(manager);
+  });
+  it("rejects duplicate installed identities, nested manifests and conflicting lockfiles", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/package.json", { name: "@shop/contracts" });
+    write(root, "services/api/src/nested/package.json", { name: "hidden" });
+    write(root, "pnpm-lock.yaml", "lockfileVersion: 9.0");
+    expect(inventory().issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["manager-conflict", "nested-manifest", "duplicate-package-name"]));
+  });
+  it("rejects wrong workspace/link declarations and unsupported PnP without guessing", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/package.json", { name: "api", dependencies: { missing: "workspace:*", "@shop/contracts": "file:../../elsewhere" } });
+    write(root, ".pnp.cjs", "module.exports = {};\n");
+    expect(inventory().issues.map((issue) => issue.code)).toEqual(expect.arrayContaining(["workspace-dependency", "workspace-link", "unsupported-manager"]));
+  });
+  it.each(["tgz", "tar.gz"]) ("treats an installed file: .%s package archive as external", (suffix) => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-ąż-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, `repoatlas-analyzer-2.0.0.${suffix}`);
+    // Inventory recognizes the package-manager artifact by path and file type; it never parses archive contents.
+    fs.writeFileSync(archive, "not parsed as source or ownership data");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "2.0.0",
+      exports: { ".": "./index.js", "./private/*": null } });
+    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "resolved", packageName: "@repoatlas/analyzer", toWorkspaceId: null, installedVersion: "2.0.0" });
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer/private/internal" }))
+      .toMatchObject({ status: "blocked", public: false });
+  });
+  it("fails closed for a missing local tarball and a missing installed tarball package", () => {
+    const { root, inventory, resolver } = fixture();
+    const archive = path.join(os.tmpdir(), "repoatlas-missing-local-package-2.0.0.tgz");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "dependency-tarball" })]));
+
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const presentArchive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    fs.writeFileSync(presentArchive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${presentArchive}` } });
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("not installed") });
+  });
+  it("does not treat unsupported file archive suffixes as package tarballs", () => {
+    const { root, inventory } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas unsupported-archive-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tar");
+    fs.writeFileSync(archive, "opaque archive bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
+      code: "workspace-link",
+      field: "services/api/package.json#dependencies.@repoatlas/analyzer",
+    })]));
+  });
+  it.each(["file", "link"]) ("continues to reject %s: directories outside the repository as workspace ownership links", (protocol) => {
+    const { root, inventory } = fixture();
+    const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-external-workspace-")); roots.push(externalDirectory);
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@shop/contracts": `${protocol}:${externalDirectory}` } });
+    expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
+      code: "workspace-link",
+      field: "services/api/package.json#dependencies.@shop/contracts",
+    })]));
+  });
+  it("checks installed tarball package name and semantic version", () => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    fs.writeFileSync(archive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@wrong/analyzer", version: "not-semver",
+      exports: { ".": "./index.js" } });
+    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("identity") });
+
+    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "not-semver",
+      exports: { ".": "./index.js" } });
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+      .toMatchObject({ status: "unresolved", reason: expect.stringContaining("invalid or missing version") });
+  });
+  it("does not let an external tarball replace a declared workspace owner", () => {
+    const { root, inventory, resolver } = fixture();
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "shop-contracts-1.0.0.tgz");
+    fs.writeFileSync(archive, "opaque tarball bytes");
+    write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
+      dependencies: { "@shop/contracts": `file:${archive}` } });
+    fs.rmSync(path.join(root, "node_modules/@shop/contracts"), { recursive: true, force: true });
+    write(root, "node_modules/@shop/contracts/package.json", { name: "@shop/contracts", version: "1.0.0",
+      exports: { ".": "./index.js", "./private/*": null } });
+    write(root, "node_modules/@shop/contracts/index.js", "export {};\n");
+    expect(inventory().issues).toEqual([]);
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@shop/contracts/private/order" }))
+      .toMatchObject({ status: "unresolved", toWorkspaceId: "contracts", reason: expect.stringContaining("Workspace link is missing") });
+  });
+  it("detects source symlinks and fingerprints additions, edits and deletions", () => {
+    const { root, inventory } = fixture();
+    const before = workspaceInputFingerprint(root);
+    write(root, "services/api/src/new.ts", "export {};\n");
+    expect(workspaceInputFingerprint(root)).not.toBe(before);
+    fs.unlinkSync(path.join(root, "services/api/src/new.ts"));
+    expect(workspaceInputFingerprint(root)).toBe(before);
+    fs.symlinkSync(path.join(root, "packages/nested/contracts/src"), path.join(root, "services/api/src/link"), "dir");
+    expect(fs.lstatSync(path.join(root, "services/api/src/link")).isSymbolicLink()).toBe(true);
+    const observed = inventory();
+    expect(observed.issues).toEqual([expect.objectContaining({ field: "services/api/src/link", code: "source-symlink" })]);
+    expect(observed.files.some(({ path: file }) => file.startsWith("services/api/src/link/"))).toBe(false);
+  });
+});
+
+describe("R2 conditional package targets", () => {
+  it("preserves key order, nested conditions, wildcard specificity and blocked subpaths", () => {
+    expect(resolvePackageTarget({ browser: "./browser.js", node: { import: "./node.js", require: "./node.cjs" }, default: "./default.js" }, ".", ["node", "require"]))
+      .toMatchObject({ status: "resolved", target: "./node.cjs", conditions: ["node", "require"] });
+    expect(resolvePackageTarget({ "./*": "./src/*.js", "./private/*": null }, "./private/secret", ["node"]).status).toBe("blocked");
+    expect(resolvePackageTarget({ "./features/*": "./src/*/index.js" }, "./features/nested/order", ["node"]).target).toBe("./src/nested/order/index.js");
+  });
+  it("reports custom conditions, fallback arrays and escaping targets as unknown", () => {
+    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["node"]))
+      .toMatchObject({ status: "resolved", target: "./normal.js" });
+    expect(resolvePackageTarget({ custom: "./special.js", default: "./normal.js" }, ".", ["custom", "node"]).status).toBe("unknown");
+    expect(resolvePackageTarget(["./a.js", "./b.js"], ".", ["node"]).status).toBe("unknown");
+    expect(resolvePackageTarget("./../private.js", ".", ["node"]).status).toBe("unknown");
+  });
+  it("skips recognized inactive React server/native conditions for the selected client host", () => {
+    expect(resolvePackageTarget({ "react-server": "./server.js", default: "./index.js" }, ".", ["browser", "import"]))
+      .toMatchObject({ status: "resolved", target: "./index.js" });
+    expect(resolvePackageTarget({ "react-native": "./native.js", import: { types: "./index.d.mts", default: "./index.mjs" } }, ".", ["browser", "import"]))
+      .toMatchObject({ status: "resolved", target: "./index.mjs" });
+  });
+});
+
+describe("R2 shared workspace resolver", () => {
+  const edge = { path: "services/api/src/main.ts", specifier: "@shop/contracts", host: "node" };
+  it("separates host conditions, type targets, emitted prerequisites and source mapping", () => {
+    const { root, resolver } = fixture();
+    const project = { path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts", options: {
+      rootDir: path.join(root, "packages/nested/contracts/src"), outDir: path.join(root, "packages/nested/contracts/dist"),
+    }, fileNames: [path.join(root, "packages/nested/contracts/src/index.ts")] };
+    expect(resolver([project]).resolve(edge)).toMatchObject({ status: "missing-artifact", sourceTarget: "packages/nested/contracts/src/index.ts", public: true, conditions: ["node", "import"] });
+    write(root, "packages/nested/contracts/dist/index.js", "export const value = 1;\n");
+    write(root, "packages/nested/contracts/dist/index.cjs", "exports.value = 1;\n");
+    write(root, "packages/nested/contracts/dist/browser.js", "export const value = 1;\n");
+    write(root, "packages/nested/contracts/dist/index.d.ts", "export declare const value: number;\n");
+    expect(resolver([project]).resolve(edge)).toMatchObject({ status: "resolved", sourceTarget: "packages/nested/contracts/src/index.ts" });
+    expect(resolver().resolve({ ...edge, form: "require" }).target).toMatch(/index\.cjs$/);
+    expect(resolver().resolve({ ...edge, host: "browser" }).target).toMatch(/browser\.js$/);
+    expect(resolver().resolve({ ...edge, kind: "type" }).target).toMatch(/index\.d\.ts$/);
+  });
+  it("handles wildcard, private null, imports # and self reference", () => {
+    const { resolver } = fixture();
+    const resolve = resolver().resolve;
+    expect(resolve({ ...edge, specifier: "@shop/contracts/features/order" })).toMatchObject({ status: "resolved", public: true });
+    expect(resolve({ ...edge, specifier: "@shop/contracts/features/private/order" })).toMatchObject({ status: "blocked", public: false });
+    expect(resolve({ ...edge, path: "packages/nested/contracts/src/index.ts", specifier: "#local" })).toMatchObject({ status: "resolved", via: "package-import" });
+    expect(resolve({ ...edge, path: "packages/nested/contracts/src/index.ts", specifier: "@shop/contracts/features/order" }).status).toBe("resolved");
+  });
+  it("retains ownership and privacy through TS paths and relative imports", () => {
+    const { root, resolver } = fixture();
+    const project = { path: "services/api/tsconfig.json", absolutePath: path.join(root, "services/api/tsconfig.json"), workspaceId: "api", fileNames: [path.join(root, edge.path)],
+      options: { baseUrl: root, paths: { "@private/*": ["packages/nested/contracts/src/*"] } } };
+    expect(resolver([project]).resolve({ ...edge, specifier: "@private/internal" })).toMatchObject({ status: "resolved", toWorkspaceId: "contracts", public: false, via: "ts-paths" });
+    expect(resolver().resolve({ ...edge, specifier: "../../../packages/nested/contracts/src/internal.js" })).toMatchObject({ status: "resolved", public: false });
+  });
+  it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "node --env-file-if-exists=.env --conditions=execbook-source --import tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+    const importer = { path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node" };
+
+    expect(resolver().resolve({ ...importer, testOnly: true })).toMatchObject({
+      status: "resolved", target: "services/api/tests/fixture.ts", sourceTarget: "services/api/tests/fixture.ts",
+    });
+    expect(resolver().resolve(importer)).toMatchObject({
+      status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
+    });
+  });
+  it("does not assume plain node --test resolves TypeScript source peers", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "node --test" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("recognizes tsx test commands only when the primary test script names the importing test", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { dev: "tsx src/main.ts", test: "tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "services/api/tests/fixture.ts", sourceTarget: "services/api/tests/fixture.ts" });
+  });
+  it("does not resolve declaration-only peers as runtime test modules", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import "./helper.d.js";\n');
+    write(root, "services/api/tests/helper.d.ts", "export declare const helper: number;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./helper.d.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("preserves test runner context through package-import aliases", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.imports = { "#contract-order": "@shop/contracts/features/order" };
+    manifest.scripts = { test: "node --import tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import "#contract-order";\n');
+    fs.rmSync(path.join(root, "packages/nested/contracts/src/order.js"));
+    write(root, "packages/nested/contracts/src/order.ts", "export const order = 1;\n");
+
+    expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "#contract-order", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/src/order.ts", sourceTarget: "packages/nested/contracts/src/order.ts" });
+  });
+  it.each([
+    { scripts: { dev: "tsx src/main.ts", test: "node --test tests/*.test.ts" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "echo tsx --test tests/*.test.ts" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test tests/unit/*.test.ts" }, file: "tests/e2e/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test tests/*.test.ts && node --test" }, file: "tests/consumer.test.ts" },
+    { scripts: { test: "node --import tsx --test" }, file: "tests/consumer.test.ts" },
+  ])("does not infer a TS test runtime from ambiguous or uncovered commands (%j)", ({ scripts, file }) => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = scripts;
+    write(root, "services/api/package.json", manifest);
+    write(root, `services/api/${file}`, 'import { fixture } from "./fixture.js";\n');
+    write(root, `services/api/${path.posix.dirname(file)}/fixture.ts`, "export const fixture = 1;\n");
+
+    expect(resolver().resolve({ path: `services/api/${file}`, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("requires declared Vitest file coverage and excludes its e2e scope", () => {
+    const { root, config, resolver } = fixture();
+    const application = config.model.applications.find(({ owner }) => owner.workspaceId === "api");
+    application.profile = { id: "react-client" };
+    application.paths = { source: "services/api/src", tests: "services/api/tests", features: "services/api/src/features" };
+    application.testing = { environment: "jsdom", coverage: "none" };
+    write(root, "services/api/tests/src/features/orders/domain/consumer.unit.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/src/features/orders/domain/fixture.ts", "export const fixture = 1;\n");
+    write(root, "services/api/tests/e2e/consumer.e2e.test.ts", 'import { fixture } from "./fixture.js";\n');
+    write(root, "services/api/tests/e2e/fixture.ts", "export const fixture = 1;\n");
+    const resolveTest = (filename) => resolver().resolve({ path: `services/api/${filename}`, specifier: "./fixture.js", host: "node", testOnly: true });
+
+    expect(resolveTest("tests/src/features/orders/domain/consumer.unit.test.ts")).toMatchObject({ status: "resolved",
+      target: "services/api/tests/src/features/orders/domain/fixture.ts", sourceTarget: "services/api/tests/src/features/orders/domain/fixture.ts" });
+    expect(resolveTest("tests/e2e/consumer.e2e.test.ts")).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("resolves managed Vitest package test peers only within the selected Node test plan", () => {
+    const { root, config, resolver } = fixture();
+    const packagePlan = { path: "packages/nested/contracts", source: "src", tests: "tests", environment: "node", coverage: "none" };
+    config.tooling.paths.packages = "packages";
+    config.tooling.testing.packages = [packagePlan];
+    const importer = "packages/nested/contracts/tests/src/consumer.unit.test.ts";
+    const outsideInclude = "packages/nested/contracts/tests/src/support-helper.ts";
+    write(root, importer, 'import { fixture } from "./fixture.js";\n');
+    write(root, "packages/nested/contracts/tests/src/fixture.ts", "export const fixture = 1;\n");
+    write(root, outsideInclude, 'import { fixture } from "./fixture.js";\n');
+
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/tests/src/fixture.ts", sourceTarget: "packages/nested/contracts/tests/src/fixture.ts" });
+    expect(resolver().resolve({ path: outsideInclude, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: false }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+
+    write(root, "packages/nested/contracts/tests/src/fixture.tsx", "export const fixture = 1;\n");
+    fs.rmSync(path.join(root, "packages/nested/contracts/tests/src/fixture.ts"));
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/tests/src/fixture.tsx" });
+
+    config.tooling.testing.packages = null;
+    expect(resolver().resolve({ path: importer, specifier: "./fixture.js", host: "node", testOnly: true }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("separates missing install from hoisting authorization and checks installed versions", () => {
+    const { root, resolver } = fixture();
+    fs.rmSync(path.join(root, "node_modules/@shop/contracts"));
+    expect(resolver().resolve(edge)).toMatchObject({ status: "unresolved", toWorkspaceId: "contracts" });
+    write(root, "node_modules/hoisted/package.json", { name: "hoisted", version: "2.0.0", main: "index.js" });
+    write(root, "node_modules/hoisted/index.js", "exports.x = 1;\n");
+    expect(resolver().resolve({ ...edge, specifier: "hoisted" })).toMatchObject({ status: "resolved", packageName: "hoisted" });
+    write(root, "services/api/package.json", { name: "api", dependencies: { hoisted: "^1.0.0" } });
+    expect(resolver().resolve({ ...edge, specifier: "hoisted" })).toMatchObject({ status: "unresolved", reason: expect.stringContaining("does not satisfy") });
+  });
+  it("resolves common extensionless CJS loads and distinguishes installed external versions from same-name workspaces", () => {
+    const { root, resolver } = fixture();
+    write(root, "services/api/src/helper.js", "exports.value = 1;\n");
+    expect(resolver().resolve({ ...edge, form: "require", specifier: "./helper" })).toMatchObject({ status: "resolved", target: "services/api/src/helper.js" });
+    write(root, "services/api/node_modules/@shop/contracts/package.json", { name: "@shop/contracts", version: "2.0.0", main: "./index" });
+    write(root, "services/api/node_modules/@shop/contracts/index.js", "exports.value = 2;\n");
+    write(root, "services/api/package.json", { name: "api", dependencies: { "@shop/contracts": "^2.0.0" } });
+    expect(resolver().resolve({ ...edge, form: "require" })).toMatchObject({ status: "resolved", installedVersion: "2.0.0", toWorkspaceId: null });
+  });
+  it("extracts value/type/reexports/CJS while retaining computed and shadowed unknowns", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import type { A } from '@shop/contracts/features/order';\nexport { order } from '@shop/contracts/features/order';\nconst x = import(name);\nfunction wrapper(require: Function) { return require('other'); }\ntype T = import('@shop/contracts/features/order').T;\n");
+    write(root, "services/api/src/load.cts", "const value = require('@shop/contracts/features/order');\n");
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors).toEqual([]);
+    expect(graph.edges.filter((item) => item.kind === "type")).toHaveLength(2);
+    expect(graph.edges).toEqual(expect.arrayContaining([expect.objectContaining({ form: "re-export", status: "resolved" }), expect.objectContaining({ form: "require", status: "resolved" })]));
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: null }),
+      expect.objectContaining({ specifier: "other" }),
+    ]));
+  });
+  it("recognizes runtime-reported node: builtins and keeps nonexistent prefixed modules unknown", () => {
+    const { root, config, inventory } = fixture();
+    const builtins = ["node:test", "node:test/reporters", "node:sea"].filter(isBuiltin);
+    expect(builtins).toContain("node:test");
+    write(root, "services/api/src/main.ts", [
+      ...builtins.map((specifier) => `import ${JSON.stringify(specifier)};`),
+      "import 'node:nonexistent';",
+    ].join("\n"));
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors).toEqual([]);
+    for (const specifier of builtins) {
+      expect(graph.edges).toContainEqual(expect.objectContaining({ specifier, status: "builtin", target: specifier }));
+    }
+    expect(graph.unknown).toContainEqual(expect.objectContaining({
+      specifier: "node:nonexistent", status: "unknown", reason: "URL, absolute or custom module loader.",
+    }));
+  });
+  it("keeps parser errors separate from unresolved imports", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import 'missing';\n");
+    write(root, "services/api/src/broken.ts", "const = ;\n");
+    const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors[0]).toMatchObject({ code: "parse-error" });
+    expect(graph.prerequisites[0]).toMatchObject({ code: "unresolved", specifier: "missing" });
+  });
+  it("retains member loader calls and shadowed destructured require as unknown", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "module.require('@shop/contracts');\nfunction run({ require }) { require('@shop/contracts'); }\n");
+    const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges).toHaveLength(2);
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "@shop/contracts" }),
+    ]));
+  });
+  it("keeps inline type syntax separate from verbatim emit's runtime side effects", () => {
+    const { root, inventory } = fixture();
+    write(root, "services/api/src/main.ts", "import { type Order } from '@shop/contracts/features/order';\n");
+    const observe = (projects) => observeWorkspaceImports({ root, inventory: inventory(), projects, resolverContext: createResolverContext() });
+    expect(observe([]).unknown).toEqual(expect.arrayContaining([expect.objectContaining({ runtime: "unknown" })]));
+    const project = { workspaceId: "api", path: "services/api/tsconfig.json", fileNames: [path.join(root, "services/api/src/main.ts")], options: { verbatimModuleSyntax: true } };
+    expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "value", status: "resolved" });
+    project.options.verbatimModuleSyntax = false;
+    expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "erased" });
+  });
+
+  it("reuses only parsed syntax facts while resolving changed exports and host conditions afresh", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    write(root, "packages/nested/contracts/src/next.ts", "export const order = 1;\n");
+    write(root, "packages/nested/contracts/src/browser.ts", "export const order = 2;\n");
+    const contractProject = { path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts",
+      options: { rootDir: path.join(root, "packages/nested/contracts/src"), outDir: path.join(root, "packages/nested/contracts/dist") },
+      fileNames: ["index.ts", "next.ts", "browser.ts"].map((name) => path.join(root, "packages/nested/contracts/src", name)) };
+    const observe = (sourceInventory = inventory()) => observeWorkspaceImports({ root, config, inventory: sourceInventory,
+      projects: [contractProject], resolverContext: createResolverContext(), cacheDirectory });
+    write(root, "services/api/src/main.ts", "import { order } from '@shop/contracts';\nvoid order;\n");
+
+    const cold = observe();
+    const warm = observe();
+    expect(cold.edges).toEqual(warm.edges);
+    expect(cold.cache).toMatchObject({ kind: "import-syntax", misses: expect.any(Number), writes: expect.any(Number) });
+    expect(warm.cache.hits).toBeGreaterThan(0);
+    const firstEdge = warm.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(firstEdge.status).toBe("missing-artifact");
+
+    write(root, "packages/nested/contracts/package.json", { name: "@shop/contracts", version: "1.0.0", type: "module",
+      exports: { ".": { types: "./dist/index.d.ts", browser: "./dist/browser.js", node: { import: "./dist/next.js", require: "./dist/index.cjs" } },
+        "./features/*": "./src/*.js", "./features/private/*": null }, imports: { "#local": "./src/internal.js" } });
+    write(root, "packages/nested/contracts/dist/next.js", "export const order = 1;\n");
+    write(root, "packages/nested/contracts/dist/browser.js", "export const order = 2;\n");
+    const nodeGraph = observe();
+    expect(nodeGraph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/dist/next.js" });
+
+    const browserInventory = inventory();
+    browserInventory.files.find((file) => file.path === "services/api/src/main.ts").hosts = ["browser"];
+    const browserGraph = observe(browserInventory);
+    expect(browserGraph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/dist/browser.js" });
+  });
+
+  it("keys syntax facts by source bytes even when a source file keeps its mtime", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [],
+      resolverContext: createResolverContext(), cacheDirectory });
+    const filename = path.join(root, "services/api/src/main.ts");
+    write(root, "services/api/src/main.ts", "import './first.js';\n");
+    const initial = fs.statSync(filename);
+    const first = observe();
+    write(root, "services/api/src/main.ts", "import './other.js';\n");
+    fs.utimesSync(filename, initial.atime, initial.mtime);
+    const edited = observe();
+    expect(edited.edges.find((edge) => edge.path === "services/api/src/main.ts").specifier).toBe("./other.js");
+    expect(edited.cache.misses).toBeGreaterThan(0);
+    expect(first.edges.find((edge) => edge.path === "services/api/src/main.ts").specifier).toBe("./first.js");
+  });
+
+  it("re-resolves cached syntax after project path configuration changes", () => {
+    const { root, config, inventory } = fixture();
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    roots.push(cacheParent);
+    const cacheDirectory = path.join(cacheParent, "cache");
+    const importer = path.join(root, "services/api/src/main.ts");
+    write(root, "services/api/src/main.ts", "import { value } from '@local/value';\nvoid value;\n");
+    write(root, "services/api/src/first/value.ts", "export const value = 1;\n");
+    write(root, "services/api/src/second/value.ts", "export const value = 2;\n");
+    const project = { path: "services/api/tsconfig.json", workspaceId: "api", fileNames: [importer],
+      options: { baseUrl: root, paths: { "@local/*": ["services/api/src/first/*"] } } };
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [project],
+      resolverContext: createResolverContext(), cacheDirectory });
+
+    const first = observe();
+    const firstEdge = first.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(firstEdge).toMatchObject({ status: "resolved", target: "services/api/src/first/value.ts" });
+    project.options.paths["@local/*"] = ["services/api/src/second/*"];
+    const second = observe();
+    expect(second.cache.hits).toBeGreaterThan(0);
+    expect(second.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ status: "resolved", target: "services/api/src/second/value.ts" });
+  });
+
+  it("treats Vite config imports as tooling while preserving production dependency findings", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/package.json", {
+      name: "@shop/api", version: "1.0.0", devDependencies: { vite: "^6.0.0" },
+    });
+    write(root, "services/api/vite.config.ts", 'import { defineConfig } from "vite";\nexport default defineConfig({});\n');
+    write(root, "services/api/src/runtime.ts", 'import { defineConfig } from "vite";\nvoid defineConfig({});\n');
+    write(root, "node_modules/vite/package.json", { name: "vite", version: "6.0.0", main: "index.js" });
+    write(root, "node_modules/vite/index.js", "exports.defineConfig = (config) => config;\n");
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === "services/api/vite.config.ts");
+    const productionEdge = graph.edges.find((edge) => edge.path === "services/api/src/runtime.ts");
+
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vite" });
+    expect(productionEdge).toMatchObject({ status: "resolved", toolingConfig: false, packageName: "vite" });
+    expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
+      .toEqual([{ ruleId: "DEPS-015", path: "services/api/src/runtime.ts" }]);
+  });
+
+  it.each([
+    { workspace: "services/api", manifest: "services/api/package.json", source: "services/api/src/runtime.ts" },
+    { workspace: "packages/nested/contracts", manifest: "packages/nested/contracts/package.json", source: "packages/nested/contracts/src/runtime.ts" },
+  ])("treats vitest/config imports at the $workspace root as tooling, while checking production imports", ({ workspace, manifest, source }) => {
+    const { root, config, inventory } = fixture();
+    const workspaceManifest = JSON.parse(fs.readFileSync(path.join(root, manifest), "utf8"));
+    workspaceManifest.devDependencies = { vitest: "^4.0.0" };
+    write(root, manifest, workspaceManifest);
+    write(root, "node_modules/vitest/package.json", {
+      name: "vitest",
+      version: "4.0.0",
+      exports: { "./config": "./config.js" },
+    });
+    write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
+    write(root, `${workspace}/vitest.config.ts`, 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
+    write(root, source, 'import { defineConfig } from "vitest/config";\nvoid defineConfig({});\n');
+
+    const observedInventory = inventory();
+    expect(observedInventory.files.find((file) => file.path === `${workspace}/vitest.config.ts`))
+      .toMatchObject({ testOnly: false, toolingConfig: true });
+    const graph = observeWorkspaceImports({ root, config, inventory: observedInventory, projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === `${workspace}/vitest.config.ts`);
+    const productionEdge = graph.edges.find((edge) => edge.path === source);
+
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, testOnly: false, packageName: "vitest" });
+    expect(productionEdge).toMatchObject({ status: "resolved", toolingConfig: false, packageName: "vitest" });
+    const findings = evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path }));
+    expect(findings).toContainEqual({ ruleId: "DEPS-015", path: source });
+    expect(findings).not.toContainEqual({ ruleId: "DEPS-015", path: `${workspace}/vitest.config.ts` });
+  });
+
+  it("keeps DEPS-003 active for an undeclared vitest/config tooling import without misclassifying it as DEPS-015", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/vitest.config.js", 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n');
+    write(root, "node_modules/vitest/package.json", {
+      name: "vitest",
+      version: "4.0.0",
+      exports: { "./config": "./config.js" },
+    });
+    write(root, "node_modules/vitest/config.js", "export const defineConfig = (value) => value;\n");
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const configEdge = graph.edges.find((edge) => edge.path === "services/api/vitest.config.js");
+    expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vitest" });
+    expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
+      .toEqual([{ ruleId: "DEPS-003", path: "services/api/vitest.config.js" }]);
+  });
+});

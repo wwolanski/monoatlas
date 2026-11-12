@@ -10,6 +10,7 @@ import { runPlanCommand } from "#cli/commands/plan.js";
 import { runConfigCommand } from "#cli/commands/config.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
 import { runWorkspaceCommand } from "#cli/commands/workspace.js";
+import { runTestingCommand } from "#cli/commands/testing.js";
 import { parseArguments } from "#cli/arguments.js";
 import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
 import { outputExecutionSummary } from "#cli/presentation/execution.js";
@@ -64,6 +65,10 @@ export async function runRepoAtlas({
       format: requestedFormat,
       write,
     });
+  }
+
+  if (command === "tests") {
+    return runTestingCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write, signal });
   }
 
   const workspaceResult = runWorkspaceCommand({

@@ -1,0 +1,310 @@
+/*
+ * @scenario-id repoatlas-analyzer-providers-workspace-tools
+ * @targets package:analyzer
+ * @scenario discovers configured TypeScript projects and follows references without building
+ * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
+ * @expect The analyzer reports the verified result: discovers configured TypeScript projects and follows references without building
+ */
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, it } from "vitest";
+
+import { defineMessage } from "@/domain/rules/registry/define-message.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+import { discoverWorkspaceProjects } from "@/infrastructure/typescript/workspace-projects.js";
+import { runWorkspaceTools } from "@/composition/workspace-tools.js";
+
+const roots = [];
+
+function makeRoot() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-tools-"));
+  roots.push(root);
+  return root;
+}
+
+function write(root, file, content) {
+  const absolute = path.join(root, file);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, content);
+  return absolute;
+}
+
+function inventory() {
+  return {
+    nodes: [
+      { id: "$root", root: ".", workspaceId: "$root", owner: { kind: "repository" }, managed: true },
+      { id: "client", root: "apps/client", workspaceId: "client", owner: { kind: "application", applicationId: "client", workspaceId: "client" }, profile: { id: "react-client" }, managed: true },
+      { id: "server", root: "apps/server", workspaceId: "server", owner: { kind: "application", applicationId: "server", workspaceId: "server" }, managed: true },
+    ],
+  };
+}
+
+afterEach(() => {
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("workspace tools", () => {
+  it("discovers configured TypeScript projects and follows references without building", async () => {
+    const root = makeRoot();
+    write(root, "apps/client/base/tsconfig.json", JSON.stringify({
+      compilerOptions: { composite: true, declaration: true, declarationDir: "./types", rootDir: "./src", target: "ES2022" },
+      include: ["src/**/*.ts"],
+    }));
+    write(root, "apps/client/base/src/index.ts", "export const base = 1;\n");
+    write(root, "apps/client/tsconfig.json", JSON.stringify({
+      compilerOptions: { composite: true, target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext" },
+      files: ["src/index.ts"], references: [{ path: "./base" }],
+    }));
+    write(root, "apps/client/src/index.ts", "import { base } from './base'; export const value = base;\n");
+    const config = { tooling: { typescript: { projects: ["apps/client/tsconfig.json"] }, tools: { typecheck: { enabled: true, projects: ["apps/client/tsconfig.json"] } } } };
+    const found = discoverWorkspaceProjects({ root, config, inventory: inventory(root) });
+    assert.deepEqual(found.errors, []);
+    assert.deepEqual(found.projects.map(({ path: projectPath }) => projectPath), ["apps/client/tsconfig.json", "apps/client/base/tsconfig.json"]);
+    assert.equal(found.projects[0].owner.applicationId, "client");
+    assert.ok(path.isAbsolute(found.projects[0].fileNames[0]));
+
+    const result = await runWorkspaceTools({ root, config, inventory: inventory(root), projects: found.projects, command: "typecheck" });
+    assert.equal(result.projects.edges.length, 1);
+    assert.ok(result.errors.some(({ message }) => message.includes("declarations are missing")));
+    assert.ok(result.execution.some(({ status }) => status === "prerequisite-missing"));
+    assert.equal(fs.existsSync(path.join(root, "apps/client/base/types/index.d.ts")), false, "checking must not emit referenced declarations");
+  });
+
+  it("rejects TypeScript project paths outside the repository and projects under unmanaged owners", () => {
+    const root = makeRoot();
+    write(root, "apps/unmanaged/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts"] }));
+    write(root, "apps/unmanaged/src/main.ts", "export const value = 1;\n");
+    const inv = inventory();
+    inv.nodes.push({ id: "unmanaged", root: "apps/unmanaged", workspaceId: "unmanaged", owner: { kind: "package", packageId: "unmanaged" }, managed: false });
+    const escaped = discoverWorkspaceProjects({ root, inventory: inv, config: { tooling: { tools: { typecheck: { projects: ["../outside/tsconfig.json"] } } } } });
+    assert.equal(escaped.projects.length, 0);
+    assert.ok(escaped.errors[0].message.includes("must be repository-relative"));
+    const unmanaged = discoverWorkspaceProjects({ root, inventory: inv, config: { tooling: { tools: { typecheck: { projects: ["apps/unmanaged/tsconfig.json"] } } } } });
+    assert.equal(unmanaged.projects.length, 0);
+    assert.ok(unmanaged.errors[0].message.includes("unmanaged owner"));
+  });
+
+  it("rejects a TypeScript project that includes another owner’s source files", () => {
+    const root = makeRoot();
+    write(root, "apps/server/tsconfig.json", JSON.stringify({ include: ["../client/src/**/*.ts"] }));
+    write(root, "apps/client/src/main.ts", "export const value = 1;\n");
+    const result = discoverWorkspaceProjects({ root, inventory: inventory(), config: { tooling: { tools: { typecheck: { projects: ["apps/server/tsconfig.json"] } } } } });
+    assert.equal(result.projects.length, 0);
+    assert.ok(result.errors[0].message.includes("another or unmanaged workspace"));
+  });
+
+  it("preserves a legal cross-owner project reference and reports missing declarations without building", async () => {
+    const root = makeRoot();
+    const inv = inventory();
+    inv.nodes.push({ id: "contracts", root: "packages/contracts", workspaceId: "contracts", owner: { kind: "package", packageId: "contracts", workspaceId: "contracts" }, managed: true });
+    write(root, "packages/contracts/tsconfig.json", JSON.stringify({ compilerOptions: { composite: true, declaration: true, target: "ES2022" }, include: ["src/**/*.ts"] }));
+    write(root, "packages/contracts/src/index.ts", "export interface Contract { id: string }\n");
+    write(root, "apps/server/tsconfig.json", JSON.stringify({ compilerOptions: { composite: true, target: "ES2022" }, files: ["src/main.ts"], references: [{ path: "../../packages/contracts" }] }));
+    write(root, "apps/server/src/main.ts", "export const server = true;\n");
+    const config = { tooling: { tools: { typecheck: { enabled: true, projects: ["apps/server/tsconfig.json"] } }, typescript: { projects: [] } } };
+    const found = discoverWorkspaceProjects({ root, config, inventory: inv });
+    assert.deepEqual(found.errors, []);
+    assert.deepEqual(found.projects.map(({ path: projectPath }) => projectPath), ["apps/server/tsconfig.json", "packages/contracts/tsconfig.json"]);
+    assert.equal(found.projects[0].owner.applicationId, "server");
+    assert.equal(found.projects[1].owner.packageId, "contracts");
+    const result = await runWorkspaceTools({ root, config, inventory: inv, command: "typecheck" });
+    assert.ok(result.projects.edges.some(({ from, to }) => from === "apps/server/tsconfig.json" && to === "packages/contracts/tsconfig.json"));
+    assert.ok(result.execution.some(({ executor, status }) => executor.project === "apps/server/tsconfig.json" && status === "prerequisite-missing"));
+    assert.equal(fs.existsSync(path.join(root, "packages/contracts/src/index.d.ts")), false);
+  });
+
+  it("does not use a JavaScript parser for TypeScript outside configured projects", async () => {
+    const root = makeRoot();
+    write(root, "apps/server/src/main.ts", "export const value: number = 1;\n");
+    const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("outside all configured TypeScript projects")));
+    assert.ok(result.execution.some(({ owner, status }) => owner.applicationId === "server" && status === "unknown"));
+  });
+
+  it("runs ESLint with explicit per-owner file evidence and node globals for a server", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/main.js";
+    write(root, file, "debugger;\nmodule.exports = [process.version, window.location];\n");
+    const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    assert.equal(result.diagnostics.some(({ ruleId }) => ruleId === "no-debugger" || ruleId === "no-undef"), false, "raw upstream IDs must not escape the registry adapter");
+    assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("unregistered diagnostics")));
+    const record = result.execution.find(({ owner }) => owner.applicationId === "server");
+    assert.deepEqual(record.scope.paths, [file]);
+    assert.equal(record.scope.coverage, "unknown");
+    assert.ok(result.limitations.some((entry) => entry.includes("consumer .repoatlas extensions")));
+  });
+
+  it("preserves every unregistered ESLint finding's location and message without claiming coverage", async () => {
+    const root = makeRoot();
+    const broken = "apps/server/src/sanitizer.js";
+    const repeated = "apps/server/src/callback.js";
+    write(root, broken, String.raw`export const pattern = /\x00/;
+export const escape = /\:/;
+export function callback({}) {}
+`);
+    write(root, repeated, "export function other({}) {}\n");
+    write(root, "healthy.js", "export const healthy = true;\n");
+    const config = { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } };
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
+    const error = result.errors.find(({ stage, owner }) => stage === "eslint" && owner.applicationId === "server");
+    assert.ok(error, JSON.stringify(result.errors));
+    for (const [file, line, column, rule, message] of [
+      [broken, 2, 24, "no-useless-escape/unnecessaryEscape", "Unnecessary escape character"],
+      [broken, 3, 26, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
+      [repeated, 1, 23, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
+    ]) {
+      assert.ok(error.message.includes(`${file}:${line}:${column}`), error.message);
+      assert.ok(error.message.includes(rule), error.message);
+      assert.ok(error.message.includes(message), error.message);
+    }
+    assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file, location.line]),
+      [["QUALITY-002", broken, 1]], "registered findings remain available beside unregistered integration errors");
+    const failed = result.execution.find(({ owner }) => owner.applicationId === "server");
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.scope.coverage, "unknown");
+    assert.equal(failed.error.message, error.message);
+    assert.ok(result.execution.some(({ owner, status, scope }) => owner.kind === "repository" && status === "completed" && scope.paths.includes("healthy.js")));
+
+    write(root, broken, "export const fixed = true;\n");
+    write(root, repeated, "export function other() {}\n");
+    const repaired = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
+    assert.deepEqual(repaired.errors, []);
+    assert.ok(repaired.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "completed" && scope.coverage === "observed"));
+  });
+
+  it("retains a mapped finding when the same owner also has an unregistered finding", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/main.js";
+    write(root, file, "debugger;\nexport function callback({}) {}\n");
+    lintMessageRegistry.workspaceLintFixture = { debugger: defineMessage({
+      code: "QUALITY-901", summary: "Remove debugger statements.",
+      executors: [{ provider: "eslint", integration: "core-rule", rule: "no-debugger" }],
+    }) };
+    try {
+      const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint",
+        config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+      assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "QUALITY-901" && location.file === file && location.line === 1));
+      assert.ok(result.errors.some(({ message }) => message.includes(`${file}:2:26: no-empty-pattern/unexpected`)));
+      assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "failed" && scope.coverage === "unknown"));
+    } finally {
+      delete lintMessageRegistry.workspaceLintFixture;
+    }
+  });
+
+  it("does not run generic ESLint for React-client nodes in the actual inventory shape", async () => {
+    const root = makeRoot();
+    const file = "apps/client/src/main.js";
+    write(root, file, "export const client = true;\n");
+    const inv = inventory();
+    inv.files = [{ path: file, workspaceId: "client", owner: inv.nodes[1].owner, host: "browser" }];
+    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    assert.equal(result.execution.some(({ executor, owner }) => executor.provider === "eslint" && owner.applicationId === "client"), false);
+  });
+
+  it("uses inventory file ownership for business-unit files inside an application workspace", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/business.js";
+    write(root, file, "export const value = 1;\n");
+    const inv = inventory();
+    inv.files = [{ path: file, workspaceId: "server", owner: { kind: "business-unit", applicationId: "server", businessUnitId: "billing", workspaceId: "server" }, host: "node" }];
+    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    const record = result.execution.find(({ owner }) => owner.businessUnitId === "billing");
+    assert.ok(record, JSON.stringify(result.execution));
+    assert.deepEqual(record.scope.paths, [file]);
+    assert.equal(record.scope.coverage, "observed");
+  });
+
+  it("limits typed ESLint evidence to both the project and typescript.manifest", async () => {
+    const root = makeRoot();
+    write(root, "apps/server/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts"], compilerOptions: { target: "ES2022" } }));
+    write(root, "apps/server/src/included.ts", [
+      "interface Entry { id: number }",
+      "function read(entry: Entry): string;",
+      "function read(entry: Entry): string { return String(entry.id); }",
+      "export const included: string = read({ id: 1 });",
+    ].join("\n"));
+    write(root, "apps/server/src/omitted.ts", "export const omitted: number = 1;\n");
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], lintProject: "apps/server/tsconfig.json", manifest: ["apps/server/src/included.ts"] } } } });
+    assert.ok(result.execution.some(({ scope }) => scope.paths.includes("apps/server/src/included.ts")));
+    assert.ok(result.execution.some(({ status, scope }) => status === "unknown" && scope.paths.includes("apps/server/src/omitted.ts")));
+    assert.ok(result.errors.some(({ message }) => message.includes("outside typescript.manifest")));
+    assert.ok(!result.errors.some(({ message }) => message.includes("included.ts")), JSON.stringify(result.errors));
+  });
+
+  it("does not claim an explicit file whose ESLint result is ignored", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/node_modules/generated.js";
+    write(root, file, "export const generated = true;\n");
+    const inv = inventory();
+    inv.files = [{ path: file, workspaceId: "server", owner: inv.nodes[2].owner, host: "node" }];
+    const result = await runWorkspaceTools({ root, inventory: inv, command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [], manifest: [] } } } });
+    const record = result.execution.find(({ executor, owner }) => executor.provider === "eslint" && owner.applicationId === "server");
+    assert.equal(record.status, "failed");
+    assert.equal(record.scope.coverage, "unknown");
+    assert.ok(record.error.message.includes("did not return results for every eligible input"));
+  });
+
+  it("honors TYPECHECK-001 disable, severity, and file exceptions", async () => {
+    const root = makeRoot();
+    write(root, "apps/server/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts"], compilerOptions: { target: "ES2022", strict: true } }));
+    write(root, "apps/server/src/main.ts", "const value: string = 1;\n");
+    write(root, "apps/server/src/ignored.ts", "const ignored: string = 2;\n");
+    const base = { tooling: { tools: { typecheck: { enabled: true, projects: ["apps/server/tsconfig.json"] } }, typescript: { projects: [] } } };
+    const checked = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": { severity: "warning", exceptions: ["apps/server/src/ignored.ts"] } } } } });
+    assert.ok(checked.diagnostics.some(({ ruleId, severity, location }) => ruleId === "TYPECHECK-001" && severity === "warning" && location?.file === "apps/server/src/main.ts"));
+    assert.ok(!checked.diagnostics.some(({ location }) => location?.file === "apps/server/src/ignored.ts"));
+    const disabled = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { ...base, tooling: { ...base.tooling, rules: { "TYPECHECK-001": false } } } });
+    assert.equal(disabled.diagnostics.length, 0);
+    assert.ok(disabled.execution.some(({ executor, status }) => executor.provider === "typescript" && status === "disabled"));
+  });
+
+  it("uses each application's local typecheck control without enabling another owner", async () => {
+    const root = makeRoot();
+    for (const name of ["client", "server"]) {
+      write(root, `apps/${name}/tsconfig.json`, JSON.stringify({ compilerOptions: { types: [], target: "ES2022", strict: true }, include: ["src/*.ts"] }));
+      write(root, `apps/${name}/src/main.ts`, "export const value: string = 1;\n");
+    }
+    const config = { model: { applications: [{ owner: { workspaceId: "client" }, rules: { "TYPECHECK-001": { enabled: true, severity: "warning", options: {}, exceptions: [] } } }] },
+      tooling: { tools: { typecheck: { enabled: true, projects: ["apps/client/tsconfig.json", "apps/server/tsconfig.json"] } }, rules: { "TYPECHECK-001": false } } };
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config });
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.diagnostics.length, 1);
+    assert.equal(result.diagnostics[0].severity, "warning");
+    assert.equal(result.diagnostics[0].location.file, "apps/client/src/main.ts");
+    assert.ok(result.execution.some((record) => record.owner.applicationId === "server" && record.status === "disabled"));
+  });
+
+  it("records a timed-out ESLint invocation without claiming coverage", async () => {
+    const root = makeRoot();
+    write(root, "apps/server/src/main.js", "debugger;\n");
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", timeoutMs: 1,
+      config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    const record = result.execution.find(({ owner }) => owner.applicationId === "server");
+    assert.equal(record.status, "timed-out");
+    assert.equal(record.scope.coverage, "unknown");
+    assert.equal(record.error.kind, "timeout");
+  });
+
+  it("keeps Knip at repository scope and reports a missing config as an execution failure", async () => {
+    const root = makeRoot();
+    const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "dead-code", config: { tooling: { tools: { knip: { enabled: true, config: ".repoatlas/missing.json", directory: null, project: "auto" } } } } });
+    const record = result.execution.find(({ executor }) => executor.provider === "knip");
+    assert.deepEqual(record.owner, { kind: "repository" });
+    assert.equal(record.status, "failed");
+    assert.equal(record.scope.coverage, "unknown");
+  });
+
+  it("distinguishes command selection from an explicitly disabled tool", async () => {
+    const root = makeRoot();
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "typecheck", config: { tooling: { tools: {
+      typecheck: { enabled: false, projects: [] }, eslint: { enabled: true }, knip: { enabled: false, config: null, directory: null, project: "auto" },
+    } } } });
+    assert.equal(result.execution.find(({ executor }) => executor.provider === "typescript").status, "disabled");
+    assert.equal(result.execution.find(({ executor }) => executor.provider === "eslint").status, "not-selected");
+    assert.equal(result.execution.find(({ executor }) => executor.provider === "knip").status, "not-selected");
+  });
+});

@@ -3,8 +3,11 @@ import { clientTestRules } from "#src/domain/rules/registry/tests/client-testing
 import { testOnlyPublicExport } from "#src/domain/rules/registry/tests/test-only-public-export.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
+import { runnerQualityMessages } from "#src/domain/rules/registry/tests/runner-quality.js";
 
 const testInputs = [
+  { path: "testingSystem", role: "test-contract", description: "Declared test owners, subjects and suites used by the shared test scope resolver." },
   {
     path: "paths.features",
     role: "ownership-scope",
@@ -44,8 +47,11 @@ const clientMessages = Object.fromEntries(Object.entries(clientTestRules).map(([
 
 const testMessages = {
   ...clientMessages,
+  ...testingSystemMessages,
+  ...runnerQualityMessages,
   crossModulePrivateImport: withConfigurationInputs(
     { ...crossModulePrivateImport, executors: [...crossModulePrivateImport.executors,
+      { provider: "repoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
       { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
     testInputs,
   ),
@@ -61,6 +67,9 @@ const testMessages = {
 
 export const testsMessages = Object.fromEntries(Object.entries(testMessages).map(([name, definition]) => [name,
   withProjectionLimitation(definition,
+      definition.configuration.inputs.some(({ path }) => path === "testingSystem")
+      ? "This requirement uses the shared testing-system ownership, scenario, runner, and evidence model. The spatial client architecture projection does not render testing-system contracts; inspect testing-system facts and execution separately."
+      :
       definition.code.startsWith("TEST-") || definition.code.startsWith("DEPS-014")
       ? "This control uses the client testing plan and test roots to determine layout or required tooling. These are scope and provider inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
       : "This control uses test roots, ownership patterns, or the shared BOUNDARY-007 entrypoint contract to classify test code and imports. The shared policy projection does not render test ownership or import edges, so the rule remains explicitly unmapped.")]));

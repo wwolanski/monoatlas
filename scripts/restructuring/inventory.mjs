@@ -11,7 +11,8 @@ import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
 const destination = path.join(repository, "docs/plans/single-repository-model/inventory.json");
-const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization"]);
+const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization",
+  "inspectTestingSystem", "discoverTestingSystem", "runTestingSystem", "verifyTestingEvidence", "importTestingEvidence"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -80,8 +81,8 @@ const previousSources = new Map(JSON.parse(fs.readFileSync(new URL(
 ), "utf8")).sources.map((entry) => [entry.source, entry]));
 const owners = {
   domain: ["architecture", "configuration", "rules", "diagnostics"],
-  application: ["analysis", "inspection", "seed", "changes"],
-  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions"],
+  application: ["analysis", "inspection", "seed", "changes", "testing"],
+  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions", "testing", "testing-evidence"],
   composition: [], public: [],
 };
 

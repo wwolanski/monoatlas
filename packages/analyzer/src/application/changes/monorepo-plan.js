@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
-export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
 export const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change, fields, required = fields) {

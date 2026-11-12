@@ -1,0 +1,311 @@
+import { describe, expect, it, vi } from "vitest";
+import { compareRepositoryDesigns, createRepositoryDesign, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
+import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
+function report(overrides = {}) {
+  return {
+    apiVersion: "repoatlas.analysis/v2",
+    version: "2.0.0",
+    status: "observed",
+    ok: true,
+    errors: [],
+    diagnostics: [
+      { ruleId: "RULE-DISABLED", status: "disabled" },
+      { ruleId: "RULE-EXCEPTED", status: "excepted" },
+    ],
+    configuration: { fingerprint: "config-a" },
+    freshness: { status: "current", fingerprint: "input-a" },
+    repository: { packages: [{ id: "contracts", name: "@example/contracts", policy: { allowedDependencies: ["@example/domain"] } }] },
+    graph: {
+      apiVersion: "repoatlas.workspace-graph/v1",
+      status: "observed",
+      nodes: [],
+      edges: [{ path: "apps/storefront/src/index.ts", specifier: "@example/contracts", kind: "type", runtime: "unknown",
+        status: "unknown", fromWorkspaceId: "storefront", toWorkspaceId: "contracts", provenance: "typescript-import" }],
+      unknown: [{ path: "apps/storefront/src/index.ts", reason: "runtime mode unresolved" }],
+      errors: [],
+      packageContractFacts: { entries: [{ workspaceId: "contracts", key: ".", host: "browser", status: "resolved" }], declarationEntries: [], unknown: [], errors: [] },
+    },
+    server: { portsAndAdapters: { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", symbols: [], relations: [], unknown: [] } },
+    ...overrides,
+  };
+}
+
+function systemConfig() {
+  const config = repositoryModelConfig();
+  config.packages.contracts.contract = {
+    kind: "contracts", distribution: "source",
+    entries: { ".": { kind: "runtime", capabilities: ["browser", "node"], source: "src/index.ts" } },
+  };
+  config.system = {
+    version: 1,
+    contracts: { orders: { owner: "contracts", publicEntry: ".", version: "1.0.0",
+      schemas: { order: { export: "OrderSchema", source: "packages/contracts/src/order.ts" } } } },
+    operations: { "list-orders": { owner: "api", method: "GET", path: "/orders", source: "services/api/src/routes.ts",
+      routeExport: "listOrders", contract: { id: "orders", responseStatuses: [200], schemas: { response: "OrderSchema" } } } },
+    consumers: { storefront: { owner: "storefront", contract: "orders", publicEntry: ".", version: "1.0.0" } },
+    artifacts: {}, environment: { keys: {} }, authentication: { applications: {}, routes: {} },
+  };
+  return config;
+}
+
+describe("browser-safe repository review API", () => {
+  it("accepts the analyzer's emitted analysis/v2 shape", async () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [], servers: [
+      { id: "api", workspaceId: "api", root: "api", units: ["orders"] },
+    ] });
+    config.model = resolveRepositoryModel(config);
+    const owner = config.model.applications[0].owner;
+    const inventory = { nodes: [{ id: "api", workspaceId: "api", owner, root: "api", managed: true }],
+      files: [{ path: "api/src/main.ts", workspaceId: "api", owner }], excluded: [], issues: [] };
+    const operations = { fingerprint: vi.fn(() => "stable"), discover: vi.fn(() => inventory),
+      discoverProjects: vi.fn(() => ({ projects: [], errors: [] })),
+      observe: vi.fn(() => ({ apiVersion: "repoatlas.workspace-graph/v1", nodes: inventory.nodes,
+        edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [] })),
+      evaluate: vi.fn(() => []), runTools: vi.fn(async () => ({ diagnostics: [], errors: [], execution: [] })),
+      runClients: vi.fn(async () => ({ diagnostics: [], errors: [], execution: [] })) };
+    const emitted = await analyzeWorkspace(operations, { root: "/repo", config, command: "repo" });
+
+    expect(readAnalysisReviewReport(emitted).validation.status).toBe("valid");
+  });
+
+  it("validates analysis/v2 and preserves its version, report, fingerprints, and distinct graph facts", () => {
+    const input = report();
+    const result = readAnalysisReviewReport(input, { expectedConfigFingerprint: "config-a", expectedInputRevision: "input-a" });
+
+    expect(result.validation.status).toBe("valid");
+    expect(result.report).toBe(input);
+    expect(result.source).toMatchObject({ apiVersion: "repoatlas.analysis/v2", analyzerVersion: null,
+      configFingerprint: "config-a", inputFingerprint: "input-a" });
+    expect(result.freshness).toMatchObject({ status: "current", configuration: { status: "current" }, input: { status: "current" } });
+    expect(result.graphs.imports.edges[0]).toMatchObject({ kind: "type", runtime: "unknown", status: "unknown" });
+    expect(result.graphs.imports.unknown).toHaveLength(1);
+    expect(result.graphs.allowedDependencies.declarations[0]).toMatchObject({ status: "declared", allowedDependencies: ["@example/domain"] });
+    expect(result.graphs.api.entries[0].host).toBe("browser");
+    expect(result.graphs.ports.status).toBe("not-run");
+    expect(result.execution).toEqual({ status: "not-run" });
+    expect(result.report.diagnostics.map(({ status }) => status)).toEqual(["disabled", "excepted"]);
+
+    const cliJson = JSON.stringify(input);
+    const imported = readAnalysisReviewReport(cliJson);
+    expect(imported.original).toBe(cliJson);
+    expect(imported.report).toEqual(input);
+    const unrestricted = readAnalysisReviewReport(report({ repository: { packages: [{ id: "contracts", policy: { allowedDependencies: null } }] } }));
+    expect(unrestricted.validation.status).toBe("valid");
+    expect(unrestricted.graphs.allowedDependencies.declarations[0].status).toBe("unrestricted");
+    const recognized = readAnalysisReviewReport(report({ graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1,
+      nodes: [], edges: [], unknown: [], errors: [], packageContractFacts: { entries: [], declarationEntries: [], unknown: [], errors: [] } } }));
+    expect(recognized.graphs.imports.status).toBe("observed");
+    expect(recognized.graphs.api.status).toBe("observed");
+    expect(recognized.freshness.status).toBe("unknown");
+  });
+
+  it("marks mismatched fingerprints stale and absent revision evidence unknown", () => {
+    const stale = readAnalysisReviewReport(report(), { expectedConfigFingerprint: "new-config", expectedInputRevision: "new-input" });
+    expect(stale.freshness).toMatchObject({ status: "stale", configuration: { status: "stale" }, input: { status: "stale" } });
+
+    const unknown = readAnalysisReviewReport(report({ freshness: { status: "unknown", fingerprint: null } }), {
+      expectedConfigFingerprint: "config-a", expectedInputRevision: "input-a",
+    });
+    expect(unknown.freshness).toMatchObject({ status: "unknown", input: { status: "unknown" } });
+    const unrevisioned = readAnalysisReviewReport(report({ freshness: { status: "current", fingerprint: "input-a" } }), {
+      expectedConfigFingerprint: "config-a",
+    });
+    expect(unrevisioned.freshness).toMatchObject({ status: "unknown", input: { status: "unknown" } });
+  });
+
+  it("preserves disabled, excepted, not-run, unknown, and error evidence without folding it into imports", () => {
+    const disabled = readAnalysisReviewReport(report({
+      graph: { status: "error", nodes: [], edges: [], unknown: [], errors: [{ code: "read-error" }] },
+      server: { portsAndAdapters: { status: "disabled", relations: [], unknown: [] } },
+      system: { portsAndAdapters: { status: "excepted", relations: [], unknown: [] } },
+    }));
+    expect(disabled.graphs.imports.status).toBe("error");
+    expect(disabled.graphs.imports.errors).toEqual([{ code: "read-error" }]);
+    expect(disabled.graphs.ports.status).toBe("disabled");
+
+    const excepted = readAnalysisReviewReport(report({
+      graph: { status: "not-run", nodes: [], edges: [], unknown: [], errors: [] },
+      server: { portsAndAdapters: { status: "excepted", relations: [], unknown: [] } },
+    }));
+    expect(excepted.graphs.imports.status).toBe("not-run");
+    expect(excepted.graphs.ports.status).toBe("excepted");
+
+    const portError = readAnalysisReviewReport(report({ server: { portsAndAdapters: {
+      status: "observed", relations: [], errors: [{ message: "scan failed" }], unknown: [],
+    } } }));
+    expect(portError.graphs.ports.status).toBe("error");
+    const noPortEvidence = readAnalysisReviewReport(report({ server: { portsAndAdapters: { relations: [], unknown: [] } } }));
+    expect(noPortEvidence.graphs.ports.status).toBe("unknown");
+  });
+
+  it("reports validation and analysis errors without discarding the source report", () => {
+    const unsupported = { apiVersion: "repoatlas.analysis/v99", freshness: { status: "stale" } };
+    const invalid = readAnalysisReviewReport(unsupported);
+    expect(invalid.validation.status).toBe("invalid");
+    expect(invalid.validation.issues[0].code).toBe("unsupported-version");
+    expect(invalid.report).toBe(unsupported);
+    expect(invalid.status).toBe("error");
+
+    const analysisError = readAnalysisReviewReport(report({ status: "error", errors: [{ stage: "provider", message: "provider crash" }] }));
+    expect(analysisError.validation.status).toBe("valid");
+    expect(analysisError.status).toBe("error");
+    expect(readAnalysisReviewReport("{").validation.issues[0].code).toBe("invalid-json");
+    expect(readAnalysisReviewReport(report({ unknown: {} })).validation.status).toBe("invalid");
+    expect(readAnalysisReviewReport(report({ limitations: "unstructured" })).validation.status).toBe("invalid");
+    expect(readAnalysisReviewReport(report({ analyzerVersion: {} })).validation.status).toBe("invalid");
+    const malformed = readAnalysisReviewReport({ apiVersion: "repoatlas.analysis/v2", diagnostics: [{ nope: true }], errors: [],
+      configuration: { fingerprint: "x" }, graph: { edges: [] } });
+    expect(malformed.validation.issues.map(({ code }) => code)).toEqual(expect.arrayContaining([
+      "invalid-diagnostic", "invalid-graph-field",
+    ]));
+    const malformedPackage = readAnalysisReviewReport(report({ repository: { packages: [null] } }));
+    expect(malformedPackage.validation.issues.map(({ code }) => code)).toContain("invalid-repository-package");
+  });
+
+  it("projects only declared design relations without implying observed imports or execution", () => {
+    const graphs = getRepositoryDesignGraphs(systemConfig());
+    expect(graphs.imports).toEqual({ status: "not-run", edges: [], unknown: [], provenance: null });
+    expect(graphs.allowedDependencies.status).toBe("declared");
+    expect(graphs.ports.status).toBe("not-run");
+    expect(graphs.ports.unitGraphs.length).toBeGreaterThan(0);
+    expect(graphs.api.nodes.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["contract", "operation", "consumer"]));
+    expect(graphs.api.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "operation-contract", source: "operation:list-orders", target: "contract:orders" }),
+      expect.objectContaining({ kind: "consumer-contract", source: "consumer:storefront", target: "contract:orders" }),
+    ]));
+    expect(graphs.execution).toEqual({ status: "not-run" });
+  });
+
+  it("compares repository designs and reports observed consumers only when their graphs are supplied", () => {
+    const before = repositoryModelConfig();
+    const after = structuredClone(before);
+    after.packages.contracts.policy.enabled = false;
+    const beforeDesign = createRepositoryDesign(before);
+    const afterDesign = createRepositoryDesign(after);
+    const result = compareRepositoryDesigns(beforeDesign, afterDesign, {
+      beforeReport: report({ configuration: { fingerprint: beforeDesign.fingerprint } }),
+      afterReport: report({ configuration: { fingerprint: afterDesign.fingerprint } }),
+    });
+
+    expect(result.status).toBe("changed");
+    expect(result.changes).toEqual(expect.arrayContaining([expect.objectContaining({ id: "package:contracts" })]));
+    expect(result.affectedOwners).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "package", id: "contracts" })]));
+    expect(result.consumers.before.status).toBe("unknown");
+    expect(result.consumers.before.edges[0]).toMatchObject({ toWorkspaceId: "contracts", provenance: "analysis.graph.edges" });
+    expect(result.execution).toEqual({ status: "not-run" });
+    expect(result.manualTasks.length).toBeGreaterThan(0);
+
+    const withoutGraphs = compareRepositoryDesigns(before, after);
+    expect(withoutGraphs.consumers.before.status).toBe("unknown");
+    expect(withoutGraphs.manualTasks.some(({ reason }) => reason.includes("Import graphs were not supplied"))).toBe(true);
+  });
+
+  it("tracks system contract consumers and unit and role changes by their declared owners", () => {
+    const before = systemConfig();
+    const after = structuredClone(before);
+    after.system.contracts.orders.version = "2.0.0";
+    after.applications.api.architecture.modules.orders.portsAndAdapters = false;
+    after.applications.api.architecture.layers.domain = "core";
+    const result = compareRepositoryDesigns(before, after);
+
+    expect(result.changes.map(({ id }) => id)).toEqual(expect.arrayContaining([
+      "system:contract:orders", "business-unit:api:orders", "role:application:api:domain",
+    ]));
+    expect(result.systemImpact.before.operations).toEqual([expect.objectContaining({ id: "list-orders", contractId: "orders" })]);
+    expect(result.systemImpact.after.consumers).toEqual([expect.objectContaining({ id: "storefront", contractId: "orders" })]);
+    expect(result.affectedOwners).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "package", id: "contracts" }),
+      expect.objectContaining({ kind: "application", id: "api" }),
+      expect.objectContaining({ kind: "application", id: "storefront" }),
+      expect.objectContaining({ kind: "business-unit", id: "api/orders" }),
+    ]));
+    const operationChange = structuredClone(before);
+    operationChange.system.operations["list-orders"].path = "/v2/orders";
+    const operationImpact = compareRepositoryDesigns(before, operationChange);
+    expect(operationImpact.systemImpact.after.consumers).toEqual([expect.objectContaining({ id: "storefront", contractId: "orders" })]);
+    expect(operationImpact.affectedOwners).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "application", id: "storefront" })]));
+  });
+
+  it("tracks artifacts, environment keys, and authentication changes and gates consumers on matching reports", () => {
+    const before = systemConfig();
+    before.system.artifacts["schema-bundle"] = { owner: "contracts", path: "packages/contracts/dist/schema.json",
+      sources: ["packages/contracts/src/order.ts"], sourceFingerprint: `sha256:${"a".repeat(64)}` };
+    before.system.environment.keys.PUBLIC_API = { classification: "public", browserExports: ["storefront"], browserUses: [] };
+    before.system.authentication.applications.api = { active: true };
+    before.system.authentication.routes["list-orders"] = { access: "authenticated" };
+    const after = structuredClone(before);
+    after.system.artifacts["schema-bundle"].sourceFingerprint = `sha256:${"b".repeat(64)}`;
+    after.system.environment.keys.PUBLIC_API.classification = "private";
+    after.system.authentication.applications.api.active = false;
+    after.system.authentication.routes["list-orders"].access = "role-based";
+    const beforeModel = resolveRepositoryModel(before);
+    const afterModel = resolveRepositoryModel(after);
+    const matchingReport = (fingerprint) => report({ configuration: { fingerprint } });
+    const matched = compareRepositoryDesigns(before, after, {
+      beforeReport: matchingReport(beforeModel.fingerprint), afterReport: matchingReport(afterModel.fingerprint),
+    });
+
+    expect(matched.changes.map(({ id }) => id)).toEqual(expect.arrayContaining([
+      "system:artifact:schema-bundle", "system:environment:PUBLIC_API",
+      "system:authentication-application:api", "system:authentication-route:list-orders",
+    ]));
+    expect(matched.changes.find(({ id }) => id === "system:environment:PUBLIC_API").workspaceIds).toContain("storefront");
+    expect(matched.consumers.before.edges).toHaveLength(1);
+    expect(matched.affectedOwners).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "application", id: "storefront" }),
+      expect.objectContaining({ kind: "application", id: "api" }),
+    ]));
+
+    const mismatched = compareRepositoryDesigns(before, after, {
+      beforeReport: matchingReport("wrong-before"), afterReport: matchingReport(afterModel.fingerprint),
+    });
+    expect(mismatched.consumers.before).toEqual({ status: "unknown", edges: [] });
+    const stale = compareRepositoryDesigns(before, after, {
+      beforeReport: matchingReport(beforeModel.fingerprint),
+      afterReport: report({ configuration: { fingerprint: afterModel.fingerprint }, freshness: { status: "stale", fingerprint: "input" } }),
+    });
+    expect(stale.consumers.after.status).toBe("stale");
+    const unchanged = compareRepositoryDesigns(before, before);
+    expect(unchanged.status).toBe("unchanged");
+    expect(unchanged.manualTasks).toEqual([]);
+  });
+
+  it("maps workspace and tooling changes to affected workspace consumers", () => {
+    const before = repositoryModelConfig();
+    const after = structuredClone(before);
+    after.workspaces.contracts.root = "packages/contracts-next";
+    after.workspaces.contracts.manifest = "packages/contracts-next/package.json";
+    const afterModel = resolveRepositoryModel(after);
+    const edge = { path: "apps/storefront/src/index.ts", specifier: "@example/contracts", kind: "value", runtime: "value",
+      status: "resolved", fromWorkspaceId: "storefront", toWorkspaceId: "contracts" };
+    const reportFor = (fingerprint) => report({ configuration: { fingerprint }, graph: {
+      apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [edge], unknown: [], errors: [],
+    } });
+    const rootChange = compareRepositoryDesigns(before, after, {
+      beforeReport: reportFor(resolveRepositoryModel(before).fingerprint), afterReport: reportFor(afterModel.fingerprint),
+    });
+    expect(rootChange.changes.find(({ id }) => id === "repository").workspaceIds).toContain("contracts");
+    expect(rootChange.consumers.before.edges).toHaveLength(1);
+    expect(rootChange.consumers.before.status).toBe("unknown");
+    const currentRootChange = compareRepositoryDesigns(before, after, {
+      beforeReport: reportFor(resolveRepositoryModel(before).fingerprint), afterReport: reportFor(afterModel.fingerprint),
+      beforeInputRevision: "input-a", afterInputRevision: "input-a",
+    });
+    expect(currentRootChange.consumers.before.status).toBe("observed");
+    expect(currentRootChange.consumers.before.edges).toHaveLength(1);
+
+    const toolingAfter = structuredClone(before);
+    toolingAfter.tooling.rules = { "DEPS-003": false };
+    const toolingModel = resolveRepositoryModel(toolingAfter);
+    const toolingChange = compareRepositoryDesigns(before, toolingAfter, {
+      beforeReport: reportFor(resolveRepositoryModel(before).fingerprint), afterReport: reportFor(toolingModel.fingerprint),
+      beforeInputRevision: "input-a", afterInputRevision: "input-a",
+    });
+    expect(toolingChange.changes.find(({ id }) => id === "repository").workspaceIds).toEqual(expect.arrayContaining(Object.keys(before.workspaces)));
+    expect(toolingChange.consumers.after.edges).toHaveLength(1);
+    expect(toolingChange.consumers.after.status).toBe("observed");
+  });
+});

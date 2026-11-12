@@ -1,0 +1,30 @@
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const compareText = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+
+/** One runtime identity for both runner observations and persisted evidence freshness. */
+export async function testingRuntimeInputs() {
+  const analyzerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const inputs = [];
+  const visit = async (directory, relative = "") => {
+    const entries = (await readdir(directory, { withFileTypes: true })).sort((left, right) => compareText(left.name, right.name));
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) throw Object.assign(new TypeError("Analyzer runtime symlinks are outside the supported runtime identity profile."),
+        { code: "TEST_RUNTIME_SYMLINK_UNSUPPORTED" });
+      const child = path.join(directory, entry.name);
+      const childRelative = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await visit(child, childRelative);
+      else if (entry.isFile()) inputs.push({ path: `adapter:src/${childRelative}`, sha256: sha256(await readFile(child)) });
+    }
+  };
+  await visit(path.join(analyzerRoot, "src"));
+  const manifest = path.join(analyzerRoot, "package.json");
+  const manifestStat = await lstat(manifest);
+  if (!manifestStat.isFile()) throw Object.assign(new TypeError("Analyzer runtime manifest must be a regular file."), { code: "TEST_RUNTIME_MANIFEST_UNSUPPORTED" });
+  inputs.push({ path: "adapter:package.json", sha256: sha256(await readFile(manifest)) });
+  return inputs.sort((left, right) => compareText(left.path, right.path));
+}

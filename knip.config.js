@@ -8,7 +8,8 @@ export default {
       "entry": [
         "scripts/check-*.mjs",
         "scripts/restructuring/*.mjs",
-        "tests/structure/**/*.test.js"
+        "tests/scripts/**/*.unit.test.js",
+        "tests/integration/**/*.integration.test.js"
       ]
     },
     ".repoatlas": {
@@ -47,7 +48,7 @@ export default {
       ],
       "entry": [
         "tests/**/*.test.ts",
-        "tests/e2e/**/*.spec.ts"
+        "tests/e2e/**/*.e2e.test.ts"
       ]
     }
   },

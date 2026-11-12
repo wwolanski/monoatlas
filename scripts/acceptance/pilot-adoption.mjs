@@ -251,7 +251,8 @@ export function isOrder(value: unknown): value is Order {
   assert.ok(application.units.includes("orders"), "init must assign the existing feature to its application owner");
   assert.ok(application.architecture && typeof application.architecture === "object",
     "init must materialize architecture at the application that owns the source tree");
-  assert.equal(typeof initializedConfig.tooling?.paths?.packages, "string", "init must declare package-tooling paths under tooling");
+  assert.equal(initializedConfig.tooling.paths.packages, null,
+    "init must leave package tooling disabled when the existing consumer declares no package root");
   assert.equal(Object.hasOwn(initializedAuthoredConfig, "configVersion"), false,
     "the initialized public configuration must not include configVersion");
   const backendWorkspace = Object.entries(initializedConfig.workspaces ?? {}).find(([, workspace]) => workspace.root === "server");
@@ -262,28 +263,45 @@ export function isOrder(value: unknown): value is Order {
   }
   const initialCheck = checkCommand(cli, root);
   assertNoCommandErrors(initialCheck, "initial check");
-  assert.deepEqual(diagnosticErrors(initialCheck.value), [], "the initialized consumer baseline must have no error diagnostics");
+  assertBoundaryPresent(initialCheck, "BOUNDARY-037",
+    "src/features/orders/domain/order-total.js", "initial check");
+  assertBoundaryPresent(initialCheck, "STRUCTURE-006",
+    "src/features/orders/infrastructure/http", "initial check");
+  assert.deepEqual(diagnosticErrors(initialCheck.value).map(({ ruleId }) => ruleId).sort(),
+    ["BOUNDARY-037", "STRUCTURE-006"],
+    "initialization must expose the existing domain effect and undeclared HTTP boundary without altering authored sources");
 
   const initializedConfigSource = fs.readFileSync(configPath, "utf8");
   const authoredPartial = configApi.readRepositoryConfig(root).parsed;
   authoredPartial.applications[applicationId].architecture = {};
   fs.writeFileSync(configPath, `${JSON.stringify(authoredPartial, null, 2)}\n`);
   const partialBeforeProposal = fs.readFileSync(configPath, "utf8");
+  const partialProposal = jsonCommand(cli, root, ["config", "--proposal"], [0, 1]);
+  assert.equal(partialProposal.value.ok, false,
+    "the proposal command must reject an incomplete architecture instead of reconstructing missing declarations");
+  assert.equal(partialProposal.value.proposal, null,
+    "an invalid authored architecture must not be silently materialized as a proposal");
+  assert.ok((partialProposal.value.errors ?? []).some(({ code }) => code === "CONFIG_PROPOSAL_INVALID"),
+    "an incomplete proposal must report the public configuration validation error");
+  assert.equal(fs.readFileSync(configPath, "utf8"), partialBeforeProposal,
+    "refusing an incomplete proposal must preserve the authored partial config");
+
+  fs.writeFileSync(configPath, initializedConfigSource);
+  const completeBeforeProposal = fs.readFileSync(configPath, "utf8");
   const proposalResult = jsonCommand(cli, root, ["config", "--proposal"]);
-  assert.equal(proposalResult.value.ok, true, "a repairable partial architecture must produce a proposal");
+  assert.equal(proposalResult.value.ok, true, "a complete authored architecture must produce a read-only proposal");
   assert.ok(proposalResult.value.proposal?.applications?.[applicationId]?.architecture &&
     typeof proposalResult.value.proposal.applications[applicationId].architecture === "object",
   "the proposal must explicitly materialize architecture on its owning application");
-  assert.ok((proposalResult.value.originalContractIssues ?? []).some(({ field }) =>
-    String(field).startsWith(`applications.${applicationId}.architecture`)),
-  "the proposal must preserve and report owner-local architecture issues");
+  assert.deepEqual(proposalResult.value.originalContractIssues, [],
+    "a valid complete config must not be reported as having original contract issues");
   assert.equal(Object.hasOwn(proposalResult.value.proposal, "configVersion"), false,
     "the canonical proposal must not include configVersion");
-  assert.ok((proposalResult.value.introducedDeclarations ?? []).length > 0,
-    "the proposal must enumerate declarations it introduces");
-  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === partialBeforeProposal;
+  assert.deepEqual(proposalResult.value.introducedDeclarations, [],
+    "validating a complete authored config must not claim it introduced declarations");
+  const proposalReadOnly = fs.readFileSync(configPath, "utf8") === completeBeforeProposal;
   assert.equal(proposalReadOnly, true,
-    "proposal generation must not mutate the authored partial config");
+    "proposal generation must not mutate the authored complete config");
 
   fs.writeFileSync(configPath, initializedConfigSource);
   write(root, "packages/legacy-adapter/package.json", `${JSON.stringify({
@@ -300,20 +318,42 @@ export function isOrder(value: unknown): value is Order {
   write(root, "server/src/legacy-handler.js", `export function legacyHandler(request) { return request; }
 `);
   const packageInspection = jsonCommand(cli, root, ["inspect", "packages/legacy-adapter/src/domain/model.js"]).value;
-  assert.equal(packageInspection.package?.layout ?? null, null,
+  assert.equal(packageInspection.package, undefined,
     "inspection must not infer a standalone package from a nested manifest");
+  assert.equal(packageInspection.packageId, null);
+  assert.deepEqual(packageInspection.owner, { kind: "application", applicationId, workspaceId: application.workspaceId });
+  assert.equal(packageInspection.boundaryPath, ".");
+  assert.equal(packageInspection.role, null);
   const packageRoles = valuesForKey(packageInspection, "role");
   assert.ok(!packageRoles.some((role) => typeof role === "string"),
     "inspection must not infer package architecture roles without a package owner");
   const backendInspection = jsonCommand(cli, root, ["inspect", "server/src/legacy-handler.js"]).value;
+  assert.deepEqual(backendInspection.owner, { kind: "application", applicationId, workspaceId: application.workspaceId });
+  assert.equal(backendInspection.packageId, null);
+  assert.equal(backendInspection.boundaryPath, ".");
+  assert.equal(backendInspection.role, null);
   const backendRoles = valuesForKey(backendInspection, "role");
   assert.ok(!backendRoles.some((role) => typeof role === "string"),
     "inspection must not infer architecture roles for a path outside declared application layers");
+  const unregisteredManifestCheck = checkCommand(cli, root);
+  assert.ok((unregisteredManifestCheck.value.errors ?? []).some(({ code, field }) =>
+    code === "nested-manifest" && field === "packages/legacy-adapter/package.json"),
+  "analysis must refuse a nested package manifest that has no explicit workspace owner");
+  const unregisteredManifestPath = path.join(root, "packages/legacy-adapter/package.json");
+  fs.unlinkSync(unregisteredManifestPath);
+  const unregisteredManifestRemovedForAnalysis = !fs.existsSync(unregisteredManifestPath);
+  assert.equal(unregisteredManifestRemovedForAnalysis, true,
+    "the refused unowned manifest must be removed before subsequent clean analysis phases");
   const packageInspectionEvidence = {
     path: packageInspection.path,
     status: packageInspection.status,
-    architecture: packageInspection.architecture,
-    package: packageInspection.package,
+    owner: packageInspection.owner,
+    scope: packageInspection.scope,
+    applicationId: packageInspection.applicationId,
+    packageId: packageInspection.packageId,
+    boundaryPath: packageInspection.boundaryPath,
+    role: packageInspection.role,
+    package: packageInspection.package ?? null,
     node: packageInspection.node ? {
       nodeId: packageInspection.node.nodeId,
       role: packageInspection.node.role,
@@ -325,10 +365,14 @@ export function isOrder(value: unknown): value is Order {
   const backendInspectionEvidence = {
     path: backendInspection.path,
     status: backendInspection.status,
+    owner: backendInspection.owner,
+    scope: backendInspection.scope,
+    applicationId: backendInspection.applicationId,
+    packageId: backendInspection.packageId,
+    boundaryPath: backendInspection.boundaryPath,
+    role: backendInspection.role,
     existence: backendInspection.existence,
-    architecture: backendInspection.architecture,
-    feature: backendInspection.feature,
-    package: backendInspection.package,
+    package: backendInspection.package ?? null,
     node: backendInspection.node ? {
       nodeId: backendInspection.node.nodeId,
       role: backendInspection.node.role,
@@ -340,6 +384,8 @@ export function isOrder(value: unknown): value is Order {
 
   const adoptedDraft = structuredClone(proposalResult.value.proposal);
   adoptedDraft.applications[applicationId].architecture.features.orders.extensions["backend-integration"] = true;
+  adoptedDraft.applications[applicationId].architecture.features.orders.decisions["api-operations"] = "read-write";
+  adoptedDraft.applications[applicationId].architecture.features.orders.decisions["api-contracts"] = "dto";
   adoptedDraft.applications[applicationId].architecture.decisions["http-client"] = "feature";
   const adoptedConfig = configApi.materializeRepositoryConfig(adoptedDraft, { featureNames: ["orders"] });
   assert.equal(adoptedConfig.applications[applicationId].architecture.features.orders.extensions["backend-integration"], true,
@@ -424,8 +470,9 @@ export function isOrder(value: unknown): value is Order {
   const malformedProposal = jsonCommand(cli, root, ["config", "--proposal"], [0, 1]);
   assert.equal(malformedProposal.value.ok, false, "unknown declarations must block proposal generation");
   assert.equal(malformedProposal.value.proposal, null, "invalid authored config must not be silently materialized");
-  assert.ok((malformedProposal.value.originalContractIssues ?? []).some(({ code }) => code === "unknown-declaration"),
-    "the malformed proposal report must identify the unknown declaration");
+  assert.ok((malformedProposal.value.errors ?? []).some(({ code, message }) =>
+    code === "CONFIG_PROPOSAL_INVALID" && message.includes("unknownPolicy: Unknown declaration")),
+  "the malformed proposal error must identify the unknown declaration");
   const malformedPreservedOnRefusal = fs.readFileSync(configPath, "utf8") === malformedBefore;
   assert.equal(malformedPreservedOnRefusal, true,
     "a refused proposal must preserve the malformed authored file for review");
@@ -467,18 +514,32 @@ export function isOrder(value: unknown): value is Order {
       discovery: {
         inspectedNestedPackageDirectory: packageInspectionEvidence,
         inspectedBackendOutsideAppArchitecture: backendInspectionEvidence,
+        unregisteredNestedManifestRefused: (unregisteredManifestCheck.value.errors ?? []).some(({ code }) => code === "nested-manifest"),
+        unregisteredManifestRemovedForCleanPhases: unregisteredManifestRemovedForAnalysis,
       },
       proposal: {
         command: "repoatlas config --proposal --format json",
         ok: proposalResult.value.ok,
         introducedDeclarations: proposalResult.value.introducedDeclarations,
         originalContractIssues: proposalResult.value.originalContractIssues,
+        incompleteArchitectureRefused: partialProposal.value.ok === false && partialProposal.value.proposal === null,
+        incompleteArchitectureErrors: partialProposal.value.errors,
         configUnchanged: proposalReadOnly,
         deliberateAdoptionAdjustments: [{
           declaration: `applications.${applicationId}.architecture.features.orders.extensions.backend-integration`,
           value: true,
           authoredWith: "materializeRepositoryConfig public API",
           reason: "The shipping endpoint adapter belongs to orders; the accepted proposal is adjusted to use feature-owned HTTP transport.",
+        }, {
+          declaration: `applications.${applicationId}.architecture.features.orders.decisions.api-operations`,
+          value: "read-write",
+          authoredWith: "materializeRepositoryConfig public API",
+          reason: "The backend integration extension requires an explicit operations organization choice.",
+        }, {
+          declaration: `applications.${applicationId}.architecture.features.orders.decisions.api-contracts`,
+          value: "dto",
+          authoredWith: "materializeRepositoryConfig public API",
+          reason: "The backend integration extension requires an explicit API contract representation.",
         }, {
           declaration: `applications.${applicationId}.architecture.decisions.http-client`,
           value: "feature",
@@ -499,6 +560,7 @@ export function isOrder(value: unknown): value is Order {
         ok: malformedProposal.value.ok,
         proposalIsNull: malformedProposal.value.proposal === null,
         originalContractIssues: malformedProposal.value.originalContractIssues,
+        errors: malformedProposal.value.errors,
         filePreservedOnRefusal: malformedPreservedOnRefusal,
       },
     },
@@ -506,8 +568,8 @@ export function isOrder(value: unknown): value is Order {
       "The installed CLI initialized an existing Git repository without changing its manifests, TypeScript config, or source bytes.",
       "The generated configuration loaded as a complete contract with a root application owner and application-local architecture.",
       "Inspection did not infer package ownership from a nested manifest or architecture roles for a backend path outside the application layers.",
-      "A read-only proposal reported the application's partial architecture contract; the public materializer then recorded orders backend integration as an explicit adoption choice.",
-      "The active backend integration used feature-owned transport at src/features/orders/infrastructure/http/client.ts and kept the shipping endpoint adapter at src/features/orders/infrastructure/api/shipping-api.js; adopting the config made BOUNDARY-037 observable.",
+      "The proposal command refused an incomplete architecture without rewriting it, then returned a read-only proposal for the complete authored config; the public materializer recorded orders backend integration as an explicit adoption choice.",
+      "Initialization exposed the existing domain effect and undeclared HTTP boundary. Adopting backend integration declared feature-owned transport at src/features/orders/infrastructure/http/client.ts while preserving the BOUNDARY-037 finding until the domain refactor.",
       "A behavior-preserving move of direct I/O to infrastructure resolved the domain boundary diagnostic; the authored TypeScript HTTP client was transpiled through the installed compiler to an ES module outside the analyzed tree, and the runtime probe returned 14.",
       "An unknown declaration refused proposal generation without rewriting the authored file.",
     ],

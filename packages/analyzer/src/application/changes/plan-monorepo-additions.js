@@ -1,5 +1,6 @@
 import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
+import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
 
 const configPath = ".repoatlas/config.yaml";
 const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -239,6 +240,8 @@ function planServer(context, change, operations) {
   if (!Object.hasOwn(context.target.applications, design.applicationId)) {
     context.target.applications[design.applicationId] = structuredClone(generatedConfig.applications[design.applicationId]);
   }
+  addTestingOwnerScope(context.target, { owner: `application:${design.applicationId}`,
+    generatedSystem: generatedConfig.testingSystem });
   addServerTooling(context, design.root);
   addServerWorkspaceIntegration(context, operations, design, name, generatedKnip);
 

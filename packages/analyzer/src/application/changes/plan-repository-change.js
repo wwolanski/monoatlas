@@ -6,6 +6,7 @@ import { planMonorepoAddition } from "#src/application/changes/plan-monorepo-add
 import { planMonorepoContract } from "#src/application/changes/plan-monorepo-contract.js";
 import { planMonorepoMigration } from "#src/application/changes/plan-monorepo-migration.js";
 import { planMonorepoTesting } from "#src/application/changes/plan-monorepo-testing.js";
+import { planTestingSystemChange } from "#src/application/changes/plan-testing-system.js";
 import { planApplicationFeature } from "#src/application/changes/plan-application-feature.js";
 import { planApplicationArchitectureChange } from "#src/application/changes/plan-application-architecture-change.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
@@ -155,6 +156,7 @@ export function planRepositoryChange({ root, change } = {}, operations) {
   if (["add-subpath", "configure-package", "configure-server"].includes(change?.kind)) return planMonorepoContract({ root, change }, operations);
   if (["rename-owner", "extract-package"].includes(change?.kind)) return planMonorepoMigration({ root, change }, operations);
   if (change?.kind === "configure-tests") return planMonorepoTesting({ root, change }, operations);
+  if (change?.kind === "configure-testing-system") return planTestingSystemChange({ root, change }, operations);
   if (change?.kind === "add-feature") return planApplicationFeature({ root, change }, operations);
   if (["configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"].includes(change?.kind)) {
     return planApplicationArchitectureChange({ root, change }, operations, planOperations);

@@ -34,3 +34,27 @@ export function deriveClientTestingRoots(paths, testing) {
     { path: plan.featureRoot, ownership: "mirrored" },
   ] };
 }
+
+/** Resolve one application's client testing policy without leaking another owner's mirror. */
+export function deriveApplicationTestingRoots(paths, testing, application, applications = {}) {
+  const authored = applications?.[application.id];
+  const hasAuthoredPolicy = authored && Object.hasOwn(authored, "testing");
+  const hasModelPolicy = Object.hasOwn(application, "testing") && application.testing != null;
+  const hasOwnerPolicy = hasAuthoredPolicy || hasModelPolicy;
+  const client = hasAuthoredPolicy
+    ? authored.testing
+    : hasModelPolicy
+      ? application.testing
+      : testing.client;
+  const roots = hasOwnerPolicy
+    ? (testing.roots ?? []).filter((entry) => entry.ownership !== "mirrored" ||
+      typeof paths.tests === "string" &&
+      (entry.path === paths.tests || entry.path.startsWith(`${paths.tests}/`)))
+    : testing.roots;
+  const shared = Object.fromEntries(Object.entries(testing).filter(([key]) => key !== "client"));
+  return deriveClientTestingRoots(paths, {
+    ...shared,
+    ...(roots === undefined ? {} : { roots }),
+    ...(client == null ? {} : { client }),
+  });
+}

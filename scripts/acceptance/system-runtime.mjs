@@ -325,6 +325,21 @@ function assertIntegrationManifest(fixture, expected) {
   return allDependencies;
 }
 
+function runGeneratedSuite(fixture, suite, environment, minimumCases = 1) {
+  const result = cliCommand(path.join(fixture.root, "node_modules/@repoatlas/cli/bin/repoatlas.js"), fixture.root,
+    ["tests", "run", "--suite", suite, "--variant", "default"], [0], environment);
+  assert.equal(result.status, "passed", `the generated ${suite} suite must run through the installed testing API`);
+  const attempts = result.runs.flatMap(({ attempts }) => attempts);
+  assert.ok(attempts.length >= minimumCases, `the generated ${suite} suite must execute its registered cases`);
+  assert.ok(attempts.every(({ status }) => status === "passed"), `every generated ${suite} case must pass`);
+  assert.ok(result.runs.every(({ inputsUnchanged }) => inputsUnchanged === true), "Test inputs must remain unchanged during execution");
+  record(`testing-${suite}:${fixture.name}`, {
+    suite, variant: "default", attempts: attempts.length,
+    selectedFiles: result.runs.flatMap(({ discovery }) => discovery.selectedFiles),
+    inputsUnchanged: true,
+  });
+}
+
 function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}) {
   npmRun(fixture, ["run", "build"], { env: environment });
   npmRun(fixture, ["test"], { env: environment });
@@ -338,6 +353,9 @@ function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}
   fixture.contractArtifactPath = path.join(fixture.root, "packages/contracts/generated/contract-document.json");
   assert.ok(fs.existsSync(fixture.contractSourcePath));
   if (postgresTest) npmRun(fixture, ["run", "test:postgres", "--workspace", "@example/api"], { env: environment });
+  for (const suite of ["api-integration", "client-unit", "contracts-unit", "core-unit"]) {
+    runGeneratedSuite(fixture, suite, environment, suite === "api-integration" ? 6 : 1);
+  }
   record(`build:${fixture.name}`, {
     build: "passed", test: "passed", typecheck: "passed", generate: "passed",
     ...(postgresTest ? { postgresContract: "passed" } : {}), contractFingerprint: fixture.contractFingerprint,
@@ -372,8 +390,17 @@ function expectedRuntimeUnknown(item, externalDependencies, fixture) {
     return { category: "external-package-capability-metadata", package: capability[1], path: sourcePath };
   }
   if (sourcePath === "apps/api/src/modules/notes/composition/fastify-plugin.ts" &&
-      item.reason === "unsupported-or-dynamic-composition-binding" && [14, 15].includes(item.line)) {
-    return { category: "curried-notes-composition-binding", path: sourcePath, line: item.line };
+      item.reason === "unsupported-or-dynamic-composition-binding" && item.parameter === 0) {
+    const line = fs.readFileSync(path.join(fixture.root, sourcePath), "utf8").split(/\r?\n/)[item.line - 1]?.trim();
+    const bindings = new Map([
+      ["createCreateNote", "apps/api/src/modules/notes/application/use-cases/create-note.ts#createCreateNote"],
+      ["createListNotes", "apps/api/src/modules/notes/application/use-cases/list-notes.ts#createListNotes"],
+    ]);
+    const match = line?.match(/^(?:createNote|listNotes): (createCreateNote|createListNotes)\(options\.repository\),$/);
+    const target = match && bindings.get(match[1]);
+    if (target && typeof item.targetId === "string" && item.targetId.endsWith(`::${target}`)) {
+      return { category: "curried-notes-composition-binding", path: sourcePath, binding: match[1], parameter: 0 };
+    }
   }
   if (sourcePath === "apps/api/src/modules/notes/presentation/http/notes-routes.ts" &&
       ["HTTP-002", "HTTP-005", "HTTP-006"].some((ruleId) => ruleIds.has(ruleId)) &&
@@ -2152,6 +2179,7 @@ async function main() {
   const pgEnv = postgresEnv(cluster, { JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001" });
   npmRun(active, ["run", "migrate", "--workspace", "@example/api"], { env: pgEnv });
   npmRun(active, ["run", "test:postgres", "--workspace", "@example/api"], { env: pgEnv });
+  runGeneratedSuite(active, "api-postgres-integration", pgEnv, 6);
   const postgresResourceEvidence = verifyPostgresResourceProbes(active, cluster);
   await verifyInvalidRuntimeEnvironment(active, cluster);
   const schemaBeforeAnalysis = postgresQuery(cluster, cluster.databaseName,

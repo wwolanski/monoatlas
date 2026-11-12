@@ -79,6 +79,19 @@ function saveConfig(mutator) {
   return config;
 }
 
+function addWorkspacePattern(pattern) {
+  const manifestPath = path.join(consumer, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (Array.isArray(manifest.workspaces)) {
+    manifest.workspaces = [...new Set([...manifest.workspaces, pattern])];
+  } else {
+    const workspaces = manifest.workspaces && typeof manifest.workspaces === "object" ? manifest.workspaces : {};
+    workspaces.packages = [...new Set([...(Array.isArray(workspaces.packages) ? workspaces.packages : []), pattern])];
+    manifest.workspaces = workspaces;
+  }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 function configurePackage(config, relativePath, entry) {
   const id = path.posix.basename(relativePath);
   const packageNames = {
@@ -96,6 +109,16 @@ function configurePackage(config, relativePath, entry) {
     capabilities: ["browser", "node"],
     policy: entry,
   };
+  const testingOwner = {
+    owner: `package:${id}`,
+    sourceRoots: ["src"],
+    testRoot: "tests",
+    management: "unmanaged",
+    reason: "Package boundary acceptance fixture only; this package fixture does not define an executable package test suite.",
+  };
+  const ownerIndex = config.testingSystem.owners.findIndex(({ owner }) => owner === testingOwner.owner);
+  if (ownerIndex < 0) config.testingSystem.owners.push(testingOwner);
+  else config.testingSystem.owners[ownerIndex] = testingOwner;
 }
 
 function ruleControl(config, ruleId, control) {
@@ -156,6 +179,7 @@ try {
     beta: "packages/beta",
     mapped: "packages/mapped",
   };
+  addWorkspacePattern("packages/*");
   saveConfig((config) => {
     config.tooling.paths.packages = "packages";
     for (const [packagePath, entry] of [
@@ -328,13 +352,25 @@ try {
   assert.equal(inspectedDomain.analysis.status, "not-run",
     "path inspection must not execute core boundary rules");
   assert.deepEqual({
-    name: inspectedDomain.package.name,
-    path: inspectedDomain.package.path,
+    owner: inspectedDomain.owner,
+    scope: inspectedDomain.scope,
+    packageId: inspectedDomain.packageId,
+    workspaceId: inspectedDomain.owner.workspaceId,
+    name: inspectedDomain.node.owner,
+    path: inspectedDomain.path,
+    boundaryPath: inspectedDomain.boundaryPath,
+    rolePath: inspectedDomain.node.path,
     layout: inspectedDomain.package.layout,
-    role: inspectedDomain.package.role,
+    role: inspectedDomain.role,
   }, {
+    owner: { kind: "package", packageId: "layered", workspaceId: "layered" },
+    scope: { kind: "package", packageId: "layered" },
+    packageId: "layered",
+    workspaceId: "layered",
     name: "@example/layered",
-    path: packagePaths.layered,
+    path: domainIo,
+    boundaryPath: packagePaths.layered,
+    rolePath: `${packagePaths.layered}/src/core`,
     layout: "layered",
     role: "domain",
   });
@@ -344,23 +380,24 @@ try {
   const inspectedRule = inspectedDomain.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-037");
   assert.ok(inspectedRule, "package inspection must expose the applicable core rule coverage");
   assert.equal(inspectedRule.status, "not-run");
-  const inspectedApplication = inspectedDomain.applications.applications.find(({ ruleId }) => ruleId === "BOUNDARY-037");
-  assert.ok(inspectedApplication, "package inspection must expose the core rule application");
-  assert.equal(inspectedApplication.scope, "repository");
-  assert.equal(inspectedApplication.owner, "repository");
-  assert.equal(inspectedApplication.target.owner, "@example/layered");
-  assert.ok(inspectedApplication.target.paths.includes(`${packagePaths.layered}/src/core`));
-  assert.equal(inspectedApplication.execution.status, "not-run");
+  const inspectedExecutor = inspectedRule.executors.find(({ executor }) => executor.rule === "local/core-direct-io");
+  assert.ok(inspectedExecutor, "package inspection must expose the available core-boundary executor");
+  assert.equal(inspectedExecutor.status, "not-run");
+  assert.equal(inspectedExecutor.provider.selected, true);
+  assert.equal(inspectedDomain.node.owner, "@example/layered");
+  assert.equal(inspectedDomain.node.path, `${packagePaths.layered}/src/core`);
   const inspectionText = textCommand(["inspect", domainIo]);
-  assert.match(inspectionText, /Package: @example\/layered \(packages\/layered\); layout: layered; role: domain; enabled: true/);
+  assert.match(inspectionText, /Owner: \{"kind":"package","packageId":"layered","workspaceId":"layered"\}/);
+  assert.match(inspectionText, /Role: domain; catalog module: none/);
+  assert.match(inspectionText, /Boundary: packages\/layered\/src\/core/);
   assert.match(inspectionText, /Checks: not run/);
 
   const inspectedAuto = command(["inspect", autoLayerViolation]);
   assert.equal(inspectedAuto.package.layout, "auto");
-  assert.equal(inspectedAuto.package.role, "domain");
+  assert.equal(inspectedAuto.role, "domain");
   const inspectedFlat = command(["inspect", flatGuess]);
   assert.equal(inspectedFlat.package.layout, "flat");
-  assert.equal(inspectedFlat.package.role, null,
+  assert.equal(inspectedFlat.role, null,
     "flat package inspection must not infer a domain role from src/domain");
   assert.deepEqual(inspectedFlat.context.rules.filter((ruleId) => [
     "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",

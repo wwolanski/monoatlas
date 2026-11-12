@@ -42,10 +42,12 @@ export function resolveClientTesting(paths, client = {}) {
   }
   if (features && !features.startsWith(`${source}/`)) throw new TypeError("Mirrored client tests require paths.features inside paths.source.");
   const root = tests;
-  return { ...selection, root, source, featureRoot: features ? `${root}/${features.slice(source.length + 1)}` : null,
+  const mirrorRoot = `${root}/src`;
+  return { ...selection, root, source, sourceRoots: [source], mirrorRoot,
+    featureRoot: features ? `${mirrorRoot}/${features.slice(source.length + 1)}` : null,
     e2eRoot: `${tests}/${catalog.directories.e2e}`, setupFile: `${root}/setup.ts`, supportRoot: `${root}/${catalog.directories.support}`,
     configFile: "vitest.config.js", manifest: "package.json", dependencies: dependencies(selection.environment, selection.coverage),
-    include: [`${root}/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`],
+    include: [`${root}/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`],
     exclude: [`${tests}/${catalog.directories.e2e}/**`, "**/node_modules/**", "**/dist/**"],
     commands: commands(selection.coverage, true), review: [...catalog.review],
   };
@@ -69,9 +71,11 @@ export function resolvePackageTesting(paths, entry) {
   if (!selected.path.startsWith(`${scope}/`)) throw new TypeError("testing.packages.path must identify a package below paths.packages.");
   const root = `${selected.path}/${selected.tests}`;
   return { runner: "vitest", layout: "mirrored", ...selected, root, source: `${selected.path}/${selected.source}`,
-    featureRoot: null, e2eRoot: null, setupFile: selected.environment === "jsdom" ? `${root}/setup.ts` : null,
+    mirrorRoot: `${root}/src`, featureRoot: null, e2eRoot: `${root}/${catalog.directories.e2e}`,
+    setupFile: selected.environment === "jsdom" ? `${root}/setup.ts` : null,
     supportRoot: `${root}/support`, configFile: `${selected.path}/vitest.config.js`, manifest: `${selected.path}/package.json`,
-    include: [`${root}/**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`], exclude: ["**/node_modules/**", "**/dist/**"],
+    include: [`${root}/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`],
+    exclude: [`${root}/${catalog.directories.e2e}/**`, "**/node_modules/**", "**/dist/**"],
     dependencies: dependencies(selected.environment, selected.coverage), commands: commands(selected.coverage, false), review: [...catalog.review],
   };
 }

@@ -10,13 +10,9 @@ const make = (code, family, subject, summary, reason, fix, rule) => defineMessag
 
 export const clientTestRules = {
   testsOutsideSource: make("TEST-005", "TEST", "file-presence",
-    "Client tests must live outside production source.",
+    "Tests must live outside production source when their profile declares separate test roots.",
     "Keeping tests outside production source preserves a clear boundary between shipped code and its tests.",
-    "Move each test file to the configured client test root, preserving its relative path.", "client-test-layout"),
-  mirroredTestDirectories: make("TEST-006", "TEST", "directory-layout",
-    "Non-E2E client test directories must mirror existing production responsibilities.",
-    "A mirrored directory connects each client test to the source responsibility it tests.",
-    "Move the test beneath the test directory that mirrors its existing source responsibility; keep browser journeys in the E2E subtree.", "client-test-layout"),
+    "Move each test file to the configured test root, preserving its owner-relative responsibility path.", "client-test-layout"),
   requiredTestFiles: make("TEST-007", "TEST", "file-presence",
     "Files required by the selected testing plan must exist as regular files.",
     "The selected plan depends on its configuration and setup files being available to the test runner.",

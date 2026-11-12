@@ -27,11 +27,20 @@ export const analysisStages = Object.freeze([
   { id: "client-testing", commands: repositoryCommands,
     when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
     executors: [
-      ...["TEST-005", "TEST-006"].map((ruleId) => native("client-test-layout", ruleId)),
+      ...["TEST-005", "TEST-008"].map((ruleId) => native("client-test-layout", ruleId)),
       native("client-test-required-files", "TEST-007"), native("repository-symlink", "STRUCTURE-003"),
       ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"].map((ruleId) => native("client-test-tooling", ruleId)),
       native("client-test-tooling", "DEPS-014"),
     ] },
+  { id: "testing-system", commands: repositoryCommands,
+    when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem),
+    executors: ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)]
+      .map((ruleId) => native("testing-system", ruleId)).concat(
+        ...["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"].map((ruleId) => [
+          native("testing-quality/node-test", ruleId), native("testing-quality/playwright", ruleId),
+        ]),
+        native("test-async-assertions", "TEST-035"), native("playwright-async-operations", "TEST-036")),
+  },
   { id: "react-platform", commands: repositoryCommands, executors: [
     ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"].map((ruleId) => native("react-platform", ruleId)),
   ] },
@@ -69,7 +78,9 @@ export function stageSelected(stage, context) {
 }
 
 export function stageExecutors(stage, config) {
-  return stage.executors.filter(({ ruleId }) => !ruleId || getRuleControl(config.rules, ruleId).enabled)
+  const testingSystemDeclared = Boolean(config.testingSystem ?? config.model?.testingSystem);
+  return stage.executors.filter(({ ruleId, rule }) => !(testingSystemDeclared && rule === "client-test-layout" && ["TEST-005", "TEST-008"].includes(ruleId)))
+    .filter(({ ruleId }) => !ruleId || getRuleControl(config.rules, ruleId).enabled)
     .map(({ provider, integration, rule, ruleId }) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) }));
 }
 

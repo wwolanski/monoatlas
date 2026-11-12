@@ -7,6 +7,7 @@ import { createClientTestingSeed } from "#src/infrastructure/generation/client-t
 import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
 import { starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -129,21 +130,29 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
     examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
   });
   const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
-  const clientTesting = resolveClientApplication(design.applications).testing;
+  const clientApplication = resolveClientApplication(design.applications);
+  const clientTesting = clientApplication.testing;
   const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, { startersEnabled });
   const testEntries = Object.entries(testing?.owners ?? {}).map(([name, owner]) => ({
     path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file", technical: false,
     content: testing.files[name], ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-006", "STRUCTURE-003"], provenance: [],
+    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"], provenance: [],
     description: "Optional behavioral test starter owned by the mirrored feature.",
   }));
   for (const entry of testEntries) delete testing.files[entry.path];
   // The browser test consumes the running app, not private feature modules.
   const testRoot = `${design.paths.tests}/${clientTestingCatalog.directories.e2e}`;
   const browserTestEntry = startersEnabled ? {
-    path: `${testRoot}/application.spec.ts`, nodeId: "testing.application-smoke", owner: "repository",
+    path: `${testRoot}/application-smoke.e2e.test.ts`, nodeId: "testing.application-smoke", owner: "repository",
     module: "tests", role: "tests", kind: "file", technical: false,
-    content: `import { expect, test } from "@playwright/test";
+    content: `/*
+ * @scenario-id client-browser-application-shell
+ * @targets application:${clientApplication.id}
+ * @scenario Wygenerowana aplikacja jest dostępna w prawdziwej przeglądarce.
+ * @flow Wejście użytkownika → publiczny routing aplikacji → widok startowy.
+ * @expect Strona pokazuje nagłówek głównego widoku.
+ */
+import { expect, test } from "@playwright/test";
 
 test("renders the React application", async ({ page }) => {
   await page.goto("/");
@@ -151,13 +160,22 @@ test("renders the React application", async ({ page }) => {
 });
 `,
     ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-006", "STRUCTURE-003"], provenance: [],
+    templateId: "seed.testing.application-smoke", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"], provenance: [],
     description: "Optional browser smoke test for the generated application shell.",
   } : null;
   const runtimeTooling = mergeRuntimeTooling([...contributions, repositoryState]);
   const hasUnitTests = testEntries.length > 0;
-  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.spec.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
-  const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.spec\.[cm]?[jt]sx?$/.test(name));
+  knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
+  const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
+  const repositoryConfig = JSON.parse(tooling[".repoatlas/config.yaml"]);
+  if (hasBrowserTests) {
+    const applicationRoot = clientApplication.root;
+    const applicationTestRoot = applicationRoot === "." ? testRoot : testRoot.slice(applicationRoot.length + 1);
+    const browserSuite = generatedTestSuite({ id: `${clientApplication.id}-e2e`, owner: `application:${clientApplication.id}`,
+      kind: "e2e", runner: "playwright", runnerVersion: "1.64.1", cwd: applicationRoot, environment: "browser",
+      files: [`${applicationTestRoot}/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] });
+    repositoryConfig.testingSystem = generatedTestingSystem(repositoryConfig, [...repositoryConfig.testingSystem.suites, browserSuite]);
+  }
   const testScripts = testing && hasUnitTests ? {
     test: testing.plan.commands.test, "test:watch": testing.plan.commands.watch,
     ...(testing.plan.commands.coverage ? { "test:coverage": testing.plan.commands.coverage } : {}),
@@ -174,6 +192,7 @@ test("renders the React application", async ({ page }) => {
   return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries,
     ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
     ...tooling,
+    ".repoatlas/config.yaml": json(repositoryConfig),
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),
     ".gitignore": "node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",
@@ -256,12 +275,14 @@ ${hasUnitTests || hasBrowserTests ? "Build and UI tests complement repoatlas che
 
 ## Test organization
 
-${hasUnitTests ? `${testing.plan.root}/ mirrors ${design.paths.source}/, without separate unit and integration trees.
-Keep feature-owned tests under their mirrored feature path. They may import private
+${hasUnitTests ? `${testing.plan.mirrorRoot}/ mirrors ${design.paths.source}/.
+Use the suffix .unit.test, .integration.test, or .e2e.test in JavaScript/TypeScript test names.
+Keep one-responsibility tests under their mirrored source path. Owner-wide
+integration scenarios belong in ${testing.plan.root}/integration, and browser
+journeys belong in ${testing.plan.e2eRoot}. Feature-owned tests may import private
 code in their own feature; other features are consumed through public entrypoints.
-Cross-feature scenarios belong under the mirrored app directory. Shared test helpers
-belong in ${testing.plan.supportRoot}/; production code must not import test helpers.
-Use .test.ts or .test.tsx names (Vitest also accepts .spec files). Setup lives in
+Shared test helpers belong in ${testing.plan.supportRoot}/; production code must not import test helpers.
+Setup lives in
 ${testing.plan.setupFile}. Pure logic tests may select the node environment with a
 Vitest environment docblock. DOM tests use jsdom, Testing Library and awaited user-event.
 ${hasBrowserTests ? `Browser journeys live separately in ${testRoot}/ and run with Playwright.` : "Browser testing is added when a browser test starter or example is selected."}

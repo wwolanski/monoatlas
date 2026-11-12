@@ -6,10 +6,11 @@ import { ArchitectureExplorer, RepositoryReview } from "@web/features/architectu
 import { ContractChangesFeature } from "@web/features/contract-changes/index.js";
 import { RuleReference } from "@web/features/registry/index.js";
 import { SeedDesignFeature } from "@web/features/seed-design/index.js";
+import { TestingEvidence } from "@web/features/test-system/index.js";
 
 export function StructurePage(): ReactElement {
   return <SeedDesignFeature renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}>{(workspace) => <ArchitectureExplorer {...workspace}
     contractChangesAction={<ContractChangesFeature key={workspace.contextId} model={workspace.policyModel} edit={workspace.contractEdit} transitions={workspace.contractTransitions} />}
     renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}
-    renderWorkspace={(slots) => <AppShell {...slots} page="structure" topbarActions={<><RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid} />{workspace.repositoryActions}</>} />} />}</SeedDesignFeature>;
+    renderWorkspace={(slots) => <AppShell {...slots} page="structure" topbarActions={<><RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid} /><TestingEvidence />{workspace.repositoryActions}</>} />} />}</SeedDesignFeature>;
 }

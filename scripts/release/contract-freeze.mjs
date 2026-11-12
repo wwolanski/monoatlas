@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry, collectRuleDefinitions } from "@repoatlas/analyzer/registry";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -176,6 +176,7 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
     format: "repoatlas.contract-freeze/v1",
     packages,
     catalogs: {
+      testingSystem: testingSystemCatalog,
       seedRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json")),
       serverRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/server-runtime-catalog.json")),
       systemIntegration: readJson(path.join(root, "packages/analyzer/src/domain/architecture/system-integration-catalog.json")),
@@ -200,6 +201,13 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
         planValidation: "repoatlas.plan-validation/v1",
         workspaceAnalysisScope: "repoatlas.workspace-analysis-scope/v1",
         architectureOptions: "repoatlas.architecture-options/v1",
+        testingSystem: "repoatlas.testing-system/v1",
+        testingInspection: "repoatlas.testing-inspection/v1",
+        testDiscovery: "repoatlas.test-discovery/v1",
+        testRun: "repoatlas.test-run/v1",
+        testImport: "repoatlas.test-import/v1",
+        testGate: "repoatlas.test-gate/v1",
+        testBridge: "repoatlas.test-bridge/v1",
       },
       architectureCatalog: architectureDecisionCatalog.version,
       repositoryModelCatalog: repositoryModelCatalog.version,

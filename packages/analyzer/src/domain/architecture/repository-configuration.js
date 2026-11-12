@@ -54,7 +54,7 @@ export function materializeRepositoryConfig(input = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("repository configuration proposal must be a mapping.");
   }
-  const allowed = ["catalogVersion", "workspaces", "applications", "packages", "unmanaged", "tooling", "system", "externalPackages"];
+  const allowed = ["catalogVersion", "workspaces", "applications", "packages", "technical", "unmanaged", "tooling", "system", "externalPackages", "testingSystem"];
   for (const key of Object.keys(input)) {
     if (!allowed.includes(key)) throw new TypeError(`repository configuration proposal has unknown field "${key}".`);
   }
@@ -70,6 +70,8 @@ export function materializeRepositoryConfig(input = {}) {
     applications: structuredClone(input.applications ?? {}),
     packages: structuredClone(input.packages ?? {}),
     unmanaged: structuredClone(input.unmanaged ?? {}),
+    ...(input.technical === undefined ? {} : { technical: structuredClone(input.technical) }),
+    ...(input.testingSystem === undefined ? {} : { testingSystem: structuredClone(input.testingSystem) }),
     tooling,
     ...(input.system === undefined ? {} : { system: structuredClone(input.system) }),
     ...(input.externalPackages === undefined ? {} : { externalPackages: structuredClone(input.externalPackages) }),

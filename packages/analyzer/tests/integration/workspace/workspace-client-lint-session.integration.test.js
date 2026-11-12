@@ -1,0 +1,165 @@
+/*
+ * @scenario-id repoatlas-analyzer-workspace-workspace-client-lint-session
+ * @targets package:analyzer
+ * @scenario reuses one worker while preserving separate owner/project controls and standalone evidence
+ * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
+ * @expect The analyzer reports the verified result: reuses one worker while preserving separate owner/project controls and standalone evidence
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { createWorkspaceClientLintSession, runWorkspaceClientLint } from "../../../src/infrastructure/eslint/workspace-client-lint.js";
+
+const children = vi.hoisted(() => []);
+vi.mock("node:child_process", async (importOriginal) => {
+  const original = await importOriginal();
+  return { ...original, spawn(...args) {
+    const child = original.spawn(...args);
+    children.push(child);
+    return child;
+  } };
+});
+
+const roots = [];
+const sessions = [];
+afterEach(async () => {
+  await Promise.all(sessions.splice(0).map((session) => session.close()));
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+  children.length = 0;
+});
+
+function put(root, file, content) {
+  const absolute = path.join(root, file);
+  fs.mkdirSync(path.dirname(absolute), { recursive: true });
+  fs.writeFileSync(absolute, content);
+  return absolute;
+}
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-session-"));
+  roots.push(root);
+  put(root, "package.json", JSON.stringify({ name: "eslint-session-fixture", private: true, type: "module" }));
+  const authored = repositoryModelConfig({ apps: ["storefront", "admin"].map((id) =>
+    ({ id, workspaceId: id, root: `apps/${id}`, units: ["orders"] })), servers: [], packages: [], unmanaged: [] });
+  authored.tooling.typescript.manifest = ["apps/**/*.tsx"];
+  authored.tooling.typescript.lintProject = null;
+  authored.tooling.rules["REACT-017"] = { enabled: true, severity: "warning", exceptions: ["apps/storefront/src/Except.jsx"], options: {} };
+  authored.applications.admin.rules = { "REACT-017": false };
+  const config = { ...authored, model: resolveRepositoryModel(authored) };
+  for (const id of ["storefront", "admin"]) {
+    put(root, `apps/${id}/package.json`, JSON.stringify({ name: `@example/${id}`, private: true, type: "module" }));
+    put(root, `apps/${id}/tsconfig.json`, JSON.stringify({ compilerOptions: {
+      target: "ES2022", module: "ESNext", jsx: "preserve", strict: true, noEmit: true,
+    }, include: ["src/**/*.tsx"] }));
+  }
+  return { root, config };
+}
+
+function sessionFor(root, config) {
+  const session = createWorkspaceClientLintSession({ root, config, timeoutMs: 30_000 });
+  sessions.push(session);
+  return session;
+}
+
+const hookViolation = [
+  "function useState() { return []; }",
+  "export function Widget({ enabled }) {",
+  "  if (enabled) useState();",
+  "  return null;",
+  "}",
+].join("\n");
+
+describe("workspace ESLint session", () => {
+  it("reuses one worker while preserving separate owner/project controls and standalone evidence", async () => {
+    const { root, config } = fixture();
+    const typed = hookViolation.replace("{ enabled })", "{ enabled }: { enabled: boolean })");
+    const storefront = put(root, "apps/storefront/src/Widget.tsx", typed);
+    const excepted = put(root, "apps/storefront/src/Except.jsx", hookViolation);
+    const admin = put(root, "apps/admin/src/Widget.tsx", typed);
+    const inputs = [
+      { applicationId: "storefront", typescriptProject: "apps/storefront/tsconfig.json", files: [storefront] },
+      { applicationId: "storefront", typescriptProject: null, files: [excepted] },
+      { applicationId: "admin", typescriptProject: "apps/admin/tsconfig.json", files: [admin] },
+      { applicationId: "storefront", typescriptProject: "apps/storefront/tsconfig.json", files: [storefront] },
+    ];
+    const expected = inputs.map((input) => runWorkspaceClientLint({ root, config, timeoutMs: 30_000, ...input }));
+    for (const result of expected) expect(result.errors).toEqual([]);
+    expect(expected[0].diagnostics).toContainEqual(expect.objectContaining({ ruleId: "REACT-017", severity: "warning" }));
+    expect(expected[1].diagnostics.some(({ ruleId }) => ruleId === "REACT-017")).toBe(false);
+    expect(expected[2].diagnostics.some(({ ruleId }) => ruleId === "REACT-017")).toBe(false);
+
+    const session = sessionFor(root, config);
+    // The session owns its input snapshot, even if the caller later edits its object.
+    config.applications.storefront.rules = { "REACT-017": false };
+    const actual = await Promise.all(inputs.map((input) => session.lint(input)));
+    expect(actual).toEqual(expected);
+    expect(children).toHaveLength(1);
+    await session.close();
+    expect(children[0].exitCode !== null || children[0].signalCode !== null).toBe(true);
+  }, 60_000);
+
+  it("observes edits and recovers after a parser failure without leaking earlier file evidence", async () => {
+    const { root, config } = fixture();
+    const file = put(root, "apps/storefront/src/main.tsx", "export const value = 42;\n");
+    const input = { applicationId: "storefront", typescriptProject: "apps/storefront/tsconfig.json", files: [file] };
+    const session = sessionFor(root, config);
+    const initial = await session.lint(input);
+    expect(initial.errors).toEqual([]);
+    fs.writeFileSync(file, "export const value = ;\n");
+    const broken = await session.lint(input);
+    expect(broken.errors).toEqual(expect.arrayContaining([expect.stringContaining("Parsing error")]));
+    expect(broken.paths).toEqual([]);
+    fs.writeFileSync(file, "export const value = 42;\n");
+    expect(await session.lint(input)).toEqual(initial);
+    const second = put(root, "apps/storefront/src/second.tsx", "export const second = 7;\n");
+    const added = await session.lint({ ...input, files: [second] });
+    expect(added.errors).toEqual([]);
+    expect(added.paths).toEqual([second]);
+    expect(added.execution.every((entry) => !entry.scope.paths.includes("apps/storefront/src/main.tsx"))).toBe(true);
+    expect(children).toHaveLength(1);
+  }, 30_000);
+
+  it("isolates extension module state and recovers after a timeout or crash", async () => {
+    const { root, config } = fixture();
+    put(root, ".repoatlas/index.js", `import fs from "node:fs";
+    let configurations = 0;
+    export default { name: "session-probe", extendConfig({ config }) {
+      if (++configurations !== 1) throw new Error("Extension state leaked between jobs.");
+      return [...config, { files: ["**/*.jsx"], plugins: { probe: { rules: { lifecycle: {
+        meta: { schema: [] }, create(context) { return { Program() {
+          const text = context.sourceCode.text;
+          if (text.includes("HANG")) {
+            fs.writeFileSync(new URL("../hang-entered", import.meta.url), "yes");
+            for (;;) { /* Deliberately block the child. */ }
+          }
+          if (text.includes("CRASH")) process.exit(23);
+        } }; }
+      } } } }, rules: { "probe/lifecycle": "error" } }];
+    } };`);
+    const file = put(root, "apps/storefront/src/probe.jsx", "export const clean = 1;\n");
+    const input = { applicationId: "storefront", typescriptProject: null, files: [file] };
+    const session = sessionFor(root, config);
+    const initial = await session.lint(input);
+    expect(initial.errors).toEqual([]);
+    fs.writeFileSync(file, "// HANG\nexport const clean = 1;\n");
+    const timedOut = await session.lint({ ...input, timeoutMs: 5_000 });
+    expect(timedOut.errors).toEqual(["ESLint exceeded 5000 ms."]);
+    expect(fs.existsSync(path.join(root, "hang-entered"))).toBe(true);
+    expect(timedOut.paths).toEqual([]);
+    expect(children[1].exitCode !== null || children[1].signalCode !== null).toBe(true);
+    fs.writeFileSync(file, "export const clean = 1;\n");
+    expect(await session.lint(input)).toEqual(initial);
+    fs.writeFileSync(file, "// CRASH\nexport const clean = 1;\n");
+    const crashed = await session.lint(input);
+    expect(crashed.errors).toEqual([expect.stringContaining("23")]);
+    expect(crashed.paths).toEqual([]);
+    fs.writeFileSync(file, "export const clean = 1;\n");
+    expect(await session.lint(input)).toEqual(initial);
+    expect(children).toHaveLength(5);
+  }, 30_000);
+});

@@ -1,4 +1,5 @@
 import type { ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph } from "#src/domain/architecture/model.js";
+import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 
 export interface ServerArchitectureConfig {
   readonly profile: "module-layered"; readonly version: 1;
@@ -30,12 +31,14 @@ export type RepositoryOwner =
   | { readonly kind: "repository" }
   | { readonly kind: "application"; readonly applicationId: string; readonly workspaceId: string }
   | { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string; readonly workspaceId: string }
-  | { readonly kind: "package"; readonly packageId: string; readonly workspaceId: string };
+  | { readonly kind: "package"; readonly packageId: string; readonly workspaceId: string }
+  | { readonly kind: "technical"; readonly technicalId: string; readonly workspaceId: string };
 export type RepositoryScope = { readonly kind: "repository" }
   | { readonly kind: "application"; readonly applicationId: string }
   | { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string }
-  | { readonly kind: "package"; readonly packageId: string };
-export interface RepositoryWorkspace { readonly root: string; readonly manifest: string }
+  | { readonly kind: "package"; readonly packageId: string }
+  | { readonly kind: "technical"; readonly technicalId: string };
+export interface RepositoryWorkspace { readonly root: string; readonly manifest: string | null }
 export interface RepositoryApplication {
   readonly workspaceId: string;
   readonly profile: { readonly id: "react-client" | "node-server"; readonly version: 1 };
@@ -95,6 +98,8 @@ export interface RepositoryModelConfig {
   readonly workspaces: Readonly<Record<string, RepositoryWorkspace>>;
   readonly applications: Readonly<Record<string, RepositoryApplication>>;
   readonly packages: Readonly<Record<string, RepositoryPackage>>;
+  readonly technical?: Readonly<Record<string, { readonly workspaceId: string; readonly language: string; readonly reason: string }>>;
+  readonly testingSystem?: TestingSystemDeclaration;
   readonly unmanaged: Readonly<Record<string, { readonly workspaceId: string; readonly reason: string }>>;
   /** Explicit repository-relative executor inputs; they do not assign architecture owners. */
   readonly tooling: Readonly<Record<string, unknown>>;
@@ -118,6 +123,8 @@ export interface RepositoryModel {
   readonly workspaces: RepositoryModelConfig["workspaces"];
   readonly applications: readonly ResolvedRepositoryApplication[];
   readonly packages: readonly (RepositoryPackage & { readonly id: string; readonly root: string; readonly owner: RepositoryOwner })[];
+  readonly technical: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly language: string; readonly reason: string; readonly owner: RepositoryOwner }[];
+  readonly testingSystem?: RepositoryModelConfig["testingSystem"];
   readonly unmanaged: readonly { readonly id: string; readonly workspaceId: string; readonly root: string; readonly reason: string }[];
   readonly tooling: RepositoryModelConfig["tooling"];
   readonly system?: RepositorySystemConfig;

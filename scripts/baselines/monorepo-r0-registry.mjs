@@ -66,7 +66,7 @@ export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersi
     throw new Error("Built-in registry count changed: expected " + JSON.stringify(expectedSnapshotCounts) + ", received " + JSON.stringify(counts) + ". Stop and review the scope before updating the baseline.");
   }
 
-  const testFiles = ["packages/analyzer/tests", "packages/cli/tests", "tests/structure"]
+  const testFiles = ["packages/analyzer/tests", "packages/cli/tests", "tests"]
     .flatMap((directory) => listTestFiles(path.join(repositoryRoot, directory))).sort();
   const testSources = testFiles.map((filename) => ({
     path: path.relative(repositoryRoot, filename).split(path.sep).join("/"),
@@ -174,7 +174,7 @@ export function buildBaseline({ expectedCounts: expectedSnapshotCounts, apiVersi
         packageRoles: [],
         note: "Captures the resolver's built-in default application projection with no resolved architecture references or package role contexts; this is not execution evidence.",
       },
-      testReferenceScan: "packages/analyzer/tests/**/*.test.js, packages/cli/tests/**/*.test.js, tests/structure/**/*.test.js; exact public rule ID text references only",
+      testReferenceScan: "packages/analyzer/tests/**/*.test.js, packages/cli/tests/**/*.test.js, tests/**/*.test.js; exact public rule ID text references only",
       acceptanceReferences: "Named scripts/acceptance corpora linked only where the script contains the exact public rule ID; reference-only, not run by this baseline.",
     },
     counts,

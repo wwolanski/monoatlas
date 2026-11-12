@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
@@ -48,7 +49,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection) {
+function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -60,7 +61,7 @@ function check(directory, cli, projection) {
   assert.ok(execution.status === 0 || execution.status === 1,
     `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assertSeedProviderOutcome(result, { root: directory, projections: [projection] });
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles });
 }
 
 const stateArchitecture = {
@@ -105,6 +106,7 @@ try {
   assert.ok(dependencies.zustand);
   assert.ok(dependencies["@tanstack/react-query"]);
   materialize(project, appRoot, installedModules);
+  await assignIsolatedPlaywrightPort(path.join(appRoot, project.design.applications.client.root));
   // Consumer-authored vanilla namespace imports have the same store-only API.
   // They must not inherit the React hooks exported by Zustand's root entrypoint.
   for (const relative of [
@@ -122,7 +124,14 @@ try {
   run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
 
-  write(appRoot, "client/tests/e2e/cart-order-examples.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/cart-order-examples.e2e.test.ts", `/*
+ * @scenario-id acceptance-zustand-cart-order-examples
+ * @targets application:client
+ * @scenario Cart and order draft examples expose their declared user actions.
+ * @flow Browser interactions → feature state actions → rendered cart and draft views.
+ * @expect Selected examples render and update their own state.
+ */
+import { expect, test } from "@playwright/test";
 
 test("selected cart and order-draft examples expose their scenario actions", async ({ page }) => {
   await page.goto("/");
@@ -148,7 +157,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   await expect(cart.getByRole("listitem")).toHaveCount(0);
 });
 `);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/cart-order-examples.spec.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/cart-order-examples.e2e.test.ts"], appRoot);
   console.log("PASS selected cart and order-draft scenarios run through scenario-specific example source");
 
   const featureNames = [];
@@ -336,7 +345,14 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "client/tests/e2e/zustand-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/zustand-runtime.e2e.test.ts", `/*
+ * @scenario-id acceptance-zustand-runtime
+ * @targets application:client
+ * @scenario Mounted Zustand instances preserve independent feature state.
+ * @flow Browser interactions → selected state bindings → rendered feature views.
+ * @expect Independent instances retain their own state through updates and remounts.
+ */
+import { expect, test } from "@playwright/test";
 
 test("Zustand stores isolate mounted instances, reset/remount independently, and preserve drafts across Query updates", async ({ page }) => {
   const runtimeErrors: string[] = [];
@@ -405,8 +421,13 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
 });
 `);
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli, project.entries);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/zustand-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries, {
+    additionalParticipantFiles: [
+      "client/tests/e2e/cart-order-examples.e2e.test.ts",
+      "client/tests/e2e/zustand-runtime.e2e.test.ts",
+    ],
+  });
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/zustand-runtime.e2e.test.ts"], appRoot);
   console.log("PASS browser instance isolation, independent reset/remount, stable actions, provider errors, and Query cache/draft separation");
   passed = true;
 } finally {

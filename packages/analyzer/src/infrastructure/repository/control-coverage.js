@@ -6,6 +6,7 @@ import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js"
 import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
 import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 import { analysisStages, availableStageExecutors, stageExecutorState } from "#src/application/analysis/stages.js";
+import { testingOperationExecutors } from "#src/application/testing/operations.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
 const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
@@ -19,7 +20,7 @@ function builtinAvailable(executor, builtinExecutors) {
 export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
   registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
   extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] } = {}) {
-  const builtinExecutors = new Set(availableStageExecutors(stages).map(executorKey));
+  const builtinExecutors = new Set([...availableStageExecutors(stages), ...testingOperationExecutors].map(executorKey));
   // React owner contexts cannot select the server executor. Keep its not-run
   // state from masking the applicable client executors.
   const clientContext = config.architecture?.profile === "feature-layered";
@@ -43,7 +44,11 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
           rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
       if (builtinAvailable(executor, builtinExecutors) || extensionAvailable) availableExecutors.push(executor);
       else unknownExecutors.push(executor);
-      providerStates[executorKey(executor)] = stageExecutorState(executor, { config, command, eslintArgs }, stages);
+      const operation = testingOperationExecutors.find((entry) => entry.provider === executor.provider &&
+        entry.integration === executor.integration && entry.rule === executor.rule);
+      providerStates[executorKey(executor)] = operation
+        ? { enabled: true, ...(command === null ? {} : { selected: false }), operations: operation.operations }
+        : stageExecutorState(executor, { config, command, eslintArgs }, stages);
     }
   }
   // An excluded parent excludes this target too. Glob matching stays in Node.

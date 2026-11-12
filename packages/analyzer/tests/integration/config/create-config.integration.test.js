@@ -1,0 +1,271 @@
+/*
+ * @scenario-id repoatlas-analyzer-config-create-config
+ * @targets package:analyzer
+ * @scenario explains the supported ESLint projection when a server application is selected
+ * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
+ * @expect The analyzer reports the verified result: explains the supported ESLint projection when a server application is selected
+ */
+
+import path from "node:path";
+import fs from "node:fs";
+import os from "node:os";
+
+import { Linter } from "eslint";
+import tseslint from "typescript-eslint";
+import { describe, expect, it } from "vitest";
+import { createConfig as createPublicConfig } from "@repoatlas/analyzer/eslint";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+
+import passThroughRule from "@/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import { createConfig } from "../../support/create-config.js";
+import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+import { createServerArchitecture, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+
+describe("config paths", () => {
+  it("explains the supported ESLint projection when a server application is selected", () => {
+    const config = explicitFixtureConfig();
+    config.workspaces.api = { root: "api", manifest: "api/package.json" };
+    config.applications.api = { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: ["orders"],
+      architecture: createServerArchitecture({ units: ["orders"] }), testing: null, scaffolding: null, rules: {} };
+    expect(() => createPublicConfig({ config, applicationId: "api" }))
+      .toThrow(/application "api" uses profile "node-server".*repoatlas check/);
+  });
+  it("recomputes owner selection and paths instead of trusting reader model arrays", () => {
+    const authored = explicitFixtureConfig({ applicationRoot: "client" });
+    const resolved = resolveRepositoryConfig(authored, "/repository");
+    const forged = structuredClone(resolved);
+    forged.model.applications[0].id = "forged-owner";
+    forged.model.applications[0].paths.source = "attacker/src";
+
+    const config = createPublicConfig({ config: forged, applicationId: "client" });
+    const configuredFiles = config.flatMap((entry) => entry.files ?? []);
+    expect(configuredFiles.some((pattern) => pattern.includes("attacker/src"))).toBe(false);
+    expect(configuredFiles.some((pattern) => pattern.startsWith("client/src/"))).toBe(true);
+    expect(() => createPublicConfig({ config: forged, applicationId: "forged-owner" }))
+      .toThrow('Unknown ESLint applicationId "forged-owner".');
+  });
+
+  it("shares observations across merged settings for one config and isolates a later config", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-context-"));
+    const featureRoot = path.join(root, "src/features/demo");
+    fs.mkdirSync(featureRoot, { recursive: true });
+    fs.writeFileSync(path.join(featureRoot, "index.ts"), 'export { value } from "./forward.js";\n');
+    fs.writeFileSync(path.join(featureRoot, "forward.ts"), 'export { value } from "./value.js";\n');
+    fs.writeFileSync(path.join(featureRoot, "value.ts"), "export const value = 1;\n");
+    try {
+      const authored = { root, paths: { source: "src", features: "src/features" } };
+      const lintConfig = () => [
+        ...createConfig({ config: authored })
+          .filter((entry) => entry.settings?.repoatlas)
+          .map(({ files, settings }) => ({ files, settings })),
+        {
+          files: ["**/*.ts"],
+          languageOptions: { parser: tseslint.parser },
+          plugins: { probe: { rules: { "pass-through": passThroughRule } } },
+          rules: { "probe/pass-through": "error" },
+        },
+      ];
+      const linter = new Linter({ cwd: root });
+      const lint = (config) => linter.verify(fs.readFileSync(path.join(featureRoot, "index.ts"), "utf8"), config, {
+        filename: path.join(featureRoot, "index.ts"),
+      });
+      const firstConfig = lintConfig();
+      expect(lint(firstConfig)).toMatchObject([{ messageId: "passThrough" }]);
+      fs.writeFileSync(path.join(featureRoot, "forward.ts"), "export const value = 1;\n");
+      expect(lint(lintConfig())).toEqual([]);
+      // Creating another config must not reset the observations of an active config.
+      expect(lint(firstConfig)).toMatchObject([{ messageId: "passThrough" }]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("supports a root source and omits patterns for disabled optional scopes", () => {
+    const config = createConfig({
+      config: {
+        applicationRoot: ".",
+        paths: { packages: null, tsconfig: "tsconfig.json" },
+        typescript: {
+          manifest: ["src/features/**/*.ts"],
+          defaultProjectFiles: [],
+        },
+      },
+      root: "/repo",
+    });
+    const filePatterns = config.flatMap((entry) =>
+      Array.isArray(entry?.files) ? entry.files : [],
+    );
+
+    expect(filePatterns).not.toContain(null);
+    expect(filePatterns).toContain("src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
+    expect(filePatterns).toContain("src/features/*/index.ts");
+    expect(filePatterns).not.toContain("packages/**/*.{js,jsx,ts,tsx}");
+    expect(filePatterns).not.toContain("test/**/*.{ts,tsx}");
+  });
+
+  it("applies package rules to package sources and accepts path-specific exceptions", () => {
+    const authored = createAuthoredPackageConfig();
+    const config = createConfig({
+      config: authored,
+      packageId: "legacy",
+      root: "/repo",
+    });
+    const packageRules = config.find((entry) => entry.rules?.["local/no-private-package-imports"]);
+    expect(packageRules.files).toContain("packages/legacy/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}");
+    expect(packageRules.rules).toMatchObject({
+      "local/no-private-package-imports": "error",
+      "local/allowed-package-dependencies": "error",
+      "local/boundary-001": "error",
+      "local/boundary-002": "error",
+      "local/boundary-003": "error",
+      "local/boundary-004": "error",
+      "local/boundary-005": "error",
+      "local/boundary-006": "error",
+      "local/boundary-009": "error",
+      "local/boundary-013": "error",
+    });
+    expect(config).toContainEqual({
+      files: ["packages/legacy/**"],
+      rules: { "local/no-private-package-imports": "off" },
+    });
+  });
+
+  it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
+    const config = createConfig({
+      config: {
+        alias: "~app",
+      },
+    });
+    const importPolicy = config.find(
+      (entry) => entry.rules?.["internal-import-alias/no-relative-imports"],
+    );
+
+    expect(importPolicy).toMatchObject({
+      files: ["src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"],
+      rules: {
+        "internal-import-alias/no-relative-imports": [
+          "error",
+          { canonicalAlias: "~app", relativePolicy: "forbid-all" },
+        ],
+      },
+    });
+  });
+
+  it("allows IMPORT-002 to override files and canonical alias", () => {
+    const config = createConfig({
+      config: {
+        rules: {
+          "IMPORT-002": {
+            options: {
+              canonicalAlias: "#src/",
+              files: [
+                "apps/web/src/**/*.{js,jsx,ts,tsx}",
+                "packages/ui/src/**/*.ts",
+              ],
+            },
+          },
+        },
+      },
+    });
+    const importPolicy = config.find(
+      (entry) => entry.rules?.["internal-import-alias/no-relative-imports"],
+    );
+
+    expect(importPolicy.files).toEqual([
+      "apps/web/src/**/*.{js,jsx,ts,tsx}",
+      "packages/ui/src/**/*.ts",
+    ]);
+    expect(importPolicy.rules["internal-import-alias/no-relative-imports"][1]).toEqual(
+      { canonicalAlias: "#src", relativePolicy: "forbid-all" },
+    );
+  });
+
+  it("rejects invalid IMPORT-002 options", () => {
+    for (const options of [
+      { unknown: true },
+      { canonicalAlias: "../src" },
+      { canonicalAlias: "/src" },
+      { files: [] },
+      { files: ["../outside/**/*.ts"] },
+      { files: ["!src/generated/**"] },
+    ]) {
+      expect(() =>
+        createConfig({ config: { rules: { "IMPORT-002": { options } } } }),
+      ).toThrow(/IMPORT-002/);
+    }
+  });
+
+  it("uses the configured RepoAtlas project instead of nearest-tsconfig discovery", () => {
+    const root = "/repo";
+    const config = createConfig({
+      config: {
+        root,
+        paths: { tsconfig: ".repoatlas/tsconfig.json" },
+        typescript: {
+          manifest: ["src/**/*.ts"],
+          defaultProjectFiles: [],
+        },
+      },
+    });
+    const typedConfig = config.find(
+      (entry) => entry?.languageOptions?.parserOptions?.project,
+    );
+
+    expect(typedConfig.languageOptions.parserOptions.project).toBe(
+      path.resolve(root, ".repoatlas/tsconfig.json"),
+    );
+    expect(typedConfig.languageOptions.parserOptions.projectService).toBeUndefined();
+  });
+
+  it("passes every detected TypeScript project to typed ESLint", () => {
+    const root = "/repo";
+    const config = createConfig({
+      config: {
+        root,
+        paths: { source: "client/src", tsconfig: "client/tsconfig.json" },
+        typescript: {
+          manifest: ["client/**/*.ts"],
+          lintProject: ".repoatlas/tsconfig.eslint.json",
+          projects: [
+            "client/tsconfig.json",
+            "client/tsconfig.e2e.json",
+            "client/tsconfig.scripts.json",
+          ],
+        },
+      },
+    });
+    const typedConfig = config.find(
+      (entry) => entry?.languageOptions?.parserOptions?.project,
+    );
+
+    expect(typedConfig.languageOptions.parserOptions.project).toBe(
+      path.resolve(root, ".repoatlas/tsconfig.eslint.json"),
+    );
+  });
+});
+
+function createAuthoredPackageConfig() {
+  const config = explicitFixtureConfig({ applicationRoot: "." });
+  config.workspaces.legacy = { root: "packages/legacy", manifest: "packages/legacy/package.json" };
+  config.packages.legacy = {
+    workspaceId: "legacy",
+    name: "@fixture/legacy",
+    capabilities: ["node"],
+    policy: {
+      enabled: true,
+      layout: "layered",
+      layers: structuredClone(repositoryConfigurationCatalog.packageLayers),
+      sourceEntrypoints: [],
+      allowedDependencies: null,
+      enforcePublicImports: true,
+      typeLocality: true,
+    },
+  };
+  config.tooling.rules["BOUNDARY-017"] = {
+    enabled: true,
+    severity: null,
+    options: {},
+    exceptions: ["packages/legacy/**"],
+  };
+  return config;
+}

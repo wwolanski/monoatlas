@@ -13,6 +13,11 @@
       "default": "./src/public/architecture.js"
     },
     "./config": "./src/public/config.js",
+    "./testing": {
+      "types": "./src/public/testing.d.ts",
+      "import": "./src/public/testing.js",
+      "default": "./src/public/testing.js"
+    },
     "./core": "./src/public/core.js",
     "./eslint": "./src/public/eslint.js",
     "./extension": "./src/public/extension.js",
@@ -25,7 +30,8 @@
     "./eslint/config": "./src/public/eslint-config.js"
   },
   "imports": {
-    "#src/*": "./src/*"
+    "#src/*": "./src/*",
+    "#tests/*": "./tests/*"
   },
   "files": [
     "src",
@@ -60,6 +66,7 @@
     "semver": "^7.8.5",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.64.0",
+    "v8-to-istanbul": "9.3.0",
     "yaml": "^2.8.1"
   },
   "publishConfig": {

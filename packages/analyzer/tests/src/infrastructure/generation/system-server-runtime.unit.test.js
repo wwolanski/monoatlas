@@ -1,0 +1,470 @@
+import { describe, expect, it } from "vitest";
+import ts from "typescript";
+
+import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
+import { createSystemServerRuntime } from "#src/infrastructure/generation/system-server-runtime.js";
+
+const emptyIntegrations = () => ({
+  auth: false,
+  cors: false,
+  rateLimit: false,
+  headers: false,
+  multipart: false,
+  openapi: false,
+  logger: false,
+});
+
+function design(overrides = {}) {
+  return {
+    persistence: "memory",
+    http: "proxy",
+    integrations: { ...emptyIntegrations(), ...overrides.integrations },
+    ...overrides,
+  };
+}
+
+function render(value = design()) {
+  const result = createSystemServerRuntime(value);
+  const files = new Map(result.entries.map(({ path, content }) => [path, content]));
+  return { ...result, files };
+}
+
+describe("system server runtime renderer", () => {
+  it("places shared types in dedicated type files and keeps local options private", () => {
+    const output = render();
+    const files = output.files;
+
+    expect(files.get("apps/api/src/modules/notes/domain/note.types.ts")).toContain("export interface Note {");
+    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository.types.ts")).toMatch(
+      /export interface CreateNoteRecord[\s\S]*export interface CreateNoteResult[\s\S]*export interface NotesRepository/,
+    );
+    expect(files.get("apps/api/src/modules/notes/application/use-cases/create-note.types.ts")).toContain("export interface CreateNoteCommand {");
+    expect(files.get("apps/api/src/modules/notes/notes-module.types.ts")).toContain("export interface NotesModuleOptions {");
+    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('from "./application/ports/notes-repository.types.ts"');
+    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('from "./domain/note.types.ts"');
+
+    for (const [filename, typeName] of [
+      ["apps/api/src/app/assembly/build-app.ts", "AppOptions"],
+      ["apps/api/src/app/bootstrap/main.ts", "RuntimeConfig"],
+      ["apps/api/src/app/plugins/health.ts", "HealthPluginOptions"],
+      ["apps/api/src/modules/notes/presentation/http/notes-routes.ts", "NotesRoutesOptions"],
+      ["apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts", "MemoryNotesRepositoryOptions"],
+      ["apps/api/src/modules/notes/composition/repository.ts", "MemoryNotesRepositoryOptions"],
+    ]) {
+      expect(files.get(filename), filename).toContain(`interface ${typeName} {`);
+      expect(files.get(filename), filename).not.toContain(`export interface ${typeName} {`);
+    }
+    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository.ts")).not.toMatch(/export interface (CreateNoteRecord|CreateNoteResult|NotesRepository)\b/);
+    expect(files.get("apps/api/src/modules/notes/application/use-cases/create-note.ts")).not.toContain("export interface CreateNoteCommand");
+
+    const postgres = render(design({ persistence: "postgres" }));
+    expect(postgres.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts"))
+      .not.toContain("export interface PostgresNotesRepositoryOptions");
+  });
+
+  it("renders the memory API through public module boundaries and pins base dependencies", () => {
+    const output = render();
+
+    expect(output.dependencies).toMatchObject({
+      fastify: "5.12.7",
+      "@example/contracts": "*",
+      "@example/core": "*",
+    });
+    expect(output.dependencies.pg).toBeUndefined();
+    expect(output.entries.map(({ path }) => path)).toContain("apps/api/src/app/assembly/build-app.ts");
+    expect(output.entries.map(({ path }) => path)).toContain("apps/api/src/app/assembly/fastify.types.d.ts");
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toContain("fastify.types.ts");
+    expect(output.files.get("apps/api/src/app/assembly/fastify.types.d.ts")).toContain('declare module "fastify"');
+    expect(output.files.get("apps/api/src/modules/notes/index.ts")).toContain("./composition/repository.ts");
+    expect(output.files.get("apps/api/src/modules/notes/index.ts")).not.toContain("./infrastructure/adapters/");
+    expect(output.files.get("apps/api/src/modules/notes/composition/repository.ts")).toContain("createMemoryAdapter");
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain(
+      'from "../../modules/notes/index.ts"',
+    );
+    expect(output.files.get("apps/api/src/app/plugins/health.ts")).toContain(
+      'from "../../modules/notes/index.ts"',
+    );
+    expect(output.files.get("apps/api/src/modules/notes/domain/note.ts")).not.toContain("statusCode");
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).not.toContain("@fastify/jwt");
+    const notesTests = output.files.get("apps/api/tests/integration/notes-api.integration.test.ts");
+    const repositoryContract = output.files.get("apps/api/tests/support/notes-repository-contract.ts");
+    expect(notesTests).toContain("registerNotesRepositoryContract");
+    expect(repositoryContract).toContain("export interface RepositoryFactoryOptions {");
+    expect(repositoryContract).toContain("export type NotesRepositoryFactory = (options?: RepositoryFactoryOptions) => NotesRepository;");
+    expect(repositoryContract).toContain("test(`${name}: creates notes and isolates tenant lists`");
+    expect(repositoryContract).toContain("assert.equal(created.replayed, false);");
+    expect(repositoryContract).toContain("assert.equal(created.note.title, \"First note\");");
+    expect(repositoryContract).toContain("assert.ok(created.note.createdAt instanceof Date);");
+    expect(repositoryContract).toContain("assert.deepEqual(await repository.listByTenant(secondTenant, new AbortController().signal), []);");
+    expect(notesTests).toContain("@scenario-id system-server-notes-api");
+    expect(notesTests).toContain("@targets application:api");
+    expect(notesTests).toContain('from "../../src/app/assembly/build-app.ts"');
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts")).toContain("withKeyLock");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts")).toContain("IdempotencyConflictError");
+    const routes = output.files.get("apps/api/src/modules/notes/presentation/http/notes-routes.ts");
+    expect(routes).toContain('reply.raw.once("close", onResponseClose)');
+    expect(routes).toContain("if (!reply.raw.writableEnded) controller.abort");
+    expect(routes).toContain("200: notesResponseSchema");
+    expect(routes).toContain("503: errorSchema");
+    expect(routes).toContain("body: createNoteBodySchema");
+    expect(routes).not.toContain("schema: listSchema");
+    expect(routes).not.toContain("...errorResponses");
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain(
+      "aborts in-flight writes when a client disconnects after its body is received",
+    );
+  });
+
+  it("keeps assertions inside every generated Node test callback and closes each app", () => {
+    const output = render(design({
+      http: "cors",
+      integrations: {
+        auth: true,
+        cors: true,
+        rateLimit: true,
+        headers: true,
+        multipart: true,
+        openapi: true,
+        logger: true,
+      },
+    }));
+    const notesTests = output.files.get("apps/api/tests/integration/notes-api.integration.test.ts");
+    const parsed = ts.createSourceFile("notes-api.integration.test.ts", notesTests, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const testCallbacks = [];
+    const findTests = (node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "test" &&
+          node.arguments[1] &&
+          (ts.isArrowFunction(node.arguments[1]) || ts.isFunctionExpression(node.arguments[1]))) {
+        testCallbacks.push(node.arguments[1]);
+      }
+      ts.forEachChild(node, findTests);
+    };
+    const containsAssertion = (callback) => {
+      let found = false;
+      const visit = (node) => {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+            ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "assert") found = true;
+        ts.forEachChild(node, visit);
+      };
+      visit(callback.body);
+      return found;
+    };
+    findTests(parsed);
+
+    expect(notesTests).not.toContain("withApp(");
+    expect(testCallbacks).toHaveLength(8);
+    expect(testCallbacks.every(containsAssertion)).toBe(true);
+    expect(notesTests.match(/await app\.close\(\);/g) ?? []).toHaveLength(8);
+    for (const title of ["rejects notes access without a bearer identity", "allows only the configured CORS origin",
+      "adds baseline security response headers", "publishes OpenAPI only when enabled", "registers bounded multipart parsing",
+      "returns the stable rate-limit error body", "registers health and notes routes with shared DTOs and stable errors"]) {
+      expect(notesTests).toContain(`test("${title}`);
+    }
+  });
+
+  it("renders PostgreSQL migrations and a required separate durable contract suite", () => {
+    const output = render(design({ persistence: "postgres" }));
+
+    expect(output.dependencies.pg).toBe("8.23.1");
+    expect(output.devDependencies["@types/pg"]).toBe("8.23.1");
+    expect(output.entries.map(({ path }) => path)).toContain("apps/api/migrations/001-notes.sql");
+    expect(output.entries.map(({ path }) => path)).toContain("apps/api/tests/integration/postgres-repository.integration.test.ts");
+    const migration = output.files.get("apps/api/scripts/migrate.ts");
+    expect(migration).toContain('import { Pool, type PoolClient } from "pg"');
+    expect(migration).toContain("let client: PoolClient | undefined;");
+    expect(migration).toContain("connectionTimeoutMillis: 1500");
+    expect(migration).not.toContain("ReturnType<typeof pool.connect>");
+    const postgresTests = output.files.get("apps/api/tests/integration/postgres-repository.integration.test.ts");
+    expect(postgresTests).toContain("DATABASE_URL is required");
+    expect(postgresTests).toContain("@scenario-id system-server-postgres-repository");
+    expect(postgresTests).toContain("@targets application:api");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("statement_timeout: 5000");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("lock_timeout: 1000");
+    const postgresAdapter = output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts");
+    expect(postgresAdapter).toContain('import { Client, Pool, Query,');
+    expect(postgresAdapter).toContain("cancelClient.cancel(client, query)");
+    expect(postgresAdapter).toContain('cancelClient.on("error", onClientError)');
+    expect(postgresAdapter).toContain("await settleQueryWithin(pending)");
+    expect(postgresAdapter).toContain("connection.stream.destroy()");
+    expect(postgresAdapter).toContain('query(client, "BEGIN", [], options.connectionString, record.signal, destroyClient)');
+    const cancelStart = postgresAdapter.indexOf("await cancelActiveQuery(client, activeQuery, connectionString)");
+    const settleBeforeRelease = postgresAdapter.indexOf("await settleQueryWithin(pending)", cancelStart);
+    const releaseAfterSettle = postgresAdapter.indexOf("destroyClient();", cancelStart);
+    expect(cancelStart).toBeGreaterThanOrEqual(0);
+    expect(releaseAfterSettle).toBeGreaterThan(settleBeforeRelease);
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("pool.on(\"error\"");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain(
+      "void pending.then((lateClient) => lateClient.release(), () => undefined);\n        throw error;\n      }\n      throw new PersistenceUnavailableError();",
+    );
+    expect(output.files.get("apps/api/src/modules/notes/composition/repository.ts")).toContain("createPostgresNotesRepository");
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain("createPostgresNotesRepository");
+    expect(output.files.get("apps/api/src/app/bootstrap/main.ts")).not.toContain("migrate");
+  });
+
+  it("points PostgreSQL scripts and Knip at the emitted integration-test entries", () => {
+    const runtime = createSystemRuntime(design({ persistence: "postgres", http: "cors", integrations: { cors: true } }),
+      createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
+    const apiManifest = JSON.parse(files.get("apps/api/package.json"));
+    const apiBuildConfig = JSON.parse(files.get("apps/api/tsconfig.build.json"));
+    const knip = JSON.parse(files.get(".repoatlas/knip.json"));
+    const apiEntries = knip.workspaces["apps/api"].entry;
+
+    expect(apiManifest.scripts.test).toBe(
+      "npm run build && node --test tests/integration/notes-api.integration.test.ts",
+    );
+    expect(apiManifest.scripts["test:postgres"]).toBe(
+      "npm run build && node --test tests/integration/postgres-repository.integration.test.ts",
+    );
+    expect(apiBuildConfig.include).toEqual(["src/**/*.ts"]);
+    expect(apiBuildConfig.exclude).toContain("tests");
+    expect(files.has("apps/api/tests/integration/postgres-repository.integration.test.ts")).toBe(true);
+    expect(apiEntries).toContain("tests/integration/notes-api.integration.test.ts");
+    expect(apiEntries).toContain("tests/integration/postgres-repository.integration.test.ts");
+    expect(apiEntries).toContain("scripts/migrate.ts");
+    expect(apiEntries).not.toContain("tests/postgres.contract.ts");
+    expect(apiManifest.scripts["test:postgres"]).not.toContain("postgres.contract");
+  });
+
+  it("renders PostgreSQL contract scenarios as native Node tests with visible assertions", () => {
+    const output = render(design({ persistence: "postgres" }));
+    const postgresTests = output.files.get("apps/api/tests/integration/postgres-repository.integration.test.ts");
+    const parsed = ts.createSourceFile("postgres-repository.integration.test.ts", postgresTests,
+      ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const callbacks = [];
+    const findTests = (node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "test" &&
+          node.arguments[1] && (ts.isArrowFunction(node.arguments[1]) || ts.isFunctionExpression(node.arguments[1]))) {
+        callbacks.push(node.arguments[1]);
+      }
+      ts.forEachChild(node, findTests);
+    };
+    const containsDirectAssertion = (callback) => {
+      let found = false;
+      const visit = (node) => {
+        if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) return;
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+            ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "assert") found = true;
+        ts.forEachChild(node, visit);
+      };
+      visit(callback.body);
+      return found;
+    };
+    findTests(parsed);
+
+    expect(parsed.parseDiagnostics.map(({ messageText }) => messageText)).toEqual([]);
+    expect(callbacks).toHaveLength(6);
+    expect(callbacks.every(containsDirectAssertion)).toBe(true);
+    expect(postgresTests.match(/await repository\.close\(\);/g) ?? []).toHaveLength(6);
+    expect(postgresTests).not.toContain("withRepository(");
+    expect(postgresTests).not.toContain("registerNotesRepositoryContract(");
+    for (const scenario of [
+      "isolates records by tenant",
+      "replays idempotent writes and rejects conflicting reuse",
+      "serializes concurrent writes with the same idempotency key",
+      "rolls back a failed pre-commit write",
+      "rejects an already-aborted request without writing",
+      "aborts an in-flight pre-commit operation and leaves no write",
+    ]) {
+      expect(postgresTests).toContain(`PostgreSQL ${scenario}`);
+    }
+  });
+
+  it("generates executable Node TypeScript suites for the full-system demo", () => {
+    const runtime = createSystemRuntime(design(), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const suites = runtime.config.testingSystem.suites;
+    const byId = new Map(suites.map((suite) => [suite.id, suite]));
+    const buildPackages = [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }];
+    const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
+
+    expect([...byId.keys()]).toEqual(["api-integration", "client-unit", "contracts-unit", "core-unit"]);
+    expect(byId.get("api-integration")).toMatchObject({
+      owner: "application:api",
+      files: { include: ["apps/api/tests/integration/notes-api.integration.test.ts"] },
+      prerequisites: buildPackages,
+    });
+    expect(byId.get("client-unit")).toMatchObject({
+      owner: "application:client",
+      files: { include: ["apps/client/tests/src/**/*.unit.test.ts"] },
+      prerequisites: [],
+    });
+    expect(byId.get("contracts-unit")).toMatchObject({
+      owner: "package:contracts",
+      files: { include: ["packages/contracts/tests/src/**/*.unit.test.ts"] },
+      prerequisites: buildPackages,
+    });
+    expect(byId.get("core-unit")).toMatchObject({
+      owner: "package:core",
+      files: { include: ["packages/core/tests/src/**/*.unit.test.ts"] },
+      prerequisites: buildPackages,
+    });
+    expect(runtime.config.testingSystem.requirements).toEqual([]);
+    expect(runtime.config.testingSystem.gates[0].requiredSuites).toEqual([
+      { suite: "api-integration", variants: ["default"] },
+      { suite: "client-unit", variants: ["default"] },
+      { suite: "contracts-unit", variants: ["default"] },
+      { suite: "core-unit", variants: ["default"] },
+    ]);
+
+    const apiConfig = JSON.parse(files.get("apps/api/tsconfig.json"));
+    const clientConfig = JSON.parse(files.get("apps/client/tsconfig.json"));
+    const packageConfig = JSON.parse(files.get("packages/core/tsconfig.json"));
+    for (const compilerOptions of [apiConfig.compilerOptions, clientConfig.compilerOptions, packageConfig.compilerOptions]) {
+      expect(compilerOptions).toMatchObject({ allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true });
+    }
+    expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "../../modules/notes/index.ts"');
+    expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts"))
+      .toContain('from "../../src/app/assembly/build-app.ts"');
+    expect(files.get("apps/client/tests/src/features/notes/infrastructure/api/notes-http.unit.test.ts"))
+      .toContain('from "../../../../../../src/features/notes/infrastructure/api/notes-http.ts"');
+    expect(files.get("packages/contracts/tests/src/v1.unit.test.ts")).toContain('from "@example/contracts/v1"');
+    expect(files.get("packages/core/tests/src/index.unit.test.ts")).toContain('from "@example/core"');
+  });
+
+  it("typechecks package unit tests without adding them to public package builds", () => {
+    const runtime = createSystemRuntime(design(), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
+    const packageTestProjects = ["packages/contracts/tsconfig.tests.json", "packages/core/tsconfig.tests.json"];
+
+    expect(runtime.config.tooling.typescript.projects).toEqual(expect.arrayContaining(packageTestProjects));
+    expect(runtime.config.tooling.tools.typecheck.projects).toEqual(expect.arrayContaining(packageTestProjects));
+    expect(runtime.config.tooling.typescript.manifest).toContain("packages/*/tests/**/*.ts");
+
+    for (const name of ["contracts", "core"]) {
+      const manifest = JSON.parse(files.get(`packages/${name}/package.json`));
+      const buildConfig = JSON.parse(files.get(`packages/${name}/tsconfig.json`));
+      const testConfig = JSON.parse(files.get(`packages/${name}/tsconfig.tests.json`));
+
+      expect(manifest.scripts.typecheck).toBe("tsc -b && tsc --noEmit -p tsconfig.tests.json");
+      expect(buildConfig.include).toEqual(["src/**/*.ts"]);
+      expect(testConfig).toMatchObject({ extends: "./tsconfig.json",
+        compilerOptions: { noEmit: true, rootDir: ".", composite: false, declaration: false },
+        include: ["src/**/*.ts", "tests/**/*.ts"], exclude: ["dist", "node_modules"] });
+    }
+
+    expect(JSON.parse(files.get("packages/contracts/package.json")).exports).toEqual({
+      "./v1": { types: "./dist/v1.d.ts", import: "./dist/v1.js" },
+    });
+    expect(JSON.parse(files.get("packages/core/package.json")).exports).toEqual({
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+    });
+  });
+
+  it("keeps PostgreSQL integration in its own required suite with an explicit database input", () => {
+    const runtime = createSystemRuntime(design({ persistence: "postgres" }),
+      createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const suites = new Map(runtime.config.testingSystem.suites.map((suite) => [suite.id, suite]));
+
+    expect(suites.get("api-integration").files.include).toEqual([
+      "apps/api/tests/integration/notes-api.integration.test.ts",
+    ]);
+    expect(suites.get("api-postgres-integration")).toMatchObject({
+      owner: "application:api",
+      files: { include: ["apps/api/tests/integration/postgres-repository.integration.test.ts"] },
+      prerequisites: [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }],
+      environmentVariables: { DATABASE_URL: { classification: "secret", required: true } },
+    });
+    expect(runtime.config.testingSystem.gates[0].requiredSuites).toContainEqual({
+      suite: "api-postgres-integration", variants: ["default"],
+    });
+  });
+
+  it("activates only selected optional plugins and their catalog dependencies", () => {
+    const output = render(design({
+      persistence: "postgres",
+      http: "cors",
+      integrations: {
+        auth: true,
+        cors: true,
+        rateLimit: true,
+        headers: true,
+        multipart: true,
+        openapi: true,
+        logger: true,
+      },
+    }));
+    const app = output.files.get("apps/api/src/app/assembly/build-app.ts");
+
+    expect(output.dependencies).toMatchObject({
+      "@fastify/jwt": "10.2.6",
+      "@fastify/cors": "11.3.1",
+      "@fastify/rate-limit": "11.2.1",
+      "@fastify/helmet": "13.2.0",
+      "@fastify/multipart": "10.1.6",
+      "@fastify/swagger": "9.9.2",
+    });
+    expect(app).toContain("removeAdditional: false");
+    expect(app).toContain('errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED"');
+    expect(app).toContain("return reply.code(status).send(errorBody(code));");
+    expect(app).toContain("scope.register(fastifyJwt");
+    for (const plugin of ["fastifyCors", "fastifyRateLimit", "fastifyHelmet", "fastifyMultipart", "fastifySwagger"]) {
+      expect(app).toContain(`app.register(${plugin}`);
+    }
+    expect(app).toContain('redact: { paths: LOGGER_REDACTIONS');
+    expect(app).toContain('app.get("/openapi.json"');
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("registers bounded multipart parsing");
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("publishes OpenAPI only when enabled");
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("unknownField.statusCode, 400");
+  });
+
+  it("rejects CORS transport without its independently selected plugin", () => {
+    expect(() => createSystemServerRuntime(design({ http: "cors" }))).toThrow(/requires the CORS integration/);
+  });
+
+  it("emits syntactically valid TypeScript across default and fully integrated modes", () => {
+    for (const output of [
+      render(),
+      render(design({
+        persistence: "postgres",
+        http: "cors",
+        integrations: {
+          auth: true,
+          cors: true,
+          rateLimit: true,
+          headers: true,
+          multipart: true,
+          openapi: true,
+          logger: true,
+        },
+      })),
+    ]) {
+      for (const [filename, content] of output.files) {
+        if (!filename.endsWith(".ts")) continue;
+        const parsed = ts.createSourceFile(filename, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        expect(parsed.parseDiagnostics.map(({ messageText }) => messageText), filename).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps the in-flight abort hook in scope and uses a valid abort event listener", () => {
+    const helper = render().files.get("apps/api/tests/support/notes-repository-contract.ts");
+    const testStart = helper.indexOf("async () => {\n    let started = () => {};");
+    const repositorySetup = helper.indexOf("await withRepository(factory, async (repository) => {");
+    const hook = helper.indexOf("beforeCommit: async (_note, signal) => {");
+
+    expect(testStart).toBeGreaterThanOrEqual(0);
+    expect(repositorySetup).toBeGreaterThan(testStart);
+    expect(hook).toBeGreaterThan(repositorySetup);
+    expect(helper).toContain('signal.addEventListener("abort", () => resolve(), { once: true })');
+    expect(helper).not.toContain('signal.addEventListener("abort", resolve, { once: true })');
+  });
+
+  it("keeps the PostgreSQL in-flight abort hook in its native test and uses a valid abort listener", () => {
+    const postgresTests = render(design({ persistence: "postgres" })).files.get(
+      "apps/api/tests/integration/postgres-repository.integration.test.ts",
+    );
+    const testStart = postgresTests.indexOf('test("PostgreSQL aborts an in-flight pre-commit operation and leaves no write", async () => {');
+    const repositorySetup = postgresTests.indexOf("const repository = createRepository({ beforeCommit: async (_note, signal) => {");
+    const hook = postgresTests.indexOf('else signal.addEventListener("abort", () => resolve(), { once: true });');
+    const directAssertion = postgresTests.indexOf("await assert.rejects(operation, RequestAbortedError);", testStart);
+    const cleanup = postgresTests.indexOf("await repository.close();", directAssertion);
+
+    expect(testStart).toBeGreaterThanOrEqual(0);
+    expect(repositorySetup).toBeGreaterThan(testStart);
+    expect(hook).toBeGreaterThan(repositorySetup);
+    expect(directAssertion).toBeGreaterThan(hook);
+    expect(cleanup).toBeGreaterThan(directAssertion);
+    expect(postgresTests).toContain("if (signal.aborted) resolve();");
+    expect(postgresTests).not.toContain('signal.addEventListener("abort", resolve, { once: true })');
+  });
+});

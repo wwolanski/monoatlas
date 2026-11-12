@@ -1,4 +1,5 @@
 {
+  "TEST-006": ["TEST-008"],
   "ARCH-001": [
     "BOUNDARY-001"
   ],
@@ -189,7 +190,7 @@
   "TEST-003": [
     "STRUCTURE-003",
     "TEST-005",
-    "TEST-006"
+    "TEST-008"
   ],
   "TEST-004": [
     "DEPS-008",

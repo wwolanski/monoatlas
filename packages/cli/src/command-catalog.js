@@ -303,6 +303,18 @@ export const commandCatalog = {
     notes: ["Static built-in metadata. Does not load configuration, execute repository extensions or run checks.",
       "Use inspect/options <path> for the resolved owner, scope, parameters and activation origins."],
   },
+  tests: {
+    group: "Run tests",
+    summary: "Inspect, discover, run and verify declared test suites and evidence.",
+    arguments: [{ name: "<operation>", description: "One of inspect, discover, run, verify or import." }],
+    passthrough: true,
+    options: { "--format": jsonFormat },
+    examples: ["repoatlas tests inspect --suite unit", "repoatlas tests run --suite integration --variant linux", "repoatlas tests import --evidence evidence.json --gate ci"],
+    notes: ["inspect is read-only; discover and run execute explicitly declared runner commands.",
+      "Every required suite, variant and shard must have fresh evidence for a passing gate.",
+      "Exit codes: 0 passed, 1 test or policy failure, 2 configuration or execution error, 3 insufficient or stale evidence.",
+      "Import reads evidence as data and never executes commands from it. Imported evidence requires a trusted provenance source to count as CI proof."],
+  },
   help: {
     group: "Get help",
     summary: "Show general help or help for one command.",

@@ -201,6 +201,29 @@ export async function analyzeWorkspace(operations, context) {
     result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
     return fingerprint();
   }
+  if (selected && operations.runTesting && (config.testingSystem ?? config.model?.testingSystem)) {
+    try {
+      const testing = await measure("testing-static", () => operations.runTesting({ root, config, inventory: result.workspace, graph,
+        scope: result.scope, command }));
+      result.testing = { apiVersion: "repoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
+        limitations: [...(testing.limitations ?? []),
+          "Runner discovery and execution are explicit operations; static analysis does not establish that tests ran.",
+          "Code coverage and behavioral requirement evidence are not produced by static analysis."] };
+      result.diagnostics.push(...testing.diagnostics.filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
+      result.unknown.push(...testing.unknown.filter((item) => !item.path || diagnosticSelected({ location: { file: item.path } }, result.scope, result.workspace)));
+      result.execution.records.push(...testing.records.map((record) => ({ ...record,
+        scope: { ...record.scope, coverage: result.scope.full ? record.scope.coverage : "unknown",
+          description: `${record.scope.description} Analysis scope: ${result.scope.full ? "full repository" : "selected or affected subset"}.` } })));
+      result.errors.push(...(testing.errors ?? []).map((error) => ({ stage: "testing-system", ...error })));
+      if (!result.scope.full) result.limitations.push("Test convention inspection was selected or affected scoped; it does not establish a full repository test gate.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      result.errors.push({ stage: "testing-system", code: "inspection-error", message });
+      result.execution.records.push({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+        ruleId: "TEST-008", status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown",
+          description: "Test convention inspection did not complete." }, error: { message } });
+    }
+  }
   if (eslintArgs.includes("--fix")) {
     if (result.errors.length) return fingerprint();
     // Mutations precede the reporting pass: imports, native checks and freshness

@@ -1,0 +1,273 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  evaluateTestingSystemFile,
+  getTestingCapabilities,
+  getTestingSystemProjection,
+  inspectTestFile,
+  proposeTestingSystem,
+  resolveTestingFileOwner,
+  resolveTestingSystem,
+  TESTING_SYSTEM_RULE_IDS,
+  testingSystemCatalog,
+  testingSystemConfigSchema,
+  validateTestingSystemConfig,
+} from "#src/domain/architecture/testing-system.js";
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
+
+const model = {
+  apiVersion: "repoatlas.repository-model/v1",
+  workspaces: { client: { root: "apps/client" }, tests: { root: "." } },
+  applications: [{ id: "client", root: "apps/client" }], packages: [],
+  technical: [{ id: "server", root: "services/server", language: "python" }],
+};
+const declaration = {
+  apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+  owners: [
+    { owner: "application:client", sourceRoots: ["src", "extension/background"], testRoot: "tests", management: "managed", reason: null },
+    { owner: "technical:server", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+    { owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null },
+  ],
+  suites: ["application:client", "technical:server", "repository"].map((owner) => ({
+    id: `main-${owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
+    runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "4.1.9",
+    bridgeVersion: owner.startsWith("technical:") ? "repoatlas.test-bridge/v1" : null, cwd: ".", config: null,
+    command: owner.startsWith("technical:") ? { executable: "python", args: ["-m", "pytest"] } : null,
+    retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory", "discovery", "results"],
+    files: { include: ["tests/**/*.unit.test.*"], exclude: [] }, timeoutMs: 30000, environment: "node",
+    participants: [], variants: [{ id: "default", required: true, project: null, platform: "any", shards: ["all"] }],
+    prerequisites: [], coverage: { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] },
+  })),
+  gates: [], requirements: [], quarantine: [], deviations: [],
+};
+
+describe("testing system model", () => {
+  it("publishes one required mirror convention and no layout alternative", () => {
+    expect(testingSystemConfigSchema.properties.convention.const).toBe("owner-mirror/v1");
+    expect(testingSystemConfigSchema.properties).not.toHaveProperty("layout");
+  });
+
+  it("publishes the complete closed rule-by-runner matrix including not-applicable cells", () => {
+    expect(TESTING_SYSTEM_RULE_IDS).toHaveLength(29);
+    for (const id of [...TESTING_SYSTEM_RULE_IDS, ...Object.keys(testingSystemCatalog.ruleRunners).filter((value) => value.startsWith("VITEST-"))]) {
+      expect(Object.keys(testingSystemCatalog.ruleRunners[id])).toEqual(["vitest", "node-test", "playwright", "external"]);
+    }
+    expect(testingSystemCatalog.ruleRunners["VITEST-001"]["node-test"]).toBe("supported");
+    expect(testingSystemCatalog.ruleRunners["VITEST-016"]["node-test"]).toBe("not-applicable");
+    expect(testingSystemCatalog.ruleRunners["TEST-036"].playwright).toBe("supported");
+  });
+
+  it("accepts the frozen full declaration and rejects a hidden layout selector", () => {
+    expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
+    expect(validateDeclarations(testingSystemConfigSchema, { ...declaration, layout: "colocated" })
+      .map(({ code }) => code)).toContain("additionalProperties");
+  });
+
+  it("accepts only environment variable classifications and required-presence flags", () => {
+    const withEnvironment = { ...declaration, suites: declaration.suites.map((suite) => ({ ...suite,
+      environmentVariables: { API_URL: { classification: "public", required: true }, API_TOKEN: { classification: "secret", required: true } },
+    })) };
+    expect(validateDeclarations(testingSystemConfigSchema, withEnvironment)).toEqual([]);
+    const withValue = { ...declaration, suites: declaration.suites.map((suite) => ({ ...suite,
+      environmentVariables: { API_TOKEN: "never-store-values-in-config" },
+    })) };
+    expect(validateDeclarations(testingSystemConfigSchema, withValue).length).toBeGreaterThan(0);
+  });
+
+  it("rejects native commands and Node configurations instead of silently ignoring them", () => {
+    const nativeCommand = structuredClone(declaration);
+    nativeCommand.suites[0].command = { executable: "custom-vitest", args: [] };
+    expect(validateTestingSystemConfig(nativeCommand, model).map(({ code }) => code)).toContain("native-command-not-supported");
+    const nodeConfig = structuredClone(declaration);
+    Object.assign(nodeConfig.suites[0], { runner: "node-test", runnerVersion: testingSystemCatalog.runnerVersions["node-test"][0], config: "node-test.config.json" });
+    expect(validateTestingSystemConfig(nodeConfig, model).map(({ code }) => code)).toContain("node-config-not-supported");
+  });
+
+  it.each([
+    [{ kind: "resource", owner: "application:client", resource: null }, "resource-identity-required"],
+    [{ owner: "application:missing" }, "undeclared-participant"],
+    [{ deployment: { id: null, immutable: false, reason: null } }, "deployment-limitation-required"],
+    [{ lifecycle: { start: { executable: "node", args: ["server.js"] }, readiness: null, cleanup: null } }, "lifecycle-incomplete"],
+    [{ lifecycle: { start: null, readiness: { kind: "command", command: null, target: null, timeoutMs: 1000, intervalMs: 10 }, cleanup: null } }, "command-readiness-required"],
+    [{ lifecycle: { start: null, readiness: { kind: "http", command: null, target: null, timeoutMs: 1000, intervalMs: 10 }, cleanup: null } }, "endpoint-readiness-required"],
+  ])("returns a structured participant preflight issue: %s", (overrides, code) => {
+    const invalid = structuredClone(declaration);
+    invalid.suites[0].participants = [{ owner: "application:client", kind: "real", resource: null, deployment: null,
+      lifecycle: { start: null, readiness: null, cleanup: null }, ...overrides }];
+    expect(validateTestingSystemConfig(invalid, model)).toContainEqual(expect.objectContaining({ code,
+      field: expect.stringContaining("testingSystem.suites.0.participants.0") }));
+  });
+
+  it("resolves app and repository roots from the repository model", () => {
+    const system = resolveTestingSystem(model, declaration);
+    expect(system.owners.map(({ owner, root, sourceRoots, testRoot }) => ({ owner, root, sourceRoots, testRoot }))).toEqual([
+      { owner: "application:client", root: "apps/client", sourceRoots: ["apps/client/src", "apps/client/extension/background"], testRoot: "apps/client/tests" },
+      { owner: "technical:server", root: "services/server", sourceRoots: ["services/server/src"], testRoot: "services/server/tests" },
+      { owner: "repository", root: ".", sourceRoots: ["scripts"], testRoot: "tests" },
+    ]);
+  });
+
+  it("allows a root owner to mirror its direct responsibility under root tests without a tests/tests tree", () => {
+    const rootModel = { apiVersion: "repoatlas.repository-model/v1", workspaces: { root: { root: "." } },
+      applications: [{ id: "root-app", root: ".", units: [] }], packages: [], technical: [] };
+    const rootDeclaration = { ...declaration,
+      owners: [{ owner: "application:root-app", sourceRoots: ["."], testRoot: "tests", management: "managed", reason: null }],
+      suites: [declaration.suites[0] && { ...declaration.suites[0], id: "root-app-tests", owner: "application:root-app" }],
+    };
+    const system = resolveTestingSystem(rootModel, rootDeclaration);
+    const inspected = inspectTestFile(system, { path: "tests/serializer.unit.test.js", owner: "application:root-app",
+      level: "unit", targets: [{ owner: "application:root-app" }] });
+    expect(inspected.expectedPath).toBe("tests");
+    expect(inspected.location.status).toBe("matched");
+  });
+
+  it("proposes explicit ownership without fabricating test files, suites, or requirements", () => {
+    const proposed = proposeTestingSystem({ ...model,
+      applications: [{ id: "client", root: "apps/client", paths: { source: "apps/client/src", tests: "apps/client/tests" } }],
+    }, { sourceRootsByOwner: { "repository": ["scripts"], "technical:server": ["src"] } });
+    expect(proposed.owners.find(({ owner }) => owner === "application:client")).toMatchObject({
+      sourceRoots: ["src"], testRoot: "tests", management: "managed",
+    });
+    expect(proposed.suites).toEqual([]);
+    expect(proposed.requirements).toEqual([]);
+    expect(proposed.owners.find(({ owner }) => owner === "technical:server").management).toBe("managed");
+  });
+
+  it("mirrors local responsibilities while keeping cross-owner cases at repository tests", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const local = inspectTestFile(system, { path: "apps/client/tests/src/orders/domain/total.unit.test.ts",
+      owner: "application:client", level: "unit", targets: [{ owner: "application:client", responsibility: "src/orders" }] });
+    expect(local.expectedPath).toBe("apps/client/tests/src/orders");
+    expect(local.location.status).toBe("matched");
+
+    const crossOwner = inspectTestFile(system, { path: "tests/integration/client-server.integration.test.ts",
+      owner: "repository", level: "integration", targets: [{ owner: "application:client" }, { owner: "technical:server" }] });
+    expect(crossOwner.expectedPath).toBe("tests/integration");
+    expect(crossOwner.location.status).toBe("matched");
+  });
+
+  it("assigns a nested package test to the deepest declared owner even when a parent suite selects it", () => {
+    const nestedModel = { ...model, packages: [{ id: "nested", root: "apps/client/packages/nested", contract: null }] };
+    const nestedDeclaration = { ...declaration,
+      owners: [...declaration.owners, { owner: "package:nested", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
+      suites: [...declaration.suites, { ...declaration.suites[0], id: "nested", owner: "package:nested" }],
+    };
+    const system = resolveTestingSystem(nestedModel, nestedDeclaration);
+    expect(resolveTestingFileOwner(system, "apps/client/packages/nested/tests/src/format.unit.test.ts", { suiteId: "main-client" }))
+      .toMatchObject({ status: "resolved", owner: "package:nested", source: "path" });
+  });
+
+  it("rejects undeclared owners, reserved roots, and case-insensitive duplicate roots", () => {
+    const unknown = validateTestingSystemConfig({ ...declaration,
+      owners: declaration.owners.map((entry) => entry.owner === "application:client" ? { ...entry, owner: "package:missing" } : entry),
+    }, model);
+    expect(unknown.map(({ code }) => code)).toContain("unknown-owner");
+
+    const reserved = validateTestingSystemConfig({ ...declaration,
+      owners: declaration.owners.map((entry) => entry.owner === "application:client" ? { ...entry, sourceRoots: ["integration"] } : entry),
+    }, model);
+    expect(reserved.map(({ code }) => code)).toContain("reserved-root");
+
+    const caseCollision = validateTestingSystemConfig({ ...declaration,
+      owners: declaration.owners.map((entry) => entry.owner === "application:client" ? { ...entry, sourceRoots: ["src", "SRC"] } : entry),
+    }, model);
+    expect(caseCollision.map(({ code }) => code)).toContain("case-collision");
+  });
+
+  it("keeps omitted production owners and managed owners without suites out of passed scope", () => {
+    const omitted = validateTestingSystemConfig({ ...declaration,
+      owners: declaration.owners.filter(({ owner }) => owner !== "technical:server"),
+    }, model);
+    expect(omitted.map(({ code }) => code)).toContain("owner-not-declared");
+
+    const suiteMissing = validateTestingSystemConfig({ ...declaration,
+      suites: declaration.suites.filter(({ owner }) => owner !== "application:client"),
+    }, model);
+    expect(suiteMissing.map(({ code }) => code)).toContain("suite-not-declared");
+  });
+
+  it("requires critical requirements to name variants, request review, and belong to a gate scope", () => {
+    const withCritical = validateTestingSystemConfig({ ...declaration, requirements: [{
+      id: "ORDER-PERSISTS", owner: "application:client", description: "An order remains available after refresh.",
+      critical: true, variants: [], review: { required: false, reviewer: null, reviewedAt: null, scope: null },
+    }] }, model);
+    expect(withCritical.map(({ code }) => code)).toEqual(expect.arrayContaining([
+      "critical-variants-required", "critical-review-required", "critical-requirement-no-gate",
+    ]));
+  });
+
+  it("does not cascade field errors when a scenario header is missing", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const findings = evaluateTestingSystemFile(system, { path: "apps/client/tests/integration/orders.integration.test.ts",
+      role: "test", executable: true, language: "typescript", owner: "application:client", level: "integration",
+      targets: [{ owner: "application:client" }], scenario: { facts: { headerCount: 0, positionValid: false, syntaxValid: false, declared: {}, targetRefs: [], requirementRefs: [] } },
+    });
+    expect(findings.find(({ ruleId }) => ruleId === "TEST-013").status).toBe("violation");
+    expect(findings.filter(({ ruleId }) => Number(ruleId.slice(-3)) >= 17 && Number(ruleId.slice(-3)) <= 24)
+      .every(({ status }) => status === "unknown")).toBe(true);
+  });
+
+  it("checks scenario ID uniqueness against active test roles but excludes explicit payload roles", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const scenarioId = "order-persists-after-reload";
+    const active = { path: "apps/client/tests/integration/order.integration.test.ts", role: "test", executable: true,
+      language: "typescript", owner: "application:client", level: "integration", targets: [{ owner: "application:client" }],
+      scenario: { facts: { headerCount: 1, positionValid: true, syntaxValid: true,
+        declared: { scenarioId: true }, scenarioId, targetRefs: [], requirementRefs: [] } } };
+    const payloads = ["fixture", "generated", "vendor", "support", "output", "snapshot", "setup", "setup-config", "production"].map((role, index) => ({
+      ...active, path: `apps/client/tests/metadata-copy-${index}.ts`, role, executable: true, candidate: false,
+    }));
+    const unique = evaluateTestingSystemFile(system, active, { allFiles: [active, ...payloads] });
+    expect(unique.find(({ ruleId }) => ruleId === "TEST-024").status).toBe("passed");
+
+    const activeDuplicate = { ...active, path: "apps/client/tests/integration/order-copy.integration.test.ts" };
+    const duplicate = evaluateTestingSystemFile(system, active, { allFiles: [active, activeDuplicate, ...payloads] });
+    expect(duplicate.find(({ ruleId }) => ruleId === "TEST-024").status).toBe("violation");
+
+    const roleOnlyActive = { ...active };
+    const roleOnlyDuplicate = { ...activeDuplicate };
+    delete roleOnlyActive.executable;
+    delete roleOnlyDuplicate.executable;
+    const roleOnlyFindings = evaluateTestingSystemFile(system, roleOnlyActive,
+      { allFiles: [roleOnlyActive, roleOnlyDuplicate, ...payloads] });
+    expect(roleOnlyFindings.find(({ ruleId }) => ruleId === "TEST-024").status).toBe("violation");
+  });
+
+  it("checks Python and C# naming profiles and leaves unprofiled languages unknown", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const python = evaluateTestingSystemFile(system, { path: "services/server/tests/python/test_reader.py",
+      role: "test", executable: true, language: "python", owner: "technical:server", level: "unit", targets: [{ owner: "technical:server" }] });
+    expect(python.find(({ ruleId }) => ruleId === "TEST-009").status).toBe("passed");
+    const badPython = evaluateTestingSystemFile(system, { path: "services/server/tests/python/reader.py",
+      role: "test", executable: true, language: "python", owner: "technical:server", level: "unit", targets: [{ owner: "technical:server" }] });
+    expect(badPython.find(({ ruleId }) => ruleId === "TEST-009").status).toBe("violation");
+    const csharp = evaluateTestingSystemFile(system, { path: "services/server/tests/csharp/ReaderTests.cs",
+      role: "test", executable: true, language: "csharp", owner: "technical:server", level: "unit", targets: [{ owner: "technical:server" }] });
+    expect(csharp.find(({ ruleId }) => ruleId === "TEST-009").status).toBe("passed");
+    const unknown = evaluateTestingSystemFile(system, { path: "services/server/tests/go/reader_test.go",
+      role: "test", executable: true, language: "go", owner: "technical:server", level: "unit", targets: [{ owner: "technical:server" }] });
+    expect(unknown.find(({ ruleId }) => ruleId === "TEST-009").status).toBe("unknown");
+  });
+
+  it("makes non-JS runner gaps visible and gives Playwright no automatic coverage capability", () => {
+    expect(getTestingCapabilities("external", "python").unavailable).toContain("quality");
+    expect(getTestingCapabilities("playwright", "typescript").unavailable).toContain("coverage");
+  });
+
+  it("projects independent rule controls and declarations without claiming execution", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const projection = getTestingSystemProjection(system, {
+      "TEST-009": false,
+      "TEST-010": { enabled: true, severity: "error", exceptions: [] },
+    });
+    const owner = projection.owners.find(({ owner }) => owner === "application:client");
+    const nameRule = owner.ruleApplications.find(({ ruleId }) => ruleId === "TEST-009");
+    const ownerRule = owner.ruleApplications.find(({ ruleId }) => ruleId === "TEST-010");
+    const headerRule = owner.ruleApplications.find(({ ruleId }) => ruleId === "TEST-013");
+    expect(nameRule.controls.enabled).toBe(false);
+    expect(ownerRule.controls).toMatchObject({ enabled: true, severity: "error" });
+    expect(headerRule.activation.status).toBe("not-applicable");
+    expect(nameRule.execution.status).toBe("not-run");
+    expect(projection.execution.status).toBe("not-run");
+  });
+});

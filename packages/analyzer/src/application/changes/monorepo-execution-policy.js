@@ -33,7 +33,7 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
       if (op.kind === "move-file") {
         const applicationApiMove = plan.change.kind === "organize-api" && plan.change.scope?.kind === "application" &&
           plan.change.scope.applicationId === plan.scope?.application && plan.scope?.feature === plan.change.feature;
-        if (!(["rename-owner", "extract-package"].includes(plan.change.kind) || applicationApiMove) || sources.has(op.path) ||
+        if (!(["rename-owner", "extract-package"].includes(plan.change.kind) || applicationApiMove || (plan.change.kind === "configure-testing-system" && (plan.monorepoChange.moves ?? []).some((move) => move.from === op.path && move.to === op.to))) || sources.has(op.path) ||
             entries.get(op.to)?.kind !== "missing" || op.path.toLowerCase() === op.to.toLowerCase()) return fail("Moves require distinct, absent, non-case-only destinations.");
         sources.add(op.path);
       }

@@ -8,10 +8,14 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-changes-"));
 const consumer = path.join(scratch, "consumer");
+const receiptPath = process.env.REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT
+  ? path.resolve(process.env.REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT)
+  : path.join(assertIsolatedTemporaryRoot(), "repoatlas-monorepo-changes-acceptance.json");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
 const timeout = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
@@ -32,6 +36,18 @@ const evidence = {
   verification: [],
 };
 let passed = false;
+
+function prepareReceiptDirectory(filename) {
+  let directory = path.dirname(filename);
+  while (!fs.existsSync(directory)) {
+    const parent = path.dirname(directory);
+    assert.notEqual(parent, directory, `Receipt directory does not exist: ${filename}`);
+    directory = parent;
+  }
+  assertIsolatedTemporaryRoot(directory);
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  assertIsolatedTemporaryRoot(path.dirname(filename));
+}
 
 function run(executable, args, cwd, acceptedStatuses = [0]) {
   const result = spawnSync(executable, args, {
@@ -688,10 +704,9 @@ async function main() {
     "completed migration must close its active recovery journal");
   evidence.limitations = reviewedAgain.tasks.map(({ code, message }) => ({ code, message }));
   evidence.result = "passed-with-review-tasks";
-  const receipt = path.join(repository, "docs/plans/single-repository-model/acceptance-monorepo-changes.json");
-  fs.mkdirSync(path.dirname(receipt), { recursive: true });
-  evidence.receiptPath = path.relative(repository, receipt);
-  fs.writeFileSync(receipt, `${JSON.stringify(evidence, null, 2)}\n`);
+  prepareReceiptDirectory(receiptPath);
+  evidence.receiptPath = receiptPath;
+  fs.writeFileSync(receiptPath, `${JSON.stringify(evidence, null, 2)}\n`);
   console.log(JSON.stringify(evidence, null, 2));
   passed = true;
 }

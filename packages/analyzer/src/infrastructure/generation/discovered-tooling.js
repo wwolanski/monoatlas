@@ -4,6 +4,7 @@ import { parseDocument, stringify } from "yaml";
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 import ts from "typescript";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
@@ -212,6 +213,78 @@ function childDirectories(root, scope) {
   }
 }
 
+const ignoredTestDiscoveryDirectories = new Set([".git", ".repoatlas", "coverage", "dist", "node_modules"]);
+
+function containsVitestSourceIntent(repositoryRoot, scopes) {
+  const visited = new Set();
+  const visit = (scope) => {
+    if (!scope || visited.has(scope)) return false;
+    visited.add(scope);
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(repositoryRoot, scope), { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    for (const entry of entries) {
+      const absolute = path.join(repositoryRoot, scope, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isFile() && /\.[cm]?[jt]sx?$/i.test(entry.name)) {
+        let source;
+        try {
+          source = ts.createSourceFile(absolute, fs.readFileSync(absolute, "utf8"), ts.ScriptTarget.Latest, true);
+        } catch {
+          continue;
+        }
+        let found = false;
+        const inspect = (node) => {
+          if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier) &&
+              node.moduleSpecifier.text === "vitest") found = true;
+          if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require" &&
+              node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]) && node.arguments[0].text === "vitest") found = true;
+          if (!found) ts.forEachChild(node, inspect);
+        };
+        inspect(source);
+        if (found) return true;
+      }
+      if (entry.isDirectory() && !ignoredTestDiscoveryDirectories.has(entry.name) && visit(path.posix.join(scope, entry.name))) return true;
+    }
+    return false;
+  };
+  return scopes.some(visit);
+}
+
+function hasClientTestingIntent(repositoryRoot, applicationRoot, layout, declaredTesting) {
+  if (declaredTesting != null) return true;
+  const manifest = packageManifest(repositoryRoot, applicationRoot);
+  const scripts = manifest?.scripts ?? {};
+  const hasVitestScript = Object.entries(scripts).some(([name, command]) =>
+    /^(?:test|test:|unit|integration|e2e)(?:$|:|-)/i.test(name) && typeof command === "string" && /\bvitest\b/i.test(command));
+  const dependencies = {
+    ...(manifest?.dependencies ?? {}),
+    ...(manifest?.devDependencies ?? {}),
+    ...(manifest?.peerDependencies ?? {}),
+  };
+  const hasDirectTestRunner = Object.keys(dependencies).some((name) => name === "vitest" || name.startsWith("@vitest/"));
+  if (hasVitestScript || hasDirectTestRunner) return true;
+  const configNames = ["vitest.config.js", "vitest.config.mjs", "vitest.config.ts", "vitest.workspace.js", "vitest.workspace.ts"];
+  if (configNames.some((name) => fs.existsSync(path.join(repositoryRoot, applicationRoot, name)))) return true;
+  return containsVitestSourceIntent(repositoryRoot, unique([
+    layout.source,
+    layout.tests,
+    ...(layout.testRoots ?? []).map(({ path: testRoot }) => testRoot),
+  ]));
+}
+
+function generatedTestingSystemProposal(config) {
+  const proposal = generatedTestingSystem(config, []);
+  for (const owner of proposal.owners) {
+    owner.management = "unmanaged";
+    owner.reason = "Init records known source ownership, but does not establish a managed test suite; review this owner and declare its testing contract before managing checks.";
+  }
+  return proposal;
+}
+
 export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
   const manifest = unique([
     ...manifestPatterns(layout),
@@ -356,7 +429,8 @@ rules:
       profile: { id: "react-client", version: 1 },
       units,
       architecture: materializeArchitecture({ version: 2 }, { featureNames: units }),
-      testing: normalizeClientTesting(flat.testing.client ?? {}),
+      testing: hasClientTestingIntent(repositoryRoot, workspaceRoot, layout, flat.testing.client)
+        ? normalizeClientTesting(flat.testing.client ?? {}) : null,
       scaffolding: null,
       rules: {},
     };
@@ -371,11 +445,13 @@ rules:
       profile: { id: "react-client", version: 1 },
       units: childDirectories(repositoryRoot, layout.features),
       architecture: materializeArchitecture({ version: 2 }, { featureNames: childDirectories(repositoryRoot, layout.features) }),
-      testing: normalizeClientTesting(flat.testing.client ?? {}),
+      testing: hasClientTestingIntent(repositoryRoot, ".", layout, flat.testing.client)
+        ? normalizeClientTesting(flat.testing.client ?? {}) : null,
       scaffolding: null,
       rules: {},
     };
   }
   const canonical = materializeRepositoryConfig({ workspaces, applications, packages: {}, unmanaged: {}, tooling: flat });
+  canonical.testingSystem = generatedTestingSystemProposal(canonical);
   return stringify(canonical);
 }

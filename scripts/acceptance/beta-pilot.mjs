@@ -249,6 +249,19 @@ function mixedWorkspace(installed, sourceConfig, manager) {
   const config = structuredClone(sourceConfig);
   config.applications = {}; config.packages = {}; config.workspaces = {}; config.unmanaged = {};
   delete config.system;
+  // This is a new typecheck-only package graph, not the seeded application's
+  // testing model. Keep each package explicitly unmanaged instead of retaining
+  // stale suites whose owners were removed from the graph.
+  config.testingSystem = {
+    apiVersion: "repoatlas.testing-system/v1",
+    convention: "owner-mirror/v1",
+    owners: [],
+    suites: [],
+    gates: [],
+    requirements: [],
+    quarantine: [],
+    deviations: [],
+  };
   const basePolicy = structuredClone(sourceConfig.packages.core.policy);
   for (const [name, tool] of Object.entries(config.tooling.tools)) if (name !== "output") tool.enabled = false;
   config.tooling.tools.typecheck.enabled = true;
@@ -259,6 +272,13 @@ function mixedWorkspace(installed, sourceConfig, manager) {
     const directory = `packages/${id}`;
     config.workspaces[id] = { root: directory, manifest: `${directory}/package.json` };
     config.packages[id] = { workspaceId: id, name: `@beta/${id}`, capabilities: ["node"], policy: structuredClone(basePolicy) };
+    config.testingSystem.owners.push({
+      owner: `package:${id}`,
+      sourceRoots: ["src"],
+      testRoot: "tests",
+      management: "unmanaged",
+      reason: "Beta pilot typecheck-only package graph; this generated package has no executable package-owned test suite.",
+    });
     jsonFile(root, `${directory}/package.json`, { name: `@beta/${id}`, version: "1.0.0", private: true, type: "module",
       dependencies: index ? { [`@beta/unit-${index - 1}`]: "1.0.0" } : {},
       exports: { ".": { types: "./src/index.ts", import: "./src/index.js" } } });
@@ -303,8 +323,8 @@ try {
   fs.mkdirSync(path.join(exampleRoot, ".repoatlas"));
   fs.copyFileSync(path.join(installed.root, "node_modules/@repoatlas/analyzer/config.example.yaml"), path.join(exampleRoot, ".repoatlas/config.yaml"));
   const example = configuration.loadConfig(exampleRoot);
-  assert.equal(example.paths.features, "src/features");
-  assert.equal(fs.existsSync(path.join(exampleRoot, "src/features")), false);
+  assert.equal(example.tooling.paths.features, "client/src/features");
+  assert.equal(fs.existsSync(path.join(exampleRoot, example.tooling.paths.features)), false);
   evidence.publicExample = { status: "passed", consumer: "installed-tarball", file: "config.example.yaml", loader: "@repoatlas/analyzer/config#loadConfig" };
   const architecture = await import(pathToFileURL(installed.architecture).href);
   const workspace = await import(pathToFileURL(installed.workspace).href);

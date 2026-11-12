@@ -1,6 +1,7 @@
 import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
+import { applicationTestingOwnerId, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
 import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@repoatlas/analyzer/architecture";
@@ -86,9 +87,13 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
   delete applications[applicationId];
   applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
     scaffolding: { ...app.scaffolding, ...rendered.scaffolding } };
-  return { ...config, applications,
+  const next: RepositoryModelConfig = { ...config, applications,
     workspaces: { ...config.workspaces, [app.workspaceId]: { root: client.root, manifest: `${client.root}/package.json` } },
     tooling: previousRoot === client.root ? config.tooling : rebaseTooling(config.tooling, previousRoot, client.root) as RepositoryModelConfig["tooling"],
     ...(generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
   };
+  return updateRepositoryTestingOwner(next, {
+    previousOwner: applicationTestingOwnerId(applicationId), owner: applicationTestingOwnerId(nextId),
+    previousRoot, root: client.root,
+  });
 }

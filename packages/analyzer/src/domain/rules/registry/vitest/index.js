@@ -37,26 +37,45 @@ const definitions = [
   ["valid-title", "error", "VITEST-031", "Use suite and test titles that satisfy the configured title pattern.", "Configured title patterns keep reports consistent with the repository's naming requirements.", "Adjust the title to satisfy the configured pattern or update the owning native Vitest rule configuration.", ["mustMatch", "mustNotMatch", "mustMatchCustom", "mustNotMatchCustom"]],
 ];
 
+const runnerNeutralRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"]);
+const runnerQualityInputs = [
+  { path: "testingSystem.suites[].runner", role: "runner-selection", description: "Selects the supported test runner profile whose test declarations are checked." },
+  { path: "recognized test declarations, assertion calls and control flow", role: "checker-facts", description: "The bounded AST adapter maps recognized declarations and assertions to runner-independent test quality requirements." },
+];
+
 export const vitestMessages = Object.fromEntries(definitions.map((
   [ruleOrRules, defaultSeverity, code, summary, reason, fix, messageIds],
-) => [
-  code,
-  withProjectionLimitation(defineMessage({
+) => {
+  const vitestExecutors = (Array.isArray(ruleOrRules) ? ruleOrRules : [{ rule: ruleOrRules, messageIds }]).map(({ rule, messageIds: ids }) => ({
+    provider: "@vitest/eslint-plugin",
+    integration: "eslint-plugin",
+    rule: `vitest/${rule}`,
+    file: "src/infrastructure/eslint/vitest-eslint-config.js",
+    ...(ids ? { messageIds: ids.map((messageId) => `${code}::${messageId}`) } : {}),
+  }));
+  const commonExecutors = runnerNeutralRules.has(code) ? ["node-test", "playwright"].map((runner) => ({
+    provider: "repoatlas",
+    integration: "native",
+    rule: `testing-quality/${runner}`,
+    file: "src/infrastructure/repository/testing-quality.js",
+  })) : [];
+  const runnerNeutral = runnerNeutralRules.has(code);
+  return [code, withProjectionLimitation(defineMessage({
     code,
     summary,
     reason,
     fix,
-    capability: `tests.vitest.${Array.isArray(ruleOrRules) ? "valid-expect" : ruleOrRules}`,
+    capability: runnerNeutral ? `tests.quality.${code.toLowerCase()}` : `tests.vitest.${Array.isArray(ruleOrRules) ? "valid-expect" : ruleOrRules}`,
     certainty: "static-approximation",
-    provider: "@vitest/eslint-plugin",
-    tags: ["tests", "vitest", "quality"],
+    ...(runnerNeutral ? {} : { provider: "@vitest/eslint-plugin" }),
+    tags: runnerNeutral ? ["tests", "quality"] : ["tests", "vitest", "quality"],
     defaultSeverity,
-    executors: (Array.isArray(ruleOrRules) ? ruleOrRules : [{ rule: ruleOrRules, messageIds }]).map(({ rule, messageIds: ids }) => ({
-      provider: "@vitest/eslint-plugin",
-      integration: "eslint-plugin",
-      rule: `vitest/${rule}`,
-      file: "src/infrastructure/eslint/vitest-eslint-config.js",
-      ...(ids ? { messageIds: ids.map((messageId) => `${code}::${messageId}`) } : {}),
-    })),
-  }), "This rule validates Vitest test declarations in files selected by the configured client test runner and test roots. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.", vitestInputs),
-]));
+    configuration: runnerNeutral ? {
+      inputs: runnerQualityInputs,
+      optionsSchema: { type: "object", properties: {}, additionalProperties: false },
+    } : undefined,
+    executors: [...vitestExecutors, ...commonExecutors],
+  }), runnerNeutral
+    ? "This rule evaluates one runner-independent test quality requirement for explicitly managed suites. Its AST adapter recognizes bounded official APIs; custom wrappers and dynamic generation remain partial."
+    : "This rule validates Vitest test declarations in files selected by the configured Vitest suites. It is test-code quality analysis, not a spatial architecture effect, so the rule remains explicitly unmapped.", runnerNeutral ? runnerQualityInputs : vitestInputs)];
+}));

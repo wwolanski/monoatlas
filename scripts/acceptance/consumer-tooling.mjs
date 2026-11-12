@@ -43,6 +43,16 @@ function saveConfig(mutator) {
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 }
 
+function addWorkspacePattern(manifest, pattern) {
+  if (Array.isArray(manifest.workspaces)) {
+    manifest.workspaces = [...new Set([...manifest.workspaces, pattern])];
+    return;
+  }
+  const workspaces = manifest.workspaces && typeof manifest.workspaces === "object" ? manifest.workspaces : {};
+  workspaces.packages = [...new Set([...(Array.isArray(workspaces.packages) ? workspaces.packages : []), pattern])];
+  manifest.workspaces = workspaces;
+}
+
 function setRule(config, ruleId, controls) {
   config.tooling.rules[ruleId] = {
     enabled: true,
@@ -84,7 +94,8 @@ try {
 
   const rootManifestPath = path.join(consumer, "package.json");
   const rootManifest = JSON.parse(fs.readFileSync(rootManifestPath, "utf8"));
-  rootManifest.workspaces = ["client", "packages/*"];
+  addWorkspacePattern(rootManifest, "client");
+  addWorkspacePattern(rootManifest, "packages/*");
   fs.writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest, null, 2)}\n`);
   const domain = "client/src/features/orders/domain";
 
@@ -189,6 +200,10 @@ try {
         infrastructure: "src/infrastructure", ui: "src/ui", composition: "src/composition" },
       sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true, typeLocality: false },
     };
+    const testingSystem = config.testingSystem;
+    const packageOwner = "package:contracts";
+    testingSystem.owners.push({ owner: packageOwner, sourceRoots: ["src"], testRoot: "tests", management: "unmanaged",
+      reason: "Declaration dependency acceptance probe; the package test suite has not yet been declared." });
     for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
   });
   const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
@@ -214,10 +229,10 @@ try {
   packageManifest.scripts = { test: "vitest run --config vitest.config.js" };
   packageManifest.devDependencies = { vitest: vitestVersion };
   json(`${contract}/package.json`, packageManifest);
-  write(`${contract}/vitest.config.js`, 'export default { test: { environment: "node", include: ["tests/**/*.test.ts"] } };\n');
+  write(`${contract}/vitest.config.js`, 'export default { test: { environment: "node", include: ["tests/**/*.unit.test.ts"] } };\n');
   write(`${contract}/tests/fixture.ts`, "export const value = 42;\n");
-  const packageTest = `${contract}/tests/value.test.ts`;
-  write(packageTest, 'import { expect, test } from "vitest";\nimport { value } from "./fixture.js";\ntest("loads the source peer", () => expect(value).toBe(42));\n');
+  const packageTest = `${contract}/tests/src/value.unit.test.ts`;
+  write(packageTest, 'import { expect, test } from "vitest";\nimport { value } from "../fixture.js";\ntest("loads the source peer", () => expect(value).toBe(42));\n');
   const supportHelper = `${contract}/tests/support-helper.ts`;
   write(supportHelper, 'import { value } from "./fixture.js";\nexport { value };\n');
   const productionPeer = `${contract}/src/production.ts`;
@@ -225,6 +240,30 @@ try {
   saveConfig((config) => {
     config.tooling.paths.packages = "packages";
     config.tooling.testing.packages = [{ path: contract, source: "src", tests: "tests", environment: "node", coverage: "none" }];
+    const testingSystem = config.testingSystem;
+    const packageOwner = testingSystem.owners.find(({ owner }) => owner === "package:contracts");
+    packageOwner.management = "managed";
+    packageOwner.reason = null;
+    const clientUnitTemplate = testingSystem.suites.find(({ owner, kind }) =>
+      owner === "application:client" && kind === "unit");
+    assert.ok(clientUnitTemplate, "the seeded client owner must declare a unit suite");
+    const clientUnitSuite = structuredClone(clientUnitTemplate);
+    clientUnitSuite.id = "contracts-unit";
+    clientUnitSuite.owner = packageOwner.owner;
+    clientUnitSuite.cwd = contract;
+    clientUnitSuite.config = `${contract}/vitest.config.js`;
+    clientUnitSuite.files = { include: [`${contract}/tests/**/*.unit.test.ts`], exclude: [] };
+    clientUnitSuite.coverage = { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] };
+    testingSystem.suites.push(clientUnitSuite);
+    const requiredVariants = clientUnitSuite.variants.filter(({ required }) => required).map(({ id }) => id);
+    assert.ok(requiredVariants.length, "the cloned unit suite must retain required variants");
+    const clientGates = testingSystem.gates.filter(({ scopeOwners, requiredSuites }) =>
+      scopeOwners.includes(clientUnitTemplate.owner) && requiredSuites.some(({ suite }) => suite === clientUnitTemplate.id));
+    assert.ok(clientGates.length, "a seeded gate must require the client unit suite for the client owner");
+    for (const gate of clientGates) {
+      gate.scopeOwners.push(packageOwner.owner);
+      gate.requiredSuites.push({ suite: clientUnitSuite.id, variants: requiredVariants });
+    }
   });
   const { loadConfig } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/config")).href);
   const { createConfig, ESLint } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/eslint")).href);
@@ -243,7 +282,18 @@ try {
     assert.notEqual(peerEdge(packagePlan, file)?.status, "resolved", `${file} must not inherit a Vitest entrypoint loader`);
     assert.ok(peerEdge(packagePlan, file), "the negative case must be observed rather than omitted");
   }
-  saveConfig((config) => { config.tooling.testing.packages = null; });
+  saveConfig((config) => {
+    config.tooling.testing.packages = null;
+    const testingSystem = config.testingSystem;
+    const packageOwner = testingSystem.owners.find(({ owner }) => owner === "package:contracts");
+    packageOwner.management = "unmanaged";
+    packageOwner.reason = "Negative source-loader acceptance probe after removing the explicit package test plan; the retained test body is not a declared suite.";
+    testingSystem.suites = testingSystem.suites.filter(({ id }) => id !== "contracts-unit");
+    for (const gate of testingSystem.gates) {
+      gate.scopeOwners = gate.scopeOwners.filter((owner) => owner !== packageOwner.owner);
+      gate.requiredSuites = gate.requiredSuites.filter(({ suite }) => suite !== "contracts-unit");
+    }
+  });
   const noPackagePlan = await analyzeRepository({ root: consumer, command: "repo" });
   assert.ok(peerEdge(noPackagePlan, packageTest));
   assert.notEqual(peerEdge(noPackagePlan, packageTest).status, "resolved",

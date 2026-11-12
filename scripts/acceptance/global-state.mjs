@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -42,7 +43,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection) {
+function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
   const result = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 240_000,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
@@ -50,7 +51,7 @@ function check(directory, cli, projection) {
   if (result.error) throw result.error;
   assert.ok(result.status === 0 || result.status === 1, `RepoAtlas check exited ${result.status}\n${result.stderr}`);
   const report = JSON.parse(result.stdout);
-  assertSeedProviderOutcome(report, { root: directory, projections: [projection] });
+  assertSeedProviderOutcome(report, { root: directory, projections: [projection], additionalParticipantFiles });
 }
 
 function withIsolationHarness(project) {
@@ -72,9 +73,7 @@ export function GlobalStateTestHarness(): ReactElement {
   </section>;
 }
 `;
-  const entries = project.entries.map((entry) => entry.path === "playwright.config.js"
-    ? { ...entry, content: entry.content.replaceAll("4173", "4176") }
-    : entry.path === "client/src/app/main.ts"
+  const entries = project.entries.map((entry) => entry.path === "client/src/app/main.ts"
     ? { ...entry, content: entry.content
       .replace("import { GlobalStateProvider as SeedProvider0", 'import { GlobalStateTestHarness } from "@/app/global-state-test-harness.js";\nimport { GlobalStateProvider as SeedProvider0')
       .replace("createElement(GlobalStateWorkspaceStatus, null),", "createElement(GlobalStateWorkspaceStatus, null),\n    createElement(GlobalStateTestHarness, null),") }
@@ -166,7 +165,14 @@ try {
   assert.equal((files["client/src/app/main.ts"].match(/GlobalStateProvider as SeedProvider/g) ?? []).length, 1);
 
   const testRoot = `${project.design.paths.tests}/e2e`;
-  write(appRoot, `${testRoot}/global-state.spec.ts`, `import { expect, test } from "@playwright/test";
+  write(appRoot, `${testRoot}/global-state.e2e.test.ts`, `/*
+ * @scenario-id acceptance-global-state-runtime
+ * @targets application:client
+ * @scenario Shared workspace state resets when the application remounts.
+ * @flow Browser selections → repository provider → shared feature state.
+ * @expect Workspace status and compact-mode state are visible and recover after remount.
+ */
+import { expect, test } from "@playwright/test";
 
 test("repository state is shared above feature views and resets on remount", async ({ page }) => {
   await page.goto("/");
@@ -208,8 +214,11 @@ test("repository state is shared above feature views and resets on remount", asy
 });
 `);
   materialize(project, appRoot, installedModules);
+  await assignIsolatedPlaywrightPort(path.join(appRoot, project.design.applications.client.root));
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli, project.entries);
+  check(appRoot, installedCli, project.entries, {
+    additionalParticipantFiles: [`${testRoot}/global-state.e2e.test.ts`],
+  });
   run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
   run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
@@ -229,11 +238,14 @@ test("repository state is shared above feature views and resets on remount", asy
     })));
     const variantRoot = path.join(scratch, name);
     materialize(variantProject, variantRoot, installedModules);
+    if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
+      await assignIsolatedPlaywrightPort(path.join(variantRoot, variantProject.design.applications.client.root));
+    }
     run(npm, ["run", "build"], variantRoot);
     check(variantRoot, installedCli, variantProject.entries);
     if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
-      write(variantRoot, `${variantProject.design.paths.tests}/e2e/global-state.spec.ts`,
-        fs.readFileSync(path.join(appRoot, `${testRoot}/global-state.spec.ts`), "utf8"));
+      write(variantRoot, `${variantProject.design.paths.tests}/e2e/global-state.e2e.test.ts`,
+        fs.readFileSync(path.join(appRoot, `${testRoot}/global-state.e2e.test.ts`), "utf8"));
       run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], variantRoot);
       run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], variantRoot);
     }

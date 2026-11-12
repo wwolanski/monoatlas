@@ -109,15 +109,33 @@ export function classifyTestFile(filename, settings = {}, cwd = process.cwd()) {
     return null;
   }
 
-  const externalPatterns =
-    testing.externalPatterns ?? DEFAULT_TEST_EXTERNAL_PATTERNS;
-  if (matchesAny(relative, externalPatterns)) {
-    return { kind: "external", support: isSupport, relative };
-  }
-
   const matchedRoot = roots[0];
   if (matchedRoot?.ownership === "mirrored") {
     const rootRelative = path.relative(matchedRoot.absolute, absolute);
+    const reserved = new Set(["integration", "e2e", "fixtures", "support"]);
+    const rootCategory = normalizeSlashes(rootRelative).split("/")[0];
+    if (reserved.has(rootCategory)) return { kind: "external", support: isSupport, relative };
+
+    // A mirror reflects the owner's entire source tree beneath tests/src. The
+    // test filename and suite level never grant or remove local ownership.
+    const source = typeof paths.source === "string" ? paths.source.replace(/\\/g, "/") : "";
+    const tests = typeof paths.tests === "string" ? paths.tests.replace(/\\/g, "/") : "";
+    const features = typeof paths.features === "string" ? paths.features.replace(/\\/g, "/") : null;
+    const mirrorSource = tests ? `${tests}/src` : "";
+    const mirroredFeatures = features && source && features.startsWith(`${source}/`)
+      ? `${mirrorSource}/${features.slice(source.length + 1)}` : null;
+    if (mirrorSource && relative.startsWith(`${mirrorSource}/`) && mirroredFeatures && relative.startsWith(`${mirroredFeatures}/`)) {
+      const remainder = relative.slice(mirroredFeatures.length + 1);
+      const [featureName, ...remaining] = remainder.split("/");
+      const featureRoot = path.normalize(path.resolve(root, features, featureName));
+      if (remaining.length > 0 && isDirectory(featureRoot)) {
+        return { kind: "module", support: isSupport, relative,
+          feature: { name: featureName, root: featureRoot } };
+      }
+    }
+
+    const externalPatterns = testing.externalPatterns ?? DEFAULT_TEST_EXTERNAL_PATTERNS;
+    if (matchesAny(relative, externalPatterns)) return { kind: "external", support: isSupport, relative };
     const [featureName, ...remaining] = rootRelative.split(path.sep);
     const configuredFeatures = paths.features;
     if (
@@ -144,6 +162,9 @@ export function classifyTestFile(filename, settings = {}, cwd = process.cwd()) {
   if (matchedRoot) {
     return { kind: "external", support: isSupport, relative };
   }
+
+  const externalPatterns = testing.externalPatterns ?? DEFAULT_TEST_EXTERNAL_PATTERNS;
+  if (matchesAny(relative, externalPatterns)) return { kind: "external", support: isSupport, relative };
 
   const configuredFeatures = paths.features;
   if (typeof configuredFeatures === "string" && configuredFeatures !== "") {

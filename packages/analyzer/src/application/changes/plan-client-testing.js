@@ -28,14 +28,14 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
     return state;
   };
   const omittedDirectories = new Set(["node_modules", "dist", ".git"]);
-  const scanTestRoot = (directory, e2eRoot = plan.e2eRoot) => {
+  const scanTestRoot = (directory) => {
     const state = record(directory);
     if (state.kind !== "directory") return;
     for (const item of operations.listDirectory(root, directory).sort((a, b) => a.name.localeCompare(b.name))) {
       const relative = `${directory}/${item.name}`;
       if (item.isSymbolicLink()) { record(relative); continue; }
       if (item.isDirectory()) {
-        if (!omittedDirectories.has(item.name) && !inside(e2eRoot, relative)) scanTestRoot(relative, e2eRoot);
+        if (!omittedDirectories.has(item.name)) scanTestRoot(relative);
       } else if (item.isFile() && testFile.test(relative)) record(relative);
     }
   };
@@ -134,6 +134,7 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   task("review-client-test-knip", `Review the repository Knip configuration and classify application "${applicationId}" test-only imports, setup files, and runner configuration without hiding production dead code.`,
     { path: "knip.json", application: applicationId, testsRoot: plan.root });
 
+  const reserved = new Set(["integration", "e2e", "fixtures", "support"]);
   const previousE2eRoot = config.paths.tests ? `${config.paths.tests}/e2e` : null;
   const previousSupportRoot = config.paths.tests ? `${config.paths.tests}/support` : null;
   const previousSetupFile = config.paths.tests ? `${config.paths.tests}/setup.ts` : null;
@@ -145,17 +146,26 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
         file === plan.setupFile || file === previousSetupFile || file.startsWith(`${plan.supportRoot}/`) ||
         previousSupportRoot && file.startsWith(`${previousSupportRoot}/`)) continue;
     if (inside(plan.source, file)) {
-      sourceTests.push({ path: file, destination: `${plan.root}/${operations.path.relative(plan.source, file)}` });
+      sourceTests.push({ path: file, destination: `${plan.mirrorRoot}/${operations.path.relative(plan.source, file)}` });
       continue;
     }
     if (config.paths.tests && config.paths.tests !== plan.root && inside(config.paths.tests, file)) {
       sourceTests.push({ path: file, destination: `${plan.root}/${operations.path.relative(config.paths.tests, file)}` });
       continue;
     }
-    if (inside(plan.root, file) && !mirrorsSource(file)) sourceTests.push({ path: file });
+    if (inside(plan.root, file) && !isReserved(file) && !mirrorsSource(file)) {
+      const relative = operations.path.relative(plan.root, file);
+      const destination = inside(plan.mirrorRoot, file) ? undefined : `${plan.mirrorRoot}/${relative}`;
+      sourceTests.push({ path: file, ...(destination ? { destination } : {}) });
+    }
+  }
+  function isReserved(file) {
+    const category = operations.path.relative(plan.root, file).split(/[\\/]/)[0];
+    return reserved.has(category);
   }
   function mirrorsSource(file) {
-    const relative = operations.path.relative(plan.root, file);
+    if (!inside(plan.mirrorRoot, file)) return false;
+    const relative = operations.path.relative(plan.mirrorRoot, file);
     const sourceDirectory = operations.path.dirname(relative) === "." ? plan.source : `${plan.source}/${operations.path.dirname(relative)}`;
     const source = sourceDirectory;
     if (!observation.entries.some((entry) => entry.path === source)) observation.entries.push(operations.observeChangePath(root, source));

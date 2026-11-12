@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 
@@ -48,7 +49,7 @@ function materialize(project, directory, installedModules) {
   run("git", ["init", "--quiet"], directory);
 }
 
-function check(directory, cli, projection) {
+function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
   const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
     cwd: directory,
     encoding: "utf8",
@@ -60,7 +61,7 @@ function check(directory, cli, projection) {
   assert.ok(execution.status === 0 || execution.status === 1,
     `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
-  assertSeedProviderOutcome(result, { root: directory, projections: [projection] });
+  assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles });
 }
 
 const architecture = {
@@ -106,6 +107,7 @@ try {
   assert.match(main, /Runtime0_0/,
     "the selected Query integration binding must remain connected to the feature entrypoint");
   materialize(project, appRoot, installedModules);
+  await assignIsolatedPlaywrightPort(path.join(appRoot, project.design.applications.client.root));
 
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli, project.entries);
@@ -361,7 +363,14 @@ const container = document.getElementById("root");
 if (!container) throw new Error("The root element is missing from index.html.");
 createRoot(container).render(createElement(App));
 `);
-  write(appRoot, "client/tests/e2e/state-runtime.spec.ts", `import { expect, test } from "@playwright/test";
+  write(appRoot, "client/tests/e2e/state-runtime.e2e.test.ts", `/*
+ * @scenario-id acceptance-state-runtime
+ * @targets application:client
+ * @scenario Mounted feature instances isolate shared state while composing with Query.
+ * @flow Browser state changes → feature providers → independent rendered instances.
+ * @expect State remains isolated between instances and resets on remount.
+ */
+import { expect, test } from "@playwright/test";
 
 test("native shared UI state is scoped to each mounted feature and composes with Query", async ({ page }) => {
   await page.goto("/");
@@ -433,8 +442,10 @@ test("native shared UI state is scoped to each mounted feature and composes with
 `);
 
   run(npm, ["run", "build"], appRoot);
-  check(appRoot, installedCli, project.entries);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/state-runtime.spec.ts"], appRoot);
+  check(appRoot, installedCli, project.entries, {
+    additionalParticipantFiles: ["client/tests/e2e/state-runtime.e2e.test.ts"],
+  });
+  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/state-runtime.e2e.test.ts"], appRoot);
   console.log("PASS mounted-instance isolation, shared selection/draft, stable actions, reset/remount, local useState, missing-provider error, and Query interaction");
   passed = true;
 } finally {

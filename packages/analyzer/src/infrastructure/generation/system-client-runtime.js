@@ -9,7 +9,8 @@ export function createSystemClientRuntime(design) {
       devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", typescript: "5.9.3", vite: "6.4.4" } })),
     file("apps/client/tsconfig.json", json({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
       jsx: "react-jsx", strict: true, noEmit: true, lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client", "node"],
-      skipLibCheck: true }, include: ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"] })),
+      skipLibCheck: true, allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true },
+    include: ["src/**/*.ts", "src/**/*.tsx", "tests/src/**/*.unit.test.ts", "vite.config.ts"] })),
     file("apps/client/vite.config.ts", `import { defineConfig } from "vite";
 export default defineConfig({
   optimizeDeps: { exclude: ["@example/contracts", "@example/core"] },
@@ -20,13 +21,56 @@ export default defineConfig({
     file("apps/client/.env.example", `VITE_API_URL=${design.http === "cors" ? "http://127.0.0.1:3000" : ""}\n`),
     file("apps/client/index.html", '<!doctype html>\n<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notes</title></head><body><div id="root"></div><script type="module" src="/src/app/main.tsx"></script></body></html>\n'),
     file("apps/client/src/app/main.tsx", `import { createRoot } from "react-dom/client";
-import { Notes } from "../features/notes/index.js";
+import { Notes } from "../features/notes/index.ts";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 createRoot(root).render(<Notes />);
 `),
+    file("apps/client/tests/src/features/notes/infrastructure/api/notes-http.unit.test.ts", `import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createNotesHttp } from "../../../../../../src/features/notes/infrastructure/api/notes-http.ts";
+
+test("sends authenticated note creation through the API contract", async () => {
+  const previousFetch = globalThis.fetch;
+  const note = { id: "note-1", title: "Oak House", createdAt: "2026-01-01T00:00:00.000Z", tag: "demo" };
+  let requestedUrl = "";
+  let requestInit: RequestInit | undefined;
+  globalThis.fetch = async (input, init) => {
+    requestedUrl = String(input);
+    requestInit = init;
+    return new Response(JSON.stringify(note), { status: 201, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const api = createNotesHttp("https://notes.example", "signed-token");
+    assert.deepEqual(await api.create({ title: "Oak House", tag: "demo" }, "request-key"), note);
+    assert.equal(requestedUrl, "https://notes.example/api/v1/notes");
+    assert.equal(requestInit?.method, "POST");
+    assert.equal(requestInit?.credentials, "omit");
+    assert.deepEqual(new Headers(requestInit?.headers), new Headers({
+      authorization: "Bearer signed-token",
+      "content-type": "application/json",
+      "idempotency-key": "request-key",
+    }));
+    assert.equal(requestInit?.body, JSON.stringify({ title: "Oak House", tag: "demo" }));
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("rejects failed API responses without manufacturing a note", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ code: "INVALID_REQUEST" }), { status: 400 });
+  try {
+    const api = createNotesHttp("https://notes.example");
+    await assert.rejects(api.list(), /Request failed \\(400\\)/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+`),
     file("apps/client/src/shared/README.md", "# Shared technical code\n\nKeep feature behavior in its owning feature.\n"),
-    file("apps/client/src/features/notes/index.ts", 'export { Notes } from "./composition/notes.js";\n'),
+    file("apps/client/src/features/notes/index.ts", 'export { Notes } from "./composition/notes.tsx";\n'),
     file("apps/client/src/features/notes/application/use-cases/notes-api.types.ts", `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
 export interface NotesApi {
   list(signal?: AbortSignal): Promise<NotesResponse>;
@@ -34,8 +78,8 @@ export interface NotesApi {
 }
 `),
     file("apps/client/src/features/notes/infrastructure/api/notes-http.ts", `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
-import { requestJson } from "../http/client.js";
-import type { NotesApi } from "../../application/use-cases/notes-api.types.js";
+import { requestJson } from "../http/client.ts";
+import type { NotesApi } from "../../application/use-cases/notes-api.types.ts";
 export function createNotesHttp(baseUrl: string, token = ""): NotesApi {
   async function request<T>(method: string, body?: CreateNoteBody, key?: string, signal?: AbortSignal): Promise<T> {
     return requestJson<T>(baseUrl + "/api/v1/notes", { method, credentials: "omit", signal,
@@ -52,18 +96,18 @@ export function createNotesHttp(baseUrl: string, token = ""): NotesApi {
   return await response.json() as T;
 }
 `),
-    file("apps/client/src/features/notes/composition/notes-api.ts", `import { createNotesHttp } from "../infrastructure/api/notes-http.js";
-import type { NotesApi } from "../application/use-cases/notes-api.types.js";
+    file("apps/client/src/features/notes/composition/notes-api.ts", `import { createNotesHttp } from "../infrastructure/api/notes-http.ts";
+import type { NotesApi } from "../application/use-cases/notes-api.types.ts";
 export function notesApi(token = ""): NotesApi { return createNotesHttp(import.meta.env.VITE_API_URL ?? "", token); }
 `),
-    file("apps/client/src/features/notes/composition/notes.tsx", `import { NotesView } from "../ui/components/notes.js";
-import { notesApi } from "./notes-api.js";
+    file("apps/client/src/features/notes/composition/notes.tsx", `import { NotesView } from "../ui/components/notes.tsx";
+import { notesApi } from "./notes-api.ts";
 export function Notes() { return <NotesView createApi={notesApi} />; }
 `),
     file("apps/client/src/features/notes/ui/components/notes.tsx", `import { useEffect, useRef, useState } from "react";
 import type { NoteDto } from "@example/contracts/v1";
 import { normalizeTitle } from "@example/core";
-import type { NotesApi } from "../../application/use-cases/notes-api.types.js";
+import type { NotesApi } from "../../application/use-cases/notes-api.types.ts";
 export function NotesView({ createApi }: { createApi: (token: string) => NotesApi }) {
   const [notes, setNotes] = useState<NoteDto[]>([]);
   const [title, setTitle] = useState("");

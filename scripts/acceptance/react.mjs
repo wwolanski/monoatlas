@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -41,6 +42,7 @@ try {
   const preview = command(["seed", "--feature", "orders", "--dry-run"]);
   assert.deepEqual(fs.readdirSync(consumer), [".git"]);
   const seed = command(["seed", "--feature", "orders"]);
+  await assignIsolatedPlaywrightPort(path.join(consumer, "client"));
   assert.deepEqual(seed.projection, preview.projection);
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false);
   console.log("PASS React seed and dry-run agree; dependencies are not installed implicitly");
@@ -92,6 +94,13 @@ try {
     policy: renderedPackage.policy,
     contract: renderedPackage.contract,
   };
+  typeConfig.testingSystem.owners.push({
+    owner: `package:${packageId}`,
+    sourceRoots: ["src"],
+    testRoot: "tests",
+    management: "unmanaged",
+    reason: "Type-locality acceptance probe only; this package fixture does not define an executable package test suite.",
+  });
   typeConfig.tooling.paths.packages = "packages";
   typeConfig.tooling.typescript.projects = [...new Set([
     ...typeConfig.tooling.typescript.projects, `${packageRoot}/tsconfig.json`,
@@ -348,6 +357,7 @@ export function UnsafeRender(): ReactElement {
   assert.equal(fs.existsSync(path.join(consumer, "client")), false);
   const customSeed = command(["seed", "--design", "design.json"]);
   assert.deepEqual(customSeed.projection, customPreview.projection);
+  await assignIsolatedPlaywrightPort(path.join(consumer, design.applications.client.root));
   // This variation reuses the independently installed stack, with another source tree.
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
   assert.match(fs.readFileSync(path.join(consumer, "web/client/src/features/orders/index.ts"), "utf8"), /reserveStock/);

@@ -12,7 +12,7 @@ import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-contro
 import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-config.js";
 import { defineRepoExtension } from "#src/domain/rules/extensions.js";
 import { normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
-import { deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
+import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 
@@ -77,6 +77,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
   let architecture = null;
   let rules = scopedRuleControls(tooling, app);
   let packagePolicy = normalizePackagePolicy(undefined, paths.packages ?? null);
+  let declaredPackageInventory = null;
   let testing = asRecord(tooling.testing);
   if (app) {
     architecture = app.architecture ?? null;
@@ -84,12 +85,13 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     paths.features = app.paths?.units ?? null;
     paths.tests = app.paths?.tests ?? null;
     paths.packages = tooling.paths?.packages ?? null;
-    testing = deriveClientTestingRoots(paths, { ...testing, ...(app.testing === null ? {} : { client: app.testing }) });
+    testing = deriveApplicationTestingRoots(paths, testing, app, config?.applications);
   } else if (pkg) {
     packageTestPlans = (testing.packages ?? [])
       .map((entry) => resolvePackageTesting(tooling.paths, entry))
       .filter((plan) => plan.path === pkg.root);
     paths.packages = pkg.root;
+    declaredPackageInventory = packages.map((entry) => ({ root: entry.root, policy: entry.policy }));
     packagePolicy = normalizePackagePolicy({ enabled: true, defaultLayout: pkg.policy.layout,
       typeLocality: pkg.policy.typeLocality,
       packages: { [pkg.root]: {
@@ -111,6 +113,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     packageTestPlans,
     rules,
     packagePolicy,
+    declaredPackageInventory,
     alias: tooling.alias,
     ignores: tooling.ignores ?? [],
     typescript: { ...asRecord(tooling.typescript),

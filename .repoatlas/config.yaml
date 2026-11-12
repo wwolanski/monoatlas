@@ -1,4 +1,3 @@
-# One explicit repository model; web dogfood and separately checked JavaScript workspaces.
 catalogVersion: 1
 workspaces:
   web:
@@ -21,6 +20,7 @@ applications:
       - contract-changes
       - registry
       - seed-design
+      - test-system
     architecture:
       profile: feature-layered
       version: 2
@@ -202,6 +202,38 @@ applications:
             ui-state: false
             workflow-state: false
           presets: {}
+        test-system:
+          decisions:
+            use-case-organization: flat
+            api-operations: null
+            api-contracts: null
+            state-selectors: null
+            cache-invalidation: null
+            server-cache-library: null
+            state-engine: null
+            state-binding: null
+            state-access: null
+            ui-state-engine: null
+            ui-state-binding: null
+            ui-state-access: null
+            ui-state-selectors: null
+            ui-state-actions: null
+            workflow-engine: null
+            ui-hooks: directory
+            ui-model: directory
+            ui-model-mappers: colocated
+            ui-model-formatters: colocated
+            ui-local-state: components-and-hooks
+            state-subscriptions: null
+            ui-state-subscriptions: null
+          extensions:
+            ports-and-adapters: false
+            backend-integration: false
+            client-state: false
+            server-cache: false
+            ui-state: false
+            workflow-state: false
+          presets: {}
     testing:
       runner: vitest
       layout: mirrored
@@ -209,16 +241,49 @@ applications:
       coverage: v8
     scaffolding: null
     rules: {}
-packages: {}
-unmanaged:
+packages:
   analyzer:
     workspaceId: analyzer
-    reason: Analyzer JavaScript boundaries and tests are enforced by the repository
-      architecture and JS checks.
+    name: "@repoatlas/analyzer"
+    capabilities:
+      - browser
+      - node
+      - tooling
+    policy:
+      enabled: false
+      layout: layered
+      layers:
+        domain: src/domain
+        application: src/application
+        infrastructure: src/infrastructure
+        ui: src/ui
+        composition: src/composition
+      sourceEntrypoints:
+        - src/public/index.js
+      allowedDependencies: null
+      enforcePublicImports: true
+      typeLocality: false
   cli:
     workspaceId: cli
-    reason: CLI JavaScript boundaries and tests are enforced by the repository
-      architecture and JS checks.
+    name: "@repoatlas/cli"
+    capabilities:
+      - node
+      - tooling
+    policy:
+      enabled: false
+      layout: layered
+      layers:
+        domain: src/domain
+        application: src/application
+        infrastructure: src/infrastructure
+        ui: src/ui
+        composition: src/composition
+      sourceEntrypoints:
+        - src/run-cli.js
+      allowedDependencies: null
+      enforcePublicImports: true
+      typeLocality: false
+unmanaged: {}
 tooling:
   paths:
     source: apps/web/src
@@ -261,11 +326,7 @@ tooling:
       - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
       - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
       - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
-    externalPatterns:
-      - "**/{integration,e2e,contract,contracts,acceptance}/**/*.{cjs,cts,js,js\
-        x,mjs,mts,ts,tsx}"
-      - "**/*.{integration,e2e,contract,acceptance}.{test,spec}.{cjs,cts,js,jsx\
-        ,mjs,mts,ts,tsx}"
+    externalPatterns: []
     supportPatterns:
       - "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,\
         tsx}"
@@ -341,3 +402,410 @@ externalPackages:
         capabilities:
           - browser
         kind: runtime
+testingSystem:
+  apiVersion: repoatlas.testing-system/v1
+  convention: owner-mirror/v1
+  owners:
+    - owner: application:web
+      sourceRoots:
+        - src
+      testRoot: tests
+      management: managed
+      reason: null
+    - owner: package:analyzer
+      sourceRoots:
+        - src
+      testRoot: tests
+      management: managed
+      reason: null
+    - owner: package:cli
+      sourceRoots:
+        - src
+      testRoot: tests
+      management: managed
+      reason: null
+    - owner: repository
+      sourceRoots:
+        - scripts
+      testRoot: tests
+      management: managed
+      reason: null
+  suites:
+    - id: web-unit
+      owner: application:web
+      kind: unit
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - apps/web/tests/**/*.unit.test.{ts,tsx}
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: jsdom
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: web
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - apps/web/src/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: analyzer-unit
+      owner: package:analyzer
+      kind: unit
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - packages/analyzer/tests/**/*.unit.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - packages/analyzer/src/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: analyzer-integration
+      owner: package:analyzer
+      kind: integration
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - packages/analyzer/tests/**/*.integration.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - packages/analyzer/src/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: cli-unit
+      owner: package:cli
+      kind: unit
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - packages/cli/tests/**/*.unit.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - packages/cli/src/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: cli-integration
+      owner: package:cli
+      kind: integration
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - packages/cli/tests/**/*.integration.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - packages/cli/src/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: repository-unit
+      owner: repository
+      kind: unit
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - tests/**/*.unit.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - scripts/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: repository-integration
+      owner: repository
+      kind: integration
+      runner: vitest
+      runnerVersion: 4.1.9
+      cwd: .
+      config: vitest.config.js
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - tests/**/*.integration.test.js
+        exclude:
+          - "**/fixtures/**"
+      timeoutMs: 1800000
+      environment: node
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: packages
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: report
+        metrics:
+          - lines
+          - branches
+          - functions
+          - statements
+        thresholds: {}
+        include:
+          - scripts/**/*.{js,mjs,ts,tsx}
+        exclude:
+          - path: "**/*.d.ts"
+            reason: Type declarations have no runtime.
+    - id: web-e2e
+      owner: application:web
+      kind: e2e
+      runner: playwright
+      runnerVersion: 1.64.1
+      cwd: .
+      config: apps/web/playwright.config.ts
+      bridgeVersion: null
+      command: null
+      retryPolicy:
+        retries: 0
+      requiredCapabilities:
+        - discovery
+        - results
+      files:
+        include:
+          - apps/web/tests/e2e/**/*.e2e.test.ts
+        exclude: []
+      timeoutMs: 1800000
+      environment: browser
+      participants: []
+      variants:
+        - id: default
+          required: true
+          project: desktop
+          platform: any
+          shards:
+            - default
+      prerequisites: []
+      coverage:
+        mode: none
+        metrics: []
+        thresholds: {}
+        include: []
+        exclude: []
+  gates:
+    - id: ci
+      scopeOwners:
+        - application:web
+        - package:analyzer
+        - package:cli
+        - repository
+      requiredSuites:
+        - suite: web-unit
+          variants:
+            - default
+        - suite: analyzer-unit
+          variants:
+            - default
+        - suite: analyzer-integration
+          variants:
+            - default
+        - suite: cli-unit
+          variants:
+            - default
+        - suite: cli-integration
+          variants:
+            - default
+        - suite: repository-unit
+          variants:
+            - default
+        - suite: repository-integration
+          variants:
+            - default
+        - suite: web-e2e
+          variants:
+            - default
+      requiredCapabilities:
+        - discovery
+        - results
+      policy:
+        allowSkip: false
+        allowFlaky: false
+        allowQuarantine: false
+  requirements: []
+  quarantine: []
+  deviations: []

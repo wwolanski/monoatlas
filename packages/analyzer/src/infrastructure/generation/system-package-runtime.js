@@ -25,7 +25,8 @@ export type ErrorDto = FromSchema<typeof errorSchema>;
 
 export function createSystemPackageRuntime() {
   const tsconfig = { compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true,
-    declaration: true, rootDir: "src", outDir: "dist", composite: true, skipLibCheck: true }, include: ["src/**/*.ts"] };
+    declaration: true, rootDir: "src", outDir: "dist", composite: true, skipLibCheck: true,
+    allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true }, include: ["src/**/*.ts"] };
   const entries = [];
   for (const [id, exports, dependencies] of [
     ["contracts", { "./v1": { types: "./dist/v1.d.ts", import: "./dist/v1.js" } }, { "json-schema-to-ts": "3.1.1" }],
@@ -33,12 +34,44 @@ export function createSystemPackageRuntime() {
   ]) {
     const root = `packages/${id}`;
     entries.push(file(`${root}/package.json`, json({ name: `@example/${id}`, version: "1.0.0", private: true, type: "module", exports,
-      scripts: { build: "tsc -b", dev: "tsc -b --watch --preserveWatchOutput", typecheck: "tsc -b" },
-      dependencies, devDependencies: { typescript: "5.9.3" } })), file(`${root}/tsconfig.json`, json(tsconfig)));
+      scripts: { build: "tsc -b", dev: "tsc -b --watch --preserveWatchOutput",
+        typecheck: "tsc -b && tsc --noEmit -p tsconfig.tests.json" },
+      dependencies, devDependencies: { typescript: "5.9.3" } })), file(`${root}/tsconfig.json`, json(tsconfig)),
+    file(`${root}/tsconfig.tests.json`, json({ extends: "./tsconfig.json",
+      compilerOptions: { noEmit: true, rootDir: ".", composite: false, declaration: false },
+      include: ["src/**/*.ts", "tests/**/*.ts"], exclude: ["dist", "node_modules"] })));
   }
   entries.push(file("packages/contracts/src/v1.ts", systemContractSource),
     file("packages/core/src/index.ts", `/** Shared pure rule; no application orchestration or transport dependencies. */
 export function normalizeTitle(title: string): string { return title.trim(); }
+`),
+    file("packages/contracts/tests/src/v1.unit.test.ts", `import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createNoteBodySchema, errorSchema, noteResponseSchema } from "@example/contracts/v1";
+
+test("publishes strict note request and response schemas", () => {
+  assert.deepEqual(createNoteBodySchema.required, ["title"]);
+  assert.equal(createNoteBodySchema.additionalProperties, false);
+  assert.equal(createNoteBodySchema.properties.title.minLength, 1);
+  assert.equal(createNoteBodySchema.properties.title.maxLength, 200);
+  assert.equal(createNoteBodySchema.properties.tag.anyOf[1].type, "null");
+  assert.deepEqual(noteResponseSchema.required, ["id", "title", "createdAt", "tag"]);
+  assert.equal(errorSchema.additionalProperties, false);
+});
+`),
+    file("packages/core/tests/src/index.unit.test.ts", `import assert from "node:assert/strict";
+import test from "node:test";
+
+import { normalizeTitle } from "@example/core";
+
+test("trims surrounding title whitespace and preserves interior text", () => {
+  assert.equal(normalizeTitle("  Oak  House  "), "Oak  House");
+});
+
+test("leaves whitespace-only titles empty for the caller to validate", () => {
+  assert.equal(normalizeTitle(" \t "), "");
+});
 `));
   return entries;
 }

@@ -301,12 +301,19 @@ export function callback({}) {}
   const failed = run(process.execPath, [cli, "lint", "--format", "json"], root, [1]);
   const report = JSON.parse(failed.stdout);
   assert.equal(report.status, "error");
-  assert.deepEqual(report.diagnostics, [], "unmapped findings remain integration errors, outside the public registry");
+  assert.deepEqual(report.diagnostics.map(({ ruleId, provider, severity, message, location }) =>
+    ({ ruleId, provider, severity, message, location })), [{
+    ruleId: "QUALITY-002",
+    provider: { id: "eslint", rule: "no-control-regex" },
+    severity: "error",
+    message: "Unexpected control character(s) in regular expression: \\x00.",
+    location: { file: "src/sanitizer.js", line: 1, column: 24 },
+  }], "the registered control-character finding remains a public diagnostic");
   const error = report.errors.find(({ stage, message }) => stage === "eslint" && message.includes("unregistered diagnostics"));
   assert.ok(error, JSON.stringify(report.errors));
-  for (const text of ["src/sanitizer.js:1:24", "src/sanitizer.js:2:24", "src/sanitizer.js:3:26", "src/callback.js:1:23",
-    "no-control-regex/unexpected", "no-useless-escape/unnecessaryEscape", "no-empty-pattern/unexpected",
-    "Unexpected control character(s) in regular expression", "Unnecessary escape character", "Unexpected empty object pattern"]) {
+  for (const text of ["src/sanitizer.js:2:24", "src/sanitizer.js:3:26", "src/callback.js:1:23",
+    "no-useless-escape/unnecessaryEscape", "no-empty-pattern/unexpected",
+    "Unnecessary escape character", "Unexpected empty object pattern"]) {
     assert.ok(error.message.includes(text), error.message);
   }
   assert.ok(report.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "failed" && scope.coverage === "unknown"));
@@ -316,7 +323,7 @@ export function callback({}) {}
   const repaired = JSON.parse(run(process.execPath, [cli, "lint", "--format", "json"], root).stdout);
   assert.deepEqual(repaired.errors, []);
   assert.ok(repaired.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "completed" && scope.coverage === "observed"));
-  evidence.scenarios.push({ name: "unregistered ESLint findings retain all locations and messages in the installed CLI", status: "passed",
+  evidence.scenarios.push({ name: "registered and unregistered ESLint findings retain their public and integration evidence in the installed CLI", status: "passed",
     failedExit: failed.status, failedCoverage: "unknown", repairedExit: 0 });
 }
 

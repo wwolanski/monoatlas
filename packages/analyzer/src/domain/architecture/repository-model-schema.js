@@ -3,6 +3,7 @@ import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
 import catalog from "#src/domain/architecture/repository-model-catalog.json" with { type: "json" };
 import { serverArchitectureSchema } from "#src/domain/architecture/server-architecture.js";
 import { repositorySystemSchema } from "#src/domain/architecture/system-model-schema.js";
+import { testingSystemConfigSchema } from "#src/domain/architecture/testing-system.js";
 
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = { type: "string", minLength: 1 };
@@ -32,7 +33,7 @@ export const repositoryModelConfigSchema = {
   title: "RepoAtlas explicit repository configuration",
   ...object({
     catalogVersion: { const: catalog.version },
-    workspaces: record(object({ root: text, manifest: text })),
+    workspaces: record(object({ root: text, manifest: { anyOf: [text, { type: "null" }] } })),
     applications: record(object({
       workspaceId: id, profile: object({ id: { enum: Object.keys(catalog.profiles) }, version: { const: 1 } }),
       units: { type: "array", uniqueItems: true, items: { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$", not: { enum: ["__proto__", "constructor", "prototype", "repository", "feature-template"] } } },
@@ -49,6 +50,9 @@ export const repositoryModelConfigSchema = {
   }),
 };
 repositoryModelConfigSchema.properties.system = repositorySystemSchema;
+// Technical owners use the same workspace boundaries without inventing npm manifests.
+repositoryModelConfigSchema.properties.technical = record(object({ workspaceId: id, language: text, reason: text }));
+repositoryModelConfigSchema.properties.testingSystem = testingSystemConfigSchema;
 // Optional catalog: an absent declaration never supplies capability evidence.
 // Every present package and selected entry remains complete and version-specific.
 repositoryModelConfigSchema.properties.externalPackages = {

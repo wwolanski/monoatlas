@@ -4,7 +4,7 @@ import { minimatch } from "minimatch";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
-import { deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
+import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
@@ -45,11 +45,10 @@ export function projectWorkspaceClientConfig({ root, config, application }) {
   if (ownerRootRelative.startsWith("../")) throw new TypeError(`Application ${application.id} escapes the repository boundary.`);
   const paths = { source: application.paths?.source, features: application.paths?.units ?? null,
     packages: tooling.paths?.packages ?? null, tests: application.paths?.tests ?? null, tsconfig: tooling.paths?.tsconfig ?? null };
-  const testing = deriveClientTestingRoots(paths, {
+  const testing = deriveApplicationTestingRoots(paths, {
     ...asObject(tooling.testing),
     packages: null,
-    ...(application.testing === null ? {} : { client: application.testing }),
-  });
+  }, application, config?.applications);
   return {
     root: repositoryRoot,
     repositoryRoot,

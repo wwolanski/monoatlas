@@ -92,7 +92,7 @@ function checkLintSelection(projection) {
   assert.deepEqual(ownedTypes(eslintOnlyOwner.records), [], "ESLint-only coverage must not claim a type-locality execution");
 
   const checksOnly = readJsonOutput(["lint", "--checks-only", "--format", "json"]);
-  assertSeedProviderOutcome(checksOnly, { root: temporaryRoot });
+  assertSeedProviderOutcome(checksOnly, { root: temporaryRoot, participantProjections: [projection] });
   assertTypesCompleted(checksOnly);
   assert.ok(eslintRecords(checksOnly).length > 0);
   assert.ok(eslintRecords(checksOnly).every(({ status }) => status === "not-selected"));

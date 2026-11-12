@@ -41,7 +41,8 @@ async function command(script) {
   evidence.activeCommand = { command: `npm run ${script}`, log: path.basename(logPath), startedAt: new Date(started).toISOString() };
   writeReceipt();
   const child = spawn(npm.executable, [...npm.args, "run", script], { cwd: root,
-    env: { ...process.env, REPOATLAS_BETA_RECEIPT: betaPath }, stdio: ["ignore", "pipe", "pipe"] });
+    env: { ...process.env, REPOATLAS_BETA_RECEIPT: betaPath,
+      REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT: path.join(directory, `${laneId}-monorepo-changes.json`) }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { log.write(chunk); process.stdout.write(chunk); });
   let exitCode;
   try {

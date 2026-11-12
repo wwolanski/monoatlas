@@ -1,6 +1,7 @@
 import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
+import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
 
 import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
 
@@ -41,17 +42,19 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
 export function addRepositoryApplication(config: RepositoryModelConfig, id: string, profile: RepositoryApplication["profile"]["id"]): RepositoryModelConfig {
   if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
   const root = `apps/${id}`;
-  return { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
+  const next: RepositoryModelConfig = { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
     applications: { ...config.applications, [id]: { workspaceId: id, profile: { id: profile, version: 1 }, units: [],
       architecture: profile === "node-server" ? createServerArchitecture() : materializeArchitecture({}), testing: null, scaffolding: null, rules: {} } } };
+  return addRepositoryTestingOwnerScope(next, applicationTestingOwnerId(id));
 }
 
 export function addRepositoryPackage(config: RepositoryModelConfig, id: string, kind: PackageContract["kind"]): RepositoryModelConfig {
   if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
   const root = `packages/${id}`;
   const blueprint = renderPackageBlueprint({ name: `@example/${id}`, blueprint: kind, distribution: "publishable", examples: false });
-  return { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
+  const next: RepositoryModelConfig = { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
     packages: { ...config.packages, [id]: { workspaceId: id, name: `@example/${id}`, capabilities: blueprint.capabilities, contract: blueprint.contract, policy: blueprint.policy } } };
+  return addRepositoryTestingOwnerScope(next, packageTestingOwnerId(id));
 }
 
 export function updateRepositoryUnits(config: RepositoryModelConfig, applicationId: string, units: string[]): RepositoryModelConfig {

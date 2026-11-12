@@ -1,0 +1,200 @@
+import { describe, expect, it } from "vitest";
+
+import { getArchitectureSeedPlan as getApplicationSeedPlan } from "@/application/seed/seed-plan.js";
+import { createSeedProject as createApplicationSeedProject } from "@/application/seed/seed-project.js";
+import { createSeedTooling } from "@/infrastructure/generation/seed-tooling.js";
+import { createSeedRuntime } from "@/infrastructure/generation/seed-runtime.js";
+import { composeRepositorySeed } from "@/infrastructure/generation/repository-seed.js";
+import { seedRuntimeAdapters } from "@/infrastructure/generation/seed-runtime-adapters.js";
+import {
+  createReferenceArchitecture,
+  createSeedDesign,
+  createSeedDesignFromPreset,
+  createServerSeedDesign,
+  createServerSeedProject,
+  createSeedProject as createComposedSeedProject,
+  getArchitectureSeedPlan,
+  getSeedCatalogFingerprint,
+} from "@repoatlas/analyzer/architecture";
+
+const applicationOperations = {
+  getSeedCatalogFingerprint,
+  getArchitectureSeedPlan,
+  createSeedTooling,
+  composeRepositorySeed,
+  createSeedRuntime: (design, references, entries, tooling) =>
+    createSeedRuntime(design, references, entries, tooling, seedRuntimeAdapters),
+};
+
+describe("seed application composition", () => {
+  it("uses the injected renderer output and forwards the declared template identity and version", () => {
+    const reference = createReferenceArchitecture({ featureName: "orders" });
+    const rendered = [];
+    const plan = getApplicationSeedPlan(reference, {}, {
+      renderTemplate: (templateId, node) => {
+        rendered.push({ templateId, templateVersion: node.templateVersion, path: node.path });
+        return `rendered:${templateId}@${node.templateVersion}:${node.path}`;
+      },
+    });
+    const entry = plan.entries.find((candidate) => candidate.path === "src/features/orders/domain/model.ts");
+
+    expect(entry).toMatchObject({ kind: "file", templateId: expect.any(String), templateVersion: expect.any(Number) });
+    expect(entry.content).toBe(`rendered:${entry.templateId}@${entry.templateVersion}:${entry.path}`);
+    expect(rendered).toContainEqual({ templateId: entry.templateId, templateVersion: entry.templateVersion, path: entry.path });
+  });
+
+  it("produces the same project through injected application ports as the public composition", () => {
+    const design = createSeedDesign({ featureNames: ["orders"] });
+
+    const applicationProject = createApplicationSeedProject(structuredClone(design), applicationOperations);
+    const composedProject = createComposedSeedProject(structuredClone(design));
+
+    expect(applicationProject).toEqual(composedProject);
+  });
+
+  it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
+    const project = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
+    const entries = project.entries.filter((entry) => entry.kind === "file");
+    const extension = entries.filter((entry) => entry.path === ".repoatlas/index.js");
+
+    expect(extension).toHaveLength(1);
+    expect(extension[0].repositoryOwners).toContainEqual({
+      kind: "application", id: "client", workspaceId: "client",
+    });
+    expect(extension[0]).toMatchObject({ owner: "repository", nodeId: "tooling..repoatlas/index.js" });
+    const config = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    expect(config).not.toHaveProperty("configVersion");
+    expect(config.workspaces.client).toMatchObject({ root: "client", manifest: "client/package.json" });
+    expect(config.tooling.paths.source).toBe("client/src");
+    expect(config.tooling.typescript.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json"]);
+    expect(config.testingSystem.convention).toBe("owner-mirror/v1");
+    expect(config.testingSystem.owners).toEqual(expect.arrayContaining([
+      expect.objectContaining({ owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+    ]));
+    expect(config.testingSystem.suites.map(({ id, owner, kind, runner, files }) => ({ id, owner, kind, runner, files }))).toEqual([
+      { id: "client-unit", owner: "application:client", kind: "unit", runner: "vitest",
+        files: { include: ["client/tests/src/**/*.unit.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"], exclude: [] } },
+      { id: "client-e2e", owner: "application:client", kind: "e2e", runner: "playwright",
+        files: { include: ["client/tests/e2e/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"], exclude: [] } },
+    ]);
+    expect(config.testingSystem.suites.every((suite) => suite.variants.some(({ id, required }) => id === "default" && required))).toBe(true);
+    expect(config.testingSystem.gates[0]).toMatchObject({ id: "generated-primary",
+      requiredSuites: expect.arrayContaining([{ suite: "client-unit", variants: ["default"] }, { suite: "client-e2e", variants: ["default"] }]),
+      scopeOwners: ["application:client"] });
+    expect(config.externalPackages).toEqual({
+      react: { version: "19.3.1", entries: {
+        ".": { capabilities: ["browser"], kind: "runtime" },
+        "./jsx-runtime": { capabilities: ["browser"], kind: "runtime" },
+      } },
+      "react-dom": { version: "19.3.1", entries: {
+        "./client": { capabilities: ["browser"], kind: "runtime" },
+      } },
+    });
+    expect(entries.some((entry) => entry.path === ".repoatlas/package.json")).toBe(false);
+    expect(entries.some((entry) => ["client/.repoatlas/index.js", "client/.repoatlas/package.json"]
+      .includes(entry.path))).toBe(false);
+    const rootManifest = JSON.parse(entries.find((entry) => entry.path === "package.json").content);
+    expect(rootManifest.type).toBe("module");
+    expect(rootManifest).not.toHaveProperty("devDependencies");
+    const knip = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/knip.json").content);
+    const syncStateEntries = entries.filter((entry) => entry.path === ".repoatlas/sync-state.json");
+    expect(syncStateEntries).toHaveLength(1);
+    expect(syncStateEntries[0]).toMatchObject({
+      owner: "repository", contentKind: "base", role: "repository-metadata", rules: [],
+      coverage: "guidance", provenance: [], technical: true,
+    });
+    const syncState = JSON.parse(syncStateEntries[0].content);
+    expect(syncState.files["config.yaml"].tooling.paths).toEqual({});
+    expect(syncState.files["knip.json"]).toEqual({});
+    expect(entries.find((entry) => entry.path === "client/vite.config.js").content)
+      .toContain('import { URL, fileURLToPath } from "node:url";');
+    expect(entries.find((entry) => entry.path === "client/vitest.config.js").content)
+      .toContain('import { URL, fileURLToPath } from "node:url";');
+    expect(knip.$schema).toBe("https://unpkg.com/knip@6/schema.json");
+    expect(knip.rules.files).toBe("warn");
+    expect(knip.workspaces.client.project).toContain("src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}");
+    expect(knip.workspaces.client).not.toHaveProperty("$schema");
+    expect(knip.workspaces.client).not.toHaveProperty("rules");
+    expect(knip.workspaces["."].entry).toContain(".repoatlas/index.js");
+  });
+
+  it("allows native TypeScript extension imports in the shared no-emit project for generated server owners", () => {
+    const server = createServerSeedProject(createServerSeedDesign({ units: ["orders"] }));
+    const repository = composeRepositorySeed({
+      config: { tooling: {} },
+      owners: [{ kind: "server", id: "api", workspaceId: "api", root: "server", profile: "node-server", entries: server.entries }],
+    });
+    const sharedProject = JSON.parse(repository.entries.find((entry) => entry.path === ".repoatlas/tsconfig.json").content);
+    const serverSource = server.entries.find((entry) => entry.path === "server/src/app/assembly/build-app.ts").content;
+
+    expect(serverSource).toMatch(/from "[^"]+\.ts"/);
+    expect(sharedProject.compilerOptions).toMatchObject({ noEmit: true, allowImportingTsExtensions: true, strict: true });
+    expect(sharedProject.include).toContain("../server/**/*.ts");
+  });
+
+  it("keeps the global style entry required and bootstrapped while making its extension and split starters explicit", () => {
+    const create = (options) => createComposedSeedProject(createSeedDesign({ featureNames: ["orders"], ...options }));
+    const files = (project) => Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
+      .map((entry) => [entry.path, entry.content]));
+    const globalsPath = "client/src/shared/ui/styles/globals.css";
+    const bootstrapPath = "client/src/app/main.ts";
+
+    const standard = files(create({}));
+    expect(standard[globalsPath]).toBeDefined();
+    expect(standard[bootstrapPath].match(/@\/shared\/ui\/styles\/globals\.css/g)).toHaveLength(1);
+
+    const noStarters = files(create({ selection: { starters: false } }));
+    expect(noStarters[globalsPath]).toBeDefined();
+    expect(noStarters[bootstrapPath]).toContain('@/shared/ui/styles/globals.css');
+    expect(noStarters[globalsPath]).not.toMatch(/@import/);
+
+    const split = files(create({ architecture: { decisions: { "global-style-organization": "split" } } }));
+    expect(split[globalsPath]).toContain('@import "./reset.css";');
+    expect(split[globalsPath]).toContain('@import "./tokens.css";');
+    expect(split["client/src/shared/ui/styles/reset.css"]).toBeDefined();
+    expect(split["client/src/shared/ui/styles/tokens.css"]).toBeDefined();
+
+    const disabled = files(create({ architecture: { extensions: { "global-styles": false } } }));
+    expect(disabled[globalsPath]).toBeUndefined();
+    expect(disabled[bootstrapPath]).not.toMatch(/globals\.css/);
+  });
+
+  it("declares a primary browser suite for selected browser examples without Vitest or starters", () => {
+    const design = createSeedDesignFromPreset("warehouse-management", {
+      applications: { client: { kind: "react-client", root: "client", testing: null } },
+      selection: { starters: false },
+    });
+    const project = createComposedSeedProject(design);
+    const journey = project.entries.find((entry) => entry.path === "client/tests/e2e/_inventory-orders.example.e2e.test.ts");
+    const config = JSON.parse(project.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+
+    expect(journey).toMatchObject({ kind: "file", contentKind: "example" });
+    expect(config.testingSystem.suites.map(({ id }) => id)).toEqual(["client-e2e"]);
+    expect(config.testingSystem.suites[0]).toMatchObject({
+      id: "client-e2e",
+      kind: "e2e",
+      runner: "playwright",
+      files: { include: ["client/tests/e2e/**/*.e2e.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"] },
+    });
+    expect(config.testingSystem.gates[0].requiredSuites).toEqual([{ suite: "client-e2e", variants: ["default"] }]);
+  });
+
+  it("declares only browser packages and public entries selected by the generated architecture", () => {
+    const design = createSeedDesign({ featureNames: ["orders"], architecture: {
+      extensions: { "backend-integration": true, "server-cache": true },
+      decisions: { "server-cache-library": "tanstack-query" },
+    } });
+    const project = createComposedSeedProject(design);
+    const config = JSON.parse(project.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+
+    expect(config.externalPackages["@tanstack/query-core"]).toEqual({ version: "5.104.5", entries: {
+      ".": { capabilities: ["browser"], kind: "runtime" },
+    } });
+    expect(config.externalPackages["@tanstack/react-query"]).toEqual({ version: "5.104.5", entries: {
+      ".": { capabilities: ["browser"], kind: "runtime" },
+    } });
+    expect(config.externalPackages).not.toHaveProperty("zustand");
+    expect(config.externalPackages).not.toHaveProperty("xstate");
+  });
+});

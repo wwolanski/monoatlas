@@ -7,6 +7,17 @@ const configPath = ".repoatlas/config.yaml";
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code, message) => ({ code, message });
 
+function packageConfigurationPaths(plan) {
+  const paths = [`packages.${plan.change.packageId}`, `workspaces.${plan.change.workspaceId}`];
+  const testingSystem = plan.targetContract?.testingSystem;
+  if (testingSystem !== undefined) {
+    if (!testingSystem || !Array.isArray(testingSystem.gates)) return null;
+    paths.push("testingSystem.owners", ...testingSystem.gates.map((_, index) => `testingSystem.gates.${index}.scopeOwners`));
+  }
+  paths.push("tooling.typescript.projects", "tooling.typescript.manifest", "tooling.tools.typecheck.projects");
+  return paths;
+}
+
 export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
   if (plan?.apiVersion !== "repoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v3; recompute and review the plan.")];
@@ -22,10 +33,7 @@ export function eligible(plan, contentFingerprint) {
       !Array.isArray(packageCreation.consumers) || !Array.isArray(packageCreation.generatedFiles) ||
       !Array.isArray(packageCreation.generatedDirectories) || !Array.isArray(packageCreation.externalCreates) || !Array.isArray(packageCreation.externalUpdates) ||
       !Array.isArray(packageCreation.configurationPaths) ||
-      canonicalJson(packageCreation.configurationPaths) !== canonicalJson([
-        `packages.${plan.change.packageId}`, `workspaces.${plan.change.workspaceId}`, "tooling.typescript.projects",
-        "tooling.typescript.manifest", "tooling.tools.typecheck.projects",
-      ]))) {
+      canonicalJson(packageCreation.configurationPaths) !== canonicalJson(packageConfigurationPaths(plan)))) {
     return [issue("unsupported-operation", "Package creation operations require complete reviewed blueprint and update metadata.")];
   }
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {

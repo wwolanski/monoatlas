@@ -5,9 +5,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   // Each worker starts Chromium; CPU-based defaults can exhaust a desktop's RAM.
-  workers: 1,
-  retries: process.env.CI ? 2 : 0,
-  reporter: "list",
+  workers: 4,
+  retries: 0,
+  reporter: process.env.REPOATLAS_PLAYWRIGHT_JSON_REPORT
+    ? [["list"], ["json", { outputFile: process.env.REPOATLAS_PLAYWRIGHT_JSON_REPORT }]] : "list",
   use: { baseURL: "http://127.0.0.1:5566", trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 1000 } } }],
   webServer: {

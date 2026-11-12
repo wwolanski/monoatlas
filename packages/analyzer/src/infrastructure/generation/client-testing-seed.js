@@ -6,7 +6,7 @@ const json = JSON.stringify;
 /** Generated examples are replaceable code, never required filenames. */
 export function createClientTestingSeed(design, subjects, client = {}, { startersEnabled = true } = {}) {
   const plan = resolveClientTesting(design.paths, client);
-  const mirror = (name) => `${plan.root}/${name.slice(design.paths.source.length + 1)}`;
+  const mirror = (name) => `${plan.mirrorRoot}/${name.slice(design.paths.source.length + 1)}`;
   const alias = (name) => `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   const owners = {};
   const files = {
@@ -48,9 +48,9 @@ afterEach(() => {
 `,
   };
   for (const subject of startersEnabled ? subjects : []) {
-    owners[mirror(subject.model).replace(/\.ts$/, ".test.ts")] = subject.owner;
-    owners[mirror(subject.component).replace(/\.tsx$/, ".test.tsx")] = subject.owner;
-    files[mirror(subject.model).replace(/\.ts$/, ".test.ts")] = `import { expect, test } from "vitest";
+    owners[mirror(subject.model).replace(/\.ts$/, ".unit.test.ts")] = subject.owner;
+    owners[mirror(subject.component).replace(/\.tsx$/, ".unit.test.tsx")] = subject.owner;
+    files[mirror(subject.model).replace(/\.ts$/, ".unit.test.ts")] = `import { expect, test } from "vitest";
 
 import { normalizeName } from ${json(alias(subject.model))};
 
@@ -74,7 +74,7 @@ test("accepts the length boundary and rejects longer names", () => {
     ]);
     const component = "<GreetingForm greet={greet} />";
     const render = subject.stateScope ? `<${subject.stateScope.exportName}>${component}</${subject.stateScope.exportName}>` : component;
-    files[mirror(subject.component).replace(/\.tsx$/, ".test.tsx")] = `import { render, screen } from "@testing-library/react";
+    files[mirror(subject.component).replace(/\.tsx$/, ".unit.test.tsx")] = `import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 

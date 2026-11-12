@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan,
+  validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+
+describe("full system seed", () => {
+  it("projects a complete repository contract with public emitted package boundaries", () => {
+    const project = createSystemSeedProject(createSystemSeedDesign());
+    expect(project.config).not.toHaveProperty("configVersion");
+    expect(project.config.catalogVersion).toBe(1);
+    const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
+    expect(validateRepositoryModelConfig(project.config)).toEqual([]);
+    expect(project.config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
+      owners: expect.arrayContaining([
+        expect.objectContaining({ owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "package:core", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+      ]),
+      suites: expect.arrayContaining([
+        expect.objectContaining({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test" }),
+        expect.objectContaining({ id: "client-unit", owner: "application:client", kind: "unit", runner: "node-test" }),
+        expect.objectContaining({ id: "contracts-unit", owner: "package:contracts", kind: "unit", runner: "node-test" }),
+        expect.objectContaining({ id: "core-unit", owner: "package:core", kind: "unit", runner: "node-test" }),
+      ]),
+      gates: [expect.objectContaining({ id: "generated-primary", requiredSuites: expect.arrayContaining([
+        { suite: "api-integration", variants: ["default"] }, { suite: "client-unit", variants: ["default"] },
+        { suite: "contracts-unit", variants: ["default"] }, { suite: "core-unit", variants: ["default"] },
+      ]) })],
+    });
+    expect(project.config.workspaces).toEqual({
+      client: { root: "apps/client", manifest: "apps/client/package.json" }, api: { root: "apps/api", manifest: "apps/api/package.json" },
+      contracts: { root: "packages/contracts", manifest: "packages/contracts/package.json" }, core: { root: "packages/core", manifest: "packages/core/package.json" },
+    });
+    const manifest = JSON.parse(files.get("packages/contracts/package.json"));
+    expect(manifest.exports["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
+    expect(JSON.parse(files.get("apps/api/package.json")).dependencies.pg).toBeUndefined();
+    expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
+    expect(project.config.system.authentication.applications.api.active).toBe(false);
+    expect(project.config.applications.api.architecture.fastify.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
+    const documented = createSystemSeedProject(createSystemSeedDesign({ integrations: { openapi: true } }));
+    expect(validateRepositoryModelConfig(documented.config)).toEqual([]);
+    expect(documented.config.applications.api.architecture.fastify.routes).toContainEqual({
+      file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
+      body: false, query: false, success: [], errors: [],
+    });
+    expect(project.entries.map(({ path }) => path).length).toBe(new Set(project.entries.map(({ path }) => path)).size);
+    expect(createSystemSeedProject(JSON.parse(JSON.stringify(project.design)))).toEqual(project);
+  });
+
+  it("rejects incomplete or executable imported designs instead of inferring selections", () => {
+    const design = createSystemSeedDesign();
+    const incomplete = { ...design, integrations: { auth: false } };
+    expect(() => createSystemSeedProject(incomplete)).toThrow(/requires/);
+    expect(() => createSystemSeedProject({ ...design, http: null })).toThrow(/http/);
+    expect(() => createSystemSeedDesign({ integrations: null })).toThrow(/plain object/);
+    expect(() => createSystemSeedDesign({ persistence: null })).toThrow(/persistence/);
+    expect(() => createSystemSeedDesign({ command: "install" })).toThrow(/Unknown/);
+    expect(() => createSystemSeedDesign({ http: "cors", integrations: { cors: false } })).toThrow(/requires/);
+    const executable = { ...design };
+    Object.defineProperty(executable, "http", { enumerable: true, get() { throw new Error("must not execute"); } });
+    expect(() => createSystemSeedProject(executable)).toThrow(/non-data/);
+  });
+
+  it("proposes integration changes with fingerprints and explicit environment work", () => {
+    const before = createSystemSeedDesign();
+    const after = createSystemSeedDesign({ persistence: "postgres", http: "cors", integrations: { auth: true } });
+    const plan = createSystemIntegrationPlan(before, after);
+    expect(plan.status).toBe("requires-work");
+    expect(plan.execution).toBe("not-run");
+    expect(plan.operations).toContainEqual(expect.objectContaining({ path: "apps/api/package.json", kind: "update", beforeFingerprint: expect.any(String) }));
+    expect(plan.tasks.join(" ")).toContain("JWT_SECRET");
+    expect(plan.tasks.join(" ")).toContain("deployment task");
+    expect(createSystemIntegrationPlan(before, before)).toMatchObject({ status: "unchanged", operations: [], tasks: [] });
+  });
+});
