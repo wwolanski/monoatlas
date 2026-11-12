@@ -2,8 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
+import { createTestingExampleConfiguration, testingExamples } from "#cli/commands/testing-examples.js";
 
-const operationNames = Object.freeze(["inspect", "discover", "run", "verify", "import"]);
+const operationNames = Object.freeze(["inspect", "discover", "run", "verify", "import", "schema", "example"]);
 const testingApiSpecifier = "@repoatlas/analyzer/testing";
 
 const operationExitCode = (result = {}) => {
@@ -18,13 +20,13 @@ const operationExitCode = (result = {}) => {
 export function parseTestingArguments(forwarded) {
   const [operation, ...args] = forwarded;
   if (!operationNames.includes(operation)) {
-    throw new Error("Usage: repoatlas tests <inspect|discover|run|verify|import> [--suite ID] [--variant ID] [--gate ID] [--evidence FILE] [--format json|text]");
+    throw new Error("Usage: repoatlas tests <inspect|discover|run|verify|import|schema|example> [--suite ID] [--variant ID] [--gate ID] [--evidence FILE] [--format json|text]");
   }
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     const [flag, inline] = argument.split(/=(.*)/s);
-    const key = { "--suite": "suite", "--variant": "variant", "--gate": "gate", "--evidence": "evidence" }[flag];
+    const key = { "--suite": "suite", "--variant": "variant", "--gate": "gate", "--evidence": "evidence", "--profile": "profile" }[flag];
     if (!key) throw new Error(`Unknown repoatlas tests ${operation} option: ${argument}`);
     if (Object.hasOwn(options, key)) throw new Error(`${flag} may only be specified once.`);
     const value = inline ?? args[++index];
@@ -34,6 +36,12 @@ export function parseTestingArguments(forwarded) {
   if (["discover", "run"].includes(operation) && !options.suite) throw new Error(`repoatlas tests ${operation} requires --suite ID.`);
   if (operation === "verify" && !options.gate) throw new Error("repoatlas tests verify requires --gate ID.");
   if (operation === "import" && !options.evidence) throw new Error("repoatlas tests import requires --evidence FILE.");
+  if (operation === "schema" && Object.keys(options).length) throw new Error("repoatlas tests schema does not accept selectors.");
+  if (operation === "example" && Object.keys(options).some((key) => key !== "profile")) throw new Error("repoatlas tests example accepts only --profile NAME.");
+  if (operation === "example" && options.profile && !Object.hasOwn(testingExamples, options.profile)) {
+    throw new Error(`Unknown testing example profile "${options.profile}". Choose: ${Object.keys(testingExamples).join(", ")}.`);
+  }
+  if (operation !== "example" && options.profile) throw new Error("--profile is only supported by repoatlas tests example.");
   if (options.variant && !options.suite) throw new Error("--variant requires --suite ID.");
   return { operation, options };
 }
@@ -66,6 +74,28 @@ function formatTestingResult(operation, result) {
 export async function runTestingCommand({ repositoryRoot, forwarded, format = "json", write, signal,
   api, loadConfig = readRepositoryConfig }) {
   const { operation, options } = parseTestingArguments(forwarded);
+  if (operation === "schema") {
+    const result = { apiVersion: "repoatlas.testing-schema/v1", configField: "testingSystem", schema: testingSystemConfigSchema };
+    write(format === "text" ? JSON.stringify(result, null, 2) : JSON.stringify(result));
+    return { ...result, command: "tests", operation, exitCode: 0, ok: true, diagnostics: [], errors: [] };
+  }
+  if (operation === "example") {
+    const selected = options.profile ? { [options.profile]: testingExamples[options.profile] } : testingExamples;
+    const profiles = Object.fromEntries(Object.entries(selected).map(([name, example]) =>
+      [name, { description: example.description, configuration: createTestingExampleConfiguration(example) }]));
+    const result = { apiVersion: "repoatlas.testing-example/v1", configField: "testingSystem", profiles,
+      scenarioTargets: [
+        { target: "repository", meaning: "Repository-wide target; repository targets cannot include #unit or #responsibility." },
+        { target: "application:client", meaning: "Typed owner without optional unit/responsibility qualifiers." },
+        { target: "package:analyzer#responsibility:src/commands", meaning: "Typed owner with an optional owner-relative responsibility." },
+      ],
+      notes: ["Each profile contains a full canonical repository configuration that can be saved as .repoatlas/config.yaml or used as a template after repoatlas init.",
+        "Keep tooling.testing present and complete for static testing discovery; tooling.testing is executor input, while testingSystem is the authoritative owner/suite model.",
+        "Scenario targets accept repository by itself; #unit and #responsibility are not valid on repository. Typed application/package/technical owners may omit those qualifiers or add supported owner-relative qualifiers.",
+        "These are reviewed examples, not implicit analysis defaults. Replace paths, commands, versions, and owner references with the consumer's explicit facts."] };
+    write(format === "text" ? JSON.stringify(result, null, 2) : JSON.stringify(result));
+    return { ...result, command: "tests", operation, exitCode: 0, ok: true, diagnostics: [], errors: [] };
+  }
   let config;
   try {
     const loaded = loadConfig(repositoryRoot);

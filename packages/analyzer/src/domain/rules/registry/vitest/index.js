@@ -26,7 +26,7 @@ const definitions = [
   ["valid-describe-callback", "error", "VITEST-021", "Suite callbacks must not accept unexpected arguments.", "Vitest does not provide arbitrary callback arguments to suite declarations.", "Remove callback parameters that are not supplied by the suite API.", ["unexpectedDescribeArgument"]],
   ["valid-describe-callback", "error", "VITEST-022", "Suite callbacks must not return a value.", "Suite callbacks declare tests during collection; returning a value does not define supported suite behavior.", "Declare tests and hooks in the callback without returning a value.", ["unexpectedReturnInDescribe"]],
   [[{ rule: "valid-expect-in-promise", messageIds: ["expectInFloatingPromise"] }, { rule: "valid-expect", messageIds: ["asyncMustBeAwaited", "promisesWithAsyncAssertionsMustBeAwaited"] }], "error", "VITEST-016", "Await or return asynchronous assertions so Vitest observes their result.", "An unobserved promise assertion can reject after the test has already passed.", "Return or await the assertion promise, and use the appropriate resolves or rejects matcher."],
-  ["valid-expect", "error", "VITEST-023", "Pass the supported number of arguments to expect.", "An unsupported argument count makes the asserted value ambiguous or invalid.", "Pass the actual value and use the matcher argument for the expected value.", ["tooManyArgs", "notEnoughArgs"]],
+  ["valid-expect", "error", "VITEST-023", "Pass the supported number of arguments to expect.", "An unsupported argument count makes the asserted value ambiguous or invalid.", "Pass the actual value with an optional assertion message; put the expected value in the matcher call.", ["tooManyArgs", "notEnoughArgs"]],
   ["valid-expect", "error", "VITEST-024", "Call a matcher on each expectation.", "An expectation without a called matcher does not verify a result.", "Call a supported matcher and provide the expected value when it requires one.", ["matcherNotFound", "matcherNotCalled"]],
   ["valid-expect", "error", "VITEST-025", "Use supported modifiers in expectation chains.", "An unknown modifier does not express a valid Vitest assertion.", "Replace the modifier with a supported Vitest modifier such as `resolves`, `rejects`, or `not`.", ["modifierUnknown"]],
   ["valid-title", "error", "VITEST-026", "Use a supported value for each test and suite title.", "Vitest needs a string or supported title function to identify the test in reports.", "Pass a string title or a supported function or class name.", ["titleMustBeString"]],
@@ -65,6 +65,9 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     summary,
     reason,
     fix,
+    ...(code === "VITEST-019" ? { details: [
+      "Disabled or pending declarations violate this requirement. A conditional Playwright runtime annotation with an explicit reason does not disable the declaration; actual skipped cases and required variants remain subject to TEST-031 and test-gate evidence.",
+    ] } : {}),
     capability: runnerNeutral ? `tests.quality.${code.toLowerCase()}` : `tests.vitest.${Array.isArray(ruleOrRules) ? "valid-expect" : ruleOrRules}`,
     certainty: "static-approximation",
     ...(runnerNeutral ? {} : { provider: "@vitest/eslint-plugin" }),

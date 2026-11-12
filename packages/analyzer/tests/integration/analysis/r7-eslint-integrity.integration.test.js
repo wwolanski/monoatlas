@@ -89,9 +89,11 @@ describe("canonical ESLint suppression evidence", () => {
       files: [{ path: file, workspaceId: "api", owner, host: "node" }],
     };
     const result = runWorkspaceEslint({ root, inventory, tooling: { ignores: [], typescript: { manifest: [] }, rules: {} }, timeoutMs: 30_000 });
-    expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({
-      message: expect.stringContaining(`${file}:2:1: no-debugger/unexpected: Unexpected 'debugger' statement.`),
-    })]));
-    expect(result.records).toContainEqual(expect.objectContaining({ status: "failed", scope: expect.objectContaining({ coverage: "unknown" }) }));
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      ruleId: "no-debugger", message: "Unexpected 'debugger' statement.",
+      location: expect.objectContaining({ file, line: 2, column: 1 }),
+    }));
+    expect(result.records).toContainEqual(expect.objectContaining({ status: "completed", scope: expect.objectContaining({ coverage: "observed" }) }));
   });
 });

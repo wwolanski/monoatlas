@@ -146,7 +146,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
     expect(diagnostics.map(({ ruleId }) => ruleId)).toContain("react-refresh/only-export-components");
     expect(diagnostics.find(({ ruleId }) => ruleId === "react-refresh/only-export-components"))
       .toMatchObject({
-        provider: { id: "eslint", rule: "react-refresh/only-export-components" },
+        provider: { id: "eslint-plugin-react-refresh", rule: "react-refresh/only-export-components" },
         severity: "error",
       });
 

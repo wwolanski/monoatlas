@@ -131,8 +131,14 @@ describe("CLI help", () => {
     }
 
     const inspectRule = await helpText(["inspect-rule", "--help"]);
-    expect(inspectRule).toContain("<ID>");
+    expect(inspectRule).toContain("[ID]");
+    expect(inspectRule).toContain("--provider-rule ID");
     expect(inspectRule).toContain("Arguments:");
+
+    const tests = await helpText(["tests", "--help"]);
+    expect(tests).toContain("schema, example, inspect");
+    expect(tests).toContain("tests schema");
+    expect(tests).toContain("tests example --profile technical-bridge");
 
     const plan = await helpText(["plan", "--help"]);
     expect(plan).toContain("configure-library");
@@ -143,6 +149,7 @@ describe("CLI help", () => {
     expect(plan).toMatch(/consumer\/lifecycle work/);
     expect(plan).toContain("retaining semantic tasks and skipping checks");
     expect(plan).toContain("configure-architecture");
+    expect(plan).toContain("configure-testing-system");
     expect(plan).toContain("If it has no operations, apply is unavailable");
 
     const apply = await helpText(["apply", "--help"]);

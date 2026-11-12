@@ -80,12 +80,12 @@ describe("R10 workspace analysis execution and scope", () => {
     ]));
   });
 
-  it("narrows client/server inputs to selected apps and marks omitted owners not-selected", async () => {
+  it("retains the canonical model while passing selected execution scope to client/server providers", async () => {
     const { operations, context } = setup({ scope: { mode: "selected", owners: ["storefront", "api"] } });
-    operations.runClients.mockImplementation(async ({ config }) => ({ diagnostics: [], errors: [], execution: [],
-      seenApplications: ids(config.model.applications) }));
-    operations.runServers.mockImplementation(async ({ config }) => ({ diagnostics: [], errors: [], execution: [],
-      seenApplications: ids(config.model.applications) }));
+    operations.runClients.mockImplementation(async ({ config, analysisScope }) => ({ diagnostics: [], errors: [], execution: [],
+      seenApplications: ids(config.model.applications), selectedWorkspaceIds: analysisScope.selectedWorkspaceIds }));
+    operations.runServers.mockImplementation(async ({ config, analysisScope }) => ({ diagnostics: [], errors: [], execution: [],
+      seenApplications: ids(config.model.applications), selectedWorkspaceIds: analysisScope.selectedWorkspaceIds }));
 
     const result = await analyzeWorkspace(operations, context);
 
@@ -102,8 +102,12 @@ describe("R10 workspace analysis execution and scope", () => {
     ]));
     expect(result.execution.records.filter(({ owner }) => owner?.workspaceId === "admin")
       .every(({ status }) => status === "not-selected")).toBe(true);
-    expect((await operations.runClients.mock.results[0].value).seenApplications).toEqual(["api", "storefront"]);
-    expect((await operations.runServers.mock.results[0].value).seenApplications).toEqual(["api", "storefront"]);
+    expect((await operations.runClients.mock.results[0].value)).toMatchObject({
+      seenApplications: ["admin", "api", "storefront"], selectedWorkspaceIds: expect.arrayContaining(["api", "storefront"]),
+    });
+    expect((await operations.runServers.mock.results[0].value)).toMatchObject({
+      seenApplications: ["admin", "api", "storefront"], selectedWorkspaceIds: expect.arrayContaining(["api", "storefront"]),
+    });
     expect(result.status).toBe("partial");
     expect(result.ok).toBe(true);
     expect(result.coverage.repoWide).toBe(false);

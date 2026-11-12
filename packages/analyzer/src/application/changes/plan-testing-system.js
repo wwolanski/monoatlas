@@ -45,7 +45,8 @@ export function planTestingSystemChange(input, operations) {
   context.target.testingSystem = structuredClone(change.testingSystem);
 
   const system = resolveTestingSystem(context.config.model, change.testingSystem);
-  const inventory = operations.collectTestingInventory({ root: context.root, owners: system.owners, suites: system.suites });
+  const inventory = operations.collectTestingInventory({ root: context.root, owners: system.owners, suites: system.suites,
+    ignorePatterns: context.config.tooling?.ignores ?? [] });
   const candidates = inventory.files.filter((file) => file.candidate || file.discovered);
   const seenIds = new Set();
   const seenPaths = new Set();

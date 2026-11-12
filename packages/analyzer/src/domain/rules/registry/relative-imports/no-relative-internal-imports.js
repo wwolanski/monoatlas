@@ -71,6 +71,8 @@ export const noRelativeInternalImports = defineMessage({
       {
         description: "Check two alias-backed source roots",
         config: {
+          enabled: true,
+          severity: "error",
           options: {
             canonicalAlias: "@",
             relativePolicy: "allow-within-module",

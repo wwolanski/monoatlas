@@ -144,7 +144,7 @@ describe("stable rule contract", () => {
   it("validates examples against the current options schema after a prior registration", () => {
     const definition = completeRule();
     definition.configuration.optionsSchema = { type: "object", properties: { limit: { type: "integer", minimum: 1 } }, additionalProperties: false };
-    definition.configuration.examples = [{ description: "Set a threshold.", config: { options: { limit: 2 } } }];
+    definition.configuration.examples = [{ description: "Set a threshold.", config: { enabled: true, severity: "error", exceptions: [], options: { limit: 2 } } }];
     expect(() => register(definition)).not.toThrow();
     definition.configuration.optionsSchema.properties.limit.minimum = 3;
     expect(() => register(definition)).toThrow(/examples.*limit.*>= 3/);

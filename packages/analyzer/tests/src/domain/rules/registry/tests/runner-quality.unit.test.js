@@ -130,6 +130,108 @@ describe("runner test quality recognition", () => {
     expect(diagnostics).toContain("VITEST-019");
   });
 
+  it("treats a bound conditional Playwright skip with a reason as a runtime annotation, not a declaration", () => {
+    const result = analyzeTestQuality({
+      source: `
+        import { test as scenario, expect as check } from '@playwright/test';
+        scenario('conditional environment', async () => {
+          scenario.skip(process.platform === 'win32', 'This environment does not provide the required browser host.');
+          check(true).toBe(true);
+        });
+        scenario('shadowed test alias', () => {
+          const scenario = { skip() {} };
+          scenario.skip(process.platform === 'win32', 'This is an unrelated local helper.');
+          check(true).toBe(true);
+        });
+        scenario('array binding hole', ([, platform]) => {
+          scenario.skip(platform === 'win32', 'This callback uses a destructured environment value.');
+          check(true).toBe(true);
+        });
+      `,
+      runner: "playwright",
+      file: "packages/example/tests/order.integration.test.ts",
+      root: "/repo",
+    });
+
+    expect(result.tests.staticallyRecognized).toBe(3);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it("does not allow statically constant conditions to hide a runtime skip", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      test('constant skip conditions', () => {
+        test.skip(true || false, 'This condition is always true.');
+        test.skip(1 === 1, 'This condition is always true.');
+        expect(true).toBe(true);
+      });
+    `, "playwright");
+
+    expect(diagnostics.filter((ruleId) => ruleId === "VITEST-019")).toHaveLength(2);
+    expect(diagnostics).not.toContain("VITEST-018");
+  });
+
+  it("treats definite false conditions and transparent false wrappers as runtime no-ops", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      test('false conditions', () => {
+        test.skip(false, 'This case remains active.');
+        test.skip(false);
+        test.skip(((false as boolean)));
+        expect(true).toBe(true);
+      });
+      test('true condition', () => {
+        test.skip(true, 'This condition always skips the case.');
+        expect(true).toBe(true);
+      });
+    `, "playwright");
+
+    expect(diagnostics.filter((ruleId) => ruleId === "VITEST-019")).toHaveLength(1);
+    expect(diagnostics).not.toContain("VITEST-018");
+  });
+
+  it("keeps disabled declarations and malformed or unconditional runtime skips visible once", () => {
+    const result = analyzeTestQuality({
+      source: `
+        import { test, expect } from '@playwright/test';
+        test.skip('disabled declaration', () => expect(true).toBe(true));
+        test('unconditional runtime skip', () => { test.skip(); expect(true).toBe(true); });
+        test('runtime skip without a reason', () => {
+          test.skip(process.platform === 'win32', '   ');
+          expect(true).toBe(true);
+        });
+        test.skip('missing declaration callback');
+      `,
+      runner: "playwright",
+      file: "packages/example/tests/order.integration.test.ts",
+      root: "/repo",
+    });
+    const disabled = result.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-019");
+
+    expect(disabled.map(({ evidence }) => evidence.kind)).toEqual([
+      "disabled-test", "runtime-skip", "runtime-skip", "disabled-test",
+    ]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-018")).toHaveLength(1);
+  });
+
+  it("applies VITEST-019 controls to Playwright disabled declarations", () => {
+    const source = `import { test, expect } from '@playwright/test'; test.skip('disabled', () => expect(true).toBe(true));`;
+    const analyze = (ruleControls) => analyzeTestQuality({
+      source,
+      runner: "playwright",
+      file: "packages/example/tests/order.integration.test.ts",
+      root: "/repo",
+      ruleControls,
+    });
+
+    expect(analyze({}).diagnostics.map(({ ruleId }) => ruleId)).toEqual(["VITEST-019"]);
+    expect(analyze({ "VITEST-019": { enabled: false } }).diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-019");
+    expect(analyze({ "VITEST-019": { severity: "warn" } }).diagnostics.find(({ ruleId }) => ruleId === "VITEST-019").severity)
+      .toBe("warning");
+    expect(analyze({ "VITEST-019": { exceptions: ["packages/example/tests/**"] } }).diagnostics.map(({ ruleId }) => ruleId))
+      .not.toContain("VITEST-019");
+  });
+
   it("accepts awaited operations and returned asynchronous assertions", () => {
     const diagnostics = codes(`
       import { test, expect } from '@playwright/test';
@@ -140,6 +242,52 @@ describe("runner test quality recognition", () => {
     `, "playwright");
 
     expect(diagnostics).toEqual([]);
+  });
+
+  it("observes async assertions through awaited or returned rejection-preserving promise chains", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      test('catch and rethrow', async () => {
+        await expect(locator).toHaveText('ready').catch((error) => { throw new Error(String(error)); });
+      });
+      test('then', () => {
+        return expect(locator).toHaveText('ready').then((value) => value);
+      });
+      test('finally', async () => {
+        await expect(locator).toHaveText('ready').finally(() => cleanup());
+      });
+    `, "playwright");
+
+    expect(diagnostics).not.toContain("TEST-035");
+  });
+
+  it("keeps floating and swallowed async assertion failures visible through promise chains", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      test('floating catch and rethrow', async () => {
+        expect(locator).toHaveText('ready').catch((error) => { throw new Error(String(error)); });
+      });
+      test('swallowed catch', async () => {
+        await expect(locator).toHaveText('ready').catch(() => {});
+      });
+      test('swallowed then rejection', async () => {
+        await expect(locator).toHaveText('ready').then(() => true, () => false);
+      });
+    `, "playwright");
+
+    expect(diagnostics.filter((ruleId) => ruleId === "TEST-035")).toHaveLength(3);
+  });
+
+  it("does not treat Promise.reject as safe when the Promise binding could be shadowed", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      test('shadowed Promise rejection handler', async () => {
+        const Promise = { reject: () => ({}) };
+        await expect(locator).toHaveText('ready').catch(() => Promise.reject());
+      });
+    `, "playwright");
+
+    expect(diagnostics).toContain("TEST-035");
   });
 
   it("does not require awaits for synchronous Playwright generic matchers", () => {

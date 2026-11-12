@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defineMessage } from "@/domain/rules/registry/define-message.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
+import { inspectEslintRule } from "@/infrastructure/eslint/provider-rule-inspection.js";
 
 const executor = "example/shared-selector-check";
 const sharedDefinition = (code, messageIds) => defineMessage({
@@ -45,6 +46,94 @@ describe("structured lint diagnostic mapping", () => {
       location: { file: "scripts/log-parser.mts", line: 1, column: 15 },
       evidence: { messageId: "unexpected" },
       severity: "error",
+    });
+  });
+
+  it("keeps ordinary upstream findings as located extras with provider identity", () => {
+    const messages = new Linter().verify(String.raw`const escaped = "\_";`, {
+      rules: { "no-useless-escape": "error" },
+    });
+    expect(messages[0]).toMatchObject({ ruleId: "no-useless-escape", severity: 2 });
+    const [diagnostic] = lintDiagnostics([{
+      filePath: "/repo/src/escape.js",
+      messages,
+    }], { kind: "eslint", root: "/repo", registry: lintMessageRegistry });
+    expect(diagnostic).toMatchObject({
+      ruleId: "no-useless-escape",
+      provider: { id: "eslint", rule: "no-useless-escape" },
+      location: { file: "src/escape.js", line: 1 },
+      message: expect.stringContaining("Unnecessary escape"),
+    });
+
+    const [typescriptExtra] = normalize([message({
+      ruleId: "@typescript-eslint/unbound-method",
+      messageId: "unboundWithoutThisAnnotation",
+      message: "Avoid extracting an unbound method.",
+    })], lintMessageRegistry);
+    expect(typescriptExtra).toMatchObject({
+      ruleId: "@typescript-eslint/unbound-method",
+      provider: { id: "typescript-eslint", rule: "@typescript-eslint/unbound-method" },
+      location: { file: "src/selector.js", line: 4, column: 2 },
+    });
+  });
+
+  it("inspects upstream rule metadata without inventing RepoAtlas controls", () => {
+    const inspection = inspectEslintRule("@typescript-eslint/unbound-method");
+    expect(inspection).toMatchObject({
+      apiVersion: "repoatlas.provider-rule-inspection/v1",
+      rule: {
+        id: "@typescript-eslint/unbound-method",
+        executorRuleId: "@typescript-eslint/unbound-method",
+        description: expect.any(String),
+      },
+      provider: { id: "typescript-eslint", version: expect.any(String) },
+      publicRuleIds: [],
+      configuration: { controlsSupported: false },
+    });
+    expect(inspectEslintRule("import-x/no-unresolved")).toMatchObject({
+      rule: { id: "import-x/no-unresolved" },
+      provider: { id: "eslint-plugin-import-x", version: expect.any(String) },
+    });
+    expect(inspectEslintRule("no-control-regex").publicRuleIds).toEqual(["QUALITY-002"]);
+    expect(() => inspectEslintRule("@typescript-eslint/unknown-rule")).toThrow(/Unknown ESLint provider rule/);
+    expect(() => inspectEslintRule("UNKNOWN-999")).toThrow(/Unknown ESLint provider rule/);
+  });
+
+  it("rejects unknown RepoAtlas executor diagnostics", () => {
+    expect(() => normalize([message({ ruleId: "local/not-registered", messageId: "violation" })]))
+      .toThrow(/Unmapped RepoAtlas ESLint executor/);
+  });
+
+  it("treats a missing configured ESLint rule as an execution failure, not a finding", () => {
+    const messages = new Linter({ configType: "eslintrc" }).verify("const value = 1;", {
+      parserOptions: { ecmaVersion: 2022 },
+      rules: { "no-such-rule": "error" },
+    });
+    expect(messages[0].ruleId).toBe("no-such-rule");
+    expect(messages[0]).not.toHaveProperty("messageId");
+    expect(messages[0]).not.toHaveProperty("fatal");
+    expect(() => lintDiagnostics([{
+      filePath: "/repo/src/main.js",
+      messages,
+    }], { kind: "eslint", root: "/repo", registry: lintMessageRegistry }))
+      .toThrow(/Unknown ESLint provider rule no-such-rule/);
+  });
+
+  it("preserves fatal parser errors for operational handling without provider lookup", () => {
+    const messages = new Linter().verify("const value = ;", {
+      rules: { "no-unused-vars": "error" },
+    });
+    expect(messages[0]).toMatchObject({ ruleId: null, fatal: true, message: expect.stringContaining("Parsing error") });
+    const [diagnostic] = lintDiagnostics([{
+      filePath: "/repo/src/main.js",
+      messages,
+    }], { kind: "eslint", root: "/repo", registry: lintMessageRegistry });
+    expect(diagnostic).toMatchObject({
+      ruleId: "eslint/parsing-error",
+      provider: { id: "eslint", rule: "parsing" },
+      location: { file: "src/main.js" },
+      evidence: { fatal: true },
+      message: expect.stringContaining("Parsing error"),
     });
   });
 

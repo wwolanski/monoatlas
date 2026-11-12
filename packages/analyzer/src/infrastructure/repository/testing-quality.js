@@ -119,7 +119,122 @@ function testCallback(node) {
   return [...node.arguments].reverse().find((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) ?? null;
 }
 
-function testCalls(sourceFile, binding) {
+function nearestFunctionLike(node) {
+  let current = node.parent;
+  while (current && !ts.isFunctionLike(current)) current = current.parent;
+  return current ?? null;
+}
+
+function bindingPatternHasName(pattern, name) {
+  if (!pattern) return false;
+  if (ts.isIdentifier(pattern)) return pattern.text === name;
+  if (ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern)) {
+    return pattern.elements.some((element) => bindingPatternHasName(element.name, name));
+  }
+  return false;
+}
+
+function scopeDeclaresName(scope, name) {
+  if (ts.isFunctionLike(scope) && scope.parameters.some((parameter) => bindingPatternHasName(parameter.name, name))) return true;
+  if (ts.isCatchClause(scope) && scope.variableDeclaration && bindingPatternHasName(scope.variableDeclaration.name, name)) return true;
+  if ((ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) &&
+      scope.initializer && ts.isVariableDeclarationList(scope.initializer) &&
+      scope.initializer.declarations.some((declaration) => bindingPatternHasName(declaration.name, name))) return true;
+  let found = false;
+  const root = ts.isFunctionLike(scope) ? scope.body : ts.isCatchClause(scope) ? scope.block : scope;
+  if (!root) return false;
+  const visit = (node, root = false) => {
+    if (found) return;
+    if (ts.isVariableDeclaration(node) && bindingPatternHasName(node.name, name)) {
+      found = true;
+      return;
+    }
+    if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
+      if (node.name?.text === name) found = true;
+      return;
+    }
+    if (!root && (ts.isBlock(node) || ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isCatchClause(node) ||
+        ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node))) return;
+    ts.forEachChild(node, (child) => visit(child));
+  };
+  visit(root, true);
+  return found;
+}
+
+function bindingShadowedAt(node, limit, name) {
+  let current = node.parent;
+  while (current) {
+    if ((ts.isFunctionLike(current) || ts.isBlock(current) || ts.isCatchClause(current) || ts.isForStatement(current) ||
+        ts.isForInStatement(current) || ts.isForOfStatement(current)) && scopeDeclaresName(current, name)) return true;
+    if (current === limit) return false;
+    current = current.parent;
+  }
+  return false;
+}
+
+function isBoundPlaywrightSkip(call, binding) {
+  if (!ts.isCallExpression(call) || propertyName(call.expression) !== "skip") return false;
+  const path = calleePath(call.expression);
+  const [root, ...members] = path;
+  const imported = binding.bindings.get(root);
+  if (["test", "it"].includes(imported) && members.length === 1 && members[0] === "skip") return true;
+  if (binding.moduleBindings.has(root) && members.length === 1 && members[0] === "skip") return true;
+  return binding.namespaces.has(root) && members.length === 2 && members[0] === "test" && members[1] === "skip";
+}
+
+function isDynamicSkipConditionOperand(node) {
+  if (!node) return false;
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node)) {
+    return isDynamicSkipConditionOperand(node.expression);
+  }
+  if ([ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(node.kind) ||
+      ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isNumericLiteral(node) ||
+      ts.isBigIntLiteral(node) || ts.isRegularExpressionLiteral(node)) return false;
+  if (ts.isIdentifier(node)) return !["undefined", "NaN", "Infinity"].includes(node.text);
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)) return true;
+  if (ts.isPrefixUnaryExpression(node)) return node.operator === ts.SyntaxKind.ExclamationToken && isDynamicSkipConditionOperand(node.operand);
+  if (ts.isBinaryExpression(node)) return [
+    ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken,
+    ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
+    ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken,
+  ].includes(node.operatorToken.kind) &&
+    (isDynamicSkipConditionOperand(node.left) || isDynamicSkipConditionOperand(node.right));
+  if (ts.isConditionalExpression(node)) return isDynamicSkipConditionOperand(node.condition) ||
+    isDynamicSkipConditionOperand(node.whenTrue) || isDynamicSkipConditionOperand(node.whenFalse);
+  if (ts.isTypeOfExpression(node)) return isDynamicSkipConditionOperand(node.expression);
+  return false;
+}
+
+function isSupportedSkipCondition(node) {
+  return isDynamicSkipConditionOperand(node);
+}
+
+function isNonEmptyStaticString(node) {
+  return Boolean(node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text.trim().length > 0);
+}
+
+function isDefinitelyFalseSkipCondition(node) {
+  if (!node) return false;
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node)) {
+    return isDefinitelyFalseSkipCondition(node.expression);
+  }
+  return node.kind === ts.SyntaxKind.FalseKeyword;
+}
+
+function isPlaywrightRuntimeSkipCall(call, binding, callback) {
+  if (!callback || testCallback(call) || nearestFunctionLike(call) !== callback || !isBoundPlaywrightSkip(call, binding)) return false;
+  const root = calleePath(call.expression)[0];
+  return !bindingShadowedAt(call, callback, root);
+}
+
+function isAllowedPlaywrightSkipAnnotation(call, binding, callback) {
+  if (!isPlaywrightRuntimeSkipCall(call, binding, callback)) return false;
+  if (isDefinitelyFalseSkipCondition(call.arguments[0])) return true;
+  return isSupportedSkipCondition(call.arguments[0]) && isNonEmptyStaticString(call.arguments[1]);
+}
+
+function testCalls(sourceFile, binding, runner) {
   const entries = [];
   const visit = (node) => {
     if (isTestInvocation(node, binding)) {
@@ -128,7 +243,12 @@ function testCalls(sourceFile, binding) {
     ts.forEachChild(node, visit);
   };
   visit(sourceFile);
-  return entries;
+  if (runner !== "playwright") return entries;
+  const callbacks = entries.map(testCallback).filter(Boolean);
+  return entries.filter((entry) => {
+    if (isBoundPlaywrightSkip(entry, binding) && bindingShadowedAt(entry, nearestFunctionLike(entry), calleePath(entry.expression)[0])) return false;
+    return !callbacks.some((candidate) => isPlaywrightRuntimeSkipCall(entry, binding, candidate));
+  });
 }
 
 function isSuiteReference(node, binding) {
@@ -221,6 +341,26 @@ function deferredPromiseBindings(callback, isBrowserOperation) {
   return new Set([...candidates].filter(([binding]) => observed.has(binding)).map(([, entry]) => entry.name));
 }
 
+function handlerAlwaysRejects(handler) {
+  if (!handler) return false;
+  const body = ts.isArrowFunction(handler) || ts.isFunctionExpression(handler) ? handler.body : null;
+  if (!body) return false;
+  if (ts.isBlock(body)) {
+    const statements = body.statements;
+    return Boolean(statements.at(-1) && ts.isThrowStatement(statements.at(-1)) &&
+      statements.slice(0, -1).every((statement) => ts.isVariableStatement(statement)));
+  }
+  return false;
+}
+
+function promiseHandlerPreservesRejection(call, method) {
+  // The outer chain must still reject when the async assertion fails.
+  if (method === "finally") return true;
+  if (method === "catch") return call.arguments.length === 0 || handlerAlwaysRejects(call.arguments[0]);
+  if (method === "then") return call.arguments.length < 2 || handlerAlwaysRejects(call.arguments[1]);
+  return false;
+}
+
 function hasObservedPromise(call, callback, deferredBindings = new Set()) {
   let current = call;
   while (current && current !== callback) {
@@ -232,8 +372,9 @@ function hasObservedPromise(call, callback, deferredBindings = new Set()) {
     }
     if (ts.isExpressionStatement(parent) || ts.isBlock(parent)) return false;
     if (ts.isCallExpression(parent) && current !== call) {
-      const chainedPromise = ts.isPropertyAccessExpression(parent.expression) && parent.expression.expression === current &&
-        ["catch", "finally", "then"].includes(parent.expression.name.text);
+      const method = ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text;
+      const chainedPromise = ts.isPropertyAccessExpression(parent.expression) && parent.expression === current &&
+        ["catch", "finally", "then"].includes(method) && promiseHandlerPreservesRejection(parent, method);
       if (chainedPromise || isPromiseCombinator(parent, current)) {
         current = parent;
         continue;
@@ -253,7 +394,7 @@ function callbackOfTest(node, runner) {
 
 function assertCalls(sourceFile, runner, testBinding, assertBinding) {
   const found = [];
-  const tests = testCalls(sourceFile, testBinding);
+  const tests = testCalls(sourceFile, testBinding, runner);
   for (const suite of suiteCalls(sourceFile, testBinding)) {
     const modifier = propertyName(suite.expression);
     if (modifier === "only" || objectFlag(suite, "only", sourceFile)) found.push({ ruleId: "VITEST-005", node: suite, kind: "focused-suite" });
@@ -315,7 +456,14 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
         const runnerSkip = ["skip", "todo", "fixme"].includes(path[1]) &&
           (["test", "it"].includes(testBinding.bindings.get(root)) || testBinding.namespaces.has(root) || testBinding.moduleBindings.has(root)) ||
           contextNames.has(root) && runner === "node-test" && ["skip", "todo"].includes(path[1]);
-        if (runnerSkip && node !== test) found.push({ ruleId: "VITEST-019", node, callback, kind: "runtime-skip" });
+        const playwrightRuntimeSkip = runner === "playwright" && isPlaywrightRuntimeSkipCall(node, testBinding, callback);
+        const shadowedPlaywrightSkip = runner === "playwright" && isBoundPlaywrightSkip(node, testBinding) &&
+          bindingShadowedAt(node, callback, root);
+        if (playwrightRuntimeSkip && !isAllowedPlaywrightSkipAnnotation(node, testBinding, callback)) {
+          found.push({ ruleId: "VITEST-019", node, callback, kind: "runtime-skip" });
+        } else if (!playwrightRuntimeSkip && !shadowedPlaywrightSkip && runnerSkip && node !== test && !tests.includes(node)) {
+          found.push({ ruleId: "VITEST-019", node, callback, kind: "runtime-skip" });
+        }
         if (runner === "playwright" && LOCATION_METHODS.has(path.at(-1)) && (contextNames.has(root) || rootNames.has(root)) &&
             !hasObservedPromise(node, callback, deferredBindings)) {
           found.push({ ruleId: "TEST-036", node, callback, kind: "unawaited-browser-operation" });

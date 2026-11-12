@@ -10,6 +10,7 @@ import {
 } from "@repoatlas/analyzer/registry";
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
 import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
+import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
 
 function candidateRequirements(decision) {
   return decision.options.flatMap((option) => {
@@ -60,6 +61,18 @@ function getRuleDiscovery(registry) {
   };
 }
 
+function providerRuleInspectionText(inspection) {
+  const { rule, provider, publicRuleIds, configuration } = inspection;
+  return [
+    `${rule.id} — ${rule.description ?? "No provider description is published."}`,
+    `Provider: ${provider.id}@${provider.version}`,
+    `Executor rule: ${rule.executorRuleId}`,
+    `Documentation: ${rule.docsUrl ?? "not provided"}`,
+    `Mapped RepoAtlas rules: ${publicRuleIds.length ? publicRuleIds.join(", ") : "none"}`,
+    `RepoAtlas controls: ${configuration.controlsSupported ? "supported" : "unsupported"}`,
+  ].join("\n");
+}
+
 async function loadDiscoveryRegistry(repositoryRoot) {
   const extensionEntry = path.join(repositoryRoot, ".repoatlas/index.js");
   if (!fs.existsSync(extensionEntry)) return lintMessageRegistry;
@@ -89,8 +102,21 @@ export async function runRulesCommand({
   }
 
   if (command === "inspect-rule") {
-    if (forwarded.length !== 1) {
+    const providerRule = forwarded[0] === "--provider-rule" || forwarded[0]?.startsWith("--provider-rule=");
+    const providerRuleId = forwarded[0]?.startsWith("--provider-rule=")
+      ? forwarded[0].slice("--provider-rule=".length)
+      : forwarded[1];
+    const providerArgumentCount = forwarded[0]?.startsWith("--provider-rule=") ? 1 : 2;
+    if (providerRule ? forwarded.length !== providerArgumentCount || !providerRuleId : forwarded.length !== 1) {
       throw new Error("Usage: repoatlas inspect-rule <ID> [--format json|text]");
+    }
+    if (providerRule) {
+      const inspection = inspectEslintRule(providerRuleId);
+      const format = requestedFormat ?? "json";
+      write(format === "text"
+        ? providerRuleInspectionText(inspection)
+        : JSON.stringify(inspection, null, 2));
+      return { ok: true, command, diagnostics: [], errors: [], inspection };
     }
     // Static inspection must be safe even when repository extension code throws
     // or mutates the workspace. Executable extension discovery belongs to rules.

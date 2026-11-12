@@ -4,6 +4,7 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { validateRuleData } from "#src/domain/rules/registry/inspect-rule.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
+import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 
 function location(root, file, message) {
   if (!file) return undefined;
@@ -25,14 +26,21 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
       if (typeof file.filePath !== "string" || !Array.isArray(file.messages)) throw new TypeError("Invalid ESLint file result");
       return file.messages.map((message) => {
         if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
+        const fatal = message.fatal === true;
         const executorRule = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(message.ruleId)
           ? "boundaries/dependencies" : message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
         const candidates = definitions.filter((definition) => definition.executors.some((executor) =>
           executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
-        if (candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === executorRule))) {
+        if (!fatal && candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === executorRule))) {
           throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
         }
-        if (candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        if (!fatal && candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        if (!fatal && candidates.length === 0 && isRepoAtlasEslintRule(message.ruleId)) {
+          throw new TypeError(`Unmapped RepoAtlas ESLint executor ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        }
+        if (!fatal && candidates.length === 0 && !isInstalledEslintRule(message.ruleId)) {
+          throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
+        }
         const definition = candidates[0];
         const ruleId = definition?.code ?? message.ruleId ?? "eslint/parsing-error";
         const providerMessageId = message.messageId?.startsWith(`${ruleId}::`)
@@ -42,12 +50,12 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
         return createDiagnostic({
           ruleId,
           capability: definition?.capability ?? `eslint.${message.ruleId ?? "parsing"}`,
-          provider: { id: definition?.provider ?? "eslint", rule: message.ruleId ?? "parsing" },
+          provider: { ...(definition?.provider ? { id: definition.provider } : eslintProviderIdentity(message.ruleId)), rule: message.ruleId ?? "parsing" },
           severity: configured ?? (message.severity === 2 ? "error" : "warning"),
           certainty: definition?.certainty ?? "deterministic",
           location: location(root, file.filePath, message),
           message: message.message,
-          evidence: { fatal: message.fatal === true, ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
+          evidence: { fatal, ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
         });
       });

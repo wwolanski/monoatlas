@@ -28,7 +28,8 @@ function compose(options) {
     createHash("sha256").update(root).digest("hex"));
   const evidenceStore = createFileTestEvidenceStore({ directory });
   const withInventory = (args) => {
-    const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites });
+    const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites,
+      ignorePatterns: config.tooling?.ignores ?? [] });
     const matches = (filename) => args.suite.files.include.some((pattern) => matchesPathGlob(filename, pattern)) &&
       !args.suite.files.exclude.some((pattern) => matchesPathGlob(filename, pattern));
     const owner = system.owners.find((entry) => entry.owner === args.suite.owner);
@@ -42,13 +43,15 @@ function compose(options) {
     verifyImported: options.verifyImported,
     resolveSystem: () => ({ testingSystem: system, config, root }),
     repository: {
-      inventory: (repositoryRoot, resolved) => collectTestingInventory({ root: repositoryRoot, owners: resolved.owners, suites: resolved.suites }).files,
+      inventory: (repositoryRoot, resolved) => collectTestingInventory({ root: repositoryRoot, owners: resolved.owners,
+        suites: resolved.suites, ignorePatterns: config.tooling?.ignores ?? [] }).files,
       fingerprint: (repositoryRoot, resolved, suite, variant) => fingerprintTestInputs({ root: repositoryRoot, system: resolved, suite, variant,
         fingerprintSecretValue: evidenceStore.fingerprintSecretValue }),
       evaluate: async () => {
         const inventory = discoverWorkspaceInventory({ root, config });
         const projects = discoverWorkspaceProjects({ root, config, inventory });
-        const graph = observeWorkspaceImports({ root, config, inventory, projects: projects.projects, resolverContext: createResolverContext() });
+        const graph = observeWorkspaceImports({ root, config, inventory, projects: projects.projects, projectErrors: projects.errors,
+          resolverContext: createResolverContext() });
         const checked = await runWorkspaceTestingAnalysis({ root, config, inventory, graph, standalone: true });
         const qualityRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-016", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"]);
         const capabilitiesBySuite = Object.fromEntries(system.suites.map((suite) => {

@@ -86,8 +86,8 @@ describe("atomic selector controls through the shipped ESLint adapter", () => {
     expect(messages).toHaveLength(3);
     const diagnostics = lintDiagnostics([{ ...results[0], messages: [
       ...messages.map((message) => ({ ...message, message: "ARCH-029: PURITY-999: unrelated prose" })),
-      { ruleId: "third-party/other", message: "PURITY-002: spoofed public identity", severity: 2, line: 1, column: 1 },
+      { ruleId: "no-unused-vars", message: "PURITY-002: spoofed public identity", severity: 2, line: 1, column: 1 },
     ] }], { kind: "eslint", root, registry: lintMessageRegistry });
-    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual([...ids, "third-party/other"]);
+    expect(diagnostics.map(({ ruleId }) => ruleId).sort()).toEqual([...ids, "no-unused-vars"]);
   });
 });

@@ -52,12 +52,19 @@ export function runWorkspaceTypecheck(root, config, inventory, timeoutMs, select
   }
   let graph;
   try {
-    graph = buildWorkspaceProjectGraph(root, inventory, projectsInput);
+    graph = buildWorkspaceProjectGraph(root, inventory, projectsInput, { allowPartial: true });
   } catch (error) {
     const message = workspaceToolErrorMessage(error);
     errors.push({ stage: "typecheck", message });
     records.push(workspaceToolStatusRecord({ executor: typecheckExecutor, owner: { kind: "repository" }, status: "failed", kind: "projects", description: message, error: { kind: "project-graph", message } }));
     return { diagnostics, errors, records, projects: emptyProjects };
+  }
+  for (const failure of graph.errors) {
+    const owner = failure.owner ?? { kind: "repository" };
+    errors.push(failure);
+    records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: failure.project }, owner,
+      status: "failed", kind: "projects", projects: [failure.project], paths: [],
+      description: failure.message, error: { kind: "project-graph", message: failure.message } }));
   }
   const nodes = [...graph.projects.values()].map((project) => ({ id: project.id, owner: normalizeWorkspaceOwner(project.ownerNode),
     files: project.files.map((file) => relativeWorkspacePath(root, file)).sort(), references: project.references }));

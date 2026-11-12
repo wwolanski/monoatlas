@@ -15,8 +15,15 @@ import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
+function selectedApplications(applications, analysisScope) {
+  if (!analysisScope || analysisScope.full) return applications;
+  const selected = new Set(analysisScope.selectedWorkspaceIds ?? []);
+  return applications.filter((app) => selected.has(app.workspaceId ?? app.owner?.workspaceId));
+}
+
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 const inside = (parent, child) => child === parent || (parent === "."
   ? typeof child === "string" && child.length > 0 && !child.startsWith("/") && !child.split("/").some((part) => part === "." || part === "..")
@@ -103,14 +110,17 @@ function asDiagnostic(finding, control) {
 }
 
 /** Analyze server-owned sources and keep each finding attached to its declared owner/rule. */
-export function runWorkspaceServerAnalysis({ root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext } = {}) {
+export function runWorkspaceServerAnalysis({ root, config, inventory, graph, projects = [], command = "check", eslintArgs = [], resolverContext, analysisScope } = {}) {
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("Server analysis requires a repository root and resolved inventory files.");
   }
   const repositoryRoot = path.resolve(root);
   const model = config?.model ?? config;
   const tooling = config?.tooling ?? model?.tooling ?? {};
-  const applications = (model?.applications ?? []).filter((app) => app.profile?.id === "node-server");
+  const testingDeclaration = config?.testingSystem ?? model?.testingSystem;
+  const testingSystem = testingDeclaration ? resolveTestingSystem(model, testingDeclaration) : null;
+  const applications = selectedApplications(model?.applications ?? [], analysisScope)
+    .filter((app) => app.profile?.id === "node-server");
   const selected = nativeSelected(command, eslintArgs);
   const diagnostics = [];
   const errors = [];
@@ -137,13 +147,17 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     let knipFacts = { entries: undefined, unknown: [], errors: [] };
     const testsRoot = app.paths?.tests ?? joinWorkspacePath(app.root, app.architecture?.directories?.tests ?? "tests");
     const testing = { ...tooling.testing, roots: [...(tooling.testing?.roots ?? [])] };
-    for (const testRoot of [testsRoot, `${testsRoot}/modules`]) {
-      if (!testing.roots.some((entry) => entry.path === testRoot || entry.ownership === "external" && inside(entry.path, testRoot))) {
-        testing.roots.push({ path: testRoot, ownership: "mirrored" });
+    if (!testingSystem) {
+      for (const testRoot of [testsRoot, `${testsRoot}/modules`]) {
+        if (!testing.roots.some((entry) => entry.path === testRoot || entry.ownership === "external" && inside(entry.path, testRoot))) {
+          testing.roots.push({ path: testRoot, ownership: "mirrored" });
+        }
       }
     }
-    const testSettings = { root: repositoryRoot, testing, paths: { tests: testsRoot,
-      features: app.paths?.units ?? joinWorkspacePath(app.root, app.architecture?.directories?.units ?? "src/modules") } };
+    const testSettings = testingSystem
+      ? { root: repositoryRoot, testingSystem }
+      : { root: repositoryRoot, testing, paths: { tests: testsRoot,
+        features: app.paths?.units ?? joinWorkspacePath(app.root, app.architecture?.directories?.units ?? "src/modules") } };
     const classifications = new Map(ownerFiles.map((file) => [file.path,
       classifyTestFile(path.resolve(repositoryRoot, file.path), testSettings, repositoryRoot)]));
     const testPaths = ownerFiles.filter((file) => file.testOnly || classifications.get(file.path)).map((file) => file.path);

@@ -55,6 +55,7 @@ function controlSchema(definition) {
       {
         type: "object",
         additionalProperties: false,
+        required: ["enabled", "severity", "exceptions", "options"],
         properties: {
           enabled: {
             type: "boolean",
@@ -62,10 +63,10 @@ function controlSchema(definition) {
             description: "Whether the rule is enabled.",
           },
           severity: {
-            type: "string",
-            enum: ["info", "warning", "warn", "error"],
+            type: ["string", "null"],
+            enum: [null, "info", "warning", "warn", "error"],
             default: definition.defaultSeverity,
-            description: 'Diagnostic severity; "warn" is an alias for "warning".',
+            description: 'Diagnostic severity; null uses the rule default and "warn" is an alias for "warning".',
           },
           exceptions: {
             type: "array",
@@ -319,16 +320,8 @@ export function validateRuleConfiguration(registry, ruleControls = {}) {
   for (const [identifier, value] of Object.entries(ruleControls)) {
     const definition = definitionForControl(registry, identifier);
 
-    const candidate =
-      value && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(
-            Object.entries(value).filter(
-              ([key, entry]) => !(key === "severity" && entry === null),
-            ),
-          )
-        : value;
     const validate = validatorFor(definition);
-    if (!validate(candidate)) {
+    if (!validate(value)) {
       throw new TypeError(validationMessage(identifier, validate.errors ?? []));
     }
   }
@@ -362,6 +355,7 @@ export function formatRuleInspection(inspection) {
     `Architecture mapping: ${configuration.architecture.status}; effects: ${configuration.architecture.effects.join(", ") || "none"} — ${configuration.architecture.reason}`,
     `Defaults: enabled=true, severity=${configuration.defaults.severity}, exceptions=[]`,
     "Controls: enabled, severity, exceptions, options",
+    "Object controls require all four fields; analysis never fills missing object properties from defaults.",
     "Options:",
   ];
 

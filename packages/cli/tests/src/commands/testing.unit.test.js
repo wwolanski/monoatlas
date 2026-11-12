@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { testingSystemConfigSchema, validateTestingSystemConfig } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { commandCatalog } from "#cli/command-catalog.js";
 import { parseTestingArguments, runTestingCommand } from "#cli/commands/testing.js";
 
 describe("tests command", () => {
@@ -11,6 +14,53 @@ describe("tests command", () => {
   it("rejects duplicate and unknown selectors before invoking a runner", () => {
     expect(() => parseTestingArguments(["run", "--suite", "unit", "--suite", "e2e"])).toThrow("only be specified once");
     expect(() => parseTestingArguments(["inspect", "--layout", "legacy"])).toThrow("Unknown repoatlas tests");
+  });
+
+  it("prints the shared versioned schema without reading repository configuration", async () => {
+    const write = vi.fn();
+    const loadConfig = vi.fn(() => { throw new Error("must not read config"); });
+    const result = await runTestingCommand({ repositoryRoot: "/missing", forwarded: ["schema"], write, loadConfig });
+    const output = JSON.parse(write.mock.calls[0][0]);
+    expect(loadConfig).not.toHaveBeenCalled();
+    expect(result.exitCode).toBe(0);
+    expect(output.apiVersion).toBe("repoatlas.testing-schema/v1");
+    expect(output.configField).toBe("testingSystem");
+    expect(output.schema).toEqual(testingSystemConfigSchema);
+    expect(output.schema.required).toEqual(["apiVersion", "convention", "owners", "suites", "gates", "requirements", "quarantine", "deviations"]);
+  });
+
+  it("prints complete JavaScript and technical bridge examples plus the required tooling.testing relation", async () => {
+    const write = vi.fn();
+    const loadConfig = vi.fn(() => { throw new Error("must not read config"); });
+    await runTestingCommand({ repositoryRoot: "/missing", forwarded: ["example"], write, loadConfig });
+    const output = JSON.parse(write.mock.calls[0][0]);
+    expect(loadConfig).not.toHaveBeenCalled();
+    expect(output.apiVersion).toBe("repoatlas.testing-example/v1");
+    expect(Object.keys(output.profiles)).toEqual(["javascript-typescript", "technical-bridge"]);
+    for (const example of Object.values(output.profiles)) {
+      expect(example.configuration.testingSystem).toMatchObject({ apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1" });
+      expect(validateTestingSystemConfig(example.configuration.testingSystem)).toEqual([]);
+      expect(example.configuration.tooling.testing).toMatchObject({ packages: null, roots: expect.any(Array), filePatterns: expect.any(Array), externalPatterns: expect.any(Array), supportPatterns: expect.any(Array) });
+      expect(resolveRepositoryConfig(example.configuration, "/example").model.apiVersion).toBe("repoatlas.repository-model/v1");
+    }
+    expect(output.profiles["technical-bridge"].configuration).toMatchObject({
+      technical: { python: { workspaceId: "python-tools", language: "python" } },
+      workspaces: { "python-tools": { manifest: null } },
+    });
+    const incomplete = structuredClone(output.profiles["javascript-typescript"].configuration);
+    delete incomplete.tooling.testing;
+    expect(() => resolveRepositoryConfig(incomplete, "/example")).toThrow(/tooling\.testing/);
+    const incompleteDeclaration = structuredClone(output.profiles["javascript-typescript"].configuration);
+    delete incompleteDeclaration.testingSystem.suites;
+    expect(() => resolveRepositoryConfig(incompleteDeclaration, "/example")).toThrow(/testingSystem\.suites/);
+  });
+
+  it("documents the configure-testing-system planner and a real request shape", () => {
+    const plan = commandCatalog.plan;
+    expect(plan.notes.join(" ")).toContain("configure-testing-system");
+    const request = plan.requestExamples.find(({ request: value }) => value.kind === "configure-testing-system").request;
+    expect(request.testingSystem.apiVersion).toBe("repoatlas.testing-system/v1");
+    expect(request.classifications[0]).toMatchObject({ level: "unit", targets: [{ owner: "repository" }] });
   });
 
   it("keeps inspect read-only and maps statuses to the documented gate exit codes", async () => {

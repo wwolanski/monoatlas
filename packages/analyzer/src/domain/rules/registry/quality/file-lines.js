@@ -37,7 +37,7 @@ export const fileLines = defineMessage({
     examples: [
       {
         description: "Use a stricter warning threshold",
-        config: { severity: "warning", options: { maxLines: 500 } },
+        config: { enabled: true, severity: "warning", exceptions: [], options: { maxLines: 500 } },
       },
     ],
   },

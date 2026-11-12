@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { formatDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { checkTestingSystem } from "#src/infrastructure/repository/checks/testing-system.js";
 
 const roots = [];
@@ -115,6 +116,34 @@ describe("checkTestingSystem", () => {
     expect(result.diagnostics.some(({ ruleId }) => ruleId === "TEST-008")).toBe(false);
     expect(result.diagnostics.some(({ ruleId }) => ruleId === "TEST-009")).toBe(true);
     expect(result.records.find(({ ruleId }) => ruleId === "TEST-008").status).toBe("disabled");
+  });
+
+  it("formats registry-backed TEST diagnostics and preserves owner severity and exceptions", () => {
+    const root = repository();
+    const filename = "apps/client/tests/src/features/orders/domain/unassigned.unit.test.ts";
+    write(root, "apps/client/src/features/orders/domain/total.ts", "export const total = () => 0;\n");
+    write(root, filename, 'import { test } from "vitest"; test("unassigned", () => {});\n');
+    const input = config({ include: ["apps/client/tests/src/features/orders/domain/selected.unit.test.ts"] });
+    input.model.applications[0].rules = { "TEST-026": { severity: "warning" } };
+
+    const result = checkTestingSystem({ root, config: input });
+    const violation = result.diagnostics.find((entry) => entry.ruleId === "TEST-026" && entry.location?.file === filename);
+
+    expect(violation).toMatchObject({
+      capability: "tests.structure",
+      provider: { id: "repoatlas", rule: "testing-system" },
+      certainty: "deterministic",
+      severity: "warning",
+      location: { file: filename },
+    });
+    expect(formatDiagnostic(violation)).toContain("certainty: deterministic | provider: repoatlas/testing-system");
+
+    const exceptedConfig = structuredClone(input);
+    exceptedConfig.model.applications[0].rules["TEST-026"].exceptions = [filename];
+    const excepted = checkTestingSystem({ root, config: exceptedConfig });
+
+    expect(excepted.diagnostics.some((entry) => entry.ruleId === "TEST-026" && entry.location?.file === filename)).toBe(false);
+    expect(excepted.records.find(({ ruleId, owner }) => ruleId === "TEST-026" && owner === "application:client").scope.exceptions).toContain(filename);
   });
 
   it("requires an integration header without cascading missing-field findings when the block is absent", () => {

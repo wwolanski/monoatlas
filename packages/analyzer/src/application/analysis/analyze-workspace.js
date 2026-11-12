@@ -71,11 +71,8 @@ function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope, c
   }; }));
 }
 
-function scopedContext(context, analysisScope, id) {
-  if (analysisScope.full || !["clients", "servers"].includes(id)) return { ...context, analysisScope };
-  const selected = new Set(analysisScope.selectedWorkspaceIds);
-  return { ...context, analysisScope, config: { ...context.config, model: { ...context.config.model,
-    applications: context.config.model.applications.filter((app) => selected.has(app.workspaceId ?? app.owner?.workspaceId)) } } };
+function scopedContext(context, analysisScope) {
+  return { ...context, analysisScope };
 }
 
 function diagnosticSelected(diagnostic, scope, inventory) {
@@ -188,7 +185,8 @@ export async function analyzeWorkspace(operations, context) {
   // Affected scope needs the full dependency graph even for a tool-only command.
   let graph;
   try {
-    graph = selected || context.scope?.mode === "affected" ? measure("observe", () => operations.observe({ ...context, inventory: result.workspace, projects: discovered.projects })) : {
+    graph = selected || context.scope?.mode === "affected" ? measure("observe", () => operations.observe({ ...context, inventory: result.workspace,
+      projects: discovered.projects, projectErrors: discovered.errors })) : {
       apiVersion: "repoatlas.workspace-graph/v1", nodes: result.workspace.nodes, edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [], status: "not-run",
     };
   } catch (error) {
@@ -234,7 +232,7 @@ export async function analyzeWorkspace(operations, context) {
     for (const [id, run] of [["tools", operations.runTools], ["clients", operations.runClients]]) {
       try {
         if (context.signal?.aborted) throw context.signal.reason ?? new Error("Lint autofix was aborted.");
-        const input = scopedContext(fixContext, result.scope, id);
+        const input = scopedContext(fixContext, result.scope);
         let output;
         if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
           const [response] = await operations.runProviders({ execution: context.execution, signal: context.signal,
@@ -301,14 +299,14 @@ export async function analyzeWorkspace(operations, context) {
   if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
     try {
       outputs = await operations.runProviders({ execution: context.execution, signal: context.signal,
-        tasks: providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope, id) })) });
+        tasks: providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope) })) });
     } catch (error) {
       outputs = providers.map(([id]) => ({ id, error: { code: "invalid-execution", message: error.message } }));
     }
   } else {
     outputs = [];
     for (const [id, run] of providers) {
-      try { outputs.push({ id, output: await measure(id, () => run(scopedContext(baseContext, result.scope, id))) }); }
+      try { outputs.push({ id, output: await measure(id, () => run(scopedContext(baseContext, result.scope))) }); }
       catch (error) { outputs.push({ id, error: { code: "provider-error", message: error.message } }); }
     }
   }

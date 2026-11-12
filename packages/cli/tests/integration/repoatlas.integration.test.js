@@ -55,7 +55,7 @@ describe("repoatlas CLI", () => {
     expect(output.join("\n")).toContain("repoatlas typecheck");
     expect(output.join("\n")).toContain("repoatlas dead-code");
     expect(output.join("\n")).toContain("repoatlas rules");
-    expect(output.join("\n")).toContain("repoatlas inspect-rule <ID>");
+    expect(output.join("\n")).toContain("repoatlas inspect-rule [ID]");
     expect(output.join("\n")).toContain("repoatlas sync");
     expect(output.join("\n")).toContain(".repoatlas/config.yaml");
     expect(output.join("\n")).not.toMatch(/^\s*--dry-run(?:\s|$)/m);
@@ -100,6 +100,29 @@ describe("repoatlas CLI", () => {
     await expect(
       runRepoAtlas({ argv: ["inspect-rule", "UNKNOWN-999"], write() {} }),
     ).rejects.toThrow(/Unknown RepoAtlas rule ID/);
+  });
+
+  it("inspects installed provider rules through an explicit upstream path", async () => {
+    const output = [];
+    const result = await runRepoAtlas({
+      argv: ["inspect-rule", "--provider-rule", "@typescript-eslint/unbound-method"],
+      write: (line) => output.push(line),
+    });
+    expect(result).toMatchObject({ ok: true, command: "inspect-rule" });
+    expect(JSON.parse(output.join(""))).toMatchObject({
+      apiVersion: "repoatlas.provider-rule-inspection/v1",
+      rule: { id: "@typescript-eslint/unbound-method", description: expect.any(String) },
+      provider: { id: "typescript-eslint", version: expect.any(String) },
+      publicRuleIds: [],
+      configuration: { controlsSupported: false },
+    });
+
+    await expect(runRepoAtlas({
+      argv: ["inspect-rule", "--provider-rule", "UNKNOWN-999"], write() {},
+    })).rejects.toThrow(/Unknown ESLint provider rule/);
+    await expect(runRepoAtlas({
+      argv: ["inspect-rule", "ARCH-029"], write() {},
+    })).rejects.toThrow(/Retired RepoAtlas rule ID/);
   });
 
   it("discovers repository-owned rule metadata", async () => {

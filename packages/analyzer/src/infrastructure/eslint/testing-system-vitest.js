@@ -10,6 +10,7 @@ import { findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/t
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 function rulesFor(config, ownerId) {
   const appId = ownerId?.startsWith("application:") ? ownerId.slice("application:".length) : null;
@@ -27,6 +28,17 @@ function legacyCovers(filename, configs) {
     !(entry.ignores ?? []).some((pattern) => minimatch(filename, pattern, { dot: true })));
 }
 
+function testingSystemDeclaration(config) {
+  return config.testingSystem ?? config.model?.testingSystem ?? null;
+}
+
+function declaredVitestSuiteForFile(file, system) {
+  const matching = system.suites.filter((suite) => suite.owner === file.owner &&
+    suite.files.include.some((pattern) => minimatch(file.path, pattern, { dot: true })) &&
+    !suite.files.exclude.some((pattern) => minimatch(file.path, pattern, { dot: true })));
+  return matching.length === 1 && testingSuiteRunner(matching[0]) === "vitest" ? matching[0] : null;
+}
+
 function vitestExecutions(files, rules) {
   return files.flatMap((filename) => Object.values(vitestMessages).flatMap((definition) => {
     const control = getRuleControl(rules, definition.code);
@@ -40,14 +52,19 @@ function vitestExecutions(files, rules) {
 
 /** Run only the declared Vitest AST quality rules; this does not start Vitest. */
 export async function runTestingSystemVitestQuality({ root, config, inventory, standalone = false }) {
-  const legacyConfigs = legacyVitestPlans(config);
+  const declaredSystem = testingSystemDeclaration(config);
+  const legacyConfigs = declaredSystem ? [] : legacyVitestPlans(config);
   const filesByOwner = new Map();
   const legacyFilesByOwner = new Map();
   const suiteIdsByFile = new Map();
   for (const file of inventory?.files ?? []) {
-    if (!file.executable || file.runner !== "vitest" || !["javascript", "typescript"].includes(file.language)) continue;
-    suiteIdsByFile.set(file.path, file.assignedSuites ?? []);
-    if (!standalone && legacyCovers(file.path, legacyConfigs)) {
+    if (!["javascript", "typescript"].includes(file.language)) continue;
+    const selectedVitestSuite = declaredSystem ? declaredVitestSuiteForFile(file, declaredSystem) : null;
+    if (declaredSystem
+      ? !(file.executable || file.candidate) || !selectedVitestSuite
+      : !file.executable || file.runner !== "vitest") continue;
+    suiteIdsByFile.set(file.path, declaredSystem ? [selectedVitestSuite.id] : file.assignedSuites ?? []);
+    if (!declaredSystem && !standalone && legacyCovers(file.path, legacyConfigs)) {
       const ownerFiles = legacyFilesByOwner.get(file.owner) ?? [];
       ownerFiles.push(file.path);
       legacyFilesByOwner.set(file.owner, ownerFiles);

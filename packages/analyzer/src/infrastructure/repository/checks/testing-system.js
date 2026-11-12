@@ -3,18 +3,21 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { evaluateTestingParticipants } from "#src/domain/architecture/testing-participants.js";
 import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
+import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
-import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
+import { collectTestingInventory, testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { inspectTestingParticipants } from "#src/infrastructure/repository/testing-participants.js";
 import { moduleRootForPublicApi } from "#src/infrastructure/repository/module-public-api.js";
 
 const STATIC_RULES = ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)];
 const QUALITY_RULES = ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"];
+const testingRuleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 const RESERVED = new Set(["integration", "e2e", "fixtures", "support"]);
-const PAYLOAD_ROLES = new Set(["fixture", "snapshot", "output", "vendor", "setup-config"]);
+const PAYLOAD_ROLES = new Set(["fixture", "snapshot", "output", "vendor", "setup-config", "ignored"]);
 const slash = (value) => value.split(path.sep).join("/");
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 
@@ -101,8 +104,21 @@ function diagnostic(ruleId, file, root, controls, message, evidence) {
   const relative = slash(path.relative(root, path.resolve(root, file ?? "")));
   const control = getRuleControl(controls, ruleId);
   if (!control.enabled || isRuleExcepted(controls, ruleId, relative)) return null;
-  return { ruleId, severity: control.severity ?? "error", message,
-    location: file ? { file: relative } : undefined, evidence };
+  const definition = testingRuleDefinitions.get(ruleId);
+  const executor = definition?.executors.find(({ integration }) => integration === "native");
+  if (!definition?.capability || !definition.certainty || !executor?.provider || !executor.rule) {
+    throw new TypeError(`Testing-system diagnostic ${ruleId} has no complete public registry mapping.`);
+  }
+  return createDiagnostic({
+    ruleId,
+    capability: definition.capability,
+    provider: { id: executor.provider, rule: executor.rule },
+    severity: control.severity ?? definition.defaultSeverity,
+    certainty: definition.certainty,
+    message,
+    ...(file ? { location: { file: relative } } : {}),
+    evidence,
+  });
 }
 
 function readSource(root, filename) {
@@ -209,7 +225,8 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     ...(workspaceInventory?.files ?? []).map(({ path: filename }) => filename),
     ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter(Boolean),
   ])].filter((filename) => system.suites.some((suite) => suite.owner === ownerForPath(system, filename)?.owner && pathMatchesSuite(filename, suite)));
-  const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles });
+  const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
+    ignorePatterns: config?.tooling?.ignores ?? [] });
   const diagnostics = [];
   const unknown = [];
   const limitations = [];
@@ -300,11 +317,11 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
           { path: file.path, matchingSuites: matchingSuites.map(({ id }) => id) });
         if (result) diagnostics.push(result);
       }
-      if (!suite || suite.runner !== file.runner) {
+      if (!suite || testingSuiteRunner(suite) !== file.runner) {
         limitations.push({ capability: "test-quality", path: file.path,
           reason: "A unique declared suite does not resolve this recognized test API to a matching runner; runner-specific quality remains unavailable." });
-        if (suite && ["node-test", "playwright"].includes(suite.runner)) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
-          reason: `The recognized ${file.runner} test API conflicts with the suite's declared ${suite.runner} runner.` });
+        if (suite && ["node-test", "playwright"].includes(testingSuiteRunner(suite))) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
+          reason: `The recognized ${file.runner} test API conflicts with the suite's declared ${testingSuiteRunner(suite) ?? suite.runner} runner.` });
         continue;
       }
       const source = readSource(root, file.path);
@@ -324,7 +341,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     }
     if (file.candidate && !file.runner && ["javascript", "typescript"].includes(file.language)) {
       const assigned = system.suites.filter((suite) => suite.owner === file.owner && pathMatchesSuite(file.path, suite));
-      if (assigned.length === 1 && ["node-test", "playwright"].includes(assigned[0].runner)) {
+      if (assigned.length === 1 && ["node-test", "playwright"].includes(testingSuiteRunner(assigned[0]))) {
         unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
           reason: "A suite-selected test candidate has no statically recognized Node or Playwright test API." });
         limitations.push({ capability: "test-quality", path: file.path,
@@ -383,7 +400,8 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   }
   for (const file of testFiles) {
     const suite = suiteForFile(system, file);
-    const runner = suite?.runner === "node-test" || suite?.runner === "playwright" ? suite.runner : null;
+    const declaredRunner = testingSuiteRunner(suite);
+    const runner = declaredRunner === "node-test" || declaredRunner === "playwright" ? declaredRunner : null;
     if (!runner || !["javascript", "typescript"].includes(file.language) || !(file.executable || file.candidate)) continue;
     const ownerRules = controlsForFile(file.owner);
     for (const ruleId of QUALITY_RULES) {

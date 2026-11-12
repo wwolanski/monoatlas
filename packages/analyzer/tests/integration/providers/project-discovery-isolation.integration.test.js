@@ -1,0 +1,124 @@
+/*
+ * @scenario-id partial-project-discovery
+ * @targets package:analyzer
+ * @scenario A broken compiler or reference affects its dependent projects while independent owners retain their graph.
+ * @flow Read explicit project configs, resolve imports using available projects, and report unavailable evidence separately.
+ * @expect Healthy aliases and genuine missing dependencies remain observable without cascading missing-dependency findings on failed owners.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { discoverWorkspaceInventory } from "../../../src/infrastructure/repository/workspace-inventory.js";
+import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
+import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
+import { buildWorkspaceProjectGraph, discoverWorkspaceProjects } from "../../../src/infrastructure/typescript/workspace-projects.js";
+import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+
+const roots = [];
+afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+
+function fixture({ brokenCompiler = true, cycle = false, dependency = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-project-isolation-"));
+  roots.push(root);
+  const write = (file, value) => {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, typeof value === "string" ? value : JSON.stringify(value));
+  };
+  const ids = ["good", "broken", "independent"];
+  const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+    servers: ids.map((id) => ({ id, workspaceId: id, root: `apps/${id}`, units: [] })) });
+  config.tooling.typescript.projects = ids.map((id) => `apps/${id}/tsconfig.json`);
+  config.tooling.tools.typecheck.projects = [...config.tooling.typescript.projects];
+  config.tooling.tools.typecheck.enabled = true;
+  config.model = resolveRepositoryModel(config);
+  write("package.json", { name: "isolation", private: true, workspaces: ["apps/*"] });
+  for (const id of ids) {
+    write(`apps/${id}/package.json`, { name: id, type: "module" });
+    write(`apps/${id}/src/main.ts`, `import { value } from '@${id}/value.js';\nimport 'missing-dependency';\nexport { value };\n`);
+    write(`apps/${id}/src/value.ts`, "export const value = 1;\n");
+    const references = id === "good" && (dependency || cycle) ? [{ path: "../broken" }]
+      : id === "broken" && cycle ? [{ path: "../good" }] : [];
+    write(`apps/${id}/tsconfig.json`, { compilerOptions: { module: "NodeNext", moduleResolution: "NodeNext", strict: true,
+      baseUrl: ".", paths: { [`@${id}/*`]: ["src/*"] } }, include: ["src/**/*.ts"], references });
+  }
+  if (brokenCompiler) {
+    write("apps/broken/node_modules/typescript/package.json", { name: "typescript", version: "7.0.0", main: "index.cjs" });
+    write("apps/broken/node_modules/typescript/index.cjs", "module.exports = {};\n");
+  }
+  const inventory = discoverWorkspaceInventory({ root, config });
+  return { root, config, inventory };
+}
+
+describe("project discovery isolation", () => {
+  it.each([false, true])("keeps healthy graphs and marks failed owner imports unknown (reverse=%s)", (reverse) => {
+    const { root, config, inventory } = fixture();
+    if (reverse) {
+      config.tooling.typescript.projects.reverse();
+      config.tooling.tools.typecheck.projects.reverse();
+    }
+    const found = discoverWorkspaceProjects({ root, config, inventory });
+    expect(found.projects.map(({ workspaceId }) => workspaceId).sort()).toEqual(["good", "independent"]);
+    expect(found.errors).toMatchObject([{ project: "apps/broken/tsconfig.json", workspaceId: "broken", kind: "project-graph" }]);
+    const graph = observeWorkspaceImports({ root, config, inventory, projects: found.projects,
+      projectErrors: found.errors, resolverContext: createResolverContext() });
+    const edge = (id, specifier) => graph.edges.find((item) => item.path === `apps/${id}/src/main.ts` && item.specifier === specifier);
+    expect(edge("good", "@good/value.js")).toMatchObject({ status: "resolved", sourceTarget: "apps/good/src/value.ts" });
+    expect(edge("good", "missing-dependency")).toMatchObject({ status: "unresolved" });
+    expect(edge("broken", "@broken/value.js")).toMatchObject({ status: "unknown" });
+    expect(edge("broken", "missing-dependency")).toMatchObject({ status: "unknown" });
+    expect(graph.prerequisites.some(({ field }) => field === "apps/broken/src/main.ts")).toBe(false);
+    expect(graph.unknown.some(({ path: file }) => file === "apps/broken/src/main.ts")).toBe(true);
+  });
+
+  it("excludes a failed reference and its dependent while keeping an independent project", () => {
+    const { root, config, inventory } = fixture({ dependency: true });
+    const found = discoverWorkspaceProjects({ root, config, inventory });
+    expect(found.projects.map(({ workspaceId }) => workspaceId)).toEqual(["independent"]);
+    expect(found.errors.map(({ workspaceId }) => workspaceId).sort()).toEqual(["broken", "good"]);
+    expect(() => buildWorkspaceProjectGraph(root, inventory, config.tooling.typescript.projects)).toThrow();
+  });
+
+  it("retains known project membership beside a failed project of the same owner", () => {
+    const { root, config } = fixture({ brokenCompiler: false });
+    const child = path.join(root, "apps/good/unavailable");
+    fs.mkdirSync(path.join(child, "node_modules/typescript"), { recursive: true });
+    fs.writeFileSync(path.join(child, "tsconfig.json"), JSON.stringify({ include: ["*.ts"] }));
+    fs.writeFileSync(path.join(child, "unknown.ts"), "import '@good/value.js';\n");
+    fs.writeFileSync(path.join(child, "node_modules/typescript/package.json"), JSON.stringify({ name: "typescript", main: "index.cjs" }));
+    fs.writeFileSync(path.join(child, "node_modules/typescript/index.cjs"), "module.exports = {};\n");
+    config.tooling.typescript.projects = ["apps/good/tsconfig.json", "apps/good/unavailable/tsconfig.json"];
+    config.tooling.tools.typecheck.projects = [];
+    const inventory = discoverWorkspaceInventory({ root, config });
+    const found = discoverWorkspaceProjects({ root, config, inventory });
+    expect(found.errors).toMatchObject([{ workspaceId: "good", project: "apps/good/unavailable/tsconfig.json" }]);
+    const graph = observeWorkspaceImports({ root, config, inventory, projects: found.projects,
+      projectErrors: found.errors, resolverContext: createResolverContext() });
+    expect(graph.edges.find(({ path: file, specifier }) => file === "apps/good/src/main.ts" && specifier === "@good/value.js"))
+      .toMatchObject({ status: "resolved", sourceTarget: "apps/good/src/value.ts" });
+    expect(graph.edges.find(({ path: file }) => file === "apps/good/unavailable/unknown.ts")).toMatchObject({ status: "unknown" });
+  });
+
+  it("isolates a reference cycle without inventing successful nodes or edges", () => {
+    const { root, config, inventory } = fixture({ brokenCompiler: false, cycle: true });
+    const graph = buildWorkspaceProjectGraph(root, inventory, config.tooling.typescript.projects, { allowPartial: true });
+    expect([...graph.projects.keys()]).toEqual(["apps/independent/tsconfig.json"]);
+    expect(graph.edges).toEqual([]);
+    expect(graph.errors.some(({ message }) => message.includes("cycle"))).toBe(true);
+  });
+
+  it("continues actual typecheck for healthy owners and keeps failure coverage unknown", () => {
+    const { root, config, inventory } = fixture();
+    fs.appendFileSync(path.join(root, "apps/good/src/main.ts"), 'export const invalid: number = "wrong";\n');
+    const result = runWorkspaceTypecheck(root, config, inventory, 30000);
+    expect(result.records.some(({ owner, status }) => owner.applicationId === "good" && status === "completed")).toBe(true);
+    expect(result.records.some(({ owner, status, scope }) => owner.applicationId === "broken" && status === "failed" && scope.coverage === "unknown")).toBe(true);
+    expect(result.projects.nodes.map(({ id }) => id).sort()).toEqual(["apps/good/tsconfig.json", "apps/independent/tsconfig.json"]);
+    expect(result.errors.some(({ project }) => project === "apps/broken/tsconfig.json")).toBe(true);
+    expect(result.diagnostics.some(({ ruleId, location }) => ruleId === "TYPECHECK-001" && location?.file === "apps/good/src/main.ts")).toBe(true);
+  });
+});

@@ -8,6 +8,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
+import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolRequireFrom, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
@@ -91,16 +92,37 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
     const unsupported = [];
     for (const file of payload.filter((entry) => !entry.ignored)) for (const message of file.messages) {
       if (message.fatal) throw new Error(`ESLint parser failure in ${relativeWorkspacePath(root, file.filePath)}: ${message.message}`);
+      if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) {
+        throw new Error(`ESLint returned an invalid diagnostic for ${relativeWorkspacePath(root, file.filePath)}.`);
+      }
       const executorRule = message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
       const candidates = definitions.filter((definition) => definition.executors?.some((executor) => executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
-      if (candidates.length !== 1) {
+      const hasRegisteredExecutor = definitions.some((definition) => definition.executors?.some((executor) => executor.rule === executorRule));
+      const missingProviderRule = candidates.length === 0 && !isInstalledEslintRule(message.ruleId);
+      if (candidates.length !== 1 && (candidates.length > 1 || hasRegisteredExecutor || isRepoAtlasEslintRule(message.ruleId) || missingProviderRule)) {
         const location = [relativeWorkspacePath(root, file.filePath), message.line, message.column]
           .filter((value) => value !== undefined && value !== null).join(":");
         unsupported.push(`${location}: ${message.ruleId ?? "unknown"}/${message.messageId ?? "no-message-id"}: ${message.message}`);
         continue;
       }
-      const definition = candidates[0];
       const filePath = relativeWorkspacePath(root, file.filePath);
+      if (candidates.length === 0) {
+        diagnostics.push(createDiagnostic({
+          ruleId: message.ruleId ?? "eslint/parsing-error",
+          capability: `eslint.${message.ruleId ?? "parsing"}`,
+          provider: { ...eslintProviderIdentity(message.ruleId), rule: message.ruleId ?? "parsing" },
+          severity: message.severity === 2 ? "error" : "warning",
+          certainty: "deterministic",
+          message: message.message,
+          location: { file: filePath, ...Object.fromEntries(["line", "column", "endLine", "endColumn"]
+            .filter((key) => Number.isInteger(message[key]) && message[key] > 0)
+            .map((key) => [key, message[key]])) },
+          evidence: { fatal: false, ...(message.messageId ? { messageId: message.messageId } : {}) },
+          fix: { available: false, automatic: false },
+        }));
+        continue;
+      }
+      const definition = candidates[0];
       if (!isRuleEnabled(ruleControls, definition.code, filePath, { root })) continue;
       diagnostics.push(createDiagnostic({ ruleId: definition.code, capability: definition.capability ?? `eslint.${executorRule}`,
         provider: { id: definition.provider ?? "eslint", rule: message.ruleId }, severity: getRuleControl(ruleControls, definition.code).severity ?? (message.severity === 2 ? "error" : "warning"), certainty: definition.certainty ?? "deterministic",

@@ -11,6 +11,8 @@ import { execbookPilotSnapshot } from "./fixtures/execbook-pilot.mjs";
 import { verifyTestingHeaderMatrix } from "./fixtures/testing-header-matrix.mjs";
 import { verifyTestingStaticRuleMatrix } from "./fixtures/testing-static-rule-matrix.mjs";
 import { verifyTestingEvidenceRuleMatrix } from "./fixtures/testing-evidence-rule-matrix.mjs";
+import { verifyTestingBacklog } from "./fixtures/testing-backlog.mjs";
+import { verifyTestingProviderExtras } from "./fixtures/testing-provider-extras.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { inputEvidence } from "../release/input-evidence.mjs";
 
@@ -209,7 +211,11 @@ async function main() {
   // read HEAD by object ID and compare its status before/after so no consumer file is ever changed.
   const execbook = path.resolve(repository, "../execbook");
   const execbookPath = "scripts/tests/test-discovery.integration.test.mjs";
-  const execbookAvailable = fs.existsSync(path.join(execbook, ".git"));
+  const execbookCheckout = fs.existsSync(path.join(execbook, ".git"));
+  // This pilot deliberately migrates the legacy layout. An already migrated
+  // checkout is a different input; use the recorded sanitized legacy fixture.
+  const execbookAvailable = execbookCheckout && run("git", ["cat-file", "-e", `HEAD:${execbookPath}`], execbook, [0, 128],
+    { recordOutput: false }).status === 0;
   const execbookStatusBefore = execbookAvailable
     ? run("git", ["status", "--porcelain", "--untracked-files=no"], execbook).stdout : null;
   const execbookRevision = execbookAvailable ? run("git", ["rev-parse", "HEAD"], execbook).stdout.trim() : null;
@@ -340,10 +346,10 @@ async function main() {
     discovery: { status: pilotDiscovery.value.status, level: discoveryRuns[0]?.discovery?.level,
       selectedFiles: discoveredFiles, limitations: discoveryRuns.flatMap((entry) => entry.limitations ?? []) },
     behaviorRun: pilotRun.value.status, cases: pilotCases.length,
-    sourceWorktreeUnchanged: execbookAvailable ? true : "not-applicable; external checkout unavailable" });
+    sourceWorktreeUnchanged: execbookAvailable ? true : "not-applicable; compatible legacy input unavailable" });
   pilots.push({ id: "execbook-upstream-checkout", status: execbookAvailable ? "observed" : "skipped",
     reason: execbookAvailable ? "Committed source was read by object ID; worktree status was unchanged."
-      : "The external ExecBook checkout is unavailable; the sanitized checked-in behavior snapshot ran instead.",
+      : "Compatible committed legacy ExecBook inputs are unavailable; the sanitized checked-in behavior snapshot ran instead.",
     sourceRevision: execbookRevision, sourceWorktreeUnchanged: execbookAvailable ? true : null });
   const projectedCapabilities = Object.fromEntries(["vitest", "node-test", "playwright", "external"].map((runner) =>
     [runner, arch.getTestingCapabilities(runner, "javascript")]));
@@ -555,6 +561,9 @@ test("records a native Node retry", () => {
   assert.equal(nativeRetryGate.value.passed, false, "authenticated flaky evidence must remain insufficient for the strict gate");
   gates.push({ id: "installed-node-retry-history", status: "passed", attempts: nativeAttempts.map(({ attempt, status }) => ({ attempt, status })),
     suite: nativeRetry.value.status, strictGate: nativeRetryGate.value.status });
+
+  gates.push(...await verifyTestingBacklog({ consumer, cli: installedCli, command, arch, testing, run, write, writeJson, require, scratch }));
+  gates.push(...await verifyTestingProviderExtras({ consumer, arch, run, write, writeJson, require, scratch }));
 
   assert.equal(inputFingerprint()?.sha256, initialInputFingerprint?.sha256,
     "repository implementation inputs changed during the acceptance run; rerun against one fingerprint");

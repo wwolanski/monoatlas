@@ -23,12 +23,12 @@ describe("structured lint runner", () => {
     ]);
   });
   it("preserves configured info severity", () => {
-    const { result } = run([eslintResult([lintMessage])], { ruleControls: { "BOUNDARY-007": { severity: "info" } } });
+    const { result } = run([eslintResult([lintMessage])], { ruleControls: { "BOUNDARY-007": { enabled: true, severity: "info", exceptions: [], options: {} } } });
     expect(result).toMatchObject({ ok: true, combinedSummary: { errors: 0, warnings: 0, info: 1 } });
   });
   it("does not turn a public warning from a shared ESLint executor into an operational error", () => {
     const { result } = run([eslintResult([{ ...lintMessage, severity: 2 }], 1)], {
-      ruleControls: { "BOUNDARY-007": { severity: "warning" } },
+      ruleControls: { "BOUNDARY-007": { enabled: true, severity: "warning", exceptions: [], options: {} } },
     });
     expect(result).toMatchObject({ ok: true, errors: [], combinedSummary: { problems: 1, errors: 0, warnings: 1 } });
     expect(result.execution[0].status).toBe("completed");

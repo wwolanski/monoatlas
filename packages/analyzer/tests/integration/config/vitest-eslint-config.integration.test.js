@@ -104,6 +104,68 @@ describe("createVitestEslintConfigs", () => {
     expect(configs[0].languageOptions).toBeUndefined();
   });
 
+  it("uses resolved Vitest suites and selectors as the authoritative ESLint scope", () => {
+    const testingSystem = {
+      owners: [
+        { owner: "application:web", testRoot: "apps/web/tests" },
+        { owner: "package:shared", testRoot: "packages/shared/tests" },
+      ],
+      suites: [
+        { id: "web-unit", owner: "application:web", runner: "vitest", files: {
+          include: ["apps/web/tests/**/*.unit.test.ts"], exclude: ["apps/web/tests/generated/**"],
+        } },
+        { id: "shared-unit", owner: "package:shared", runner: "external",
+          bridgeVersion: "repoatlas.test-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
+            include: ["packages/shared/tests/**/*.unit.test.ts"], exclude: ["packages/shared/tests/fixtures/**"],
+          } },
+        { id: "node-unit", owner: "application:web", runner: "node-test", files: {
+          include: ["apps/web/tests/**/*.node.test.ts"], exclude: [],
+        } },
+        { id: "unknown-bridge", owner: "package:shared", runner: "external",
+          bridgeVersion: "custom-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
+            include: ["packages/shared/tests/unsupported/**"], exclude: [],
+          } },
+      ],
+    };
+    const configs = createVitestEslintConfigs({
+      paths,
+      testing: {
+        client: { runner: "vitest" },
+        packages: [{ path: "packages/legacy", tests: "checks" }],
+        testingSystem,
+      },
+    });
+
+    expect(configs).toHaveLength(2);
+    expect(configs.map(({ name, files, ignores }) => ({ name, files, ignores }))).toEqual([
+      { name: "repoatlas/vitest/apps/web/tests/web-unit", files: ["apps/web/tests/**/*.unit.test.ts"],
+        ignores: ["apps/web/tests/generated/**"] },
+      { name: "repoatlas/vitest/packages/shared/tests/shared-unit", files: ["packages/shared/tests/**/*.unit.test.ts"],
+        ignores: ["packages/shared/tests/fixtures/**"] },
+    ]);
+  });
+
+  it("applies the declared Vitest suite to a file whose observed import is from node:test", async () => {
+    const config = createVitestEslintConfigs({
+      paths,
+      testing: {
+        testingSystem: {
+          owners: [{ owner: "application:web", testRoot: "apps/web/tests" }],
+          suites: [{ id: "web-unit", owner: "application:web", runner: "vitest", files: {
+            include: ["apps/web/tests/**/*.unit.test.ts"], exclude: [],
+          } }],
+        },
+      },
+    });
+    const messages = await lint(
+      "apps/web/tests/node-runner.unit.test.ts",
+      'import { test } from "node:test"; test("uses the wrong runner", () => {});',
+      config,
+    );
+
+    expect(messages.some(({ ruleId }) => ruleId === "vitest/no-import-node-test")).toBe(true);
+  });
+
   it("recognizes focused tests imported under an alias", async () => {
     const messages = await lint(
       "client/tests/src/features/orders/order.unit.test.ts",
@@ -158,6 +220,23 @@ describe("createVitestEslintConfigs", () => {
     expect(excepted).not.toContainEqual(expect.objectContaining({
       ruleId: "vitest/no-focused-tests",
     }));
+  });
+
+  it("accepts one value with Vitest's optional message and reports zero or three arguments as VITEST-023", async () => {
+    const messages = await lint(
+      "client/tests/src/features/orders/expect-arity.unit.test.ts",
+      [
+        'import { expect } from "vitest";',
+        'expect(1).toBe(1);',
+        'expect(1, "one is expected").toBe(1);',
+        'expect().toBe(1);',
+        'expect(1, "one is expected", true).toBe(1);',
+      ].join("\n"),
+      mappedVitestConfig(),
+    );
+
+    expect(messages.filter(({ messageId }) => messageId === "VITEST-023::notEnoughArgs")).toHaveLength(1);
+    expect(messages.filter(({ messageId }) => messageId === "VITEST-023::tooManyArgs")).toHaveLength(1);
   });
 
   it("controls missing callbacks and disabled tests independently on their shared provider rule", async () => {

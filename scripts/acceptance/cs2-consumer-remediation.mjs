@@ -285,7 +285,7 @@ function hasUnknown(report, filename, reasonPattern) {
   return report.graph.unknown.some((entry) => entry.path === filename && reasonPattern.test(entry.reason ?? ""));
 }
 
-function verifyUnregisteredEslintFindings(cli) {
+function verifyUpstreamEslintFindings(cli) {
   const root = path.join(consumer, "lint-probe");
   const config = repositoryModelConfig({ apps: [], servers: [], packages: [], unmanaged: [] });
   for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = name === "eslint";
@@ -302,7 +302,7 @@ export function callback({}) {}
   const failed = run(process.execPath, [cli, "lint", "--format", "json"], root, [1]);
   const report = JSON.parse(failed.stdout);
   assert.equal(report.status, "error");
-  assert.deepEqual(report.diagnostics.map(({ ruleId, provider, severity, message, location }) =>
+  assert.deepEqual(report.diagnostics.filter(({ ruleId }) => ruleId === "QUALITY-002").map(({ ruleId, provider, severity, message, location }) =>
     ({ ruleId, provider, severity, message, location })), [{
     ruleId: "QUALITY-002",
     provider: { id: "eslint", rule: "no-control-regex" },
@@ -310,22 +310,34 @@ export function callback({}) {}
     message: "Unexpected control character(s) in regular expression: \\x00.",
     location: { file: "src/sanitizer.js", line: 1, column: 24 },
   }], "the registered control-character finding remains a public diagnostic");
-  const error = report.errors.find(({ stage, message }) => stage === "eslint" && message.includes("unregistered diagnostics"));
-  assert.ok(error, JSON.stringify(report.errors));
-  for (const text of ["src/sanitizer.js:2:24", "src/sanitizer.js:3:26", "src/callback.js:1:23",
-    "no-useless-escape/unnecessaryEscape", "no-empty-pattern/unexpected",
-    "Unnecessary escape character", "Unexpected empty object pattern"]) {
-    assert.ok(error.message.includes(text), error.message);
+  assert.deepEqual(report.errors, [], "ordinary installed upstream findings are diagnostics, not provider failures");
+  for (const [ruleId, messageId, file, line, column, message] of [
+    ["no-useless-escape", "unnecessaryEscape", "src/sanitizer.js", 2, 24, "Unnecessary escape character"],
+    ["no-empty-pattern", "unexpected", "src/sanitizer.js", 3, 26, "Unexpected empty object pattern"],
+    ["no-empty-pattern", "unexpected", "src/callback.js", 1, 23, "Unexpected empty object pattern"],
+  ]) {
+    assert.ok(report.diagnostics.some((entry) => entry.ruleId === ruleId && entry.evidence.messageId === messageId &&
+      entry.location.file === file && entry.location.line === line && entry.location.column === column &&
+      entry.message.includes(message) && entry.provider.id === "eslint" && entry.provider.rule === ruleId),
+    JSON.stringify(report.diagnostics));
   }
-  assert.ok(report.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "failed" && scope.coverage === "unknown"));
+  assert.ok(report.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "completed" && scope.coverage === "observed"));
+
+  write(root, "src/sanitizer.js", "export const invalid = ;\n");
+  const parserFailure = run(process.execPath, [cli, "lint", "--format", "json"], root, [1]);
+  const invalid = JSON.parse(parserFailure.stdout);
+  assert.ok(invalid.errors.some(({ stage, message }) => stage === "eslint" && message.includes("Parsing error")),
+    "a genuine parser failure must retain its operational error and message");
+  assert.ok(invalid.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "failed" && scope.coverage === "unknown"));
 
   write(root, "src/sanitizer.js", "export const repaired = true;\n");
   write(root, "src/callback.js", "export function other() {}\n");
   const repaired = JSON.parse(run(process.execPath, [cli, "lint", "--format", "json"], root).stdout);
   assert.deepEqual(repaired.errors, []);
   assert.ok(repaired.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "completed" && scope.coverage === "observed"));
-  evidence.scenarios.push({ name: "registered and unregistered ESLint findings retain their public and integration evidence in the installed CLI", status: "passed",
-    failedExit: failed.status, failedCoverage: "unknown", repairedExit: 0 });
+  evidence.scenarios.push({ name: "mapped and upstream ESLint findings retain located diagnostics while parser failures retain unknown execution coverage", status: "passed",
+    ordinaryViolationExit: failed.status, ordinaryCoverage: "observed", parserFailureExit: parserFailure.status,
+    parserFailureCoverage: "unknown", repairedExit: 0 });
 }
 
 function runAcceptance() {
@@ -370,7 +382,7 @@ function runAcceptance() {
     assert.ok(hasDiagnostic(report, "BOUNDARY-046", toolingPath), "the BOUNDARY-045 exception must leave BOUNDARY-046 active");
   });
 
-  verifyUnregisteredEslintFindings(cli);
+  verifyUpstreamEslintFindings(cli);
 
   evidence.baseline = {
     validEntryHasVersionEvidence: baseline.graph.edges.some((edge) => edge.path === "apps/client/src/valid.js" && edge.installedVersion === "1.2.3"),

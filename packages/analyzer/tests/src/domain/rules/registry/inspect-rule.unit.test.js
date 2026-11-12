@@ -40,6 +40,24 @@ describe("rule inspection API", () => {
     });
     expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v3");
     expect(objectControl.additionalProperties).toBe(false);
+    expect(objectControl.required).toEqual([
+      "enabled",
+      "severity",
+      "exceptions",
+      "options",
+    ]);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, {
+      "IMPORT-002": { enabled: true, severity: "error", exceptions: [], options: {} },
+    })).not.toThrow();
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { "IMPORT-002": false })).not.toThrow();
+    for (const control of [
+      { severity: "error", exceptions: [], options: {} },
+      { enabled: true, exceptions: [], options: {} },
+      { enabled: true, severity: "error", options: {} },
+      { enabled: true, severity: "error", exceptions: [] },
+    ]) {
+      expect(() => validateRuleConfiguration(lintMessageRegistry, { "IMPORT-002": control })).toThrow();
+    }
     expect(Object.keys(objectControl.properties)).toEqual([
       "enabled",
       "severity",
@@ -130,7 +148,7 @@ describe("rule inspection API", () => {
       });
       expect(() =>
         validateRuleConfiguration(lintMessageRegistry, {
-          [definition.code]: { options: {} },
+          [definition.code]: { enabled: true, severity: definition.defaultSeverity, exceptions: [], options: {} },
         }),
       ).not.toThrow();
       const rejectsUnknownOptions = definition.configuration.optionsSchema.additionalProperties === false;
@@ -222,7 +240,7 @@ describe("rule inspection API", () => {
         examples: [
           {
             description: "Invalid limit.",
-            config: { options: { limit: 0 } },
+            config: { enabled: true, severity: "error", exceptions: [], options: { limit: 0 } },
           },
         ],
       },

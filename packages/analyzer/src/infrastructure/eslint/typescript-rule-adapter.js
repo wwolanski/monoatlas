@@ -1,6 +1,7 @@
 import tseslint from "typescript-eslint";
 import { misusedPromiseMessages } from "#src/domain/rules/registry/typescript/no-misused-promises.js";
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
+import { createVitestTypedContextRules } from "#src/infrastructure/eslint/vitest-typed-context.js";
 
 function misusedPromiseMapping() {
   const mapping = { messageIds: {}, publicIds: [] };
@@ -26,7 +27,11 @@ export function adaptTypeScriptRuleConfig(config, { ruleControls = {}, root = pr
     ruleControls,
     root,
   });
-  const plugin = { ...tseslint.plugin, rules: { ...tseslint.plugin.rules, ...adapter.rules } };
+  const plugin = { ...tseslint.plugin, rules: {
+    ...tseslint.plugin.rules,
+    ...adapter.rules,
+    ...createVitestTypedContextRules(tseslint.plugin.rules),
+  } };
   return {
     plugin,
     config: config.map((entry) => {

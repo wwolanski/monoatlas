@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { resolveTestingFileOwner } from "#src/domain/architecture/testing-system.js";
 
 import { TEST_CODE_EXTENSIONS, DEFAULT_TESTING_CONFIG } from "#src/domain/configuration/testing-policy.js";
 
@@ -53,6 +54,45 @@ function matchesAny(relativeFilename, patterns) {
   );
 }
 
+function repoPathInside(parent, child) {
+  return parent === "." || parent === child || child.startsWith(`${parent}/`);
+}
+
+function declaredTestingClassification(relative, system, repositoryRoot) {
+  if (system?.apiVersion !== "repoatlas.testing-system/v1") return null;
+  const matchingSuites = system.suites.filter((suite) =>
+    suite.files?.include?.some((pattern) => matchesPathGlob(relative, pattern)) &&
+    !suite.files?.exclude?.some((pattern) => matchesPathGlob(relative, pattern)));
+  const ownership = resolveTestingFileOwner(system, relative, {
+    ...(matchingSuites.length === 1 ? { suiteId: matchingSuites[0].id } : {}),
+  });
+  const owner = system.owners.find((entry) => entry.owner === ownership.owner);
+  if (owner && repoPathInside(owner.testRoot, relative)) {
+    const fromTestRoot = relative === owner.testRoot ? "" : relative.slice(owner.testRoot === "." ? 0 : owner.testRoot.length + 1);
+    const [category] = fromTestRoot.split("/");
+    if (["integration", "e2e", "fixtures", "fixture", "support"].includes(category?.toLowerCase())) {
+      return { kind: "external", support: category?.toLowerCase() === "support", relative };
+    }
+
+    const matchingUnits = Object.entries(owner.unitPaths ?? {}).filter(([, unitPath]) =>
+      typeof unitPath === "string" && unitPath !== "." && repoPathInside(unitPath, fromTestRoot) && unitPath !== fromTestRoot)
+      .sort((left, right) => right[1].length - left[1].length);
+    const selectedUnit = matchingUnits[0];
+    const ambiguousUnit = selectedUnit && matchingUnits.some(([unitId, unitPath]) =>
+      unitPath === selectedUnit[1] && unitId !== selectedUnit[0]);
+    if (selectedUnit && !ambiguousUnit) {
+      const unitPath = path.posix.join(owner.root ?? ".", selectedUnit[1]);
+      return { kind: "module", support: false, relative,
+        feature: { name: selectedUnit[0], root: path.resolve(repositoryRoot, unitPath) } };
+    }
+    return { kind: "external", support: false, relative };
+  }
+
+  const selectedSuite = matchingSuites.length === 1 ? matchingSuites[0] : null;
+  return selectedSuite && (!ownership.owner || ownership.owner === selectedSuite.owner)
+    ? { kind: "external", support: false, relative } : null;
+}
+
 export function effectiveTestRoots(paths = {}, testing = {}) {
   const configuredRoots = Array.isArray(testing.roots) ? testing.roots : [];
   const roots = configuredRoots.map((root) => ({ ...root }));
@@ -94,6 +134,8 @@ export function classifyTestFile(filename, settings = {}, cwd = process.cwd()) {
   const relative = normalizeSlashes(path.relative(root, absolute));
   const testing = settings.testing ?? {};
   const paths = settings.paths ?? {};
+  const declaredSystem = settings.testingSystem ?? testing.testingSystem;
+  if (declaredSystem) return declaredTestingClassification(relative, declaredSystem, root);
   const roots = effectiveTestRoots(paths, testing)
     .map((entry) => ({
       ...entry,

@@ -13,6 +13,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createConfig } from "@repoatlas/analyzer/eslint";
 import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
 import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
+import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+import { validateRuleConfiguration } from "@/domain/rules/registry/inspect-rule.js";
 import { authoredFixtureConfig, explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
 const roots = [];
@@ -56,6 +58,29 @@ describe("explicit repository configuration", () => {
     expect(effective.tooling.tools.knip.config).toBeNull();
     expect(effective.tooling.tools.knip.directory).toBeNull();
     expect(createConfig({ config: effective, applicationId: "web" }).some((entry) => entry.name?.startsWith("repoatlas/vitest/"))).toBe(false);
+  });
+
+  it("keeps inspection control validation aligned with the explicit reader", () => {
+    const ruleId = "QUALITY-002";
+    const full = { enabled: true, severity: null, exceptions: [], options: {} };
+    const readerIssues = (control) => {
+      const config = explicitFixtureConfig();
+      config.tooling.rules[ruleId] = control;
+      return validateExplicitRepositoryConfig(config)
+        .filter(({ field }) => field.startsWith(`tooling.rules.${ruleId}`));
+    };
+
+    expect(readerIssues(full)).toEqual([]);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { [ruleId]: full })).not.toThrow();
+    expect(readerIssues(false)).toEqual([]);
+    expect(() => validateRuleConfiguration(lintMessageRegistry, { [ruleId]: false })).not.toThrow();
+
+    for (const field of Object.keys(full)) {
+      const incomplete = { ...full };
+      delete incomplete[field];
+      expect(readerIssues(incomplete), field).not.toEqual([]);
+      expect(() => validateRuleConfiguration(lintMessageRegistry, { [ruleId]: incomplete }), field).toThrow();
+    }
   });
 
   it("rejects misspelled or legacy root declarations even when defaults could fill them", () => {

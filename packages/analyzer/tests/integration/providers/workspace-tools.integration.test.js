@@ -125,20 +125,34 @@ describe("workspace tools", () => {
     assert.ok(result.execution.some(({ owner, status }) => owner.applicationId === "server" && status === "unknown"));
   });
 
+  it("keeps ESLint parser failures as execution errors with unknown coverage", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/invalid.js";
+    write(root, file, "const value = ;\n");
+    const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+    assert.equal(result.diagnostics.length, 0);
+    assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("Parsing error")));
+    assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "failed" && scope.coverage === "unknown"));
+  });
+
   it("runs ESLint with explicit per-owner file evidence and node globals for a server", async () => {
     const root = makeRoot();
     const file = "apps/server/src/main.js";
     write(root, file, "debugger;\nmodule.exports = [process.version, window.location];\n");
     const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
-    assert.equal(result.diagnostics.some(({ ruleId }) => ruleId === "no-debugger" || ruleId === "no-undef"), false, "raw upstream IDs must not escape the registry adapter");
-    assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("unregistered diagnostics")));
+    for (const ruleId of ["no-debugger", "no-undef"]) {
+      assert.ok(result.diagnostics.some(({ ruleId: actual, provider, location }) => actual === ruleId &&
+        provider.id === "eslint" && provider.rule === ruleId && location.file === file), JSON.stringify(result.diagnostics));
+    }
+    assert.deepEqual(result.errors, []);
     const record = result.execution.find(({ owner }) => owner.applicationId === "server");
     assert.deepEqual(record.scope.paths, [file]);
-    assert.equal(record.scope.coverage, "unknown");
+    assert.equal(record.scope.coverage, "observed");
+    assert.equal(record.status, "completed");
     assert.ok(result.limitations.some((entry) => entry.includes("consumer .repoatlas extensions")));
   });
 
-  it("preserves every unregistered ESLint finding's location and message without claiming coverage", async () => {
+  it("preserves every upstream ESLint finding as a located diagnostic", async () => {
     const root = makeRoot();
     const broken = "apps/server/src/sanitizer.js";
     const repeated = "apps/server/src/callback.js";
@@ -150,23 +164,27 @@ export function callback({}) {}
     write(root, "healthy.js", "export const healthy = true;\n");
     const config = { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } };
     const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint", config });
-    const error = result.errors.find(({ stage, owner }) => stage === "eslint" && owner.applicationId === "server");
-    assert.ok(error, JSON.stringify(result.errors));
+    assert.deepEqual(result.errors, []);
     for (const [file, line, column, rule, message] of [
       [broken, 2, 24, "no-useless-escape/unnecessaryEscape", "Unnecessary escape character"],
       [broken, 3, 26, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
       [repeated, 1, 23, "no-empty-pattern/unexpected", "Unexpected empty object pattern"],
     ]) {
-      assert.ok(error.message.includes(`${file}:${line}:${column}`), error.message);
-      assert.ok(error.message.includes(rule), error.message);
-      assert.ok(error.message.includes(message), error.message);
+      const [ruleId, messageId] = rule.split("/");
+      const finding = result.diagnostics.find(({ ruleId: actualRule, evidence, location }) =>
+        actualRule === ruleId && evidence.messageId === messageId && location.file === file &&
+        location.line === line && location.column === column);
+      assert.ok(finding, JSON.stringify(result.diagnostics));
+      assert.ok(finding.message.includes(message), finding.message);
+      assert.equal(finding.provider.id, "eslint");
+      assert.equal(finding.provider.rule, ruleId);
     }
-    assert.deepEqual(result.diagnostics.map(({ ruleId, location }) => [ruleId, location.file, location.line]),
-      [["QUALITY-002", broken, 1]], "registered findings remain available beside unregistered integration errors");
+    assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "QUALITY-002" && location.file === broken && location.line === 1),
+      "registered findings remain available beside upstream extras");
     const failed = result.execution.find(({ owner }) => owner.applicationId === "server");
-    assert.equal(failed.status, "failed");
-    assert.equal(failed.scope.coverage, "unknown");
-    assert.equal(failed.error.message, error.message);
+    assert.equal(failed.status, "completed");
+    assert.equal(failed.scope.coverage, "observed");
+    assert.equal(failed.error, undefined);
     assert.ok(result.execution.some(({ owner, status, scope }) => owner.kind === "repository" && status === "completed" && scope.paths.includes("healthy.js")));
 
     write(root, broken, "export const fixed = true;\n");
@@ -176,7 +194,7 @@ export function callback({}) {}
     assert.ok(repaired.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "completed" && scope.coverage === "observed"));
   });
 
-  it("retains a mapped finding when the same owner also has an unregistered finding", async () => {
+  it("retains mapped and upstream findings for the same owner", async () => {
     const root = makeRoot();
     const file = "apps/server/src/main.js";
     write(root, file, "debugger;\nexport function callback({}) {}\n");
@@ -188,7 +206,28 @@ export function callback({}) {}
       const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint",
         config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
       assert.ok(result.diagnostics.some(({ ruleId, location }) => ruleId === "QUALITY-901" && location.file === file && location.line === 1));
-      assert.ok(result.errors.some(({ message }) => message.includes(`${file}:2:26: no-empty-pattern/unexpected`)));
+      assert.ok(result.diagnostics.some(({ ruleId, evidence, location }) => ruleId === "no-empty-pattern" &&
+        evidence.messageId === "unexpected" && location.file === file && location.line === 2 && location.column === 26));
+      assert.deepEqual(result.errors, []);
+      assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "completed" && scope.coverage === "observed"));
+    } finally {
+      delete lintMessageRegistry.workspaceLintFixture;
+    }
+  });
+
+  it("keeps registered ESLint message-ID mismatches as execution failures", async () => {
+    const root = makeRoot();
+    const file = "apps/server/src/empty-pattern.js";
+    write(root, file, "export function callback({}) {}\n");
+    lintMessageRegistry.workspaceLintFixture = { emptyPattern: defineMessage({
+      code: "QUALITY-902", summary: "Reject empty parameter patterns.",
+      executors: [{ provider: "eslint", integration: "core-rule", rule: "no-empty-pattern", messageIds: ["expected"] }],
+    }) };
+    try {
+      const result = await runWorkspaceTools({ root, inventory: inventory(), command: "lint",
+        config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
+      assert.equal(result.diagnostics.some(({ ruleId }) => ruleId === "no-empty-pattern"), false);
+      assert.ok(result.errors.some(({ stage, message }) => stage === "eslint" && message.includes("no-empty-pattern")));
       assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "failed" && scope.coverage === "unknown"));
     } finally {
       delete lintMessageRegistry.workspaceLintFixture;

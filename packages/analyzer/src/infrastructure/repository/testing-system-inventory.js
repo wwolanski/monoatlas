@@ -2,15 +2,20 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { minimatch } from "minimatch";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { testingSystemCatalog } from "#src/domain/architecture/testing-system.js";
 
 const JS_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const TEST_NAME = /(?:^|\.)(?:test|spec)(?:\.[cm]?[jt]sx?)$/i;
 const LEVEL_NAME = /\.(unit|integration|e2e)\.test\.[cm]?[jt]sx?$/i;
 const TEST_RUNNER_MODULES = new Set(["vitest", "node:test", "@playwright/test", "playwright/test"]);
 const TEST_REGISTRATION_METHODS = new Set(["concurrent", "describe", "each", "fails", "for", "it", "only", "parallel", "retry", "runIf", "sequential", "serial", "skip", "skipIf", "suite", "test", "todo"]);
-const OWNER_OUTPUT_DIRECTORIES = new Set(["generated", "dist", "build", "coverage", "test-results", "playwright-report"]);
+const OWNER_OUTPUT_DIRECTORIES = new Set(["generated", "dist", "build", "coverage", "test-results", "playwright-report", "release", "releases"]);
+const VENDOR_DIRECTORIES = new Set(["node_modules", "vendor", "vendors", "third_party", "third-party", "site-packages"]);
+const VIRTUAL_ENV_DIRECTORIES = new Set([".venv", ".tox", ".nox"]);
+const MARKED_VIRTUAL_ENV_DIRECTORIES = new Set(["venv", "env", "virtualenv"]);
+const GENERATED_CACHE_DIRECTORIES = new Set(["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"]);
 const SCENARIO_PLACEHOLDERS = new Set(["todo", "tbd", "fixme", "placeholder", "n/a"]);
-const SKIP_WALK = new Set([".git", "node_modules", ".codegraph"]);
 
 function normalizePath(value) {
   return value.split(path.sep).join("/").replace(/^\.\//, "");
@@ -22,6 +27,14 @@ function sourceLanguage(file) {
   if (extension === ".py") return "python";
   if (extension === ".cs") return "csharp";
   return "unknown";
+}
+
+/** Return a runner identity only when the declaration names a supported native or bridge family. */
+export function testingSuiteRunner(suite) {
+  if (["vitest", "node-test", "playwright"].includes(suite?.runner)) return suite.runner;
+  if (suite?.runner !== "external" || !testingSystemCatalog.bridgeVersions.includes(suite.bridgeVersion)) return null;
+  const match = typeof suite.runnerVersion === "string" && suite.runnerVersion.match(/^(vitest|node-test|playwright)\/(.+)$/);
+  return match?.[2] ? match[1] : null;
 }
 
 function testNameFacts(file, language) {
@@ -440,13 +453,15 @@ export function parseScenarioHeader(source, { file = "", language = sourceLangua
   return { blocks, fields: first.fields, facts: { ...first.facts, placeholderFields: first.placeholderFields, targetRefs: first.targetRefs.map((raw, index) => ({ raw, ...(first.parsedTargets[index] ?? {}) })), requirementRefs: first.requirementRefs }, issues };
 }
 
-function defaultRole(file, segments, ownerRoot, testRoot, detectedTest, discoveredTest, namedCandidate, assignedTest) {
+function defaultRole(root, file, segments, ownerRoot, testRoot, detectedTest, discoveredTest, namedCandidate, assignedTest) {
   const lower = file.toLowerCase();
-  if (segments.some((part) => ["node_modules", "vendor", "vendors", "third_party", "third-party"].includes(part.toLowerCase()))) return ["vendor", "path-segment"];
+  if (segments.some((part) => VENDOR_DIRECTORIES.has(part.toLowerCase())) ||
+      segments.some((_, index) => isVirtualEnvironmentDirectory(root, segments.slice(0, index + 1).join("/")))) return ["vendor", "path-segment"];
   if (segments.some((part) => ["fixtures", "fixture"].includes(part.toLowerCase())) || /\.fixture\.[cm]?[jt]sx?$/i.test(file)) return ["fixture", "path-or-name"];
   if (/\.snap$/.test(lower) || segments.includes("__snapshots__")) return ["snapshot", "snapshot-path"];
   const ownerRelative = ownerRoot ? path.posix.relative(ownerRoot, file) : file;
-  if (OWNER_OUTPUT_DIRECTORIES.has(ownerRelative.split("/")[0]?.toLowerCase()) || /\.generated\./i.test(file)) return ["generated", "path-or-name"];
+  if (OWNER_OUTPUT_DIRECTORIES.has(ownerRelative.split("/")[0]?.toLowerCase()) ||
+      GENERATED_CACHE_DIRECTORIES.has(segments.at(-2)?.toLowerCase()) || /\.generated\./i.test(file)) return ["generated", "path-or-name"];
   if (segments.some((part) => part.toLowerCase() === "support")) {
     if (detectedTest || discoveredTest || namedCandidate && assignedTest) return ["test", detectedTest ? "runner-api" : assignedTest ? "assigned-support-test" : "runner-discovery"];
     return ["support", "path-segment"];
@@ -462,7 +477,90 @@ function defaultRole(file, segments, ownerRoot, testRoot, detectedTest, discover
   return ["production", "default"];
 }
 
-function walk(root, relative, records, issues) {
+const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
+
+function mayMatchBelow(directory, pattern) {
+  if (typeof pattern !== "string" || pattern.startsWith("!")) return false;
+  const prefix = pattern.split(/[*!?[]/, 1)[0].replace(/\/$/, "");
+  if (!prefix) return true;
+  return inside(directory, prefix) || inside(prefix, directory);
+}
+
+function selectorMayMatchBelow(directory, suites) {
+  return suites.some((suite) => suite?.files?.include?.some((pattern) => mayMatchBelow(directory, pattern)));
+}
+
+function isVirtualEnvironmentDirectory(root, relative) {
+  const name = relative.split("/").at(-1)?.toLowerCase();
+  if (VIRTUAL_ENV_DIRECTORIES.has(name)) return true;
+  if (!MARKED_VIRTUAL_ENV_DIRECTORIES.has(name)) return false;
+  try {
+    const marker = fs.lstatSync(path.join(root, ...relative.split("/"), "pyvenv.cfg"));
+    return marker.isFile() && !marker.isSymbolicLink();
+  } catch { return false; }
+}
+
+function excludedDirectoryRole(root, relative, owners, ignorePatterns) {
+  const segments = relative.split("/");
+  if (segments.some((part) => [".git", ".codegraph"].includes(part.toLowerCase()))) return "vendor";
+  if (segments.some((part) => VENDOR_DIRECTORIES.has(part.toLowerCase())) || isVirtualEnvironmentDirectory(root, relative)) return "vendor";
+  if (segments.some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()))) return "generated";
+  const ownerRoot = ownerRootFor(relative, owners);
+  const ownerRelative = ownerRoot ? path.posix.relative(ownerRoot, relative) : relative;
+  if (OWNER_OUTPUT_DIRECTORIES.has(ownerRelative.split("/")[0]?.toLowerCase())) return "generated";
+  if (isIgnoredPath(relative, ignorePatterns)) return "ignored";
+  return null;
+}
+
+function pathIsInSelector(file, suites) {
+  return suites.some((suite) => suite?.files?.include?.some((pattern) => minimatch(file, pattern, { dot: true })) &&
+    !suite.files.exclude?.some((pattern) => minimatch(file, pattern, { dot: true })));
+}
+
+function ownerSourceRootFor(file, owners) {
+  const owner = deepestOwnerFor(file, owners);
+  if (!owner || owner.management !== "managed") return null;
+  return (owner.sourceRoots ?? []).map((sourceRoot) => ({ owner, root: ownerRootPath(owner, sourceRoot) }))
+    .filter(({ root }) => inside(root, file)).sort((left, right) => right.root.length - left.root.length)[0] ?? null;
+}
+
+function ownerTestRootFor(file, owners) {
+  const owner = deepestOwnerFor(file, owners);
+  if (!owner || owner.management !== "managed") return null;
+  const root = ownerRootPath(owner, owner.testRoot ?? "tests");
+  return inside(root, file) ? { owner, root } : null;
+}
+
+function deepestOwnerFor(file, owners) {
+  const candidates = owners.map((owner) => ({ owner, root: ownerRootPath(owner, ".") }))
+    .filter(({ root }) => inside(root, file)).sort((left, right) => right.root.length - left.root.length);
+  if (!candidates.length || candidates[0].root === candidates[1]?.root) return null;
+  return candidates[0].owner;
+}
+
+function declaredScopeIntersects(directory, owners) {
+  return owners.some((owner) => owner.management === "managed" &&
+    [...(owner.sourceRoots ?? []).map((sourceRoot) => ownerRootPath(owner, sourceRoot)),
+      ownerRootPath(owner, owner.testRoot ?? "tests")]
+      .some((scope) => inside(directory, scope) || inside(scope, directory)));
+}
+
+function testingScopeOverridesIgnore(file, owners, suites, requiredPaths) {
+  if (ownerSourceRootFor(file, owners)) return true;
+  const selectedOwner = ownerTestRootFor(file, owners);
+  if (!selectedOwner || selectedOwner.owner.management !== "managed") return false;
+  if (requiredPaths.includes(file)) return true;
+  return suites.some((suite) => suite?.owner === selectedOwner.owner.owner &&
+    suite.files?.include?.some((pattern) => minimatch(file, pattern, { dot: true })) &&
+    !suite.files.exclude?.some((pattern) => minimatch(file, pattern, { dot: true })));
+}
+
+function configuredIgnoreApplies(file, options) {
+  return isIgnoredPath(file, options.ignorePatterns ?? []) &&
+    !testingScopeOverridesIgnore(file, options.owners ?? [], options.suites ?? [], options.requiredPaths ?? []);
+}
+
+function walk(root, relative, records, issues, options = {}) {
   let entries;
   try { entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true }); }
   catch (error) {
@@ -481,9 +579,28 @@ function walk(root, relative, records, issues) {
       issues.push({ code: "symbolic-link", path: child });
       records.push({ path: child, role: "unknown", roleOrigin: "symbolic-link", symlink: true, language: sourceLanguage(child), executable: false, candidate: false, recognition: "unavailable" });
     } else if (entry.isDirectory()) {
-      if (SKIP_WALK.has(entry.name)) records.push({ path: child, role: "vendor", roleOrigin: "excluded-directory" });
-      else walk(root, child, records, issues);
-    } else if (entry.isFile()) records.push({ path: child, stat: { size: entry.size } });
+      const boundaryRole = excludedDirectoryRole(root, child, options.owners, options.ignorePatterns);
+      const requiredBelow = options.requiredPaths?.some((file) => inside(child, file));
+      const selectedBelow = selectorMayMatchBelow(child, options.suites ?? []);
+      const cacheBoundary = child.split("/").some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()));
+      const hardBoundary = boundaryRole === "vendor" || cacheBoundary;
+      const generatedOutput = boundaryRole === "generated" && !cacheBoundary;
+      const declaredScope = declaredScopeIntersects(child, options.owners ?? []);
+      const pruneIgnored = boundaryRole === "ignored" && !requiredBelow && !selectedBelow && !declaredScope;
+      const pruneGenerated = generatedOutput && (
+        isIgnoredPath(child, options.ignorePatterns ?? []) && !declaredScope && !requiredBelow && !selectedBelow || requiredBelow || selectedBelow
+      );
+      if (boundaryRole && (hardBoundary || pruneIgnored || pruneGenerated)) {
+        records.push({ path: child, role: boundaryRole, roleOrigin: "excluded-directory" });
+        if (selectedBelow && (hardBoundary || generatedOutput)) {
+          issues.push({ code: "inventory-boundary-selector", path: child, role: boundaryRole, source: "suite-declaration" });
+        }
+      } else walk(root, child, records, issues, options);
+    } else if (entry.isFile()) {
+      const ignored = configuredIgnoreApplies(child, options);
+      const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.suites ?? []);
+      if (!ignored || selected) records.push({ path: child, stat: { size: entry.size }, ...(ignored ? { ignoredByConfiguration: true } : {}) });
+    }
   }
 }
 
@@ -501,8 +618,10 @@ function sourceRootFor(file, owners) {
 }
 
 function testRootFor(file, owners) {
-  return owners.map((owner) => ({ owner: owner.owner ?? owner.id, root: ownerRootPath(owner, owner.testRoot ?? "tests") }))
-    .filter(({ root }) => file === root || file.startsWith(`${root}/`)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
+  const owner = deepestOwnerFor(file, owners);
+  if (!owner) return null;
+  const root = ownerRootPath(owner, owner.testRoot ?? "tests");
+  return inside(root, file) ? { owner: owner.owner ?? owner.id, root } : null;
 }
 
 function ownerRootFor(file, owners) {
@@ -510,17 +629,93 @@ function ownerRootFor(file, owners) {
     .filter((root) => file === root || file.startsWith(`${root}/`)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
-/** Inventory a repository without following symlinks or trusting allowed filename globs. */
-export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null } = {}) {
+function normalizeInputPath(file, absoluteRoot) {
+  if (typeof file !== "string" || file.trim() === "") return null;
+  const relative = path.isAbsolute(file) ? path.relative(absoluteRoot, file) : file.replaceAll("\\", "/");
+  return path.posix.normalize(relative).replace(/^\.\//, "");
+}
+
+function inputPathIssue(source, state, relative) {
+  const prefix = source === "runner-discovery" ? "discovery" : source === "suite-declaration" ? "assignment" : "inventory-path";
+  if (state === "outside") return { code: `${prefix}-outside-repository`, path: relative };
+  if (state === "missing") return { code: `${prefix}-path-missing`, path: relative };
+  if (state === "not-file") return { code: `${prefix}-path-not-file`, path: relative };
+  return null;
+}
+
+function inspectRepositoryFile(root, relative, source, issues) {
+  if (!relative || relative === "." || path.posix.isAbsolute(relative) || relative === ".." ||
+      relative.startsWith("../") || /^[A-Za-z]:\//.test(relative)) {
+    issues.push(inputPathIssue(source, "outside", relative));
+    return { state: "outside" };
+  }
+
+  const segments = relative.split("/");
+  let current = root;
+  for (const [index, segment] of segments.entries()) {
+    current = path.join(current, segment);
+    let stat;
+    try { stat = fs.lstatSync(current); }
+    catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+        issues.push(inputPathIssue(source, "missing", relative));
+        return { state: "missing" };
+      }
+      issues.push({ code: "inventory-read-error", path: relative, message: error.message });
+      return { state: "unavailable" };
+    }
+    const final = index === segments.length - 1;
+    if (stat.isSymbolicLink()) {
+      if (final) issues.push({ code: "symbolic-link", path: relative });
+      else issues.push({ code: "symbolic-link-parent", path: relative, parent: segments.slice(0, index + 1).join("/") });
+      return { state: final ? "symlink" : "symlink-parent" };
+    }
+    if (!final && !stat.isDirectory()) {
+      issues.push(inputPathIssue(source, "not-file", relative));
+      return { state: "not-file" };
+    }
+    if (final) {
+      if (!stat.isFile()) {
+        issues.push(inputPathIssue(source, "not-file", relative));
+        return { state: "not-file" };
+      }
+      return { state: "file", stat };
+    }
+  }
+  return { state: "not-file" };
+}
+
+/** Inventory the working tree, including untracked files, inside one shared test boundary. */
+export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [] } = {}) {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records = [];
   const issues = [];
+  const normalizeInputs = (values, source) => new Set(values.flatMap((file) => {
+    const relative = normalizeInputPath(file, absoluteRoot);
+    if (relative === null) {
+      issues.push({ code: `${source}-path-invalid`, path: typeof file === "string" ? file : null });
+      return [];
+    }
+    return [relative];
+  }));
+  const discovered = normalizeInputs(discoveredFiles, "discovery");
+  const assigned = normalizeInputs(assignedTestFiles, "assignment");
+  const requiredPaths = [...new Set([...discovered, ...assigned])];
   if (Array.isArray(filePaths)) {
-    for (const file of filePaths) records.push({ path: normalizePath(path.isAbsolute(file) ? path.relative(absoluteRoot, file) : file), stat: {} });
-  } else walk(absoluteRoot, "", records, issues);
-  const discovered = new Set(discoveredFiles.map((file) => normalizePath(path.isAbsolute(file) ? path.relative(absoluteRoot, file) : file)));
-  const assigned = new Set(assignedTestFiles.map((file) => normalizePath(path.isAbsolute(file) ? path.relative(absoluteRoot, file) : file)));
+    for (const input of filePaths) {
+      const filename = normalizeInputPath(input, absoluteRoot);
+      if (filename === null) {
+        issues.push({ code: "inventory-path-invalid", path: typeof input === "string" ? input : null });
+        continue;
+      }
+      const inspected = inspectRepositoryFile(absoluteRoot, filename, "file-inventory", issues);
+      if (inspected.state === "file") records.push({ path: filename, stat: { size: inspected.stat.size },
+        ...(configuredIgnoreApplies(filename, { owners, suites, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
+      else if (inspected.state === "symlink") records.push({ path: filename, role: "unknown", roleOrigin: "symbolic-link",
+        symlink: true, language: sourceLanguage(filename), executable: false, candidate: false, recognition: "unavailable" });
+    }
+  } else walk(absoluteRoot, "", records, issues, { owners, suites, ignorePatterns, requiredPaths });
   const suiteAssignments = new Map();
   for (const suite of suites) {
     if (!suite?.files?.include || typeof suite.cwd !== "string") continue;
@@ -534,25 +729,24 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
       }
     }
   }
-  for (const file of discovered) {
-    if (records.some((record) => record.path === file)) continue;
-    const absolute = path.resolve(absoluteRoot, ...file.split("/"));
-    const relative = normalizePath(path.relative(absoluteRoot, absolute));
-    if (relative === ".." || relative.startsWith("../") || path.isAbsolute(relative)) {
-      issues.push({ code: "discovery-outside-repository", path: file });
-      continue;
-    }
-    try {
-      const stat = fs.lstatSync(absolute);
-      if (stat.isSymbolicLink()) {
-        issues.push({ code: "symbolic-link", path: relative });
-        records.push({ path: relative, role: "unknown", roleOrigin: "symbolic-link", symlink: true, language: sourceLanguage(relative), executable: false, candidate: true, discovered: true, recognition: "runner-discovery" });
-      } else if (stat.isFile()) records.push({ path: relative, stat: { size: stat.size } });
-      else issues.push({ code: "discovery-path-not-file", path: relative });
-    } catch { issues.push({ code: "discovery-path-missing", path: relative }); }
+  const explicitByPath = new Map([...discovered].map((file) => [file, "runner-discovery"]));
+  for (const file of assigned) if (!explicitByPath.has(file)) explicitByPath.set(file, "suite-declaration");
+  const explicitPaths = [...explicitByPath];
+  for (const [file, source] of explicitPaths) {
+    if (records.some((record) => record.path === file && (record.stat || record.symlink))) continue;
+    const inspected = inspectRepositoryFile(absoluteRoot, file, source, issues);
+    if (inspected.state === "file") records.push({ path: file, stat: { size: inspected.stat.size },
+      ...(configuredIgnoreApplies(file, { owners, suites, ignorePatterns, requiredPaths }) ? { ignoredByConfiguration: true } : {}) });
+    else if (inspected.state === "symlink") records.push({ path: file, role: "unknown", roleOrigin: "symbolic-link",
+      symlink: true, language: sourceLanguage(file), executable: false, candidate: true,
+      ...(source === "runner-discovery" ? { discovered: true, recognition: "runner-discovery" } : {}) });
   }
+  const explicit = new Set([...discovered, ...assigned]);
+  const ignoreOptions = { owners, suites, ignorePatterns, requiredPaths: [...explicit] };
+  const selectedRecords = records.filter((record) => !record.stat || !configuredIgnoreApplies(record.path, ignoreOptions) ||
+    explicit.has(record.path) || suiteAssignments.has(record.path));
   const files = [];
-  for (const record of records) {
+  for (const record of selectedRecords) {
     if (!record.stat) { files.push(record); continue; }
     const file = record.path;
     const language = sourceLanguage(file);
@@ -580,8 +774,13 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     const recognizedCandidate = namedCandidate || astTest || discoveredTest || assignedTest;
     const ownerRoot = ownerRootFor(file, owners);
     const testRoot = testRootFor(file, owners);
-    const [role, roleOrigin] = defaultRole(file, segments, ownerRoot, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
-    const payload = ["fixture", "vendor", "generated", "snapshot"].includes(role);
+    const [baseRole, baseRoleOrigin] = defaultRole(absoluteRoot, file, segments, ownerRoot, testRoot?.root, astTest, discoveredTest, namedCandidate, assignedTest);
+    const ignoredByConfiguration = configuredIgnoreApplies(file, ignoreOptions);
+    const selectedByDeclaration = discoveredTest || assignedTest;
+    const role = ignoredByConfiguration && selectedByDeclaration && !["fixture", "vendor", "generated", "snapshot"].includes(baseRole)
+      ? "ignored" : baseRole;
+    const roleOrigin = role === "ignored" ? "configured-ignore" : baseRoleOrigin;
+    const payload = ["fixture", "vendor", "generated", "snapshot", "ignored"].includes(role);
     const candidate = recognizedCandidate && role !== "generated" && (role !== "support" || discoveredTest || namedCandidate);
     const discoveryConflict = payload && (discoveredTest || assignedTest);
     if (discoveryConflict) issues.push({ code: "payload-discovery-conflict", path: file, role,
@@ -598,6 +797,7 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
       ...(suiteAssignments.has(file) ? { assignedSuites: [...suiteAssignments.get(file)].sort() } : {}),
       ...(inferredRunner ? { runner: inferredRunner } : {}),
       ...(discoveredTest ? { discovered: true } : {}),
+      ...(ignoredByConfiguration ? { ignoredByConfiguration: true, ...(role !== baseRole ? { ignoredRole: baseRole } : {}) } : {}),
       ...(scenario ? { scenario } : {}),
       ...(parseError ? { parseError } : {}),
       ...(discoveryConflict ? { discoveryConflict: true } : {}),

@@ -27,9 +27,10 @@ describe("static policy control comparison", () => {
   });
 
   it("validates parameter schemas and uses public severity defaults", () => {
-    expect(() => comparePolicyControls(config, { ...config, rules: { "QUALITY-001": { options: { maxLines: "many" } } } }))
+    const control = (severity, options = {}) => ({ enabled: true, severity, exceptions: [], options });
+    expect(() => comparePolicyControls(config, { ...config, rules: { "QUALITY-001": control("error", { maxLines: "many" }) } }))
       .toThrow(/maxLines/);
-    expect(comparePolicyControls(config, { ...config, rules: { "BOUNDARY-001": { severity: "warning" } } }))
+    expect(comparePolicyControls(config, { ...config, rules: { "BOUNDARY-001": control("warning") } }))
       .toEqual([expect.objectContaining({ field: "rules.BOUNDARY-001", reasons: ["severity-lowered"] })]);
   });
 });

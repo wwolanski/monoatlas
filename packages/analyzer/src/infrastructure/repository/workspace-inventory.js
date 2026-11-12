@@ -126,16 +126,22 @@ export function discoverWorkspaceInventory({ root, config }) {
     declaredRoots,
     ignorePatterns: config.tooling.ignores,
   });
-  const npmRepository = fs.existsSync(path.join(root, "package.json")) || config.model.applications.length > 0 || config.model.packages.length > 0;
+  const rootWorkspace = Object.values(config.workspaces).find((workspace) => workspace.root === ".");
+  const rootManifestIsAuxiliary = rootWorkspace?.manifest === null;
+  const npmRepository = !rootManifestIsAuxiliary &&
+    (fs.existsSync(path.join(root, "package.json")) || config.model.applications.length > 0 || config.model.packages.length > 0);
   const manifest = npmRepository ? readManifest(root, "package.json", issues) : {};
   const { manager, patterns } = npmRepository ? workspacePatterns(root, manifest, issues)
     : { manager: { name: "none", declaration: null, lockfiles: [] }, patterns: [] };
   const model = config.model;
-  const hasDeclaredRootWorkspace = Object.values(config.workspaces).some((workspace) => workspace.root === "." && workspace.manifest === "package.json");
+  const hasDeclaredRootWorkspace = Object.values(config.workspaces).some((workspace) => workspace.root === ".");
   const nodes = hasDeclaredRootWorkspace ? [] : [{ id: "$root", workspaceId: "$root", root: ".", manifestPath: npmRepository ? "package.json" : null, manifest,
     owner: { kind: "repository" }, managed: true, packagePolicy: null, ...(!npmRepository ? { technical: true } : {}) }];
+  const auxiliaryManifests = new Set(Object.values(config.workspaces)
+    .filter((workspace) => workspace.manifest === null)
+    .map((workspace) => workspace.root === "." ? "package.json" : `${workspace.root}/package.json`));
   const declaredManifests = new Set(["package.json", ...Object.values(config.workspaces).map((workspace) => workspace.manifest)]);
-  const manifests = allFiles.filter((filename) => filename !== ".repoatlas/package.json" && filename.endsWith("/package.json") &&
+  const manifests = allFiles.filter((filename) => !auxiliaryManifests.has(filename) && filename !== ".repoatlas/package.json" && filename.endsWith("/package.json") &&
     (declaredManifests.has(filename) || !ignoredPath(filename, config.tooling.ignores)));
   for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
     const app = model.applications.find((value) => value.owner.workspaceId === workspaceId);
@@ -205,9 +211,10 @@ export function discoverWorkspaceInventory({ root, config }) {
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
   const resolvedTesting = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
-  const testingRoles = resolvedTesting ? new Map(collectTestingInventory({ root,
+  const testingFiles = resolvedTesting ? new Map(collectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
-  }).files.map((file) => [file.path, file.role])) : null;
+    ignorePatterns: config.tooling.ignores,
+  }).files.map((file) => [file.path, file])) : null;
   const testingOnlyRoles = new Set(["test", "support", "fixture", "setup", "snapshot", "unclassified-candidate"]);
   inventory.directories = directories;
   for (const filename of sourceFiles) {
@@ -218,7 +225,8 @@ export function discoverWorkspaceInventory({ root, config }) {
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
       toolingConfig: path.posix.dirname(path.posix.relative(node.root, filename)) === "." &&
         rootToolingConfigPattern.test(path.posix.basename(filename)),
-      testOnly: testingRoles ? testingOnlyRoles.has(testingRoles.get(filename))
+      testOnly: testingFiles ? testingOnlyRoles.has(testingFiles.get(filename)?.role) &&
+        (testingFiles.get(filename)?.role !== "unclassified-candidate" || testingFiles.get(filename)?.roleOrigin === "suite-selector")
         : /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });

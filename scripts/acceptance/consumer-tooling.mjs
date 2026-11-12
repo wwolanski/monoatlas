@@ -299,6 +299,52 @@ try {
   assert.notEqual(peerEdge(noPackagePlan, packageTest).status, "resolved",
     "a manifest Vitest command alone does not replace an explicit managed test plan");
 
+  // A primary Node test command with tsx and an explicit entrypoint grants
+  // source-loader evidence only to that selected test file.
+  const tsxVersion = "4.23.15";
+  packageManifest.scripts = { test: "node --import tsx --test tests/src/primary.unit.test.ts" };
+  packageManifest.devDependencies = { tsx: tsxVersion };
+  json(`${contract}/package.json`, packageManifest);
+  const primaryNodeTest = `${contract}/tests/src/primary.unit.test.ts`;
+  write(primaryNodeTest, 'import assert from "node:assert/strict";\nimport test from "node:test";\nimport { value } from "../fixture.js";\ntest("loads the source peer through the installed tsx loader", () => assert.equal(value, 42));\n');
+  const excludedNodeTest = `${contract}/tests/ignored/excluded.unit.test.ts`;
+  write(excludedNodeTest, 'import { value } from "../fixture.js";\nvoid value;\n');
+
+  // Install the runner declared by the workspace itself so the runtime proof
+  // uses the same package resolution an installed consumer would use.
+  run(npm, ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock"]);
+  const packageRequire = createRequire(path.join(consumer, contract, "package.json"));
+  const installedTsx = packageRequire.resolve("tsx/package.json");
+  assert.ok(installedTsx.startsWith(path.join(consumer, "node_modules")),
+    "the loader must resolve from the installed consumer workspace");
+  assert.equal(packageRequire("tsx/package.json").version, tsxVersion,
+    "the runtime proof must identify the exact installed tsx loader version");
+  run(npm, ["test", "--workspace", "@example/contracts"]);
+  const tsxPlan = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.equal(peerEdge(tsxPlan, primaryNodeTest)?.status, "resolved",
+    "the explicit primary Node test entrypoint receives tsx source-loader resolution");
+  assert.equal(peerEdge(tsxPlan, primaryNodeTest)?.sourceTarget, `${contract}/tests/fixture.ts`);
+  for (const file of [excludedNodeTest, supportHelper, productionPeer]) {
+    assert.notEqual(peerEdge(tsxPlan, file)?.status, "resolved",
+      `${file} must not inherit the primary test entrypoint's tsx loader`);
+    assert.ok(peerEdge(tsxPlan, file), `${file} must be observed as a negative resolver case`);
+  }
+
+  // The same source import under plain node --test must continue to require
+  // an emitted .js artifact.
+  packageManifest.scripts = { test: "node --test tests/src/primary.unit.test.ts" };
+  json(`${contract}/package.json`, packageManifest);
+  const nativeNodeTestPlan = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.notEqual(peerEdge(nativeNodeTestPlan, primaryNodeTest)?.status, "resolved",
+    "plain node --test does not receive the tsx source-loader fallback");
+  assert.ok(peerEdge(nativeNodeTestPlan, primaryNodeTest),
+    "plain node --test must retain an observed import edge");
+  packageManifest.scripts = { test: "node --import tsx --test tests/src/primary.unit.test.ts" };
+  json(`${contract}/package.json`, packageManifest);
+  const restoredTsxPlan = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.equal(peerEdge(restoredTsxPlan, primaryNodeTest)?.status, "resolved",
+    "rechecking the same importer after plain node --test restores only its declared tsx context");
+
   passed = true;
   console.log("consumer-tooling installed-consumer acceptance passed");
 } finally {

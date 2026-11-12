@@ -15,6 +15,7 @@ import { normalizePackagePolicy } from "#src/domain/configuration/package-policy
 import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 
 validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),
@@ -79,6 +80,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
   let packagePolicy = normalizePackagePolicy(undefined, paths.packages ?? null);
   let declaredPackageInventory = null;
   let testing = asRecord(tooling.testing);
+  const testingSystem = model.testingSystem ? resolveTestingSystem(model, model.testingSystem) : null;
   if (app) {
     architecture = app.architecture ?? null;
     paths.source = app.paths?.source;
@@ -109,7 +111,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     root: repositoryRoot,
     architecture,
     paths,
-    testing,
+    testing: testingSystem ? { ...testing, testingSystem } : testing,
     packageTestPlans,
     rules,
     packagePolicy,

@@ -25,6 +25,12 @@ const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
 const relative = (root, target) => path.relative(root, target).split(path.sep).join("/");
 const inside = (parent, child) => parent === child || child.startsWith(`${parent}${path.sep}`);
 
+function selectedApplications(applications, analysisScope) {
+  if (!analysisScope || analysisScope.full) return applications;
+  const selected = new Set(analysisScope.selectedWorkspaceIds ?? []);
+  return applications.filter((app) => selected.has(app.workspaceId ?? app.owner?.workspaceId));
+}
+
 function asObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
@@ -221,6 +227,7 @@ export async function runWorkspaceClientAnalysis({
   root,
   config,
   inventory,
+  analysisScope,
   command = "check",
   eslintArgs = [],
   resolverContext = createResolverContext(),
@@ -237,7 +244,7 @@ export async function runWorkspaceClientAnalysis({
   }
   const repositoryRoot = path.resolve(root);
   const model = config?.model ?? config;
-  const applications = Array.isArray(model?.applications) ? model.applications : [];
+  const applications = selectedApplications(Array.isArray(model?.applications) ? model.applications : [], analysisScope);
   const diagnostics = [];
   const errors = [];
   const execution = [];

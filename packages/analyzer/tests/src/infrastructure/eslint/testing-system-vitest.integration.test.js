@@ -129,11 +129,73 @@ describe("testing-system Vitest ESLint adapter", () => {
     const result = await run(`
       import { it, expect } from "vitest";
       it("two arguments", () => { expect(1, "one is expected").toBe(1); });
+      it("no arguments", () => { expect().toBe(1); });
       it("too many arguments", () => { expect(1, "one is expected", true).toBe(1); });
     `);
 
     expect(result.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-001");
-    expect(result.diagnostics.map(({ ruleId }) => ruleId)).toContain("VITEST-023");
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-023")).toHaveLength(2);
+  });
+
+  it("routes only unobserved stored async assertions to VITEST-016", async () => {
+    const observed = await run(`
+      import { it, expect } from "vitest";
+      import * as vitest from "vitest";
+      it("observes stored assertions", async () => {
+        const pendingAssertion = expect(Promise.resolve(1)).resolves.toBe(1);
+        await Promise.all([pendingAssertion]);
+      });
+      it("returns stored assertions", () => {
+        const returnedAssertion = vitest.expect(Promise.resolve(2)).resolves.toBe(2);
+        return Promise.all([returnedAssertion]);
+      });
+    `);
+    expect(observed.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("VITEST-016");
+
+    const floating = await run(`
+      import { it, expect } from "vitest";
+      it("leaves a floating assertion visible", () => {
+        const pendingAssertion = expect(Promise.resolve(1)).resolves.toBe(1);
+      });
+    `);
+    expect(floating.diagnostics.map(({ ruleId }) => ruleId)).toContain("VITEST-016");
+
+    const partiallyObserved = await run(`
+      import { it, expect } from "vitest";
+      it("keeps a second unobserved assertion visible", async () => {
+        const observedAssertion = expect(Promise.resolve(1)).resolves.toBe(1);
+        const floatingAssertion = expect(Promise.resolve(2)).resolves.toBe(2);
+        await Promise.all([observedAssertion]);
+        void observedAssertion;
+      });
+    `);
+    expect(partiallyObserved.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-016")).toHaveLength(2);
+
+    const floatingAggregate = await run(`
+      import { it, expect } from "vitest";
+      it("does not treat an unawaited aggregate as observed", () => {
+        const pendingAssertion = expect(Promise.resolve(1)).resolves.toBe(1);
+        Promise.all([pendingAssertion]);
+      });
+    `);
+    expect(floatingAggregate.diagnostics.map(({ ruleId }) => ruleId)).toContain("VITEST-016");
+  });
+
+  it("does not treat boxed, wrapped or cross-closure assertions as observed", async () => {
+    const result = await run(`
+      import { it, expect } from "vitest";
+      function drop(value) { return value; }
+      it("keeps unsupported flows visible", async () => {
+        const boxedAssertion = { value: expect(Promise.resolve(1)).resolves.toBe(1) };
+        await Promise.all([boxedAssertion]);
+        const wrappedAssertion = drop(expect(Promise.resolve(2)).resolves.toBe(2));
+        await Promise.all([wrappedAssertion]);
+        const pendingAssertion = expect(Promise.resolve(3)).resolves.toBe(3);
+        async function unusedHelper() { await Promise.all([pendingAssertion]); }
+      });
+    `);
+
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "VITEST-016")).toHaveLength(3);
   });
 
   it("parses typed TSX and keeps the standalone owner pass canonical for legacy client files", async () => {

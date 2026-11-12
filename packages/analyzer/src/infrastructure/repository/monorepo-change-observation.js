@@ -110,7 +110,7 @@ export function observeMonorepoChange(root, parsedConfig, { scope, change } = {}
   const inventory = discoverWorkspaceInventory({ root: repositoryRoot, config });
   const projectResult = discoverWorkspaceProjects({ root: repositoryRoot, config, inventory });
   const graph = observeWorkspaceImports({ root: repositoryRoot, config, inventory,
-    projects: projectResult.projects, resolverContext: createResolverContext() });
+    projects: projectResult.projects, projectErrors: projectResult.errors, resolverContext: createResolverContext() });
   const limitations = [];
   for (const issue of inventory.issues) addLimitation(limitations, issue.code ?? "inventory-issue", issue.message, { path: issue.field });
   for (const error of projectResult.errors) addLimitation(limitations, "typescript-project-unknown", error.message, { path: error.field });

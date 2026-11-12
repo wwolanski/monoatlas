@@ -36,7 +36,7 @@ export const sourceDirectory = defineMessage({
     examples: [
       {
         description: "Require a root-level src directory",
-        config: { options: { directory: "src" } },
+        config: { enabled: true, severity: "error", exceptions: [], options: { directory: "src" } },
       },
     ],
   },

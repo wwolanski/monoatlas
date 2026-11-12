@@ -70,25 +70,42 @@ function readWorkspaceTsProject(root, inventory, configPath) {
     ownerNode, references: references.map((value) => relative(root, value)), files: parsed.fileNames.map((value) => path.resolve(value)) };
 }
 
-export function buildWorkspaceProjectGraph(root, inventory, configuredProjects) {
+export function buildWorkspaceProjectGraph(root, inventory, configuredProjects, { allowPartial = false } = {}) {
   const projects = new Map();
   const edges = [];
   const active = new Set();
+  const failed = new Map();
   const visit = (projectPath, parent = null) => {
     const absolute = path.resolve(root, projectPath);
     const id = relative(root, absolute);
     if (parent) edges.push({ from: parent, to: id });
     if (active.has(id)) throw new Error(`TypeScript project reference cycle includes "${id}".`);
-    if (projects.has(id)) return;
+    if (failed.has(id)) return false;
+    if (projects.has(id)) return true;
     active.add(id);
-    const project = readWorkspaceTsProject(root, inventory, absolute);
-    if (!project.ownerNode) throw new Error(`TypeScript project "${id}" is outside a declared owner.`);
-    projects.set(id, project);
-    for (const reference of project.references) visit(reference, id);
-    active.delete(id);
+    try {
+      const project = readWorkspaceTsProject(root, inventory, absolute);
+      if (!project.ownerNode) throw new Error(`TypeScript project "${id}" is outside a declared owner.`);
+      projects.set(id, project);
+      for (const reference of project.references) {
+        if (visit(reference, id) === false) throw new Error(`TypeScript project "${id}" depends on unavailable project "${reference}".`);
+      }
+      return true;
+    } catch (error) {
+      if (!allowPartial) throw error;
+      const node = ownerNodeForPath(root, inventory, absolute);
+      projects.delete(id);
+      failed.set(id, { stage: "typecheck", kind: "project-graph", project: id,
+        ...(node ? { workspaceId: node.workspaceId ?? node.id, owner: structuredClone(node.owner ?? { kind: "repository" }) } : {}),
+        message: errorMessage(error) });
+      return false;
+    } finally {
+      active.delete(id);
+    }
   };
   for (const configured of configuredProjects) visit(configured);
-  return { projects, edges };
+  return { projects, edges: edges.filter(({ from, to }) => projects.has(from) && projects.has(to)),
+    ...(allowPartial ? { errors: [...failed.values()] } : {}) };
 }
 
 /** Discover explicit TypeScript projects and their references without compiling or emitting files. */
@@ -107,7 +124,7 @@ export function discoverWorkspaceProjects({ root, config, inventory } = {}) {
   }
   if (!configured.length) return { projects: [], errors: [] };
   try {
-    const graph = buildWorkspaceProjectGraph(absoluteRoot, inventory, configured);
+    const graph = buildWorkspaceProjectGraph(absoluteRoot, inventory, configured, { allowPartial: true });
     const projects = [...graph.projects.values()].map((project) => ({
       path: project.id,
       options: project.parsed.options,
@@ -116,7 +133,7 @@ export function discoverWorkspaceProjects({ root, config, inventory } = {}) {
       owner: project.ownerNode.owner && typeof project.ownerNode.owner === "object" ? structuredClone(project.ownerNode.owner) : { kind: "repository" },
       workspaceId: project.ownerNode.workspaceId,
     }));
-    return { projects, errors: [] };
+    return { projects, errors: graph.errors };
   } catch (error) {
     return { projects: [], errors: [{ stage: "typecheck", kind: "project-graph", message: errorMessage(error) }] };
   }

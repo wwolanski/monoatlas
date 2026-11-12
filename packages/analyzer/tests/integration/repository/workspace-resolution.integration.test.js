@@ -346,6 +346,24 @@ describe("R2 shared workspace resolver", () => {
     expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node", testOnly: true }))
       .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
+  it.each([false, true])("isolates test-loader and production resolutions in one cache (test first=%s)", (testFirst) => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.scripts = { test: "node --import tsx --test tests/*.test.ts" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/tests/consumer.test.ts", 'import { value } from "./fixture.js";\n');
+    write(root, "services/api/tests/fixture.ts", "export const value = 1;\n");
+    const shared = resolver();
+    const edge = { path: "services/api/tests/consumer.test.ts", specifier: "./fixture.js", host: "node" };
+    const expectations = new Map([
+      [true, { status: "resolved", sourceTarget: "services/api/tests/fixture.ts" }],
+      [false, { status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") }],
+    ]);
+    for (const testOnly of [testFirst, !testFirst, testFirst]) {
+      const result = shared.resolve({ ...edge, testOnly });
+      expect(result).toMatchObject(expectations.get(testOnly));
+    }
+  });
   it("recognizes tsx test commands only when the primary test script names the importing test", () => {
     const { root, resolver } = fixture();
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));

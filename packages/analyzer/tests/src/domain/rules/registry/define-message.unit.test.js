@@ -82,7 +82,7 @@ describe("defineMessage", () => {
           properties: { limit: { type: "integer", minimum: 1 } },
         },
         examples: [
-          { description: "Set a limit", config: { options: { limit: 5 } } },
+          { description: "Set a limit", config: { enabled: true, severity: "error", exceptions: [], options: { limit: 5 } } },
         ],
       },
     });
