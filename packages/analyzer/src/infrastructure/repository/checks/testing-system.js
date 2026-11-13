@@ -120,12 +120,18 @@ function candidateForEvaluator(system, file, owner, allFiles, productionDirector
   return copy;
 }
 
-function diagnostic(ruleId, file, root, controls, message, evidence) {
+function qualityExecutorRule(ruleId, runner) {
+  return ruleId === "TEST-035" ? "test-async-assertions"
+    : ruleId === "TEST-036" ? "playwright-async-operations" : `testing-quality/${runner}`;
+}
+
+function diagnostic(ruleId, file, root, controls, message, evidence, location, runner) {
   const relative = slash(path.relative(root, path.resolve(root, file ?? "")));
   const control = getRuleControl(controls, ruleId);
   if (!control.enabled || isRuleExcepted(controls, ruleId, relative)) return null;
   const definition = testingRuleDefinitions.get(ruleId);
-  const executor = definition?.executors.find(({ integration }) => integration === "native");
+  const executorRule = runner ? qualityExecutorRule(ruleId, runner) : null;
+  const executor = definition?.executors.find(({ integration, rule }) => integration === "native" && (!executorRule || rule === executorRule));
   if (!definition?.capability || !definition.certainty || !executor?.provider || !executor.rule) {
     throw new TypeError(`Testing-system diagnostic ${ruleId} has no complete public registry mapping.`);
   }
@@ -136,7 +142,7 @@ function diagnostic(ruleId, file, root, controls, message, evidence) {
     severity: control.severity ?? definition.defaultSeverity,
     certainty: definition.certainty,
     message,
-    ...(file ? { location: { file: relative } } : {}),
+    ...(file ? { location: { ...location, file: relative } } : {}),
     evidence,
   });
 }
@@ -353,7 +359,11 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
       }
       const result = analyzeTestQuality({ source, file: file.path, runner: file.runner, root,
         ruleControls: controls, controlPath: file.path });
-      diagnostics.push(...result.diagnostics);
+      for (const finding of result.diagnostics) {
+        const mapped = diagnostic(finding.ruleId, finding.location?.file ?? file.path, root, controls,
+          finding.message, finding.evidence, finding.location, file.runner);
+        if (mapped) diagnostics.push(mapped);
+      }
       for (const error of result.errors ?? []) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
         reason: error.message, line: error.line, column: error.column });
       if (!(result.errors?.length) && result.tests?.staticallyRecognized === 0) unknown.push({ ruleIds: QUALITY_RULES, path: file.path,
@@ -432,8 +442,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
       const excepted = isRuleExcepted(ownerRules, ruleId, file.path);
       const hasUnknown = unknown.some((item) => item.ruleIds?.includes(ruleId) && item.path === file.path);
       const count = diagnostics.filter((entry) => entry.ruleId === ruleId && entry.location?.file === file.path).length;
-      const executorRule = ruleId === "TEST-035" ? "test-async-assertions"
-        : ruleId === "TEST-036" ? "playwright-async-operations" : `testing-quality/${runner}`;
+      const executorRule = qualityExecutorRule(ruleId, runner);
       records.push({ executor: { provider: "repoatlas", integration: "native", rule: executorRule }, ruleId,
         owner: file.owner, status: !control.enabled ? "disabled" : excepted ? "excepted" : hasUnknown ? "unknown" : "completed",
         scope: { kind: "paths", paths: [file.path], exceptions: excepted ? [file.path] : [], coverage: "unknown",

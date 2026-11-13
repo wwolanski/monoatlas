@@ -1,0 +1,85 @@
+/*
+ * @scenario-id repoatlas-cli-complete-check-list
+ * @targets package:cli
+ * @scenario List every reported analysis before the check diagnostics.
+ * @flow Analyze a consumer through the CLI and render execution records independently of legacy provider headings.
+ * @expect Text includes clean server, package and tool checks with their statuses, while JSON retains the complete original report.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@repoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
+
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { runRepoAtlas } from "@cli/run-cli.js";
+
+let root;
+const api = { kind: "application", applicationId: "api", workspaceId: "api" };
+const shared = { kind: "package", packageId: "shared", workspaceId: "shared" };
+
+function result() {
+  const record = (owner, provider, rule, status = "completed", coverage = "observed") => ({ owner,
+    executor: { provider, integration: "native", rule }, status,
+    scope: { kind: "paths", paths: ["server/main.js"], coverage } });
+  return {
+    apiVersion: "repoatlas.analysis/v2", command: "check", root, ok: false, status: "error", format: "text",
+    diagnostics: [{ ruleId: "BOUNDARY-007", severity: "error", certainty: "deterministic", provider: { id: "repoatlas" },
+      location: { file: "server/main.js", line: 1 }, message: "Server finding" }],
+    summary: { problems: 1, errors: 1, warnings: 0, info: 0 }, errors: [], limitations: [], unknown: [],
+    scope: { mode: "full", requested: null },
+    workspace: { nodes: [{ id: "api", owner: api }, { id: "shared", owner: shared }], files: [] },
+    execution: { records: [record(api, "repoatlas", "server-architecture"), record(shared, "repoatlas", "package-contract"),
+      record({ kind: "repository" }, "knip", "knip"), record(api, "eslint", "eslint", "disabled", "unknown")] },
+  };
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-check-list-"));
+  fs.mkdirSync(path.join(root, ".repoatlas"));
+  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "test: config\n");
+  vi.clearAllMocks();
+});
+
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe("check execution list", () => {
+  it("replaces partial headings with all recorded outcomes before findings, retaining provider output", async () => {
+    const report = result();
+    analyzeRepository.mockImplementation(async ({ write, writeOutput }) => {
+      write("\n=== eslint (renderer) ===");
+      write("Provider retained output");
+      writeOutput("Provider stderr\n", "stderr");
+      return report;
+    });
+    const lines = [];
+    const streams = [];
+    const returned = await runRepoAtlas({ root, argv: ["check", "--format", "text"], write: line => lines.push(line),
+      writeOutput: (message, stream) => streams.push({ message, stream }) });
+    const text = lines.join("\n");
+    expect(returned).toBe(report);
+    expect(text).toContain("Analysis execution (4 records)");
+    for (const name of ["Application api", "Package shared", "repoatlas/server-architecture", "repoatlas/package-contract", "knip/knip", "eslint/eslint"]) {
+      expect(text).toContain(name);
+    }
+    expect(text).toContain("disabled (unknown)");
+    expect(text).not.toContain("=== eslint (renderer) ===");
+    expect(text).toContain("Provider retained output");
+    expect(streams).toEqual([{ message: "Provider stderr\n", stream: "stderr" }]);
+    expect(text.indexOf("repoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
+  });
+
+  it("keeps JSON a single unmodified analysis report", async () => {
+    const report = result();
+    const before = JSON.stringify(report);
+    analyzeRepository.mockImplementation(async ({ write }) => { write("\n=== eslint (renderer) ==="); return report; });
+    const lines = [];
+    const writeOutput = vi.fn();
+    await runRepoAtlas({ root, argv: ["check", "--format", "json"], write: line => lines.push(line), writeOutput });
+    expect(lines).toEqual([before]);
+    expect(writeOutput).not.toHaveBeenCalled();
+    expect(JSON.stringify(report)).toBe(before);
+  });
+});

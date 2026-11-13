@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outputExecutionSummary } from "@cli/presentation/execution.js";
+import { outputAnalysisExecution, outputExecutionSummary } from "@cli/presentation/execution.js";
 
 function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" },
   executor = { provider: "repoatlas", integration: "native", rule: "workspace-graph" },
@@ -108,5 +108,94 @@ describe("compact execution presentation", () => {
     expect(text.match(/repoatlas\/library-dependencies/g)).toHaveLength(1);
     expect(text).toContain("3 records; rules: DEPS-008, DEPS-009, DEPS-010");
     expect(text).not.toContain("Scope:");
+  });
+});
+
+describe("complete analysis execution list", () => {
+  const api = { kind: "application", applicationId: "api", workspaceId: "api" };
+  const renderer = { kind: "application", applicationId: "renderer", workspaceId: "renderer" };
+  const repository = { kind: "repository" };
+  const workspace = {
+    nodes: [{ id: "$root", owner: repository }, { id: "api", owner: api }, { id: "renderer", owner: renderer },
+      { id: "admin-ui", owner: { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" } }],
+    files: [{ path: "server/tests/auth.test.js", workspaceId: "api" }],
+  };
+  function progress(records) {
+    const lines = [];
+    outputAnalysisExecution({ records, workspace, write: (line) => lines.push(line) });
+    return lines.join("\n");
+  }
+
+  it("includes clean client, server, package and tool execution, independent of diagnostic findings", () => {
+    const records = [
+      record({ owner: renderer, executor: { provider: "eslint", integration: "command", rule: "eslint" } }),
+      record({ owner: api, executor: { provider: "repoatlas", integration: "native", rule: "server-architecture" } }),
+      record(),
+      record({ owner: repository, executor: { provider: "knip", integration: "command", rule: "knip" } }),
+      record({ owner: api, executor: { provider: "typescript", integration: "command", rule: "tsc", project: "server/tsconfig.json" } }),
+    ];
+    const text = progress(records);
+    expect(text).toContain("Analysis execution (5 records)");
+    for (const name of ["Application renderer", "Application api", "Package admin-ui", "Repository", "eslint/eslint",
+      "repoatlas/server-architecture", "repoatlas/workspace-graph", "knip/knip", "typescript/tsc", "server/tsconfig.json"]) expect(text).toContain(name);
+    expect(text.match(/— completed \(observed\)/g)).toHaveLength(5);
+    expect(text).toContain("not that it passed");
+  });
+
+  it("uses reported workspace ownership for string owners and file-level checks without mutating evidence", () => {
+    const unowned = record({ executor: { provider: "vitest", integration: "eslint-plugin", rule: "expect-expect" } });
+    delete unowned.owner;
+    unowned.scope.paths = ["server/tests/auth.test.js"];
+    const records = [record({ owner: "application:api" }), unowned];
+    const before = JSON.stringify({ records, workspace });
+    const text = progress(records);
+    expect(text.match(/=== Application api \(Workspace api\) ===/g)).toHaveLength(1);
+    expect(text).not.toContain("Owner not reported");
+    expect(text).toContain("vitest/expect-expect");
+    expect(JSON.stringify({ records, workspace })).toBe(before);
+  });
+
+  it("retains all statuses and coverage without counting disabled checks as executed", () => {
+    const statuses = ["completed", "failed", "timed-out", "disabled", "not-selected", "not-run", "unsupported", "unknown"];
+    const records = statuses.map(status => record({ status, coverage: "unknown" }));
+    records.push(record());
+    const text = progress(records);
+    for (const status of statuses) expect(text).toContain(`— ${status} (unknown)`);
+    expect(text).toContain("— completed (observed)");
+    expect(text.match(/; 1 record;/g)).toHaveLength(records.length);
+    expect(text).toContain("unexecuted statuses");
+  });
+
+  it("collapses repeated file checks while preserving every record and distinct executor project", () => {
+    const records = Array.from({ length: 1000 }, () => record());
+    records.push(record({ executor: { provider: "typescript", integration: "command", rule: "tsc", project: "one.json" } }),
+      record({ executor: { provider: "typescript", integration: "command", rule: "tsc", project: "two.json" } }));
+    const text = progress(records);
+    expect(text).toContain("1002 records");
+    expect(text).toContain("1000 records; 1 path.");
+    expect(text.match(/— completed/g)).toHaveLength(3);
+    expect(text).toContain("Projects: one.json");
+    expect(text).toContain("Projects: two.json");
+  });
+
+  it("does not invent ownership for missing or mixed path evidence", () => {
+    const unowned = record();
+    delete unowned.owner;
+    unowned.scope.paths = ["server/tests/auth.test.js", "not-in-inventory.js"];
+    const text = progress([unowned, record({ owner: "technical:custom" })]);
+    expect(text).toContain("Owner not reported");
+    expect(text).toContain("technical:custom");
+    expect(text).not.toContain("Application api");
+  });
+
+  it("resolves a technical reference by technical ID when its workspace ID differs", () => {
+    const owner = { kind: "technical", technicalId: "tools", workspaceId: "tools-workspace" };
+    const lines = [];
+    outputAnalysisExecution({ records: [record({ owner: "technical:tools" }), record({ owner })],
+      workspace: { nodes: [{ id: "tools-workspace", owner }] }, write: line => lines.push(line) });
+    const text = lines.join("\n");
+    expect(text).toContain("Technical tools (Workspace tools-workspace)");
+    expect(text).toContain("2 records; 1 path.");
+    expect(text).not.toContain("technical:tools");
   });
 });

@@ -473,6 +473,28 @@ describe("checkTestingSystem", () => {
     expect(result.observedParticipants).toMatchObject([{ owner: "application:client", kind: "mock" }]);
   });
 
+  it.each([{ runner: "node-test", specifier: "node:test" }, { runner: "playwright", specifier: "@playwright/test" }])(
+    "maps $runner quality findings to complete public diagnostics while preserving source locations and owner severity", ({ runner, specifier }) => {
+    const root = repository();
+    const filename = "apps/client/tests/src/features/orders/domain/total.unit.test.ts";
+    write(root, "apps/client/src/features/orders/domain/total.ts", "export const total = () => 0;\n");
+    write(root, filename, `import { test } from "${specifier}";\n\n  test("counts", () => {});\n`);
+    const input = config();
+    input.testingSystem.suites[0].runner = runner;
+    input.model.applications[0].rules = { "VITEST-001": { severity: "warning" } };
+
+    const result = checkTestingSystem({ root, config: input });
+    const violation = result.diagnostics.find(({ ruleId }) => ruleId === "VITEST-001");
+
+    expect(violation).toMatchObject({
+      ruleId: "VITEST-001", severity: "warning", capability: "tests.quality.vitest-001", certainty: "static-approximation",
+      provider: { id: "repoatlas", rule: `testing-quality/${runner}` },
+      location: { file: filename, line: 3, column: 3 },
+      evidence: { runner, kind: "missing-assertion" },
+    });
+    expect(formatDiagnostic(violation)).toContain("certainty: static-approximation | provider: repoatlas/");
+  });
+
   it("keeps generic runner recognition limitations non-blocking while preserving unknown coverage", () => {
     const root = repository();
     const filename = "apps/client/tests/src/features/orders/domain/total.unit.test.ts";

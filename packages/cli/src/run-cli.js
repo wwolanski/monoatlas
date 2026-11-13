@@ -13,7 +13,7 @@ import { runWorkspaceCommand } from "#cli/commands/workspace.js";
 import { runTestingCommand } from "#cli/commands/testing.js";
 import { parseArguments } from "#cli/arguments.js";
 import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
-import { outputExecutionSummary } from "#cli/presentation/execution.js";
+import { outputAnalysisExecution, outputExecutionSummary } from "#cli/presentation/execution.js";
 import { printHelp } from "#cli/presentation/help.js";
 
 export async function runRepoAtlas({
@@ -184,8 +184,12 @@ export async function runRepoAtlas({
   if (format === "json") write(JSON.stringify(result));
   else {
     const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
+    if (command === "check") outputAnalysisExecution({ records: result.execution.records, workspace: result.workspace, write });
     for (const event of events) {
-      if (event.type === "line") write(event.message);
+      if (event.type === "line") {
+        // Legacy stage headings are partial; the execution ledger above covers every provider.
+        if (command !== "check" || !/^\s*=== [^\n]+ ===\s*$/.test(event.message)) write(event.message);
+      }
       else outputWriter(event.message, event.stream);
     }
     write(`RepoAtlas workspace analysis — ${result.status}`);

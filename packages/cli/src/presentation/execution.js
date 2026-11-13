@@ -6,18 +6,80 @@ const outcome = (record) => `${record.status} (${record.scope.coverage})`;
 const observed = (record) => record.status === "completed" && record.scope.coverage === "observed" && !record.error;
 
 function ownerLabel(owner) {
+  if (typeof owner === "string") return owner;
   switch (owner?.kind) {
     case "repository": return "Repository";
     case "application": return `Application ${owner.applicationId}`;
     case "package": return `Package ${owner.packageId}`;
+    case "technical": return `Technical ${owner.technicalId}`;
     case "business-unit": return `Application ${owner.applicationId} / unit ${owner.unitId}`;
     default: return owner?.kind ? `Owner ${owner.kind}` : "Owner not reported";
   }
 }
 
 function workspaceLabel(owner) {
+  if (typeof owner === "string") return `Owner ${owner}`;
   if (owner?.workspaceId) return `Workspace ${owner.workspaceId}`;
   return owner?.kind === "repository" ? "Repository" : "Workspace not reported";
+}
+
+function executionOwners(workspace) {
+  const references = new Map();
+  const workspaces = new Map();
+  for (const node of workspace?.nodes ?? []) {
+    const owner = node.owner;
+    if (!owner) continue;
+    workspaces.set(node.id, owner);
+    const reference = owner.kind === "repository" ? "repository"
+      : `${owner.kind}:${owner.applicationId ?? owner.packageId ?? owner.technicalId ?? owner.workspaceId}`;
+    references.set(reference, owner);
+  }
+  const files = new Map((workspace?.files ?? []).map((file) => [file.path, workspaces.get(file.workspaceId)]));
+  return (record) => {
+    if (record.owner !== undefined && record.owner !== null) return references.get(record.owner) ?? record.owner;
+    const paths = record.scope.paths ?? [];
+    const owners = paths.map((file) => files.get(file));
+    if (!owners.length || owners.some((owner) => !owner)) return undefined;
+    return owners.every((owner) => identity(owner) === identity(owners[0])) ? owners[0] : undefined;
+  };
+}
+
+/** Project every execution record, including clean and unexecuted checks, before diagnostics. */
+export function outputAnalysisExecution({ records, workspace, write }) {
+  const resolveOwner = executionOwners(workspace);
+  const groups = new Map();
+  for (const record of records) {
+    const owner = resolveOwner(record);
+    const key = JSON.stringify([identity(owner), executorIdentity(record.executor), outcome(record)]);
+    if (!groups.has(key)) groups.set(key, { owner, executor: record.executor, outcome: outcome(record),
+      count: 0, paths: new Set(), projects: new Set() });
+    const group = groups.get(key);
+    group.count += 1;
+    for (const file of record.scope.paths ?? []) group.paths.add(file);
+    for (const project of record.scope.projects ?? []) group.projects.add(project);
+    if (record.executor.project) group.projects.add(record.executor.project);
+  }
+  write(`Analysis execution (${records.length} records):`);
+  write("Completed means the analysis ran, not that it passed; coverage and unexecuted statuses are shown explicitly.");
+  const ordered = [...groups.values()].sort((left, right) =>
+    compare(workspaceLabel(left.owner), workspaceLabel(right.owner)) ||
+    compare(ownerLabel(left.owner), ownerLabel(right.owner)) ||
+    compare(executorIdentity(left.executor), executorIdentity(right.executor)) || compare(left.outcome, right.outcome));
+  let heading;
+  for (const group of ordered) {
+    const owner = ownerLabel(group.owner);
+    const workspaceName = workspaceLabel(group.owner);
+    const label = owner === workspaceName ? owner : `${owner} (${workspaceName})`;
+    if (heading !== label) {
+      heading = label;
+      write(`\n=== ${label} ===`);
+    }
+    const executor = group.executor;
+    write(`  ${executor.provider}/${executor.rule}${executor.version ? `@${executor.version}` : ""} ` +
+      `[${executor.integration ?? "integration not reported"}] — ${group.outcome}; ` +
+      `${group.count} record${group.count === 1 ? "" : "s"}; ${group.paths.size} path${group.paths.size === 1 ? "" : "s"}.`);
+    if (group.projects.size) write(`    Projects: ${[...group.projects].sort(compare).join(", ")}`);
+  }
 }
 
 function errorMessage(error) {
