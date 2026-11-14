@@ -39,6 +39,7 @@ export function parseArguments(argv) {
   }
   const definition = commandCatalog[command];
   let format;
+  let detailed = false;
   const forwarded = [];
   const owners = [];
   const affectedPaths = [];
@@ -68,7 +69,8 @@ export function parseArguments(argv) {
     }
     if (!option.value) {
       if (inline !== undefined) throw argumentError(command, `${flag} does not take a value`);
-      forwarded.push(argument);
+      if (flag === "--detailed") detailed = true;
+      else forwarded.push(argument);
       continue;
     }
     const value = inline ?? args[++index];
@@ -106,6 +108,7 @@ export function parseArguments(argv) {
   return {
     command,
     format,
+    detailed,
     forwarded,
     scope,
     execution: Object.keys(execution).length ? execution : undefined,

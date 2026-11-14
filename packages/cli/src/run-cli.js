@@ -27,6 +27,7 @@ export async function runRepoAtlas({
     command,
     helpCommand,
     format: requestedFormat,
+    detailed,
     forwarded,
     scope,
     execution,
@@ -133,7 +134,7 @@ export async function runRepoAtlas({
     });
   }
 
-  if (command === "check" && requestedFormat !== "json") {
+  if (command === "check" && detailed && requestedFormat !== "json") {
     let progressFormat = requestedFormat;
     if (!progressFormat) {
       try {
@@ -183,9 +184,10 @@ export async function runRepoAtlas({
   const format = requestedFormat ?? result.format;
   if (format === "json") write(JSON.stringify(result));
   else {
+    const showDetails = command !== "check" || detailed;
     const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
-    if (command === "check") outputAnalysisExecution({ records: result.execution.records, workspace: result.workspace, write });
-    for (const event of events) {
+    if (command === "check" && detailed) outputAnalysisExecution({ records: result.execution.records, workspace: result.workspace, write });
+    for (const event of showDetails ? events : []) {
       if (event.type === "line") {
         // Legacy stage headings are partial; the execution ledger above covers every provider.
         if (command !== "check" || !/^\s*=== [^\n]+ ===\s*$/.test(event.message)) write(event.message);
@@ -193,9 +195,10 @@ export async function runRepoAtlas({
       else outputWriter(event.message, event.stream);
     }
     write(`RepoAtlas workspace analysis — ${result.status}`);
-    write(`Repository root: ${result.root}`);
+    if (showDetails) write(`Repository root: ${result.root}`);
     outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
     for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}${error.hint ? `\nHint: ${error.hint}` : ""}`);
+    if (!showDetails) return result;
     outputExecutionSummary({ records: result.execution.records, write });
     for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
     const analysisScope = result.scope;

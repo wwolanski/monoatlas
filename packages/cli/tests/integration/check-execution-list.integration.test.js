@@ -1,9 +1,9 @@
 /*
  * @scenario-id repoatlas-cli-complete-check-list
  * @targets package:cli
- * @scenario List every reported analysis before the check diagnostics.
+ * @scenario Show concise check findings by default and execution details on request.
  * @flow Analyze a consumer through the CLI and render execution records independently of legacy provider headings.
- * @expect Text includes clean server, package and tool checks with their statuses, while JSON retains the complete original report.
+ * @expect Default text retains findings and errors; --detailed includes execution outcomes; JSON retains the complete report.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -56,7 +56,7 @@ describe("check execution list", () => {
     });
     const lines = [];
     const streams = [];
-    const returned = await runRepoAtlas({ root, argv: ["check", "--format", "text"], write: line => lines.push(line),
+    const returned = await runRepoAtlas({ root, argv: ["check", "--detailed", "--format", "text"], write: line => lines.push(line),
       writeOutput: (message, stream) => streams.push({ message, stream }) });
     const text = lines.join("\n");
     expect(returned).toBe(report);
@@ -71,13 +71,38 @@ describe("check execution list", () => {
     expect(text.indexOf("repoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
   });
 
-  it("keeps JSON a single unmodified analysis report", async () => {
+  it.each([{ argv: [] }, { argv: ["check"] }])("shows findings and execution errors without execution details by default with $argv", async ({ argv }) => {
+    const report = result();
+    report.diagnostics.push({ ...report.diagnostics[0], severity: "warning", message: "Server warning" });
+    report.summary = { problems: 2, errors: 1, warnings: 1, info: 0 };
+    report.errors = [{ stage: "eslint", message: "Provider failed", hint: "Repair provider configuration." }];
+    analyzeRepository.mockImplementation(async ({ write, writeOutput }) => {
+      write("Provider retained output");
+      writeOutput("Provider stderr\n", "stderr");
+      return report;
+    });
+    const lines = [];
+    const writeOutput = vi.fn();
+    const returned = await runRepoAtlas({ root, argv, write: line => lines.push(line), writeOutput });
+    const text = lines.join("\n");
+    expect(returned).toBe(report);
+    expect(text).toContain("Server finding");
+    expect(text).toContain("Server warning");
+    expect(text).toContain("2 problems (1 errors, 1 warnings, 0 info)");
+    expect(text).toContain("ERROR eslint\nProvider failed\nHint: Repair provider configuration.");
+    for (const detail of ["Analysis execution", "Execution summary", "Other execution outcomes", "Provider retained output",
+      "Repository root:", "Analysis scope:", "Unknown facts:"]) expect(text).not.toContain(detail);
+    expect(writeOutput).not.toHaveBeenCalled();
+    expect(analyzeRepository.mock.calls[0][0].eslintArgs).toEqual([]);
+  });
+
+  it.each([{ flags: [] }, { flags: ["--detailed"] }])("keeps JSON a single unmodified analysis report with $flags", async ({ flags }) => {
     const report = result();
     const before = JSON.stringify(report);
     analyzeRepository.mockImplementation(async ({ write }) => { write("\n=== eslint (renderer) ==="); return report; });
     const lines = [];
     const writeOutput = vi.fn();
-    await runRepoAtlas({ root, argv: ["check", "--format", "json"], write: line => lines.push(line), writeOutput });
+    await runRepoAtlas({ root, argv: ["check", ...flags, "--format", "json"], write: line => lines.push(line), writeOutput });
     expect(lines).toEqual([before]);
     expect(writeOutput).not.toHaveBeenCalled();
     expect(JSON.stringify(report)).toBe(before);

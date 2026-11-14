@@ -21,6 +21,14 @@ describe("analysis CLI options", () => {
     expect(afterSeparator.forwarded).toEqual(["--", "--owner", "client", "--workers=2"]);
   });
 
+  it("owns --detailed as a check presentation flag", () => {
+    expect(parseArguments(["check", "--detailed"])).toMatchObject({ detailed: true, forwarded: [] });
+    expect(parseArguments(["--detailed"])).toMatchObject({ command: "check", detailed: true, forwarded: [] });
+    expect(parseArguments(["check"]).detailed).toBe(false);
+    expect(() => parseArguments(["check", "--detailed=true"])).toThrow(/does not take a value/);
+    expect(() => parseArguments(["lint", "--detailed"])).toThrow(/Unknown repoatlas lint option/);
+  });
+
   it("parses execution limits and resolves the cache path from the invocation directory", () => {
     const parsed = parseArguments([
       "typecheck", "--memory-budget=4096", "--worker-memory", "1024", "--timeout=9000", "--analysis-cache", ".cache/repoatlas",
@@ -53,7 +61,7 @@ describe("analysis CLI options", () => {
     const output = [];
     await runRepoAtlas({ argv: ["check", "--help"], write: (line) => output.push(line) });
     const help = output.join("\n");
-    for (const flag of ["--owner", "--affected", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"]) {
+    for (const flag of ["--detailed", "--owner", "--affected", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"]) {
       expect(help).toContain(flag);
     }
   });

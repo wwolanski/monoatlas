@@ -47,8 +47,9 @@ export const commandCatalog = {
     summary: "Run all enabled quality checks (default command).",
     arguments: [],
     passthrough: true,
-    options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions },
-    examples: ["repoatlas check", "repoatlas check --format json"],
+    options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
+      "--detailed": { description: "Include execution records, provider output, scope and coverage details in text output." } },
+    examples: ["repoatlas check", "repoatlas check --detailed", "repoatlas check --format json"],
     notes: [...analysisNotes, ...eslintNotes, "--fix is available only with repoatlas lint."],
   },
   lint: {

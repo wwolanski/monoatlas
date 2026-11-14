@@ -113,7 +113,7 @@ describe("consistent public analysis outcomes", () => {
     fs.writeFileSync(path.join(root, "apps/renderer/src/main.js"), 'import "./missing.js";\n');
 
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["check"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (value) => output.push(value) });
 
     expect(result.apiVersion).toBe("repoatlas.analysis/v2");
     const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
