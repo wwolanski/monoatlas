@@ -134,7 +134,7 @@ export async function runRepoAtlas({
     });
   }
 
-  if (command === "check" && detailed && requestedFormat !== "json") {
+  if (command === "check" && requestedFormat !== "json") {
     let progressFormat = requestedFormat;
     if (!progressFormat) {
       try {
@@ -143,7 +143,7 @@ export async function runRepoAtlas({
         // Analysis reports configuration read and parse errors below.
       }
     }
-    if (progressFormat === "text") {
+    if (progressFormat !== "json") {
       write("Running check. This may take up to few minutes. Please wait..");
     }
   }
