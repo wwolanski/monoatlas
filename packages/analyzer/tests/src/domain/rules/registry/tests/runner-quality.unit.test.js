@@ -244,6 +244,38 @@ describe("runner test quality recognition", () => {
     expect(diagnostics).toEqual([]);
   });
 
+  it.each([
+    "const result = assert.rejects(pending); await release(); await result;",
+    "const result = (assert.rejects(pending)); await release(() => { return true; }); await (result);",
+    "const result = assert.rejects(pending); return result;",
+    "const result = assert.doesNotReject(pending); return await result;",
+  ])("recognizes the result of a stored Node assertion: %s", (body) => {
+    expect(codes(`
+      import test from 'node:test';
+      import assert from 'node:assert/strict';
+      test('stored assertion', async () => { ${body} });
+    `, "node-test")).toEqual([]);
+  });
+
+  it.each([
+    "const result = assert.rejects(pending); await release();",
+    "const result = assert.rejects(pending); await other;",
+    "const result = assert.rejects(pending); if (flag) await result;",
+    "const result = assert.rejects(pending); if (flag) { return; } await result;",
+    "const result = assert.rejects(pending); if (flag) { throw new Error(); } await result;",
+    "const result = assert.rejects(pending); { const result = other; await result; }",
+    "const result = assert.rejects(pending); await release(async () => { await result; });",
+    "let result = assert.rejects(pending); result = other; await result;",
+    "const result = [assert.rejects(pending)]; await result;",
+    "const result = void assert.rejects(pending); await result;",
+  ])("reports a stored Node assertion without unconditional observation: %s", (body) => {
+    expect(codes(`
+      import test from 'node:test';
+      import assert from 'node:assert/strict';
+      test('stored assertion', async () => { ${body} });
+    `, "node-test")).toContain("TEST-035");
+  });
+
   it("observes async assertions through awaited or returned rejection-preserving promise chains", () => {
     const diagnostics = codes(`
       import { test, expect } from '@playwright/test';

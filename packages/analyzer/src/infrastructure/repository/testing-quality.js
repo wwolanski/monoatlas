@@ -386,6 +386,43 @@ function hasObservedPromise(call, callback, deferredBindings = new Set()) {
   return false;
 }
 
+function mayExitCallback(node) {
+  if (ts.isFunctionLike(node)) return false;
+  if (ts.isReturnStatement(node) || ts.isThrowStatement(node)) return true;
+  return ts.forEachChild(node, (child) => mayExitCallback(child) || undefined) === true;
+}
+
+function observedIdentifier(statement) {
+  let expression = ts.isReturnStatement(statement) || ts.isExpressionStatement(statement) ? statement.expression : undefined;
+  while (expression && ts.isParenthesizedExpression(expression)) expression = expression.expression;
+  if (expression && ts.isAwaitExpression(expression)) {
+    expression = expression.expression;
+    while (ts.isParenthesizedExpression(expression)) expression = expression.expression;
+  } else if (!ts.isReturnStatement(statement)) {
+    return undefined;
+  }
+  return expression && ts.isIdentifier(expression) ? expression.text : undefined;
+}
+
+function hasObservedStoredNodeAssertion(call, callback) {
+  let initializer = call;
+  while (ts.isParenthesizedExpression(initializer.parent)) initializer = initializer.parent;
+  const declaration = initializer.parent;
+  if (!ts.isVariableDeclaration(declaration) || declaration.initializer !== initializer || !ts.isIdentifier(declaration.name)) return false;
+  const list = declaration.parent;
+  const statement = list.parent;
+  if (!ts.isVariableDeclarationList(list) || !(list.flags & ts.NodeFlags.Const) ||
+      !ts.isVariableStatement(statement) || statement.parent !== callback.body) return false;
+
+  // Direct siblings share the const binding and run in order unless an intervening statement exits the callback.
+  const statements = callback.body.statements;
+  for (const next of statements.slice(statements.indexOf(statement) + 1)) {
+    if (observedIdentifier(next) === declaration.name.text) return true;
+    if (mayExitCallback(next)) return false;
+  }
+  return false;
+}
+
 function callbackOfTest(node, runner) {
   const callback = testCallback(node);
   if (callback) return callback;
@@ -449,7 +486,8 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
           const asyncPlaywrightAssertion = isPlaywrightExpect &&
             (PLAYWRIGHT_ASYNC_MATCHERS.has(path.at(-1)) || path.some((part) => ["poll", "resolves", "rejects"].includes(part)));
           const asyncNodeAssertion = runner === "node-test" && ["rejects", "doesNotReject"].includes(path.at(-1));
-          if ((asyncPlaywrightAssertion || asyncNodeAssertion) && !hasObservedPromise(node, callback)) {
+          if ((asyncPlaywrightAssertion || asyncNodeAssertion) && !hasObservedPromise(node, callback) &&
+              !(asyncNodeAssertion && hasObservedStoredNodeAssertion(node, callback))) {
             found.push({ ruleId: "TEST-035", node, callback, kind: "unawaited-assertion" });
           }
         }

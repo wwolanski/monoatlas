@@ -51,6 +51,14 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   if (!fs.existsSync(modulesLink)) fs.symlinkSync(path.join(consumer, "node_modules"), modulesLink, "dir");
   await run("git", ["init", "--quiet"], consumerRoot, [0]);
 
+  const testsHelp = await run(process.execPath, [cli, "tests", "--help"], consumerRoot, [0]);
+  for (const option of ["--suite ID", "--variant ID", "--gate ID", "--force", "--evidence FILE", "--profile NAME", "--format text|json"]) {
+    assert.ok(testsHelp.stdout.includes(option), `installed tests help must document ${option}`);
+  }
+  for (const example of ["tests discover --suite", "tests run --gate", "tests verify --gate", "repoatlas.test-bridge/v1"]) {
+    assert.ok(testsHelp.stdout.includes(example), `installed tests help must describe ${example}`);
+  }
+
   // Ask the installed CLI for the exact public schema and complete authoring examples.
   const schema = outputJson(await command(cli, ["tests", "schema"], [0], consumerRoot), "tests schema");
   assert.equal(schema.apiVersion, "repoatlas.testing-schema/v1");
@@ -165,7 +173,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     owners: [{ owner: "repository", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [
       suite({ id: "vitest-unit", runner: "vitest", kind: "unit", include: ["tests/src/vitest.unit.test.mjs", "tests/src/runtime-skip.unit.test.mjs", "tests/src/disabled.unit.test.mjs", "tests/src/malformed-declaration.unit.test.mjs"] }),
-      suite({ id: "node-unit", runner: "node-test", kind: "unit", include: ["tests/src/node.unit.test.mjs", "tests/src/node-observed.unit.test.mjs", "tests/src/node-swallowed.unit.test.mjs", "tests/src/node-floating.unit.test.mjs"] }),
+      suite({ id: "node-unit", runner: "node-test", kind: "unit", include: ["tests/src/node*.unit.test.mjs"] }),
       suite({ id: "native-run-smoke", runner: "node-test", kind: "unit", include: ["tests/backlog-unusual/runner-smoke.test.mjs"] }),
       suite({ id: "browser-e2e", runner: "playwright", kind: "e2e", include: ["tests/e2e/*.e2e.test.mjs"], environment: "browser" }),
     ],
@@ -185,6 +193,8 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     "tests/src/node-observed.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("observes assertion rejection through rethrowing catch", async () => { await assert.rejects(Promise.reject(new Error("expected"))).catch((error) => { throw error; }); });\n',
     "tests/src/node-swallowed.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("swallows assertion rejection", () => { assert.rejects(Promise.reject(new Error("expected"))).catch(() => {}); });\n',
     "tests/src/node-floating.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("floats assertion rejection", () => { assert.rejects(Promise.reject(new Error("expected"))); });\n',
+    "tests/src/node-stored.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("awaits assertion after releasing the operation", async () => { const { promise, reject } = Promise.withResolvers(); const result = assert.rejects(promise); reject(new Error("expected")); await result; });\n',
+    "tests/src/node-conditional.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("can exit before checking the result", async () => { const result = assert.rejects(Promise.reject(new Error("expected"))); if (process.platform === "win32") return; await result; });\n',
     "tests/backlog-unusual/runner-smoke.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("runs an untracked suite-selected test", () => assert.equal(2 + 2, 4));\n',
     "tests/e2e/awaited.e2e.test.mjs": `${scenario("browser-awaited")}import { test, expect } from "@playwright/test";\ntest("observes browser assertion", async ({ page }) => { await expect(page.locator("body")).toBeVisible().catch((error) => { throw error; }); });\n`,
     "tests/e2e/floating.e2e.test.mjs": `${scenario("browser-floating")}import { test, expect } from "@playwright/test";\ntest("does not observe browser assertion", async ({ page }) => { void expect(page.locator("body")).toBeVisible(); });\n`,
@@ -212,6 +222,10 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   assert.ok(!findingsFor(report, "TEST-035", "tests/src/node-observed.unit.test.mjs").some(({ status }) => status === "violation"), "Node assertion caught and rethrown must pass TEST-035");
   assert.ok(findingsFor(report, "TEST-035", "tests/src/node-swallowed.unit.test.mjs").some(({ status }) => status === "violation"), "swallowed Node assertion rejection must violate TEST-035");
   assert.ok(findingsFor(report, "TEST-035", "tests/src/node-floating.unit.test.mjs").some(({ status }) => status === "violation"), "floating Node assertion rejection must violate TEST-035");
+  const checked = outputJson(await command(cli, ["check", "--checks-only"], [1], root), "check --checks-only");
+  assert.deepEqual(findingsFor(checked, "TEST-035", "tests/src/node-stored.unit.test.mjs"), [], "installed check must recognize an awaited stored Node assertion");
+  assert.ok(findingsFor(checked, "TEST-035", "tests/src/node-conditional.unit.test.mjs").some(({ status }) => status === "violation"),
+    "installed check must report a possible exit before the stored assertion was awaited");
   assert.ok(findingsFor(report, "TEST-024", "tests/e2e/duplicate.e2e.test.mjs").some(({ status }) => status === "violation"), "duplicate scenario IDs must be detected");
   assert.ok(findingsFor(report, "TEST-022", "tests/e2e/invalid-target.e2e.test.mjs").some(({ observed }) => observed === "violation"),
     "repository targets must reject responsibility qualifiers");
@@ -234,6 +248,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     runners: ["vitest", "node-test", "playwright"], ignoredPaths: [".venv", "release-cache", "output"],
     awaitedPlaywright: "passed", floatingPlaywright: "violation", nestedRuntimeSkip: "active", disabledDeclaration: "violation",
     nodeCaughtAndRethrown: "passed", nodeSwallowed: "violation", nodeFloating: "violation",
+    nodeStoredAssertion: "passed-in-installed-check", nodeConditionalObservation: "violation-in-installed-check",
     unusualUntracked: "discovered-and-run",
   });
 

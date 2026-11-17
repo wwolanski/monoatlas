@@ -21,7 +21,7 @@ import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/r
 const roots = [];
 const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
 const commands = [
-  "check", "lint", "repo", "typecheck", "dead-code", "rules", "inspect-rule",
+  "check", "lint", "repo", "typecheck", "dead-code", "rules", "inspect-rule", "tests",
   "inspect", "options", "plan", "validate-plan", "init", "sync", "seed", "reference", "decisions",
 ];
 const helpTargets = [...commands, "help"];
@@ -139,6 +139,17 @@ describe("CLI help", () => {
     expect(tests).toContain("schema, example, inspect");
     expect(tests).toContain("tests schema");
     expect(tests).toContain("tests example --profile technical-bridge");
+    for (const option of ["--suite ID", "--variant ID", "--gate ID", "--force", "--evidence FILE", "--profile NAME", "--format text|json"]) {
+      expect(tests).toContain(option);
+    }
+    expect(tests).toMatch(/discover requires --suite ID and --variant ID[\s\S]*run requires either --suite ID, optionally narrowed by --variant ID, or --gate ID/);
+    expect(tests).toMatch(/verify requires --gate ID and accepts optional --evidence FILE[\s\S]*import requires --evidence FILE/);
+    expect(tests).toMatch(/--variant requires --suite[\s\S]*--force is valid only with run --gate/);
+    expect(tests).toContain("repoatlas.test-bridge/v1");
+    expect(tests).toMatch(/The native Node runner uses the built-in TypeScript loader[\s\S]*Custom commands, configs and loaders require an external runner/);
+    expect(tests).toMatch(/tool identity, scope and input fingerprint/);
+    expect(tests).toContain("tests discover --suite repository-unit --variant default");
+    expect(tests).toContain("tests verify --gate release");
 
     const plan = await helpText(["plan", "--help"]);
     expect(plan).toContain("configure-library");
