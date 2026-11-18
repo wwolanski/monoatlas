@@ -1,3 +1,5 @@
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = { type: "string", minLength: 1 };
 const pathValue = { type: "string", minLength: 1 };
@@ -40,6 +42,7 @@ const suiteSchema = object({ id: { type: "string", pattern: "^[a-z][a-z0-9-]*$" 
 suiteSchema.properties.environmentVariables = {
   type: "object", propertyNames: { type: "string", pattern: "^[A-Z_][A-Z0-9_]*$" }, additionalProperties: environmentVariableSchema,
 };
+suiteSchema.properties.crossOwnerPlacement = { enum: ["repository", "suite-owner"] };
 suiteSchema.required = suiteSchema.required.filter((field) => field !== "environmentVariables");
 const gateSuiteSchema = object({ suite: text, variants: stringList });
 const gateSchema = object({ id: { type: "string", pattern: "^[a-z][a-z0-9-]*$" },
@@ -204,6 +207,13 @@ export function validateTestingSystemConfig(value, model) {
     if (suites.has(suite.id)) issue(issues, `${field}.id`, "duplicate-suite", `Suite ${suite.id} is declared more than once.`, [`testingSystem.suites.${suites.get(suite.id)}.id`]);
     else suites.set(suite.id, index);
     if (!owners.has(suite.owner)) issue(issues, `${field}.owner`, "undeclared-owner", `Suite ${suite.id} must refer to a declared testing owner.`);
+    if (suite.crossOwnerPlacement === "suite-owner") {
+      const host = model ? ownerFor(model, suite.owner) : null;
+      if (!["integration", "e2e"].includes(suite.kind) || suite.owner === "repository" || host?.root === "." ||
+          !normalizedPath(suite.cwd) || host?.root && !inside(host.root, suite.cwd)) {
+        issue(issues, `${field}.crossOwnerPlacement`, "invalid-cross-owner-host", "Place cross-owner scenarios with the suite owner only for integration or e2e suites running within a non-root owner workspace.");
+      }
+    }
     if (suite.runner === "external" && !/^[A-Za-z0-9_.@+-]+\/[0-9A-Za-z.+-]+$/.test(suite.runnerVersion)) {
       issue(issues, `${field}.runnerVersion`, "exact-runner-version-required", "External suites need an exact executable version such as pytest/9.0.2 or dotnet/8.0.11.");
     } else if (suite.runner !== "external" && !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(suite.runnerVersion)) {
@@ -371,7 +381,7 @@ export function resolveTestingFileOwner(system, path, { suiteId = null, preferre
   return { status: deepest.length ? "ambiguous" : "unmanaged", owner: null, candidates: deepest.map(({ owner }) => owner), source: "path" };
 }
 
-/** Purely infer the required location from explicit owner, level, and subject facts. */
+/** Infer the required location from the physical owner, subjects, and assigned suite. */
 export function inspectTestFile(system, { path, owner: declaredOwner = null, level, targets = [], responsibility = null, suiteId = null }) {
   if (!system || system.apiVersion !== "repoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved repoatlas.testing-system/v1." }]);
   if (!normalizedPath(path)) throw new TypeError("Test path must be normalized and repository-relative.");
@@ -390,9 +400,15 @@ export function inspectTestFile(system, { path, owner: declaredOwner = null, lev
     return targetOwner.testRoot;
   };
   let expectedPath = null;
+  let hostSuiteId = null;
   if (targetOwnerIds.length > 1) {
-    const crossOwnerPath = join(repositoryOwner?.testRoot ?? "tests", level === "e2e" ? "e2e" : "integration");
-    expectedPath = crossOwnerPath;
+    const matchingSuites = ownership.owner === physicalOwner ? system.suites.filter((suite) =>
+      suite.owner === physicalOwner && suite.files.include.some((pattern) => matchesPathGlob(path, pattern)) &&
+      !suite.files.exclude.some((pattern) => matchesPathGlob(path, pattern))) : [];
+    const suite = matchingSuites.length === 1 ? matchingSuites[0] : null;
+    if (suite?.crossOwnerPlacement === "suite-owner" && suite.kind === level && (!suiteId || suiteId === suite.id)) hostSuiteId = suite.id;
+    const testRoot = hostSuiteId ? owner.testRoot : repositoryOwner?.testRoot ?? "tests";
+    expectedPath = join(testRoot, level === "e2e" ? "e2e" : "integration");
   } else if (targetOwner && targetOwner.owner !== physicalOwner) {
     expectedPath = pathForTarget(uniqueTargets[0]);
   } else if (uniqueTargets.length > 1 && targetOwner?.owner === physicalOwner) {
@@ -416,7 +432,7 @@ export function inspectTestFile(system, { path, owner: declaredOwner = null, lev
   const ownershipMatches = ownership.status !== "resolved" || ownership.owner === physicalOwner;
   return { owner: physicalOwner, role: "test", level: level ?? null, targets: uniqueTargets, expectedPath,
     location: { status: ownershipMatches ? status : "owner-mismatch", insideTestRoot, categoryMatches,
-      ownership: { ...ownership, declaredOwner } }, suiteId };
+      ownership: { ...ownership, declaredOwner }, ...(hostSuiteId ? { hostSuiteId } : {}) }, suiteId };
 }
 
 /** Public capability catalog; unsupported checks remain unavailable to consumers. */
@@ -592,7 +608,8 @@ export function getTestingSystemProjection(system, controls = {}) {
         affects: ownerAffects(owner.owner), management: owner.management, reason: owner.reason,
         sourceRoots: [...owner.sourceRoots], testRoot: owner.testRoot,
         suites: suites.map((suite) => ({ id: suite.id, kind: suite.kind, runner: suite.runner, runnerVersion: suite.runnerVersion,
-          bridgeVersion: suite.bridgeVersion, variants: structuredClone(suite.variants), requiredCapabilities: [...suite.requiredCapabilities],
+          bridgeVersion: suite.bridgeVersion, crossOwnerPlacement: suite.crossOwnerPlacement ?? "repository",
+          variants: structuredClone(suite.variants), requiredCapabilities: [...suite.requiredCapabilities],
           participants: structuredClone(suite.participants), coverage: structuredClone(suite.coverage),
           environmentVariables: structuredClone(suite.environmentVariables ?? {}), execution: { status: "not-run" } })),
         requirements: requirements.map((requirement) => ({ id: requirement.id, critical: requirement.critical,

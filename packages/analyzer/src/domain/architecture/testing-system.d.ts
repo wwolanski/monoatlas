@@ -67,6 +67,8 @@ export interface TestingSuiteDeclaration {
   readonly variants: readonly TestingVariant[];
   readonly prerequisites: readonly { readonly argv: readonly string[]; readonly cwd: string; readonly timeoutMs: number }[];
   readonly coverage: TestingCoverage;
+  /** Location policy for scenarios targeting multiple owners. Defaults to the repository test root. */
+  readonly crossOwnerPlacement?: "repository" | "suite-owner";
   /** Classification and presence policy only. Actual values come from the execution environment and never enter a report. */
   readonly environmentVariables?: Readonly<Record<string, { readonly classification: "public" | "private" | "secret"; readonly required: boolean }>>;
 }
@@ -177,6 +179,7 @@ export interface TestingSuiteInspection {
   readonly runner: TestingRunner;
   readonly runnerVersion: string;
   readonly bridgeVersion: string | null;
+  readonly crossOwnerPlacement: "repository" | "suite-owner";
   readonly variants: readonly TestingVariant[];
   readonly requiredCapabilities: readonly TestingCapability[];
   readonly participants: readonly TestingParticipant[];

@@ -276,6 +276,108 @@ function objectFlag(call, key, sourceFile) {
     ts.isPropertyAssignment(property) && property.name.getText(sourceFile) === key && property.initializer.kind !== ts.SyntaxKind.FalseKeyword));
 }
 
+function unwrapStaticExpression(node) {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node))) {
+    node = node.expression;
+  }
+  return node;
+}
+
+function staticPrimitive(node) {
+  node = unwrapStaticExpression(node);
+  if (!node) return { known: false };
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return { known: true, value: true };
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return { known: true, value: false };
+  if (node.kind === ts.SyntaxKind.NullKeyword) return { known: true, value: null };
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return { known: true, value: node.text };
+  if (ts.isNumericLiteral(node)) return { known: true, value: Number(node.text) };
+  if (ts.isBigIntLiteral(node)) {
+    try { return { known: true, value: BigInt(node.text.replace(/n$/u, "")) }; } catch { return { known: false }; }
+  }
+  if (ts.isPrefixUnaryExpression(node)) {
+    const operand = staticPrimitive(node.operand);
+    if (!operand.known) return operand;
+    if (node.operator === ts.SyntaxKind.ExclamationToken) return { known: true, value: !operand.value };
+    if (node.operator === ts.SyntaxKind.PlusToken && typeof operand.value !== "bigint") return { known: true, value: +operand.value };
+    if (node.operator === ts.SyntaxKind.MinusToken) return { known: true, value: -operand.value };
+    return { known: false };
+  }
+  if (ts.isConditionalExpression(node)) {
+    const condition = staticPrimitive(node.condition);
+    return condition.known ? staticPrimitive(condition.value ? node.whenTrue : node.whenFalse) : { known: false };
+  }
+  if (!ts.isBinaryExpression(node)) return { known: false };
+  const left = staticPrimitive(node.left);
+  if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && left.known && !left.value) return left;
+  if (node.operatorToken.kind === ts.SyntaxKind.BarBarToken && left.known && left.value) return left;
+  if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken && left.known && left.value != null) return left;
+  const right = staticPrimitive(node.right);
+  if (!left.known || !right.known) return { known: false };
+  switch (node.operatorToken.kind) {
+    case ts.SyntaxKind.AmpersandAmpersandToken: return { known: true, value: left.value && right.value };
+    case ts.SyntaxKind.BarBarToken: return { known: true, value: left.value || right.value };
+    case ts.SyntaxKind.QuestionQuestionToken: return { known: true, value: left.value ?? right.value };
+    case ts.SyntaxKind.EqualsEqualsEqualsToken: return { known: true, value: left.value === right.value };
+    case ts.SyntaxKind.ExclamationEqualsEqualsToken: return { known: true, value: left.value !== right.value };
+    case ts.SyntaxKind.GreaterThanToken: return { known: true, value: left.value > right.value };
+    case ts.SyntaxKind.GreaterThanEqualsToken: return { known: true, value: left.value >= right.value };
+    case ts.SyntaxKind.LessThanToken: return { known: true, value: left.value < right.value };
+    case ts.SyntaxKind.LessThanEqualsToken: return { known: true, value: left.value <= right.value };
+    default: return { known: false };
+  }
+}
+
+function staticObjectKey(name) {
+  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name) || ts.isNumericLiteral(name)) {
+    return name.text;
+  }
+  if (!ts.isComputedPropertyName(name)) return null;
+  const expression = unwrapStaticExpression(name.expression);
+  return ts.isStringLiteral(expression) || ts.isNoSubstitutionTemplateLiteral(expression) ? expression.text : null;
+}
+
+function nodeTestOptionsArgument(call) {
+  const first = unwrapStaticExpression(call.arguments[0]);
+  const second = unwrapStaticExpression(call.arguments[1]);
+  if (first && ts.isObjectLiteralExpression(first)) return first;
+  if (second && ts.isObjectLiteralExpression(second) && first && !ts.isArrowFunction(first) && !ts.isFunctionExpression(first)) return second;
+  return null;
+}
+
+function nodeTestFlag(call, flag) {
+  const options = nodeTestOptionsArgument(call);
+  if (!options) return { present: false, known: false };
+  let value = { present: false, known: true, value: false };
+  for (const property of options.properties) {
+    if (ts.isSpreadAssignment(property)) {
+      value = { present: true, known: false };
+      continue;
+    }
+    const key = staticObjectKey(property.name);
+    if (key === flag) {
+      const resolved = ts.isPropertyAssignment(property) ? staticPrimitive(property.initializer) : { known: false };
+      value = { present: true, ...resolved };
+    } else if (key === null && ts.isComputedPropertyName(property.name)) {
+      value = { present: true, known: false };
+    }
+  }
+  return value;
+}
+
+function nodeTestFlagIsActiveOrUnknown(call, flag) {
+  const value = nodeTestFlag(call, flag);
+  return value.present && (!value.known || typeof value.value === "string" || Boolean(value.value));
+}
+
+function hasDefiniteNodeTestFlag(call, flag) {
+  const value = nodeTestFlag(call, flag);
+  return value.known && value.present && (typeof value.value === "string" || Boolean(value.value));
+}
+
+function hasDefiniteNodeTestSkip(call) {
+  return hasDefiniteNodeTestFlag(call, "skip");
+}
+
 function objectParameterNames(fn, runner) {
   const names = new Set();
   for (const [index, parameter] of fn.parameters.entries()) {
@@ -361,12 +463,12 @@ function promiseHandlerPreservesRejection(call, method) {
   return false;
 }
 
-function hasObservedPromise(call, callback, deferredBindings = new Set()) {
+function hasObservedPromise(call, callback, deferredBindings = new Set(), observesReturn = true) {
   let current = call;
   while (current && current !== callback) {
     const parent = current.parent;
-    if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) return true;
-    if (ts.isArrowFunction(parent) && parent.body === current) return true;
+    if (ts.isAwaitExpression(parent)) return true;
+    if (ts.isReturnStatement(parent) || ts.isArrowFunction(parent) && parent.body === current) return observesReturn;
     if (ts.isVariableDeclaration(parent) && parent.initializer === current && ts.isIdentifier(parent.name)) {
       return deferredBindings.has(parent.name.text);
     }
@@ -429,13 +531,194 @@ function callbackOfTest(node, runner) {
   return runner === "node-test" ? null : null;
 }
 
+function localAssertionHelpers(sourceFile) {
+  const declarations = new Map();
+  const helpers = new Map();
+  const add = (name, declaration) => {
+    if (declarations.has(name)) declarations.set(name, null);
+    else declarations.set(name, declaration);
+  };
+  for (const statement of sourceFile.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      add(statement.name.text, { fn: statement, alias: null });
+    } else if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const) !== 0) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+        if (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer)) {
+          add(declaration.name.text, { fn: declaration.initializer, alias: null });
+        } else if (ts.isIdentifier(declaration.initializer)) {
+          add(declaration.name.text, { fn: null, alias: declaration.initializer.text });
+        }
+      }
+    }
+  }
+
+  const writtenAtModuleScope = new Set();
+  const collectModuleWrites = (node, root = false) => {
+    if (!root && ts.isFunctionLike(node)) return;
+    if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) &&
+        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment ||
+        (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && ts.isIdentifier(node.operand) &&
+        [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) {
+      writtenAtModuleScope.add(ts.isBinaryExpression(node) ? node.left.text : node.operand.text);
+    }
+    ts.forEachChild(node, (child) => collectModuleWrites(child));
+  };
+  collectModuleWrites(sourceFile, true);
+  const resolve = (name, seen = new Set()) => {
+    if (seen.has(name)) return null;
+    const declaration = declarations.get(name);
+    if (!declaration || writtenAtModuleScope.has(name)) return null;
+    if (declaration.fn) return declaration.fn;
+    return resolve(declaration.alias, new Set(seen).add(name));
+  };
+  for (const [name, declaration] of declarations) {
+    helpers.set(name, declaration ? resolve(name) : null);
+  }
+  return helpers;
+}
+
+function bindingIsWritten(scope, name) {
+  let written = false;
+  const root = ts.isFunctionLike(scope) ? scope.body : scope;
+  if (!root) return false;
+  const visit = (node) => {
+    if (written) return;
+    if (ts.isBinaryExpression(node) && ts.isIdentifier(node.left) && node.left.text === name &&
+        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment ||
+        (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && ts.isIdentifier(node.operand) &&
+        node.operand.text === name && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) {
+      written = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return written;
+}
+
+function bindingShadowedInFunction(node, fn, name) {
+  return bindingShadowedAt(node, null, name) || bindingIsWritten(fn, name);
+}
+
+function nodeTestContextName(callback) {
+  const parameter = callback?.parameters?.[0]?.name;
+  return parameter && ts.isIdentifier(parameter) ? parameter.text : null;
+}
+
+function isBoundNodeTestContextCall(node, callback, method) {
+  const path = calleePath(node.expression);
+  const name = nodeTestContextName(callback);
+  return name !== null && path.length === 3 && path[0] === name && path[1] === "assert" &&
+    ASSERTION_METHODS.has(path[2]) && !(ts.isBlock(callback.body) && bindingShadowedAt(node, callback.body, name)) &&
+    !bindingIsWritten(callback, name) &&
+    method === path[2];
+}
+
+function isNodeTestSubtestCall(node, callback) {
+  const path = calleePath(node.expression);
+  const name = nodeTestContextName(callback);
+  return name !== null && path.length === 2 && path[0] === name && path[1] === "test" &&
+    ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) &&
+    !(ts.isBlock(callback.body) && bindingShadowedAt(node, callback.body, name)) && !bindingIsWritten(callback, name);
+}
+
+function helperArguments(helper, call, owner, callbackBindings) {
+  const bindings = new Map();
+  helper.parameters.forEach((parameter, index) => {
+    if (!ts.isIdentifier(parameter.name)) return;
+    const argument = call.arguments[index];
+    if (!argument) return;
+    if (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) {
+      bindings.set(parameter.name.text, { target: argument, name: parameter.name.text });
+    } else if (ts.isIdentifier(argument) && callbackBindings.has(argument.text) &&
+        !bindingShadowedAt(argument, owner.body, argument.text) && !bindingIsWritten(owner, argument.text)) {
+      bindings.set(parameter.name.text, { ...callbackBindings.get(argument.text), name: parameter.name.text });
+    }
+  });
+  return bindings;
+}
+
+function isAsyncFunction(fn) {
+  return Boolean(fn?.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword));
+}
+
+function executesUnconditionally(node, boundary) {
+  for (let current = node; current && current !== boundary; current = current.parent) {
+    const parent = current.parent;
+    if (ts.isIfStatement(parent) && (parent.thenStatement === current || parent.elseStatement === current) ||
+        ts.isConditionalExpression(parent) && (parent.whenTrue === current || parent.whenFalse === current) ||
+        ts.isCaseClause(parent) || ts.isCatchClause(parent) || ts.isForStatement(parent) || ts.isForInStatement(parent) ||
+        ts.isForOfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent) ||
+        ts.isBinaryExpression(parent) && parent.right === current &&
+          [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind)) return false;
+    if (ts.isBlock(parent)) {
+      const index = parent.statements.findIndex((statement) => statement === current ||
+        statement.getStart() <= current.getStart() && current.getEnd() <= statement.getEnd());
+      if (parent.statements.slice(0, index).some(mayExitCallback)) return false;
+    }
+  }
+  return true;
+}
+
+function helperHasAssertion(fn, helpers, assertBinding, {
+  seen = new Set(), callbackBindings = new Map(), contextFunction = null, observesReturn = false,
+} = {}) {
+  if (!fn.body || fn.asteriskToken) return false;
+  const visit = (node) => {
+    if (ts.isFunctionLike(node)) return false;
+    if (ts.isCallExpression(node)) {
+      if (!executesUnconditionally(node, fn)) return false;
+      const path = calleePath(node.expression);
+      const root = path[0];
+      const imported = assertBinding.bindings.get(root);
+      const importedAssert = assertBinding.moduleBindings.has(root) || assertBinding.namespaces.has(root);
+      const observed = hasObservedPromise(node, fn, undefined, observesReturn);
+      const assertionName = imported ?? path.at(-1);
+      const knownMethod = ASSERTION_METHODS.has(assertionName);
+      const importedAssertion = importedAssert && (knownMethod && path.length > 1 || assertBinding.moduleBindings.has(root) && path.length === 1);
+      const namedAssertion = ASSERTION_METHODS.has(imported);
+      const contextAssertion = fn === contextFunction && isBoundNodeTestContextCall(node, fn, path.at(-1));
+      const activeImport = (importedAssertion || namedAssertion) && !bindingShadowedAt(node, null, root) && !bindingIsWritten(fn, root);
+      if ((contextAssertion || activeImport) && (!["rejects", "doesNotReject"].includes(assertionName) || observed)) return true;
+
+      if (fn === contextFunction && observed && isNodeTestSubtestCall(node, fn) &&
+          !nodeTestFlagIsActiveOrUnknown(node, "skip") && !nodeTestFlagIsActiveOrUnknown(node, "todo")) {
+        const subtest = testCallback(node);
+        if (subtest && helperHasAssertion(subtest, helpers, assertBinding, { seen, contextFunction: subtest, observesReturn: true })) return true;
+      }
+
+      if (ts.isIdentifier(node.expression) && callbackBindings.has(node.expression.text)) {
+        const callback = callbackBindings.get(node.expression.text);
+        if (!bindingShadowedAt(node, fn.body, callback.name) && !bindingIsWritten(fn, callback.name) &&
+            (!isAsyncFunction(callback.target) || observed)) {
+          if (helperHasAssertion(callback.target, helpers, assertBinding, { seen, observesReturn: observed })) return true;
+        }
+      }
+
+      const helper = ts.isIdentifier(node.expression) && helpers.get(root);
+      if (helper && !seen.has(root) && !bindingShadowedInFunction(node, fn, root) && (!isAsyncFunction(helper) || observed) &&
+          helperHasAssertion(helper, helpers, assertBinding, { seen: new Set(seen).add(root),
+            callbackBindings: helperArguments(helper, node, fn, callbackBindings), observesReturn: observed })) {
+        return true;
+      }
+    }
+    let found = false;
+    ts.forEachChild(node, (child) => { if (!found && visit(child)) found = true; });
+    return found;
+  };
+  return visit(fn.body);
+}
+
 function assertCalls(sourceFile, runner, testBinding, assertBinding) {
   const found = [];
   const tests = testCalls(sourceFile, testBinding, runner);
+  const helpers = runner === "node-test" ? localAssertionHelpers(sourceFile) : new Map();
   for (const suite of suiteCalls(sourceFile, testBinding)) {
     const modifier = propertyName(suite.expression);
     if (modifier === "only" || objectFlag(suite, "only", sourceFile)) found.push({ ruleId: "VITEST-005", node: suite, kind: "focused-suite" });
-    if (["skip", "todo", "fixme"].includes(modifier) || objectFlag(suite, "skip", sourceFile) || objectFlag(suite, "todo", sourceFile)) {
+    const declaredSkip = runner === "node-test" ? hasDefiniteNodeTestSkip(suite) : objectFlag(suite, "skip", sourceFile);
+    if (["skip", "todo", "fixme"].includes(modifier) || declaredSkip || objectFlag(suite, "todo", sourceFile)) {
       found.push({ ruleId: "VITEST-019", node: suite, kind: "disabled-suite" });
     }
   }
@@ -470,12 +753,14 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
         const path = calleePath(node.expression);
         const root = path[0];
         const imported = assertBinding.bindings.get(root);
-        const callbackAssert = contextNames.has(root) && path[1] === "assert";
+        const callbackAssert = runner === "node-test" && nodeTestContextName(callback) === root && path[1] === "assert" &&
+          !(ts.isBlock(callback.body) && bindingShadowedAt(node, callback.body, root)) && !bindingIsWritten(callback, root);
         const importedAssert = assertBinding.moduleBindings.has(root) || assertBinding.namespaces.has(root);
         const expectBinding = imported === "expect" || assertBinding.namespaces.has(root) && path[1] === "expect";
         const isVitestExpect = runner === "vitest" && expectBinding;
         const isPlaywrightExpect = runner === "playwright" && expectBinding;
-        const isAssertCall = runner === "node-test" && (callbackAssert || importedAssert && path.length > 1 || assertBinding.moduleBindings.has(root) && path.length === 1) ||
+        const isAssertCall = runner === "node-test" && (callbackAssert || importedAssert && path.length > 1 ||
+          assertBinding.moduleBindings.has(root) && path.length === 1) ||
           runner === "node-test" && ASSERTION_METHODS.has(imported);
         const matcher = (isVitestExpect || isPlaywrightExpect) && EXPECT_MATCHER.test(path.at(-1) ?? "");
         const nodeAssertion = isAssertCall && !["test", "todo", "skip", "describe", "it"].includes(path.at(-1));
@@ -510,13 +795,17 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
       ts.forEachChild(node, visit);
     };
     visit(callback.body);
-    if (assertionCount === 0) found.push({ ruleId: "VITEST-001", node: test, callback, kind: "missing-assertion" });
+    if (assertionCount === 0 && (runner !== "node-test" ||
+        !helperHasAssertion(callback, helpers, assertBinding, { contextFunction: callback, observesReturn: true }))) {
+      found.push({ ruleId: "VITEST-001", node: test, callback, kind: "missing-assertion" });
+    }
     const suffix = propertyName(test.expression);
     if (suffix === "only" || objectFlag(test, "only", sourceFile)) {
       found.push({ ruleId: "VITEST-005", node: test, callback, kind: "focused-test" });
     }
     if (["skip", "todo", "fixme"].includes(suffix)) found.push({ ruleId: "VITEST-019", node: test, callback, kind: "disabled-test" });
-    if (objectFlag(test, "skip", sourceFile) || objectFlag(test, "todo", sourceFile)) {
+    const declaredSkip = runner === "node-test" ? hasDefiniteNodeTestSkip(test) : objectFlag(test, "skip", sourceFile);
+    if (declaredSkip || objectFlag(test, "todo", sourceFile)) {
       found.push({ ruleId: "VITEST-019", node: test, callback, kind: "pending-test" });
     }
   }
@@ -526,7 +815,7 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
 const ASSERTION_METHODS = new Set([
   "ok", "equal", "notEqual", "strictEqual", "notStrictEqual", "deepEqual", "notDeepEqual",
   "deepStrictEqual", "notDeepStrictEqual", "match", "doesNotMatch", "throws", "doesNotThrow",
-  "rejects", "doesNotReject", "ifError", "fail", "assert",
+  "partialDeepStrictEqual", "snapshot", "rejects", "doesNotReject", "ifError", "fail", "assert",
 ]);
 
 function locationOf(sourceFile, node) {
@@ -561,7 +850,8 @@ export function analyzeTestQuality({ source, file = "<input>", runner, globals =
       location: { file: repoFile, ...locationOf(sourceFile, finding.node) },
       evidence: { runner, kind: finding.kind, recognizedApi: finding.kind.includes("assertion") ? "assertion" : "test-declaration" } });
   }
-  const limitations = tests.length === 0 ? ["no-recognized-test-declaration"] : ["custom-assertion-wrappers-not-followed", "dynamic-test-generation-may-be-incomplete"];
+  const wrapperLimitation = runner === "node-test" ? "arbitrary-assertion-wrappers-not-followed" : "custom-assertion-wrappers-not-followed";
+  const limitations = tests.length === 0 ? ["no-recognized-test-declaration"] : [wrapperLimitation, "dynamic-test-generation-may-be-incomplete"];
   const observed = tests.length ? ["static-test-declarations", "static-assertion-patterns", "static-async-operations"] : [];
   return {
     diagnostics,
@@ -574,10 +864,14 @@ export function analyzeTestQuality({ source, file = "<input>", runner, globals =
 function messageFor(finding) {
   const messages = {
     "conditional-assertion": "Keep the assertion outside conditional test control flow so the expected behavior is always checked.",
-    "missing-assertion": "Add a recognized assertion inside the test callback for the behavior under test.",
+    "missing-assertion": "Assert the behavior under test directly or through a helper that the test calls and observes.",
+    "missing-test-callback": "Provide a test callback that exercises and checks the behavior under test.",
     "focused-test": "Remove `.only` so the complete configured test suite runs.",
+    "focused-suite": "Remove `.only` so the complete configured test suite runs.",
     "disabled-test": "Restore this test or remove the runner directive that skips it.",
+    "disabled-suite": "Restore this suite or remove the runner directive that skips it.",
     "pending-test": "Restore this test or remove the pending marker.",
+    "runtime-skip": "Restore execution or use a supported conditional runtime annotation.",
     "unawaited-assertion": "Await the assertion or return it from the test callback so the runner observes its result.",
     "unawaited-browser-operation": "Await the browser operation or return it from the test callback before asserting the outcome.",
   };

@@ -173,11 +173,16 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     owners: [{ owner: "repository", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [
       suite({ id: "vitest-unit", runner: "vitest", kind: "unit", include: ["tests/src/vitest.unit.test.mjs", "tests/src/runtime-skip.unit.test.mjs", "tests/src/disabled.unit.test.mjs", "tests/src/malformed-declaration.unit.test.mjs"] }),
-      suite({ id: "node-unit", runner: "node-test", kind: "unit", include: ["tests/src/node*.unit.test.mjs"] }),
+      { ...suite({ id: "node-unit", runner: "node-test", kind: "unit", include: ["tests/src/node*.unit.test.mjs"] }),
+        files: { include: ["tests/src/node*.unit.test.mjs"], exclude: ["tests/src/node-conditional-skip.unit.test.mjs"] } },
+      { ...suite({ id: "node-conditional-skip", runner: "node-test", kind: "unit", include: ["tests/src/node-conditional-skip.unit.test.mjs"] }),
+        runnerVersion: nodeVersion },
       suite({ id: "native-run-smoke", runner: "node-test", kind: "unit", include: ["tests/backlog-unusual/runner-smoke.test.mjs"] }),
       suite({ id: "browser-e2e", runner: "playwright", kind: "e2e", include: ["tests/e2e/*.e2e.test.mjs"], environment: "browser" }),
     ],
-    gates: [], requirements: [], quarantine: [], deviations: [],
+    gates: [{ id: "node-skip-evidence", scopeOwners: ["repository"], requiredSuites: [{ suite: "node-conditional-skip", variants: ["default"] }],
+      requiredCapabilities: ["discovery", "results"], policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }],
+    requirements: [], quarantine: [], deviations: [],
   };
   config.testingSystem.suites.find(({ id }) => id === "node-unit").runnerVersion = nodeVersion;
   const scenario = (id, targets = "repository") => `/*\n * @scenario-id ${id}\n * @targets ${targets}\n * @scenario The browser journey records its behavior.\n * @flow Open the route and inspect its visible result.\n * @expect The route displays the expected content.\n */\n`;
@@ -195,6 +200,27 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     "tests/src/node-floating.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("floats assertion rejection", () => { assert.rejects(Promise.reject(new Error("expected"))); });\n',
     "tests/src/node-stored.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("awaits assertion after releasing the operation", async () => { const { promise, reject } = Promise.withResolvers(); const result = assert.rejects(promise); reject(new Error("expected")); await result; });\n',
     "tests/src/node-conditional.unit.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("can exit before checking the result", async () => { const result = assert.rejects(Promise.reject(new Error("expected"))); if (process.platform === "win32") return; await result; });\n',
+    "tests/src/node-helper.unit.test.mjs": `import test from "node:test";
+import assert from "node:assert/strict";
+function checkValue() { assert.equal(1, 1); }
+async function withValue(check) { await check(await Promise.resolve(1)); }
+test("checks through a local helper", () => checkValue());
+test("checks in an invoked callback", async () => { await withValue((value) => assert.equal(value, 1)); });
+test("checks in an awaited subtest", async (t) => { await t.test("checks value", () => assert.equal(1, 1)); });\n`,
+    "tests/src/node-unused-callback.unit.test.mjs": `import test from "node:test";
+import assert from "node:assert/strict";
+function ignore(callback) { return callback; }
+test("registers a check without calling it", () => { ignore(() => assert.equal(1, 1)); });\n`,
+    "tests/src/node-conditional-skip.unit.test.mjs": `import test from "node:test";
+import assert from "node:assert/strict";
+test("skips only on a nonempty platform name", { skip: process.platform.length > 0 }, () => assert.equal(1, 1));
+test("does not skip", { skip: false }, () => assert.equal(1, 1));\n`,
+    "tests/src/node-disabled.unit.test.mjs": `import test from "node:test";
+import assert from "node:assert/strict";
+test("always skips", { skip: true }, () => assert.equal(1, 1));
+test("reports a skip with an empty reason", { skip: "" }, () => assert.equal(1, 1));
+test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
+    "tests/src/node-missing-callback.unit.test.mjs": 'import test from "node:test";\ntest("declares no callback", { skip: Boolean(process.env.MISSING_NODE_FIXTURE) });\n',
     "tests/backlog-unusual/runner-smoke.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("runs an untracked suite-selected test", () => assert.equal(2 + 2, 4));\n',
     "tests/e2e/awaited.e2e.test.mjs": `${scenario("browser-awaited")}import { test, expect } from "@playwright/test";\ntest("observes browser assertion", async ({ page }) => { await expect(page.locator("body")).toBeVisible().catch((error) => { throw error; }); });\n`,
     "tests/e2e/floating.e2e.test.mjs": `${scenario("browser-floating")}import { test, expect } from "@playwright/test";\ntest("does not observe browser assertion", async ({ page }) => { void expect(page.locator("body")).toBeVisible(); });\n`,
@@ -234,6 +260,44 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   assert.deepEqual(findingsFor(report, "VITEST-018", "tests/e2e/runtime-skip.e2e.test.mjs"), [], "a direct runtime-conditional Playwright skip must not require a Vitest callback finding");
   assert.ok(findingsFor(report, "VITEST-018", "tests/src/malformed-declaration.unit.test.mjs").some(({ status }) => status === "violation"), "Vitest test declaration without callback must violate VITEST-018");
   assert.ok(findingsFor(report, "VITEST-019", "tests/src/disabled.unit.test.mjs").some(({ status }) => status === "violation"), "explicitly disabled test declaration must remain a violation");
+  const controlledNative = (report, rule, file) => (report.static.diagnostics ?? [])
+    .filter(({ ruleId, location }) => ruleId === rule && location?.file === file);
+  const unusedCallbackFile = "tests/src/node-unused-callback.unit.test.mjs";
+  const nodeDisabledFile = "tests/src/node-disabled.unit.test.mjs";
+  const nodeSkipFile = "tests/src/node-conditional-skip.unit.test.mjs";
+  const nodeMissingCallback = "tests/src/node-missing-callback.unit.test.mjs";
+  assert.equal(controlledNative(report, "VITEST-001", "tests/src/node-helper.unit.test.mjs").length, 0);
+  assert.equal(controlledNative(report, "VITEST-001", unusedCallbackFile).length, 1);
+  assert.equal(controlledNative(report, "VITEST-019", nodeSkipFile).length, 0);
+  assert.equal(controlledNative(report, "VITEST-019", nodeDisabledFile).length, 3);
+  assert.equal(controlledNative(report, "VITEST-019", nodeMissingCallback).length, 0);
+  assert.equal(controlledNative(report, "VITEST-018", nodeMissingCallback).length, 1);
+  const controlled = structuredClone(config);
+  controlled.tooling.rules["VITEST-001"] = { enabled: true, severity: "warn", options: {}, exceptions: [unusedCallbackFile] };
+  controlled.tooling.rules["VITEST-019"] = { enabled: true, severity: "error", options: {}, exceptions: [nodeDisabledFile] };
+  const exceptions = await inspect(root, controlled);
+  assert.equal(controlledNative(exceptions, "VITEST-001", unusedCallbackFile).length, 0);
+  assert.equal(controlledNative(exceptions, "VITEST-019", nodeDisabledFile).length, 0);
+  controlled.tooling.rules["VITEST-001"].exceptions = [];
+  controlled.tooling.rules["VITEST-019"].exceptions = [];
+  const severities = await inspect(root, controlled);
+  assert.equal(controlledNative(severities, "VITEST-001", unusedCallbackFile)[0]?.severity, "warning");
+  assert.equal(controlledNative(severities, "VITEST-019", nodeDisabledFile)[0]?.severity, "error");
+  controlled.tooling.rules["VITEST-001"].enabled = false;
+  controlled.tooling.rules["VITEST-019"].enabled = false;
+  const disabledControls = await inspect(root, controlled);
+  assert.equal(controlledNative(disabledControls, "VITEST-001", unusedCallbackFile).length, 0);
+  assert.equal(controlledNative(disabledControls, "VITEST-019", nodeDisabledFile).length, 0);
+  const missingSkipVariant = await testing.verifyTestingEvidence({ root, config, gate: "node-skip-evidence" });
+  assert.equal(missingSkipVariant.passed, false, "the required variant needs runtime evidence");
+  const skipGate = await testing.runTestingSystem({ root, config, gate: "node-skip-evidence" });
+  assert.equal(skipGate.passed, false, "a reported runtime skip is disallowed by the gate");
+  assert.ok(skipGate.findings?.some(({ ruleId, status }) => ruleId === "TEST-031" && status === "violation"),
+    `the runtime skip needs independent evidence: ${JSON.stringify(skipGate.findings)}`);
+  gate("installed Node recognizer distinguishes called assertions, conditional declarations and runtime skips", {
+    observedHelper: "passed", unusedCallback: "violation", conditionalSkip: "no-static-diagnostic",
+    runtimeSkip: "TEST-031", requiredVariant: "verified", controls: ["enabled", "severity", "exceptions"],
+  });
   const unusual = "tests/backlog-unusual/runner-smoke.test.mjs";
   assert.ok(inventory.some(({ path: file, candidate }) => file === unusual && candidate), "an atypically located untracked file selected by a suite remains a candidate");
   assert.equal(run("git", ["status", "--short", "--", unusual], root, [0]).stdout.trim().startsWith("??"), true, "the selected candidate must remain untracked");
@@ -449,6 +513,47 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
     "generic provider ignores do not erase an explicit managed host suite");
   assert.deepEqual(findingsFor(hostInspection, "TEST-008", "tools/host/tests/src/value.unit.test.mjs"), [],
     "ignored host source responsibilities still exist for mirror evidence");
+
+  const bridgePath = "tools/host/tests/integration/bridge/cross-runtime.integration.test.mjs";
+  const bridgeTargets = [{ owner: "technical:host" }, { owner: "technical:plugin" }];
+  const bridgeConfig = structuredClone(nativeConfig);
+  bridgeConfig.workspaces.plugin = { root: "tools/host/plugin", manifest: null };
+  bridgeConfig.technical.plugin = { workspaceId: "plugin", language: "csharp", reason: "Host plugin." };
+  bridgeConfig.testingSystem.owners.push({ owner: "technical:plugin", sourceRoots: ["src"], testRoot: "tests",
+    management: "no-executable", reason: "Covered by the host bridge suite." });
+  const bridgeSuite = { ...suite({ id: "host-bridge", runner: "node-test", kind: "integration", include: [bridgePath] }),
+    owner: "technical:host", cwd: "tools/host", runnerVersion: nodeVersion, crossOwnerPlacement: "suite-owner" };
+  bridgeConfig.testingSystem.suites.push(bridgeSuite);
+  const bridgeSource = `${scenario("cross-runtime-host-plugin", bridgeTargets.map(({ owner }) => owner).join(", "))}
+    import test from "node:test"; import assert from "node:assert/strict";
+    test("exchanges messages with the plugin", () => assert.deepEqual(JSON.parse('{"value":1}'), { value: 1 }));\n`;
+  writeText(nativeRoot, bridgePath, bridgeSource);
+  writeText(nativeRoot, "tools/host/plugin/src/Plugin.cs", "class Plugin {}\n");
+  writeJson(nativeRoot, ".repoatlas/config.yaml", bridgeConfig);
+  const hosted = outputJson(await command(cli, ["tests", "inspect"], [0, 1, 3], nativeRoot), "hosted scenario inspect");
+  assert.ok(findingsFor(hosted, "TEST-011", bridgePath).some(({ status }) => status === "passed"));
+  assert.equal(hosted.architecture.owners.find(({ owner }) => owner === "technical:host").suites.find(({ id }) => id === "host-bridge").crossOwnerPlacement,
+    "suite-owner");
+  writeJson(nativeRoot, "host-placement.request.json", { kind: "configure-testing-system", testingSystem: bridgeConfig.testingSystem,
+    classifications: [{ id: "cross-runtime-host-plugin", path: bridgePath, level: "integration", targets: bridgeTargets }] });
+  const hostedPlanResult = await command(cli, ["plan", "host-placement.request.json"], [0], nativeRoot);
+  const hostedPlan = hostedPlanResult.value?.plan ?? hostedPlanResult.value;
+  assert.deepEqual(hostedPlan.monorepoChange.moves, [], "a valid bridge subdirectory is preserved by the migration planner");
+  assert.equal(hostedPlan.monorepoChange.classifications[0].expectedPath, "tools/host/tests/integration");
+  delete bridgeSuite.crossOwnerPlacement;
+  const ordinary = await inspect(nativeRoot, bridgeConfig);
+  assert.ok(findingsFor(ordinary, "TEST-011", bridgePath).some(({ status, expected }) => status === "violation" && expected === "tests/integration"));
+  bridgeConfig.tooling.rules["TEST-011"] = { enabled: true, severity: "warn", options: {}, exceptions: [bridgePath] };
+  const excepted = await inspect(nativeRoot, bridgeConfig);
+  assert.ok(findingsFor(excepted, "TEST-011", bridgePath).some(({ excepted, severity }) => excepted && severity === "warning"));
+  assert.equal(excepted.static.diagnostics.some(({ ruleId, location }) => ruleId === "TEST-011" && location?.file === bridgePath), false);
+  bridgeConfig.tooling.rules["TEST-011"] = false;
+  const disabledPlacement = await inspect(nativeRoot, bridgeConfig);
+  assert.ok(findingsFor(disabledPlacement, "TEST-011", bridgePath).some(({ enabled }) => enabled === false));
+  gate("installed CLI and migration planner honor explicit cross-owner host placement and TEST-011 controls", {
+    hostedPath: bridgePath, subjects: bridgeTargets, ordinaryPath: "tests/integration",
+  });
+
   nativeConfig.tooling.ignores = [];
   writeJson(nativeRoot, "tools/host/nested/package.json", { name: "undeclared-nested", private: true });
   writeJson(nativeRoot, ".repoatlas/config.yaml", nativeConfig);

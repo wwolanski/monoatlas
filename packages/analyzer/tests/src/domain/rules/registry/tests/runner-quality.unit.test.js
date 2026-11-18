@@ -44,7 +44,7 @@ describe("runner test quality recognition", () => {
     expect(result.tests).toEqual({ staticallyRecognized: 1 });
     expect(result.diagnostics).toEqual([]);
     expect(result.capabilities.status).toBe("partial");
-    expect(result.capabilities.limitations).toContain("custom-assertion-wrappers-not-followed");
+    expect(result.capabilities.limitations).toContain("arbitrary-assertion-wrappers-not-followed");
   });
 
   it.each([

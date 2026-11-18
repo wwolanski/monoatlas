@@ -1,6 +1,5 @@
-import { minimatch } from "minimatch";
-
 import { resolveTestingSystem, resolveTestingFileOwner, inspectTestFile } from "#src/domain/architecture/testing-system.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { assertChangeFields, assertRepositoryPath, createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
 
 const LEVELS = new Set(["unit", "integration", "e2e"]);
@@ -19,10 +18,8 @@ function destinationFor(file, level, language) {
 }
 
 function selectedBySuite(file, suite) {
-  const base = suite.cwd === "." ? "" : `${suite.cwd}/`;
-  const relative = file.startsWith(base) ? file.slice(base.length) : file;
-  return suite.files.include.some((pattern) => minimatch(relative, pattern, { dot: true })) &&
-    !suite.files.exclude.some((pattern) => minimatch(relative, pattern, { dot: true }));
+  return suite.files.include.some((pattern) => matchesPathGlob(file, pattern)) &&
+    !suite.files.exclude.some((pattern) => matchesPathGlob(file, pattern));
 }
 
 function caseVariantPath(root, destination, operations) {
@@ -84,7 +81,9 @@ export function planTestingSystemChange(input, operations) {
       context.block("classification-placement-unresolved", classification.path, "The explicit targets do not resolve to a declared test location."); continue;
     }
     const filename = destinationFor(classification.path, classification.level, candidate.language);
-    const destinationPath = filename ? `${placement.expectedPath}/${filename}` : null;
+    const destinationDir = placement.location.hostSuiteId && placement.location.status === "matched"
+      ? operations.path.dirname(classification.path) : placement.expectedPath;
+    const destinationPath = filename ? `${destinationDir}/${filename}` : null;
     const destinationOwnership = destinationPath ? resolveTestingFileOwner(system, destinationPath) : { status: "unmanaged" };
     const suites = system.suites.filter((suite) => suite.owner === destinationOwnership.owner && suite.kind === classification.level);
     const selectedSuite = destinationOwnership.status === "resolved" ? suites.find((suite) => selectedBySuite(destinationPath, suite)) : null;

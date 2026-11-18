@@ -172,6 +172,36 @@ describe("testing system model", () => {
     expect(crossOwner.location.status).toBe("matched");
   });
 
+  it("places cross-owner scenarios with an explicitly selected execution host", () => {
+    const hostModel = { ...model, technical: [...model.technical,
+      { id: "plugin", root: "services/server/plugin", language: "csharp" }] };
+    const suite = { ...declaration.suites[1], id: "bridge", kind: "integration", cwd: "services/server",
+      crossOwnerPlacement: "suite-owner", files: { include: ["services/server/**/*.integration.test.mjs"],
+        exclude: ["**/excluded.integration.test.mjs"] } };
+    const config = { ...declaration, owners: [...declaration.owners,
+      { owner: "technical:plugin", sourceRoots: ["src"], testRoot: "tests", management: "no-executable", reason: "Tested by the host." }],
+    suites: [...declaration.suites, suite] };
+    const system = resolveTestingSystem(hostModel, config);
+    const input = { path: "services/server/tests/integration/bridge/runtime.integration.test.mjs", level: "integration",
+      targets: [{ owner: "technical:server" }, { owner: "technical:plugin" }] };
+    expect(inspectTestFile(system, input)).toMatchObject({ owner: "technical:server", targets: input.targets,
+      expectedPath: "services/server/tests/integration", location: { status: "matched", hostSuiteId: "bridge" } });
+    const overlap = resolveTestingSystem(hostModel, { ...config, suites: [...config.suites, { ...suite, id: "overlap" }] });
+    expect(inspectTestFile(overlap, { ...input, suiteId: "bridge" }))
+      .toMatchObject({ expectedPath: "tests/integration", location: { status: "misplaced" } });
+    expect(inspectTestFile(system, { ...input, path: "services/server/tests/integration/excluded.integration.test.mjs" }))
+      .toMatchObject({ expectedPath: "tests/integration", location: { status: "misplaced" } });
+    expect(inspectTestFile(system, { ...input, path: "services/server/plugin/tests/integration/runtime.integration.test.mjs" }))
+      .toMatchObject({ owner: "technical:plugin", expectedPath: "tests/integration", location: { status: "misplaced" } });
+    expect(inspectTestFile(system, { ...input, level: "e2e" })).toMatchObject({ expectedPath: "tests/e2e" });
+    const e2e = resolveTestingSystem(hostModel, { ...config, suites: [...config.suites,
+      { ...suite, id: "host-e2e", kind: "e2e", files: { include: ["services/server/tests/e2e/**/*.e2e.test.mjs"], exclude: [] } }] });
+    expect(inspectTestFile(e2e, { ...input, path: "services/server/tests/e2e/runtime.e2e.test.mjs", level: "e2e" }))
+      .toMatchObject({ expectedPath: "services/server/tests/e2e", location: { status: "matched", hostSuiteId: "host-e2e" } });
+    expect(validateTestingSystemConfig({ ...config, suites: [{ ...suite, cwd: "." }] }, hostModel))
+      .toContainEqual(expect.objectContaining({ code: "invalid-cross-owner-host" }));
+  });
+
   it("assigns a nested package test to the deepest declared owner even when a parent suite selects it", () => {
     const nestedModel = { ...model, packages: [{ id: "nested", root: "apps/client/packages/nested", contract: null }] };
     const nestedDeclaration = { ...declaration,

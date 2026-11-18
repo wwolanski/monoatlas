@@ -507,7 +507,7 @@ describe("checkTestingSystem", () => {
 
     expect(result.inventory.files.find(({ path: current }) => current === filename)).toMatchObject({ runner: "node-test", executable: true, level: "unit" });
     expect(result.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-035"))).toEqual([]);
-    expect(result.limitations.some(({ capability, reason }) => capability === "test-quality" && reason.includes("custom-assertion-wrappers-not-followed"))).toBe(true);
+    expect(result.limitations.some(({ capability, reason }) => capability === "test-quality" && reason.includes("arbitrary-assertion-wrappers-not-followed"))).toBe(true);
     expect(result.records.find(({ ruleId, owner }) => ruleId === "TEST-035" && owner === "application:client").scope.coverage).toBe("unknown");
     expect(result.records.find(({ ruleId, owner }) => ruleId === "VITEST-001" && owner === "application:client").executor.rule).toBe("testing-quality/node-test");
   });

@@ -65,8 +65,11 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     summary,
     reason,
     fix,
+    ...(code === "VITEST-001" ? { details: [
+      "The Node recognizer follows supported same-file helper calls and callback invocations, including observed async calls and subtests. Arbitrary imported wrappers and dynamic dispatch are outside the bounded static analysis.",
+    ] } : {}),
     ...(code === "VITEST-019" ? { details: [
-      "Disabled or pending declarations violate this requirement. A conditional Playwright runtime annotation with an explicit reason does not disable the declaration; actual skipped cases and required variants remain subject to TEST-031 and test-gate evidence.",
+      "Disabled or pending declarations violate this requirement. Conditional Node skip options defer the skip decision to runtime. Playwright supports conditional runtime annotations with an explicit reason. Actual skips and required variants remain subject to TEST-031 and test-gate evidence.",
     ] } : {}),
     capability: runnerNeutral ? `tests.quality.${code.toLowerCase()}` : `tests.vitest.${Array.isArray(ruleOrRules) ? "valid-expect" : ruleOrRules}`,
     certainty: "static-approximation",
