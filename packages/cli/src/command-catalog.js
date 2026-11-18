@@ -44,7 +44,7 @@ const pathArgument = [{ name: "<path>", description: "Repository path, relative 
 export const commandCatalog = {
   check: {
     group: "Check code",
-    summary: "Run all enabled quality checks (default command).",
+    summary: "Run all enabled quality checks.",
     arguments: [],
     passthrough: true,
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,

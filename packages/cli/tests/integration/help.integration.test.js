@@ -63,10 +63,13 @@ afterEach(() => {
 describe("CLI help", () => {
   it("groups root help aliases and explains the repository configuration", async () => {
     const help = await helpText(["--help"]);
+    expect(await helpText([])).toBe(help);
     expect(await helpText(["-h"])).toBe(help);
     expect(await helpText(["help"])).toBe(help);
 
     for (const command of commands) expect(help).toContain(`repoatlas ${command}`);
+    expect(help).not.toMatch(/^  repoatlas(?:\s{2,}|$)/m);
+    expect(help).not.toContain("default command");
     expect(help).toContain(".repoatlas/config.yaml");
     expect(help).toMatch(/configuration/i);
     expect(help).toContain("plan --help");
@@ -259,7 +262,7 @@ describe("CLI help", () => {
     fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Help must not load extensions");\n');
     const before = snapshot(root);
 
-    for (const argv of [["seed", "--help"], ["help", "init"]]) {
+    for (const argv of [[], ["seed", "--help"], ["help", "init"]]) {
       const result = spawnSync(process.execPath, [cliPath, ...argv], { cwd: root, encoding: "utf8" });
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
@@ -268,11 +271,8 @@ describe("CLI help", () => {
     }
   });
 
-  it("keeps bare invocation on check and consumes check's text format option", async () => {
+  it("consumes check's text format option when the command is omitted", async () => {
     const root = temporaryRoot();
-    const defaultRun = await runRepoAtlas({ root, argv: [], write() {} });
-    expect(defaultRun.command).toBe("check");
-
     const output = [];
     const formattedRun = await runRepoAtlas({ root, argv: ["--format=text"], write: (line) => output.push(line) });
     expect(formattedRun.command).toBe("check");

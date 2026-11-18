@@ -71,7 +71,7 @@ describe("check execution list", () => {
     expect(text.indexOf("repoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
   });
 
-  it.each([{ argv: [] }, { argv: ["check"] }])("shows findings and execution errors without execution details by default with $argv", async ({ argv }) => {
+  it("shows findings and execution errors without execution details by default", async () => {
     const report = result();
     report.diagnostics.push({ ...report.diagnostics[0], severity: "warning", message: "Server warning" });
     report.summary = { problems: 2, errors: 1, warnings: 1, info: 0 };
@@ -83,7 +83,7 @@ describe("check execution list", () => {
     });
     const lines = [];
     const writeOutput = vi.fn();
-    const returned = await runRepoAtlas({ root, argv, write: line => lines.push(line), writeOutput });
+    const returned = await runRepoAtlas({ root, argv: ["check"], write: line => lines.push(line), writeOutput });
     const text = lines.join("\n");
     expect(returned).toBe(report);
     expect(text).toContain("Server finding");

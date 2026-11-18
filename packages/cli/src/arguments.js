@@ -22,7 +22,7 @@ function knownCommand(command, helpContext) {
 }
 
 export function parseArguments(argv) {
-  const args = [...argv];
+  const args = argv.length ? [...argv] : ["--help"];
   const explicitCommand = args[0] && !args[0].startsWith("-");
   const command = explicitCommand ? knownCommand(args.shift()) : "check";
   if (command === "help") {

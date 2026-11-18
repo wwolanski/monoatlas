@@ -35,7 +35,7 @@ export function printHelp(write, command) {
   }
   write([
     "RepoAtlas — repository quality and architecture",
-    "Usage:\n  repoatlas <command> [arguments] [options]\n  repoatlas                 Run check (the default command).",
+    "Usage:\n  repoatlas <command> [arguments] [options]",
     ...[...groups].map(([group, entries]) => `${group}:\n${rows(entries)}`),
     "Command help:\n  repoatlas <command> --help\n  repoatlas help <command>\n  Shows that command's arguments, options, defaults and examples. -h also works.",
     "Configuration files:\n  .repoatlas/config.yaml declares workspaces, application/package owners and tooling.\n  Tool inputs use tooling.paths.source; repository rule controls use tooling.rules.\n  These are file settings. CLI options are listed in each command's help.\n  Run repoatlas init to prepare configuration for an existing repository.",
