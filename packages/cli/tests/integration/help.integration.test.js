@@ -68,7 +68,7 @@ describe("CLI help", () => {
     expect(await helpText(["help"])).toBe(help);
 
     for (const command of commands) expect(help).toContain(`repoatlas ${command}`);
-    expect(help).not.toMatch(/^  repoatlas(?:\s{2,}|$)/m);
+    expect(help).not.toMatch(/^ {2}repoatlas(?:\s{2,}|$)/m);
     expect(help).not.toContain("default command");
     expect(help).toContain(".repoatlas/config.yaml");
     expect(help).toMatch(/configuration/i);
