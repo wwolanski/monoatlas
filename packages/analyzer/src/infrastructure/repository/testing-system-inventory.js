@@ -11,7 +11,7 @@ const LEVEL_NAME = /\.(unit|integration|e2e)\.test\.[cm]?[jt]sx?$/i;
 const TEST_RUNNER_MODULES = new Set(["vitest", "node:test", "@playwright/test", "playwright/test"]);
 const TEST_REGISTRATION_METHODS = new Set(["concurrent", "describe", "each", "fails", "for", "it", "only", "parallel", "retry", "runIf", "sequential", "serial", "skip", "skipIf", "suite", "test", "todo"]);
 const OWNER_OUTPUT_DIRECTORIES = new Set(["generated", "dist", "build", "coverage", "test-results", "playwright-report", "release", "releases"]);
-const VENDOR_DIRECTORIES = new Set(["node_modules", "vendor", "vendors", "third_party", "third-party", "site-packages"]);
+const VENDOR_DIRECTORIES = new Set([".git", ".codegraph", "node_modules", "vendor", "vendors", "third_party", "third-party", "site-packages"]);
 const VIRTUAL_ENV_DIRECTORIES = new Set([".venv", ".tox", ".nox"]);
 const MARKED_VIRTUAL_ENV_DIRECTORIES = new Set(["venv", "env", "virtualenv"]);
 const GENERATED_CACHE_DIRECTORIES = new Set(["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"]);
@@ -465,7 +465,8 @@ function defaultRole(root, file, segments, ownerRoot, testRoot, detectedTest, di
   if (/\.snap$/.test(lower) || segments.includes("__snapshots__")) return ["snapshot", "snapshot-path"];
   const ownerRelative = ownerRoot ? path.posix.relative(ownerRoot, file) : file;
   if (OWNER_OUTPUT_DIRECTORIES.has(ownerRelative.split("/")[0]?.toLowerCase()) ||
-      GENERATED_CACHE_DIRECTORIES.has(segments.at(-2)?.toLowerCase()) || /\.generated\./i.test(file)) return ["generated", "path-or-name"];
+      segments.slice(0, -1).some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase())) ||
+      /\.generated\./i.test(file)) return ["generated", "path-or-name"];
   if (segments.some((part) => part.toLowerCase() === "support")) {
     if (detectedTest || discoveredTest || namedCandidate && assignedTest) return ["test", detectedTest ? "runner-api" : assignedTest ? "assigned-support-test" : "runner-discovery"];
     return ["support", "path-segment"];
@@ -483,17 +484,6 @@ function defaultRole(root, file, segments, ownerRoot, testRoot, detectedTest, di
 
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 
-function mayMatchBelow(directory, pattern) {
-  if (typeof pattern !== "string" || pattern.startsWith("!")) return false;
-  const prefix = pattern.split(/[*!?[]/, 1)[0].replace(/\/$/, "");
-  if (!prefix) return true;
-  return inside(directory, prefix) || inside(prefix, directory);
-}
-
-function selectorMayMatchBelow(directory, suites) {
-  return suites.some((suite) => suite?.files?.include?.some((pattern) => mayMatchBelow(directory, pattern)));
-}
-
 function isVirtualEnvironmentDirectory(root, relative) {
   const name = relative.split("/").at(-1)?.toLowerCase();
   if (VIRTUAL_ENV_DIRECTORIES.has(name)) return true;
@@ -506,7 +496,6 @@ function isVirtualEnvironmentDirectory(root, relative) {
 
 function excludedDirectoryRole(root, relative, owners, ignorePatterns) {
   const segments = relative.split("/");
-  if (segments.some((part) => [".git", ".codegraph"].includes(part.toLowerCase()))) return "vendor";
   if (segments.some((part) => VENDOR_DIRECTORIES.has(part.toLowerCase())) || isVirtualEnvironmentDirectory(root, relative)) return "vendor";
   if (segments.some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()))) return "generated";
   const ownerRoot = ownerRootFor(relative, owners);
@@ -530,6 +519,10 @@ function compileSuites(suites, cache) {
     suite,
     include: (suite?.files?.include ?? []).map((pattern) => matcher(pattern, cache)),
     exclude: (suite?.files?.exclude ?? []).map((pattern) => matcher(pattern, cache)),
+    // A literal path ending in /** excludes the entire subtree. Other patterns
+    // still apply to each candidate through the normal matcher.
+    excludedTrees: (suite?.files?.exclude ?? []).filter((pattern) => /^[\w.@/-]+\/\*\*$/.test(pattern))
+      .map((pattern) => pattern.slice(0, -3)),
   }));
 }
 
@@ -537,8 +530,30 @@ function matchesAny(file, matchers) {
   return matchers.some((compiled) => compiled.match(file));
 }
 
-function pathIsInSelector(file, suites, compiledSuites = compileSuites(suites, new Map())) {
-  return compiledSuites.some(({ include, exclude }) => matchesAny(file, include) && !matchesAny(file, exclude));
+function pathIsInSelector(file, suites) {
+  return suites.some(({ include, exclude }) => matchesAny(file, include) && !matchesAny(file, exclude));
+}
+
+function suitesBelow(directory, suites) {
+  return suites.filter(({ include, excludedTrees }) => !excludedTrees.some((tree) => inside(tree, directory)) &&
+    include.some((pattern) => pattern.match(directory, true)));
+}
+
+function readDirectory(root, relative, issues) {
+  try { return fs.readdirSync(path.join(root, relative), { withFileTypes: true }); }
+  catch (error) {
+    if (error.code !== "ENOENT") issues.push({ code: "inventory-read-error", path: relative, message: error.message });
+    return [];
+  }
+}
+
+// Probe only directory entries, never read payload files or follow symlinks.
+function selectsBoundaryFiles(root, directory, suites, issues) {
+  return suites.length > 0 && readDirectory(root, directory, issues).some((entry) => {
+    const child = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return selectsBoundaryFiles(root, child, suitesBelow(child, suites), issues);
+    return (entry.isFile() || entry.isSymbolicLink()) && pathIsInSelector(child, suites);
+  });
 }
 
 function ownerSourceRootFor(file, owners, roots = ownerRootIndex(owners)) {
@@ -598,15 +613,8 @@ function configuredIgnoreApplies(file, options) {
 }
 
 function walk(root, relative, records, issues, options = {}) {
-  let entries;
-  try { entries = fs.readdirSync(path.join(root, relative), { withFileTypes: true }); }
-  catch (error) {
-    if (error.code === "ENOENT") return;
-    issues.push({ code: "inventory-read-error", path: relative, message: error.message });
-    return;
-  }
   const names = new Map();
-  for (const entry of entries) {
+  for (const entry of readDirectory(root, relative, issues)) {
     const key = entry.name.toLocaleLowerCase("en-US");
     const previous = names.get(key);
     if (previous && previous !== entry.name) issues.push({ code: "case-collision", path: relative || ".", names: [previous, entry.name].sort() });
@@ -617,25 +625,29 @@ function walk(root, relative, records, issues, options = {}) {
       records.push({ path: child, role: "unknown", roleOrigin: "symbolic-link", symlink: true, language: sourceLanguage(child), executable: false, candidate: false, recognition: "unavailable" });
     } else if (entry.isDirectory()) {
       const boundaryRole = excludedDirectoryRole(root, child, options.owners, options.ignorePatterns);
+      if (!boundaryRole) {
+        walk(root, child, records, issues, options);
+        continue;
+      }
       const requiredBelow = options.requiredPaths?.some((file) => inside(child, file));
-      const selectedBelow = selectorMayMatchBelow(child, options.suites ?? []);
+      const candidates = suitesBelow(child, options.compiledSuites);
       const cacheBoundary = child.split("/").some((part) => GENERATED_CACHE_DIRECTORIES.has(part.toLowerCase()));
       const hardBoundary = boundaryRole === "vendor" || cacheBoundary;
       const generatedOutput = boundaryRole === "generated" && !cacheBoundary;
+      const selectsPayload = (hardBoundary || generatedOutput) && selectsBoundaryFiles(root, child, candidates, issues);
       const declaredScope = declaredScopeIntersects(child, options.owners ?? []);
-      const pruneIgnored = boundaryRole === "ignored" && !requiredBelow && !selectedBelow && !declaredScope;
-      const pruneGenerated = generatedOutput && (
-        isIgnoredPath(child, options.ignorePatterns ?? []) && !declaredScope && !requiredBelow && !selectedBelow || requiredBelow || selectedBelow
-      );
-      if (boundaryRole && (hardBoundary || pruneIgnored || pruneGenerated)) {
+      const pruneIgnored = boundaryRole === "ignored" && !requiredBelow && !candidates.length && !declaredScope;
+      const pruneGenerated = generatedOutput && (requiredBelow || selectsPayload ||
+        isIgnoredPath(child, options.ignorePatterns ?? []) && !declaredScope);
+      if (hardBoundary || pruneIgnored || pruneGenerated) {
         records.push({ path: child, role: boundaryRole, roleOrigin: "excluded-directory" });
-        if (selectedBelow && (hardBoundary || generatedOutput)) {
+        if (selectsPayload) {
           issues.push({ code: "inventory-boundary-selector", path: child, role: boundaryRole, source: "suite-declaration" });
         }
       } else walk(root, child, records, issues, options);
     } else if (entry.isFile()) {
       const ignored = configuredIgnoreApplies(child, options);
-      const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.suites ?? [], options.compiledSuites);
+      const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.compiledSuites);
       if (!ignored || selected) records.push({ path: child, stat: { size: entry.size }, ...(ignored ? { ignoredByConfiguration: true } : {}) });
     }
   }

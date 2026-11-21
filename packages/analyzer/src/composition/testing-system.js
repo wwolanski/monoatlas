@@ -51,6 +51,7 @@ async function compose(options, measurement) {
     const graph = await measure("graph", () => observeWorkspaceImports({ root, config, inventory, projects: projects.projects, projectErrors: projects.errors,
       resolverContext: createResolverContext() }));
     const checked = await runWorkspaceTestingAnalysis({ root, config, inventory, graph, standalone: true, signal, measure });
+    const inventoryIssues = checked.inventory.issues.map(({ code, path, source, role, message }) => ({ code, path, source, role, message }));
     const qualityRules = new Set(["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-016", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"]);
     const capabilitiesBySuite = Object.fromEntries(system.suites.map((suite) => {
       const files = checked.inventory.files.filter((file) => file.executable &&
@@ -64,7 +65,9 @@ async function compose(options, measurement) {
         qualityRules.has(record.ruleId) && record.status === "completed" && record.scope?.paths?.includes(file.path))) &&
         !(checked.unknown ?? []).some((entry) => files.some((file) => file.path === entry.path) && entry.ruleIds?.some((id) => qualityRules.has(id)));
       const state = (observed, source) => ({ status: observed ? "observed" : "unavailable", source });
-      return [suite.id, { inventory: state(files.length > 0 && checked.inventory.issues.length === 0, "repository test inventory"),
+      const inventoryReasons = files.length > 0 ? inventoryIssues : [...inventoryIssues, { code: "no-executable-suite-files" }];
+      return [suite.id, { inventory: { ...state(inventoryReasons.length === 0, "repository test inventory"),
+        ...(inventoryReasons.length > 0 ? { reasons: inventoryReasons } : {}) },
         imports: state(graphComplete, "workspace import graph"), quality: state(qualityComplete, "runner-specific static checker") }];
     }));
     return { files: checked.inventory.files, staticResult: { status: checked.diagnostics.some((item) => item.severity === "error") ? "failed" : "observed",

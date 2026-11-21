@@ -75,7 +75,8 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       if (!observation || !capabilities.has(capability)) continue;
       const status = observation.status === "observed" && inputsUnchanged && runnerHash === expected.value ? "observed" : "unavailable";
       capabilities.set(capability, { id: capability, status, source: "current-static-analysis",
-        ...(status === "unavailable" ? { reason: observation.status === "observed" ? "run-inputs-changed" : observation.reason ?? "static-capability-unavailable" } : {}) });
+        ...(status === "unavailable" ? { reason: observation.status === "observed" ? "run-inputs-changed" : observation.reason ?? "static-capability-unavailable" } : {}),
+        ...(observation.status === "unavailable" && observation.reasons?.length ? { reasons: observation.reasons } : {}) });
     }
     return { ...run, discovery,
       ...(Array.isArray(run.attempts) ? { attempts: run.attempts.map(normalizeCase) } : {}),

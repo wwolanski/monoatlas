@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
+import { formatDiagnostic } from "@repoatlas/analyzer/core";
 import { createTestingExampleConfiguration, testingExamples } from "#cli/commands/testing-examples.js";
 
 const operationNames = Object.freeze(["inspect", "discover", "run", "verify", "import", "schema", "example"]);
@@ -69,12 +70,46 @@ function loadEvidence(repositoryRoot, input) {
   }
 }
 
+function inventoryReasonLines(result) {
+  const observations = [
+    ...Object.entries(result.static?.capabilitiesBySuite ?? {}).map(([id, capabilities]) => [id, capabilities.inventory]),
+    ...(result.runs ?? []).map((run) => [run.scope?.suiteId, run.capabilities?.find(({ id }) => id === "inventory")]),
+  ];
+  return [...new Set(observations.flatMap(([suite, inventory]) => {
+    if (inventory?.status !== "unavailable") return [];
+    return (inventory.reasons ?? []).map(({ code, path, source, message }) =>
+      `Inventory unavailable for ${suite}: ${code}${path ? ` at ${path}` : ""}${source ? ` (${source})` : ""}${message ? ` — ${message}` : ""}`);
+  }))];
+}
+
 function formatTestingResult(operation, result) {
   const lines = [`RepoAtlas tests ${operation}: ${result.status ?? (result.ok ? "passed" : "insufficient")}`];
   for (const error of result.errors ?? []) lines.push(`ERROR ${error.stage ?? "testing"}${error.code ? ` ${error.code}` : ""}: ${error.message}`);
   for (const diagnostic of result.diagnostics ?? []) lines.push(`${diagnostic.severity ?? "error"} ${diagnostic.ruleId ?? diagnostic.code ?? "TEST"}: ${diagnostic.message}`);
   for (const limitation of result.limitations ?? []) lines.push(`LIMITATION: ${typeof limitation === "string" ? limitation : limitation.message ?? JSON.stringify(limitation)}`);
-  if (!result.errors?.length && !result.diagnostics?.length && !result.limitations?.length) lines.push(JSON.stringify(result.report ?? result.evidence ?? result));
+  const inventoryReasons = ["inspect", "run"].includes(operation) ? inventoryReasonLines(result) : [];
+  if (operation === "inspect") {
+    if (result.files) {
+      const analysis = result.static ?? {};
+      const executable = result.files.filter(({ executable }) => executable).length;
+      const suiteCount = Object.keys(analysis.capabilitiesBySuite ?? {}).length;
+      const diagnostics = analysis.diagnostics ?? [];
+      const unknownCount = analysis.unknown?.length ?? 0;
+      lines.push(`Scope: ${result.file?.path ?? "repository"}`,
+        `Inventory: ${result.files.length} files, ${executable} executable tests, ${suiteCount} suites`,
+        `Test execution: ${analysis.execution?.status ?? "not-run"}`,
+        `Static analysis: ${diagnostics.length} diagnostics, ${unknownCount} unknown observations`);
+      for (const diagnostic of diagnostics) lines.push("", formatDiagnostic(diagnostic));
+      for (const limitation of analysis.limitations ?? []) {
+        const scope = [limitation.capability, limitation.path].filter(Boolean).join(" at ");
+        const message = typeof limitation === "string" ? limitation : limitation.reason ?? limitation.message ?? limitation.code;
+        if (message) lines.push(`LIMITATION ${scope}: ${message}`);
+      }
+    }
+  } else if (lines.length === 1 && inventoryReasons.length === 0) {
+    lines.push(JSON.stringify(result.report ?? result.evidence ?? result));
+  }
+  for (const reason of inventoryReasons) lines.push(reason);
   return lines.join("\n");
 }
 

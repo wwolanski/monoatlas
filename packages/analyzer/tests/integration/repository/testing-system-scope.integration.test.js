@@ -173,7 +173,7 @@ describe("shared testing scope", () => {
     }));
   });
 
-  it("reports broad suite selectors at vendor boundaries without traversing vendor trees", () => {
+  it("reports broad suite selectors at vendor boundaries without inventorying vendor files", () => {
     const root = makeRoot();
     write(root, "node_modules/large-package/hidden.unit.test.js", 'import { test } from "vitest"; test("hidden", () => {});\n');
     const owner = managedOwner();
@@ -185,6 +185,39 @@ describe("shared testing scope", () => {
     expect(inventory.issues).toContainEqual(expect.objectContaining({
       code: "inventory-boundary-selector", path: "node_modules", role: "vendor", source: "suite-declaration",
     }));
+  });
+
+  it("checks payload filenames, glob depth and per-suite excludes at inventory boundaries", () => {
+    const root = makeRoot();
+    const ownTest = "tests/local.unit.test.js";
+    const cache = "tests/__pycache__";
+    const cachedTest = `${cache}/nested/copied.unit.test.js`;
+    write(root, ownTest);
+    write(root, `${cache}/file.cpython-324.pyc`);
+    const suite = (id, include, exclude = []) => ({ id, cwd: ".", files: { include: [include], exclude } });
+    const flat = suite("flat", "tests/*.unit.test.js");
+    const all = suite("all", "tests/**/*.js");
+    const excluded = suite("excluded", "tests/**/*.js", [`${cache}/**`]);
+    const inventory = (...suites) => collectTestingInventory({ root, suites });
+
+    expect(inventory(all).issues).toEqual([]);
+    write(root, cachedTest);
+    expect(inventory(flat).issues).toEqual([]);
+    expect(inventory(excluded).issues).toEqual([]);
+    const selected = inventory(flat, excluded, all);
+    expect(selected.issues).toEqual([{ code: "inventory-boundary-selector", path: cache,
+      role: "generated", source: "suite-declaration" }]);
+    expect(selected.files.find(({ path: file }) => file === ownTest)).toMatchObject({
+      candidate: true, executable: true, assignedSuites: ["all", "excluded", "flat"],
+    });
+    expect(selected.files.some(({ path: file }) => file === cachedTest)).toBe(false);
+
+    const discovered = collectTestingInventory({ root, suites: [excluded], discoveredFiles: [cachedTest] });
+    expect(discovered.issues).toEqual([{ code: "payload-discovery-conflict", path: cachedTest,
+      role: "generated", source: "runner-discovery" }]);
+    expect(discovered.files.find(({ path: file }) => file === cachedTest)).toMatchObject({
+      role: "generated", executable: false, discoveryConflict: true,
+    });
   });
 
   it("treats declared suite runners as authoritative for Vitest file quality", async () => {

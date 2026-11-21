@@ -61,9 +61,13 @@ function pack(name) {
   return filename;
 }
 
-function cli(args, accepted = [0]) {
+function testingCommand(args, format, accepted) {
   const cliPath = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const result = run(process.execPath, [cliPath, "tests", ...args, "--format", "json"], consumer, accepted);
+  return run(process.execPath, [cliPath, "tests", ...args, "--format", format], consumer, accepted);
+}
+
+function cli(args, accepted = [0]) {
+  const result = testingCommand(args, "json", accepted);
   let report;
   try { report = JSON.parse(result.stdout); }
   catch (error) { throw new Error(`Expected a JSON report: ${result.stdout}\n${result.stderr}`, { cause: error }); }
@@ -116,7 +120,8 @@ async function main() {
   system.suites = [
     { ...structuredClone(base), id: "alpha", files: { include: ["tests/scripts/alpha-*.unit.test.mjs"], exclude: [] },
       variants: [variant("first", ["1/2", "2/2"]), variant("second", ["1/2", "2/2"])] },
-    { ...structuredClone(base), id: "beta", files: { include: ["tests/scripts/beta-*.unit.test.mjs"], exclude: [] }, variants: [variant("node")] },
+    { ...structuredClone(base), id: "beta", files: { include: ["tests/scripts/beta-*.unit.test.mjs"], exclude: [] },
+      variants: [variant("node")], requiredCapabilities: ["inventory"] },
   ];
   const gate = { id: "all-native", scopeOwners: ["repository"],
     requiredSuites: system.suites.map((suite) => ({ suite: suite.id, variants: suite.variants.map(({ id }) => id) })),
@@ -130,7 +135,17 @@ async function main() {
   }
   writeJson(".repoatlas/config.yaml", config);
 
-  cli(["inspect"]);
+  const cache = "tests/scripts/__pycache__";
+  write(`${cache}/identity.cpython-324.pyc`, "compiled Python payload\n");
+  const inspection = cli(["inspect"]);
+  assert.equal(inspection.static.capabilitiesBySuite.alpha.inventory.status, "observed");
+  assert.equal(inspection.static.capabilitiesBySuite.alpha.inventory.reasons, undefined);
+  const inspectionText = testingCommand(["inspect"], "text", [0]).stdout;
+  assert.match(inspectionText, /^RepoAtlas tests inspect: observed/m);
+  assert.match(inspectionText, /^Scope: repository/m);
+  assert.match(inspectionText, /^Inventory: \d+ files, 3 executable tests, 2 suites/m);
+  assert.match(inspectionText, /^Test execution: not-run/m);
+  assert.doesNotMatch(inspectionText, /^\s*\{"apiVersion"/m);
   const discovered = cli(["discover", "--suite", "alpha", "--variant", "first"], [0, 3]);
   assert.deepEqual(discovered.selectedFiles, ["tests/scripts/alpha-a.unit.test.mjs", "tests/scripts/alpha-b.unit.test.mjs"]);
   const first = cli(["run", "--gate", gate.id]);
@@ -160,6 +175,55 @@ async function main() {
   assert.ok(changed.results.some(({ reused }) => reused === false), "changed inputs execute again");
   assert.equal(cli(["verify", "--gate", gate.id], [1, 2, 3]).passed, false);
   write("scripts/identity.js", sources["scripts/identity.js"]);
+
+  const copied = `${cache}/nested/alpha-copy.unit.test.mjs`;
+  write(copied, sources["tests/scripts/identity.unit.test.mjs"]);
+  const alpha = system.suites[0];
+  const originalFiles = alpha.files;
+  alpha.files = { include: ["tests/scripts/**/alpha-*.unit.test.mjs"], exclude: [] };
+  writeJson(".repoatlas/config.yaml", config);
+  const overlapping = cli(["inspect"], [0, 1]);
+  const blockedInventory = overlapping.static.capabilitiesBySuite.alpha.inventory;
+  assert.equal(blockedInventory.status, "unavailable");
+  const boundaryReason = { code: "inventory-boundary-selector", path: cache, source: "suite-declaration", role: "generated" };
+  assert.deepEqual(blockedInventory.reasons.find(({ code }) => code === boundaryReason.code), boundaryReason);
+  const expectedReasonText = (suite) => `Inventory unavailable for ${suite}: inventory-boundary-selector at ${cache} (suite-declaration)`;
+  assert.ok(testingCommand(["inspect"], "text", [0, 1]).stdout.includes(expectedReasonText("alpha")));
+  assert.ok(overlapping.files.every(({ path: file, executable }) => file !== copied || executable === false),
+    "selected cache payload cannot become an executable test");
+  const betaRun = ["run", "--suite", "beta", "--variant", "node"];
+  const blockedRun = cli(betaRun, [3]);
+  assert.equal(blockedRun.status, "insufficient");
+  const runInventory = blockedRun.runs[0].capabilities.find(({ id }) => id === "inventory");
+  assert.equal(runInventory.status, "unavailable");
+  assert.deepEqual(runInventory.reasons, blockedInventory.reasons);
+  const runText = testingCommand(betaRun, "text", [3]).stdout;
+  assert.ok(runText.includes(expectedReasonText("beta")));
+  assert.doesNotMatch(runText, /^\s*\{"apiVersion"/m);
+  alpha.files.exclude.push(`${cache}/**`);
+  writeJson(".repoatlas/config.yaml", config);
+  assert.equal(cli(["inspect"]).static.capabilitiesBySuite.alpha.inventory.status, "observed");
+  passed(cli(["run", "--gate", gate.id]), "gate with explicitly excluded cache payload");
+  alpha.files = originalFiles;
+  writeJson(".repoatlas/config.yaml", config);
+  fs.rmSync(path.join(consumer, cache), { recursive: true });
+
+  const missingAssertion = "tests/scripts/alpha-a.unit.test.mjs";
+  const originalTest = fs.readFileSync(path.join(consumer, missingAssertion), "utf8");
+  write(missingAssertion, 'import test from "node:test";\ntest("has no assertions", () => {});\n');
+  const violations = cli(["inspect"], [1]);
+  assert.ok(violations.static.diagnostics.some(({ ruleId, location }) => ruleId === "VITEST-001" && location.file === missingAssertion));
+  const violationText = testingCommand(["inspect"], "text", [1]).stdout;
+  assert.match(violationText, /^RepoAtlas tests inspect: failed/m);
+  assert.match(violationText, /^ERROR VITEST-001\ntests\/scripts\/alpha-a\.unit\.test\.mjs/m);
+  assert.doesNotMatch(violationText, /^\s*\{"apiVersion"/m);
+  write(missingAssertion, originalTest);
+  writeJson(".repoatlas/config.yaml", {});
+  assert.equal(cli(["inspect"], [2]).status, "configuration-error");
+  const configurationText = testingCommand(["inspect"], "text", [2]).stdout;
+  assert.match(configurationText, /^RepoAtlas tests inspect: configuration-error/m);
+  assert.match(configurationText, /^ERROR .*\.repoatlas\/config\.yaml/m);
+  writeJson(".repoatlas/config.yaml", config);
 
   if (process.argv.includes("--benchmark")) {
     const testing = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/testing")).href);
