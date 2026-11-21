@@ -164,6 +164,31 @@ describe("testing input fingerprints", () => {
     await expect(checkpoint.fingerprint(requests[0])).rejects.toMatchObject({ code: "TEST_FINGERPRINT_CHECKPOINT_RETIRED" });
   });
 
+  it("hashes every byte of a large owner input and observes a same-size change at a new checkpoint", async () => {
+    const root = await temporaryDirectory();
+    const filename = path.join(root, "payload.bin");
+    const bytes = Buffer.alloc(2 * 1024 * 1024 + 7, 42);
+    await writeFile(filename, bytes);
+    const timestamp = new Date("2026-01-01T00:00:00.000Z");
+    await utimes(filename, timestamp, timestamp);
+    const session = createTestInputFingerprintSession({ root, system: { owners: [{ sourceRoots: ["."] }] } });
+    try {
+      const first = await session.checkpoint();
+      const before = await first.fingerprint({});
+      expect(before.inputs.find(({ path: inputPath }) => inputPath === "payload.bin")?.sha256)
+        .toBe(createHash("sha256").update(bytes).digest("hex"));
+      bytes[bytes.length - 1] = 1;
+      await writeFile(filename, bytes);
+      await utimes(filename, timestamp, timestamp);
+      const second = await session.checkpoint();
+      const after = await second.fingerprint({});
+      expect(after.inputs.find(({ path: inputPath }) => inputPath === "payload.bin")?.sha256)
+        .toBe(createHash("sha256").update(bytes).digest("hex"));
+      expect(diffTestingInputs(before, after)).toMatchObject({ modified: ["payload.bin"] });
+      expect(second.statistics()).toMatchObject({ repositoryFilesRead: 1, repositoryBytesRead: bytes.length });
+    } finally { session.close(); }
+  });
+
   it("rehashes content at each checkpoint despite unchanged size and mtime and isolates concurrent sessions", async () => {
     const root = await temporaryDirectory();
     for (const directory of ["src", "tests", "scripts", ".repoatlas"]) await mkdir(path.join(root, directory));

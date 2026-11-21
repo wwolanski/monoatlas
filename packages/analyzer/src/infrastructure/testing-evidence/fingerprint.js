@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
+import { createReadStream } from "node:fs";
 import { lstat, readFile, readlink, readdir } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -11,6 +12,7 @@ const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const IGNORED_TOOL_OUTPUT = /(^|\/)(?:\.git|\.codegraph|node_modules|coverage|dist|test-results|playwright-report)(\/|$)/;
 const TOOL_FILES = new Set(["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb"]);
 const SKIP_DIRECTORIES = new Set([".git", ".codegraph", "node_modules", "coverage", "dist", "test-results", "playwright-report"]);
+const STREAM_DIGEST_THRESHOLD = 1024 * 1024;
 
 const compareText = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const inside = (root, target) => {
@@ -46,6 +48,17 @@ async function contentDigest(root, relative, statistics) {
     const stat = await lstat(filename);
     if (stat.isSymbolicLink()) return sha256(`symlink:${await readlink(filename)}`);
     if (!stat.isFile()) return sha256(`non-file:${stat.mode}`);
+    if (stat.size >= STREAM_DIGEST_THRESHOLD) {
+      const hash = createHash("sha256");
+      let bytes = 0;
+      for await (const chunk of createReadStream(filename, { highWaterMark: 256 * 1024 })) {
+        hash.update(chunk);
+        bytes += chunk.byteLength;
+      }
+      statistics.repositoryFilesRead += 1;
+      statistics.repositoryBytesRead += bytes;
+      return hash.digest("hex");
+    }
     const contents = await readFile(filename);
     statistics.repositoryFilesRead += 1;
     statistics.repositoryBytesRead += contents.byteLength;
