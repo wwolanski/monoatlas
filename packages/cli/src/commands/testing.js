@@ -82,12 +82,29 @@ function inventoryReasonLines(result) {
   }))];
 }
 
+function inputChangeLines(result) {
+  const diffs = [result.inputChanges, ...(result.runs ?? []).flatMap(({ inputChanges, runnerInputChanges }) => [inputChanges, runnerInputChanges])];
+  const lines = new Set();
+  for (const diff of diffs) {
+    if (!diff || diff.before === diff.after) continue;
+    for (const [kind, paths] of [["Added", diff.added], ["Removed", diff.removed], ["Modified", diff.modified]]) {
+      for (const filename of paths) lines.add(`${kind} test input: ${filename}`);
+    }
+    if (diff.metadataChanged) lines.add("Test execution metadata changed.");
+    if (!diff.metadataChanged && !diff.added.length && !diff.removed.length && !diff.modified.length) {
+      lines.add("Test input fingerprint changed without an identified path.");
+    }
+  }
+  return lines;
+}
+
 function formatTestingResult(operation, result) {
   const lines = [`RepoAtlas tests ${operation}: ${result.status ?? (result.ok ? "passed" : "insufficient")}`];
   for (const error of result.errors ?? []) lines.push(`ERROR ${error.stage ?? "testing"}${error.code ? ` ${error.code}` : ""}: ${error.message}`);
   for (const diagnostic of result.diagnostics ?? []) lines.push(`${diagnostic.severity ?? "error"} ${diagnostic.ruleId ?? diagnostic.code ?? "TEST"}: ${diagnostic.message}`);
   for (const limitation of result.limitations ?? []) lines.push(`LIMITATION: ${typeof limitation === "string" ? limitation : limitation.message ?? JSON.stringify(limitation)}`);
   const inventoryReasons = ["inspect", "run"].includes(operation) ? inventoryReasonLines(result) : [];
+  const inputChanges = ["discover", "run", "verify"].includes(operation) ? inputChangeLines(result) : new Set();
   if (operation === "inspect") {
     if (result.files) {
       const analysis = result.static ?? {};
@@ -106,10 +123,11 @@ function formatTestingResult(operation, result) {
         if (message) lines.push(`LIMITATION ${scope}: ${message}`);
       }
     }
-  } else if (lines.length === 1 && inventoryReasons.length === 0) {
+  } else if (lines.length === 1 && inventoryReasons.length === 0 && inputChanges.size === 0) {
     lines.push(JSON.stringify(result.report ?? result.evidence ?? result));
   }
   for (const reason of inventoryReasons) lines.push(reason);
+  for (const change of inputChanges) lines.push(change);
   return lines.join("\n");
 }
 

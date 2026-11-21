@@ -1,5 +1,6 @@
 import { aggregateTestRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
 
 const STATUS_CODE = Object.freeze({ passed: 0, observed: 0, "not-required": 0, failed: 1, "configuration-error": 2, "execution-error": 2, insufficient: 3, stale: 3, partial: 3, "not-declared": 3 });
 const exitCodeFor = (status) => STATUS_CODE[status] ?? 3;
@@ -81,7 +82,8 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     return { ...run, discovery,
       ...(Array.isArray(run.attempts) ? { attempts: run.attempts.map(normalizeCase) } : {}),
       ...(Array.isArray(run.cases) ? { cases: run.cases.map(normalizeCase) } : {}),
-      runGroupId, runnerFingerprint: run.fingerprint, fingerprint: expected, capabilities: [...capabilities.values()],
+      runGroupId, runnerFingerprint: run.fingerprint, fingerprint: expected, inputChanges: diffTestingInputs(expected, after),
+      capabilities: [...capabilities.values()],
       inputsUnchanged, errors, trust: { status: "local", source: "repoatlas-runner" } };
   };
 
@@ -96,8 +98,9 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   });
   const checkpoint = async (root, system, requests, selectedRequests = requests) => {
     if (repository.checkpoint) {
-      const { generation, fingerprints } = await repository.checkpoint(root, system, requests, selectedRequests);
-      return { generation, fingerprints: Object.fromEntries(selectedRequests.map((request, index) => [requestKey(request), fingerprints[index]])) };
+      const { generation, generationFingerprint, fingerprints } = await repository.checkpoint(root, system, requests, selectedRequests);
+      return { generation, generationFingerprint,
+        fingerprints: Object.fromEntries(selectedRequests.map((request, index) => [requestKey(request), fingerprints[index]])) };
     }
     const values = repository.fingerprints ? await repository.fingerprints(root, system, requests)
       : await Promise.all(requests.map(({ suite, variant }) => fingerprint(root, system, suite, variant)));
@@ -108,8 +111,12 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   const checkSignal = (signal) => {
     if (signal?.aborted) throw Object.assign(new Error("Test operation cancelled."), { code: "ABORT_ERR" });
   };
-  const staleResult = (prepared) => ({ apiVersion: "repoatlas.test-gate/v1", status: "stale", passed: false, exitCode: 3,
-    freshness: { status: "stale" }, reasons: ["inputs-changed-during-session"], session: prepared.statistics });
+  const generationChanges = (before, after) => diffTestingInputs(before.generationFingerprint, after.generationFingerprint);
+  const staleResult = (prepared, inputChanges = prepared.inputChanges) => ({
+    apiVersion: "repoatlas.test-gate/v1", status: "stale", passed: false, exitCode: 3,
+    freshness: { status: "stale" }, reasons: ["inputs-changed-during-session"], session: prepared.statistics,
+    ...(inputChanges ? { inputChanges } : {}),
+  });
   async function prepare(input, model, system, requests) {
     checkSignal(input.signal);
     input.onProgress?.({ phase: "fingerprint" });
@@ -127,7 +134,8 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     checkSignal(input.signal);
     const after = await checkpoint(input.root, system, requests, []);
     checkSignal(input.signal);
-    return { model, system, requests, files, staticResult, ...before, current: sameGeneration(before, after),
+    const current = sameGeneration(before, after);
+    return { model, system, requests, files, staticResult, ...before, current, inputChanges: current ? null : generationChanges(before, after),
       statistics: { staticAnalyses: 1, variants: requests.length, runnerConcurrency: 1 } };
   }
   async function runPrepared({ root, suiteId, variantId, signal, onProgress }, prepared) {
@@ -138,11 +146,12 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const results = [];
     const runGroupId = newRunGroupId();
     let current = true;
+    let inputChanges = null;
     for (const shard of variant.shards?.length ? variant.shards : ["default"]) {
       checkSignal(signal);
       onProgress?.({ phase: "fingerprint", suiteId, variantId, shard });
       const beforeAll = await checkpoint(root, system, prepared.requests, [{ suite, variant }]);
-      if (!sameGeneration(prepared, beforeAll)) return { ...staleResult(prepared), suiteId, variantId, runs: results };
+      if (!sameGeneration(prepared, beforeAll)) return { ...staleResult(prepared, generationChanges(prepared, beforeAll)), suiteId, variantId, runs: results };
       const before = beforeAll.fingerprints[`${suiteId}:${variantId}`];
       const shardVariant = { ...variant, shard };
       onProgress?.({ phase: "runner", suiteId, variantId, shard });
@@ -158,14 +167,17 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       onProgress?.({ phase: "evidence", suiteId, variantId, shard });
       await evidenceStore?.save(root, normalized, { origin: "local-execution" });
       checkSignal(signal);
-      if (!current) break;
+      if (!current) {
+        inputChanges = generationChanges(prepared, afterAll);
+        break;
+      }
     }
     const aggregate = aggregateTestRuns(results, suiteId, variantId);
     aggregate.discovery = groupDiscovery(results, expectedSuiteFiles(suite, staticFiles));
     const execution = evaluateTestExecution({ suite, variant, evidence: aggregate, expectedFingerprint: aggregate?.fingerprint, quarantine: system.quarantine });
     return { apiVersion: "repoatlas.test-gate/v1", status: current ? execution.status : "stale", passed: current && execution.passed, suiteId, variantId,
       fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution }], limitations: execution.limitations,
-      exitCode: current ? exitCodeFor(execution.status) : 3 };
+      ...(inputChanges ? { inputChanges } : {}), exitCode: current ? exitCodeFor(execution.status) : 3 };
   }
 
   async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }, prepared) {
@@ -316,8 +328,10 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       if (results.length === 1) return { ...results[0], session: prepared.statistics };
       const exitCode = results.some((entry) => entry.exitCode === 2) ? 2 : results.some((entry) => entry.exitCode === 1) ? 1
         : results.some((entry) => entry.exitCode !== 0) ? 3 : 0;
-      return { apiVersion: "repoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : results.some((entry) => entry.status === "stale") ? "stale" : "insufficient",
+      const stale = results.find((entry) => entry.status === "stale");
+      return { apiVersion: "repoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : stale ? "stale" : "insufficient",
         passed: exitCode === 0, exitCode, results, runs: results.flatMap((entry) => entry.runs ?? []),
+        ...(stale?.inputChanges ? { inputChanges: stale.inputChanges } : {}),
         suites: results.flatMap((entry) => entry.suites ?? []), session: prepared.statistics };
     },
     async runGate(input) {
@@ -342,12 +356,12 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
         }
         const result = await runPrepared({ ...input, suiteId: suite.id, variantId: variant.id }, prepared);
         results.push({ ...result, reused: false });
-        if (result.status === "stale") return { ...staleResult(prepared), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
+        if (result.status === "stale") return { ...staleResult(prepared, result.inputChanges), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
       }
       input.onProgress?.({ phase: "verify", gateId: gate.id });
       const fingerprints = await checkpoint(input.root, system, requests);
       checkSignal(input.signal);
-      if (!sameGeneration(prepared, fingerprints)) return { ...staleResult(prepared), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
+      if (!sameGeneration(prepared, fingerprints)) return { ...staleResult(prepared, generationChanges(prepared, fingerprints)), gateId: gate.id, results, runs: results.flatMap((entry) => entry.runs ?? []) };
       const verified = await verifyPrepared(input, { ...prepared, fingerprints: fingerprints.fingerprints });
       checkSignal(input.signal);
       return { ...verified, results, session: prepared.statistics };

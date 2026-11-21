@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createTestInputFingerprintSession, fingerprintTestInputs, fingerprintTestInputsCheckpoint, fingerprintTestInputsMany } from "#src/infrastructure/testing-evidence/fingerprint.js";
+import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
 
 const temporaryDirectories = [];
 async function temporaryDirectory() {
@@ -269,13 +270,18 @@ describe("testing input fingerprints", () => {
     expect(measurements.at(-1)).toMatchObject({ fingerprints: 1, generationIdentities: 1, enumerations: 1,
       commandCollections: 2, repositoryFilesRead: 5, runtimeCollections: 1 });
     const repeated = await fingerprintTestInputsCheckpoint({ ...options, selectedRequests: [] });
-    expect(repeated).toEqual({ generation: initial.generation, fingerprints: [] });
+    expect(repeated).toEqual({ generation: initial.generation, generationFingerprint: initial.generationFingerprint, fingerprints: [] });
     await writeFile(helper, "helper-later");
     const changedOtherSuite = await fingerprintTestInputsCheckpoint({ ...options, selectedRequests: [requests[0]] });
     expect(changedOtherSuite.generation).not.toBe(initial.generation);
     expect(changedOtherSuite.fingerprints).toEqual(initial.fingerprints);
+    expect(diffTestingInputs(initial.generationFingerprint, changedOtherSuite.generationFingerprint))
+      .toMatchObject({ added: [], removed: [], modified: ["second/helper.js"], metadataChanged: false });
     const changedSecret = await fingerprintTestInputsCheckpoint({ ...options, selectedRequests: [], environment: { API_TOKEN: "private-second" } });
     expect(changedSecret.generation).not.toBe(changedOtherSuite.generation);
+    const secretChanges = diffTestingInputs(changedOtherSuite.generationFingerprint, changedSecret.generationFingerprint);
+    expect(secretChanges).toMatchObject({ added: [], removed: [], modified: [], metadataChanged: true });
+    expect(JSON.stringify(secretChanges)).not.toMatch(/API_TOKEN|private-first|private-second/);
     expect(JSON.stringify(initial)).not.toContain("private-first");
   });
 

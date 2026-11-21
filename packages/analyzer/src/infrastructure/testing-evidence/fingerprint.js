@@ -309,7 +309,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         assertCurrent();
         statistics.generationIdentities += 1;
         measure("generation");
-        return value;
+        return { value, inputs, execution: executions };
       };
       measure("checkpoint");
       return { fingerprint, fingerprintGeneration, async fingerprintMany(requests) {
@@ -330,9 +330,9 @@ export async function fingerprintTestInputsCheckpoint({ requests, selectedReques
   const session = createTestInputFingerprintSession(options);
   try {
     const checkpoint = await session.checkpoint();
-    const generation = await checkpoint.fingerprintGeneration(requests);
+    const generationFingerprint = await checkpoint.fingerprintGeneration(requests);
     const fingerprints = await checkpoint.fingerprintMany(selectedRequests);
-    return { generation, fingerprints };
+    return { generation: generationFingerprint.value, generationFingerprint, fingerprints };
   } finally { session.close(); }
 }
 

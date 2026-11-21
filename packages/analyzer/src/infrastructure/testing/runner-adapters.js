@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
 import { TEST_BRIDGE_API_VERSION, createRunReport, failedPreflight, fingerprintInputs,
   matchesSuiteFile, normalizeOutcome, normalizedShard, prepareInvocation, testRunScope } from "#src/infrastructure/testing/contract.js";
 import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/infrastructure/testing/process.js";
@@ -773,6 +774,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
       retryPolicy: reportData.retryPolicy,
       observedFingerprint,
       inputsUnchanged,
+      runnerInputChanges: inputsUnchanged ? undefined : diffTestingInputs(observedFingerprint, currentFingerprint),
       tool: actualTool ?? runnerIdentity,
     });
   } catch (error) {

@@ -151,6 +151,10 @@ async function main() {
   const first = cli(["run", "--gate", gate.id]);
   passed(first, "fresh gate execution");
   session(first, false);
+  for (const { inputChanges } of first.runs) {
+    assert.equal(inputChanges.before, inputChanges.after);
+    assert.deepEqual([inputChanges.added, inputChanges.removed, inputChanges.modified, inputChanges.metadataChanged], [[], [], [], false]);
+  }
   assert.equal(first.runs.length, 5, "every declared gate variant and shard executes");
   assert.deepEqual(first.runs.map(({ scope }) => `${scope.suiteId}:${scope.variantId}:${scope.shard}`).sort(),
     ["alpha:first:1/2", "alpha:first:2/2", "alpha:second:1/2", "alpha:second:2/2", "beta:node:1/1"]);
@@ -275,14 +279,45 @@ async function main() {
     writeJson(".repoatlas/config.yaml", config);
   }
 
-  // A child modifies a fingerprinted source while its first shard executes.
+  // A child changes the source manifest while its first shard executes.
+  write("scripts/removed.js", "export {};\n");
+  const retargetSymlink = process.platform === "win32" ? "" : `
+    fs.unlinkSync(new URL("../../scripts/repointed.js", import.meta.url));
+    fs.symlinkSync("added.js", new URL("../../scripts/repointed.js", import.meta.url));`;
+  if (retargetSymlink) fs.symlinkSync("identity.js", path.join(consumer, "scripts/repointed.js"));
   write("tests/scripts/alpha-a.unit.test.mjs", sources["tests/scripts/identity.unit.test.mjs"]
     .replace('import test from "node:test";', 'import test from "node:test";\nimport fs from "node:fs";')
-    .replace('() => assert.equal(runnerName(), "node-test")', '() => { assert.equal(runnerName(), "node-test"); fs.appendFileSync(new URL("../../scripts/identity.js", import.meta.url), "\\n// mutation during execution\\n"); }'));
-  const mutated = cli(["run", "--gate", gate.id, "--force"], [1, 2, 3]);
+    .replace('() => assert.equal(runnerName(), "node-test")', `() => {
+      assert.equal(runnerName(), "node-test");
+      fs.appendFileSync(new URL("../../scripts/identity.js", import.meta.url), "\\n// mutation during execution\\n");
+      fs.unlinkSync(new URL("../../scripts/removed.js", import.meta.url));
+      fs.writeFileSync(new URL("../../scripts/added.js", import.meta.url), "export {};\\n");${retargetSymlink}
+    }`));
+  const gateRun = ["run", "--gate", gate.id, "--force"];
+  const mutated = cli(gateRun, [3]);
+  assert.equal(mutated.status, "stale");
   assert.equal(mutated.passed, false, "mutating execution cannot produce a passing gate");
+  const changes = mutated.inputChanges;
+  assert.notEqual(changes.before, changes.after);
+  assert.deepEqual(changes.added, ["scripts/added.js"]);
+  assert.deepEqual(changes.removed, ["scripts/removed.js"]);
+  assert.deepEqual(changes.modified, ["scripts/identity.js", ...(retargetSymlink ? ["scripts/repointed.js"] : [])]);
+  assert.equal(changes.metadataChanged, false);
   assert.ok([...(mutated.runs ?? []), ...(mutated.results ?? []).flatMap((entry) => entry.runs ?? [])]
-    .some(({ inputsUnchanged }) => inputsUnchanged === false), "mutation is observed by a before/after fingerprint");
+    .some(({ inputsUnchanged, inputChanges }) => inputsUnchanged === false && inputChanges.modified.includes("scripts/identity.js")),
+    "mutation is observed by the suite fingerprint as well as the gate generation");
+  fs.rmSync(path.join(consumer, "scripts/added.js"));
+  write("scripts/removed.js", "export {};\n");
+  if (retargetSymlink) {
+    fs.unlinkSync(path.join(consumer, "scripts/repointed.js"));
+    fs.symlinkSync("identity.js", path.join(consumer, "scripts/repointed.js"));
+  }
+  const mutationText = testingCommand(gateRun, "text", [3]).stdout;
+  assert.match(mutationText, /^RepoAtlas tests run: stale/m);
+  assert.match(mutationText, /^Added test input: scripts\/added\.js$/m);
+  assert.match(mutationText, /^Removed test input: scripts\/removed\.js$/m);
+  assert.match(mutationText, /^Modified test input: scripts\/identity\.js$/m);
+  if (retargetSymlink) fs.unlinkSync(path.join(consumer, "scripts/repointed.js"));
 
   if (process.platform === "win32") {
     measurements.push({ operation: "cli-cancellation", status: "unsupported",

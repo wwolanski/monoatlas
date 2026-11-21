@@ -19,6 +19,14 @@ export interface TestingOperationOptions {
   /** Trusted integration code verifies attestation; input JSON never grants trust. */
   readonly verifyImported?: (evidence: unknown) => Promise<boolean> | boolean;
 }
+export interface TestingInputChanges {
+  readonly before: string;
+  readonly after: string;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly modified: readonly string[];
+  readonly metadataChanged: boolean;
+}
 export interface TestingOperationReport {
   readonly apiVersion: string;
   readonly status: string;
@@ -27,6 +35,8 @@ export interface TestingOperationReport {
   readonly system?: TestingSystemModel;
   readonly fingerprint?: Readonly<Record<string, unknown>>;
   readonly freshness?: { readonly status: string };
+  /** Files and metadata changed across the repository checkpoints that invalidated the session. */
+  readonly inputChanges?: TestingInputChanges;
   readonly trust?: { readonly status: string; readonly source?: string };
   readonly files?: readonly Readonly<Record<string, unknown>>[];
   readonly suites?: readonly Readonly<Record<string, unknown>>[];
