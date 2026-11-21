@@ -134,12 +134,12 @@ function graphSafetyReasons(graph, managedIds) {
   return [...new Set(reasons)];
 }
 
-function localWorkspaceEdges(graph, nodes) {
+function localWorkspaceEdges(graph, nodes, reverse = true) {
   const ids = new Set(nodes.map(({ id }) => id));
   const byName = new Map(nodes.map((node) => [node.manifest?.name, node.id]).filter(([name]) => typeof name === "string"));
-  const reverse = new Map(nodes.map(({ id }) => [id, new Set()]));
+  const neighbors = new Map(nodes.map(({ id }) => [id, new Set()]));
   const add = (from, to) => {
-    if (ids.has(from) && ids.has(to) && from !== to) reverse.get(to).add(from);
+    if (ids.has(from) && ids.has(to) && from !== to) neighbors.get(reverse ? to : from).add(reverse ? from : to);
   };
   for (const edge of graph.edges) {
     if (!isRecord(edge)) continue;
@@ -156,7 +156,7 @@ function localWorkspaceEdges(graph, nodes) {
     const to = edge.toWorkspaceId ?? byName.get(edge.name);
     add(from, to);
   }
-  return reverse;
+  return neighbors;
 }
 
 function systemRelationshipEdges(model, nodes) {
@@ -181,18 +181,23 @@ function systemRelationshipEdges(model, nodes) {
   return reverse;
 }
 
-function reverseClosure(seeds, reverseEdges) {
+function workspaceClosure(seeds, neighbors) {
   const selected = new Set(seeds);
-  const queue = [...selected];
-  while (queue.length) {
-    const dependency = queue.shift();
-    for (const consumer of reverseEdges.get(dependency) ?? []) {
-      if (selected.has(consumer)) continue;
-      selected.add(consumer);
-      queue.push(consumer);
-    }
-  }
+  for (const id of selected) for (const neighbor of neighbors.get(id) ?? []) selected.add(neighbor);
   return selected;
+}
+
+/** Keep full discovery while limiting blockers to selected owners and their dependencies. */
+export function scopedGraphUnknown(scope, inventory, graph) {
+  if (scope.full || graph.unknown.length === 0) return graph.unknown;
+  const roots = nodeRoots(inventory.nodes);
+  const relevant = workspaceClosure(scope.selectedWorkspaceIds, localWorkspaceEdges(graph, roots, false));
+  const omitted = new Set(scope.omittedWorkspaceIds);
+  return graph.unknown.filter((item) => {
+    const filename = item.path?.replaceAll("\\", "/");
+    const id = item.workspaceId ?? item.fromWorkspaceId ?? (filename ? workspaceForPath(filename, roots, inventory.files).node?.id : null);
+    return relevant.has(id) || !omitted.has(id);
+  });
 }
 
 function publicEntrySources(nodes) {
@@ -274,6 +279,6 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   for (const [owner, consumers] of systemEdges) for (const consumer of consumers) observedEdges.get(owner)?.add(consumer);
   // A public entry or declared system contract includes every registered consumer,
   // even when a consumer currently has no source import edge.
-  const closure = reverseClosure([...seeds, ...publicOwners], observedEdges);
+  const closure = workspaceClosure([...seeds, ...publicOwners], observedEdges);
   return result({ mode: "affected", requested, selected: [...closure], all });
 }

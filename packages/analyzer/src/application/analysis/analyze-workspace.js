@@ -6,7 +6,7 @@ import { analysisStages } from "#src/application/analysis/stages.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { resolveWorkspaceAnalysisScope } from "#src/domain/architecture/analysis-scope.js";
+import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/domain/architecture/analysis-scope.js";
 import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
@@ -81,6 +81,26 @@ function diagnosticSelected(diagnostic, scope, inventory) {
   const node = [...inventory.nodes].sort((a, b) => b.root.length - a.root.length)
     .find((node) => node.root === "." || file === node.root || file.startsWith(`${node.root}/`));
   return !node || scope.selectedWorkspaceIds.includes(node.id);
+}
+
+function testingOwnerReference(owner) {
+  if (owner?.kind === "repository") return "repository";
+  const id = owner?.applicationId ?? owner?.packageId ?? owner?.technicalId;
+  return id ? `${owner.kind}:${id}` : null;
+}
+
+function projectTestingRecords(records, scope, inventory) {
+  const omitted = new Set(scope.omittedWorkspaceIds);
+  const omittedOwners = new Set(inventory.nodes.filter(({ id }) => omitted.has(id)).map(({ owner }) => testingOwnerReference(owner)).filter(Boolean));
+  return records.map((record) => {
+    const selected = !omittedOwners.has(record.owner) && !omitted.has(record.owner?.workspaceId);
+    return { ...record, status: selected ? record.status : "not-selected", scope: { ...record.scope,
+      ...(selected ? {} : { paths: [], exceptions: [] }),
+      coverage: scope.full ? record.scope.coverage : "unknown",
+      description: selected ? `${record.scope.description} Analysis scope: ${scope.full ? "full repository" : "selected or affected subset"}.`
+        : "Owner omitted from the analysis scope. Testing declarations were still validated against the full repository model.",
+    } };
+  });
 }
 
 function systemObservedPaths(model, inventory) {
@@ -209,9 +229,7 @@ export async function analyzeWorkspace(operations, context) {
           "Code coverage and behavioral requirement evidence are not produced by static analysis."] };
       result.diagnostics.push(...testing.diagnostics.filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
       result.unknown.push(...testing.unknown.filter((item) => !item.path || diagnosticSelected({ location: { file: item.path } }, result.scope, result.workspace)));
-      result.execution.records.push(...testing.records.map((record) => ({ ...record,
-        scope: { ...record.scope, coverage: result.scope.full ? record.scope.coverage : "unknown",
-          description: `${record.scope.description} Analysis scope: ${result.scope.full ? "full repository" : "selected or affected subset"}.` } })));
+      result.execution.records.push(...projectTestingRecords(testing.records, result.scope, result.workspace));
       result.errors.push(...(testing.errors ?? []).map((error) => ({ stage: "testing-system", ...error })));
       if (!result.scope.full) result.limitations.push("Test convention inspection was selected or affected scoped; it does not establish a full repository test gate.");
     } catch (error) {
@@ -275,8 +293,9 @@ export async function analyzeWorkspace(operations, context) {
     if (selected) result.diagnostics.push(...measure("evaluate", () => operations.evaluate({ graph, root, rulesForPath }))
       .filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
-  result.unknown.push(...graph.unknown);
-  result.execution.records.push(...nativeRecords(result.workspace, graph, rulesForPath, selected, result.scope, config.model));
+  const scopedUnknown = scopedGraphUnknown(result.scope, result.workspace, graph);
+  result.unknown.push(...scopedUnknown);
+  result.execution.records.push(...nativeRecords(result.workspace, { ...graph, unknown: scopedUnknown }, rulesForPath, selected, result.scope, config.model));
   const { extension, ...providerContext } = context;
   if (typeof operations.runExtensionChecks === "function") {
     try {
@@ -352,12 +371,15 @@ export async function analyzeWorkspace(operations, context) {
   result.providerSummary = result.summary;
   result.ok = result.summary.errors === 0 && result.errors.length === 0 && result.unknown.length === 0;
   result.coverage = { apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false,
-    repositoryExecutors: result.execution.records.filter((record) => record.owner?.kind === "repository"),
-    owners: result.workspace.nodes.filter((node) => node.managed).map((node) => ({ owner: node.owner, workspaceId: node.id,
-      selected: result.scope.selectedWorkspaceIds.includes(node.id),
-      status: result.scope.selectedWorkspaceIds.includes(node.id) ? "selected" : "not-selected",
-      declared: result.workspace.files.filter((file) => file.workspaceId === node.id).map((file) => file.path),
-      records: result.execution.records.filter((record) => record.owner?.workspaceId === node.id || node.id === "$root" && record.owner?.kind === "repository") })),
+    repositoryExecutors: result.execution.records.filter((record) => record.owner?.kind === "repository" || record.owner === "repository"),
+    owners: result.workspace.nodes.filter((node) => node.managed).map((node) => {
+      const selectedOwner = result.scope.selectedWorkspaceIds.includes(node.id);
+      const testingOwner = testingOwnerReference(node.owner);
+      return { owner: node.owner, workspaceId: node.id, selected: selectedOwner, status: selectedOwner ? "selected" : "not-selected",
+        declared: result.workspace.files.filter((file) => file.workspaceId === node.id).map((file) => file.path),
+        records: result.execution.records.filter(({ owner }) => owner?.workspaceId === node.id ||
+          typeof owner === "string" && owner === testingOwner || node.id === "$root" && owner?.kind === "repository") };
+    }),
     excluded: result.workspace.excluded,
     description: "Coverage describes selected executors and observed files per owner; it is not a repository-wide architecture pass." };
   result.status = result.errors.length || result.summary.errors ? "error" : result.unknown.length ? "unknown" : !result.scope.full || result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";

@@ -50,6 +50,43 @@ describe("R2 analysis orchestration", () => {
     expect(failed.execution.records).toEqual(expect.arrayContaining([expect.objectContaining({ status: "failed" })]));
     expect(operations.runClients).toHaveBeenCalledTimes(2);
   });
+
+  it("distinguishes an omitted owner's graph facts and test records from facts that block the selected scope", async () => {
+    const { operations, context, inventory } = setup();
+    const omitted = { kind: "package", packageId: "helper", workspaceId: "helper-workspace" };
+    inventory.nodes.push({ id: "helper-workspace", owner: omitted, root: "packages/helper", managed: true });
+    const file = "packages/helper/src/helper.ts";
+    inventory.files.push({ path: file, workspaceId: "helper-workspace", owner: omitted });
+    const omittedUnknown = { path: file, fromWorkspaceId: "helper-workspace", reason: "Computed import." };
+    const selectedUnknown = { path: "api/src/main.ts", fromWorkspaceId: "api", reason: "Computed import." };
+    const globalUnknown = { reason: "The provider could not determine ownership." };
+    const graph = { nodes: inventory.nodes, edges: [], errors: [], prerequisites: [], unknown: [omittedUnknown] };
+    operations.observe.mockReturnValue(graph);
+    context.config.testingSystem = {};
+    operations.runTesting = vi.fn(async () => ({ diagnostics: [], unknown: [], records: [
+      { owner: "package:helper", ruleId: "testing-fixture", status: "unknown", scope: { paths: [file], coverage: "unknown", description: "Behavior review." } },
+    ] }));
+    const selectApi = { ...context, scope: { mode: "selected", owners: ["api"] } };
+
+    const separate = await analyzeWorkspace(operations, selectApi);
+    expect(separate).toMatchObject({ ok: true, status: "partial", unknown: [], graph: { unknown: [omittedUnknown] } });
+    const testingRecord = separate.coverage.owners.find(({ workspaceId }) => workspaceId === "helper-workspace")
+      .records.find(({ ruleId }) => ruleId === "testing-fixture");
+    expect(testingRecord).toMatchObject({ status: "not-selected", scope: { paths: [], coverage: "unknown" } });
+    const full = await analyzeWorkspace(operations, context);
+    expect(full).toMatchObject({ ok: false, status: "unknown", unknown: [omittedUnknown] });
+
+    graph.unknown.push(selectedUnknown, globalUnknown);
+    const incomplete = await analyzeWorkspace(operations, selectApi);
+    expect(incomplete).toMatchObject({ ok: false, status: "unknown", unknown: [selectedUnknown, globalUnknown] });
+
+    graph.edges.push({ fromWorkspaceId: "api", toWorkspaceId: "helper-workspace", status: "resolved" });
+    graph.unknown = [omittedUnknown];
+    graph.errors.push({ code: "repository-input-error", message: "Invalid repository input." });
+    const dependency = await analyzeWorkspace(operations, selectApi);
+    expect(dependency).toMatchObject({ ok: false, status: "error", unknown: [omittedUnknown] });
+    expect(dependency.errors).toContainEqual(expect.objectContaining({ code: "repository-input-error" }));
+  });
   it("retains executor outcome but invalidates a report when inputs change during checking", async () => {
     const { operations, context } = setup();
     operations.fingerprint.mockReturnValueOnce("before").mockReturnValueOnce("after");
