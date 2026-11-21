@@ -11,10 +11,11 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
@@ -46,11 +47,12 @@ const change = { kind: "configure-testing-system", testingSystem: declaration,
 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
-async function interruptAfterMoveDestination(root, plan) {
+async function interruptAfterWrite(root, plan, method, relative) {
   const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
   const script = `import fs from 'node:fs';
-const original = fs.linkSync;
-fs.linkSync = (from, to) => { const result = original(from, to); if (to.endsWith('/tests/scripts/release.unit.test.js')) process.exit(71); return result; };
+const method = ${JSON.stringify(method)};
+const original = fs[method];
+fs[method] = (from, to) => { const result = original(from, to); if (to.endsWith(${JSON.stringify(path.join(path.sep, relative))})) process.exit(71); return result; };
 const api = await import(${JSON.stringify(pathToFileURL(entry).href)});
 await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
@@ -92,6 +94,58 @@ describe("testing system migration plan", () => {
     expect(fs.existsSync(path.join(root, "scripts/release.test.js"))).toBe(true);
   });
 
+  it("preserves surrounding YAML bytes during a testing policy update and recovery", async () => {
+    const root = fixture();
+    const filename = ".repoatlas/config.yaml";
+    const absolute = path.join(root, filename);
+    const flowIgnores = Array.from({ length: 12 }, (_, index) => "fixtures/reviewed-path-" + index + "/**").join(", ");
+    const configuration = fs.readFileSync(absolute, "utf8").replace(/^ {2}ignores:\n(?: {4}- [^\n]*\n)+/m,
+      "  ignores: [" + flowIgnores + "] # keep this flow sequence\n");
+    expect(configuration).toContain("keep this flow sequence");
+    const prefix = ("# reviewed policy\n" + configuration + "# testing suite policy\n").replaceAll("\n", "\r\n");
+    const suffix = "# separate public metadata\r\nexternalPackages: {} # keep this comment\r\n";
+    const oldDeclaration = stringify({ testingSystem: declaration }).replaceAll("\n", "\r\n");
+    const before = prefix + oldDeclaration + suffix;
+    write(root, filename, before);
+    const updated = structuredClone(declaration);
+    updated.suites[0].timeoutMs += 1000;
+    const plan = planRepositoryChange({ root, change: { ...change, testingSystem: updated, classifications: [] } });
+    const unreviewed = structuredClone(plan);
+    unreviewed.targetContract.testingSystem.owners[0].testRoot = "other-tests";
+    expect(() => makeSteps(root, unreviewed)).toThrow(/outside the selected plan scope/);
+    const dryRun = await applyRepositoryChangePlan({ root, plan, dryRun: true });
+    expect(dryRun).toMatchObject({ ok: true, status: "dry-run" });
+    expect(fs.readFileSync(absolute, "utf8")).toBe(before);
+    await interruptAfterWrite(root, plan, "renameSync", filename);
+    const after = fs.readFileSync(absolute, "utf8");
+    expect(after.startsWith(prefix)).toBe(true);
+    expect(after.endsWith(suffix)).toBe(true);
+    expect(after.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(parse(after)).toEqual(plan.targetContract);
+    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
+    expect(fs.readFileSync(absolute, "utf8")).toBe(before);
+    const recomputed = planRepositoryChange({ root, change: { ...change, testingSystem: updated, classifications: [] } });
+    const applied = await applyRepositoryChangePlan({ root, plan: recomputed });
+    expect(applied).toMatchObject({ ok: true, operations: dryRun.operations });
+    expect(fs.readFileSync(absolute, "utf8")).toBe(after);
+  });
+
+  it("updates an existing testing policy inside a flow-style repository document", async () => {
+    const root = fixture();
+    const filename = ".repoatlas/config.yaml";
+    const absolute = path.join(root, filename);
+    const config = parse(fs.readFileSync(absolute, "utf8"));
+    const prefix = '{ "testingSystem": ';
+    const suffix = ",\n" + JSON.stringify(config, null, 2).slice(2) + "\n";
+    const before = prefix + JSON.stringify(declaration) + suffix;
+    write(root, filename, before);
+    const updated = structuredClone(declaration);
+    updated.suites[0].timeoutMs += 1000;
+    const plan = planRepositoryChange({ root, change: { ...change, testingSystem: updated, classifications: [] } });
+    expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true });
+    expect(fs.readFileSync(absolute, "utf8")).toBe(prefix + JSON.stringify(updated) + suffix);
+  });
+
   it("rejects case collisions and rolls back an interrupted move from the journal", async () => {
     const root = fixture();
     write(root, "tests/scripts/Release.unit.test.js", "preserve existing case variant\n");
@@ -101,7 +155,7 @@ describe("testing system migration plan", () => {
 
     const plan = planRepositoryChange({ root, change });
     const original = fs.readFileSync(path.join(root, "scripts/release.test.js"), "utf8");
-    await interruptAfterMoveDestination(root, plan);
+    await interruptAfterWrite(root, plan, "linkSync", "tests/scripts/release.unit.test.js");
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.readFileSync(path.join(root, "scripts/release.test.js"), "utf8")).toBe(original);
     expect(fs.existsSync(path.join(root, "tests/scripts/release.unit.test.js"))).toBe(false);

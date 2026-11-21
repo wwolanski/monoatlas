@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseDocument } from "yaml";
+import { isMap, parseDocument, stringify } from "yaml";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
 import { expandOperations } from "#src/application/changes/change-execution-policy.js";
 
 const configPath = ".repoatlas/config.yaml";
+const outsideConfigurationScope = "Configuration update would change fields outside the selected plan scope. Recompute the plan.";
 
 function appendReviewedSequence(document, path, targetValues, allowedAddition) {
   const sequence = document.getIn(path, true);
@@ -86,6 +87,50 @@ function setTargetConfiguration(document, plan) {
   throw new TypeError("Configuration updates require reviewed repository model paths.");
 }
 
+function renderTestingConfiguration(source, contents, value) {
+  if (!isMap(contents)) throw new TypeError("Testing configuration requires a YAML mapping.");
+  const newline = source.includes("\r\n") ? "\r\n" : "\n";
+  const indentAt = (offset) => source.slice(source.lastIndexOf("\n", offset - 1) + 1, offset).match(/^ */)[0];
+  const existing = contents.get("testingSystem", true);
+  const [start, end] = existing?.range ?? [];
+  if (start !== undefined) {
+    if (isMap(existing) && !existing.flow) {
+      const indent = indentAt(start);
+      const section = stringify(value, { lineWidth: 0, blockQuote: false }).trimEnd().replaceAll("\n", newline + indent);
+      const trailing = source.slice(start, end).endsWith("\n") ? newline : "";
+      return source.slice(0, start) + section + trailing + source.slice(end);
+    }
+    const separator = source[start - 1] === ":" && !contents.flow ? " " : "";
+    return source.slice(0, start) + separator + JSON.stringify(value) + source.slice(end);
+  }
+  if (contents.flow) {
+    const offset = contents.range[0] + 1;
+    const comma = contents.items.length > 0 ? "," : "";
+    return source.slice(0, offset) + '"testingSystem":' + JSON.stringify(value) + comma + source.slice(offset);
+  }
+  const offset = contents.range[1];
+  const prefix = source.slice(0, offset);
+  const indent = indentAt(contents.range[0]);
+  const section = indent + stringify({ testingSystem: value }, { lineWidth: 0, blockQuote: false }).trimEnd()
+    .replaceAll("\n", newline + indent);
+  return prefix + (prefix.endsWith("\n") ? "" : newline) + section + newline + source.slice(offset);
+}
+
+function renderTargetConfiguration(source, document, plan) {
+  const paths = plan.monorepoChange?.configurationPaths;
+  const testingOnly = plan.change.kind === "configure-testing-system" && paths?.length > 0 &&
+    paths.every((keys) => keys[0] === "testingSystem");
+  const localUpdate = testingOnly ? renderTestingConfiguration(source, document.contents, plan.targetContract.testingSystem) : null;
+  setTargetConfiguration(document, plan);
+  if (testingOnly && canonicalJson(document.toJS()) !== canonicalJson(plan.targetContract)) throw new Error(outsideConfigurationScope);
+  return localUpdate ?? document.toString();
+}
+
+function configurationMatches(source, target) {
+  const document = parseDocument(source);
+  return !document.errors.length && canonicalJson(document.toJS()) === canonicalJson(target);
+}
+
 function baselineFile(root, relative) {
   assertSafeWriteTargets(root, [relative]);
   const target = path.join(root, relative);
@@ -115,17 +160,13 @@ export function makeSteps(root, plan) {
   return expandOperations(plan).map((operation) => {
     if (operation.kind === "create-directory") return { ...operation, state: "pending" };
     if (operation.kind === "update-config") {
-      const target = path.join(root, configPath);
-      const before = fs.readFileSync(target, "utf8");
+      const { contents: before, mode, identity: beforeIdentity } = baseline(configPath);
       const document = parseDocument(before);
-      setTargetConfiguration(document, plan);
-      const after = document.toString();
-      if (canonicalJson(parseDocument(after).toJS()) !== canonicalJson(plan.targetContract)) {
-        throw new Error("Configuration update would change fields outside the selected plan scope. Recompute the plan.");
+      const after = renderTargetConfiguration(before, document, plan);
+      if (!configurationMatches(after, plan.targetContract)) {
+        throw new Error(outsideConfigurationScope);
       }
-      const stat = fs.statSync(target);
-      return { kind: operation.kind, path: operation.path, before, after, mode: stat.mode & 0o7777,
-        beforeIdentity: { dev: stat.dev, ino: stat.ino }, state: "pending" };
+      return { kind: operation.kind, path: operation.path, before, after, mode, beforeIdentity, state: "pending" };
     }
     if (operation.beforePath) {
       const original = baseline(operation.beforePath, operation.sourceFingerprint);
@@ -151,8 +192,11 @@ export function assertJournal(root, plan, state) {
     if (op.kind === "update-config") {
       const document = parseDocument(step.before);
       if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
-      setTargetConfiguration(document, plan);
-      if (step.after !== document.toString() || canonicalJson(parseDocument(step.after).toJS()) !== canonicalJson(plan.targetContract)) throw new Error("Journal configuration output differs from the plan.");
+      const expected = renderTargetConfiguration(step.before, document, plan);
+      // Existing journals may contain the former whole-document rendering.
+      if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
+        throw new Error("Journal configuration output differs from the plan.");
+      }
     } else if (["update-file", "remove-file"].includes(op.kind)) {
       if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
           step.beforeIdentity?.ino === undefined || !Number.isInteger(step.mode) || step.mode < 0 || step.mode > 0o7777) {
