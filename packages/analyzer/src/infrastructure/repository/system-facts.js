@@ -245,12 +245,12 @@ function canonicalEntrySpecifier(pkg, publicEntry) {
   return publicEntry === "." ? pkg.name : `${pkg.name}${publicEntry.slice(1)}`;
 }
 
-function manifestExports(manifest, publicEntry) {
+function manifestExports(manifest, publicEntry, host = "browser") {
   if (!manifest || !Object.hasOwn(manifest, "exports")) return false;
-  const types = resolvePackageTarget(manifest.exports, publicEntry, ["types", "import"]);
-  const browser = resolvePackageTarget(manifest.exports, publicEntry, ["browser", "import"]);
-  if ([types, browser].some((target) => target.status === "blocked")) return false;
-  if (types.status === "resolved" && browser.status === "resolved") return true;
+  const types = resolvePackageTarget(manifest.exports, publicEntry, host === "node" ? ["types", "node", "import"] : ["types", "import"]);
+  const runtime = resolvePackageTarget(manifest.exports, publicEntry, [host, "import"]);
+  if ([types, runtime].some((target) => target.status === "blocked")) return false;
+  if (types.status === "resolved" && runtime.status === "resolved") return true;
   return null;
 }
 
@@ -382,23 +382,24 @@ function consumerFacts({ root, model, inventory, consumerId, consumer, observedP
   const contract = model.system.contracts[consumer.contract];
   const pkg = model.packages.find(({ id }) => id === contract?.owner);
   const app = model.applications.find(({ id }) => id === consumer.owner);
+  const host = app?.profile.id === "node-server" ? "node" : "browser";
   const reasons = [];
   const unknown = [];
   const manifestPath = pkg ? `${pkg.root}/package.json` : null;
   const consumerManifestPath = app ? `${app.root}/package.json` : null;
   const contractManifest = manifestPath && shouldReadPath("API-009", consumerId, consumer.owner, manifestPath)
     ? readJson(root, manifestPath, observedPaths) : { status: "excluded" };
-  const clientManifest = consumerManifestPath && shouldReadPath("API-009", consumerId, consumer.owner, consumerManifestPath)
+  const appManifest = consumerManifestPath && shouldReadPath("API-009", consumerId, consumer.owner, consumerManifestPath)
     ? readJson(root, consumerManifestPath, observedPaths) : { status: "excluded" };
   if (contractManifest.status === "parsed") {
-    const exportStatus = manifestExports(contractManifest.value, contract.publicEntry);
-    if (exportStatus === false) reasons.push(`Contract package manifest does not publish a usable browser and types target for ${contract.publicEntry}.`);
+    const exportStatus = manifestExports(contractManifest.value, contract.publicEntry, host);
+    if (exportStatus === false) reasons.push(`Contract package manifest does not publish a usable ${host} and types target for ${contract.publicEntry}.`);
     else if (exportStatus === null) unknown.push(`Contract package manifest targets for ${contract.publicEntry} use unsupported export conditions.`);
   } else if (contractManifest.status === "missing") reasons.push(`Contract package manifest ${manifestPath} is missing.`);
   else unknown.push(`Contract package manifest ${manifestPath} is excepted from this check.`);
-  if (clientManifest.status === "parsed") {
-    if (!packageHasDependency(clientManifest.value, pkg?.name)) reasons.push(`Consumer manifest does not declare ${pkg?.name} as a dependency.`);
-  } else if (clientManifest.status === "missing") reasons.push(`Consumer manifest ${consumerManifestPath} is missing.`);
+  if (appManifest.status === "parsed") {
+    if (!packageHasDependency(appManifest.value, pkg?.name)) reasons.push(`Consumer manifest does not declare ${pkg?.name} as a dependency.`);
+  } else if (appManifest.status === "missing") reasons.push(`Consumer manifest ${consumerManifestPath} is missing.`);
   else unknown.push(`Consumer package manifest ${consumerManifestPath} is excepted from this check.`);
   if (consumer.version !== contract.version) reasons.push(`Consumer declares contract version ${consumer.version}; the supported version is ${contract.version}.`);
   if (consumer.publicEntry !== contract.publicEntry) reasons.push(`Consumer declares public entry ${consumer.publicEntry}; the supported entry is ${contract.publicEntry}.`);
@@ -411,6 +412,7 @@ function consumerFacts({ root, model, inventory, consumerId, consumer, observedP
   const observedSpecifiers = [];
   let hasComputedDynamicImport = false;
   const consumerSources = inventory.files.filter((entry) => app && inside(app.root, entry.path) &&
+    (!entry.owner || entry.owner.applicationId === app.id) &&
     SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
   const eligibleSources = consumerSources.filter((entry) => shouldReadPath("API-009", consumerId, consumer.owner, entry.path));
   for (const file of eligibleSources) {

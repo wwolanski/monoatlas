@@ -1,5 +1,6 @@
 import { systemRuleApplicationSources } from "#src/domain/architecture/system-rule-applications.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
@@ -18,7 +19,7 @@ export function composeSystemRuleApplications(model) {
     const owner = kind === "application"
       ? model.applications.find((entry) => entry.id === id)
       : model.packages.find((entry) => entry.id === id);
-    const rules = { ...model.tooling.rules, ...(kind === "application" ? owner?.rules ?? {} : {}) };
+    const rules = normalizeRuleControls({ ...model.tooling.rules, ...(kind === "application" ? owner?.rules ?? {} : {}) });
     return composeRuleApplications({ definitions: definitions(), sources, rules }).applications.map((application) => ({
       ...application,
       id: `system:${application.id}`,

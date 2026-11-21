@@ -77,7 +77,6 @@ export function validateRepositorySystemConfig(config) {
     const field = `system.consumers.${id}`;
     const profile = applicationProfile(config, consumer.owner);
     if (!profile) add(`${field}.owner`, "unknown-consumer-application", `Consumer owner ${consumer.owner} must name a declared application.`);
-    else if (profile !== "react-client") add(`${field}.owner`, "consumer-owner-not-client", `Consumer owner ${consumer.owner} must use the react-client profile.`);
     if (!system.contracts[consumer.contract]) add(`${field}.contract`, "unknown-consumer-contract", `Consumer references undeclared contract ${consumer.contract}.`);
   }
 

@@ -272,6 +272,39 @@ describe("optional system contract declaration", () => {
     expect(facts.consumers["client-v2"].status).toBe("passed");
   });
 
+  it("checks Node and browser consumers against their own conditional export and version", () => {
+    const { root, model, inventory, authored } = fixture();
+    const declaration = { owner: "api", contract: "notes-v1", publicEntry: "./v1", version: "1.0.0" };
+    authored.system.consumers.api = declaration;
+    model.system.consumers.api = { ...declaration };
+    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+    const unknownOwner = structuredClone(authored);
+    unknownOwner.system.consumers.api.owner = "contracts";
+    expect(validateRepositorySystemConfig(unknownOwner)).toContainEqual(expect.objectContaining({ code: "unknown-consumer-application" }));
+
+    write(root, "apps/api/package.json", JSON.stringify({ name: "@example/api", dependencies: { "@example/contracts": "*" } }));
+    const sibling = "apps/api/private-tool/src/index.ts";
+    write(root, sibling, 'import { anything } from "@example/contracts/private"; void anything;');
+    inventory.files.push({ path: sibling, owner: { packageId: "private-tool" } });
+    const setBrowserTarget = (browser) => write(root, "packages/contracts/package.json", JSON.stringify({
+      name: "@example/contracts", version: "2.6.0", exports: { "./v1": { types: "./src/v1.ts", browser, node: "./src/v1.ts" } },
+    }));
+    setBrowserTarget(null);
+    const nodeOnly = collectRepositorySystemFacts({ root, model, inventory });
+    expect(nodeOnly.consumers.api).toMatchObject({ status: "passed", expectedSpecifier: "@example/contracts/v1" });
+    expect(nodeOnly.consumers.client).toMatchObject({ status: "violation" });
+
+    setBrowserTarget("./src/v1.ts");
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.client.status).toBe("passed");
+    model.system.consumers.api.version = "2.0.0";
+    expect(collectRepositorySystemFacts({ root, model, inventory }).consumers.api).toMatchObject({
+      status: "violation", reasons: [expect.stringContaining("supported version is 1.0.0")],
+    });
+    model.applications.find(({ id }) => id === "api").rules = { "API-009": { severity: "warn" } };
+    const applications = composeSystemRuleApplications(model);
+    expect(applications.find(({ ruleId, owner }) => ruleId === "API-009" && owner === "api")?.controls.severity).toBe("warning");
+  });
+
   it("reports actual schema-binding drift, generated artifact drift, undeclared browser keys, and missing access declarations", () => {
     const { root, model, inventory, schemaSource } = fixture();
     write(root, routePath, [
