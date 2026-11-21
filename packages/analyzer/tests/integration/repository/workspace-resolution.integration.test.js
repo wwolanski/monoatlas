@@ -432,6 +432,37 @@ describe("R2 shared workspace resolver", () => {
       target: "services/api/tests/src/features/orders/domain/fixture.ts", sourceTarget: "services/api/tests/src/features/orders/domain/fixture.ts" });
     expect(resolveTest("tests/e2e/consumer.e2e.test.ts")).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
+  it.each([
+    { runner: "vitest", runnerVersion: "4.1.12", environment: "node", bridgeVersion: null, command: null },
+    { runner: "playwright", runnerVersion: "1.64.1", environment: "browser", bridgeVersion: null, command: null },
+    { runner: "external", runnerVersion: "playwright/1.64.1", environment: "browser",
+      bridgeVersion: "repoatlas.test-bridge/v1", command: { executable: "node", args: ["scripts/playwright-bridge.mjs"] } },
+  ])("resolves local TypeScript peers for a declared $runner suite", (runner) => {
+    const { root, config, resolver } = fixture();
+    const tests = "services/api/tests/integration";
+    const candidate = `${tests}/consumer.integration.test.ts`;
+    const excluded = `${tests}/excluded.integration.test.ts`;
+    const helper = `${tests}/helper.ts`;
+    for (const file of [candidate, excluded]) write(root, file, 'import { helper } from "./helper.js";\n');
+    write(root, helper, "export const helper = 1;\n");
+    const suite = { ...testingSuite("api-integration", "application:api", `${tests}/*.integration.test.ts`),
+      ...runner, kind: "integration" };
+    suite.files.exclude.push(excluded);
+    config.testingSystem = {
+      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [
+        { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
+      ],
+      suites: [suite], gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+
+    const { resolve } = resolver();
+    expect(resolve({ path: candidate, specifier: "./helper.js", testOnly: true }))
+      .toMatchObject({ status: "resolved", target: helper, sourceTarget: helper });
+    expect(resolve({ path: excluded, specifier: "./helper.js", testOnly: true })).toMatchObject({ status: "unknown" });
+    expect(resolve({ path: candidate, specifier: "./helper.js", testOnly: false })).toMatchObject({ status: "unknown" });
+  });
   it("resolves managed Vitest package test peers only within the selected Node test plan", () => {
     const { root, config, resolver } = fixture();
     const packagePlan = { path: "packages/nested/contracts", source: "src", tests: "tests", environment: "node", coverage: "none" };

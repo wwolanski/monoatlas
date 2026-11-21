@@ -84,6 +84,37 @@ describe("collectFastifyFacts", () => {
     expect(facts.errors).toEqual([]);
   });
 
+  it("resolves static route names and schemas from a managed contract entry", () => {
+    const root = repository();
+    const schemas = write(root, "packages/contracts/src/schemas.ts", `
+      const base = "/catalog";
+      export const paths = { catalog: base, dynamic: () => process.env.ROUTE_NAME } as const;
+      export const catalogSchema = { $id: "Catalog", type: "object" } as const;
+    `);
+    const entry = write(root, "packages/contracts/src/index.ts", 'export { paths, catalogSchema } from "./schemas.js";');
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import { paths, catalogSchema } from "@shop/contracts";
+      export async function buildApp() {
+        const app = Fastify();
+        const endpoints = paths;
+        app.addSchema(catalogSchema);
+        await app.register(async (instance) => { instance.get(endpoints.catalog); }, {
+          ...(process.env.CATALOG_ORIGIN ? { origin: process.env.CATALOG_ORIGIN } : {}),
+        });
+        app.get(\`\${endpoints.catalog}/:id\`, {});
+        app.get(endpoints.dynamic(), {});
+      }
+    `);
+    const graph = { edges: [{ path: assembly, specifier: "@shop/contracts", host: "node", status: "resolved",
+      toWorkspaceId: "contracts", sourceTarget: entry }] };
+    const facts = collectFastifyFacts({ root, files: [assembly, entry, schemas], application: app(), graph });
+
+    expect(facts.routes.map(({ url }) => url)).toEqual(["/catalog", "/catalog/:id"]);
+    expect(facts.unknown).toEqual([expect.objectContaining({ path: assembly, ruleIds: ["HTTP-001"] })]);
+    expect(facts.errors).toEqual([]);
+  });
+
   it("expands imported nested plugins, composes prefixes, and resolves imported schemas and addSchema refs", () => {
     const root = repository();
     const assembly = write(root, "apps/api/src/app/assembly/index.ts", `

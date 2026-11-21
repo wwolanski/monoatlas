@@ -113,6 +113,7 @@ function aliasTarget(specifier, importer, projects, root) {
 /** One per-run resolver for all workspace graph observations. No install or emit. */
 export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config }) {
   const cache = resolverContext.cache("workspace-resolution", () => new Map());
+  const typeScriptTests = new Set(inventory.files?.filter(({ executesTypeScript }) => executesTypeScript).map(({ path }) => path));
   const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }, depth = 0) => {
     const key = JSON.stringify([importer, specifier, kind, form, host, testOnly]);
     if (depth === 0 && cache.has(key)) return cache.get(key);
@@ -218,7 +219,9 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       : finish({ ...base, status: "unresolved", reason: "Explicit asset import target does not exist." });
     if (mapped.length > 1) return finish({ ...base, status: "unknown", reason: "Output maps to multiple TS sources." });
     const runtimeNeedsExact = host === "node" && kind === "value" && form !== "require";
-    if (!fileExists(target) && runtimeNeedsExact && testOnly && testRunnerResolvesTypeScript(config, importerNode, importer) &&
+    const localTypeScriptTest = via === "relative" && targetNode?.id === importerNode?.id && typeScriptTests.has(importer);
+    if (!fileExists(target) && runtimeNeedsExact && testOnly &&
+        (localTypeScriptTest || testRunnerResolvesTypeScript(config, importerNode, importer)) &&
         direct && /\.(?:tsx?|mts|cts)$/.test(direct) && !/\.d\.[cm]?ts$/i.test(direct) && path.extname(target)) {
       // The test runner resolves this peer to the existing source; this is not evidence of an emitted .js artifact.
       const sourcePath = repositoryPath(root, direct);

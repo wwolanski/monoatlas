@@ -215,6 +215,11 @@ export function discoverWorkspaceInventory({ root, config }) {
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
     ignorePatterns: config.tooling.ignores,
   }).files.map((file) => [file.path, file])) : null;
+  const typeScriptSuites = new Map(resolvedTesting?.suites
+    .filter((suite) => suite.runner === "vitest" || suite.runner === "playwright" ||
+      suite.runner === "external" && suite.runnerVersion.startsWith("playwright/") &&
+      semver.valid(suite.runnerVersion.slice("playwright/".length)))
+    .map((suite) => [suite.id, suite.owner]));
   const testingOnlyRoles = new Set(["test", "support", "fixture", "setup", "snapshot", "unclassified-candidate"]);
   inventory.directories = directories;
   for (const filename of sourceFiles) {
@@ -222,12 +227,16 @@ export function discoverWorkspaceInventory({ root, config }) {
     const ignored = config.tooling.ignores.some((pattern) => minimatch(filename, pattern, { dot: true }));
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
     const location = resolveRepositoryOwner(observedModel, filename);
+    const testFile = testingFiles?.get(filename);
+    const executesTypeScript = testFile?.executable && testFile.assignedSuites?.some((suiteId) =>
+      typeScriptSuites.has(suiteId) && typeScriptSuites.get(suiteId) === testFile.owner);
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
       toolingConfig: path.posix.dirname(path.posix.relative(node.root, filename)) === "." &&
         rootToolingConfigPattern.test(path.posix.basename(filename)),
-      testOnly: testingFiles ? testingOnlyRoles.has(testingFiles.get(filename)?.role) &&
-        (testingFiles.get(filename)?.role !== "unclassified-candidate" || testingFiles.get(filename)?.roleOrigin === "suite-selector")
+      testOnly: testingFiles ? testingOnlyRoles.has(testFile?.role) &&
+        (testFile.role !== "unclassified-candidate" || testFile.roleOrigin === "suite-selector")
         : /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
+      ...(executesTypeScript ? { executesTypeScript: true } : {}),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });
   }
