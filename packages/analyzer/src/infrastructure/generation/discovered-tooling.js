@@ -299,6 +299,7 @@ export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
   const testRoots = layout.testRoots ?? [];
   const typescriptProjects = layout.typescriptProjects ?? [];
   const primaryTsconfig = layout.primaryTsconfig ?? REPOATLAS_TSCONFIG;
+  const knipProject = layout.workspaceDirectories?.length > 1 ? "auto" : primaryTsconfig;
   const projectsYaml = typescriptProjects.length
     ? typescriptProjects.map((project) => `    - ${yamlString(project)}`).join("\n")
     : `    - ${REPOATLAS_TSCONFIG}`;
@@ -384,8 +385,8 @@ ${typecheckProjectsYaml}
     enabled: true
     config: .repoatlas/knip.json
 ${knipDirectoryYaml}
-    # Knip uses the primary frontend project explicitly.
-    project: ${primaryTsconfig}
+    # In a monorepo, let Knip load each workspace's own TypeScript project.
+    project: ${knipProject}
   output:
     format: text
 

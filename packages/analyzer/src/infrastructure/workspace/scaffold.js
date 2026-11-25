@@ -21,6 +21,7 @@ Connect the shared package:
 \`\`\`bash
 npm install --save-dev @repoatlas/cli
 \`\`\`
+In a pnpm workspace, use \`pnpm add -Dw @repoatlas/cli\` at the workspace root.
 Run it in the package whose node_modules/.bin will provide the command; in
 a monorepo that can be client/. The generated index.js is dependency-free,
 so the default checks work from the Git root without a root package link.
@@ -62,13 +63,13 @@ use extendConfig below only for repository-owned additions.
   runners use their distinct options and scopes.
 - If no frontend TypeScript project exists, init creates the portable fallback
   \`.repoatlas/tsconfig.json\` and leaves typechecking disabled.
-- Package workspaces are discovered from root npm workspace patterns. Knip
+- Package workspaces are discovered from root npm or pnpm workspace patterns. Knip
   receives a project scope for each package and entry files from declared
   exports when their source can be resolved. This keeps files visible to
   unused-file checks without treating every source file as an entrypoint.
 - Package policy belongs to each package owner. Choose a layered policy when
   its directory structure represents those dependency boundaries.
-- In npm workspaces, \`tooling.tools.knip.project: auto\` lets Knip load each workspace's
+- In a workspace, \`tooling.tools.knip.project: auto\` lets Knip load each workspace's
   own \`tsconfig.json\`. An explicit project path is passed through when Knip
   should use one project; \`null\` disables TypeScript project loading.
 - Declare packages imported only by custom rules in this repository's
@@ -76,7 +77,7 @@ use extendConfig below only for repository-owned additions.
 - The fallback .repoatlas/tsconfig.json starts with a portable baseline:
   ES2022, strict, ESNext/Bundler, JSX support, noEmit, and skipLibCheck.
   Optional repository-specific settings are left commented in that file.
-- In an npm workspace, Knip runs from the repository root. Workspaces assigned
+- In a monorepo workspace, Knip runs from the repository root. Workspaces assigned
   as unmanaged remain outside owner analysis until their role is reviewed.
 
 The generated index.js is a dependency-free no-op extension, so a fresh
@@ -236,7 +237,7 @@ function sourceEntrypointPatterns(root, directory, layout) {
 function createScaffoldKnipConfig(layout, root) {
   const workspaceConfigs = {};
   for (const directory of layout.workspaceDirectories ?? []) {
-    if ((layout.unmanagedScopes ?? []).includes(directory)) continue;
+    if ((layout.unmanagedScopes ?? []).includes(directory) || layout.excludedKnipWorkspaces?.includes(directory)) continue;
     const manifest = readPackageManifest(root, directory);
     if (!manifest) continue;
     const entry = sourceEntrypointPatterns(root, directory, layout);

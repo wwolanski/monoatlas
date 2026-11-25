@@ -356,6 +356,54 @@ describe("repository custom-rules scaffold", () => {
     expect(config.tooling.tools.knip.directory).toBeNull();
   });
 
+  it("discovers pnpm workspace patterns alongside pnpm 12 build approvals", () => {
+    const root = createTemporaryRoot("repoatlas-pnpm-workspace-layout-");
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      name: "duelframe",
+      private: true,
+      packageManager: "pnpm@12.18.0",
+    }));
+    fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), [
+      "packages:",
+      "  - client",
+      "  - server",
+      "  - packages/world-*",
+      "  - '!packages/world-legacy'",
+      "allowBuilds:",
+      "  esbuild: true",
+      "",
+    ].join("\n"));
+    for (const [directory, manifest] of [
+      ["client", { name: "@duelframe/client", dependencies: { react: "^19.0.0" } }],
+      ["server", { name: "@duelframe/server" }],
+      ["packages/world-engine", { name: "@duelframe/world-engine" }],
+      ["packages/world-legacy", { name: "@duelframe/world-legacy" }],
+    ]) {
+      fs.mkdirSync(path.join(root, directory, "src"), { recursive: true });
+      fs.writeFileSync(path.join(root, directory, "package.json"), JSON.stringify(manifest));
+      fs.writeFileSync(path.join(root, directory, "tsconfig.json"), JSON.stringify({ include: ["src"] }));
+    }
+
+    const layout = detectRepositoryLayout(root);
+
+    expect(layout.workspacePatterns).toEqual(["client", "server", "packages/world-*", "!packages/world-legacy"]);
+    expect(layout.workspaceDirectories).toEqual(["client", "packages/world-engine", "server"]);
+    expect(layout.source).toBe("client/src");
+    expect(layout.knipDirectory).toBeNull();
+
+    const visiblePaths = new Set([
+      "client", "client/package.json", "client/src", "client/tsconfig.json",
+      "packages", "packages/world-engine", "packages/world-engine/package.json",
+      "packages/world-engine/src", "packages/world-engine/tsconfig.json",
+      "pnpm-workspace.yaml", "package.json",
+    ]);
+    const visibleLayout = detectRepositoryLayout(root, {
+      visiblePath: (relativePath) => visiblePaths.has(relativePath),
+    });
+    expect(visibleLayout.workspaceDirectories).toEqual(["client", "packages/world-engine"]);
+    expect(visibleLayout.typescriptProjects).not.toContain("server/tsconfig.json");
+  });
+
   it("adopts all frontend TS projects and records shared and unmanaged scopes", () => {
     const root = createTemporaryRoot("repoatlas-frontend-projects-");
     for (const directory of [

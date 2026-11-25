@@ -7,6 +7,7 @@
  */
 
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -83,4 +84,40 @@ it("reports unregistered manifests and source symlinks without following links o
   expect(result.inventory.issues.some(({ code }) => code === "source-symlink")).toBe(true);
   expect(fs.readFileSync(path.join(root, "package.json"), "utf8")).toBe(before);
   expect(fs.existsSync(path.join(root, ".repoatlas"))).toBe(false);
+});
+
+it("honors Git ignore and re-inclusion rules during read-only adoption", () => {
+  const root = fixture();
+  const outside = fixture();
+  const git = (...args) => execFileSync("git", args, { cwd: root });
+  git("init", "--quiet");
+  fs.writeFileSync(path.join(root, ".gitignore"), "/.local-tools/\n/packages/**\n!/packages/**/\n!/packages/visible/package.json\n");
+  writeJson(root, "package.json", { name: "fixture", workspaces: ["packages/*"] });
+  writeJson(root, "packages/hidden/package.json", { name: "hidden" });
+  writeJson(root, "packages/tracked/package.json", { name: "tracked" });
+  writeJson(root, "packages/visible/package.json", { name: "visible" });
+  git("add", "--force", "packages/tracked/package.json");
+  fs.mkdirSync(path.join(root, ".local-tools"));
+  fs.symlinkSync(outside, path.join(root, ".local-tools", "environment"), "junction");
+  fs.symlinkSync(outside, path.join(root, "source-link"), "junction");
+
+  const result = proposeWorkspaceAdoption({ root });
+  expect(result.inventory.candidates.map(({ root: candidate }) => candidate)).toEqual(["packages/tracked", "packages/visible"]);
+  expect(result.inventory.issues).toEqual([expect.objectContaining({ field: "source-link", code: "source-symlink" })]);
+  expect(fs.existsSync(path.join(root, ".repoatlas"))).toBe(false);
+});
+
+it("reports invalid pnpm workspace configuration in the adoption proposal", () => {
+  const root = fixture();
+  writeJson(root, "package.json", { name: "fixture", packageManager: "pnpm@12.18.0" });
+  writeJson(root, "client/package.json", { name: "client" });
+  fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages: client\n");
+
+  const result = proposeWorkspaceAdoption({ root });
+  expect(result.inventory.issues).toContainEqual(expect.objectContaining({
+    field: "pnpm-workspace.yaml", code: "workspace-config",
+  }));
+  expect(result.inventory.candidates).toContainEqual(expect.objectContaining({
+    root: "client", workspacePatternMatch: false,
+  }));
 });

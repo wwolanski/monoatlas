@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
 import { seedWorkspace } from "@/composition/seed-workspace.js";
 import { repositoryConfigurationCatalog } from "@/domain/architecture/repository-configuration.js";
+import { createServerArchitecture } from "@/domain/architecture/server-architecture.js";
 import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
 import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
 
@@ -376,6 +377,33 @@ describe("workspace synchronization", () => {
     expect(after.workspaces).not.toHaveProperty("packages/hidden");
     expect(after.workspaces).toHaveProperty("packages/visible");
     expect(after.ignoreWorkspaces).toEqual(["packages/ignored"]);
+  });
+
+  it("includes a newly managed pnpm server in Knip and keeps authored ignores", () => {
+    const root = createRoot();
+    write(root, "package.json", { name: "game", private: true, packageManager: "pnpm@12.18.0" });
+    write(root, "pnpm-workspace.yaml", "packages: [client, server, packages/*]\n");
+    write(root, "server/package.json", { name: "game-server", main: "./src/index.ts" });
+    write(root, "server/src/index.ts", "export {};\n");
+    write(root, "server/tsconfig.json", { include: ["src"] });
+    syncWorkspace(root);
+    const knip = JSON.parse(read(root, "knip.json"));
+    expect(knip.ignoreWorkspaces).toEqual(["server"]);
+    knip.ignoreWorkspaces.push("packages/ignored");
+    write(root, ".repoatlas/knip.json", knip);
+    editConfig(root, (config) => {
+      config.workspaces.server = { root: "server", manifest: "server/package.json" };
+      config.applications.server = { workspaceId: "server", profile: { id: "node-server", version: 1 }, units: [],
+        architecture: createServerArchitecture(), testing: null, scaffolding: null, rules: {} };
+      declareTestingOwner(config, "application:server");
+    });
+
+    syncWorkspace(root);
+    const after = JSON.parse(read(root, "knip.json"));
+    expect(after.ignoreWorkspaces).toEqual(["packages/ignored"]);
+    expect(after.workspaces.server.entry).toEqual(["src/index.ts"]);
+    expect(loadConfig(root).tooling.tools.knip.project).toBe("auto");
+    expect(syncWorkspace(root).files).toEqual([]);
   });
 
   it("preserves custom paths and discovers projects within those paths", () => {

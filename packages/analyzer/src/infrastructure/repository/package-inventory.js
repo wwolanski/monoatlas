@@ -16,7 +16,7 @@ const comparePaths = (left, right) => left < right ? -1 : left > right ? 1 : 0;
  * Workspace membership and package-policy scope are selected by callers from
  * this inventory; discovering a manifest alone does not make it a workspace.
  */
-export function scanPackageInventory(repositoryRoot, { scope = "." } = {}) {
+export function scanPackageInventory(repositoryRoot, { scope = ".", visiblePath } = {}) {
   const root = path.resolve(repositoryRoot);
   const scopeRoot = path.resolve(root, scope);
   const scopeRelative = path.relative(root, scopeRoot);
@@ -27,6 +27,8 @@ export function scanPackageInventory(repositoryRoot, { scope = "." } = {}) {
   ) {
     throw new TypeError(`Package inventory scope must be inside the repository: ${scope}`);
   }
+  const relativeScope = scopeRelative.split(path.sep).join("/");
+  if (relativeScope && visiblePath && !visiblePath(relativeScope)) return { directories: [], packages: [] };
 
   try {
     let current = root;
@@ -45,18 +47,22 @@ export function scanPackageInventory(repositoryRoot, { scope = "." } = {}) {
   const packages = [];
   const visit = (directory) => {
     const relative = path.relative(root, directory).replaceAll(path.sep, "/") || ".";
+    if (relative !== "." && visiblePath && !visiblePath(relative)) return;
     directories.push(relative);
 
     const manifestPath = path.join(directory, "package.json");
-    try {
-      const stat = fs.lstatSync(manifestPath);
-      if (stat.isSymbolicLink()) throw new TypeError(`Package manifest is a symbolic link: ${manifestPath}`);
-      if (!stat.isFile()) {
-        throw new TypeError(`Package manifest is not a file: ${manifestPath}`);
+    const relativeManifest = path.posix.join(relative, "package.json");
+    if (!visiblePath || visiblePath(relativeManifest)) {
+      try {
+        const stat = fs.lstatSync(manifestPath);
+        if (stat.isSymbolicLink()) throw new TypeError(`Package manifest is a symbolic link: ${manifestPath}`);
+        if (!stat.isFile()) {
+          throw new TypeError(`Package manifest is not a file: ${manifestPath}`);
+        }
+        packages.push({ root: directory, relative, manifestPath });
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
       }
-      packages.push({ root: directory, relative, manifestPath });
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
     }
 
     const entries = fs.readdirSync(directory, { withFileTypes: true });

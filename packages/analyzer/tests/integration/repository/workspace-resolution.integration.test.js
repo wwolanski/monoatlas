@@ -10,6 +10,7 @@ import fs from "node:fs";
 import { isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -58,6 +59,18 @@ function testingSuite(id, owner, include) {
 }
 
 describe("R2 workspace discovery", () => {
+  it("keeps a configured legacy test root out of production dependency checks", () => {
+    const { root, config, inventory } = fixture();
+    config.tooling.testing.roots = [{ path: "services/api/e2e", ownership: "external" }];
+    write(root, "services/api/e2e/duel.e2e.ts", "export {};\n");
+    write(root, "services/api/e2e/network.ts", "export {};\n");
+    const files = inventory().files;
+    expect(files.filter(({ testOnly }) => testOnly).map(({ path: filename }) => filename)).toEqual([
+      "services/api/e2e/duel.e2e.ts", "services/api/e2e/network.ts",
+    ]);
+    expect(files.find(({ path: filename }) => filename === "services/api/src/main.ts").testOnly).toBe(false);
+  });
+
   it("ignores installer links inside workspace node_modules without following them", () => {
     const { root, inventory } = fixture();
     const installed = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-installed-link-")); roots.push(installed);
@@ -319,6 +332,34 @@ describe("R2 shared workspace resolver", () => {
     expect(resolver([project]).resolve({ ...edge, specifier: "@private/internal" })).toMatchObject({ status: "resolved", toWorkspaceId: "contracts", public: false, via: "ts-paths" });
     expect(resolver().resolve({ ...edge, specifier: "../../../packages/nested/contracts/src/internal.js" })).toMatchObject({ status: "resolved", public: false });
   });
+  it("resolves same-workspace source peers for explicit no-emit TypeScript bundler projects", () => {
+    const { root, resolver } = fixture("pnpm");
+    const peer = "services/api/src/operation.ts";
+    write(root, peer, "export const operation = 1;\n");
+    const importer = { ...edge, specifier: "./operation.js" };
+    const project = { path: "services/api/tsconfig.json", workspaceId: "api",
+      fileNames: [path.join(root, edge.path), path.join(root, peer)],
+      options: { moduleResolution: ts.ModuleResolutionKind.Bundler, noEmit: true } };
+
+    expect(resolver([project]).resolve(importer)).toMatchObject({
+      status: "resolved", target: peer, sourceTarget: peer, sourceMode: "typescript-bundler", via: "relative",
+    });
+    expect(resolver([{ ...project, fileNames: [path.join(root, edge.path)] }]).resolve(importer).status).toBe("unknown");
+    expect(resolver([{ ...project, options: { ...project.options, moduleResolution: ts.ModuleResolutionKind.NodeNext } }])
+      .resolve(importer).status).toBe("unknown");
+    expect(resolver([project, { ...project, path: "services/api/tsconfig.build.json", options: {
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      rootDir: path.join(root, "services/api/src"), outDir: path.join(root, "services/api/dist"),
+    } }]).resolve(importer)).toMatchObject({ status: "missing-artifact", target: "services/api/dist/operation.js" });
+
+    const privatePeer = "packages/nested/contracts/src/private-operation.ts";
+    write(root, privatePeer, "export const operation = 1;\n");
+    const privateProject = { ...project, path: "packages/nested/contracts/tsconfig.json", workspaceId: "contracts",
+      fileNames: [path.join(root, privatePeer)] };
+    expect(resolver([project, privateProject]).resolve({ ...importer,
+      specifier: "../../../packages/nested/contracts/src/private-operation.js",
+    })).toMatchObject({ status: "unknown", public: false, toWorkspaceId: "contracts" });
+  });
   it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
     const { root, resolver } = fixture();
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
@@ -522,6 +563,59 @@ describe("R2 shared workspace resolver", () => {
       expect.objectContaining({ specifier: "other" }),
     ]));
   });
+  it("resolves bounded Vite URL asset globs against inventoried files", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", [
+      "const sounds = import.meta.glob<string>(['./assets/*.wav', './assets/{one,two}.json'], { query: '?url&no-inline', import: 'default' });",
+      "void sounds;",
+    ].join("\n"));
+    write(root, "services/api/src/assets/one.wav", "one");
+    write(root, "services/api/src/assets/two.wav", "two");
+    write(root, "services/api/src/assets/one.json", "{}");
+    write(root, "services/api/src/assets/two.json", "{}");
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-vite-import-facts-"));
+    roots.push(cacheDirectory);
+    const observe = () => observeWorkspaceImports({
+      root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext(), cacheDirectory,
+    });
+    const graph = observe();
+
+    expect(graph.errors).toEqual([]);
+    expect(graph.edges.filter(({ form }) => form === "vite-glob")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "./assets/one.wav?url&no-inline", status: "resolved", asset: true, assetQuery: "url&no-inline" }),
+      expect.objectContaining({ specifier: "./assets/two.wav?url&no-inline", status: "resolved", asset: true, assetQuery: "url&no-inline" }),
+      expect.objectContaining({ specifier: "./assets/one.json?url&no-inline", status: "resolved", asset: true }),
+      expect.objectContaining({ specifier: "./assets/two.json?url&no-inline", status: "resolved", asset: true }),
+    ]));
+    expect(graph.unknown).toEqual([]);
+    write(root, "services/api/src/assets/new.wav", "new");
+    const next = observe();
+    expect(next.cache.hits).toBeGreaterThan(0);
+    expect(next.edges).toContainEqual(expect.objectContaining({
+      form: "vite-glob", specifier: "./assets/new.wav?url&no-inline", status: "resolved",
+    }));
+  });
+  it("keeps dynamic, unsupported and unmatched Vite globs unknown", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", [
+      "import.meta.glob();",
+      "import.meta.glob(dynamicPattern, { query: '?url&no-inline', import: 'default' });",
+      "import.meta.glob('./assets/*.wav', { query: '?raw', import: 'default' });",
+      "import.meta.glob('./assets/*.wav', { query: '?url&no-inline', import: 'default', eager: true });",
+      "import.meta.glob('./missing/*.wav', { query: '?url&no-inline', import: 'default' });",
+      "import.meta.glob('/assets/*.wav', { query: '?url&no-inline', import: 'default' });",
+    ].join("\n"));
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+
+    expect(graph.unknown.map(({ reason }) => reason)).toEqual([
+      "Vite glob patterns must be static string literals.",
+      "Vite glob patterns must be static string literals.",
+      expect.stringContaining("requires static query"),
+      expect.stringContaining("requires static query"),
+      "Vite glob pattern matched no inventoried files.",
+      "Only relative Vite glob patterns are statically recognized.",
+    ]);
+  });
   it("recognizes runtime-reported node: builtins and keeps nonexistent prefixed modules unknown", () => {
     const { root, config, inventory } = fixture();
     const builtins = ["node:test", "node:test/reporters", "node:sea"].filter(isBuiltin);
@@ -715,5 +809,80 @@ describe("R2 shared workspace resolver", () => {
     expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vitest" });
     expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
       .toEqual([{ ruleId: "DEPS-003", path: "services/api/vitest.config.js" }]);
+  });
+
+  it("uses a directly declared installed @types package for type-only imports and rejects value or hoisted-only use", () => {
+    const { root, config, inventory } = fixture();
+    const apiManifest = {
+      name: "@shop/api",
+      version: "1.0.0",
+      devDependencies: { "@types/ws": "^8.0.0" },
+    };
+    write(root, "services/api/package.json", apiManifest);
+    write(root, "services/api/node_modules/@types/ws/package.json", {
+      name: "@types/ws", version: "8.5.14", types: "index.d.ts",
+    });
+    write(root, "services/api/node_modules/@types/ws/index.d.ts", 'declare module "ws" { export interface WebSocket {} }\n');
+    write(root, "services/api/src/main.ts", 'import type { WebSocket } from "ws";\nlet socket: WebSocket;\nvoid socket;\n');
+
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const typeGraph = observe();
+    const typeEdge = typeGraph.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(typeEdge).toMatchObject({
+      specifier: "ws", packageName: "ws", kind: "type", runtime: "erased", status: "resolved", via: "types-package",
+      declarationProvider: { kind: "types", packageName: "@types/ws", dependencySection: "devDependencies", installedVersion: "8.5.14" },
+    });
+    expect(evaluateWorkspaceGraphResult(typeGraph).findings.filter(({ ruleId }) => ruleId === "DEPS-003")).toEqual([]);
+
+    write(root, "node_modules/ws/package.json", { name: "ws", version: "8.18.0", main: "index.js" });
+    write(root, "node_modules/ws/index.js", "exports.WebSocket = class WebSocket {};\n");
+    write(root, "services/api/src/main.ts", 'import { WebSocket } from "ws";\nvoid WebSocket;\n');
+    const valueGraph = observe();
+    expect(valueGraph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ specifier: "ws", packageName: "ws", kind: "value", runtime: "value", status: "resolved" });
+    expect(evaluateWorkspaceGraphResult(valueGraph).findings).toContainEqual(expect.objectContaining({
+      ruleId: "DEPS-003", path: "services/api/src/main.ts",
+    }));
+
+    delete apiManifest.devDependencies;
+    write(root, "services/api/package.json", apiManifest);
+    fs.mkdirSync(path.join(root, "node_modules/@types"), { recursive: true });
+    fs.rmSync(path.join(root, "services/api/node_modules/@types/ws"), { recursive: true });
+    const rootManifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    rootManifest.devDependencies = { "@types/ws": "^8.0.0" };
+    write(root, "package.json", rootManifest);
+    write(root, "node_modules/@types/ws/package.json", {
+      name: "@types/ws", version: "8.5.14", types: "index.d.ts",
+    });
+    write(root, "node_modules/@types/ws/index.d.ts", 'declare module "ws" { export interface WebSocket {} }\n');
+    fs.rmSync(path.join(root, "node_modules/ws"), { recursive: true, force: true });
+    write(root, "services/api/src/main.ts", 'import type { WebSocket } from "ws";\nlet socket: WebSocket;\nvoid socket;\n');
+    const hoistedGraph = observe();
+    const hoistedEdge = hoistedGraph.edges.find((edge) => edge.path === "services/api/src/main.ts");
+    expect(hoistedEdge).toMatchObject({ specifier: "ws", packageName: "ws", kind: "type", runtime: "erased", status: "unresolved" });
+    expect(hoistedEdge).not.toHaveProperty("declarationProvider");
+    expect(evaluateWorkspaceGraphResult(hoistedGraph).findings).toContainEqual(expect.objectContaining({
+      ruleId: "DEPS-003", path: "services/api/src/main.ts",
+    }));
+  });
+
+  it("does not use an @types provider to bypass managed workspace export privacy or missing subpaths", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/package.json", {
+      name: "@shop/api", version: "1.0.0",
+      dependencies: { "@shop/contracts": "workspace:*" },
+      devDependencies: { "@types/shop__contracts": "^1.0.0" },
+    });
+    write(root, "services/api/node_modules/@types/shop__contracts/package.json", {
+      name: "@types/shop__contracts", version: "1.0.0", types: "index.d.ts",
+    });
+    write(root, "services/api/node_modules/@types/shop__contracts/index.d.ts", 'declare module "@shop/contracts/features/private/secret" { export interface Secret {} }\n');
+    write(root, "services/api/src/main.ts", 'import type { Secret } from "@shop/contracts/features/private/secret";\nlet secret: Secret;\nvoid secret;\n');
+
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .toMatchObject({ specifier: "@shop/contracts/features/private/secret", packageName: "@shop/contracts", status: "blocked", public: false });
+    expect(graph.edges.find((edge) => edge.path === "services/api/src/main.ts"))
+      .not.toHaveProperty("declarationProvider");
   });
 });

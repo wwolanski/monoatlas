@@ -252,6 +252,10 @@ describe("RepoAtlas workspace discovery audit regressions", () => {
     expect(resolve({ path: importer, specifier: "@/assets/marker-license.txt?raw", host: "browser" })).toMatchObject({
       status: "resolved", asset: true, assetQuery: "raw", target, sourceTarget: null,
     });
+    expect(resolve({ path: importer, specifier: "@/assets/marker-license.txt?url&no-inline", host: "browser" })).toMatchObject({
+      status: "resolved", asset: true, assetQuery: "url&no-inline", target, sourceTarget: null,
+    });
+    expect(resolve({ path: importer, specifier: "@/assets/marker-license.txt?url&inline", host: "browser" })).toMatchObject({ status: "unknown" });
     expect(resolve({ path: importer, specifier: "@/assets/marker-license.txt?inline", host: "browser" })).toMatchObject({ status: "unknown" });
     expect(resolve({ path: importer, specifier: "@/assets/marker-license.txt#license", host: "browser" })).toMatchObject({ status: "unknown" });
   });

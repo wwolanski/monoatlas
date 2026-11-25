@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
@@ -5,10 +6,29 @@ import { readPackageManifest, scanPackageInventory } from "#src/infrastructure/r
 import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
 import { repositoryModelCatalog } from "#src/domain/architecture/repository-model.js";
 
+function gitWorktreePaths(root) {
+  const git = spawnSync("git", ["--no-optional-locks", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (git.status !== 0) return undefined;
+  const visible = new Set(["."]);
+  for (const filename of git.stdout.split("\0").filter(Boolean)) {
+    let current = filename;
+    while (!visible.has(current)) {
+      visible.add(current);
+      current = path.posix.dirname(current);
+    }
+  }
+  return (relative) => visible.has(relative);
+}
+
 /** Read existing package/workspace metadata without creating or changing files. */
 export function inspectWorkspaceAdoption(repositoryRoot) {
   const root = path.resolve(repositoryRoot);
-  const scanned = scanPackageInventory(root);
+  const visiblePath = gitWorktreePaths(root);
+  const scanned = scanPackageInventory(root, { visiblePath });
   const issues = [];
   const candidates = scanned.packages.filter(({ relative }) => relative !== ".").map((entry) => {
     try {
@@ -27,6 +47,7 @@ export function inspectWorkspaceAdoption(repositoryRoot) {
   }]));
   const observed = discoverWorkspaceInventory({
     root,
+    visiblePath,
     config: {
       workspaces,
       model: {
@@ -47,7 +68,10 @@ export function inspectWorkspaceAdoption(repositoryRoot) {
   const workspacePatternIssues = observed.issues.filter((issue) => [
     "unsupported-manager", "manager-conflict", "workspace-config", "source-symlink",
   ].includes(issue.code));
-  const layout = detectRepositoryLayout(root);
+  const layout = detectRepositoryLayout(root, {
+    visiblePath,
+    ...(workspacePatternIssues.some(({ code }) => code === "workspace-config") ? { workspacePatterns: [] } : {}),
+  });
   const rootManifest = scanned.packages.find(({ relative }) => relative === ".");
 
   return {

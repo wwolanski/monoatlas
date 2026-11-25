@@ -1,14 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { parse } from "yaml";
 import { minimatch } from "minimatch";
 import semver from "semver";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
+import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { matchesWorkspace, resolveWorkspacePatterns } from "#src/infrastructure/repository/workspace-patterns.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
@@ -52,6 +53,7 @@ function readManifest(root, filename, issues) {
 function walk(root, issues, directory = ".", result = [], directories = [], options = {}) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
+    if (options.visiblePath && !options.visiblePath(relative)) continue;
     if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
     const declaredBelow = options.declaredRoots?.some((workspaceRoot) => inside(relative, workspaceRoot)) ?? false;
     const requiredBelow = options.requiredPaths?.some((filename) => inside(relative, filename)) ?? false;
@@ -79,38 +81,16 @@ function walk(root, issues, directory = ".", result = [], directories = [], opti
 }
 
 function workspacePatterns(root, manifest, issues) {
-  const manager = manifest.packageManager?.split("@")[0];
-  const locks = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter((file) => fs.existsSync(path.join(root, file)));
-  const pnpmFile = path.join(root, "pnpm-workspace.yaml");
-  const pnpm = fs.existsSync(pnpmFile);
-  const detected = manager ?? (pnpm || locks.includes("pnpm-lock.yaml") ? "pnpm" : locks.includes("yarn.lock") ? "yarn" : "npm");
+  const { manager: detected, patterns, issue, lockfiles, hasPnpmWorkspace } = resolveWorkspacePatterns(root, manifest);
   if (!["npm", "pnpm"].includes(detected) || fs.existsSync(path.join(root, ".pnp.cjs")) || fs.existsSync(path.join(root, ".pnp.js"))) {
     issues.push({ field: "package.json#packageManager", code: "unsupported-manager", message: "R2 supports npm and pnpm with node_modules; this manager/layout is unsupported." });
   }
   const expectedLocks = detected === "pnpm" ? ["pnpm-lock.yaml"] : ["package-lock.json", "npm-shrinkwrap.json"];
-  if (locks.some((file) => !expectedLocks.includes(file)) || locks.length > 1 || detected === "npm" && pnpm) {
-    issues.push({ field: "package.json#packageManager", code: "manager-conflict", message: `Package manager and workspace/lockfile metadata conflict: ${detected}, ${locks.join(", ")}${pnpm ? ", pnpm-workspace.yaml" : ""}.` });
+  if (lockfiles.some((file) => !expectedLocks.includes(file)) || lockfiles.length > 1 || detected === "npm" && hasPnpmWorkspace) {
+    issues.push({ field: "package.json#packageManager", code: "manager-conflict", message: `Package manager and workspace/lockfile metadata conflict: ${detected}, ${lockfiles.join(", ")}${hasPnpmWorkspace ? ", pnpm-workspace.yaml" : ""}.` });
   }
-  let patterns = manifest.workspaces;
-  if (patterns && !Array.isArray(patterns)) patterns = patterns.packages;
-  if (detected === "pnpm") {
-    try {
-      patterns = parse(fs.readFileSync(pnpmFile, "utf8"))?.packages;
-    } catch (error) {
-      issues.push({ field: "pnpm-workspace.yaml", code: "workspace-config", message: error.message });
-    }
-  }
-  if (patterns !== undefined && (!Array.isArray(patterns) || patterns.some((value) => typeof value !== "string"))) {
-    issues.push({ field: "package.json#workspaces", code: "workspace-config", message: "Workspace patterns must be an array of strings." });
-    patterns = [];
-  }
-  return { manager: { name: detected, declaration: manifest.packageManager ?? null, lockfiles: locks }, patterns: patterns ?? [] };
-}
-
-function matchesWorkspace(root, patterns) {
-  const positives = patterns.filter((pattern) => !pattern.startsWith("!"));
-  return positives.some((pattern) => minimatch(root, pattern.replace(/\/$/, ""))) &&
-    !patterns.some((pattern) => pattern.startsWith("!") && minimatch(root, pattern.slice(1).replace(/\/$/, "")));
+  if (issue) issues.push(issue);
+  return { manager: { name: detected, declaration: manifest.packageManager ?? null, lockfiles }, patterns };
 }
 
 export function workspaceNodeForPath(inventory, filename) {
@@ -118,13 +98,14 @@ export function workspaceNodeForPath(inventory, filename) {
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventory({ root, config }) {
+export function discoverWorkspaceInventory({ root, config, visiblePath }) {
   const issues = [];
   const directories = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
   const allFiles = walk(root, issues, ".", [], directories, {
     declaredRoots,
     ignorePatterns: config.tooling.ignores,
+    visiblePath,
   });
   const rootWorkspace = Object.values(config.workspaces).find((workspace) => workspace.root === ".");
   const rootManifestIsAuxiliary = rootWorkspace?.manifest === null;
@@ -210,6 +191,11 @@ export function discoverWorkspaceInventory({ root, config }) {
   const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
+  // Keep the glob matching inputs out of serialized reports and provider payloads.
+  Object.defineProperty(inventory, "assetFiles", {
+    value: allFiles.filter((filename) => !sourcePattern.test(filename) &&
+      workspaceNodeForPath(inventory, filename)?.managed && !ignoredPath(filename, config.tooling.ignores)),
+  });
   const resolvedTesting = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
   const testingFiles = resolvedTesting ? new Map(collectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
@@ -221,6 +207,7 @@ export function discoverWorkspaceInventory({ root, config }) {
       semver.valid(suite.runnerVersion.slice("playwright/".length)))
     .map((suite) => [suite.id, suite.owner]));
   const testingOnlyRoles = new Set(["test", "support", "fixture", "setup", "snapshot", "unclassified-candidate"]);
+  const legacyTestPatterns = testingFiles ? [] : testFilePatterns(config.tooling.paths, config.tooling.testing);
   inventory.directories = directories;
   for (const filename of sourceFiles) {
     const node = workspaceNodeForPath(inventory, filename);
@@ -235,7 +222,8 @@ export function discoverWorkspaceInventory({ root, config }) {
         rootToolingConfigPattern.test(path.posix.basename(filename)),
       testOnly: testingFiles ? testingOnlyRoles.has(testFile?.role) &&
         (testFile.role !== "unclassified-candidate" || testFile.roleOrigin === "suite-selector")
-        : /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
+        : legacyTestPatterns.some((pattern) => matchesPathGlob(filename, pattern)) ||
+          /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__)(?:\/|$)|\.(?:test|spec)\.[^.]+$/.test(filename),
       ...(executesTypeScript ? { executesTypeScript: true } : {}),
       host: node.profile?.id === "react-client" || node.capabilities?.includes("browser") && !node.capabilities.includes("node") ? "browser" : "node",
       hosts: node.capabilities?.length ? [...new Set(node.capabilities.map((capability) => capability === "browser" ? "browser" : "node"))] : [node.profile?.id === "react-client" ? "browser" : "node"] });

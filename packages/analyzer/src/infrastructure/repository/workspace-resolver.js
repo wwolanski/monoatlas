@@ -2,10 +2,12 @@ import fs from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import semver from "semver";
+import ts from "typescript";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
 import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
+import { typeDeclarationPackageName } from "#src/domain/architecture/type-declaration-package.js";
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
@@ -13,6 +15,33 @@ const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 const fileExists = (filename) => { try { return fs.statSync(filename).isFile(); } catch { return false; } };
 const inside = (parent, filename) => { const relative = path.relative(parent, filename); return !relative.startsWith("..") && !path.isAbsolute(relative); };
 const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
+const dependencySections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+
+function installedTypeProvider(root, importer, importerManifest, importedPackage) {
+  const providerName = typeDeclarationPackageName(importedPackage);
+  const declaration = dependencySections
+    .map((section) => ({ section, range: importerManifest[section]?.[providerName] }))
+    .find(({ range }) => typeof range === "string");
+  if (!declaration) return null;
+
+  const installed = installedNode(root, importer, providerName);
+  if (!installed || installed.error || installed.manifest.name !== providerName ||
+      !semver.valid(installed.manifest.version) || semver.validRange(declaration.range) &&
+      !semver.satisfies(installed.manifest.version, declaration.range)) return null;
+
+  const entry = installed.manifest.types ?? installed.manifest.typings ?? "index.d.ts";
+  if (typeof entry !== "string" || entry.length === 0) return null;
+  const target = path.resolve(installed.root, entry);
+  if (!inside(installed.root, target) || !/\.d\.(?:ts|mts|cts)$/i.test(target) || !fileExists(target)) return null;
+
+  return {
+    target,
+    packageName: providerName,
+    dependencySection: declaration.section,
+    installedManifest: installed.manifestPath,
+    installedVersion: installed.manifest.version,
+  };
+}
 
 function sourceCandidates(filename, host, form = "import") {
   const extension = path.extname(filename);
@@ -122,7 +151,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     const importerNode = workspaceNodeForPath(inventory, importer);
     const conditions = [...(kind === "type" ? ["types"] : []), host, form === "require" ? "require" : "import", "default"];
     if (isBuiltin(specifier)) return finish({ status: "builtin", target: specifier, packageName: null, conditions });
-    const assetMatch = specifier.match(/\?(url|raw)$/);
+    const assetMatch = specifier.match(/\?(url&no-inline|url|raw)$/);
     const assetQuery = assetMatch?.[1] ?? null;
     const moduleSpecifier = assetMatch ? specifier.slice(0, -assetMatch[0].length) : specifier;
     if (moduleSpecifier.includes("?") || moduleSpecifier.includes("#") &&
@@ -176,17 +205,41 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       }
       external = targetNode ? null : installed;
       const manifest = targetNode?.manifest ?? installed?.manifest;
-      if (!manifest) return finish({ status: "unresolved", reason: "Dependency is not installed for this importer.", packageName: targetPackage, conditions });
       if (external && localTarball && manifest.name !== targetPackage) {
         return finish({ status: "unresolved", reason: `Installed package identity ${manifest.name ?? "<missing>"} does not match ${targetPackage}.`, packageName: targetPackage, conditions });
       }
       if (external && localTarball && !semver.valid(manifest.version)) {
         return finish({ status: "unresolved", reason: `Installed ${targetPackage} has an invalid or missing version: ${manifest.version ?? "<missing>"}.`, packageName: targetPackage, conditions });
       }
-      if (targetNode?.id !== importerNode.id && semver.validRange(declared) && (!semver.valid(manifest.version) || !semver.satisfies(manifest.version, declared))) {
+      if (manifest && targetNode?.id !== importerNode.id && semver.validRange(declared) &&
+          (!semver.valid(manifest.version) || !semver.satisfies(manifest.version, declared))) {
         return finish({ status: "unresolved", reason: `Installed ${targetPackage}@${manifest.version} does not satisfy ${declared}.`, packageName: targetPackage, conditions });
       }
       const subpath = moduleSpecifier === targetPackage ? "." : `.${moduleSpecifier.slice(targetPackage.length)}`;
+      if (kind === "type" && !assetQuery && moduleSpecifier === targetPackage && !targetNode && !manifest) {
+        const typeProvider = installedTypeProvider(root, importer, importerNode.manifest, targetPackage);
+        if (typeProvider) return finish({
+          status: "resolved",
+          target: typeProvider.target,
+          sourceTarget: null,
+          toWorkspaceId: null,
+          toOwner: null,
+          packageName: targetPackage,
+          public: true,
+          via: "types-package",
+          conditions,
+          installedManifest: typeProvider.installedManifest,
+          installedVersion: typeProvider.installedVersion,
+          declarationProvider: {
+            kind: "types",
+            packageName: typeProvider.packageName,
+            dependencySection: typeProvider.dependencySection,
+            installedManifest: typeProvider.installedManifest,
+            installedVersion: typeProvider.installedVersion,
+          },
+        });
+      }
+      if (!manifest) return finish({ status: "unresolved", reason: "Dependency is not installed for this importer.", packageName: targetPackage, conditions });
       const selection = resolvePackageTarget(manifest.exports, subpath, conditions);
       if (!["resolved", "absent"].includes(selection.status)) return finish({ ...selection, public: selection.status === "blocked" ? false : null, packageName: targetPackage, toWorkspaceId: targetNode?.id ?? null, toOwner: targetNode?.owner ?? null });
       let entry = selection.target;
@@ -219,13 +272,21 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       : finish({ ...base, status: "unresolved", reason: "Explicit asset import target does not exist." });
     if (mapped.length > 1) return finish({ ...base, status: "unknown", reason: "Output maps to multiple TS sources." });
     const runtimeNeedsExact = host === "node" && kind === "value" && form !== "require";
-    const localTypeScriptTest = via === "relative" && targetNode?.id === importerNode?.id && typeScriptTests.has(importer);
-    if (!fileExists(target) && runtimeNeedsExact && testOnly &&
-        (localTypeScriptTest || testRunnerResolvesTypeScript(config, importerNode, importer)) &&
-        direct && /\.(?:tsx?|mts|cts)$/.test(direct) && !/\.d\.[cm]?ts$/i.test(direct) && path.extname(target)) {
-      // The test runner resolves this peer to the existing source; this is not evidence of an emitted .js artifact.
-      const sourcePath = repositoryPath(root, direct);
-      return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved" });
+    if (!fileExists(target) && runtimeNeedsExact && direct &&
+        /\.(?:tsx?|mts|cts)$/.test(direct) && !/\.d\.[cm]?ts$/i.test(direct) && path.extname(target)) {
+      const localRelative = via === "relative" && targetNode?.id === importerNode?.id;
+      const ownerProjects = localRelative ? projects.filter((project) =>
+        project.workspaceId === importerNode.id && project.fileNames.includes(absoluteImporter)) : [];
+      const bundledSource = ownerProjects.length > 0 && ownerProjects.every((project) =>
+        project.options.moduleResolution === ts.ModuleResolutionKind.Bundler && project.options.noEmit === true &&
+        !project.options.outDir && project.fileNames.includes(direct));
+      const testSource = testOnly && (localRelative && typeScriptTests.has(importer) ||
+        testRunnerResolvesTypeScript(config, importerNode, importer));
+      if (bundledSource || testSource) {
+        const sourcePath = repositoryPath(root, direct);
+        return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved",
+          ...(bundledSource ? { sourceMode: "typescript-bundler" } : {}) });
+      }
     }
     if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
       // A .js specifier in TS source names its emitted peer, not JS beside the .ts file.

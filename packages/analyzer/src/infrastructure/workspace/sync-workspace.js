@@ -202,12 +202,13 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   layout.unmanagedScopes = [...new Set([
     ...layout.unmanagedScopes,
     ...resolvedConfig.model.unmanaged.map(({ root: workspaceRoot }) => workspaceRoot),
-    ...layout.workspaceDirectories.filter((workspace) =>
-      (currentKnip.ignoreWorkspaces ?? []).some((pattern) => minimatch(workspace, pattern)) ||
-      (currentConfig.tooling.ignores ?? []).some((pattern) =>
-        minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)),
-    ),
   ])];
+  const detectedKnipIgnores = layout.unmanagedScopes.length ? layout.unmanagedScopes : undefined;
+  const knipIgnores = reconcile(currentKnip.ignoreWorkspaces, previous.files["knip.json"]?.ignoreWorkspaces, detectedKnipIgnores);
+  layout.excludedKnipWorkspaces = layout.workspaceDirectories.filter((workspace) =>
+    (knipIgnores ?? []).some((pattern) => minimatch(workspace, pattern)) ||
+    (currentConfig.tooling.ignores ?? []).some((pattern) =>
+      minimatch(`${workspace}/`, pattern) && minimatch(`${workspace}/src/index.ts`, pattern)));
   const files = getScaffoldFiles(repositoryRoot, layout);
   const state = createScaffoldState(files);
   assertSafeWriteTargets(repositoryRoot, [
@@ -237,7 +238,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     for (const keys of fields) {
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
-      const after = name === "knip.json"
+      const after = name === "knip.json" && keys[0] === "workspaces"
         ? reconcileWorkspaces(value, getValue(before, keys), generated)
         : name === "config.yaml" && keys.join(".") === "tooling.tools.typecheck.projects" &&
             Array.isArray(value) && Array.isArray(getValue(before, keys)) &&

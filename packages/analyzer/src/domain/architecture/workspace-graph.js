@@ -1,4 +1,5 @@
 import { evaluatePackageContractGraph } from "#src/domain/architecture/package-contract-graph.js";
+import { typeDeclarationPackageName } from "#src/domain/architecture/type-declaration-package.js";
 
 const RULE = Object.freeze({
   unlisted: "DEPS-003",
@@ -18,6 +19,13 @@ const text = (value) => typeof value === "string" && value.length > 0;
 
 function declaredIn(manifest, sections, packageName) {
   return object(manifest) && sections.some((section) => object(manifest[section]) && Object.hasOwn(manifest[section], packageName));
+}
+
+function hasDeclaredTypeProvider(edge, manifest) {
+  const provider = edge.declarationProvider;
+  if (edge.kind !== "type" || edge.runtime !== "erased" || provider?.kind !== "types" || !text(edge.packageName) || !text(provider.packageName)) return false;
+  return provider.packageName === typeDeclarationPackageName(edge.packageName) && text(provider.installedVersion) &&
+    text(provider.installedManifest) && declaredIn(manifest, dependencySections, provider.packageName);
 }
 
 function finding(ruleId, edge, details, chain) {
@@ -124,7 +132,8 @@ export function evaluateWorkspaceGraphResult(graph) {
     const to = nodes.get(edge.toWorkspaceId);
     const importerIsManaged = from && from.managed !== false && (edge.fromWorkspaceId === "$root" || managedOwner(from.owner));
     const sameWorkspaceReference = edge.fromWorkspaceId === edge.toWorkspaceId;
-    if (text(edge.packageName) && importerIsManaged && !sameWorkspaceReference && object(from.manifest) && !declaredIn(from.manifest, dependencySections, edge.packageName)) {
+    if (text(edge.packageName) && importerIsManaged && !sameWorkspaceReference && object(from.manifest) &&
+        !declaredIn(from.manifest, dependencySections, edge.packageName) && !hasDeclaredTypeProvider(edge, from.manifest)) {
       findings.push(finding(RULE.unlisted, edge, `Package "${edge.packageName}" is imported but is not declared in the importing workspace manifest. Declare it in the manifest section appropriate to its use.`));
     }
 

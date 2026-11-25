@@ -27,7 +27,7 @@ export function setValue(object, keys, value) {
 
 export function managedFields(name) {
   if (name === "config.yaml") return CONFIG_FIELDS;
-  if (name === "knip.json") return [["workspaces"]];
+  if (name === "knip.json") return [["workspaces"], ["ignoreWorkspaces"]];
   return [["include"], ["extends"], ["compilerOptions", "paths"]];
 }
 

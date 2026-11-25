@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import ts from "typescript";
+import { Minimatch } from "minimatch";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { collectPackageContractFacts } from "#src/infrastructure/repository/package-contract-facts.js";
@@ -11,6 +12,35 @@ const typeDeclaration = /\.d\.[cm]?ts$/;
 const literalText = (node) => ts.isStringLiteralLike(node) ? node.text : null;
 const typeOnlyBindings = (clause) => clause?.isTypeOnly || !clause?.name && clause?.namedBindings && ts.isNamedImports(clause.namedBindings) &&
   clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((element) => element.isTypeOnly);
+
+function viteGlobFact(node, sourceFile) {
+  const expression = node.expression;
+  if (!ts.isPropertyAccessExpression(expression) || expression.name.text !== "glob" ||
+      !ts.isMetaProperty(expression.expression) || expression.expression.keywordToken !== ts.SyntaxKind.ImportKeyword ||
+      expression.expression.name.text !== "meta") return null;
+  const location = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  const [pattern, options] = node.arguments;
+  const patterns = pattern && ts.isArrayLiteralExpression(pattern)
+    ? pattern.elements.map(literalText)
+    : pattern ? [literalText(pattern)] : [];
+  const fact = { specifier: patterns.length === 1 ? patterns[0] : null, form: "vite-glob", kind: "value",
+    line: location.line + 1, column: location.character + 1 };
+  if (!patterns.length || patterns.some((value) => value === null)) {
+    return { ...fact, unknown: "Vite glob patterns must be static string literals." };
+  }
+  const properties = options && ts.isObjectLiteralExpression(options) ? options.properties : [];
+  const entries = new Map();
+  for (const property of properties) {
+    if (ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))) {
+      entries.set(property.name.text, literalText(property.initializer));
+    }
+  }
+  if (node.questionDotToken || expression.questionDotToken || node.arguments.length !== 2 ||
+      properties.length !== 2 || entries.get("query") !== "?url&no-inline" || entries.get("import") !== "default") {
+    return { ...fact, unknown: "Vite glob asset recognition requires static query ?url&no-inline and import default options." };
+  }
+  return { ...fact, globPatterns: patterns };
+}
 
 function importsInFile(source, filename, scriptKind) {
   const sourceFile = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, scriptKind);
@@ -46,7 +76,9 @@ function importsInFile(source, filename, scriptKind) {
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(node, node.argument.literal, "import", "type");
     else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) add(node, node.moduleReference.expression, "require", node.isTypeOnly ? "type" : "value");
     else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
+      const glob = viteGlobFact(node, sourceFile);
+      if (glob) imports.push(glob);
+      else if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
       else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
         add(node, node.arguments[0], "require", "value", requireShadowed ? "The require identifier is locally bound; no global CJS resolution is inferred." : undefined);
       } else if (ts.isIdentifier(node.expression) && requireAliases.has(node.expression.text)) add(node, node.arguments[0], "require", "value", "Aliased require calls are outside static recognition.");
@@ -61,8 +93,38 @@ function importsInFile(source, filename, scriptKind) {
   })) };
 }
 
+function expandViteGlobFacts(imports, importer, files) {
+  const directory = path.posix.dirname(importer);
+  return imports.flatMap((fact) => {
+    if (fact.form !== "vite-glob" || fact.unknown) return [fact];
+    const matches = new Set();
+    for (const pattern of fact.globPatterns) {
+      if (pattern.startsWith("!")) return [{ ...fact, unknown: "Negative Vite glob patterns are outside static recognition." }];
+      if (!pattern.startsWith("./") && !pattern.startsWith("../") || pattern.includes("\\")) {
+        return [{ ...fact, unknown: "Only relative Vite glob patterns are statically recognized." }];
+      }
+      const normalized = path.posix.join(directory, pattern);
+      if (normalized === ".." || normalized.startsWith("../")) {
+        return [{ ...fact, unknown: "Vite glob pattern escapes the repository." }];
+      }
+      try {
+        const matcher = new Minimatch(normalized);
+        for (const file of files) if (matcher.match(file)) matches.add(file);
+      } catch {
+        return [{ ...fact, unknown: `Vite glob pattern ${JSON.stringify(pattern)} is invalid.` }];
+      }
+    }
+    if (!matches.size) return [{ ...fact, unknown: "Vite glob pattern matched no inventoried files." }];
+    const { form, kind, line, column } = fact;
+    return [...matches].sort().map((target) => {
+      const relative = path.posix.relative(directory, target);
+      return { form, kind, line, column, specifier: `${relative.startsWith("../") ? relative : `./${relative}`}?url&no-inline` };
+    });
+  });
+}
+
 const importFactsRecognizerDigest = createHash("sha256").update([
-  importsInFile.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
+  importsInFile.toString(), viteGlobFact.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
 ].join("\0")).digest("hex");
 
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
@@ -72,6 +134,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
     recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version }) : null;
   const edges = [];
   const errors = [];
+  const assetPaths = inventory.assetFiles ?? [];
   for (const file of inventory.files) {
     let parsed;
     try {
@@ -91,7 +154,8 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
     const unavailable = sourceProjects.length ? [] : projectErrors.filter((error) => error.workspaceId
       ? error.workspaceId === file.workspaceId
       : error.project && (file.path === path.posix.dirname(error.project) || file.path.startsWith(`${path.posix.dirname(error.project)}/`)));
-    for (const host of file.hosts ?? [file.host]) for (const fact of parsed.imports) {
+    const imports = expandViteGlobFacts(parsed.imports, file.path, assetPaths);
+    for (const host of file.hosts ?? [file.host]) for (const fact of imports) {
       const modes = new Set(sourceProjects.map((project) => project.options.verbatimModuleSyntax === true));
       const runtime = fact.kind === "value" ? "value" : !fact.inlineTypes || typeDeclaration.test(file.path) ? "erased"
         : modes.size !== 1 ? "unknown" : modes.has(true) ? "value" : "erased";
