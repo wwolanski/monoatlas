@@ -9,6 +9,7 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-core-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const xstateVersion = "5.33.4";
 const ids = ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let passed = false;
@@ -163,7 +164,8 @@ try {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
-  run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  const installMode = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? "--offline" : "--prefer-offline";
+  run(npm, ["install", installMode, "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs, `xstate@${xstateVersion}`]);
   cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
   write("node_modules/axios/package.json", JSON.stringify({
@@ -213,12 +215,24 @@ try {
 
   // Every package is a real workspace source package, but the consumer installs
   // only RepoAtlas. Package names and exports are discovered from local manifests.
-  write(`${packagePaths.layered}/package.json`, packageManifest("@example/layered"));
+  write(`${packagePaths.layered}/package.json`, packageManifest("@example/layered", undefined, { xstate: xstateVersion }));
   write(`${packagePaths.layered}/src/index.mjs`, 'export const api = "layered";\n');
   write(`${packagePaths.layered}/src/adapters/runtime.mjs`, 'export const load = async () => ({ id: "one" });\n');
   write(`${packagePaths.layered}/src/wire/orders.mjs`, `import { load } from "../adapters/runtime.mjs";\nimport { execute } from "../use/orders.mjs";\nexport const createOrders = () => execute(load);\n`);
   write(`${packagePaths.layered}/src/use/orders.mjs`, `import { total } from "../core/order.mjs";\nexport async function execute(load) { return total(await load()); }\n`);
   write(`${packagePaths.layered}/src/core/order.mjs`, 'export const total = (order) => order.id.length;\n');
+  const domainMachine = `${packagePaths.layered}/src/core/action-machine.mjs`;
+  write(domainMachine, `import { createMachine, initialTransition, transition } from "xstate";
+const machine = createMachine({
+  initial: "ready",
+  states: { ready: { on: { DASH: "dashing" } }, dashing: {} },
+});
+export function nextAction(event) {
+  const [snapshot] = initialTransition(machine);
+  const [next] = transition(machine, snapshot, { type: event });
+  return next.value;
+}
+`);
 
   write(`${packagePaths.automatic}/package.json`, packageManifest("@example/automatic"));
   write(`${packagePaths.automatic}/src/index.mjs`, 'export const api = "automatic";\n');
@@ -314,6 +328,11 @@ try {
   const applicationIo = `${packagePaths.layered}/src/use/network.mjs`;
   write(applicationIo, 'export async function load(url) { return await fetch(url); }\n');
   const coreViolations = lint(1);
+  assert.deepEqual(diagnosticsFor(coreViolations, domainMachine), [],
+    "a layered package domain may compute state transitions with XState");
+  for (const ruleId of ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]) {
+    assert.equal(executionFor(coreViolations, domainMachine, ruleId).scope.coverage, "observed");
+  }
   assertOneRule(coreViolations, domainInfra, "BOUNDARY-012");
   assertOneRule(coreViolations, domainIo, "BOUNDARY-037");
   assertOneRule(coreViolations, applicationReact, "BOUNDARY-035");
@@ -343,8 +362,10 @@ try {
   const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
     import { createOrders } from ${JSON.stringify(`./${packagePaths.layered}/src/wire/orders.mjs`)};
+    import { nextAction } from ${JSON.stringify(`./${domainMachine}`)};
     const result = await createOrders();
     assert.equal(result, 3);
+    assert.equal(nextAction("DASH"), "dashing");
   `]);
   assert.equal(runtimeProbe, "");
 
