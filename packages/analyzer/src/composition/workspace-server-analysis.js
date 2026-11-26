@@ -234,7 +234,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     const sourceUnknown = files.length ? [] : [{ applicationId: app.id, reason: "no-owned-server-source-files" }];
     const boundaryContexts = serverPortBoundaryContexts(app);
     try {
-      effectFacts = collectServerEffectFacts({ root: repositoryRoot, files,
+      effectFacts = collectServerEffectFacts({ root: repositoryRoot, files: files.filter((file) => !testFiles.has(file)),
         settings: { ...tooling, root: repositoryRoot, resolverContext } });
       if (boundaryContexts.length > 0) {
         portsAndAdapters = collectServerPortAdapterFacts({ root: repositoryRoot,
@@ -262,12 +262,10 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         if (!isRuleEnabled(rules, finding.ruleId, finding.path ?? app.root, { root: repositoryRoot })) return [];
         return [asDiagnostic(finding, control)];
       }));
-      unknown.push(...appUnknown, ...sourceUnknown, ...effectFacts.unknown.map((entry) => ({ ...entry, applicationId: app.id })),
-        ...portsAndAdapters.unknown.map((entry) => ({ ...entry, applicationId: app.id })),
-        ...[...evaluation.unknown, ...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].map((entry) => ({ ...entry, applicationId: app.id })));
       errors.push(...[...effectFacts.errors, ...fastifyFacts.errors, ...knipFacts.errors].map((error) => ({ ...error, owner })));
       const failedPaths = effectFacts.errors.map((error) => error.field).filter(Boolean);
       const portAdapterUnknown = new Set(portsAndAdapters.unknown ?? []);
+      const evaluationUnknown = evaluation.unknown.filter((entry) => !portAdapterUnknown.has(entry));
       for (const application of applicationsForRules) {
         const isFastify = fastifyRuleIds.includes(application.ruleId);
         const transportErrors = isFastify ? [...fastifyFacts.errors, ...knipFacts.errors].filter((error) =>
@@ -288,8 +286,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
             const file = entry.path ?? entry.file;
             return !file || activePaths.includes(file);
           }),
-          ...(evaluation.unknown ?? []).filter((entry) => {
-            if (portAdapterUnknown.has(entry)) return false;
+          ...evaluationUnknown.filter((entry) => {
             const file = entry.path ?? entry.file;
             return !file || activePaths.includes(file);
           }),
@@ -306,9 +303,10 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         ...sourceUnknown,
         ...(effectFacts.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
         ...(portsAndAdapters.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
-        ...(evaluation.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
+        ...evaluationUnknown.map((entry) => ({ ...entry, applicationId: app.id })),
         ...[...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].map((entry) => ({ ...entry, applicationId: app.id })),
       ];
+      unknown.push(...appEvidenceUnknown);
       appResults.push({ id: app.id, owner, status: effectFacts.errors.length || fastifyFacts.errors.length || knipFacts.errors.length ? "error"
         : appEvidenceUnknown.length || portsAndAdapters.status === "unknown" ? "unknown" : "observed",
         findings: [...evaluation.findings, ...fastifyEvaluation.findings], unknown: appEvidenceUnknown,

@@ -39,6 +39,7 @@ vi.mock("#src/infrastructure/repository/port-adapter-facts.js", async (importOri
 
 import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+import { collectServerEffectFacts } from "../../../src/infrastructure/repository/server-effect-facts.js";
 
 function input({ rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {
   const application = { id: "api", workspaceId: "api", root: "api", profile: { id: "node-server" },
@@ -126,6 +127,7 @@ describe("workspace server analysis dispatch", () => {
 
     expect(evaluateServerArchitecture.mock.calls.at(-1)[0].testPaths).toEqual([test]);
     expect(evaluateServerArchitecture.mock.calls.at(-1)[0].graph.edges).toEqual([{ path: source }]);
+    expect(collectServerEffectFacts.mock.calls.at(-1)[0].files).toEqual([source]);
   });
 
   it("uses root-app module entries for public type locality and excludes a nested owner", () => {
@@ -208,5 +210,19 @@ describe("workspace server analysis dispatch", () => {
     const result = runWorkspaceServerAnalysis(input({ files: [presentation].map((path) => ({ path, workspaceId: "api",
       owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } })) }));
     expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-040").status).toBe("completed");
+  });
+
+  it("reports a port-adapter observation once when the evaluator returns the same observation", () => {
+    const file = "api/src/modules/orders/presentation/page.ts";
+    const owner = { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" };
+    const observation = { file, reason: "unsupported-wrapper", repositoryOwner: owner };
+    state.portGraph.unknown = [observation];
+    state.evaluation.unknown = [observation, { file, reason: "different-observation" }];
+
+    const result = runWorkspaceServerAnalysis(input({ files: [{ path: file, workspaceId: "api", owner }] }));
+
+    expect(result.unknown.map(({ reason }) => reason)).toEqual(["unsupported-wrapper", "different-observation"]);
+    expect(result.server.applications[0].unknown).toEqual(result.unknown);
+    expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-040").status).toBe("unknown");
   });
 });
