@@ -74,7 +74,9 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly]);
 
-    expect(facts.routes).toEqual([expect.objectContaining({ path: assembly, method: "GET", url: "/health", reachable: true,
+    expect(facts.routes.filter(({ method }) => method === "GET")).toEqual([expect.objectContaining({ path: assembly, method: "GET", url: "/health", reachable: true,
+      schema: { body: null, params: null, querystring: null, response: null } })]);
+    expect(facts.routes.filter(({ method }) => method === "HEAD")).toEqual([expect.objectContaining({ path: assembly, method: "HEAD", url: "/health", reachable: true,
       schema: { body: null, params: null, querystring: null, response: null } })]);
     expect(facts.lifecycle.map(({ kind, signal }) => ({ kind, signal }))).toEqual([
       { kind: "listen", signal: undefined }, { kind: "signal", signal: "SIGTERM" },
@@ -82,6 +84,58 @@ describe("collectFastifyFacts", () => {
     expect(facts.lifecycle.every(({ reachable }) => reachable)).toBe(true);
     expect(facts.unknown).toEqual([]);
     expect(facts.errors).toEqual([]);
+  });
+
+  it("models Fastify automatic HEAD exposure only when its constructor origin and options are known", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export async function buildApp() {
+        const app = Fastify();
+        app.get("/default");
+        app.get("/route-off", { exposeHeadRoute: false });
+        app.get("/route-on", { exposeHeadRoute: true });
+        app.head("/manual-first");
+        app.get("/manual-first");
+        app.get("/manual-late");
+        app.head("/manual-late");
+        app.route({ method: ["GET", "HEAD"], url: "/array" });
+
+        const disabled = Fastify({ exposeHeadRoutes: false });
+        disabled.get("/global-off");
+        disabled.get("/override-on", { exposeHeadRoute: true });
+
+        const uncertain = Fastify(optionsFromEnvironment());
+        uncertain.get("/unknown-exposure");
+      }
+    `);
+    const plugin = write(root, "apps/api/src/app/plugins/unregistered.ts", `
+      import type { FastifyPluginAsync } from "fastify";
+      export const plugin: FastifyPluginAsync = async (app) => { app.get("/detached"); };
+    `);
+
+    const facts = collect(root, [assembly, plugin]);
+    const byUrl = (url) => facts.routes.filter(({ url: value }) => value === url).map(({ method }) => method);
+
+    expect(byUrl("/default")).toEqual(["GET", "HEAD"]);
+    expect(byUrl("/route-off")).toEqual(["GET"]);
+    expect(byUrl("/route-on")).toEqual(["GET", "HEAD"]);
+    expect(byUrl("/manual-first")).toEqual(["HEAD", "GET"]);
+    expect(byUrl("/manual-late")).toEqual(["GET", "HEAD", "HEAD"]);
+    expect(byUrl("/array")).toEqual(["GET", "HEAD"]);
+    expect(byUrl("/global-off")).toEqual(["GET"]);
+    expect(byUrl("/override-on")).toEqual(["GET", "HEAD"]);
+    expect(byUrl("/detached")).toEqual(["GET"]);
+    expect(facts.unknown).toContainEqual(expect.objectContaining({ path: assembly, ruleIds: ["HTTP-001"], reachable: true }));
+
+    const application = {
+      ...app(),
+      architecture: { ...app().architecture, fastify: { version: 1, registration: "explicit",
+        entry: { file: "src/app/assembly/index.ts", export: "buildApp" }, routes: [] } },
+    };
+    const evaluated = evaluateFastifyArchitecture({ application, facts });
+    expect(evaluated.findings.filter(({ ruleId, details }) => ruleId === "HTTP-007" && details.includes("HEAD /manual-first"))).toEqual([]);
+    expect(evaluated.findings.filter(({ ruleId, details }) => ruleId === "HTTP-007" && details.includes("HEAD /manual-late"))).toHaveLength(1);
   });
 
   it("resolves static route names and schemas from a managed contract entry", () => {
@@ -110,7 +164,7 @@ describe("collectFastifyFacts", () => {
       toWorkspaceId: "contracts", sourceTarget: entry }] };
     const facts = collectFastifyFacts({ root, files: [assembly, entry, schemas], application: app(), graph });
 
-    expect(facts.routes.map(({ url }) => url)).toEqual(["/catalog", "/catalog/:id"]);
+    expect(facts.routes.filter(({ method }) => method === "GET").map(({ url }) => url)).toEqual(["/catalog", "/catalog/:id"]);
     expect(facts.unknown).toEqual([expect.objectContaining({ path: assembly, ruleIds: ["HTTP-001"] })]);
     expect(facts.errors).toEqual([]);
   });
@@ -168,6 +222,135 @@ describe("collectFastifyFacts", () => {
       expect.objectContaining({ path: assembly, target: group, prefix: "/api", scope: "application", reachable: true }),
       expect.objectContaining({ path: group, target: items, prefix: "/v1", scope: `${group}#ordersPlugin`, reachable: true }),
     ]);
+    expect(facts.unknown).toEqual([]);
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("unrolls finite literal route loops and resolves imported route paths", () => {
+    const root = repository();
+    const paths = write(root, "packages/contracts/src/paths.ts", `
+      export const paths = { first: "/first", second: "/second" } as const;
+    `);
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import { paths } from "@shop/contracts";
+      export async function buildApp() {
+        const app = Fastify();
+        for (const [route, suffix] of [[paths.first, "/:id"], [paths.second, "/:id"]] as const) {
+          app.get(\`\${route}\${suffix}\`);
+        }
+      }
+    `);
+    const graph = { edges: [{ path: assembly, specifier: "@shop/contracts", host: "node", status: "resolved",
+      toWorkspaceId: "contracts", sourceTarget: paths }] };
+
+    const facts = collectFastifyFacts({ root, files: [assembly, paths], application: app(), graph });
+
+    expect(facts.routes.filter(({ method }) => method === "GET").map(({ method, url, reachable }) => ({ method, url, reachable }))).toEqual([
+      { method: "GET", url: "/first/:id", reachable: true },
+      { method: "GET", url: "/second/:id", reachable: true },
+    ]);
+    expect(facts.unknown).toEqual([]);
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("retains unknown coverage when a route loop is not a statically finite array", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export async function buildApp() {
+        const app = Fastify();
+        for (const route of getRoutes()) app.get(route);
+      }
+    `);
+
+    const facts = collect(root, [assembly]);
+
+    expect(facts.unknown).toContainEqual(expect.objectContaining({ path: assembly, ruleIds: ["HTTP-007", "HTTP-008"], reachable: true }));
+  });
+
+  it("evaluates simple pure schema builder calls without executing application code", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      const objectSchema = (id, properties, required) => ({
+        $id: ` + "`https://example.test/${id}.json`" + `, type: "object", properties, required, additionalProperties: false,
+      });
+      const responseSchema = objectSchema("health", { ok: { type: "boolean" } }, ["ok"]);
+      export async function buildApp() {
+        const app = Fastify();
+        app.get("/health", { schema: { response: { 200: responseSchema } } });
+      }
+    `);
+
+    const facts = collect(root, [assembly]);
+
+    expect(facts.routes[0].schema.response).toEqual({
+      200: { $id: "https://example.test/health.json", type: "object", properties: { ok: { type: "boolean" } },
+        required: ["ok"], additionalProperties: false },
+    });
+    expect(facts.unknown).toEqual([]);
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("resolves an imported schema built by a simple pure helper", () => {
+    const root = repository();
+    const schemas = write(root, "packages/contracts/src/schemas.ts", `
+      const languages = [{ id: "en" }, { id: "pl" }] as const;
+      const objectSchema = (id, properties, required) => ({
+        $id: ` + "`https://example.test/${id}.json`" + `, type: "object", properties, required, additionalProperties: false,
+      });
+      export const healthSchema = objectSchema("health", {
+        ok: { type: "boolean" }, language: { type: "string", enum: languages.map(language => language.id) },
+        limit: { type: "integer", maximum: Number.MAX_SAFE_INTEGER },
+      }, ["ok"]);
+    `);
+    const entry = write(root, "packages/contracts/src/index.ts", `export { healthSchema } from "./schemas.js";`);
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import { healthSchema } from "@shop/contracts";
+      export async function buildApp() {
+        const app = Fastify();
+        app.get("/health", { schema: { response: { 200: healthSchema } } });
+      }
+    `);
+    const graph = { edges: [{ path: assembly, specifier: "@shop/contracts", host: "node", status: "resolved",
+      toWorkspaceId: "contracts", sourceTarget: entry }] };
+
+    const facts = collectFastifyFacts({ root, files: [assembly, entry, schemas], application: app(), graph });
+
+    expect(facts.routes[0].schema.response).toEqual({
+      200: { $id: "https://example.test/health.json", type: "object", properties: {
+        ok: { type: "boolean" }, language: { type: "string", enum: ["en", "pl"] },
+        limit: { type: "integer", maximum: Number.MAX_SAFE_INTEGER },
+      },
+        required: ["ok"], additionalProperties: false },
+    });
+    expect(facts.unknown).toEqual([]);
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("propagates static arguments into imported Fastify helpers", () => {
+    const root = repository();
+    const helper = write(root, "apps/api/src/modules/public-http.ts", `
+      import type { FastifyInstance } from "fastify";
+      export function registerOptions(app: FastifyInstance, path: string): void {
+        app.options(path);
+      }
+    `);
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import { registerOptions } from "../../modules/public-http.js";
+      const path = "/health";
+      export async function buildApp() {
+        const app = Fastify();
+        registerOptions(app, path);
+      }
+    `);
+
+    const facts = collect(root, [assembly, helper]);
+
+    expect(facts.routes).toContainEqual(expect.objectContaining({ path: helper, method: "OPTIONS", url: "/health", reachable: true }));
     expect(facts.unknown).toEqual([]);
     expect(facts.errors).toEqual([]);
   });
@@ -328,7 +511,7 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly]);
 
-    expect(facts.routes.map(({ url, reachable }) => ({ url, reachable }))).toEqual([
+    expect(facts.routes.filter(({ method }) => method === "GET").map(({ url, reachable }) => ({ url, reachable }))).toEqual([
       { url: "/same", reachable: false },
       { url: "/same", reachable: false },
     ]);
@@ -448,7 +631,7 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly, plugin]);
 
-    expect(facts.routes.map(({ url, reachable }) => ({ url, reachable }))).toEqual([
+    expect(facts.routes.filter(({ method }) => method === "GET").map(({ url, reachable }) => ({ url, reachable }))).toEqual([
       { url: "/v1/health", reachable: true }, { url: "/v1/health", reachable: true },
     ]);
     expect(facts.registrations).toHaveLength(2);
@@ -511,7 +694,7 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly, sibling, plugin, deadPlugin]);
 
-    expect(facts.routes.map(({ url, reachable }) => ({ url, reachable }))).toEqual([
+    expect(facts.routes.filter(({ method }) => method === "GET").map(({ url, reachable }) => ({ url, reachable }))).toEqual([
       { url: "/legacy/health", reachable: false }, { url: "/health", reachable: false },
     ]);
     expect(facts.registrations).toEqual([expect.objectContaining({ path: sibling, target: plugin, reachable: false })]);
@@ -544,7 +727,7 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly], application);
 
-    expect(facts.routes).toEqual([expect.objectContaining({ url: "/local", reachable: false })]);
+    expect(facts.routes.filter(({ method }) => method === "GET")).toEqual([expect.objectContaining({ url: "/local", reachable: false })]);
     expect(facts.unknown).toEqual([expect.objectContaining({ ruleIds: ["HTTP-007", "HTTP-008"], reachable: true })]);
   });
 
@@ -584,6 +767,6 @@ describe("collectFastifyFacts", () => {
 
     const facts = collect(root, [assembly, plugin], application);
 
-    expect(facts.routes).toEqual([expect.objectContaining({ path: plugin, owner })]);
+    expect(facts.routes.filter(({ method }) => method === "GET")).toEqual([expect.objectContaining({ path: plugin, owner })]);
   });
 });

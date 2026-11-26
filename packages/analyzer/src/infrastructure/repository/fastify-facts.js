@@ -69,6 +69,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const activePlugins = new Set();
   const unknownKeys = new Set();
   const routeKeys = new Set();
+  const manualHeadRoutes = new Set();
   const registrationKeys = new Set();
   const lifecycleKeys = new Set();
   const workspaceImports = new Map();
@@ -311,6 +312,10 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       return { known: true, value };
     }
     if (ts.isPropertyAccessExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === "Number" &&
+          state.env.get("Number") === undefined && node.name.text === "MAX_SAFE_INTEGER") {
+        return { known: true, value: Number.MAX_SAFE_INTEGER };
+      }
       const key = `${state.file}:property:${node.pos}`;
       if (seen.has(key)) return { known: false };
       const next = new Set(seen).add(key);
@@ -358,6 +363,45 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         value[key] = item.value;
       }
       return { known: true, value };
+    }
+    if (ts.isCallExpression(node)) {
+      const key = `${state.file}:static-call:${node.pos}`;
+      if (seen.has(key)) return { known: false };
+      if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "map" && node.arguments.length === 1) {
+        const elements = staticArrayElements(node.expression.expression, state);
+        const callback = unwrap(node.arguments[0]);
+        if (!elements || !ts.isFunctionLike(callback) || callback.parameters.length !== 1 ||
+            !ts.isIdentifier(callback.parameters[0].name) || callback.parameters[0].initializer) return { known: false };
+        const projection = ts.isBlock(callback.body)
+          ? callback.body.statements.length === 1 && ts.isReturnStatement(callback.body.statements[0])
+            ? callback.body.statements[0].expression : null
+          : callback.body;
+        if (!projection) return { known: false };
+        const values = [];
+        for (const element of elements) {
+          const env = new Environment(state.env, state.scope);
+          env.set(callback.parameters[0].name.text, { kind: "value", file: state.file, node: element, env: state.env });
+          const item = staticValue(projection, { ...state, env }, new Set(seen).add(key));
+          if (!item.known) return { known: false };
+          values.push(item.value);
+        }
+        return { known: true, value: values };
+      }
+      if (node.arguments.some((argument) => ts.isSpreadElement(argument))) return { known: false };
+      const fn = functionFromExpression(node.expression, state);
+      if (!fn?.node || fn.node.parameters.some((parameter) => !ts.isIdentifier(parameter.name) || parameter.initializer) ||
+          fn.node.parameters.length !== node.arguments.length) return { known: false };
+      const expression = ts.isBlock(fn.node.body)
+        ? fn.node.body.statements.length === 1 && ts.isReturnStatement(fn.node.body.statements[0])
+          ? fn.node.body.statements[0].expression : null
+        : fn.node.body;
+      if (!expression) return { known: false };
+      const env = moduleEnvironment(fn.file);
+      for (let index = 0; index < fn.node.parameters.length; index += 1) {
+        env.set(fn.node.parameters[index].name.text, { kind: "value", file: state.file,
+          node: node.arguments[index], env: state.env });
+      }
+      return staticValue(expression, { ...state, file: fn.file, env }, new Set(seen).add(key));
     }
     if (ts.isIdentifier(node)) {
       const binding = state.env.get(node.text);
@@ -461,7 +505,18 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (ts.isIdentifier(node.expression) && node.expression.text === "require" && state.env.get("require") === undefined &&
           ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === "fastify") return { kind: "fastify-factory" };
       const callee = expressionBinding(node.expression, state, seen);
-      if (callee?.kind === "fastify-factory") return { kind: "instance", scope: state.scope, schemas: state.context.schemas };
+      if (callee?.kind === "fastify-factory") {
+        const exposure = node.arguments.length === 0
+          ? { known: true, value: true }
+          : propertyExpression(node.arguments[0], "exposeHeadRoutes", state);
+        let exposeHeadRoutes = exposure.known && !exposure.found ? true : null;
+        if (exposure.found && exposure.known) {
+          const value = staticValue(exposure.node, exposure.state);
+          if (value.known && typeof value.value === "boolean") exposeHeadRoutes = value.value;
+        }
+        return { kind: "instance", scope: state.scope, schemas: state.context.schemas,
+          fastifyRootId: `${path.resolve(state.file)}:${node.pos}`, exposeHeadRoutes };
+      }
       if (callee?.kind === "fastify-dynamic-factory") return { kind: "unresolved-instance", file: state.file, reason: "dynamic-fastify-import" };
       if (callee?.kind === "method" && callee.method === "withtypeprovider" && callee.instance?.kind === "instance") return callee.instance;
       if (callee?.kind === "method" && callee.method === "withtypeprovider" && callee.instance?.kind === "unresolved-instance") return callee.instance;
@@ -704,7 +759,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       owner: structuredClone(serverLocation?.unit?.owner ?? application.owner ??
         { kind: "application", applicationId: application.id, workspaceId: application.workspaceId }) };
     const registrationId = reachable ? state.context.registrationId ?? state.context.scope : "detached-source";
-    const key = `${row.path}:${row.line}:${row.column}:${method}:${url}:${reachable}:${registrationId}`;
+    const iteration = state.context.staticIteration ?? "";
+    const key = `${row.path}:${row.line}:${row.column}:${method}:${url}:${reachable}:${registrationId}:${iteration}`;
     if (!routeKeys.has(key)) { routeKeys.add(key); routes.push(row); }
   }
 
@@ -737,12 +793,12 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const childScope = `${relative(implementationFile)}#${plugin.name ?? "plugin"}`;
     const row = { ...location, target: relative(targetFile), ...(implementationFile !== targetFile ? { implementationTarget: relative(implementationFile) } : {}),
       prefix: prefix.known ? prefix.value : null, prefixKnown: prefix.known, scope: state.context.scope, reachable: state.context.reachable };
-    const key = `${row.path}:${row.line}:${row.column}:${row.target}:${row.implementationTarget ?? ""}:${row.prefix}:${row.scope}`;
+    const key = `${row.path}:${row.line}:${row.column}:${row.target}:${row.implementationTarget ?? ""}:${row.prefix}:${row.scope}:${state.context.staticIteration ?? ""}`;
     if (!registrationKeys.has(key)) { registrationKeys.add(key); registrations.push(row); }
     if (!prefix.known) emitUnknown(state.file, call, "A statically resolved Fastify plugin has a dynamic registration prefix, so full route URLs and duplicate coverage are unresolved.", ["HTTP-007"], state.context.reachable);
-    const registrationId = `${state.context.registrationId ?? "application"}>${location.path}:${location.line}:${location.column}`;
+    const registrationId = `${state.context.registrationId ?? "application"}>${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}`;
     const childPrefix = prefix.known ? joinUrl(state.context.prefix, prefix.value) : state.context.prefix;
-    const expansionKey = `${implementationFile}:${plugin.node?.pos ?? plugin.name}:${prefix.known ? childPrefix : "<dynamic-prefix>"}:${state.context.reachable}:${location.path}:${location.line}:${location.column}`;
+    const expansionKey = `${implementationFile}:${plugin.node?.pos ?? plugin.name}:${prefix.known ? childPrefix : "<dynamic-prefix>"}:${state.context.reachable}:${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}`;
     if (activePlugins.has(expansionKey)) {
       emitUnknown(state.file, call, "A Fastify plugin registration cycle prevents complete route expansion.", ["HTTP-007", "HTTP-008"], state.context.reachable);
       return;
@@ -823,7 +879,28 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       emitUnknown(state.file, call, "The enclosing Fastify registration prefix is dynamic, so this route's full URL is unresolved.", ["HTTP-001", "HTTP-007"], state.context.reachable);
       return;
     }
-    for (const value of method) addRoute(state.file, call, value, joinUrl(state.context.prefix, routePath), config, state);
+    const url = joinUrl(state.context.prefix, routePath);
+    const hasExplicitHead = method.includes("HEAD");
+    const headKey = receiver?.fastifyRootId ? `${receiver.fastifyRootId}:${url}` : null;
+    if (hasExplicitHead && headKey && state.context.reachable) manualHeadRoutes.add(headKey);
+    for (const value of method) addRoute(state.file, call, value, url, config, state);
+
+    if (method.includes("GET") && !hasExplicitHead && receiver?.fastifyRootId) {
+      const exposure = property === "route" || config
+        ? propertyExpression(config, "exposeHeadRoute", state)
+        : { found: false, known: true };
+      let exposeHeadRoute = receiver.exposeHeadRoutes;
+      if (exposure.found && exposure.known) {
+        const value = staticValue(exposure.node, exposure.state);
+        exposeHeadRoute = value.known && typeof value.value === "boolean" ? value.value : null;
+      } else if (!exposure.found && !exposure.known) exposeHeadRoute = null;
+
+      if (exposeHeadRoute === true && !manualHeadRoutes.has(headKey)) {
+        addRoute(state.file, call, "HEAD", url, config, state);
+      } else if (exposeHeadRoute === null && state.context.reachable) {
+        emitUnknown(state.file, call, "Fastify automatic HEAD exposure cannot be resolved for this route.", ["HTTP-001"], true);
+      }
+    }
   }
 
   function processCall(call, state) {
@@ -941,8 +1018,13 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       const index = fn.node.parameters.indexOf(parameter);
       let value = { kind: "unknown" };
       if (index === 0 && (receiver || fastifyType(parameter.type, ["FastifyInstance"], state))) {
-        value = receiver?.kind === "instance" ? receiver : { kind: "instance", scope: context.scope, schemas: context.schemas };
+        const passedInstance = args[index] && expressionBinding(args[index], parentState);
+        value = receiver?.kind === "instance" ? receiver : passedInstance?.kind === "instance" ? passedInstance
+          : { kind: "instance", scope: context.scope, schemas: context.schemas };
       } else if (args[index] && expressionBinding(args[index], parentState)?.kind === "instance") value = expressionBinding(args[index], parentState);
+      else if (args[index] && staticValue(args[index], parentState).known) {
+        value = { kind: "value", file: parentState.file, node: args[index], env: parentState.env };
+      }
       env.set(name, value);
     }
     if (ts.isBlock(fn.node.body)) predeclare(fn.node.body, env);
@@ -1067,6 +1149,32 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     }
     if (ts.isForStatement(statement) || ts.isForInStatement(statement) || ts.isForOfStatement(statement) ||
         ts.isWhileStatement(statement) || ts.isDoStatement(statement)) {
+      if (ts.isForOfStatement(statement)) {
+        const elements = staticArrayElements(statement.expression, state);
+        if (elements) {
+          let supported = true;
+          const hasLoopControl = (node) => {
+            if (!node || ts.isFunctionLike(node)) return false;
+            if (ts.isBreakStatement(node) || ts.isContinueStatement(node) || ts.isReturnStatement(node)) return true;
+            let found = false;
+            ts.forEachChild(node, (child) => { if (!found && hasLoopControl(child)) found = true; });
+            return found;
+          };
+          if (!hasLoopControl(statement.statement)) {
+            const declaration = ts.isVariableDeclarationList(statement.initializer)
+              ? statement.initializer.declarations[0] : null;
+            if (!declaration || elements.some((element) => !canBindLoopValue(declaration.name, element))) supported = false;
+            for (let index = 0; supported && index < elements.length; index += 1) {
+              const env = new Environment(state.env, state.context.scope);
+              if (!bindLoopValue(declaration.name, elements[index], state, env)) { supported = false; break; }
+              const iterationState = { ...state, env,
+                context: { ...state.context, staticIteration: `${state.context.staticIteration ?? ""}/${statement.pos}:${index}` } };
+              walkStatement(statement.statement, iterationState);
+            }
+            if (supported) return;
+          }
+        }
+      }
       if (state.context.reachable && hasGraphOperation(statement.statement, state)) emitUnknown(state.file, statement, "A loop may repeat or skip Fastify routes and registrations, so graph completeness is unresolved.", ["HTTP-007", "HTTP-008"], true);
       const bodyState = { ...state, env: new Environment(state.env, state.context.scope),
         context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
@@ -1074,6 +1182,60 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       return;
     }
     walkExpression(statement, state);
+  }
+
+  function staticArrayElements(node, state, seen = new Set()) {
+    node = unwrap(node);
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      const key = binding?.node ? `${binding.file}:${binding.node.pos}:array` : `${state.file}:${node.text}:array`;
+      if (seen.has(key)) return null;
+      const next = new Set(seen).add(key);
+      if (binding?.kind === "value") return staticArrayElements(binding.node, { ...state, file: binding.file, env: binding.env }, next);
+      if (binding?.kind === "declaration") return staticArrayElements(binding.node, { ...state, file: binding.file }, next);
+      if (binding?.kind === "import") {
+        const resolved = importedSymbol(binding);
+        return resolved ? staticArrayElements(resolved.node, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, next) : null;
+      }
+      const resolved = resolveLocal(state.file, node.text);
+      return resolved?.node ? staticArrayElements(resolved.node, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, next) : null;
+    }
+    if (ts.isVariableDeclaration(node)) return node.initializer ? staticArrayElements(node.initializer, state, seen) : null;
+    if (!ts.isArrayLiteralExpression(node)) return null;
+    const elements = [];
+    for (const element of node.elements) {
+      if (ts.isOmittedExpression(element)) return null;
+      if (ts.isSpreadElement(element)) {
+        const spread = staticArrayElements(element.expression, state, seen);
+        if (!spread) return null;
+        elements.push(...spread);
+      } else elements.push(element);
+    }
+    return elements;
+  }
+
+  function bindLoopValue(name, expression, state, env) {
+    if (ts.isIdentifier(name)) {
+      env.set(name.text, { kind: "value", file: state.file, node: expression, env: state.env });
+      return true;
+    }
+    if (ts.isArrayBindingPattern(name)) {
+      const values = ts.isArrayLiteralExpression(unwrap(expression)) ? unwrap(expression).elements : null;
+      if (!values || name.elements.some((element) => ts.isOmittedExpression(element) ||
+          ts.isBindingElement(element) && Boolean(element.dotDotDotToken))) return false;
+      if (name.elements.length !== values.length) return false;
+      return name.elements.every((element, index) => ts.isBindingElement(element) &&
+        bindLoopValue(element.name, values[index], state, env));
+    }
+    return false;
+  }
+
+  function canBindLoopValue(name, expression) {
+    if (ts.isIdentifier(name)) return true;
+    if (!ts.isArrayBindingPattern(name)) return false;
+    const values = ts.isArrayLiteralExpression(unwrap(expression)) ? unwrap(expression).elements : null;
+    return Boolean(values && name.elements.length === values.length &&
+      name.elements.every((element, index) => ts.isBindingElement(element) && canBindLoopValue(element.name, values[index])));
   }
 
   function walkExpression(node, state) {
