@@ -292,6 +292,21 @@ try {
     "check must not rewrite source files when workspace inventory fails");
   assert.deepEqual(apiReference.analysis, { status: "not-run" }, "the public reference API remains a static projection");
 
+  const configurationDirectory = path.join(consumer, ".repoatlas/config");
+  fs.mkdirSync(configurationDirectory);
+  const { applications, ...mainConfig } = config;
+  const applicationsSource = `${JSON.stringify(applications, null, 2)}\n`;
+  fs.writeFileSync(path.join(configurationDirectory, "applications.yaml"), applicationsSource);
+  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), [
+    ...Object.entries(mainConfig).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
+    "applications: !include config/applications.yaml", "",
+  ].join("\n"));
+  const configurationApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
+  assert.deepEqual(configurationApi.readRepositoryConfig(consumer).parsed, config);
+  assert.deepEqual(command(cli, ["reference"]).json, reference.json);
+  assert.deepEqual(command(cli, ["check"], [0, 1]).json.errors, check.json.errors);
+  assert.equal(fs.readFileSync(path.join(configurationDirectory, "applications.yaml"), "utf8"), applicationsSource);
+
   console.log(JSON.stringify({ id: "installed-canonical-sync-lifecycle", ...syncReceipt }, null, 2));
   console.log("PASS installed consumer canonical repository model, owner inspection, options, proposal, sync and inventory failure contracts");
   passed = true;

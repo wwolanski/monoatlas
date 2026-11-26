@@ -2,11 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { isMap, parseDocument, stringify } from "yaml";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
 import { expandOperations } from "#src/application/changes/change-execution-policy.js";
+import { patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 
-const configPath = ".repoatlas/config.yaml";
 const outsideConfigurationScope = "Configuration update would change fields outside the selected plan scope. Recompute the plan.";
 
 function appendReviewedSequence(document, path, targetValues, allowedAddition) {
@@ -147,6 +148,30 @@ function baselineFile(root, relative) {
   } finally { fs.closeSync(descriptor); }
 }
 
+function assertConfigurationBaseline(root, plan, replacements) {
+  const sources = new Map(replacements);
+  const readSource = (file) => {
+    if (sources.has(file)) return sources.get(file);
+    assertSafeWriteTargets(root, [file]);
+    const source = baselineFile(root, file).contents;
+    sources.set(file, source);
+    return source;
+  };
+  const expectedFiles = (plan.preconditions ?? []).filter(({ path: file }) =>
+    file === configPath || isConfigFragmentPath(file));
+  for (const expected of expectedFiles) {
+    const source = readSource(expected.path);
+    if (typeof source !== "string" || contentFingerprint(source) !== expected.fingerprint) {
+      throw new Error(`Configuration source changed: ${expected.path}. Preserve it and recompute the plan.`);
+    }
+  }
+  const assembled = readConfigurationFiles(readSource);
+  if (contentFingerprint(canonicalJson(assembled.parsed)) !== plan.fingerprints.configuration) {
+    throw new Error("Configuration baseline differs from the reviewed plan. Recompute and review the plan.");
+  }
+  return assembled;
+}
+
 export function makeSteps(root, plan) {
   const baselines = new Map();
   const baseline = (relative, expectedFingerprint) => {
@@ -157,9 +182,31 @@ export function makeSteps(root, plan) {
     }
     return value;
   };
+  const splitOperation = plan.operations.find((operation) =>
+    operation.kind === "update-config" && Array.isArray(operation.configurationFiles));
+  const splitWrites = splitOperation
+    ? patchConfigurationFiles(assertConfigurationBaseline(root, plan, new Map()), plan.targetContract)
+    : [];
+  const splitWritesByPath = new Map(splitWrites.map((write) => [write.path, write]));
+  const splitFiles = new Map((splitOperation?.configurationFiles ?? [])
+    .map((entry) => [entry.path, entry.sourceFingerprint]));
+  if (splitOperation && (splitWrites.length !== splitFiles.size || splitWrites.some((write) =>
+    !splitFiles.has(write.path) || contentFingerprint(write.expected) !== splitFiles.get(write.path)))) {
+    throw new Error(outsideConfigurationScope);
+  }
   return expandOperations(plan).map((operation) => {
     if (operation.kind === "create-directory") return { ...operation, state: "pending" };
     if (operation.kind === "update-config") {
+      if (operation.logicalPath) {
+        const write = splitWritesByPath.get(operation.path);
+        const expectedFingerprint = splitFiles.get(operation.path);
+        if (!write || !expectedFingerprint || contentFingerprint(write.expected) !== expectedFingerprint) {
+          throw new Error(`Configuration fragment changed before writing: ${operation.path}. Recompute and review the plan.`);
+        }
+        const original = baseline(operation.path, expectedFingerprint);
+        return { ...operation, before: original.contents, after: write.contents, sourceFingerprint: original.fingerprint,
+          mode: original.mode, beforeIdentity: original.identity, state: "pending" };
+      }
       const { contents: before, mode, identity: beforeIdentity } = baseline(configPath);
       const document = parseDocument(before);
       const after = renderTargetConfiguration(before, document, plan);
@@ -174,7 +221,7 @@ export function makeSteps(root, plan) {
         after: operation.after, sourceFingerprint: operation.sourceFingerprint, mode: original.mode,
         beforeIdentity: original.identity, ...(operation.moveSource ? { moveSource: operation.moveSource } : {}), state: "pending" };
     }
-    return { kind: operation.kind, path: operation.path, before: null, after: operation.after, state: "pending" };
+    return { ...operation, before: null, state: "pending" };
   });
 }
 
@@ -182,6 +229,20 @@ export function assertJournal(root, plan, state) {
   if (canonicalJson(state.journal.plan) !== canonicalJson(plan) || plan.root !== root) throw new Error("Journal belongs to a different plan or repository.");
   const operations = expandOperations(plan);
   if (operations.length !== state.journal.steps.length) throw new Error("Journal operations differ from the reviewed plan.");
+  const splitConfiguration = plan.operations.some((operation) =>
+    operation.kind === "update-config" && Array.isArray(operation.configurationFiles));
+  let expectedConfigurationWrites = null;
+  if (splitConfiguration) {
+    const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
+      .map((step) => [step.path, step.before]));
+    const baseline = assertConfigurationBaseline(root, plan, replacements);
+    expectedConfigurationWrites = new Map(patchConfigurationFiles(baseline, plan.targetContract)
+      .map(({ path: file, contents, expected }) => [file, { contents, expected }]));
+  } else if (plan.preconditions?.some(({ path: file }) => isConfigFragmentPath(file))) {
+    const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
+      .map((step) => [step.path, step.before]));
+    assertConfigurationBaseline(root, plan, replacements);
+  }
   for (const [index, step] of state.journal.steps.entries()) {
     const op = operations[index];
     if (op.path !== step.path || op.kind !== step.kind || !["pending", "intent", "done", "reverted"].includes(step.state) ||
@@ -190,12 +251,20 @@ export function assertJournal(root, plan, state) {
     if (step.stage && step.stage !== `.repoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
     if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
     if (op.kind === "update-config") {
-      const document = parseDocument(step.before);
-      if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
-      const expected = renderTargetConfiguration(step.before, document, plan);
-      // Existing journals may contain the former whole-document rendering.
-      if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
-        throw new Error("Journal configuration output differs from the plan.");
+      if (op.logicalPath) {
+        const expected = expectedConfigurationWrites?.get(step.path);
+        if (!expected || step.before !== expected.expected || step.after !== expected.contents ||
+            contentFingerprint(step.before) !== op.sourceFingerprint) {
+          throw new Error("Journal configuration fragment differs from the reviewed plan.");
+        }
+      } else {
+        const document = parseDocument(step.before);
+        if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
+        const expected = renderTargetConfiguration(step.before, document, plan);
+        // Existing journals may contain the former whole-document rendering.
+        if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {
+          throw new Error("Journal configuration output differs from the plan.");
+        }
       }
     } else if (["update-file", "remove-file"].includes(op.kind)) {
       if (typeof step.before !== "string" || contentFingerprint(step.before) !== op.sourceFingerprint || step.beforeIdentity?.dev === undefined ||
@@ -239,6 +308,19 @@ export function outputStateIssues(root, state) {
 }
 
 export function unchangedInheritedConfiguration(root, state) {
+  const hasSplitConfiguration = state.journal.plan.operations.some((operation) =>
+    operation.kind === "update-config" && Array.isArray(operation.configurationFiles)) ||
+    state.journal.plan.preconditions?.some(({ path: file }) => isConfigFragmentPath(file));
+  if (hasSplitConfiguration) {
+    try {
+      const replacements = new Map(state.journal.steps.filter((step) => step.kind === "update-config")
+        .map((step) => [step.path, step.before]));
+      assertConfigurationBaseline(root, state.journal.plan, replacements);
+      return [];
+    } catch (error) {
+      return [{ code: "configuration-changed", path: `${CONFIG_DIRECTORY}/`, message: `A configuration fragment changed after planning. Preserve it and recompute the plan. ${error.message}` }];
+    }
+  }
   if (state.journal.steps.some((step) => step.kind === "update-config")) return [];
   const current = observeChangePath(root, configPath);
   if (current.kind !== "file" || contentFingerprint(canonicalJson(parseDocument(fs.readFileSync(path.join(root, configPath), "utf8")).toJS())) !== state.journal.plan.fingerprints.configuration) {

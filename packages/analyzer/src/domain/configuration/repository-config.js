@@ -9,7 +9,14 @@ import { DEFAULT_TESTING_CONFIG, deriveClientTestingRoots } from "#src/domain/co
 import { ConfigurationContractError } from "#src/domain/configuration/explicit-config.js";
 
 export const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
+export const CONFIG_DIRECTORY = ".repoatlas/config";
 export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
+
+export function isConfigFragmentPath(file) {
+  const prefix = `${CONFIG_DIRECTORY}/`;
+  return typeof file === "string" && file.startsWith(prefix) &&
+    /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.ya?ml$/.test(file.slice(prefix.length));
+}
 
 const STANDARD_IGNORES = [
   "**/coverage/**",

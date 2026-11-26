@@ -1,4 +1,5 @@
 import { monorepoChangeKinds, assertRepositoryPath } from "#src/application/changes/monorepo-plan.js";
+import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 
 /** Validate the bounded operation vocabulary; apply also recomputes the entire plan. */
 export function eligibleMonorepoPlan(plan, fingerprint) {
@@ -13,11 +14,24 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
   const entries = new Map(plan.preconditions.map((entry) => [entry.path, entry]));
   const outputs = new Set();
   const sources = new Set();
+  const configurationOutputs = new Set();
   let configUpdates = 0;
   for (const op of plan.operations) {
     if (op.automatic !== true) return fail("All operations must be explicitly automatic.");
     if (op.kind === "update-config") {
-      if (op.path !== ".repoatlas/config.yaml" || ++configUpdates > 1 || op.reason?.code !== "monorepo-contract") return fail("Only the reviewed configuration patch is supported.");
+      if (op.path !== CONFIG_FILE_NAME || ++configUpdates > 1 || op.reason?.code !== "monorepo-contract") return fail("Only the reviewed configuration patch is supported.");
+      if (op.configurationFiles !== undefined) {
+        if (!Array.isArray(op.configurationFiles) || op.configurationFiles.length === 0) return fail("Configuration fragment updates must be a non-empty reviewed file list.");
+        for (const file of op.configurationFiles) {
+          const allowedPath = file?.path === CONFIG_FILE_NAME || isConfigFragmentPath(file?.path);
+          const precondition = entries.get(file?.path);
+          if (!allowedPath || configurationOutputs.has(file.path.toLowerCase()) || precondition?.kind !== "file" ||
+              !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || precondition.fingerprint !== file.sourceFingerprint) {
+            return fail("Configuration fragments require unique, existing, reviewed files under .repoatlas/config/.");
+          }
+          configurationOutputs.add(file.path.toLowerCase());
+        }
+      }
       continue;
     }
     try { assertRepositoryPath(op.path); if (op.to) assertRepositoryPath(op.to); }
@@ -39,6 +53,10 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
       }
     } else return fail("Unsupported monorepo operation.");
     if (op.kind !== "create-directory" && (typeof op.contents !== "string" || fingerprint(op.contents) !== op.contentFingerprint)) return fail("Reviewed contents do not match the operation fingerprint.");
+  }
+  if ([...sources].some((file) => configurationOutputs.has(file.toLowerCase())) ||
+      [...configurationOutputs].some((file) => outputs.has(file))) {
+    return fail("Configuration fragment files cannot overlap other planned source or destination paths.");
   }
   if ([...sources].some((source) => outputs.has(source.toLowerCase()))) return fail("Move sources cannot also be written by another operation.");
   if (configUpdates !== (plan.monorepoChange.configurationPaths.length ? 1 : 0)) return fail("The configuration operation must match the reviewed fields.");

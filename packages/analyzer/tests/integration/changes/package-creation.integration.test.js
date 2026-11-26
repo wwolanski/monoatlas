@@ -354,6 +354,39 @@ describe("add-package change planning", () => {
     expect(recoverRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true, status: "requires-work" });
   });
 
+  it("applies package additions across multiple included configuration fragments", async () => {
+    const root = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = parse(fs.readFileSync(configPath, "utf8"));
+    fs.mkdirSync(path.join(root, ".repoatlas/config"));
+    for (const section of ["workspaces", "packages", "tooling"]) {
+      write(root, `.repoatlas/config/${section}.yaml`, stringify(config[section]));
+      delete config[section];
+    }
+    const rootSource = stringify(config) + ["workspaces", "packages", "tooling"]
+      .map((section) => `${section}: !include config/${section}.yaml`).join("\n") + "\n";
+    fs.writeFileSync(configPath, rootSource);
+
+    const planned = plan(root);
+    expect(planned.operations.find(({ kind }) => kind === "update-config")?.configurationFiles.map(({ path: file }) => file))
+      .toEqual([".repoatlas/config/workspaces.yaml", ".repoatlas/config/packages.yaml", ".repoatlas/config/tooling.yaml"]);
+    const before = snapshot(root);
+    expect(await applyRepositoryChangePlan({ root, plan: planned, dryRun: true }))
+      .toMatchObject({ ok: true, status: "dry-run" });
+    expect(snapshot(root)).toEqual(before);
+
+    const applied = await applyRepositoryChangePlan({ root, plan: planned });
+    expect(applied).toMatchObject({ ok: true, status: "requires-work" });
+    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/workspaces.yaml"), "utf8")))
+      .toHaveProperty("money.root", "packages/money");
+    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/packages.yaml"), "utf8")))
+      .toHaveProperty("money.name", "@shop/money");
+    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "utf8")))
+      .toHaveProperty("typescript.projects", expect.arrayContaining(["packages/money/tsconfig.json"]));
+    expect(recoverRepositoryChangePlan({ root, plan: planned }))
+      .toMatchObject({ ok: true, status: "requires-work" });
+  });
+
   it("preserves YAML sequence comments while appending reviewed config values through apply and recovery", async () => {
     const root = fixture();
     const original = addToolingComments(root);

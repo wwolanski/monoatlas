@@ -36,7 +36,10 @@ function planText(plan) {
   }
   for (const choice of plan.choices.explicit ?? []) lines.push(`Explicit: ${choice.field}: ${JSON.stringify(choice.before)} -> ${JSON.stringify(choice.after)}`);
   for (const choice of plan.choices.effective) lines.push(`Effective: ${choice.id}: ${choice.before?.value ?? "none"} -> ${choice.after?.value ?? "none"} (module: ${choice.after?.module}; scope: ${choice.after?.scope}; source: ${choice.after?.source})`);
-  for (const operation of plan.operations) lines.push(`Operation: ${operation.kind} ${operation.path}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message ?? operation.reason.code}`);
+  for (const operation of plan.operations) {
+    const target = operation.configurationFiles?.map(({ path }) => path).join(", ") ?? operation.path;
+    lines.push(`Operation: ${operation.kind} ${target}${operation.to ? ` -> ${operation.to}` : ""} (${operation.automatic ? "mechanical" : "manual"}) — ${operation.reason.message ?? operation.reason.code}`);
+  }
   for (const binding of plan.policies.bindings ?? []) lines.push(`Declared policy: ${binding.id} (checks not run)`);
   for (const control of plan.policies.controls) lines.push(`Policy change: ${control.field}; weakening: ${control.weakening}; ${control.reasons.join(", ")}; before: ${JSON.stringify(control.before)}; after: ${JSON.stringify(control.after)}`);
   for (const entrypoint of plan.impact.publicEntrypoints) lines.push(`Public entrypoint: ${entrypoint}`);

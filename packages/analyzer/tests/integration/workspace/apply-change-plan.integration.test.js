@@ -71,6 +71,38 @@ afterEach(() => {
 });
 
 describe("applying a reviewed repository change plan", () => {
+  it("updates an included configuration fragment while preserving the include and rejecting fragment drift", async () => {
+    const root = fixture();
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = parse(fs.readFileSync(configPath, "utf8"));
+    const applications = config.applications;
+    const tooling = config.tooling;
+    delete config.applications;
+    delete config.tooling;
+    fs.mkdirSync(path.join(root, ".repoatlas/config"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config/applications.yaml"), stringify(applications));
+    fs.writeFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), stringify(tooling));
+    fs.writeFileSync(configPath, `${stringify(config)}applications: !include config/applications.yaml\ntooling: !include config/tooling.yaml\n`);
+
+    const plan = planFor(root);
+    expect(plan.operations.find(({ kind }) => kind === "update-config")?.configurationFiles)
+      .toEqual([expect.objectContaining({ path: ".repoatlas/config/applications.yaml", sourceFingerprint: expect.any(String) })]);
+    const fragmentPath = path.join(root, ".repoatlas/config/applications.yaml");
+    fs.appendFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "\n# preserved fragment note\n");
+    const stale = await applyRepositoryChangePlan({ root, plan, dryRun: true });
+    expect(stale).toMatchObject({ ok: false });
+    expect(stale.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
+    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.units).not.toContain("billing");
+
+    const currentPlan = planFor(root);
+    const result = await applyRepositoryChangePlan({ root, plan: currentPlan });
+    expect(result).toMatchObject({ ok: true, status: "completed" });
+    expect(fs.readFileSync(configPath, "utf8")).toContain("applications: !include config/applications.yaml");
+    expect(fs.readFileSync(configPath, "utf8")).toContain("tooling: !include config/tooling.yaml");
+    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.units).toContain("billing");
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
+  }, 30000);
+
   it("previews without writes or extension execution and preserves inherited YAML on apply", async () => {
     const root = fixture();
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");

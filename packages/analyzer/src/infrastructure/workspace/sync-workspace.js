@@ -6,7 +6,8 @@ import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 import ts from "typescript";
 import { minimatch } from "minimatch";
 
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/infrastructure/workspace/safe-write.js";
@@ -167,12 +168,13 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   }
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
-  const resolvedConfig = loadConfig(repositoryRoot);
+  const configurationFiles = loadConfigurationFiles(repositoryRoot);
+  const resolvedConfig = resolveRepositoryConfig(configurationFiles.parsed, repositoryRoot);
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(statePath, stateSource);
-  const configSource = fs.readFileSync(configPath, "utf8");
-  const currentConfig = parseScaffoldFile("config.yaml", configSource);
+  const configSource = configurationFiles.files.get(".repoatlas/config.yaml").source;
+  const currentConfig = configurationFiles.parsed;
   // Tooling paths are explicit repository-relative executor inputs. Omit null
   // values while discovering metadata so newly present scopes can be proposed;
   // architecture ownership never supplies or guesses these paths.
@@ -230,12 +232,13 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
       continue;
     }
     const source = name === "config.yaml" ? configSource : fs.readFileSync(filePath, "utf8");
-    const current = parseScaffoldFile(name, source);
+    const current = name === "config.yaml" ? currentConfig : parseScaffoldFile(name, source);
     const before = previous.files[name] ?? (name === "config.yaml" ? baseline : {});
     const fileChanges = [];
     const merged = structuredClone(current);
     const fields = managedFields(name);
     for (const keys of fields) {
+      const fieldFile = name === "config.yaml" ? configurationFileForPath(configurationFiles, keys) : `.repoatlas/${name}`;
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
       const after = name === "knip.json" && keys[0] === "workspaces"
@@ -267,16 +270,28 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
       }
       if (!equal(value, after)) {
         setValue(merged, keys, after);
-        const change = { file: `.repoatlas/${name}`, field: keys.join("."), before: value, after };
+        const change = { file: fieldFile, field: keys.join("."), before: value, after };
         fileChanges.push({ ...change, keys });
         changes.push(change);
       } else if (!equal(value, generated)) {
-        preserved.push({ file: `.repoatlas/${name}`, field: keys.join(".") });
+        preserved.push({ file: fieldFile, field: keys.join(".") });
       }
     }
     if (fileChanges.length === 0) continue;
     let contents;
     if (name === "config.yaml") {
+      if (configurationFiles.files.size > 1) {
+        const configurationWrites = patchConfigurationFiles(configurationFiles, merged);
+        assertSafeWriteTargets(repositoryRoot, configurationWrites.map(({ path: file }) => file), { allowMissingParents: true });
+        for (const configurationWrite of configurationWrites) {
+          writes.push({
+            name: configurationWrite.path.slice(".repoatlas/".length),
+            contents: configurationWrite.contents,
+            expected: configurationWrite.expected,
+          });
+        }
+        continue;
+      }
       const document = parseDocument(source);
       for (const change of fileChanges) updateYamlNode(document, change.keys, change.after);
       contents = document.toString();

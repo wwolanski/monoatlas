@@ -93,7 +93,8 @@ export function planPackageCreation({ root, change } = {}, operations) {
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, configPath);
   if (configState.kind !== "file") throw new TypeError("Package creation requires .repoatlas/config.yaml as a regular file.");
-  const { parsed } = operations.readRepositoryConfig(repositoryRoot);
+  const configuration = operations.loadConfigurationFiles(repositoryRoot);
+  const { parsed } = configuration;
   const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
   const rendered = renderPackageBlueprint(change);
   const targetContract = structuredClone(parsed);
@@ -117,6 +118,11 @@ export function planPackageCreation({ root, change } = {}, operations) {
     return observed.get(relative);
   };
   observed.set(configPath, configState);
+  if (configuration.files.size > 1) {
+    for (const file of configuration.files.keys()) {
+      if (file !== configPath) observed.set(file, operations.observeChangePath(repositoryRoot, file));
+    }
+  }
   const task = (code, path, message) => tasks.push({ code, path, message, automatic: false });
   const targetRoot = change.root;
   const manifestPath = `${targetRoot}/package.json`;
@@ -352,8 +358,15 @@ export function planPackageCreation({ root, change } = {}, operations) {
   }
 
   const configurationChanged = packagePolicyChanged(parsed, targetContract);
-  if (configurationChanged) operationsList.push({ kind: "update-config", path: configPath, automatic: true,
-    reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the repository model." } });
+  if (configurationChanged) {
+    const operation = { kind: "update-config", path: configPath, automatic: true,
+      reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the repository model." } };
+    if (configuration.files.size > 1) operation.configurationFiles = operations.patchConfigurationFiles(configuration, targetContract).map(({ path, expected }) => ({
+      path,
+      sourceFingerprint: operations.contentFingerprint(expected),
+    }));
+    operationsList.push(operation);
+  }
   const order = { "create-directory": 0, "create-file": 1, "update-file": 2, "update-config": 3 };
   operationsList.sort((left, right) => order[left.kind] - order[right.kind] || left.path.localeCompare(right.path));
 

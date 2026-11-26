@@ -21,10 +21,11 @@ export function assertRepositoryPath(value) {
 export function createMonorepoPlanContext({ root }, adapter) {
   const repositoryRoot = adapter.resolveRepositoryRoot(root);
   if (adapter.observeChangePath(repositoryRoot, ".repoatlas/config.yaml").kind !== "file") throw new TypeError("Planning requires a regular .repoatlas/config.yaml.");
-  const { parsed } = adapter.readRepositoryConfig(repositoryRoot);
+  const configuration = adapter.loadConfigurationFiles(repositoryRoot);
+  const parsed = configuration.parsed;
   const config = resolveRepositoryConfig(parsed, repositoryRoot);
   const observed = new Map();
-  const context = { root: repositoryRoot, parsed, config, target: structuredClone(parsed), operations: [], tasks: [], blockers: [], observed, adapter };
+  const context = { root: repositoryRoot, parsed, configuration, config, target: structuredClone(parsed), operations: [], tasks: [], blockers: [], observed, adapter };
   context.block = (code, path, message) => context.blockers.push({ code, ...(path ? { path } : {}), message });
   context.task = (code, path, message) => context.tasks.push({ code, ...(path ? { path } : {}), message, automatic: false });
   context.observe = (relative) => {
@@ -92,11 +93,24 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
   configurationFirst = false }) {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
-  const { adapter, parsed, target, root, operations, tasks, blockers, observed } = context;
+  const { adapter, parsed, configuration, target, root, operations, tasks, blockers, observed } = context;
+  if (configuration.files.size > 1) {
+    for (const file of configuration.files.keys()) {
+      if (!observed.has(file)) observed.set(file, adapter.observeChangePath(root, file));
+    }
+  }
   try { resolveRepositoryConfig(target, root); }
   catch (error) { context.block("target-contract-invalid", ".repoatlas/config.yaml", error.message); }
   const configurationPaths = configurationChanges(parsed, target);
-  if (configurationPaths.length) operations.push({ kind: "update-config", path: ".repoatlas/config.yaml", automatic: configurationAutomatic, reason: { code: "monorepo-contract" } });
+  if (configurationPaths.length) {
+    const operation = { kind: "update-config", path: ".repoatlas/config.yaml",
+      automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
+    if (configuration.files.size > 1) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target).map(({ path, expected }) => ({
+      path,
+      sourceFingerprint: adapter.contentFingerprint(expected),
+    }));
+    operations.push(operation);
+  }
   const observation = observedChange ?? adapter.observeMonorepoChange(root, parsed, { scope, change });
   const consumers = [...new Set([...observation.consumers, ...(impact?.consumers ?? [])])].sort();
   for (const entry of observation.entries) if (!observed.has(entry.path)) observed.set(entry.path, entry);

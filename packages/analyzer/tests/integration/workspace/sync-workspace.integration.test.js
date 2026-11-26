@@ -143,6 +143,58 @@ describe("workspace synchronization", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  it("reconciles included configuration values and writes only the changed fragment", () => {
+    const root = createRoot();
+    addPackage(root, "contract");
+    editConfig(root, (config) => {
+      config.workspaces.contract = {
+        root: "packages/contract",
+        manifest: "packages/contract/package.json",
+      };
+      config.packages.contract = {
+        workspaceId: "contract",
+        name: "@example/contract",
+        capabilities: ["node"],
+        policy: {
+          enabled: true,
+          layout: "flat",
+          layers: structuredClone(repositoryConfigurationCatalog.packageLayers),
+          sourceEntrypoints: [],
+          allowedDependencies: null,
+          enforcePublicImports: true,
+          typeLocality: false,
+        },
+      };
+      declareTestingOwner(config, "package:contract");
+    });
+
+    const config = parse(read(root, "config.yaml"));
+    const tooling = config.tooling;
+    delete config.tooling;
+    write(root, ".repoatlas/config.yaml", `${stringify(config)}tooling: !include config/tooling.yaml\n`);
+    write(root, ".repoatlas/config/tooling.yaml", stringify(tooling));
+    const entrypointBefore = read(root, "config.yaml");
+    const toolingBefore = read(root, "config/tooling.yaml");
+
+    const dryRun = syncWorkspace(root, { dryRun: true });
+
+    expect(dryRun.files).toContain(".repoatlas/config/tooling.yaml");
+    expect(dryRun.files).not.toContain(".repoatlas/config.yaml");
+    expect(dryRun.changes).toContainEqual(expect.objectContaining({
+      file: ".repoatlas/config/tooling.yaml", field: "tooling.paths",
+    }));
+    expect(read(root, "config.yaml")).toBe(entrypointBefore);
+    expect(read(root, "config/tooling.yaml")).toBe(toolingBefore);
+
+    syncWorkspace(root);
+
+    expect(loadConfig(root).tooling.paths.packages).toBe("packages");
+    expect(loadConfig(root).tooling.tools.typecheck.projects).toContain("packages/contract/tsconfig.json");
+    expect(read(root, "config.yaml")).toBe(entrypointBefore);
+    expect(read(root, "config/tooling.yaml")).not.toBe(toolingBefore);
+    expect(syncWorkspace(root).files).toEqual([]);
+  });
+
   it("adds new packages to paths, both TS project lists, typed ESLint and Knip", () => {
     const root = createRoot();
     addPackage(root, "contract");

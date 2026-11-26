@@ -2,8 +2,8 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { eligibleMonorepoPlan } from "#src/application/changes/monorepo-execution-policy.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 
-const configPath = ".repoatlas/config.yaml";
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code, message) => ({ code, message });
 
@@ -60,6 +60,7 @@ export function eligible(plan, contentFingerprint) {
   const outputs = new Set();
   const sources = new Set();
   const directories = new Set();
+  const configurationOutputs = new Set();
   let configurationUpdates = 0;
   let clientTesting = null;
   if (plan.change.kind === "configure-tests") {
@@ -89,6 +90,20 @@ export function eligible(plan, contentFingerprint) {
            !packageCreation.configurationPaths.includes(`packages.${plan.change.packageId}`) ||
            !packageCreation.configurationPaths.includes(`workspaces.${plan.change.workspaceId}`))) {
         return [issue("unsupported-operation", "Configuration operations may only update the exact reviewed configuration paths.")];
+      }
+      if (op.configurationFiles !== undefined) {
+        if (!packageCreation || !Array.isArray(op.configurationFiles) || op.configurationFiles.length === 0) {
+          return [issue("unsupported-operation", "Only package creation may update reviewed configuration fragments.")];
+        }
+        for (const file of op.configurationFiles) {
+          const safePath = file?.path === configPath || isConfigFragmentPath(file?.path);
+          const baseline = preconditions.get(file?.path);
+          if (!safePath || configurationOutputs.has(file.path.toLowerCase()) || baseline?.kind !== "file" ||
+              !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || baseline.fingerprint !== file.sourceFingerprint) {
+            return [issue("unsupported-operation", "Configuration fragments require unique existing files with matching reviewed preconditions.")];
+          }
+          configurationOutputs.add(file.path.toLowerCase());
+        }
       }
       continue;
     }
@@ -186,6 +201,9 @@ export function eligible(plan, contentFingerprint) {
   if (migration && [...outputs].some((target) => sources.has(target))) {
     return [issue("unsupported-operation", "A moved file cannot also be a destination or importer update in the same plan.")];
   }
+  if ([...outputs, ...sources].some((file) => configurationOutputs.has(file.toLowerCase()))) {
+    return [issue("unsupported-operation", "Configuration fragment files cannot overlap other planned source or destination paths.")];
+  }
   if (packageCreation && configurationUpdates !== 1) {
     return [issue("unsupported-operation", "Package creation must include exactly one reviewed package/workspace configuration update.")];
   }
@@ -205,7 +223,17 @@ export function expandOperations(plan) {
       writes.push({ kind: "create-file", path: op.to, before: null, after: op.contents, beforePath: op.path,
         sourceFingerprint: op.sourceFingerprint, moveSource: op.path });
       removals.push({ kind: "remove-file", path: op.path, beforePath: op.path, after: null, sourceFingerprint: op.sourceFingerprint });
-    } else if (op.kind === "update-config") configurations.push({ kind: op.kind, path: op.path });
+    } else if (op.kind === "update-config") {
+      const files = op.configurationFiles;
+      if (Array.isArray(files) && files.length) {
+        configurations.push(...files.map(({ path, sourceFingerprint }) => ({
+          kind: op.kind,
+          path,
+          logicalPath: op.path,
+          sourceFingerprint,
+        })));
+      } else configurations.push({ kind: op.kind, path: op.path });
+    }
   }
   directories.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
   return [...directories, ...writes, ...removals, ...configurations];

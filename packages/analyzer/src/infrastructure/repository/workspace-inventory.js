@@ -9,6 +9,7 @@ import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/domain/configuration/repository-config.js";
 import { matchesWorkspace, resolveWorkspacePatterns } from "#src/infrastructure/repository/workspace-patterns.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
@@ -233,8 +234,8 @@ export function discoverWorkspaceInventory({ root, config, visiblePath }) {
 
 function fingerprintInputs(root, observedPaths, config) {
   const workspaceRoots = Object.values(config?.workspaces ?? {}).map((workspace) => workspace.root);
-  const requiredPaths = new Set(["package.json", ".repoatlas/config.yaml"]);
-  const requiredPatterns = new Set();
+  const requiredPaths = new Set(["package.json", CONFIG_FILE_NAME]);
+  const requiredPatterns = new Set([`${CONFIG_DIRECTORY}/**/*.yaml`, `${CONFIG_DIRECTORY}/**/*.yml`]);
   for (const workspace of Object.values(config?.workspaces ?? {})) {
     if (workspace.manifest !== null) requiredPaths.add(workspace.manifest);
     for (const filename of lockfileNames) requiredPaths.add(`${workspace.root}/${filename}`);

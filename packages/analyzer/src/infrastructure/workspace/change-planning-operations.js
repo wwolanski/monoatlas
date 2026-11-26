@@ -6,6 +6,7 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint, observeArchitectureChange, observeChangePath, dependencyLiterals } from "#src/infrastructure/repository/change-observation.js";
 import { planMigrationReferences } from "#src/infrastructure/repository/migration-references.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
+import { loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
 import { repositoryLibraryIntegrations, resolveLibraryIntegrationNode } from "#src/infrastructure/eslint/library-integration-settings.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
@@ -129,6 +130,8 @@ export function createChangePlanningOperations() {
     path: path.posix,
     resolveRepositoryRoot,
     readRepositoryConfig,
+    loadConfigurationFiles,
+    patchConfigurationFiles,
     architectureFeatureNames: (config) => [...new Set(ruleApplicationReferences(config).flatMap(({ nodes }) =>
       nodes.filter((node) => node.role === "feature" && node.owner !== "repository").map((node) => node.owner)))].sort(),
     observeChangePath,

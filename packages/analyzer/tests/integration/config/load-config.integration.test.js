@@ -11,9 +11,10 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 import { loadConfig } from "@/infrastructure/configuration/load-config.js";
+import { readConfigurationFiles, patchConfigurationFiles } from "@/infrastructure/configuration/configuration-files.js";
 import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
 import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
@@ -47,6 +48,74 @@ function packageFixture() {
   };
   return config;
 }
+
+describe("physical repository configuration files", () => {
+  it("assembles nested fragments before resolving the unchanged explicit contract", () => {
+    const config = packageFixture();
+    const root = writeConfig(config);
+    const monolithic = loadConfig(root);
+    const directory = path.join(root, ".repoatlas");
+    fs.mkdirSync(path.join(directory, "config/apps"), { recursive: true });
+    const { tooling, ...entry } = config;
+    const { rules, ...toolInputs } = tooling;
+    fs.writeFileSync(path.join(directory, "config.yaml"), `${stringify(entry)}tooling: !include config/tooling.yaml\n`);
+    fs.writeFileSync(path.join(directory, "config/tooling.yaml"), `${stringify(toolInputs)}rules: !include config/apps/rules.yaml\n`);
+    fs.writeFileSync(path.join(directory, "config/apps/rules.yaml"), stringify(rules));
+    expect(loadConfig(root)).toStrictEqual(monolithic);
+
+    delete toolInputs.paths.source;
+    fs.writeFileSync(path.join(directory, "config/tooling.yaml"), `${stringify(toolInputs)}rules: !include config/apps/rules.yaml\n`);
+    expect(() => loadConfig(root)).toThrow("tooling.paths.source");
+  });
+
+  it.each([
+    ["section: !include ../outside.yaml\n", {}, "must name a YAML file under config/"],
+    ["section: !include config/missing.yaml\n", {}, "config/missing.yaml: included configuration file is missing"],
+    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "section: !include config/one.yaml\n" }, "may only be included once"],
+    ["first: !include config/one.yaml\nsecond: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{}" }, "may only be included once"],
+    ["section: [!include config/one.yaml]\n", {}, "must be an unanchored mapping value"],
+    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{broken\n" }, "config/one.yaml: contains invalid YAML"],
+    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{key: *anchor}\n" }, "Unresolved alias"],
+  ])("rejects invalid fragment declarations in %j", (source, fragments, expected) => {
+    const sources = { ".repoatlas/config.yaml": source, ...fragments };
+    expect(() => readConfigurationFiles((file) => sources[file])).toThrow(expected);
+  });
+
+  it("rejects a symbolic link used as a fragment", () => {
+    const root = writeConfig(packageFixture());
+    const directory = path.join(root, ".repoatlas");
+    fs.mkdirSync(path.join(directory, "config"));
+    fs.writeFileSync(path.join(directory, "config.yaml"), "tooling: !include config/link.yaml\n");
+    fs.writeFileSync(path.join(root, "other.yaml"), "{}\n");
+    fs.symlinkSync(path.join(root, "other.yaml"), path.join(directory, "config/link.yaml"));
+    expect(() => loadConfig(root)).toThrow("symbolic link");
+  });
+
+  it("patches only owning documents while keeping existing alias users independent", () => {
+    const sources = {
+      ".repoatlas/config.yaml": "rules: !include config/rules.yaml # entrypoint\nfeatures: !include config/features.yaml\n",
+      ".repoatlas/config/rules.yaml": "first: &control {enabled: false, exceptions: []} # local rule\nsecond: *control\nthird: *control\n",
+      ".repoatlas/config/features.yaml": "[orders, catalog]\n",
+    };
+    const config = readConfigurationFiles((file) => sources[file]);
+    const target = structuredClone(config.parsed);
+    target.rules.first.enabled = true;
+    target.rules.third.exceptions.push("src/legacy/**");
+    const writes = patchConfigurationFiles(config, target);
+    expect(writes.map(({ path }) => path)).toEqual([".repoatlas/config/rules.yaml"]);
+    expect(writes[0].contents).toContain("# local rule");
+    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
+    expect(patched.parsed).toStrictEqual({
+      rules: {
+        first: { enabled: true, exceptions: [] },
+        second: { enabled: false, exceptions: [] },
+        third: { enabled: false, exceptions: ["src/legacy/**"] },
+      },
+      features: ["orders", "catalog"],
+    });
+    expect(patchConfigurationFiles(config, target)).toEqual(writes);
+  });
+});
 
 describe("RepoAtlas config rule controls", () => {
   it("normalizes package policies for nested workspaces and validates their scope", () => {

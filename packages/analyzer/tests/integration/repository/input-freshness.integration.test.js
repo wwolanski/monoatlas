@@ -32,6 +32,16 @@ afterEach(() => {
 });
 
 describe("workspace input freshness", () => {
+  it("detects edits to configuration fragments inside an ignored directory", () => {
+    const root = makeRoot();
+    write(root, ".repoatlas/config.yaml", "tooling: !include config/tooling.yaml\n");
+    write(root, ".repoatlas/config/tooling.yaml", "{}\n");
+    const config = { tooling: { ignores: [".repoatlas/**"] } };
+    const before = workspaceInputFingerprint(root, [], config);
+    write(root, ".repoatlas/config/tooling.yaml", "alias: '@'\n");
+    expect(workspaceInputFingerprint(root, [], config)).not.toBe(before);
+  });
+
   it("detects same-mtime edits to arbitrary files and extensionless assets", () => {
     const root = makeRoot();
     const asset = write(root, "assets/theme", "blue");
