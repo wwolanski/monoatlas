@@ -13,7 +13,7 @@ import {
 const PORT_NODE = "feature.ports-dir";
 const BUILTIN_TYPES = new Set([
   "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
-  "Array", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "Record", "Set",
+  "Array", "AsyncIterable", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Set",
   "Uint8Array",
   "Partial", "Pick", "Omit", "Required", "Readonly", "Exclude", "Extract", "NonNullable", "Parameters", "ReturnType",
 ]);
@@ -22,7 +22,10 @@ const slash = (value) => value.replaceAll(path.sep, "/");
 const within = (file, boundary) => file === boundary || file.startsWith(`${boundary}/`);
 
 function lexicalTypeParameter(node, name) {
-  for (let current = node.parent; current; current = current.parent) {
+  for (let current = node.parent, child = node; current; child = current, current = current.parent) {
+    if (ts.isMappedTypeNode(current) && child !== current.typeParameter && current.typeParameter.name.text === name) {
+      return current.typeParameter;
+    }
     const parameter = current.typeParameters?.find((candidate) =>
       ts.isIdentifier(candidate.name) && candidate.name.text === name);
     if (parameter) return parameter;
@@ -372,6 +375,11 @@ export class PortAdapterFactCollector {
     if (ts.isFunctionTypeNode(type)) return true;
     if (ts.isParenthesizedTypeNode(type)) return this.callableTypeStatus(file, type.type, seen);
     if (ts.isIndexedAccessTypeNode(type)) return this.indexedAccessOperation(file, type, seen);
+    if (ts.isUnionTypeNode(type)) {
+      const members = type.types.map((member) => this.callableTypeStatus(file, member, seen));
+      if (members.every((status) => status === false)) return false;
+      return null;
+    }
     if (ts.isTypeLiteralNode(type)) {
       return type.members.some((member) => ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member));
     }
@@ -474,11 +482,13 @@ export class PortAdapterFactCollector {
       }
       if (ts.isTypeReferenceNode(node) || ts.isExpressionWithTypeArguments(node)) {
         for (const argument of node.typeArguments ?? []) visit(argument, currentModule);
-        if (adapterMode && node.typeArguments?.length) {
+        const parts = typeNameParts(ts.isTypeReferenceNode(node) ? node.typeName : node.expression);
+        const supportedPromise = parts?.length === 1 && parts[0] === "Promise" &&
+          !moduleRecords(currentModule).imports.has("Promise") && !moduleRecords(currentModule).declarations.has("Promise");
+        if (adapterMode && node.typeArguments?.length && !supportedPromise) {
           markUnknown("unsupported-adapter-type-wrapper");
           return;
         }
-        const parts = typeNameParts(ts.isTypeReferenceNode(node) ? node.typeName : node.expression);
         if (!parts || parts.length > 2) {
           markUnknown("unsupported-type-reference");
           return;

@@ -312,7 +312,7 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.some((relation) => relation.kind === "implementation" && relation.provenance === "explicit-exported-adapter-type")).toBe(true);
   });
 
-  it("does not treat nested, generic, array, or union port references as adapter implementations", () => {
+  it("recognizes Promise factories while rejecting nested, array, and union port references", () => {
     const root = repository();
     const port = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { run(): void }`);
     const adapter = write(root, "src/features/orders/infrastructure/adapters/wrapped.ts", `
@@ -334,10 +334,11 @@ describe("collectPortAdapterFacts", () => {
 
     expect(points.get("array")?.status).toBe("unknown");
     expect(points.get("union")?.status).toBe("unknown");
-    expect(points.get("promise")?.status).toBe("unknown");
+    expect(points.get("promise")?.status).toBe("declared");
     expect(points.get("wrapped")?.status).toBe("invalid");
     expect(points.get("nested")?.status).toBe("invalid");
-    expect(graph.relations.filter((relation) => relation.kind === "implementation")).toEqual([]);
+    expect(graph.relations.filter((relation) => relation.kind === "implementation").map((relation) => relation.source))
+      .toEqual([expect.stringContaining("#promise")]);
   });
 
   it("does not infer an adapter from a factory wrapper return type", () => {

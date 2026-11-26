@@ -115,6 +115,8 @@ describe("cs2 ports-and-adapters regressions", () => {
       export function consume<T>(
         store: StorePort,
         values: ReadonlyMap<string, Uint8Array>,
+        events: AsyncIterable<string>,
+        selected: ReadonlySet<string>,
         bytes: Uint8Array,
         transform: (value: T) => T,
         value: T,
@@ -125,6 +127,8 @@ describe("cs2 ports-and-adapters regressions", () => {
       export function consumeUnconstrained<T>(value: T): void {}
       export function consumeMissingConstraint<T extends MissingConstraint>(value: T): void {}
       export function consumeNestedBuiltin(values: ReadonlyMap<string, StorePort>): void {}
+      type RecordByKind = { [Kind in "stored" | "draft"]: { kind: Kind } };
+      export function consumeMapped(record: RecordByKind["draft"]): void {}
       export function unresolved(value: MissingPort): void {}
     `);
 
@@ -137,6 +141,8 @@ describe("cs2 ports-and-adapters regressions", () => {
 
     const applicationUnknown = graph.unknown.filter((entry) => entry.reason === "unresolved-application-port-use");
     expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:ReadonlyMap")).toBe(false);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:AsyncIterable")).toBe(false);
+    expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:ReadonlySet")).toBe(false);
     expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:Uint8Array")).toBe(false);
     expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:T")).toBe(false);
     expect(applicationUnknown.some((entry) => entry.reasonDetail === "unresolved-type:MissingPort")).toBe(true);
@@ -228,6 +234,10 @@ describe("cs2 ports-and-adapters regressions", () => {
       export interface SymbolicComputedAdminPort { getConfig: SymbolicComputedOperations["getConfig"] }
       export interface StringDataOperations { getConfig: string }
       export interface StringDataAdminPort { getConfig: StringDataOperations["getConfig"] }
+      export interface UnionDataOperations { getConfig: "draft" | "published" }
+      export interface UnionDataAdminPort { getConfig: UnionDataOperations["getConfig"] }
+      export interface MixedDataOperations { getConfig: string | (() => string) }
+      export interface MixedDataAdminPort { getConfig: MixedDataOperations["getConfig"] }
       export interface StringIndexedOperations { [name: string]: () => Promise<string> }
       export interface StringIndexedAdminPort { getConfig: StringIndexedOperations["getConfig"] }
       export interface StringIndexedData { [name: string]: { handler(): Promise<string> } }
@@ -250,6 +260,7 @@ describe("cs2 ports-and-adapters regressions", () => {
       import type { ArbitraryFunctionIndexPort, CyclicIndexedAdminPort, CallableObjectAdminPort, NestedCallableFieldData } from "../../application/ports/admin-port.js";
       import type { StringIndexedAdminPort, StringIndexedDataPort, NumericIndexedAdminPort, GenericIndexedAdminPort, TemplateIndexedAdminPort } from "../../application/ports/admin-port.js";
       import type { ComputedStringAdminPort, NumericLiteralAdminPort, SymbolicComputedAdminPort, StringDataAdminPort } from "../../application/ports/admin-port.js";
+      import type { UnionDataAdminPort, MixedDataAdminPort } from "../../application/ports/admin-port.js";
       import type { ReexportedAdminPort } from "../../application/ports/index.js";
       export function createIndexedAdapter(): IndexedAdminPort { throw new Error(); }
       export function createAliasAdapter(): PlainAdminAlias { throw new Error(); }
@@ -268,6 +279,8 @@ describe("cs2 ports-and-adapters regressions", () => {
       export function createNumericLiteralAdapter(): NumericLiteralAdminPort { throw new Error(); }
       export function createSymbolicComputedAdapter(): SymbolicComputedAdminPort { throw new Error(); }
       export function createStringDataAdapter(): StringDataAdminPort { throw new Error(); }
+      export function createUnionDataAdapter(): UnionDataAdminPort { throw new Error(); }
+      export function createMixedDataAdapter(): MixedDataAdminPort { throw new Error(); }
       export function createIndexedReturnAdapter(): ConfigOperation { throw new Error(); }
       export function createDataAdapter(): DataOnly { throw new Error(); }
     `);
@@ -297,6 +310,8 @@ describe("cs2 ports-and-adapters regressions", () => {
     expect(point("createNumericLiteralAdapter")).toMatchObject({ status: "unknown" });
     expect(point("createSymbolicComputedAdapter")).toMatchObject({ status: "unknown" });
     expect(point("createStringDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createUnionDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
+    expect(point("createMixedDataAdapter")).toMatchObject({ status: "unknown", reason: "unresolved-indexed-port-operation" });
     expect(point("createIndexedReturnAdapter")).toMatchObject({ status: "unknown", reason: "unsupported-adapter-type-wrapper" });
     expect(point("createDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
     expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#ReexportedAdminPort"))).toBe(false);
@@ -318,11 +333,13 @@ describe("cs2 ports-and-adapters regressions", () => {
       }) { return dependencies; }
       export function createStoreService(store: StorePort) { return store; }
       export function createDynamicService(dependencies: { store: StorePort }) { return dependencies; }
+      export function createSpreadService(dependencies: { store: StorePort }) { return dependencies; }
       export function createWrongStoreService(dependencies: { store: StorePort }) { return dependencies; }
     `);
     const adapters = write(root, `${base}/infrastructure/library-adapters.ts`, `
       import type { BundlePort, StorePort } from "../application/ports/library-ports.js";
       export function createStoreAdapter(): StorePort { return { read: () => "store" }; }
+      export async function createAsyncStoreAdapter(): Promise<StorePort> { return { read: () => "store" }; }
       export function createBundleAdapter(): BundlePort { return { readBundle: () => new Uint8Array() }; }
       export function createWrongAdapter(): BundlePort { return { readBundle: () => new Uint8Array() }; }
     `);
@@ -330,18 +347,45 @@ describe("cs2 ports-and-adapters regressions", () => {
       import {
         createDynamicService,
         createLibraryService,
+        createSpreadService,
         createStoreService,
         createWrongStoreService,
       } from "../application/service.js";
-      import { createBundleAdapter, createStoreAdapter, createWrongAdapter } from "../infrastructure/library-adapters.js";
+      import { createAsyncStoreAdapter, createBundleAdapter, createStoreAdapter, createWrongAdapter } from "../infrastructure/library-adapters.js";
+      import type { StorePort } from "../application/ports/library-ports.js";
+      type RuntimeOptions = { store?: StorePort };
 
-      export function registerLibrary() {
+      export function registerLibrary(withExtra: boolean, extras: object) {
         const store = createStoreAdapter();
         const bundles = createBundleAdapter();
-        return createLibraryService({ store, bundles, name: "library" });
+        return createLibraryService({ ...extras, store, bundles, name: "library", ...(withExtra ? { extra: true } : {}) });
+      }
+      export function registerSpread(extras: { store?: StorePort }) {
+        return createSpreadService({ store: createStoreAdapter(), ...extras });
       }
       export function registerDirectControl() {
         return createStoreService(createStoreAdapter());
+      }
+      export async function registerAwaited() {
+        const store = await createAsyncStoreAdapter();
+        return createStoreService(store);
+      }
+      export function registerForwarded(options: { store: StorePort }) {
+        return createStoreService(options.store);
+      }
+      export function registerOptionalForwarded(options: { store?: StorePort }) {
+        return createStoreService(options.store);
+      }
+      export function registerOptionalFallback(options: { store?: StorePort }) {
+        return createStoreService(options.store ?? createStoreAdapter());
+      }
+      export function registerOptionalFallbackThroughLocal(options: { store?: StorePort }) {
+        const store = options.store ?? createStoreAdapter();
+        return createStoreService(store);
+      }
+      export function registerOptionalFallbackThroughAlias(options: RuntimeOptions) {
+        const store = options.store ?? createStoreAdapter();
+        return createStoreService(store);
       }
       export function registerDynamic(dependencies: { store: import("../application/ports/library-ports.js").StorePort }) {
         return createDynamicService(dependencies);
@@ -363,9 +407,11 @@ describe("cs2 ports-and-adapters regressions", () => {
     const storeAdapter = implementation("createStoreAdapter");
     const bundleAdapter = implementation("createBundleAdapter");
     const wrongAdapter = implementation("createWrongAdapter");
+    const asyncStoreAdapter = implementation("createAsyncStoreAdapter");
     expect(storeAdapter).toBeDefined();
     expect(bundleAdapter).toBeDefined();
     expect(wrongAdapter).toBeDefined();
+    expect(asyncStoreAdapter).toBeDefined();
     expect(graph.adapterPoints.some((point) => ["createStoreAdapter", "createBundleAdapter", "createWrongAdapter"].includes(point.name))).toBe(false);
 
     expect(graph.relations).toContainEqual(expect.objectContaining({
@@ -383,13 +429,97 @@ describe("cs2 ports-and-adapters regressions", () => {
       target: expect.stringContaining("#createStoreService"),
       provenance: `passes-adapter:${storeAdapter.source}`,
     }));
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#createStoreService"),
+      provenance: `passes-adapter:${asyncStoreAdapter.source}`,
+    }));
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#createStoreService"),
+      provenance: `forwards-port-input:${storeAdapter.target}`,
+    }));
     expect(graph.relations.some((relation) => relation.target.endsWith("#createWrongStoreService") &&
       relation.provenance === `passes-adapter:${wrongAdapter.source}`)).toBe(false);
 
     expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
       entry.targetId?.endsWith("#createDynamicService"))).toBe(true);
     expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
+      entry.targetId?.endsWith("#createSpreadService") && entry.dependency === "store")).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
       entry.targetId?.endsWith("#createWrongStoreService"))).toBe(true);
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
+      entry.targetId?.endsWith("#createStoreService") && entry.file.endsWith("library.ts"))).toBe(true);
+    expect(graph.unknown.filter((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
+      entry.targetId?.endsWith("#createStoreService") && entry.file.endsWith("library.ts"))).toHaveLength(1);
     expect(graph.unknown.some((entry) => entry.targetId?.endsWith("#createLibraryService"))).toBe(false);
+  });
+
+  it("resolves imported adapter calls inside same-named object methods", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderPort { load(): string }
+    `);
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(dependencies: { order: OrderPort }) { return dependencies.order.load(); }
+    `);
+    const adapter = write(root, `${base}/infrastructure/adapters/order.ts`, `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export function createOrder(): OrderPort { return { load: () => "order" }; }
+    `);
+    const composition = write(root, `${base}/composition/register.ts`, `
+      import { placeOrder } from "../application/service.js";
+      import { createOrder } from "../infrastructure/adapters/order.js";
+      export function register() {
+        return ({ async createOrder() {
+          return placeOrder({ order: await createOrder() });
+        } }).createOrder();
+      }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [port, application, adapter, composition],
+    });
+
+    expect(graph.unknown.some((entry) => entry.reason === "shadowed-composition-call")).toBe(false);
+    expect(graph.relations.some((relation) => relation.kind === "composition" &&
+      relation.provenance.startsWith("passes-adapter:"))).toBe(true);
+  });
+
+  it("decomposes a port-directory dependency aggregate into its typed port fields", () => {
+    const root = repository();
+    const base = "src/features/auth";
+    const ports = write(root, `${base}/application/ports/auth.types.ts`, `
+      export interface StorePort { load(): string }
+      export type AuthDependencies = { store: StorePort; now(): number };
+    `);
+    const application = write(root, `${base}/application/service.ts`, `
+      import type { AuthDependencies } from "./ports/auth.types.js";
+      export function createAuthService(dependencies: AuthDependencies) { return dependencies.store.load(); }
+    `);
+    const adapter = write(root, `${base}/infrastructure/adapters/store.ts`, `
+      import type { StorePort } from "../../application/ports/auth.types.js";
+      export function createStore(): StorePort { return { load: () => "auth" }; }
+    `);
+    const composition = write(root, `${base}/composition/register.ts`, `
+      import { createAuthService } from "../application/service.js";
+      import { createStore } from "../infrastructure/adapters/store.js";
+      export function register() { return createAuthService({ store: createStore(), now: () => 0 }); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("auth") }],
+      files: [ports, application, adapter, composition],
+    });
+
+    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding")).toBe(false);
+    expect(graph.relations.some((relation) => relation.kind === "composition" && relation.provenance.startsWith("passes-adapter:"))).toBe(true);
   });
 });
