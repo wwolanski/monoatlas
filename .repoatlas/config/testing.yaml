@@ -1,0 +1,250 @@
+apiVersion: repoatlas.testing-system/v1
+convention: owner-mirror/v1
+owners:
+  - owner: application:web
+    sourceRoots: [ src ]
+    testRoot: tests
+    management: managed
+    reason: null
+  - owner: package:analyzer
+    sourceRoots: [ src ]
+    testRoot: tests
+    management: managed
+    reason: null
+  - owner: package:cli
+    sourceRoots: [ src ]
+    testRoot: tests
+    management: managed
+    reason: null
+  - owner: repository
+    sourceRoots: [ scripts ]
+    testRoot: tests
+    management: managed
+    reason: null
+suites:
+  - id: web-unit
+    owner: application:web
+    kind: unit
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: &discovery-and-results [ discovery, results ]
+    files:
+      include: [ "apps/web/tests/**/*.unit.test.{ts,tsx}" ]
+      exclude: &exclude-fixtures [ "**/fixtures/**" ]
+    timeoutMs: 1800000
+    environment: jsdom
+    participants: []
+    variants:
+      - id: default
+        required: true
+        project: web
+        platform: any
+        shards: [ default ]
+    prerequisites: []
+    coverage:
+      mode: report
+      metrics: &coverage-metrics [ lines, branches, functions, statements ]
+      thresholds: {}
+      include: [ "apps/web/src/**/*.{js,mjs,ts,tsx}" ]
+      exclude: &exclude-declarations
+        - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
+  - id: analyzer-unit
+    owner: package:analyzer
+    kind: unit
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ packages/analyzer/tests/**/*.unit.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: &packages-project
+      - id: default
+        required: true
+        project: packages
+        platform: any
+        shards: [ default ]
+    prerequisites: []
+    coverage: &analyzer-coverage
+      mode: report
+      metrics: *coverage-metrics
+      thresholds: {}
+      include: [ "packages/analyzer/src/**/*.{js,mjs,ts,tsx}" ]
+      exclude: *exclude-declarations
+  - id: analyzer-integration
+    owner: package:analyzer
+    kind: integration
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ packages/analyzer/tests/**/*.integration.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: *analyzer-coverage
+  - id: cli-unit
+    owner: package:cli
+    kind: unit
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ packages/cli/tests/**/*.unit.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: &cli-coverage
+      mode: report
+      metrics: *coverage-metrics
+      thresholds: {}
+      include: [ "packages/cli/src/**/*.{js,mjs,ts,tsx}" ]
+      exclude: *exclude-declarations
+  - id: cli-integration
+    owner: package:cli
+    kind: integration
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ packages/cli/tests/**/*.integration.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: *cli-coverage
+  - id: repository-unit
+    owner: repository
+    kind: unit
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ tests/**/*.unit.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: &repository-coverage
+      mode: report
+      metrics: *coverage-metrics
+      thresholds: {}
+      include: [ "scripts/**/*.{js,mjs,ts,tsx}" ]
+      exclude: *exclude-declarations
+  - id: repository-integration
+    owner: repository
+    kind: integration
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ tests/**/*.integration.test.js ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: *repository-coverage
+  - id: web-e2e
+    owner: application:web
+    kind: e2e
+    runner: playwright
+    runnerVersion: 1.64.1
+    cwd: .
+    config: apps/web/playwright.config.ts
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ apps/web/tests/e2e/**/*.e2e.test.ts ]
+      exclude: []
+    timeoutMs: 1800000
+    environment: browser
+    participants: []
+    variants:
+      - id: default
+        required: true
+        project: desktop
+        platform: any
+        shards: [ default ]
+    prerequisites: []
+    coverage:
+      mode: none
+      metrics: []
+      thresholds: {}
+      include: []
+      exclude: []
+gates:
+  - id: ci
+    scopeOwners: [ application:web, package:analyzer, package:cli, repository ]
+    requiredSuites:
+      - suite: web-unit
+        variants: [ default ]
+      - suite: analyzer-unit
+        variants: [ default ]
+      - suite: analyzer-integration
+        variants: [ default ]
+      - suite: cli-unit
+        variants: [ default ]
+      - suite: cli-integration
+        variants: [ default ]
+      - suite: repository-unit
+        variants: [ default ]
+      - suite: repository-integration
+        variants: [ default ]
+      - suite: web-e2e
+        variants: [ default ]
+    requiredCapabilities: *discovery-and-results
+    policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false }
+requirements: []
+quarantine: []
+deviations: []

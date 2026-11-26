@@ -1,0 +1,29 @@
+analyzer:
+  workspaceId: analyzer
+  name: "@repoatlas/analyzer"
+  capabilities: [ browser, node, tooling ]
+  policy:
+    enabled: false
+    layout: layered
+    layers: &package-layers
+      domain: src/domain
+      application: src/application
+      infrastructure: src/infrastructure
+      ui: src/ui
+      composition: src/composition
+    sourceEntrypoints: [ src/public/index.js ]
+    allowedDependencies: null
+    enforcePublicImports: true
+    typeLocality: false
+cli:
+  workspaceId: cli
+  name: "@repoatlas/cli"
+  capabilities: [ node, tooling ]
+  policy:
+    enabled: false
+    layout: layered
+    layers: *package-layers
+    sourceEntrypoints: [ src/run-cli.js ]
+    allowedDependencies: null
+    enforcePublicImports: true
+    typeLocality: false

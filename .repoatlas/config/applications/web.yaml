@@ -1,0 +1,160 @@
+workspaceId: web
+profile: { id: react-client, version: 1 }
+units:
+  - architecture-explorer
+  - contract-changes
+  - registry
+  - seed-design
+  - test-system
+architecture:
+  profile: feature-layered
+  version: 2
+  blueprint: feature-layered
+  layers:
+    domain: domain
+    application: application
+    infrastructure: infrastructure
+    ui: ui
+    composition: composition
+  decisions:
+    global-style-organization: single-file
+    use-case-organization: flat
+    http-client: shared
+    api-operations: null
+    api-contracts: null
+    state-selectors: null
+    cache-invalidation: null
+    server-cache-library: null
+    state-engine: null
+    state-binding: null
+    state-access: null
+    ui-state-engine: null
+    ui-state-binding: null
+    ui-state-access: null
+    ui-state-selectors: null
+    ui-state-actions: null
+    workflow-engine: null
+    ui-hooks: directory
+    ui-model: directory
+    ui-model-mappers: colocated
+    ui-model-formatters: colocated
+    ui-local-state: components-and-hooks
+    state-subscriptions: null
+    ui-state-subscriptions: null
+    global-state-engine: null
+    global-state-selectors: null
+    global-state-binding: null
+    global-state-access: null
+    global-state-subscriptions: null
+  extensions:
+    ports-and-adapters: false
+    global-styles: true
+    backend-integration: false
+    client-state: false
+    server-cache: false
+    ui-state: false
+    workflow-state: false
+    global-state: false
+  features:
+    architecture-explorer:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: react
+        ui-state-binding: hooks
+        ui-state-access: actions
+        ui-state-selectors: directory
+        ui-state-actions: colocated
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+        state-subscriptions: null
+        ui-state-subscriptions: selected
+      extensions:
+        ports-and-adapters: false
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: true
+        workflow-state: false
+      presets:
+        ui-state: { preset: encapsulated, version: 2 }
+    contract-changes: &local-ui-feature
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: null
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: null
+        state-binding: null
+        state-access: null
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+        state-subscriptions: null
+        ui-state-subscriptions: null
+      extensions:
+        ports-and-adapters: false
+        backend-integration: false
+        client-state: false
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+      presets: {}
+    registry: *local-ui-feature
+    seed-design:
+      decisions:
+        use-case-organization: flat
+        api-operations: null
+        api-contracts: null
+        state-selectors: directory
+        cache-invalidation: null
+        server-cache-library: null
+        state-engine: zustand
+        state-binding: hooks
+        state-access: actions
+        ui-state-engine: null
+        ui-state-binding: null
+        ui-state-access: null
+        ui-state-selectors: null
+        ui-state-actions: null
+        workflow-engine: null
+        ui-hooks: directory
+        ui-model: directory
+        ui-model-mappers: colocated
+        ui-model-formatters: colocated
+        ui-local-state: components-and-hooks
+        state-subscriptions: atomic
+        ui-state-subscriptions: null
+      extensions:
+        ports-and-adapters: false
+        backend-integration: false
+        client-state: true
+        server-cache: false
+        ui-state: false
+        workflow-state: false
+      presets: {}
+    test-system: *local-ui-feature
+testing: { runner: vitest, layout: mirrored, environment: jsdom, coverage: v8 }
+scaffolding: null
+rules: {}

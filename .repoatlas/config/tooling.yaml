@@ -1,0 +1,51 @@
+paths:
+  source: apps/web/src
+  features: apps/web/src/features
+  packages: null
+  tests: apps/web/tests
+  tsconfig: apps/web/tsconfig.json
+alias: "@web"
+ignores:
+  - "**/coverage/**"
+  - "**/dist/**"
+  - "**/node_modules/**"
+  - "**/test-results/**"
+  - "**/playwright-report/**"
+  - packages/**
+  - tests/**
+  - scripts/**
+  - docs/archive/**
+  - tmp/**
+  - "*.config.js"
+  - apps/web/*.config.ts
+  - .repoatlas/**
+typescript:
+  manifest:
+    - apps/web/src/**/*.ts
+    - apps/web/src/**/*.tsx
+    - apps/web/tests/**/*.ts
+    - apps/web/tests/**/*.tsx
+  defaultProjectFiles: []
+  projects: &web-typescript-projects [ apps/web/tsconfig.json, apps/web/tsconfig.tools.json ]
+  lintProject: .repoatlas/tsconfig.eslint.json
+typeLocality:
+  ignoredPrefixes: []
+testing:
+  packages: null
+  roots: []
+  filePatterns:
+    - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+    - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
+  externalPatterns: []
+  supportPatterns: [ "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}" ]
+tools:
+  eslint: { enabled: true, maxOldSpaceSizeMb: 1536 }
+  typecheck:
+    enabled: true
+    projects: *web-typescript-projects
+  knip: { enabled: false, config: knip.config.js, directory: null, project: auto }
+  output:
+    format: text
+rulePolicy: registry
+rules: {}

@@ -1,0 +1,29 @@
+"@radix-ui/react-icons":
+  version: 1.3.2
+  entries:
+    .: &browser-runtime { capabilities: [ browser ], kind: runtime }
+"@radix-ui/themes":
+  version: 3.3.0
+  entries:
+    .: *browser-runtime
+lucide-react:
+  version: 1.59.0
+  entries:
+    .: *browser-runtime
+motion:
+  version: 14.4.0
+  entries:
+    ./react: *browser-runtime
+react:
+  version: 19.3.1
+  entries:
+    .: *browser-runtime
+react-dom:
+  version: 19.3.1
+  entries:
+    ./client: *browser-runtime
+zustand:
+  version: 5.0.15
+  entries:
+    .: *browser-runtime
+    ./vanilla: *browser-runtime
