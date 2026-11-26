@@ -7,6 +7,12 @@ const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("
 const inside = (parent, filename) => filename === parent || filename.startsWith(`${parent}${path.sep}`);
 const declaration = (filename) => /\.d\.[cm]?ts$/.test(filename);
 const relativePath = (root, filename) => path.relative(root, filename).split(path.sep).join("/");
+function installedPackageName(filename) {
+  const parts = filename.replaceAll("\\", "/").split("/");
+  const index = parts.lastIndexOf("node_modules");
+  if (index < 0 || !parts[index + 1]) return null;
+  return parts[index + 1].startsWith("@") ? parts.slice(index + 1, index + 3).join("/") : parts[index + 1];
+}
 const moduleDeclaration = (node) => {
   for (let current = node; current; current = current.parent) {
     if (ts.isImportDeclaration(current) || ts.isExportDeclaration(current)) return current;
@@ -21,6 +27,11 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
   const unknown = [];
   const errors = [];
   const observedPaths = new Set();
+  const packages = inventory.nodes.filter((node) => node.owner?.kind === "package")
+    .map((node) => ({ node, root: path.resolve(root, node.root) }))
+    .sort((left, right) => right.root.length - left.root.length);
+  const owningPackage = (filename) => packages.find((item) => inside(item.root, filename) &&
+    !path.relative(item.root, filename).split(path.sep).includes("node_modules"))?.node;
   for (const entry of declarationEntries.filter((fact) => fact.status === "resolved")) {
     const owner = inventory.nodes.find((node) => node.id === entry.workspaceId);
     const entryPath = path.resolve(root, entry.target);
@@ -47,7 +58,8 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
       if (!resolved) return undefined;
       let target;
       try { target = fs.realpathSync(resolved.resolvedFileName); } catch { return undefined; }
-      if (!inventory.nodes.some((node) => node.owner?.kind === "package" && inside(path.resolve(root, node.root), target))) return undefined;
+      // External declaration files are type evidence; third-party implementations are not.
+      if (!owningPackage(target) && !declaration(target)) return undefined;
       if (!declaration(target) && path.extname(target).toLowerCase() !== ".json" && !sourceDistribution) return undefined;
       return { ...resolved, resolvedFileName: target };
     });
@@ -64,22 +76,22 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
     }
     const visited = new Set();
     const visitedModules = new Set();
-    const at = (node) => {
-      const file = node.getSourceFile();
-      const location = file.getLineAndCharacterOfPosition(node.getStart(file));
+    const at = (node, origin = node) => {
+      const locatedNode = node.getSourceFile?.() ? node : origin;
+      const file = locatedNode.getSourceFile();
+      const location = file.getLineAndCharacterOfPosition(locatedNode.getStart(file));
       return { path: relativePath(root, file.fileName), line: location.line + 1, column: location.character + 1 };
     };
-    const noteUnknown = (node, reason) => unknown.push({ rule: "API-007", workspaceId: owner.id, host: entry.host, ...at(node), reason });
-    const dependency = (specifier, node, chain) => {
-      const location = at(node);
-      const physical = inventory.nodes.filter((item) => item.owner?.kind === "package" &&
-        inside(path.resolve(root, item.root), node.getSourceFile().fileName)).sort((a, b) => b.root.length - a.root.length)[0] ?? owner;
+    const noteUnknown = (node, reason, origin = node) => unknown.push({ rule: "API-007", workspaceId: owner.id, host: entry.host, ...at(node, origin), reason });
+    const dependency = (specifier, node, chain, origin = node, boundTypeFile = null) => {
+      const location = at(node, origin);
+      const sourceFile = node.getSourceFile?.() ?? origin.getSourceFile();
+      const physical = owningPackage(sourceFile.fileName) ?? owner;
       const external = !specifier.startsWith(".") && !specifier.startsWith("#");
       const name = external ? isBuiltin(specifier) ? "@types/node" : packageName(specifier) : null;
-      const resolved = ts.resolveModuleName(specifier, node.getSourceFile().fileName, options, resolutionHost).resolvedModule;
-      if (resolved) recordRead(resolved.resolvedFileName);
-      const availableTypeTarget = resolved && (sourceDistribution || declaration(resolved.resolvedFileName) ||
-        path.extname(resolved.resolvedFileName).toLowerCase() === ".json");
+      const target = boundTypeFile ?? ts.resolveModuleName(specifier, sourceFile.fileName, options, resolutionHost).resolvedModule?.resolvedFileName;
+      if (target) recordRead(target);
+      const availableTypeTarget = target && (sourceDistribution || declaration(target) || path.extname(target).toLowerCase() === ".json");
       if (!isBuiltin(specifier) && !availableTypeTarget) {
         const reason = `Public declaration dependency ${specifier} has no available type target for ${entry.host}. Install/build its declared types explicitly.`;
         unknown.push({ rule: "DEPS-016", workspaceId: owner.id, host: entry.host, ...location, reason });
@@ -89,22 +101,31 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
       const step = { ...location, specifier };
       const route = [...chain, step];
       declarationEdges.push({ workspaceId: physical.id, surfaceWorkspaceId: owner.id, host: entry.host,
-        ...location, specifier, packageName: name, kind: "type", status: resolved ? "resolved" : "unknown", chain: route });
-      const installedTypesProvider = resolved?.resolvedFileName.replaceAll("\\", "/").match(/(?:^|\/)node_modules\/@types\/([^/]+)\//)?.[1];
+        ...location, specifier, packageName: name, kind: "type", status: target ? "resolved" : "unknown", chain: route });
+      const installedTypesProvider = target?.replaceAll("\\", "/").match(/(?:^|\/)node_modules\/@types\/([^/]+)\//)?.[1];
       if (installedTypesProvider && name !== `@types/${installedTypesProvider}`) {
         declarationEdges.push({ workspaceId: physical.id, surfaceWorkspaceId: owner.id, host: entry.host,
           ...location, specifier, packageName: `@types/${installedTypesProvider}`, kind: "type", status: "resolved", chain: route });
       }
       if (name && physical.manifest.name !== name) {
+        const evidenceNode = node.getSourceFile?.() ? node : origin;
         typeLeaks.push({ workspaceId: owner.id, declaredWorkspaceId: physical.id, host: entry.host,
-          ...location, packageName: name, symbol: node.getText().slice(0, 160), chain: route });
+          ...location, packageName: name, symbol: evidenceNode.getText().slice(0, 160), chain: route });
       }
       return route;
     };
-    const visitSymbol = (symbol, chain) => {
+    const visitSymbol = (symbol, chain, inferredFrom) => {
       if (!symbol || visited.has(symbol)) return;
       visited.add(symbol);
       for (const node of symbol.declarations ?? []) {
+        const filename = node.getSourceFile()?.fileName;
+        if (!filename) continue;
+        if (!owningPackage(filename)) {
+          // An inferred name may refer straight to the installed symbol without a local import alias.
+          const provider = inferredFrom && installedPackageName(filename);
+          if (provider) dependency(provider, inferredFrom.node, chain, inferredFrom.origin, filename);
+          continue;
+        }
         if (ts.isSourceFile(node)) { visitModule(node, chain); continue; }
         const module = moduleDeclaration(node);
         if (module?.moduleSpecifier && ts.isStringLiteralLike(module.moduleSpecifier)) {
@@ -121,30 +142,51 @@ export function collectPublicDeclarationFacts({ root, inventory, declarationEntr
         visitNode(node, chain);
       }
     };
-    const visitNode = (node, chain) => {
+    const visitNode = (node, chain, origin = node) => {
       if (ts.isBlock(node)) return; // Source implementation bodies are outside public type evidence.
-      if ([ts.SyntaxKind.ConditionalType, ts.SyntaxKind.MappedType, ts.SyntaxKind.InferType].includes(node.kind)) {
-        noteUnknown(node, "Conditional, mapped, and inferred type transformations require semantic review beyond bounded public symbol tracing.");
-      }
       if (sourceDistribution && (ts.isFunctionDeclaration(node) && !node.type || ts.isVariableDeclaration(node) && !node.type)) {
-        noteUnknown(node, "The source export has an inferred signature. Add an explicit type annotation that preserves its intended public signature, or deliberately change the package contract and export to publish the emitted .d.ts surface; building declarations alone does not change a source distribution.");
+        const symbol = node.name && checker.getSymbolAtLocation(node.name);
+        const type = symbol && checker.getTypeOfSymbolAtLocation(symbol, node);
+        let publicType;
+        try {
+          publicType = type && checker.typeToTypeNode(type, node, ts.NodeBuilderFlags.NoTruncation |
+            ts.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope);
+        } catch {
+          publicType = undefined;
+        }
+        if (!publicType) {
+          noteUnknown(node, "The TypeScript checker could not represent the inferred public signature for dependency tracing.", origin);
+          return;
+        }
+        // The source package's effective exported type is its TypeScript inferred type.
+        // Reify that type through the checker, then trace its aliases and import types just
+        // like an explicit declaration. The implementation block remains excluded.
+        visitNode(publicType, chain, node);
       }
       if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteralLike(node.argument.literal)) {
-        dependency(node.argument.literal.text, node, chain);
+        dependency(node.argument.literal.text, node, chain, origin);
       }
+      const visitName = (name) => {
+        const symbol = checker.getSymbolAtLocation(name) ?? name.symbol;
+        visitSymbol(symbol, chain, name.getSourceFile() ? null : { node: name, origin });
+      };
       if (ts.isQualifiedName(node)) {
-        visitSymbol(checker.getSymbolAtLocation(node.right), chain);
+        visitName(node.right);
         return;
       }
       if (ts.isPropertyAccessExpression(node)) {
-        visitSymbol(checker.getSymbolAtLocation(node.name), chain);
+        visitName(node.name);
         return;
       }
-      if (ts.isIdentifier(node)) visitSymbol(checker.getSymbolAtLocation(node), chain);
-      ts.forEachChild(node, (child) => visitNode(child, chain));
+      if (ts.isIdentifier(node)) visitName(node);
+      const initializer = ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) ? node.initializer : null;
+      const body = ts.isFunctionLike(node) ? node.body : null;
+      ts.forEachChild(node, (child) => {
+        if (child !== initializer && child !== body) visitNode(child, chain, origin);
+      });
     };
     const visitModule = (file, chain = []) => {
-      if (visitedModules.has(file.fileName)) return;
+      if (!owningPackage(file.fileName) || visitedModules.has(file.fileName)) return;
       visitedModules.add(file.fileName);
       if (path.extname(file.fileName).toLowerCase() === ".json") return;
       const symbol = checker.getSymbolAtLocation(file);

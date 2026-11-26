@@ -181,17 +181,20 @@ describe("public package declaration facts", () => {
     expect(fs.existsSync(path.join(root, "packages/domain/dist/api.d.ts"))).toBe(true);
   });
 
-  it("reports API-007 uncertainty for mapped, conditional, and inferred type transformations", () => {
-    const { collect } = fixture({ declarations: { [entryPath]: [
+  it("traces dependencies through mapped, conditional, and inferred type transformations", () => {
+    const { root, collect } = fixture({ declarations: { [entryPath]: [
+      'import type { FastifyRequest as FrameworkRequest } from "fastify";',
       "export type PublicShape<T> = T extends infer U ? { [K in keyof U]: U[K] } : never;",
+      "export type PublicRequest = PublicShape<FrameworkRequest>;",
       "",
     ].join("\n") } });
+    writeTypesPackage(root, "fastify", "export interface FastifyRequest { method: string }\n");
 
     const facts = collect();
-    expect(facts.unknown).toEqual(expect.arrayContaining([
-      expect.objectContaining({ rule: "API-007", workspaceId: "contracts", host: "node", path: entryPath, reason: expect.stringMatching(/conditional.*mapped.*inferred/i) }),
+    expect(facts.typeLeaks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ packageName: "fastify", path: entryPath }),
     ]));
-    expect(facts.unknown.filter((item) => item.rule === "API-007")).toHaveLength(3);
+    expect(facts.unknown.filter((item) => item.rule === "API-007")).toEqual([]);
     expect(facts.errors).toEqual([]);
   });
 
@@ -203,17 +206,87 @@ describe("public package declaration facts", () => {
     ]));
   });
 
-  it("gives actionable guidance for inferred signatures in source distributions", () => {
+  it("traces inferred source signatures through external declaration types", () => {
     const sourceEntry = { ...entry, target: "packages/contracts/src/index.ts" };
-    const { collect } = fixture({ distribution: "source", declarations: {
-      "packages/contracts/src/index.ts": "export function makePublicValue(input: string) { return { input }; }\n",
+    const { root, collect } = fixture({ distribution: "source", declarations: {
+      "packages/contracts/src/index.ts": [
+        'import { createRequest } from "fastify";',
+        "export const makePublicValue = () => createRequest();",
+        "",
+      ].join("\n"),
     } });
+    writeTypesPackage(root, "fastify", [
+      "export interface FastifyRequest { method: string }",
+      "export function createRequest(): FastifyRequest;",
+      "",
+    ].join("\n"));
 
     const facts = collect([sourceEntry]);
-    expect(facts.unknown).toEqual(expect.arrayContaining([
-      expect.objectContaining({ rule: "API-007", workspaceId: "contracts", host: "node", path: sourceEntry.target,
-        reason: expect.stringMatching(/explicit type annotation.*public signature.*deliberately change the package contract.*building declarations alone does not change a source distribution/i) }),
+    expect(facts.unknown.filter((item) => item.rule === "API-007")).toEqual([]);
+    expect(facts.typeLeaks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ packageName: "fastify", path: sourceEntry.target }),
     ]));
+    expect(facts.declarationEdges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "fastify", path: sourceEntry.target, status: "resolved" }),
+    ]));
+    expect(facts.errors).toEqual([]);
+  });
+
+  it("follows inferred return types through private local aliases", () => {
+    const sourceEntry = { ...entry, target: "packages/contracts/src/index.ts" };
+    const { root, collect } = fixture({ distribution: "source", declarations: {
+      [sourceEntry.target]: [
+        'import type { FastifyInstance } from "fastify";',
+        "type PrivateShape = { server: FastifyInstance };",
+        "export function makePublicValue() { return null as unknown as PrivateShape; }",
+        "",
+      ].join("\n"),
+    } });
+    writeTypesPackage(root, "fastify", "export interface FastifyInstance { ready(): Promise<void> }\n");
+
+    const facts = collect([sourceEntry]);
+    expect(facts.typeLeaks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ packageName: "fastify", path: sourceEntry.target }),
+    ]));
+    expect(facts.declarationEdges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "fastify", path: sourceEntry.target, status: "resolved" }),
+    ]));
+    expect(facts.unknown.filter((item) => item.rule === "API-007")).toEqual([]);
+  });
+
+  it("does not include implementation-only imports in inferred public signatures", () => {
+    const sourceEntry = { ...entry, target: "packages/contracts/src/index.ts" };
+    const { root, collect } = fixture({ distribution: "source", declarations: {
+      [sourceEntry.target]: [
+        'import { inspectRequest, readDefault } from "fastify";',
+        "export function makePublicValue() { inspectRequest(); return { value: 1 }; }",
+        "export const initialized = readDefault();",
+        "export const makePublicArrow = () => readDefault();",
+        "export function withDefault(value = readDefault()): number { return value; }",
+        "",
+      ].join("\n"),
+    } });
+    writeTypesPackage(root, "fastify", "export function inspectRequest(): void;\nexport function readDefault(): number;\n");
+
+    const facts = collect([sourceEntry]);
+    expect(facts.typeLeaks).toEqual([]);
+    expect(facts.declarationEdges).toEqual([]);
+    expect(facts.unknown.filter((item) => item.rule === "API-007")).toEqual([]);
+  });
+
+  it("keeps installed declaration dependencies attributed to the installed package", () => {
+    const { root, collect } = fixture({ declarations: { [entryPath]: [
+      'import type { ExternalOptions } from "@vendor/runtime";',
+      "export interface Options { runtime: ExternalOptions }",
+    ].join("\n") } });
+    writeTypesPackage(root, "@vendor/runtime", [
+      'import type { ExternalValue } from "external-types";',
+      "export interface ExternalOptions { value: ExternalValue }",
+    ].join("\n"));
+    writeTypesPackage(root, "external-types", "export interface ExternalValue { name: string }\n");
+
+    const facts = collect();
+    expect(facts.declarationEdges).toEqual([expect.objectContaining({ packageName: "@vendor/runtime" })]);
     expect(facts.errors).toEqual([]);
   });
 
