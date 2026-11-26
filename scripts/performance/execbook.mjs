@@ -347,7 +347,7 @@ async function measureVariant(variant, options, reportDirectory, result) {
   }
   if (options.textSample) {
     const reportPath = path.join(reportDirectory, `${variant.label}-text.txt`);
-    const measured = await runMeasured(npm, ["run", "check:repoatlas"], variant.consumerRoot,
+    const measured = await runMeasured(process.execPath, [variant.cli, "check", "--format", "text"], variant.consumerRoot,
       options.timeout + 60000, reportPath, cacheEnvironment(variant.cacheRoot));
     result.variants[variant.label].textSample = { wallSeconds: +(measured.wallMs / 1000).toFixed(3),
       peakTreeRssMiB: measured.peakTreeRssKiB === null ? null : +(measured.peakTreeRssKiB / 1024).toFixed(1),
