@@ -1,9 +1,11 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import ts from "typescript";
 import { Minimatch } from "minimatch";
 import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { testingSystemCatalog } from "#src/domain/architecture/testing-system.js";
+import { createFileFactsCache } from "#src/infrastructure/repository/file-facts-cache.js";
 
 const JS_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const TEST_NAME = /(?:^|\.)(?:test|spec)(?:\.[cm]?[jt]sx?)$/i;
@@ -16,6 +18,7 @@ const VIRTUAL_ENV_DIRECTORIES = new Set([".venv", ".tox", ".nox"]);
 const MARKED_VIRTUAL_ENV_DIRECTORIES = new Set(["venv", "env", "virtualenv"]);
 const GENERATED_CACHE_DIRECTORIES = new Set(["__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"]);
 const SCENARIO_PLACEHOLDERS = new Set(["todo", "tbd", "fixme", "placeholder", "n/a"]);
+const recognizerDigest = createHash("sha256").update(fs.readFileSync(new URL(import.meta.url))).digest("hex");
 
 function normalizePath(value) {
   return value.split(path.sep).join("/").replace(/^\.\//, "");
@@ -365,6 +368,11 @@ function firstCodePosition(sourceFile, source, language, records) {
   return Infinity;
 }
 
+function emptyScenarioHeader() {
+  return { blocks: [], fields: null,
+    facts: { headerCount: 0, positionValid: null, syntaxValid: null, declared: null, targetRefs: [], requirementRefs: [] }, issues: [] };
+}
+
 /** Parse scenario metadata into facts. It does not assess prose quality or target existence. */
 export function parseScenarioHeader(source, { file = "", language = sourceLanguage(file), sourceFile: suppliedSourceFile = null } = {}) {
   const { records, sourceFile } = commentRecords(source, language, file, suppliedSourceFile);
@@ -452,7 +460,7 @@ export function parseScenarioHeader(source, { file = "", language = sourceLangua
     if (!block.facts.positionValid) issues.push({ code: "scenario-header-position", path: file });
   }
   if (headerCount > 1) issues.push({ code: "multiple-scenario-headers", path: file, count: headerCount });
-  if (headerCount === 0) return { blocks, fields: null, facts: { headerCount, positionValid: null, syntaxValid: null, declared: null, targetRefs: [], requirementRefs: [] }, issues };
+  if (headerCount === 0) return emptyScenarioHeader();
   const first = blocks[0];
   return { blocks, fields: first.fields, facts: { ...first.facts, placeholderFields: first.placeholderFields, targetRefs: first.targetRefs.map((raw, index) => ({ raw, ...(first.parsedTargets[index] ?? {}) })), requirementRefs: first.requirementRefs }, issues };
 }
@@ -740,12 +748,39 @@ function inspectRepositoryFile(root, relative, source, issues) {
   return { state: "not-file" };
 }
 
+function validTestSyntaxFacts(facts) {
+  return facts && (facts.runnerFacts === null || typeof facts.runnerFacts?.runner === "string" && typeof facts.runnerFacts.topLevel === "boolean") &&
+    (Array.isArray(facts.scenario?.blocks) && Array.isArray(facts.scenario.issues) &&
+      (facts.scenario.facts?.headerCount === 0 || facts.scenario.fields && facts.scenario.facts?.declared && facts.scenario.blocks[0]?.facts?.declared));
+}
+
+function testSyntaxFacts(root, file, language, cache) {
+  try {
+    const source = fs.readFileSync(path.resolve(root, file), "utf8");
+    const { key, facts } = cache.get({ relativePath: file, scriptKind: language, source });
+    if (facts) return { runnerFacts: facts.runnerFacts, scenario: structuredClone(facts.scenario) };
+    const ast = language === "javascript" ? ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
+      file.endsWith(".tsx") || file.endsWith(".jsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS) : null;
+    const observed = { runnerFacts: ast ? recognizedTestRunner(ast) : null,
+      scenario: /@(?:scenario|targets|flow|expect|covers)/.test(source)
+        ? parseScenarioHeader(source, { file, language, sourceFile: ast }) : emptyScenarioHeader() };
+    const parseError = ast?.parseDiagnostics.length;
+    if (parseError) return { ...observed, parseError };
+    cache.set(key, observed);
+    return observed;
+  } catch (error) {
+    return { runnerFacts: null, scenario: null, parseError: error.message };
+  }
+}
+
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
-export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [] } = {}) {
+export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory } = {}) {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records = [];
   const issues = [];
+  const cache = createFileFactsCache({ root: absoluteRoot, ...(cacheDirectory ? { cacheDirectory } : {}), kind: "test-syntax",
+    recognizerDigest, typescriptVersion: ts.version, validateFacts: validTestSyntaxFacts });
   // A context belongs to this inventory call: repeated suites and files reuse
   // compiled Minimatch instances without retaining repository state globally.
   const globCache = new Map();
@@ -813,21 +848,8 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     const language = sourceLanguage(file);
     const segments = file.split("/");
     const { candidate: namedCandidate, level } = testNameFacts(file, language);
-    let sourceFile;
-    let runnerFacts = null;
-    let scenario = null;
-    let parseError = null;
-    if (["javascript", "python", "csharp"].includes(language)) {
-      try {
-        const content = fs.readFileSync(path.join(absoluteRoot, ...file.split("/")), "utf8");
-        if (language === "javascript") {
-          sourceFile = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") || file.endsWith(".jsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-          runnerFacts = recognizedTestRunner(sourceFile);
-          if (sourceFile.parseDiagnostics.length) parseError = sourceFile.parseDiagnostics.length;
-        }
-        scenario = parseScenarioHeader(content, { file, language, sourceFile });
-      } catch (error) { parseError = error.message; }
-    }
+    const { runnerFacts, scenario, parseError } = ["javascript", "python", "csharp"].includes(language)
+      ? testSyntaxFacts(absoluteRoot, file, language, cache) : { runnerFacts: null, scenario: null };
     const discoveredTest = discovered.has(file);
     const assignedTest = assigned.has(file);
     const inferredRunner = runnerFacts?.runner ?? null;
@@ -877,14 +899,18 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
   for (const [id, occurrences] of filesByScenarioId) {
     const first = occurrences[0].path;
     for (const [index, file] of occurrences.entries()) {
-      file.scenario.facts.declared.scenarioIdUnique = occurrences.length === 1;
+      const unique = occurrences.length === 1;
+      file.scenario.facts.declared.scenarioIdUnique = unique;
+      file.scenario.blocks[0].facts.declared.scenarioIdUnique = unique;
       if (index > 0) issues.push({ code: "duplicate-scenario-id", path: file.path, id, first });
     }
   }
-  return { files: orderedFiles, issues, capabilities: {
+  const inventory = { files: orderedFiles, issues, capabilities: {
     javascriptAst: { status: "observed", parser: `typescript@${ts.version}` },
     pythonAst: { status: "unavailable" }, csharpAst: { status: "unavailable" },
     runnerDiscovery: discoveredFiles.length ? "observed" : "not-provided",
   } };
+  Object.defineProperty(inventory, "syntaxCache", { value: cache.stats });
+  return inventory;
 }
 

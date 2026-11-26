@@ -243,7 +243,7 @@ function testImportFindings(system, model, testFiles, graph, root, controlsForOw
 }
 
 /** Static test convention checks. No runner is started and declarations never count as run evidence. */
-export function checkTestingSystem({ root, config, inventory: workspaceInventory, graph } = {}) {
+export function checkTestingSystem({ root, config, inventory: workspaceInventory, graph, cacheDirectory } = {}) {
   const declaration = config?.testingSystem ?? config?.model?.testingSystem;
   if (!declaration) return { diagnostics: [], unknown: [], records: [], inventory: null, capabilities: { status: "not-declared" } };
   const system = resolveTestingSystem(config.model, declaration);
@@ -254,7 +254,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter(Boolean),
   ])].filter((filename) => matchingSuitesForFile(suitesByOwner, ownerForPath(system, filename, ownerPathCache)?.owner, filename).length > 0);
   const inventory = collectTestingInventory({ root, owners: system.owners, suites: system.suites, assignedTestFiles,
-    ignorePatterns: config?.tooling?.ignores ?? [] });
+    ignorePatterns: config?.tooling?.ignores ?? [], cacheDirectory });
   const diagnostics = [];
   const unknown = [];
   const limitations = [];

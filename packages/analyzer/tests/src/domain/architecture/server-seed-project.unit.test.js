@@ -30,7 +30,7 @@ describe("server seed project renderer", () => {
     expect(serverManifest.dependencies.fastify).toBe("5.12.7");
     expect(serverManifest.devDependencies["@fastify/type-provider-json-schema-to-ts"]).toBe("5.0.1");
     expect(serverManifest.devDependencies["@types/node"]).toBe("24.19.2");
-    expect(serverManifest.devDependencies.typescript).toBe("5.9.3");
+    expect(serverManifest.devDependencies["@typescript/native"]).toBe("npm:typescript@7.0.2");
     expect(serverManifest.exports).toEqual({
       ".": "./dist/src/app/assembly/build-app.js",
       "./bootstrap": "./dist/src/app/bootstrap/main.js",

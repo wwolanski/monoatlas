@@ -158,7 +158,7 @@ describe("seedWorkspace", () => {
     const workspaceSource = expectedSource.slice((applicationRoot ?? "client").length + 1);
     expect(byPath.get(`${applicationRoot ?? "client"}/index.html`)).toContain(`/${workspaceSource}/app/main.ts`);
     expect(byPath.get(`${applicationRoot ?? "client"}/vite.config.js`)).toContain(`./${workspaceSource}`);
-    expect(tsconfig.compilerOptions.paths["@/*"]).toEqual([`${expectedSource}/*`]);
+    expect(tsconfig.compilerOptions.paths["@/*"]).toEqual([`./${expectedSource}/*`]);
     const workspace = applicationRoot ?? "client";
     const source = `${expectedSource.slice(workspace.length + 1)}`;
     const tests = created.design.paths.tests.slice(workspace.length + 1);

@@ -64,7 +64,7 @@
     "postcss-selector-parser": "7.1.7",
     "postcss-value-parser": "4.2.0",
     "semver": "^7.8.5",
-    "typescript": "^5.9.3",
+    "typescript": "5.9.3",
     "typescript-eslint": "^8.64.0",
     "v8-to-istanbul": "9.3.0",
     "yaml": "^2.8.1"

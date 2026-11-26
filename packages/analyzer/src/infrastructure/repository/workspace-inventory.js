@@ -32,6 +32,17 @@ function ignoredPath(filename, patterns) {
   return false;
 }
 
+function ancestors(paths) {
+  const result = new Set(["."]);
+  for (let filename of paths) {
+    while (!result.has(filename)) {
+      result.add(filename);
+      filename = path.posix.dirname(filename);
+    }
+  }
+  return result;
+}
+
 function mayMatchBelow(directory, pattern) {
   if (pattern.startsWith("!")) return false;
   const prefix = pattern.split(/[*!?[]/, 1)[0].replace(/\/$/, "");
@@ -56,14 +67,14 @@ function walk(root, issues, directory = ".", result = [], directories = [], opti
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
     if (options.visiblePath && !options.visiblePath(relative)) continue;
     if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
-    const declaredBelow = options.declaredRoots?.some((workspaceRoot) => inside(relative, workspaceRoot)) ?? false;
-    const requiredBelow = options.requiredPaths?.some((filename) => inside(relative, filename)) ?? false;
-    const requiredPatternBelow = options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern)) ?? false;
+    const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
     const ignoredDirectory = entry.isDirectory() && options.ignorePatterns?.length > 0 && ignoredPath(relative, options.ignorePatterns);
-    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignoredDirectory) && !declaredBelow && !requiredBelow && !requiredPatternBelow) continue;
+    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignoredDirectory) &&
+        !options.declaredAncestors?.has(relative) && !requiredBelow &&
+        !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) continue;
     if (entry.isSymbolicLink()) {
       if (relative.split("/").includes("node_modules")) continue;
-      const requiredSymlink = options.requiredPaths?.some((filename) => filename === relative || inside(relative, filename)) ||
+      const requiredSymlink = requiredBelow ||
         options.requiredPatterns?.some((pattern) => minimatch(relative, pattern, { dot: true }) || mayMatchBelow(relative, pattern));
       if (!options.filterIgnoredFiles || !ignoredPath(relative, options.ignorePatterns ?? []) || requiredSymlink) {
         issues.push({ field: relative, code: "source-symlink", message: "Source symlinks are not traversed or included in workspace observations; installer links inside node_modules are permitted." });
@@ -73,9 +84,9 @@ function walk(root, issues, directory = ".", result = [], directories = [], opti
       walk(root, issues, relative, result, directories, options);
     }
     else if (entry.isFile()) {
-      const ignored = options.ignorePatterns?.length > 0 && ignoredPath(relative, options.ignorePatterns);
-      const isRequired = options.requiredPaths?.includes(relative) || options.requiredPatterns?.some((pattern) => minimatch(relative, pattern, { dot: true }));
-      if (!options.filterIgnoredFiles || !ignored || isRequired) result.push(relative);
+      if (!options.filterIgnoredFiles || options.requiredPaths?.has(relative) ||
+          !ignoredPath(relative, options.ignorePatterns) ||
+          options.requiredPatterns?.some((pattern) => matchesPathGlob(relative, pattern))) result.push(relative);
     }
   }
   return result;
@@ -95,16 +106,20 @@ function workspacePatterns(root, manifest, issues) {
 }
 
 export function workspaceNodeForPath(inventory, filename) {
-  return inventory.nodes.filter((node) => inside(node.root, filename)).sort((a, b) => b.root.length - a.root.length)[0] ?? null;
+  let owner = null;
+  for (const node of inventory.nodes) {
+    if ((!owner || node.root.length > owner.root.length) && inside(node.root, filename)) owner = node;
+  }
+  return owner;
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventory({ root, config, visiblePath }) {
+export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDirectory }) {
   const issues = [];
   const directories = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
   const allFiles = walk(root, issues, ".", [], directories, {
-    declaredRoots,
+    declaredAncestors: ancestors(declaredRoots),
     ignorePatterns: config.tooling.ignores,
     visiblePath,
   });
@@ -198,10 +213,12 @@ export function discoverWorkspaceInventory({ root, config, visiblePath }) {
       workspaceNodeForPath(inventory, filename)?.managed && !ignoredPath(filename, config.tooling.ignores)),
   });
   const resolvedTesting = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
-  const testingFiles = resolvedTesting ? new Map(collectTestingInventory({ root,
+  const testingInventory = resolvedTesting ? collectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
-    ignorePatterns: config.tooling.ignores,
-  }).files.map((file) => [file.path, file])) : null;
+    ignorePatterns: config.tooling.ignores, cacheDirectory,
+  }) : null;
+  const testingFiles = testingInventory ? new Map(testingInventory.files.map((file) => [file.path, file])) : null;
+  if (testingInventory) Object.defineProperty(inventory, "testSyntaxCache", { value: testingInventory.syntaxCache });
   const typeScriptSuites = new Map(resolvedTesting?.suites
     .filter((suite) => suite.runner === "vitest" || suite.runner === "playwright" ||
       suite.runner === "external" && suite.runnerVersion.startsWith("playwright/") &&
@@ -212,7 +229,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath }) {
   inventory.directories = directories;
   for (const filename of sourceFiles) {
     const node = workspaceNodeForPath(inventory, filename);
-    const ignored = config.tooling.ignores.some((pattern) => minimatch(filename, pattern, { dot: true }));
+    const ignored = config.tooling.ignores.some((pattern) => matchesPathGlob(filename, pattern));
     if (!node?.managed || ignored) { inventory.excluded.push({ path: filename, reason: ignored ? "configured-ignore" : "unmanaged", workspaceId: node?.id ?? null }); continue; }
     const location = resolveRepositoryOwner(observedModel, filename);
     const testFile = testingFiles?.get(filename);
@@ -234,7 +251,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath }) {
 
 function fingerprintInputs(root, observedPaths, config) {
   const workspaceRoots = Object.values(config?.workspaces ?? {}).map((workspace) => workspace.root);
-  const requiredPaths = new Set(["package.json", CONFIG_FILE_NAME]);
+  const requiredPaths = new Set(["package.json", CONFIG_FILE_NAME, `${CONFIG_DIRECTORY}/index.js`, `${CONFIG_DIRECTORY}/package.json`]);
   const requiredPatterns = new Set([`${CONFIG_DIRECTORY}/**/*.yaml`, `${CONFIG_DIRECTORY}/**/*.yml`]);
   for (const workspace of Object.values(config?.workspaces ?? {})) {
     if (workspace.manifest !== null) requiredPaths.add(workspace.manifest);
@@ -242,6 +259,7 @@ function fingerprintInputs(root, observedPaths, config) {
   }
   for (const filename of lockfileNames) requiredPaths.add(filename);
   const tooling = config?.tooling;
+  if (typeof tooling?.tools?.knip?.config === "string") requiredPaths.add(tooling.tools.knip.config);
   const projectPatterns = [
     ...(tooling?.typescript?.projects ?? []),
     tooling?.typescript?.lintProject,
@@ -258,7 +276,7 @@ function fingerprintInputs(root, observedPaths, config) {
     const relative = repositoryPath(root, absolute);
     if (relative !== ".." && !relative.startsWith("../") && !path.isAbsolute(relative)) requiredPaths.add(relative);
   }
-  return { declaredRoots: workspaceRoots, requiredPaths: [...requiredPaths], requiredPatterns: [...requiredPatterns],
+  return { declaredAncestors: ancestors(workspaceRoots), requiredPaths, requiredAncestors: ancestors(requiredPaths), requiredPatterns: [...requiredPatterns],
     ignorePatterns: tooling?.ignores ?? [], filterIgnoredFiles: Boolean(tooling?.ignores?.length) };
 }
 
@@ -275,7 +293,11 @@ export function workspaceInputFingerprint(root, observedPaths = [], config = nul
   for (const filename of [...new Set(observedPaths)].sort()) {
     const absolute = path.resolve(root, filename);
     hash.update(absolute).update("\0");
-    try { hash.update(fs.readFileSync(absolute)); } catch (error) { hash.update(error.code ?? error.message); }
+    try {
+      const target = fs.realpathSync(absolute);
+      if (target !== absolute) hash.update(target).update("\0");
+      hash.update(fs.readFileSync(target));
+    } catch (error) { hash.update(error.code ?? error.message); }
     hash.update("\0");
   }
   return hash.digest("hex");

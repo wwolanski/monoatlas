@@ -68,7 +68,7 @@ describe("R0 monorepo corpus", () => {
     assert.equal(clientDependencies.react, "19.3.1");
     assert.deepEqual(json(first, "reference/packages/server/package.json").dependencies["@r0/pure"], "0.0.0");
     assert.equal(json(first, "reference/packages/server/package.json").dependencies.fastify, "5.12.7");
-    assert.equal(json(first, "reference/packages/server/package.json").devDependencies.typescript, "5.9.3");
+    assert.equal(json(first, "reference/packages/server/package.json").devDependencies["@typescript/native"], "npm:typescript@7.0.2");
     assert.equal(fs.existsSync(path.join(first, "reference/node_modules")), false);
     assert.equal(r0ScenarioManifest.current.some(({ id }) => id === "workspace-topology"), true);
   });

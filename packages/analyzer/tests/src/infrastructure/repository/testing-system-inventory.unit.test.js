@@ -25,6 +25,7 @@ describe("scenario header parser", () => {
 
   it("compares scenario IDs only across active test files, not compiled header copies", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scenario-inventory-"));
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scenario-facts-"));
     const write = (file, source) => {
       const target = path.join(root, ...file.split("/"));
       fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -43,20 +44,24 @@ describe("scenario header parser", () => {
     try {
       write(first, testSource("active source test"));
       write(compiled, testSource("compiled copy"));
-      const withPayload = collectTestingInventory({ root, owners });
+      const withPayload = collectTestingInventory({ root, owners, cacheDirectory });
       expect(withPayload.issues.filter(({ code }) => code === "duplicate-scenario-id")).toEqual([]);
       expect(withPayload.files.find(({ path: file }) => file === first).scenario.facts.declared.scenarioIdUnique).toBe(true);
       expect(withPayload.files.find(({ path: file }) => file === compiled)).toMatchObject({ role: "generated", executable: false });
       expect(withPayload.files.find(({ path: file }) => file === compiled).scenario.facts.declared.scenarioIdUnique).toBeNull();
 
       write(second, testSource("second active test"));
-      const withDuplicate = collectTestingInventory({ root, owners });
+      const withDuplicate = collectTestingInventory({ root, owners, cacheDirectory });
+      expect(withDuplicate.syntaxCache).toMatchObject({ kind: "test-syntax", hits: 2, misses: 1 });
       expect(withDuplicate.files.filter(({ path: file }) => [first, second].includes(file))
         .map(({ scenario }) => scenario.facts.declared.scenarioIdUnique)).toEqual([false, false]);
       expect(withDuplicate.issues.filter(({ code }) => code === "duplicate-scenario-id"))
         .toEqual([{ code: "duplicate-scenario-id", path: second, id: "notes-api-contract", first }]);
+      fs.rmSync(path.join(root, second));
+      expect(collectTestingInventory({ root, owners, cacheDirectory })).toEqual(withPayload);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(cacheDirectory, { recursive: true, force: true });
     }
   });
 

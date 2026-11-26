@@ -119,7 +119,7 @@ function createWorkspace() {
   config.tooling.tools.output.format = "json";
   jsonFile(fixture, "package.json", {
     name: "repoatlas-analysis-scaling-fixture", version: "1.0.0", private: true, type: "module",
-    workspaces: ["packages/*"],
+    workspaces: ["packages/*"], devDependencies: { "@typescript/native": "npm:typescript@7.0.2" },
   });
   for (const entry of packages) {
     const dependencies = entry.id === "domain" ? { "@scale/base": "1.0.0" }

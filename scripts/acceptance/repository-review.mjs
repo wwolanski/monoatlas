@@ -7,6 +7,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-review-"));
@@ -104,6 +105,7 @@ function createAnalysisWorkspace(root, config) {
   jsonFile(root, "package.json", {
     name: "repoatlas-review-analysis-fixture", version: "1.0.0", private: true, type: "module",
     workspaces: ["apps/*", "services/*", "packages/*"], dependencies: { "@example/contracts": "1.0.0" },
+    devDependencies: nativeTypeScriptDevDependencies,
   });
   for (const [relative, name] of [["apps/client", "@example/client"], ["services/api", "@example/api"], ["packages/contracts", "@example/contracts"]]) {
     const manifest = { name, version: "1.0.0", private: true, type: "module" };
@@ -266,7 +268,7 @@ try {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs], seedRoot);
   run(npm, ["run", "build"], seedRoot);
   run(npm, ["test"], seedRoot);
-  const tsc = path.join(seedRoot, "node_modules/typescript/bin/tsc");
+  const tsc = path.join(seedRoot, "node_modules/@typescript/native/bin/tsc");
   run(process.execPath, [tsc, "--noEmit", "-p", seedConfig.tooling.paths.tsconfig], seedRoot);
   run(process.execPath, [tsc, "--noEmit", "-p", seedConfig.tooling.typescript.lintProject], seedRoot);
   record("multi-owner installed seed builds, tests and typechecks", { clients: 2, servers: 1, packages: 1,

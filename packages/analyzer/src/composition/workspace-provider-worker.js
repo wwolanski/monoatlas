@@ -1,28 +1,13 @@
 import { performance as clock } from "node:perf_hooks";
 import process from "node:process";
-import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
-import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
-import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
-import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-
-const RUNNERS = Object.freeze({
-  tools: runWorkspaceTools,
-  clients: runWorkspaceClientAnalysis,
-  servers: runWorkspaceServerAnalysis,
-  system: runWorkspaceSystemAnalysis,
-});
 
 process.on("message", async (message) => {
   if (!message || message.type !== "run") return;
   const startedAt = clock.now();
   const before = process.resourceUsage();
   try {
-    const runner = RUNNERS[message.id];
-    if (!runner) throw new TypeError(`Unsupported workspace provider "${message.id}".`);
     const context = { ...(message.context ?? {}) };
-    context.resolverContext = createResolverContext();
-    const output = await runner(context);
+    const output = await runTask(message.id, context);
     respond({ ok: true, output, performance: performanceRecord(message.id, startedAt, before) });
   } catch (error) {
     respond({
@@ -32,6 +17,35 @@ process.on("message", async (message) => {
     });
   }
 });
+
+async function runTask(id, context) {
+  if (id === "typecheck-project") {
+    const { runWorkspaceTypecheckProject } = await import("#src/infrastructure/typescript/typecheck-project.js");
+    return runWorkspaceTypecheckProject({ root: context.root, job: context.job,
+      timeoutMs: context.timeoutMs, compiler: context.compiler });
+  }
+
+  let runner;
+  switch (id) {
+    case "tools":
+      ({ runWorkspaceTools: runner } = await import("#src/composition/workspace-tools.js"));
+      break;
+    case "clients":
+      ({ runWorkspaceClientAnalysis: runner } = await import("#src/composition/workspace-client-analysis.js"));
+      break;
+    case "servers":
+      ({ runWorkspaceServerAnalysis: runner } = await import("#src/composition/workspace-server-analysis.js"));
+      break;
+    case "system":
+      ({ runWorkspaceSystemAnalysis: runner } = await import("#src/composition/workspace-system-analysis.js"));
+      break;
+    default:
+      throw new TypeError(`Unsupported workspace provider "${id}".`);
+  }
+  const { createResolverContext } = await import("#src/infrastructure/repository/resolver-context.js");
+  context.resolverContext = createResolverContext();
+  return runner(context);
+}
 
 function performanceRecord(id, startedAt, before) {
   const after = process.resourceUsage();

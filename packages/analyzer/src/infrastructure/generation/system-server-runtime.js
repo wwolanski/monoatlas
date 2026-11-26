@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import {
@@ -58,7 +59,7 @@ function dependencyContributions(selection) {
     "@example/contracts": "*",
     "@example/core": "*",
   };
-  const devDependencies = { ...serverRuntimeCatalog.devDependencies };
+  const devDependencies = { ...serverRuntimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
   const active = [
     ...Object.entries(selection.integrations).filter(([, enabled]) => enabled).map(([id]) => id),
     selection.persistence,

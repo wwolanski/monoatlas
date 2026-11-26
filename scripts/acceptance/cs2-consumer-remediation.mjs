@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -158,6 +159,7 @@ function installPackedConsumer() {
   evidence.manifestConstraints = { "eslint-plugin-boundaries": pluginRange, "@boundaries/elements": elementsRange };
   writeJson(consumer, "package.json", {
     name: "repoatlas-cs2-remediation-consumer", version: "1.0.0", private: true, type: "module",
+    devDependencies: nativeTypeScriptDevDependencies,
   });
   const analyzer = pack(path.join(repository, "packages/analyzer"), "analyzer");
   const cliPackage = pack(path.join(repository, "packages/cli"), "cli");
@@ -222,6 +224,7 @@ function writeWorkspace({ config, control } = {}) {
   writeJson(consumer, "package.json", {
     name: "repoatlas-cs2-remediation-consumer", version: "1.0.0", private: true,
     workspaces: ["apps/*"],
+    devDependencies: nativeTypeScriptDevDependencies,
     dependencies: {
       "@repoatlas/analyzer": evidence.versions.analyzer,
       "@repoatlas/cli": evidence.versions.cli,

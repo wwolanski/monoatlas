@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { afterEach, expect, it, vi } from "vitest";
-import ts from "typescript";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
 
 const { compilerInputs } = vi.hoisted(() => ({ compilerInputs: [] }));
@@ -44,6 +44,7 @@ function fixture() {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ts-cache-test-"));
   roots.push(scratch);
   const root = path.join(scratch, "repository");
+  linkConsumerTypeScript(root);
   const cache = path.join(scratch, "cache");
   vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", cache);
   write(root, "pkg/src/index.ts", "export const value: number = 1;\n");
@@ -75,7 +76,7 @@ it("reuses compiler state but invokes TypeScript on every run and replays curren
   expect(entries(cache)).toHaveLength(1);
   expect(compilerInputs).toEqual([null]);
   expect(run()).toEqual(cold);
-  expect(JSON.parse(compilerInputs[1]).version).toBe(ts.version);
+  expect(JSON.parse(compilerInputs[1]).version).toBe("7.0.2");
   config.tooling.rules["TYPECHECK-001"] = { enabled: true, severity: "warning" };
   expect(run().diagnostics[0].severity).toBe("warning");
   config.tooling.rules["TYPECHECK-001"] = { enabled: true, exceptions: ["pkg/src/index.ts"] };

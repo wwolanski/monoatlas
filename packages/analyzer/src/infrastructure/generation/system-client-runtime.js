@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path, content) => ({ kind: "file", path, content });
 
@@ -6,7 +7,7 @@ export function createSystemClientRuntime(design) {
     file("apps/client/package.json", json({ name: "@example/client", version: "1.0.0", private: true, type: "module",
       scripts: { build: "tsc --noEmit && vite build", dev: "vite --host 127.0.0.1", typecheck: "tsc --noEmit" },
       dependencies: { "@example/contracts": "1.0.0", "@example/core": "1.0.0", react: "19.3.1", "react-dom": "19.3.1" },
-      devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", typescript: "5.9.3", vite: "6.4.4" } })),
+      devDependencies: { "@types/node": "24.19.2", "@types/react": "19.3.0", "@types/react-dom": "19.3.0", [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER, vite: "6.4.4" } })),
     file("apps/client/tsconfig.json", json({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
       jsx: "react-jsx", strict: true, noEmit: true, lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client", "node"],
       skipLibCheck: true, allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true },

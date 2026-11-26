@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
@@ -163,9 +164,9 @@ process.once("SIGINT", () => stop());
 process.once("SIGTERM", () => stop());
 // TypeScript is pinned; English, plain completion messages gate each initial watch emit.
 const watchFlags = ["--watch", "--preserveWatchOutput", "--pretty", "false", "--locale", "en"];
-if (await start(["node_modules/typescript/bin/tsc", "-b", "packages/contracts", "packages/core"], ".", false) &&
-    await start(["node_modules/typescript/bin/tsc", "-b", "packages/contracts", "packages/core", ...watchFlags], ".", true, true) &&
-    await start(["../../node_modules/typescript/bin/tsc", "-p", "tsconfig.build.json", ...watchFlags], "apps/api", true, true)) {
+if (await start(["node_modules/@typescript/native/bin/tsc", "-b", "packages/contracts", "packages/core"], ".", false) &&
+    await start(["node_modules/@typescript/native/bin/tsc", "-b", "packages/contracts", "packages/core", ...watchFlags], ".", true, true) &&
+    await start(["../../node_modules/@typescript/native/bin/tsc", "-p", "tsconfig.build.json", ...watchFlags], "apps/api", true, true)) {
   void start(["--env-file-if-exists=.env", "--watch", "dist/src/app/bootstrap/main.js"], "apps/api");
   void start(["../../node_modules/vite/bin/vite.js", "--host", "127.0.0.1"], "apps/client");
 }
@@ -204,7 +205,7 @@ export function createSystemRuntime(design, serverArchitecture) {
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
         check: "repoatlas check", "check:contracts": "repoatlas repo" },
       devDependencies: { "@example/contracts": "1.0.0", "@repoatlas/cli": "2.0.0", "@types/node": runtimeCatalog.devDependencies["@types/node"], knip: runtimeCatalog.rootDevDependencies.knip, tsx: runtimeCatalog.devDependencies.tsx,
-        typescript: runtimeCatalog.devDependencies.typescript } })),
+        [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })),
     file("apps/api/package.json", json({ name: "@example/api", version: "1.0.0", private: true, type: "module",
       exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: runtimeCatalog.node.engines }, scripts: {
         build: "tsc -p tsconfig.build.json", start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",

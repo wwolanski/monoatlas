@@ -155,8 +155,8 @@ const importFactsRecognizerDigest = createHash("sha256").update([
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
 export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory }) {
   const resolver = createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
-  const cache = cacheDirectory ? createImportFactsCache({ root, cacheDirectory,
-    recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version }) : null;
+  const cache = createImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
+    recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version });
   const edges = [];
   const errors = [];
   const assetPaths = inventory.assetFiles ?? [];
@@ -169,7 +169,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
       if (cached?.facts) parsed = { imports: cached.facts, errors: [] };
       else {
         parsed = importsInFile(source, file.path, scriptKind);
-        if (cache && parsed.errors.length === 0 && !parsed.imports.some((fact) => fact.unknown)) cache.set(cached.key, parsed.imports);
+        if (cache && parsed.errors.length === 0) cache.set(cached.key, parsed.imports);
       }
     }
     catch (error) { errors.push({ stage: "workspace-imports", code: "read-error", field: file.path, message: error.message }); continue; }

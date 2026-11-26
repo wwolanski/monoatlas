@@ -13,7 +13,7 @@ describe("TYPECHECK-001 typeCheck", () => {
       executors: [
         {
           provider: "typescript",
-          integration: "library",
+          integration: "cli",
           rule: "tsc",
         },
       ],

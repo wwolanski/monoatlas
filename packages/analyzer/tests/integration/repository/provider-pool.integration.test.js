@@ -206,6 +206,24 @@ describe("runWorkspaceProviderPool", () => {
     assert.equal(typeof result.performance.maxRssKiB, "number");
   });
 
+  it("routes compact TypeScript project jobs through the composition worker", async () => {
+    const root = temporaryRoot();
+    const [result] = await runWorkspaceProviderPool({
+      tasks: [{ id: "typecheck-project", context: {
+        root,
+        job: { projectId: path.join(root, "tsconfig.json"), options: {}, references: [],
+          owner: { kind: "repository" }, controls: {}, severity: "error", paths: [], identity: null },
+        timeoutMs: 321,
+        compiler: { version: "5.9.3", binary: path.join(root, "tsc") },
+      } }],
+    });
+
+    assert.equal(result.error, undefined);
+    assert.equal(result.output.projectId, path.join(root, "tsconfig.json"));
+    assert.match(result.output.errors[0].message, /verified TypeScript 7\.0\.2 compiler binary/);
+    assert.equal(result.output.record.status, "failed");
+  });
+
   it("reports crashes, OOM and bounded captured output as errors", async () => {
     const [crash, oom, flood] = await runWorkspaceProviderPool({
       tasks: ["crash", "oom", "flood-crash"].map((behavior) => ({ id: "clients", context: { behavior } })),

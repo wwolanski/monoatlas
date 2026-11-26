@@ -35,18 +35,16 @@ function cacheDirectory(root) {
   return directory;
 }
 
-function compilerDigest(project, runtime) {
-  // Full analyses supply the measured toolchain fingerprint. Direct adapter
-  // callers still separate state after a same-version compiler replacement.
-  const files = new Set([runtime.bin, project.typescript.sys.getExecutingFilePath()]);
-  const implementation = path.resolve(path.dirname(runtime.bin), "../lib/_tsc.js");
-  if (fs.existsSync(implementation)) files.add(implementation);
+function compilerDigest(runtime) {
+  const files = new Set([runtime.manifest, runtime.wrapper, runtime.platformManifest, runtime.binary]);
   return digest([...files].sort().map((file) => `${fs.realpathSync(file)}\0${digest(fs.readFileSync(file))}`).join("\0"));
 }
 
 function validBuildInfo(contents, version) {
   try {
     const info = JSON.parse(contents);
+    // TS 7's native compiler may evolve the internal state shape. Validate the
+    // JSON envelope and version while the cache key already pins the compiler.
     return info.version === version && Array.isArray(info.fileNames) && Array.isArray(info.fileInfos);
   } catch { return false; }
 }
@@ -79,8 +77,10 @@ export function prepareTypecheckBuildInfo({ root, project, runtime, identity }) 
     directory = cacheDirectory(root);
     if (directory) {
       key = digest(canonicalJson({ schema, root: fs.realpathSync(root), project: fs.realpathSync(project.configPath),
-        compiler: { bin: fs.realpathSync(runtime.bin), version: runtime.version,
-          fingerprint: identity?.contentFingerprint ?? compilerDigest(project, runtime) },
+        compiler: { binary: fs.realpathSync(runtime.binary), wrapper: fs.realpathSync(runtime.wrapper),
+          manifest: fs.realpathSync(runtime.manifest), platformManifest: fs.realpathSync(runtime.platformManifest),
+          version: runtime.version,
+          fingerprint: identity?.contentFingerprint ?? compilerDigest(runtime) },
         options: { ...project.parsed.options, noEmit: true, incremental: true,
           assumeChangesOnlyAffectDirectDependencies: false, tsBuildInfoFile: null },
         references: project.references, directory, platform: process.platform, architecture: process.arch }));

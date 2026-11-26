@@ -15,7 +15,7 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const PROCESS_GROUP_TERM_GRACE_MS = 100;
 const PROCESS_GROUP_KILL_GRACE_MS = 50;
 const WINDOWS_TASKKILL_TIMEOUT_MS = 5_000;
-const PROVIDER_IDS = new Set(["tools", "clients", "servers", "system"]);
+const PROVIDER_IDS = new Set(["tools", "clients", "servers", "system", "typecheck-project"]);
 const EXECUTION_KEYS = new Set(Object.keys(DEFAULT_EXECUTION));
 const EVAL_PRINT_FLAGS = new Set(["--eval", "-e", "--print", "-p", "-pe", "-ep"]);
 const CONTEXT_KEYS_TO_OMIT = new Set(["signal", "write", "writeOutput", "resolverContext"]);
@@ -199,7 +199,7 @@ function startWorker({ task, settings, workerURL, signal }) {
       result = {
         id: task.id,
         output: response.output,
-        performance: { name: task.id, durationMs, ...(response.performance ?? {}) },
+        performance: { name: task.id, startedAtMs: startedAt, durationMs, ...(response.performance ?? {}) },
       };
       result.performance.durationMs = durationMs;
     } else if (response?.ok === false) {
@@ -275,6 +275,7 @@ function workerErrorResult(id, code, message, startedAt, durationMs = null, stdo
     error: { code, message: truncate(details, MAX_ERROR_LENGTH) },
     performance: {
       name: id,
+      startedAtMs: startedAt,
       durationMs: elapsed,
       cpuUserMicros: workerPerformance?.cpuUserMicros ?? null,
       cpuSystemMicros: workerPerformance?.cpuSystemMicros ?? null,
@@ -468,17 +469,29 @@ async function terminateProcessTree(child) {
 
   if (!child.pid) return;
   sendGroupSignal(child.pid, "SIGTERM");
-  await delay(PROCESS_GROUP_TERM_GRACE_MS);
+  if (await waitForProcessGroupExit(child.pid, PROCESS_GROUP_TERM_GRACE_MS)) return;
   sendGroupSignal(child.pid, "SIGKILL");
-  await delay(PROCESS_GROUP_KILL_GRACE_MS);
+  await waitForProcessGroupExit(child.pid, PROCESS_GROUP_KILL_GRACE_MS);
 }
 
 function sendGroupSignal(pid, signal) {
   try {
     process.kill(-pid, signal);
+    return true;
   } catch (error) {
     if (error?.code !== "ESRCH") throw error;
+    return false;
   }
+}
+
+async function waitForProcessGroupExit(pid, graceMs) {
+  const deadline = clock.now() + graceMs;
+  while (sendGroupSignal(pid, 0)) {
+    const remaining = deadline - clock.now();
+    if (remaining <= 0) return false;
+    await delay(Math.min(10, remaining));
+  }
+  return true;
 }
 
 function terminateWindowsTree(pid) {

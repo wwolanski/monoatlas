@@ -80,12 +80,13 @@
   "devDependencies": {
     "@eslint/js": "^9.39.0",
     "@types/node": "^22.20.5",
+    "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/coverage-v8": "4.1.12",
     "eslint": "^9.39.0",
     "globals": "^15.9.0",
     "jsdom": "26.1.0",
     "knip": "^6.20.0",
-    "typescript": "^5.9.3",
+    "typescript": "5.9.3",
     "vitest": "4.1.12"
   },
   "overrides": {

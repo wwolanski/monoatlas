@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
 
 const roots = [];
@@ -18,6 +19,7 @@ afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursiv
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r10-ts-scope-"));
   roots.push(root);
+  linkConsumerTypeScript(root);
   fs.mkdirSync(path.join(root, "pkg/src"), { recursive: true });
   fs.writeFileSync(path.join(root, "pkg/src/index.ts"), "export const value = 1;\n");
   fs.writeFileSync(path.join(root, "pkg/extra.ts"), "export const unassigned = 2;\n");

@@ -444,33 +444,34 @@ describe("checkTestingSystem", () => {
 
   it("reports TEST-025 when a recognized integration mock contradicts the suite's real participant", () => {
     const root = repository();
-    write(root, "apps/client/src/features/orders/api/client.ts", "export const client = {};\n");
-    const testPath = "apps/client/tests/integration/orders.integration.test.ts";
+    write(root, "apps/catalog/src/features/catalog/api/client.ts", "export const client = {};\n");
+    const testPath = "apps/api/tests/integration/orders.integration.test.ts";
+    const specifier = "../../../catalog/src/features/catalog/api/client.ts";
     write(root, testPath, [
       "/*",
       " * @scenario-id orders-live-client",
-      " * @targets application:client",
+      " * @targets application:api",
       " * @scenario Orders use the live client.",
       " * @flow orders → API client",
       " * @expect requests reach the real service",
       " */",
       'import { vi } from "vitest";',
-      'import { client } from "../../../src/features/orders/api/client.ts";',
-      'vi.mock("../../../src/features/orders/api/client.ts");',
+      `import { client } from "${specifier}";`,
+      `vi.mock("${specifier}");`,
       "void client;",
       "",
     ].join("\n"));
-    const input = config();
-    input.testingSystem.suites[0].participants = [{ owner: "application:client", kind: "real" }];
-    const graph = { edges: [{ path: testPath, specifier: "../../../src/features/orders/api/client.ts",
-      status: "resolved", sourceTarget: "apps/client/src/features/orders/api/client.ts",
-      toOwner: { kind: "business-unit", applicationId: "client", unitId: "orders" }, public: false }] };
+    const input = serverConfig({ includeCatalog: true });
+    input.testingSystem.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+    const graph = { edges: [{ path: testPath, specifier,
+      status: "resolved", sourceTarget: "apps/catalog/src/features/catalog/api/client.ts",
+      toOwner: { kind: "business-unit", applicationId: "catalog", unitId: "catalog" }, public: false }] };
 
     const result = checkTestingSystem({ root, config: input, graph });
 
     expect(result.diagnostics.some(({ ruleId }) => ruleId === "TEST-025")).toBe(true);
     expect(result.findings.find(({ ruleId }) => ruleId === "TEST-025").status).toBe("violation");
-    expect(result.observedParticipants).toMatchObject([{ owner: "application:client", kind: "mock" }]);
+    expect(result.observedParticipants).toMatchObject([{ owner: "application:catalog", kind: "mock" }]);
   });
 
   it.each([{ runner: "node-test", specifier: "node:test" }, { runner: "playwright", specifier: "@playwright/test" }])(

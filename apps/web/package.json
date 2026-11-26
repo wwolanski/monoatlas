@@ -7,8 +7,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.tools.json",
+    "build": "node ../../node_modules/@typescript/native/bin/tsc -p tsconfig.json && vite build",
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc -p tsconfig.json && node ../../node_modules/@typescript/native/bin/tsc -p tsconfig.tools.json",
     "test:e2e": "playwright test --config playwright.config.ts"
   },
   "dependencies": {
@@ -33,7 +33,6 @@
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-v8": "4.1.12",
     "jsdom": "26.1.0",
-    "typescript": "^5.9.3",
     "vite": "^6.4.4",
     "vitest": "4.1.12"
   }

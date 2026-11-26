@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path, content) => ({ kind: "file", path, content });
 
@@ -36,7 +37,7 @@ export function createSystemPackageRuntime() {
     entries.push(file(`${root}/package.json`, json({ name: `@example/${id}`, version: "1.0.0", private: true, type: "module", exports,
       scripts: { build: "tsc -b", dev: "tsc -b --watch --preserveWatchOutput",
         typecheck: "tsc -b && tsc --noEmit -p tsconfig.tests.json" },
-      dependencies, devDependencies: { typescript: "5.9.3" } })), file(`${root}/tsconfig.json`, json(tsconfig)),
+      dependencies, devDependencies: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })), file(`${root}/tsconfig.json`, json(tsconfig)),
     file(`${root}/tsconfig.tests.json`, json({ extends: "./tsconfig.json",
       compilerOptions: { noEmit: true, rootDir: ".", composite: false, declaration: false },
       include: ["src/**/*.ts", "tests/**/*.ts"], exclude: ["dist", "node_modules"] })));

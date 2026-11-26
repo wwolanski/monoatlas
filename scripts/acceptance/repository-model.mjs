@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-model-"));
@@ -211,6 +212,7 @@ try {
   fs.mkdirSync(consumer);
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({
     name: "repoatlas-repository-model-consumer", private: true, type: "module",
+    devDependencies: nativeTypeScriptDevDependencies,
   }));
 
   const tarballs = ["analyzer", "cli"].map((name) => {

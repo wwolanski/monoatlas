@@ -12,6 +12,8 @@ import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
+const FILES_PER_VITEST_LINT_BATCH = 96;
+
 function rulesFor(config, ownerId) {
   const appId = ownerId?.startsWith("application:") ? ownerId.slice("application:".length) : null;
   const app = appId ? config.model.applications.find((entry) => entry.id === appId) : null;
@@ -111,6 +113,7 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
   const diagnostics = [];
   const records = [];
   const observedByOwner = [];
+  const ownerPlans = [];
   for (const [ownerId, relativeFiles] of filesByOwner) {
     abortIfRequested(signal);
     const rules = rulesFor(config, ownerId);
@@ -125,16 +128,35 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
       }
       const assertFunctionNames = findVerifiedVitestAssertionHelpers({ root, file: filename, source, cache: helperCache });
       return createTestingSystemVitestEslintConfig({ files: [filename], ruleControls: rules, root, assertFunctionNames });
-    }).filter(Boolean);
-    if (!configEntries.length) continue;
-    const eslint = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: configEntries, allowInlineConfig: false });
-    const results = await eslint.lintFiles(files.map((filename) => path.resolve(root, filename)));
+    });
+    ownerPlans.push({ ownerId, rules, files, configEntries });
+  }
+
+  const lintFiles = ownerPlans.flatMap(({ ownerId, files, configEntries }) =>
+    files.map((filename, index) => ({ ownerId, filename, config: configEntries[index] })))
+    .filter(({ config }) => config);
+  const resultsByOwner = new Map(ownerPlans.map(({ ownerId }) => [ownerId, new Map()]));
+  for (let start = 0; start < lintFiles.length; start += FILES_PER_VITEST_LINT_BATCH) {
+    abortIfRequested(signal);
+    const batch = lintFiles.slice(start, start + FILES_PER_VITEST_LINT_BATCH);
+    const eslint = new ESLint({ cwd: root, overrideConfigFile: true,
+      overrideConfig: batch.map(({ config }) => config), allowInlineConfig: false });
+    const results = await eslint.lintFiles(batch.map(({ filename }) => path.resolve(root, filename)));
     abortIfRequested(signal);
     const parsed = results.flatMap((result) => result.messages.filter((message) => message.fatal));
     if (parsed.length) {
       const message = parsed.map((entry) => entry.message).join("\n");
       throw new Error(`Vitest ESLint could not parse managed test files: ${message}`);
     }
+    const ownerByAbsolutePath = new Map(batch.map(({ ownerId, filename }) => [path.resolve(root, filename), ownerId]));
+    for (const result of results) {
+      const ownerId = ownerByAbsolutePath.get(path.resolve(result.filePath));
+      resultsByOwner.get(ownerId)?.set(path.resolve(result.filePath), result);
+    }
+  }
+
+  for (const { ownerId, rules, files } of ownerPlans) {
+    const results = files.map((filename) => resultsByOwner.get(ownerId).get(path.resolve(root, filename))).filter(Boolean);
     diagnostics.push(...lintDiagnostics(results, { kind: "eslint", root, registry: lintMessageRegistry, ruleControls: rules })
       .filter((diagnostic) => isRuleEnabled(rules, diagnostic.ruleId, diagnostic.location?.file)));
     records.push(...vitestExecutions(files, rules));

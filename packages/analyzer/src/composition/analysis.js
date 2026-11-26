@@ -17,6 +17,7 @@ import { checkReferenceStructure } from "#src/infrastructure/repository/checks/r
 import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
 import { runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
+import { validateConsumerTypeScript } from "#src/infrastructure/typescript/consumer-compiler.js";
 import { runKnip } from "#src/infrastructure/knip/knip.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
@@ -52,7 +53,7 @@ const stages = analysisStages.map((stage) => ({ ...stage,
 /** Node composition; imported lazily by the public async entrypoint. */
 export function analyzeRepository(options = {}) {
   return analyze({ createResolverContext, resolveRepositoryRoot, loadConfig, validateRepositoryLayout,
-    loadWorkspaceCustomization, repositoryControlCoverage, stages, analyzeWorkspace: analyzeRepositoryWorkspace,
+    loadWorkspaceCustomization, validateTypeScript: validateConsumerTypeScript, repositoryControlCoverage, stages, analyzeWorkspace: analyzeRepositoryWorkspace,
     resolveRuleApplications: ({ config, registry }) => resolveRuleApplications({ references: ruleApplicationReferences(config), packageRoles: packageRoleContexts(config, config.root), rules: config.rules, registry }),
   }, { root: process.cwd(), ...options });
 }

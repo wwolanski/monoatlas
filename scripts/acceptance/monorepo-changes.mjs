@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -99,6 +100,7 @@ function packAndInstall() {
   fs.mkdirSync(consumer, { recursive: true });
   writeJson(consumer, "package.json", {
     name: "repoatlas-monorepo-change-consumer", version: "1.0.0", private: true, type: "module",
+    devDependencies: nativeTypeScriptDevDependencies,
   });
   const tarballs = ["analyzer", "cli"].map((name) => {
     const result = run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name));
@@ -211,7 +213,7 @@ function verifyInstalledChangeRequestTypes() {
     "",
   ].join("\n");
   write(consumer, "change-request-types.ts", fixture);
-  const tsc = path.join(consumer, "node_modules/typescript/bin/tsc");
+  const tsc = path.join(consumer, "node_modules/@typescript/native/bin/tsc");
   const result = run(process.execPath, [tsc, "--noEmit", "--strict", "--skipLibCheck", "false", "--target", "ES2022",
     "--module", "NodeNext", "--moduleResolution", "NodeNext", "change-request-types.ts"], consumer);
   evidence.verification.push({ id: "installed-change-request-types", status: "passed", output: result.stdout.trim() });

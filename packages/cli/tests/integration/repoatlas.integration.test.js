@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { loadConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];
@@ -450,6 +451,7 @@ describe("repoatlas CLI", () => {
   it("explains how to fix a custom extension import that is unavailable from the root", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-link-"));
     roots.push(root);
+    linkConsumerTypeScript(root);
     await runRepoAtlas({ root, argv: ["init"], write() {} });
     fs.writeFileSync(
       path.join(root, ".repoatlas/index.js"),

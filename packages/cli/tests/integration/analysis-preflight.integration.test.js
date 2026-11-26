@@ -16,6 +16,7 @@ import { runRepoAtlas } from "@cli/run-cli.js";
 import { configurationFailure } from "@cli/presentation/diagnostics.js";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
+import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
 
 const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
 const roots = [];
@@ -160,6 +161,7 @@ describe("analysis CLI preparation", () => {
   it.each(commands)("runs %s with only explicit configuration and leaves optional scaffold absent", async (command) => {
     const root = temporaryRoot();
     writeConfig(root, { tooling: { rules: { "QUALITY-001": { severity: "error", options: { maxLines: 2 } } } } });
+    if (["check", "typecheck"].includes(command)) linkConsumerTypeScript(root);
     fs.writeFileSync(path.join(root, "src/large.js"), "const first = 1;\nconst second = 2;\nconst third = 3;\n");
     const before = snapshot(root);
     const output = [];
@@ -176,6 +178,7 @@ describe("analysis CLI preparation", () => {
   it("preserves recognized legacy scaffold bytes", async () => {
     const root = temporaryRoot();
     writeConfig(root);
+    linkConsumerTypeScript(root);
     const legacy = '{"$schema":"https://json.schemastore.org/tsconfig","compilerOptions":{"noEmit":true,"skipLibCheck":true},"include":["../src/**/*.ts","../src/**/*.tsx"],"exclude":["../node_modules/**","../.repoatlas/**"]}\n';
     fs.writeFileSync(path.join(root, ".repoatlas/tsconfig.json"), legacy);
     const before = snapshot(root);
@@ -184,6 +187,44 @@ describe("analysis CLI preparation", () => {
 
     expect(result.ok).toBe(true);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each([null, "5.9.3", "7.0.1", "7.0.2-rc", "7.0.2"])("stops check before loading extensions for an unavailable compiler (%s)", async (version) => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Extension must not load");\n');
+    if (version) {
+      const compiler = path.join(root, "node_modules/typescript");
+      fs.mkdirSync(compiler, { recursive: true });
+      fs.writeFileSync(path.join(compiler, "package.json"), JSON.stringify({ name: "typescript", version, bin: { tsc: "bin/tsc" } }));
+      fs.mkdirSync(path.join(compiler, "bin"));
+      fs.writeFileSync(path.join(compiler, "bin/tsc"), "");
+    }
+    const output = [];
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write: (value) => output.push(value) });
+    expect(result.errors).toEqual([expect.objectContaining({ stage: "typecheck", code: "typescript-dependency",
+      requiredVersion: "7.0.2", actualVersion: version, field: root, message: expect.stringContaining("npm install --save-dev --save-exact") })]);
+    expect(result.execution.records).toEqual([]);
+    expect(result.performance.stages).toEqual([]);
+    expect(JSON.parse(output[0]).errors).toEqual(result.errors);
+  });
+
+  it("rejects a conflicting compiler resolved from a referenced project", async () => {
+    const root = temporaryRoot();
+    const referenced = path.join(root, "src");
+    writeConfig(root, { tooling: { typescript: { projects: ["tsconfig.json"] } } });
+    linkConsumerTypeScript(root);
+    fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ files: [], references: [{ path: "./src" }] }));
+    fs.writeFileSync(path.join(referenced, "tsconfig.json"), "{}");
+    const conflicting = path.join(referenced, "node_modules/typescript");
+    fs.mkdirSync(conflicting, { recursive: true });
+    fs.writeFileSync(path.join(conflicting, "package.json"), JSON.stringify({ name: "typescript", version: "7.0.1" }));
+
+    const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json"], write() {} });
+
+    expect(result.errors).toEqual([expect.objectContaining({ stage: "typecheck", code: "typescript-dependency", field: referenced,
+      requiredVersion: "7.0.2", actualVersion: "7.0.1" })]);
+    expect(result.performance.stages).toEqual([]);
   });
 
   it.each([

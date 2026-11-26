@@ -1,16 +1,21 @@
 /*
  * @scenario-id repoatlas-analyzer-repository-analysis-toolchain
  * @targets package:analyzer
- * @scenario reports project-local TypeScript before analyzer fallback and normalizes repository paths
+ * @scenario reports the consumer's native TypeScript and normalizes repository paths
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
- * @expect The analyzer reports the verified result: reports project-local TypeScript before analyzer fallback and normalizes repository paths
+ * @expect The analyzer reports the native compiler version and platform artifact resolved for each project.
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { computeAnalyzerSourceFingerprint, describeAnalysisToolchain } from "../../../src/infrastructure/repository/analysis-toolchain.js";
+import { computeAnalyzerSourceFingerprint, describeAnalysisToolchain as describeToolchain } from "../../../src/infrastructure/repository/analysis-toolchain.js";
+import { resolveConsumerTypeScript } from "../../../src/infrastructure/typescript/consumer-compiler.js";
+
+const describeAnalysisToolchain = (options) => describeToolchain({ ...options, resolveTypeScript: resolveConsumerTypeScript });
+const platformPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
+const executableName = process.platform === "win32" ? "tsc.exe" : "tsc";
 
 const roots = [];
 function makeRoot() {
@@ -20,46 +25,53 @@ function makeRoot() {
   return root;
 }
 
-function installTypeScript(root, relativeRoot, { version = "5.9.3", manifest = true, dependencies = {} } = {}) {
+function installTypeScript(root, relativeRoot) {
+  const version = "7.0.2";
   const packageRoot = path.join(root, relativeRoot, "node_modules/typescript");
-  fs.mkdirSync(path.join(packageRoot, "lib"), { recursive: true });
+  const platformRoot = path.join(root, relativeRoot, "node_modules", platformPackage);
   fs.mkdirSync(path.join(packageRoot, "bin"), { recursive: true });
-  fs.writeFileSync(path.join(packageRoot, "lib/typescript.js"), `module.exports = { version: ${JSON.stringify(version)} };\n`);
+  fs.mkdirSync(path.join(platformRoot, "lib"), { recursive: true });
   fs.writeFileSync(path.join(packageRoot, "bin/tsc"), "process.exit(0);\n");
-  if (manifest) fs.writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({
-    name: "typescript", version, main: "lib/typescript.js", bin: { tsc: "./bin/tsc" }, dependencies,
+  fs.writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({
+    name: "typescript", version, bin: { tsc: "./bin/tsc" }, optionalDependencies: { [platformPackage]: version },
   }));
+  fs.writeFileSync(path.join(platformRoot, "package.json"), JSON.stringify({ name: platformPackage, version }));
+  const binary = path.join(platformRoot, "lib", executableName);
+  fs.writeFileSync(binary, "test binary", { mode: 0o755 });
+  return { binary, library: path.join(platformRoot, "lib/lib.d.ts") };
 }
 
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe("analysis toolchain identity", () => {
-  it("reports project-local TypeScript before analyzer fallback and normalizes repository paths", () => {
+  it("reports the project-local native compiler and normalizes repository paths", () => {
     const root = makeRoot();
     fs.mkdirSync(path.join(root, "apps/client"), { recursive: true });
     fs.writeFileSync(path.join(root, "apps/client/tsconfig.json"), "{}");
-    installTypeScript(root, "apps/client", { version: "4.8.0" });
+    installTypeScript(root, "apps/client");
     const inventory = { nodes: [{ id: "client", root: "apps/client", manifestPath: "apps/client/package.json", manifest: { name: "@fixture/client" } }] };
     const result = describeAnalysisToolchain({ root, inventory, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
 
     expect(result).toMatchObject({ node: process.version, platform: process.platform, architecture: process.arch,
       analyzer: { version: expect.any(String), sourceFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) } });
-    expect(typescript).toMatchObject({ workspaceId: "client", project: "apps/client/tsconfig.json", version: "4.8.0",
-      status: "available", manifest: "apps/client/node_modules/typescript/package.json", requiredRange: "^5.9.3", compatible: false,
+    expect(typescript).toMatchObject({ workspaceId: "client", project: "apps/client/tsconfig.json", version: "7.0.2",
+      status: "available", manifest: "apps/client/node_modules/typescript/package.json", requiredRange: "7.0.2", compatible: true,
       resolvedFrom: "apps/client/tsconfig.json", contentFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
+    expect(typescript.runtimeDependencies.packages).toEqual(expect.arrayContaining([expect.objectContaining({ name: platformPackage,
+      files: expect.arrayContaining([`lib/${executableName}`]) })]));
     expect(result.providers.find(({ name }) => name === "eslint")).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
     expect(result.providers.find(({ name }) => name === "knip")).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
     expect(result.errors).toEqual([]);
   });
 
-  it("uses analyzer TypeScript fallback when a project has no local installation", () => {
+  it("reports missing consumer TypeScript as unavailable", () => {
     const root = makeRoot();
     const result = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "tsconfig.json", workspaceId: "$root" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
-    expect(typescript).toMatchObject({ workspaceId: "$root", status: "available", requiredRange: "^5.9.3", compatible: true });
-    expect(typescript.resolvedFrom).toMatch(/packages\/analyzer\/src\/infrastructure\/repository\/analysis-toolchain\.js$/);
-    expect(path.isAbsolute(typescript.manifest)).toBe(true);
+    expect(typescript).toMatchObject({ workspaceId: "$root", status: "unavailable", requiredRange: "7.0.2", compatible: null });
+    expect(typescript.resolvedFrom).toBe("tsconfig.json");
+    expect(typescript.manifest).toBeNull();
   });
 
   it("marks unresolved package metadata unavailable instead of inventing a version", () => {
@@ -69,7 +81,7 @@ describe("analysis toolchain identity", () => {
     const result = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [{ path: "apps/client/tsconfig.json", workspaceId: "client" }] });
     const typescript = result.providers.find(({ name }) => name === "typescript");
     expect(typescript).toMatchObject({ workspaceId: "client", version: null, status: "unavailable", manifest: null, compatible: null });
-    expect(typescript.error).toMatch(/package manifest/);
+    expect(typescript.error).toMatch(/no TypeScript installation/);
   });
 
   it("changes implementation fingerprints when source bytes change and stays stable otherwise", () => {
@@ -86,10 +98,10 @@ describe("analysis toolchain identity", () => {
 
   it("changes provider content identity when a resolved executable changes without a version change", () => {
     const root = makeRoot();
-    installTypeScript(root, "apps/client", { version: "5.9.3" });
+    const { binary } = installTypeScript(root, "apps/client");
     const project = { path: "apps/client/tsconfig.json", workspaceId: "client" };
     const first = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
-    fs.writeFileSync(path.join(root, "apps/client/node_modules/typescript/bin/tsc"), "process.exit(1);\n");
+    fs.writeFileSync(binary, "updated platform binary");
     const second = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects: [project] }).providers.find(({ name }) => name === "typescript");
     expect(second.version).toBe(first.version);
     expect(second.contentFingerprint).not.toBe(first.contentFingerprint);
@@ -98,24 +110,20 @@ describe("analysis toolchain identity", () => {
 
   it("fingerprints runtime dependency source bytes without rescanning duplicate packages per call", () => {
     const root = makeRoot();
-    installTypeScript(root, "apps/client", { dependencies: { "runtime-helper": "1.0.0" } });
-    const helperRoot = path.join(root, "apps/client/node_modules/runtime-helper");
-    fs.mkdirSync(helperRoot, { recursive: true });
-    fs.writeFileSync(path.join(helperRoot, "package.json"), JSON.stringify({ name: "runtime-helper", version: "1.0.0", main: "index.js" }));
-    const helperSource = path.join(helperRoot, "index.js");
-    fs.writeFileSync(helperSource, "module.exports = 1;\n");
+    const { library } = installTypeScript(root, "apps/client");
+    fs.writeFileSync(library, "export type Value = 1;\n");
     const projects = ["apps/client/tsconfig.json", "apps/client/second.tsconfig.json"]
       .map((project, index) => ({ path: project, workspaceId: `client-${index}` }));
     const first = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
     const firstTypeScript = first.providers.find(({ name, project }) => name === "typescript" && project === projects[0].path);
-    const firstHelper = firstTypeScript.runtimeDependencies.packages.find(({ name }) => name === "runtime-helper");
+    const firstHelper = firstTypeScript.runtimeDependencies.packages.find(({ name }) => name === platformPackage);
 
-    fs.writeFileSync(helperSource, "module.exports = 2;\n");
+    fs.writeFileSync(library, "export type Value = 2;\n");
     const second = describeAnalysisToolchain({ root, inventory: { nodes: [] }, projects });
     const secondTypeScript = second.providers.find(({ name, project }) => name === "typescript" && project === projects[0].path);
-    const secondHelper = secondTypeScript.runtimeDependencies.packages.find(({ name }) => name === "runtime-helper");
+    const secondHelper = secondTypeScript.runtimeDependencies.packages.find(({ name }) => name === platformPackage);
 
-    expect(firstHelper).toMatchObject({ version: "1.0.0", files: ["index.js", "package.json"] });
+    expect(firstHelper).toMatchObject({ version: "7.0.2", files: expect.arrayContaining(["lib/lib.d.ts", "package.json"]) });
     expect(secondHelper.version).toBe(firstHelper.version);
     expect(secondHelper.contentFingerprint).not.toBe(firstHelper.contentFingerprint);
     expect(firstTypeScript.contentFingerprint).not.toBe(secondTypeScript.contentFingerprint);

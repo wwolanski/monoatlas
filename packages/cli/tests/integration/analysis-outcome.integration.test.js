@@ -12,6 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runRepoAtlas } from "@cli/run-cli.js";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];
@@ -21,6 +22,7 @@ describe("consistent public analysis outcomes", () => {
   it.each(["warning", "info", "error"])("uses the same %s outcome for lint and native diagnostics", async (severity) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-outcome-"));
     roots.push(root);
+    linkConsumerTypeScript(root);
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     fs.mkdirSync(path.join(root, "client/src/misc"));
@@ -57,6 +59,7 @@ describe("consistent public analysis outcomes", () => {
   it("reports configured and command-selected scope in text and JSON", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scope-"));
     roots.push(root);
+    linkConsumerTypeScript(root);
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const appId = "client";
@@ -97,6 +100,7 @@ describe("consistent public analysis outcomes", () => {
   it("reports unknown facts and unknown execution records as separate analysis metrics", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-unknown-metrics-"));
     roots.push(root);
+    linkConsumerTypeScript(root);
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
     const config = repositoryModelConfig({
       apps: [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }],

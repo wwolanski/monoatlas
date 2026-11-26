@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 
 import { ESLint } from "eslint";
-import { clearCaches, parseForESLint } from "@typescript-eslint/parser";
+import { clearCaches as clearDirectParserCaches } from "@typescript-eslint/parser";
 import tseslint from "typescript-eslint";
 
 import { createConfigSession } from "#src/infrastructure/eslint/create-config.js";
@@ -11,6 +12,8 @@ import { lintMessageRegistry, mergeRuleRegistries } from "#src/domain/rules/regi
 import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
 
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
+const require = createRequire(import.meta.url);
+const parser = createRequire(require.resolve("typescript-eslint"))("@typescript-eslint/parser");
 
 async function createRunner({ root, config }) {
   const { extension, entryPath } = await loadWorkspaceCustomization(root);
@@ -30,13 +33,14 @@ async function createRunner({ root, config }) {
     } finally {
       // Keep loaded tooling, but release project programs and watches. Different
       // owners must not accumulate TypeScript programs or reuse stale inputs.
-      clearCaches();
+      parser.clearCaches();
+      if (clearDirectParserCaches !== parser.clearCaches) clearDirectParserCaches();
       drainRuleObservations();
     }
   };
   // Repository extensions may keep module-level state. Preserve the original
   // process boundary for those jobs, including their transitive imports.
-  return { run, reusable: parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath) };
+  return { run, reusable: parser.parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath) };
 }
 
 if (typeof process.send === "function") {

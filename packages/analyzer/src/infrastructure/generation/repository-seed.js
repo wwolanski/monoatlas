@@ -219,7 +219,7 @@ function aggregateTypes(owners, typeConfigs) {
   const compilerOptions = {
     target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", jsx: "react-jsx",
     lib: ["ES2023", "DOM", "DOM.Iterable"], noEmit: true, allowImportingTsExtensions: true,
-    strict: true, skipLibCheck: true, baseUrl: ".",
+    strict: true, skipLibCheck: true,
     ...(pathAliases.size ? { paths: Object.fromEntries([...pathAliases].sort(([a], [b]) => lexical(a, b))) } : {}),
     ...(types.size ? { types: [...types].sort(lexical) } : {}),
   };
@@ -250,8 +250,11 @@ function placeTypeProject(project, target, baseProjectPath = null) {
     ...(project.include ? { include: project.include.map((entry) => prefix + entry) } : {}),
     ...(project.exclude ? { exclude: project.exclude.map((entry) => prefix + entry) } : {}),
   };
-  if (project.compilerOptions) placed.compilerOptions = { ...project.compilerOptions,
-    baseUrl: parentDepth ? Array.from({ length: parentDepth }, () => "..").join("/") : "." };
+  if (project.compilerOptions?.paths) {
+    const aliasPrefix = prefix || "./";
+    placed.compilerOptions = { ...project.compilerOptions, paths: Object.fromEntries(Object.entries(project.compilerOptions.paths)
+      .map(([alias, values]) => [alias, values.map((value) => aliasPrefix + value)])) };
+  }
   if (baseProjectPath && Object.hasOwn(placed, "extends")) placed.extends = relativeConfigPath(target, baseProjectPath);
   return placed;
 }

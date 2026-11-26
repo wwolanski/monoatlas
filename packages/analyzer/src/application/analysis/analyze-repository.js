@@ -1,4 +1,5 @@
 import { createExecutionEvidence } from "#src/application/analysis/execution-evidence.js";
+import { workspaceEslintArgumentError } from "#src/application/analysis/analyze-workspace.js";
 import { createPortAdapterGraph } from "#src/domain/architecture/port-adapter-relations.js";
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 
@@ -43,7 +44,7 @@ export async function analyzeRepository(operations, {
   if (!["check", "lint", "repo", "typecheck", "dead-code"].includes(command)) {
     throw new TypeError(`Unknown analysis command: ${command}`);
   }
-  const { createResolverContext, resolveRepositoryRoot, loadConfig, loadWorkspaceCustomization, analyzeWorkspace } = operations;
+  const { createResolverContext, resolveRepositoryRoot, loadConfig, validateTypeScript, loadWorkspaceCustomization, analyzeWorkspace } = operations;
   const resolverContext = createResolverContext();
   const repositoryRoot = resolveRepositoryRoot(root);
   let config;
@@ -55,6 +56,14 @@ export async function analyzeRepository(operations, {
         ? error.issues
         : [{ field: ".repoatlas/config.yaml", message: error instanceof Error ? error.message : String(error) }],
       write });
+  }
+
+  try {
+    if (!workspaceEslintArgumentError(command, eslintArgs)) validateTypeScript?.({ root: repositoryRoot, config, command });
+  } catch (error) {
+    return configurationFailure({ command, root: repositoryRoot, format: config.tooling?.tools?.output?.format,
+      issues: [{ stage: "typecheck", code: error.code, field: error.field,
+        requiredVersion: error.requiredVersion, actualVersion: error.actualVersion, message: error.message }] });
   }
 
   let customization;

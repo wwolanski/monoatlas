@@ -12,7 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runTypecheck } from "@/infrastructure/typescript/typecheck.js";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { resolveTypeScriptBin, runTypecheck } from "@/infrastructure/typescript/typecheck.js";
 
 const temporaryRoots = [];
 
@@ -25,6 +26,7 @@ afterEach(() => {
 function createRoot(prefix) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   temporaryRoots.push(root);
+  linkConsumerTypeScript(root);
   return root;
 }
 
@@ -106,7 +108,7 @@ describe("typecheck provider", () => {
     ).toHaveLength(1);
   });
 
-  it("uses a project's CLI when its TypeScript package has no stable compiler API", () => {
+  it("uses the native consumer compiler and maps its diagnostics", () => {
     const root = createRoot("repoatlas-typecheck-cli-");
     fs.mkdirSync(path.join(root, "node_modules/typescript/bin"), { recursive: true });
     fs.mkdirSync(path.join(root, "node_modules/typescript/lib"), { recursive: true });
@@ -140,11 +142,14 @@ describe("typecheck provider", () => {
       },
     });
 
+    expect(calls[0].command).toBe(resolveTypeScriptBin(root));
     expect(calls[0].args).toEqual([
-      path.join(root, "node_modules/typescript/bin/tsc"),
       "--pretty",
       "false",
       "--noEmit",
+      "--incremental",
+      "--tsBuildInfoFile",
+      expect.stringMatching(/project\.tsbuildinfo$/),
       "-p",
       "tsconfig.json",
     ]);

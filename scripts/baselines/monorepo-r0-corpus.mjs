@@ -35,7 +35,7 @@ const files = {
   "packages/server/package.json": JSON.stringify({
     name: "@r0/server", version: "0.0.0", private: true, type: "module",
     dependencies: { "@r0/pure": "0.0.0", fastify: "5.12.7" },
-    devDependencies: { typescript: "5.9.3" },
+    devDependencies: { "@typescript/native": "npm:typescript@7.0.2" },
   }, null, 2) + "\n",
   "packages/server/src/app.ts": 'import Fastify from "fastify";\nimport { orderLabel } from "@r0/pure";\n\nexport function buildServer() {\n  const app = Fastify();\n  app.get("/orders/:status", async (request) => ({ label: orderLabel((request.params as { status: string }).status) }));\n  return app;\n}\n',
   "apps/client/src/shared/lib/order-label.js": 'export function formatOrderLabel(label) {\n  return `Order: ${label}`;\n}\n',

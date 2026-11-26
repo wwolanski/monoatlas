@@ -131,6 +131,17 @@ function systemObservedPaths(model, inventory) {
   return [...paths].sort();
 }
 
+export function workspaceEslintArgumentError(command, eslintArgs) {
+  if (!["lint", "check"].includes(command) && !eslintArgs.includes("--fix")) return null;
+  const allowed = ["--checks-only", "--eslint-only", ...(command === "lint" ? ["--fix"] : [])];
+  const unsupported = eslintArgs.filter((argument) => !allowed.includes(argument));
+  if (unsupported.length) return `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; use --checks-only or --eslint-only, and --fix with lint only.`;
+  if (eslintArgs.includes("--checks-only") && eslintArgs.some((argument) => ["--eslint-only", "--fix"].includes(argument))) {
+    return "--checks-only cannot be used together with --eslint-only or --fix.";
+  }
+  return null;
+}
+
 /** Ownership, observation, evaluation and execution remain separate injected operations. */
 export async function analyzeWorkspace(operations, context) {
   const { root, config, command, eslintArgs = [] } = context;
@@ -155,19 +166,12 @@ export async function analyzeWorkspace(operations, context) {
     result.evidenceFingerprint = measure("serialize-and-fingerprint", () => operations.evidenceFingerprint?.(result) ?? seedDataFingerprint(analysisEvidenceData(result)));
     return result;
   };
-  if (["lint", "check"].includes(command) || eslintArgs.includes("--fix")) {
-    const allowed = ["--checks-only", "--eslint-only", ...(command === "lint" ? ["--fix"] : [])];
-    const unsupported = eslintArgs.filter((argument) => !allowed.includes(argument));
-    const incompatible = eslintArgs.includes("--checks-only") && eslintArgs.some((argument) => ["--eslint-only", "--fix"].includes(argument));
-    if (unsupported.length || incompatible) {
-      const message = unsupported.length
-        ? `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; use --checks-only or --eslint-only, and --fix with lint only.`
-        : "--checks-only cannot be used together with --eslint-only or --fix.";
-      result.errors.push({ stage: "eslint", code: "unsupported-arguments", message });
-      result.execution.records.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
-        owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: message }, error: { message } });
-      return fingerprint();
-    }
+  const argumentError = workspaceEslintArgumentError(command, eslintArgs);
+  if (argumentError) {
+    result.errors.push({ stage: "eslint", code: "unsupported-arguments", message: argumentError });
+    result.execution.records.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" },
+      owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: argumentError }, error: { message: argumentError } });
+    return fingerprint();
   }
   let before;
   let observedBefore;
@@ -214,6 +218,7 @@ export async function analyzeWorkspace(operations, context) {
     return fingerprint();
   }
   result.graph = graph;
+  const testSyntaxCache = [result.workspace.testSyntaxCache].filter(Boolean);
   try { result.scope = resolveWorkspaceAnalysisScope({ request: context.scope, inventory: result.workspace, graph, model: config.model }); }
   catch (error) {
     result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
@@ -222,7 +227,8 @@ export async function analyzeWorkspace(operations, context) {
   if (selected && operations.runTesting && (config.testingSystem ?? config.model?.testingSystem)) {
     try {
       const testing = await measure("testing-static", () => operations.runTesting({ root, config, inventory: result.workspace, graph,
-        scope: result.scope, command }));
+        scope: result.scope, command, cacheDirectory: context.cacheDirectory, signal: context.signal }));
+      if (testing.inventory?.syntaxCache) testSyntaxCache.push(testing.inventory.syntaxCache);
       result.testing = { apiVersion: "repoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
         limitations: [...(testing.limitations ?? []),
           "Runner discovery and execution are explicit operations; static analysis does not establish that tests ran.",
@@ -278,9 +284,11 @@ export async function analyzeWorkspace(operations, context) {
   }
   result.performance.counts = { files: result.workspace.files.length, workspaces: result.workspace.nodes.length,
     edges: graph.edges.length, projects: discovered.projects.length };
+  if (testSyntaxCache.length) result.performance.testSyntaxCache = testSyntaxCache;
   result.performance.inputFingerprint = before;
   const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.installedManifest].filter((filename) => filename && !filename.startsWith("node:") && !edge.status.includes("builtin"))),
     ...(graph.packageContractFacts?.observedPaths ?? []),
+    ...(discovered.observedPaths ?? []),
     ...discovered.projects.flatMap((project) => [project.path, ...project.fileNames]),
     ...(selected ? result.workspace.files.filter((file) => file.owner?.kind === "application" || file.owner?.kind === "business-unit")
       .filter((file) => config.model.applications.some((app) => app.profile?.id === "node-server" && app.id === file.owner?.applicationId))

@@ -10,6 +10,7 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-consumer-tooling-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const npmCacheArgs = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "0" ? [] : ["--offline"];
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -84,7 +85,7 @@ try {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
-  run(npm, ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
+  run(npm, ["install", ...npmCacheArgs, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
   const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must execute the packed CLI from its installed consumer");
   const analyzerRequire = createRequire(path.join(consumer, "package.json"));
@@ -312,7 +313,7 @@ try {
 
   // Install the runner declared by the workspace itself so the runtime proof
   // uses the same package resolution an installed consumer would use.
-  run(npm, ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock"]);
+  run(npm, ["install", ...npmCacheArgs, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock"]);
   const packageRequire = createRequire(path.join(consumer, contract, "package.json"));
   const installedTsx = packageRequire.resolve("tsx/package.json");
   assert.ok(installedTsx.startsWith(path.join(consumer, "node_modules")),

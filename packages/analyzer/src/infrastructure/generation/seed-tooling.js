@@ -94,7 +94,7 @@ export function createSeedTooling(design, sourceEntries) {
       $schema: "https://json.schemastore.org/tsconfig",
       compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler", strict: true,
         jsx: "react-jsx", lib: ["ES2022", "DOM", "DOM.Iterable"], types: ["vite/client"],
-        noEmit: true, skipLibCheck: true, baseUrl: ".", paths: { "@/*": [`${paths.source}/*`] } },
+        noEmit: true, skipLibCheck: true, paths: { "@/*": [`./${paths.source}/*`] } },
       include: [...new Set(manifest)], exclude: ["node_modules/**", "dist/**"],
     }),
     ".repoatlas/config.yaml": json(config),

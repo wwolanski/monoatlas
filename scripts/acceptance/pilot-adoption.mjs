@@ -4,6 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const timeout = 240_000;
@@ -140,6 +141,7 @@ export async function runPilotAdoption({ scratch, tarballs }) {
     private: true,
     type: "module",
     dependencies: {
+      ...nativeTypeScriptDevDependencies,
       react: "^19.0.0",
       "react-dom": "^19.0.0",
       "@types/react": "^19.0.0",
@@ -151,8 +153,7 @@ export async function runPilotAdoption({ scratch, tarballs }) {
       target: "ES2022",
       module: "ESNext",
       moduleResolution: "Bundler",
-      baseUrl: ".",
-      paths: { "@/*": ["src/*"] },
+      paths: { "@/*": ["./src/*"] },
       strict: true,
       noEmit: true,
       skipLibCheck: true,

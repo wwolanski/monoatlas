@@ -15,6 +15,7 @@ import { parse } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 
 const roots = [];
 
@@ -76,6 +77,7 @@ function snapshot(root) {
 describe("public analyzeRepository API", () => {
   it("returns a structured failure when repository configuration is missing", async () => {
     const root = createRoot();
+    linkConsumerTypeScript(root);
     const before = snapshot(root);
 
     const result = await analyzeRepository({ root, command: "typecheck" });
@@ -288,7 +290,7 @@ tools:
     const result = await analyzeRepository({ root, command });
 
     expect(result.execution.records).toContainEqual(expect.objectContaining({
-      executor: expect.objectContaining({ provider: "typescript", integration: "library", rule: "tsc" }),
+      executor: expect.objectContaining({ provider: "typescript", integration: "cli", rule: "tsc" }),
       status: "completed",
       scope: expect.objectContaining({ kind: "projects", projects: ["tsconfig.json"] }),
     }));

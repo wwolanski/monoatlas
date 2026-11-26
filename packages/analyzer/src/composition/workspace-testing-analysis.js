@@ -2,8 +2,8 @@ import { checkTestingSystem } from "#src/infrastructure/repository/checks/testin
 import { runTestingSystemVitestQuality } from "#src/infrastructure/eslint/testing-system-vitest.js";
 
 /** Assemble the repository test convention checker without starting a runner. */
-export async function runWorkspaceTestingAnalysis({ root, config, inventory, graph, standalone = false, signal, measure = async (_phase, operation) => operation() }) {
-  const checked = await measure("native-quality", () => checkTestingSystem({ root, config, inventory, graph }));
+export async function runWorkspaceTestingAnalysis({ root, config, inventory, graph, cacheDirectory, standalone = false, signal, measure = async (_phase, operation) => operation() }) {
+  const checked = await measure("native-quality", () => checkTestingSystem({ root, config, inventory, graph, cacheDirectory }));
   if (!checked.inventory) return checked;
   const vitest = await measure("vitest-eslint", () => runTestingSystemVitestQuality({ root, config, inventory: checked.inventory, standalone, signal }));
   return { ...checked, diagnostics: [...checked.diagnostics, ...vitest.diagnostics], records: [...checked.records, ...vitest.records],

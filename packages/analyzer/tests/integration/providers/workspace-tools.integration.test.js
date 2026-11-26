@@ -17,6 +17,7 @@ import { defineMessage } from "@/domain/rules/registry/define-message.js";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { discoverWorkspaceProjects } from "@/infrastructure/typescript/workspace-projects.js";
 import { runWorkspaceTools } from "@/composition/workspace-tools.js";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 
 const roots = [];
 
@@ -50,6 +51,7 @@ afterEach(() => {
 describe("workspace tools", () => {
   it("discovers configured TypeScript projects and follows references without building", async () => {
     const root = makeRoot();
+    linkConsumerTypeScript(root);
     write(root, "apps/client/base/tsconfig.json", JSON.stringify({
       compilerOptions: { composite: true, declaration: true, declarationDir: "./types", rootDir: "./src", target: "ES2022" },
       include: ["src/**/*.ts"],
@@ -99,6 +101,7 @@ describe("workspace tools", () => {
 
   it("preserves a legal cross-owner project reference and reports missing declarations without building", async () => {
     const root = makeRoot();
+    linkConsumerTypeScript(root);
     const inv = inventory();
     inv.nodes.push({ id: "contracts", root: "packages/contracts", workspaceId: "contracts", owner: { kind: "package", packageId: "contracts", workspaceId: "contracts" }, managed: true });
     write(root, "packages/contracts/tsconfig.json", JSON.stringify({ compilerOptions: { composite: true, declaration: true, target: "ES2022" }, include: ["src/**/*.ts"] }));
@@ -289,6 +292,7 @@ export function callback({}) {}
 
   it("honors TYPECHECK-001 disable, severity, and file exceptions", async () => {
     const root = makeRoot();
+    linkConsumerTypeScript(root);
     write(root, "apps/server/tsconfig.json", JSON.stringify({ include: ["src/**/*.ts"], compilerOptions: { target: "ES2022", strict: true } }));
     write(root, "apps/server/src/main.ts", "const value: string = 1;\n");
     write(root, "apps/server/src/ignored.ts", "const ignored: string = 2;\n");
@@ -303,6 +307,7 @@ export function callback({}) {}
 
   it("uses each application's local typecheck control without enabling another owner", async () => {
     const root = makeRoot();
+    linkConsumerTypeScript(root);
     for (const name of ["client", "server"]) {
       write(root, `apps/${name}/tsconfig.json`, JSON.stringify({ compilerOptions: { types: [], target: "ES2022", strict: true }, include: ["src/*.ts"] }));
       write(root, `apps/${name}/src/main.ts`, "export const value: string = 1;\n");

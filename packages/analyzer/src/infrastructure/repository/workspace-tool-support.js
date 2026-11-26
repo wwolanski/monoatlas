@@ -58,10 +58,10 @@ export function workspaceToolStatusRecord({ executor, owner, status, kind, paths
   };
 }
 
-export function invokeWorkspaceTool(executable, args, { root, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, env = process.env, maxBuffer = 32 * 1024 * 1024 } = {}) {
+export function invokeWorkspaceTool(executable, args, { root, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, env = process.env, maxBuffer = 32 * 1024 * 1024, input } = {}) {
   const result = spawnSync(executable, args, {
     cwd: root, env, encoding: "utf8", timeout: timeoutMs, maxBuffer,
-    stdio: ["ignore", "pipe", "pipe"],
+    input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
   if (result.error?.code === "ETIMEDOUT") return { ...result, timedOut: true };
   if (result.error) throw result.error;

@@ -17,13 +17,15 @@ import { observeWorkspaceImports } from "../../../src/infrastructure/repository/
 import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
 import { buildWorkspaceProjectGraph, discoverWorkspaceProjects } from "../../../src/infrastructure/typescript/workspace-projects.js";
 import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
-function fixture({ brokenCompiler = true, cycle = false, dependency = false } = {}) {
+function fixture({ brokenConfig = true, cycle = false, dependency = false, linkTypeScript = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-project-isolation-"));
   roots.push(root);
+  if (linkTypeScript) linkConsumerTypeScript(root);
   const write = (file, value) => {
     const target = path.join(root, file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -44,12 +46,9 @@ function fixture({ brokenCompiler = true, cycle = false, dependency = false } = 
     const references = id === "good" && (dependency || cycle) ? [{ path: "../broken" }]
       : id === "broken" && cycle ? [{ path: "../good" }] : [];
     write(`apps/${id}/tsconfig.json`, { compilerOptions: { module: "NodeNext", moduleResolution: "NodeNext", strict: true,
-      baseUrl: ".", paths: { [`@${id}/*`]: ["src/*"] } }, include: ["src/**/*.ts"], references });
+      paths: { [`@${id}/*`]: [`./src/*`] } }, include: ["src/**/*.ts"], references });
   }
-  if (brokenCompiler) {
-    write("apps/broken/node_modules/typescript/package.json", { name: "typescript", version: "7.0.0", main: "index.cjs" });
-    write("apps/broken/node_modules/typescript/index.cjs", "module.exports = {};\n");
-  }
+  if (brokenConfig) write("apps/broken/tsconfig.json", "not-json\n");
   const inventory = discoverWorkspaceInventory({ root, config });
   return { root, config, inventory };
 }
@@ -84,13 +83,11 @@ describe("project discovery isolation", () => {
   });
 
   it("retains known project membership beside a failed project of the same owner", () => {
-    const { root, config } = fixture({ brokenCompiler: false });
+    const { root, config } = fixture({ brokenConfig: false });
     const child = path.join(root, "apps/good/unavailable");
-    fs.mkdirSync(path.join(child, "node_modules/typescript"), { recursive: true });
-    fs.writeFileSync(path.join(child, "tsconfig.json"), JSON.stringify({ include: ["*.ts"] }));
+    fs.mkdirSync(child, { recursive: true });
+    fs.writeFileSync(path.join(child, "tsconfig.json"), "not-json\n");
     fs.writeFileSync(path.join(child, "unknown.ts"), "import '@good/value.js';\n");
-    fs.writeFileSync(path.join(child, "node_modules/typescript/package.json"), JSON.stringify({ name: "typescript", main: "index.cjs" }));
-    fs.writeFileSync(path.join(child, "node_modules/typescript/index.cjs"), "module.exports = {};\n");
     config.tooling.typescript.projects = ["apps/good/tsconfig.json", "apps/good/unavailable/tsconfig.json"];
     config.tooling.tools.typecheck.projects = [];
     const inventory = discoverWorkspaceInventory({ root, config });
@@ -104,7 +101,7 @@ describe("project discovery isolation", () => {
   });
 
   it("isolates a reference cycle without inventing successful nodes or edges", () => {
-    const { root, config, inventory } = fixture({ brokenCompiler: false, cycle: true });
+    const { root, config, inventory } = fixture({ brokenConfig: false, cycle: true });
     const graph = buildWorkspaceProjectGraph(root, inventory, config.tooling.typescript.projects, { allowPartial: true });
     expect([...graph.projects.keys()]).toEqual(["apps/independent/tsconfig.json"]);
     expect(graph.edges).toEqual([]);
@@ -112,7 +109,7 @@ describe("project discovery isolation", () => {
   });
 
   it("continues actual typecheck for healthy owners and keeps failure coverage unknown", () => {
-    const { root, config, inventory } = fixture();
+    const { root, config, inventory } = fixture({ linkTypeScript: true });
     fs.appendFileSync(path.join(root, "apps/good/src/main.ts"), 'export const invalid: number = "wrong";\n');
     const result = runWorkspaceTypecheck(root, config, inventory, 30000);
     expect(result.records.some(({ owner, status }) => owner.applicationId === "good" && status === "completed")).toBe(true);

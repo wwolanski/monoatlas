@@ -4,13 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
+import { CONSUMER_TYPESCRIPT_VERSION } from "#src/domain/architecture/consumer-typescript.js";
 
 const analyzerPackageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const analyzerManifestPath = path.join(analyzerPackageRoot, "package.json");
 const analyzerRuntimePath = fileURLToPath(import.meta.url);
 const analyzerRuntimeRequire = createRequire(analyzerRuntimePath);
 const providerNames = Object.freeze([
-  ["typescript", "tsc"],
   ["eslint", null],
   ["knip", "knip"],
 ]);
@@ -64,8 +64,9 @@ function packageManifestForRequest(require, expectedName) {
     if (!fs.existsSync(manifest)) continue;
     try {
       const value = JSON.parse(fs.readFileSync(manifest, "utf8"));
-      if (value.name === expectedName) return { manifest, value };
-      return { manifest, error: `Resolved ${expectedName} package manifest has a different package name.` };
+      // npm aliases load from the requested directory while retaining the target's manifest name.
+      if (typeof value.name === "string" && value.name) return { manifest, value };
+      return { manifest, error: `Resolved ${expectedName} package manifest has no package name.` };
     } catch {
       return { manifest, error: `Resolved ${expectedName} package manifest is invalid JSON.` };
     }
@@ -226,6 +227,40 @@ function rangeFor(packageJson, name) {
   return null;
 }
 
+function describeTypeScript({ root, workspaceId, project, resolvedFrom, resolveTypeScript, compilers, packageCache }) {
+  const base = { workspaceId, name: "typescript", project, resolvedFrom: localPath(root, resolvedFrom),
+    requiredRange: CONSUMER_TYPESCRIPT_VERSION };
+  try {
+    const compiler = resolveTypeScript(root, path.dirname(resolvedFrom), compilers);
+    const { manifest, wrapper, platformManifest, binary, version } = compiler;
+    let identity = packageCache.get(manifest);
+    if (!identity) {
+      const nativeRoot = path.dirname(platformManifest);
+      const nativeFiles = [platformManifest, binary, ...runtimeFiles(nativeRoot)];
+      const describePackage = (manifestPath, files) => {
+        const directory = path.dirname(manifestPath);
+        const hash = createHash("sha256");
+        const relativeFiles = [...new Set(files)].sort().map((file) => {
+          const relative = localPath(directory, file);
+          hash.update(relative).update("\0").update(fs.readFileSync(file)).update("\0");
+          return relative;
+        });
+        return { name: JSON.parse(fs.readFileSync(manifestPath, "utf8")).name, version,
+          manifest: localPath(root, manifestPath), contentFingerprint: hash.digest("hex"), files: relativeFiles };
+      };
+      const packages = [describePackage(manifest, [manifest, wrapper]), describePackage(platformManifest, nativeFiles)];
+      identity = { manifest: localPath(root, manifest), version, status: "available", compatible: true,
+        contentFingerprint: createHash("sha256").update(JSON.stringify(packages)).digest("hex"),
+        runtimeDependencies: { coverage: "declared-package-dependency-graph", packages, errors: [], limitations: [] } };
+      packageCache.set(manifest, identity);
+    }
+    return { ...base, ...identity };
+  } catch (error) {
+    return { ...unresolvedProvider({ ...base, message: error.message }), version: error.actualVersion ?? null,
+      compatible: error.actualVersion != null && error.actualVersion !== CONSUMER_TYPESCRIPT_VERSION ? false : null };
+  }
+}
+
 function readAnalyzerManifest(errors) {
   try {
     const raw = fs.readFileSync(analyzerManifestPath, "utf8");
@@ -238,7 +273,7 @@ function readAnalyzerManifest(errors) {
 }
 
 /** Describe the exact local runtimes selected by RepoAtlas provider adapters. */
-export function describeAnalysisToolchain({ root, inventory, projects = [] } = {}) {
+export function describeAnalysisToolchain({ root, inventory, projects = [], resolveTypeScript } = {}) {
   const absoluteRoot = path.resolve(root ?? process.cwd());
   const errors = [];
   const { manifest: analyzerManifest } = readAnalyzerManifest(errors);
@@ -251,7 +286,8 @@ export function describeAnalysisToolchain({ root, inventory, projects = [] } = {
   const providers = [];
   const packageCache = new Map();
 
-  const typescriptRange = rangeFor(analyzerManifest, "typescript");
+  const compilers = new Map();
+  const compilerIdentities = new Map();
   for (const project of projects ?? []) {
     const projectPath = typeof project.path === "string" ? project.path : null;
     const workspaceId = typeof project.workspaceId === "string" ? project.workspaceId :
@@ -259,24 +295,15 @@ export function describeAnalysisToolchain({ root, inventory, projects = [] } = {
         (node.root === "." || projectPath === node.root || projectPath.startsWith(`${node.root}/`)))
         .sort((left, right) => right.root.length - left.root.length)[0]?.id ?? "$root";
     if (!projectPath) {
-      providers.push(unresolvedProvider({ workspaceId, name: "typescript", requiredRange: typescriptRange,
+      providers.push(unresolvedProvider({ workspaceId, name: "typescript", requiredRange: CONSUMER_TYPESCRIPT_VERSION,
         message: "TypeScript project has no repository-relative path." }));
       continue;
     }
-    const projectRequirePath = path.resolve(absoluteRoot, projectPath);
-    const projectRequire = createRequire(projectRequirePath);
-    let localEntry = null;
-    try { localEntry = projectRequire.resolve("typescript"); } catch { /* workspace-projects falls back to analyzer runtime */ }
-    if (localEntry) {
-      providers.push(resolveProvider({ root: absoluteRoot, workspaceId, name: "typescript", binaryName: "tsc", requiredRange: typescriptRange,
-        project: projectPath, require: projectRequire, resolvedFrom: projectRequirePath, packageCache }));
-    } else {
-      providers.push(resolveProvider({ root: absoluteRoot, workspaceId, name: "typescript", binaryName: "tsc", requiredRange: typescriptRange,
-        project: projectPath, require: analyzerRuntimeRequire, resolvedFrom: analyzerRuntimePath, packageCache }));
-    }
+    providers.push(describeTypeScript({ root: absoluteRoot, workspaceId, project: projectPath,
+      resolvedFrom: path.resolve(absoluteRoot, projectPath), resolveTypeScript, compilers, packageCache: compilerIdentities }));
   }
 
-  for (const [name, binaryName] of providerNames.slice(1)) {
+  for (const [name, binaryName] of providerNames) {
     providers.push(resolveProvider({ root: absoluteRoot, workspaceId: "$analyzer", name, binaryName,
       requiredRange: rangeFor(analyzerManifest, name), require: analyzerRuntimeRequire, resolvedFrom: analyzerRuntimePath,
       runtimePackages: name === "eslint" ? eslintRuntimePackages : [name], packageCache }));

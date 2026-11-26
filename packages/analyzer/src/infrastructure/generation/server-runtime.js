@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
@@ -22,7 +23,7 @@ function rootManifest(design, packageName) {
     type: "module",
     workspaces: [design.root],
     scripts: { ...scripts, knip: "knip --config .repoatlas/knip.json" },
-    devDependencies: { ...runtimeCatalog.rootDevDependencies },
+    devDependencies: { ...runtimeCatalog.rootDevDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     engines: { node: runtimeCatalog.node.engines },
   };
 }
@@ -45,7 +46,7 @@ function serverManifest(design, packageName) {
       typecheck: "tsc --noEmit -p tsconfig.json",
     },
     dependencies,
-    devDependencies: { ...runtimeCatalog.devDependencies },
+    devDependencies: { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
   };
 }
 

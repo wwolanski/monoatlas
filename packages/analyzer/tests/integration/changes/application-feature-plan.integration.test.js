@@ -54,7 +54,7 @@ function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "app
     compilerOptions: {
       target: "ES2022", module: "ESNext", moduleResolution: "Bundler", jsx: "react-jsx",
       lib: ["ES2022", "DOM", "DOM.Iterable"], noEmit: true, strict: true, skipLibCheck: true,
-      types: ["vite/client"], baseUrl: ".", paths: { "@/*": ["src/*"] },
+      types: ["vite/client"], paths: { "@/*": ["./src/*"] },
     },
     include: ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx"],
     exclude: ["node_modules/**", "dist/**"],

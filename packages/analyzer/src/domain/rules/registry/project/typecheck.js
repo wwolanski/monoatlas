@@ -14,7 +14,7 @@ export const typeCheck = defineMessage({
   executors: [
     {
       provider: "typescript",
-      integration: "library",
+      integration: "cli",
       rule: "tsc",
     },
   ],

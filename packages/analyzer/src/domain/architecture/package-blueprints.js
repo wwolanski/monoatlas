@@ -1,3 +1,4 @@
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 const blueprintCapabilities = Object.freeze({
   pure: ["browser", "node"],
   contracts: ["browser", "node"],
@@ -71,7 +72,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
     scripts: { build: "tsc -p tsconfig.json", test: distribution === "source" ? "vitest run" : "npm run build && node --test" },
     devDependencies: {
       ...(blueprint === "node" || blueprint === "tooling" ? { "@types/node": "22.20.5" } : {}),
-      typescript: "5.9.3",
+      [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER,
       ...(distribution === "source" ? { vitest: "4.1.12" } : {}),
     },
   };

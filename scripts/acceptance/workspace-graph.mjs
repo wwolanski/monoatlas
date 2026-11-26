@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolvePackageManager } from "./package-manager.mjs";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
+import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-graph-"));
@@ -95,6 +96,7 @@ function createWorkspace(root, managerId) {
   const rootManifest = manifest(`repoatlas-${managerId}-workspace`, {
     workspaces: ["apps/*", "services/*", "packages/*"],
     dependencies: { "@example/contracts": managerId === "pnpm" ? "workspace:*" : "1.0.0" },
+    devDependencies: nativeTypeScriptDevDependencies,
   });
   jsonFile(root, "package.json", rootManifest);
   if (managerId === "pnpm") {
