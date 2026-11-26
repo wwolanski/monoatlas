@@ -60,6 +60,7 @@
     "test:acceptance:repository-review": "node scripts/acceptance/repository-review.mjs",
     "test:acceptance:analysis-scaling": "node scripts/acceptance/analysis-scaling.mjs",
     "benchmark:analysis": "node scripts/performance/benchmark.mjs",
+    "benchmark:execbook": "node scripts/performance/execbook.mjs",
     "experiment:r7:shadow": "node scripts/experiments/r7-tooling-pilot.mjs",
     "experiment:r7:projects": "node scripts/experiments/r7-projects.mjs",
     "experiment:r7:plugins": "node scripts/experiments/r7-plugins.mjs",

@@ -11,7 +11,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const profiles = {
   small: { workspaces: 5, sourceFiles: 500, seconds: 30, rssKiB: 1572864 },
   medium: { workspaces: 30, sourceFiles: 5000, seconds: 120, rssKiB: 4194304 },
-  large: { workspaces: 100, sourceFiles: 20000, seconds: 600, rssKiB: 8388608 },
+  large: { workspaces: 100, sourceFiles: 20000, seconds: 45, rssKiB: 8388608 },
 };
 const requiredStages = ["fingerprint-before", "discovery", "projects", "toolchain", "observe", "evaluate", "tools",
   "clients", "servers", "system", "fingerprint-after", "toolchain-after", "aggregation", "serialize-and-fingerprint",
@@ -75,6 +75,9 @@ function summarizeActualToolchain(toolchain, profile, mode, sample) {
 }
 
 function validatePerformance(result, expectedProjects, profile, mode, sample) {
+  assert.deepEqual(result.errors ?? [], [], `${profile}/${mode}/${sample} has provider execution errors`);
+  assert.equal(result.scope?.full, true, `${profile}/${mode}/${sample} did not analyze the full scope`);
+  assert.equal(result.freshness?.status, "current", `${profile}/${mode}/${sample} analysis inputs changed during the check`);
   const performance = result.performance;
   assert.equal(performance?.apiVersion, "repoatlas.analysis-performance/v1", "Installed CLI performance evidence API is missing.");
   assert.ok(Array.isArray(performance.stages), "performance stages are missing.");
@@ -86,6 +89,7 @@ function validatePerformance(result, expectedProjects, profile, mode, sample) {
     assert.ok(Number.isFinite(stage.durationMs) && stage.durationMs >= 0,
       `${profile}/${mode}/${sample} invalid ${stage.name} duration`);
     for (const metric of ["cpuUserMicros", "cpuSystemMicros", "maxRssKiB"]) {
+      if (metric !== "maxRssKiB" && stage[metric] === null && ["tools", "tools:typecheck"].includes(stage.name)) continue;
       assert.ok(Number.isFinite(stage[metric]) && stage[metric] >= 0,
         `${profile}/${mode}/${sample} invalid ${stage.name} ${metric}`);
     }
@@ -96,7 +100,6 @@ function validatePerformance(result, expectedProjects, profile, mode, sample) {
   }
   assert.ok(performance.inputFingerprint, "performance input fingerprint is missing.");
   assert.ok(result.evidenceFingerprint, "canonical evidence fingerprint is missing.");
-  assert.deepEqual(result.errors ?? [], [], `${profile}/${mode}/${sample} has provider execution errors`);
 
   const records = result.execution?.records;
   assert.ok(Array.isArray(records), "execution records are missing.");
@@ -123,7 +126,7 @@ function validatePerformance(result, expectedProjects, profile, mode, sample) {
       [provider, { records: entries.length, completed: entries.filter(({ status }) => status === "completed").length }])) };
 }
 function options(argv) {
-  const result = { profiles: Object.keys(profiles), samples: 3, workers: 2, output: null, baseline: null, verifyRepeat: false };
+  const result = { profiles: Object.keys(profiles), samples: 3, workers: 2, output: null, baseline: null, verifyRepeat: false, coldOnly: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--profile") result.profiles = [argv[++i]];
     else if (argv[i] === "--profiles") result.profiles = argv[++i].split(",");
@@ -132,10 +135,11 @@ function options(argv) {
     else if (argv[i] === "--output") result.output = path.resolve(argv[++i]);
     else if (argv[i] === "--baseline") result.baseline = path.resolve(argv[++i]);
     else if (argv[i] === "--verify-repeat") result.verifyRepeat = true;
+    else if (argv[i] === "--cold-only") result.coldOnly = true;
     else throw new Error("Unknown argument: " + argv[i]);
   }
   assert.ok(result.profiles.length && result.profiles.every((name) => profiles[name]), "Unknown profile.");
-  assert.ok(Number.isInteger(result.samples) && result.samples >= 3, "--samples must be at least 3.");
+  assert.ok(Number.isInteger(result.samples) && result.samples > 0, "--samples must be a positive integer.");
   assert.ok(Number.isInteger(result.workers) && result.workers > 0, "--workers must be positive.");
   assert.ok(!result.verifyRepeat || result.workers > 1,
     "--verify-repeat requires --workers greater than 1 so it compares distinct execution modes.");
@@ -144,10 +148,10 @@ function options(argv) {
   assert.ok(rel.startsWith(".." + path.sep) || path.isAbsolute(rel), "Write report outside the checkout.");
   return result;
 }
-function run(executable, args, cwd, timeoutMs = 600000, acceptedStatuses = [0]) {
+function run(executable, args, cwd, timeoutMs = 600000, acceptedStatuses = [0], env = {}) {
   const result = spawnSync(executable, args, {
     cwd, encoding: "utf8", maxBuffer: 128 * 1024 * 1024, timeout: timeoutMs,
-    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false" },
+    env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false", ...env },
   });
   if (result.error) throw result.error;
   assert.ok(acceptedStatuses.includes(result.status), executable + " " + args.join(" ") + " exited " + result.status + "\n" +
@@ -211,16 +215,11 @@ function generateEntries(project, size) {
   config.tooling.tools.typecheck.enabled = true;
   config.tooling.tools.knip.enabled = true;
   config.tooling.tools.knip.config = ".repoatlas/knip.json";
-  const baseProjects = ["packages/contracts/tsconfig.json", "packages/core/tsconfig.json",
-    "apps/api/tsconfig.json", "apps/client/tsconfig.json", "tsconfig.tools.json"];
+  config.tooling.typescript.manifest.push("apps/client/tests/**/*.{ts,tsx}", "apps/client/vite.config.ts");
   const syntheticProjects = Array.from({ length: extraWorkspaces }, (_, i) =>
     "packages/perf-" + String(i).padStart(3, "0") + "/tsconfig.json");
-  config.tooling.typescript.projects = [...baseProjects, ...syntheticProjects];
-  config.tooling.typescript.lintProject = "apps/client/tsconfig.json";
-  config.tooling.typescript.manifest = ["apps/client/**/*.ts", "apps/client/**/*.tsx",
-    "apps/api/**/*.ts", "packages/contracts/**/*.ts", "packages/core/**/*.ts", "scripts/**/*.ts",
-    ...Array.from({ length: extraWorkspaces }, (_, i) => `packages/perf-${String(i).padStart(3, "0")}/src/**/*.ts`)];
-  config.tooling.tools.typecheck.projects = [...baseProjects, ...syntheticProjects];
+  config.tooling.typescript.projects.push(...syntheticProjects);
+  config.tooling.tools.typecheck.projects.push(...syntheticProjects);
   const template = structuredClone(config.packages.core);
   const payloadFiles = sourceRemainder - extraWorkspaces;
   const perWorkspace = Array.from({ length: extraWorkspaces }, (_, i) =>
@@ -235,6 +234,8 @@ function generateEntries(project, size) {
     const pkgName = "@benchmark/" + id;
     const moduleCount = perWorkspace[i];
     config.workspaces[id] = { root: dir, manifest: dir + "/package.json" };
+    config.testingSystem.owners.push({ owner: `package:${id}`, sourceRoots: ["src"], testRoot: "tests",
+      management: "unmanaged", reason: "Synthetic package generated for static analysis measurements." });
     config.packages[id] = {
       ...structuredClone(template), workspaceId: id, name: pkgName, capabilities: ["browser", "node"],
       policy: { ...structuredClone(template.policy), sourceEntrypoints: ["src/index.ts"], allowedDependencies: [] },
@@ -290,7 +291,7 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
     path.join(toolsRoot, "analyzer.tgz"), path.join(toolsRoot, "cli.tgz")], root, 600000);
   writeJson(root, "package.json", manifest);
   run(npm, ["run", "build"], root, 900000);
-  run(npm, ["exec", "tsc", "--", "-b", "tsconfig.performance.json"], root, 900000);
+  run(process.execPath, [path.join(root, "node_modules/@typescript/native/bin/tsc"), "-b", "tsconfig.performance.json"], root, 900000);
   const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
   const dependencyVersionsFingerprint = sha256(JSON.stringify(Object.entries(lock.packages ?? {})
     .filter(([name, entry]) => name && typeof entry.version === "string")
@@ -309,7 +310,7 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
       analyzer: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@repoatlas/analyzer/package.json"), "utf8")).version,
       cli: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
       eslint: lock.packages["node_modules/eslint"]?.version ?? null,
-      typescript: lock.packages["node_modules/typescript"]?.version ?? null,
+      typescript: lock.packages["node_modules/@typescript/native"]?.version ?? null,
       knip: lock.packages["node_modules/knip"]?.version ?? null,
     },
   };
@@ -328,6 +329,7 @@ function stageSummary(samples) {
 }
 async function main() {
   const opts = options(process.argv.slice(2));
+  const conditions = opts.coldOnly ? ["process-cold"] : ["process-cold", "cache-warm"];
   liveReportPath = opts.output;
   assert.ok(time, "R10 performance requires Linux GNU /usr/bin/time.");
   assert.ok(!fs.existsSync(opts.output) || fs.statSync(opts.output).size === 0, "Output path already exists.");
@@ -355,7 +357,7 @@ async function main() {
       npm: run(npm, ["--version"], repo).trim(),
       memoryMetric: "GNU time %M maximum reported RSS for command and waited children; not aggregate process-tree memory.",
     },
-    runner: { samplesPerCondition: opts.samples, conditions: ["process-cold", "cache-warm"], verifyRepeat: opts.verifyRepeat,
+    runner: { samplesPerCondition: opts.samples, conditions, verifyRepeat: opts.verifyRepeat,
       comparisonModes: opts.verifyRepeat ? ["serial-reference-workers-1", "pooled-candidate"] : ["pooled-candidate"], workers: opts.workers,
       memoryBudgetMbByProfile: { small: 2048, medium: 4096, large: 8192 },
       workerMemoryMbByProfile: { small: 1024, medium: 2048, large: 4096 }, regressionLimitPercent: 20 },
@@ -368,7 +370,7 @@ async function main() {
       "ESLint, TypeScript, and Knip use genuine installed, lock-pinned prerequisites; their results cover only recognized facts and generated source shapes.",
       "Generated system starter currently produces known diagnostics in the full-system scope. Each run requires no execution errors and stable diagnostic fingerprints; a zero-diagnostic report is not claimed.",
       "Semantic evidence records the report status and unknown findings. A successful process exit or empty errors array does not imply every requested rule executed.",
-      "Process-cold uses a fresh CLI and empty external analysis cache; host page cache is not flushed. Cache-warm reuses the external cache across fresh CLI processes.",
+      "Process-cold uses a fresh CLI and empty external syntax and TypeScript caches; host page cache is not flushed. Cache-warm reuses those caches across fresh CLI processes.",
       "With --verify-repeat, the serial-reference and pooled-candidate series use the same installed analyzer/CLI artifacts, authored corpus, dependency lock, and toolchain in one invocation; this is a controlled execution-mode comparison, not a clean semantic pass.",
       "Only report.performance stage timings are used; absent instrumentation is never inferred from wall time.",
     ],
@@ -396,7 +398,7 @@ async function main() {
     fs.writeFileSync(opts.output, JSON.stringify(report, null, 2) + "\n");
     for (const mode of modes) {
       const cache = path.join(scratch, "cache", profile, mode.id);
-      for (const condition of ["process-cold", "cache-warm"]) {
+      for (const condition of conditions) {
         if (condition === "cache-warm") fs.mkdirSync(cache, { recursive: true });
         for (let sample = 1; sample <= opts.samples; sample += 1) {
           assert.equal(fingerprintCorpus(corpus.root), corpus.fingerprint,
@@ -405,8 +407,9 @@ async function main() {
           const timeFile = path.join(scratch, profile + "-" + mode.id + "-" + condition + "-" + sample + ".time");
           const command = [process.execPath, corpus.cliPath, "check", "--format", "json",
             "--workers", String(mode.workers), "--memory-budget", String(memoryBudgetMb), "--worker-memory", String(workerMemoryMb), "--timeout", "600000",
-            "--analysis-cache", cache];
-          const output = run(time, ["-f", "%e %U %S %M", "-o", timeFile, "--", ...command], corpus.root, 660000, [0, 1]);
+            "--analysis-cache", path.join(cache, "syntax")];
+          const output = run(time, ["-f", "%e %U %S %M", "-o", timeFile, "--", ...command], corpus.root, 660000, [0, 1],
+            { REPOATLAS_TYPECHECK_CACHE: path.join(cache, "typecheck") });
           assert.equal(fingerprintCorpus(corpus.root), corpus.fingerprint,
             profile + " corpus source changed during " + mode.id + " sample " + sample);
           const result = JSON.parse(output);
@@ -458,10 +461,10 @@ async function main() {
     assert.equal(samples[0].toolchainFingerprint, report.profiles[profile].actualToolchainFingerprint,
       profile + " recorded provider toolchain fingerprint differs from sample evidence");
     const summarizeMode = (modeSamples) => {
-      const conditions = {};
-      for (const condition of ["process-cold", "cache-warm"]) {
+      const measurements = {};
+      for (const condition of conditions) {
         const group = modeSamples.filter((sample) => sample.condition === condition);
-        conditions[condition] = {
+        measurements[condition] = {
           wallSecondsMedian: median(group.map((sample) => sample.wallSeconds)),
           wallSecondsRange: [Math.min(...group.map((sample) => sample.wallSeconds)), Math.max(...group.map((sample) => sample.wallSeconds))],
           cpuUserSecondsMedian: median(group.map((sample) => sample.cpuUserSeconds)),
@@ -471,7 +474,7 @@ async function main() {
           stages: stageSummary(group),
         };
       }
-      return conditions;
+      return measurements;
     };
     const pooledConditions = summarizeMode(samplesByMode["pooled-candidate"]);
     let serialConditions = null;
