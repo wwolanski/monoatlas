@@ -40,7 +40,12 @@ describe("TEST-025 recognized participant facts", () => {
       "",
     ].join("\n"));
     system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
-    const graph = { edges: [{ path: filename, specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "catalog" } }] };
+    const graph = { edges: [
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", specifier: "@example/client-host", status: "builtin" },
+      { path: "apps/client/src/catalog-bridge.ts", fromWorkspaceId: "client-workspace", host: "browser",
+        status: "resolved", target: "apps/catalog/src/index.ts", specifier: "@example/catalog",
+        toOwner: { kind: "application", applicationId: "catalog" } },
+    ] };
 
     const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
     const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
@@ -58,7 +63,12 @@ describe("TEST-025 recognized participant facts", () => {
       "",
     ].join("\n"));
     system.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
-    const graph = { edges: [{ path: filename, specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "catalog" } }] };
+    const graph = { edges: [
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", specifier: "@example/client-host", status: "builtin" },
+      { path: "apps/client/src/catalog-bridge.ts", fromWorkspaceId: "client-workspace", host: "browser",
+        status: "resolved", target: "apps/catalog/src/index.ts", specifier: "@example/catalog",
+        toOwner: { kind: "application", applicationId: "catalog" } },
+    ] };
 
     const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
     const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
@@ -75,6 +85,75 @@ describe("TEST-025 recognized participant facts", () => {
 
     expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown" });
     expect(inspected.limitations.some(({ reason }) => reason.includes("dynamic URL"))).toBe(true);
+  });
+
+  it("keeps a mock target unknown when workspace edges disagree on its owner", () => {
+    const { root, filename, system, file } = fixture([
+      'import { vi } from "vitest";',
+      'vi.mock("@example/catalog");',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
+    const graph = { edges: [
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", specifier: "@example/client-host", status: "builtin" },
+      { path: "apps/client/src/catalog-bridge.ts", fromWorkspaceId: "client-workspace", host: "browser", status: "resolved", target: "apps/catalog/src/index.ts",
+        specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "catalog" } },
+      { path: "apps/client/src/catalog-alias.ts", fromWorkspaceId: "client-workspace", host: "browser", status: "resolved", target: "apps/other/src/catalog.ts",
+        specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "other" } },
+      { path: "apps/other/src/catalog-bridge.ts", fromWorkspaceId: "other-workspace", host: "browser", status: "resolved", target: "apps/other/src/catalog.ts",
+        specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "other" } },
+    ] };
+    system.owners.push({ owner: "application:other", root: "apps/other", workspaceId: "other-workspace",
+      sourceRoots: ["apps/other/src"], testRoot: "apps/other/tests" });
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toEqual([]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown", file: filename });
+  });
+
+  it("does not borrow a mock resolution from another workspace with the same alias", () => {
+    const { root, filename, system, file } = fixture([
+      'import { vi } from "vitest";',
+      'vi.mock("@example/catalog");',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
+    const graph = { edges: [
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", specifier: "@example/client-host", status: "builtin" },
+      { path: "apps/other/src/catalog-bridge.ts", fromWorkspaceId: "other-workspace", host: "browser", status: "resolved",
+        target: "apps/catalog/src/index.ts", specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "catalog" } },
+    ] };
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toEqual([]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown", file: filename });
+  });
+
+  it("does not count same-owner mocks as external participants or hide a mixed external participant", () => {
+    const { root, filename, system, file } = fixture([
+      'import { vi } from "vitest";',
+      'vi.mock("@example/client-internal");',
+      'vi.mock("@example/catalog");',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
+    const graph = { edges: [
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", specifier: "@example/client-host", status: "builtin" },
+      { path: filename, fromWorkspaceId: "client-workspace", host: "browser", status: "resolved", specifier: "@example/client-internal",
+        target: "apps/client/src/internal.ts", toOwner: { kind: "application", applicationId: "client" } },
+      { path: "apps/client/src/catalog-bridge.ts", fromWorkspaceId: "client-workspace", host: "browser", status: "resolved",
+        target: "apps/catalog/src/index.ts", specifier: "@example/catalog", toOwner: { kind: "application", applicationId: "catalog" } },
+    ] };
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations.map(({ owner, kind }) => ({ owner, kind }))).toEqual([{ owner: "application:catalog", kind: "mock" }]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
   });
 
   it("does not treat a correct scenario header or dependency import as runtime proof", () => {
@@ -106,6 +185,43 @@ describe("TEST-025 recognized participant facts", () => {
 
     expect(inspected.observations).toMatchObject([{ owner: "application:catalog", kind: "real" }]);
     expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
+  });
+
+  it("resolves a constant fileURLToPath fixture entrypoint to its owning application", () => {
+    const { root, system, file } = fixture([
+      'import { fork } from "node:child_process";',
+      'import { fileURLToPath } from "node:url";',
+      'function startServer() {',
+      '  const fixturePath = fileURLToPath(new URL("../../../catalog/tests/fixtures/server.mts", import.meta.url));',
+      '  return fork(fixturePath);',
+      '}',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+    fs.mkdirSync(path.join(root, "apps/catalog/tests/fixtures"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/catalog/tests/fixtures/server.mts"), "export {};\n");
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toMatchObject([{ owner: "application:catalog", kind: "real" }]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
+  });
+
+  it("keeps a process participant unknown when its entrypoint is dynamic", () => {
+    const { root, system, file } = fixture([
+      'import { fork } from "node:child_process";',
+      'const fixturePath = process.env.TEST_FIXTURE;',
+      'fork(fixturePath);',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toEqual([]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown" });
   });
 
   it("treats a repository script child process as harness tooling, not a runtime participant", () => {
