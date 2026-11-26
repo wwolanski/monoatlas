@@ -45,16 +45,41 @@ function viteGlobFact(node, sourceFile) {
 function importsInFile(source, filename, scriptKind) {
   const sourceFile = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, scriptKind);
   const imports = [];
-  let requireShadowed = false;
+  let unsafeRequireBinding = false;
   const requireAliases = new Set();
+  const createRequireAliases = new Set();
+  const moduleNamespaceAliases = new Set();
+  const isModuleBuiltin = (specifier) => specifier === "node:module" || specifier === "module";
+  const isImportMetaUrl = (node) => ts.isPropertyAccessExpression(node) && node.name.text === "url" &&
+    ts.isMetaProperty(node.expression) && node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    node.expression.name.text === "meta";
+  const isCreateRequireCall = (node) => node && ts.isCallExpression(node) && node.arguments.length === 1 && isImportMetaUrl(node.arguments[0]) &&
+    (ts.isIdentifier(node.expression) && createRequireAliases.has(node.expression.text) ||
+      ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "createRequire" &&
+      ts.isIdentifier(node.expression.expression) && moduleNamespaceAliases.has(node.expression.expression.text));
   const hasRequireBinding = (name) => {
     if (ts.isIdentifier(name)) return name.text === "require";
     return name.elements?.some((element) => element.name && hasRequireBinding(element.name)) ?? false;
   };
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !isModuleBuiltin(literalText(statement.moduleSpecifier))) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) {
+        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "createRequire") createRequireAliases.add(element.name.text);
+      }
+    } else if (bindings && ts.isNamespaceImport(bindings)) {
+      moduleNamespaceAliases.add(bindings.name.text);
+    }
+  }
+  const isAnchoredRequire = (node) => ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
+    ts.isVariableDeclarationList(node.parent) && (node.parent.flags & ts.NodeFlags.Const) !== 0 &&
+    ts.isVariableStatement(node.parent.parent) && node.parent.parent.parent === sourceFile && isCreateRequireCall(node.initializer);
   const collectBindings = (node) => {
-    if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) && node.name && hasRequireBinding(node.name)) requireShadowed = true;
-    if (ts.isImportClause(node) && node.name?.text === "require") requireShadowed = true;
-    if ((ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportEqualsDeclaration(node)) && node.name?.text === "require") requireShadowed = true;
+    if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+        node.name && hasRequireBinding(node.name) && !isAnchoredRequire(node)) unsafeRequireBinding = true;
+    if ((ts.isImportClause(node) || ts.isImportSpecifier(node) || ts.isNamespaceImport(node) || ts.isImportEqualsDeclaration(node)) &&
+        node.name?.text === "require") unsafeRequireBinding = true;
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isIdentifier(node.initializer) && node.initializer.text === "require") requireAliases.add(node.name.text);
     ts.forEachChild(node, collectBindings);
   };
@@ -80,7 +105,7 @@ function importsInFile(source, filename, scriptKind) {
       if (glob) imports.push(glob);
       else if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
       else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
-        add(node, node.arguments[0], "require", "value", requireShadowed ? "The require identifier is locally bound; no global CJS resolution is inferred." : undefined);
+        add(node, node.arguments[0], "require", "value", unsafeRequireBinding ? "The require identifier is locally bound; no global CJS resolution is inferred." : undefined);
       } else if (ts.isIdentifier(node.expression) && requireAliases.has(node.expression.text)) add(node, node.arguments[0], "require", "value", "Aliased require calls are outside static recognition.");
       else if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "require") add(node, node.arguments[0], "require", "value", "Member loader calls such as module.require are outside static recognition.");
     }

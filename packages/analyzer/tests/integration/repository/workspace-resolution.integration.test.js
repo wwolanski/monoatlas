@@ -473,6 +473,47 @@ describe("R2 shared workspace resolver", () => {
       target: "services/api/tests/src/features/orders/domain/fixture.ts", sourceTarget: "services/api/tests/src/features/orders/domain/fixture.ts" });
     expect(resolveTest("tests/e2e/consumer.e2e.test.ts")).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
+  it("uses declared Vitest suites to resolve cross-owner TypeScript sources in tests", () => {
+    const { root, config, resolver } = fixture();
+    const importer = "services/api/tests/integration/consumer.integration.test.ts";
+    const repositoryImporter = "tests/integration/consumer.integration.test.ts";
+    write(root, importer, 'import { value } from "../../../../packages/nested/contracts/src/index.js";\n');
+    write(root, repositoryImporter, 'import { value } from "../../packages/nested/contracts/src/index.js";\n');
+    config.testingSystem = {
+      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: [
+        { owner: "repository", sourceRoots: [], testRoot: "tests", management: "managed", reason: null },
+        { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
+      ],
+      suites: [{ ...testingSuite("api-integration", "application:api", "services/api/tests/integration/**/*.test.ts"), cwd: "services/api" },
+        testingSuite("repository-integration", "repository", "tests/integration/**/*.test.ts")],
+      gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+    const edge = { path: importer, specifier: "../../../../packages/nested/contracts/src/index.js", host: "node", testOnly: true };
+    expect(resolver().resolve(edge)).toMatchObject({ status: "resolved", target: "packages/nested/contracts/src/index.ts" });
+    expect(resolver().resolve({ ...edge, path: repositoryImporter, specifier: "../../packages/nested/contracts/src/index.js" }))
+      .toMatchObject({ status: "resolved", target: "packages/nested/contracts/src/index.ts" });
+
+    config.testingSystem.suites[0].files.exclude.push(importer);
+    expect(resolver().resolve(edge)).toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
+  it("resolves TypeScript peers for an exact package script launched with its declared tsx loader", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    manifest.devDependencies = { tsx: "^4.0.0" };
+    manifest.scripts = { "logs:api": "node --conditions=development --import tsx scripts/tool.mts" };
+    write(root, "package.json", manifest);
+    write(root, "node_modules/tsx/package.json", { name: "tsx", version: "4.0.1" });
+    write(root, "scripts/tool.mts", 'import "../services/api/src/main.js";\n');
+
+    expect(resolver().resolve({ path: "scripts/tool.mts", specifier: "../services/api/src/main.js", host: "node" }))
+      .toMatchObject({ status: "resolved", sourceMode: "tsx-script", target: "services/api/src/main.ts" });
+
+    manifest.scripts["logs:api"] = "node --import tsx --import custom-loader scripts/tool.mts";
+    write(root, "package.json", manifest);
+    expect(resolver().resolve({ path: "scripts/tool.mts", specifier: "../services/api/src/main.js", host: "node" }))
+      .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
+  });
   it.each([
     { runner: "vitest", runnerVersion: "4.1.12", environment: "node", bridgeVersion: null, command: null },
     { runner: "playwright", runnerVersion: "1.64.1", environment: "browser", bridgeVersion: null, command: null },
@@ -562,6 +603,47 @@ describe("R2 shared workspace resolver", () => {
       expect.objectContaining({ specifier: null }),
       expect.objectContaining({ specifier: "other" }),
     ]));
+  });
+  it("resolves locally bound createRequire calls when their import.meta anchor is static", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/load.mjs", [
+      "import { createRequire as makeRequire } from 'node:module';",
+      "const require = makeRequire(import.meta.url);",
+      "require('@shop/contracts/features/order');",
+    ].join("\n"));
+    write(root, "services/api/src/namespace.mjs", [
+      "import * as nodeModule from 'node:module';",
+      "const require = nodeModule.createRequire(import.meta.url);",
+      "require('@shop/contracts/features/order');",
+    ].join("\n"));
+    write(root, "services/api/src/mutable.mjs", [
+      "import { createRequire } from 'node:module';",
+      "let require = createRequire(import.meta.url);",
+      "require('@shop/contracts/features/order');",
+    ].join("\n"));
+    write(root, "services/api/src/uninitialized.mjs", "let require; require('@shop/contracts/features/order');\n");
+    write(root, "services/api/src/shadowed.mjs", [
+      "import { createRequire } from 'node:module';",
+      "export function load(createRequire) {",
+      "  const require = createRequire(import.meta.url);",
+      "  return require('@shop/contracts/features/order');",
+      "}",
+    ].join("\n"));
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.errors).toEqual([]);
+    for (const filename of ["load.mjs", "namespace.mjs"]) {
+      const path = `services/api/src/${filename}`;
+      expect(graph.edges).toContainEqual(expect.objectContaining({
+        path, form: "require", specifier: "@shop/contracts/features/order",
+        status: "resolved", toWorkspaceId: "contracts", target: "packages/nested/contracts/src/order.js",
+      }));
+      expect(graph.unknown).not.toContainEqual(expect.objectContaining({ path, specifier: "@shop/contracts/features/order" }));
+    }
+    for (const filename of ["mutable.mjs", "uninitialized.mjs", "shadowed.mjs"]) {
+      expect(graph.unknown).toContainEqual(expect.objectContaining({
+        path: `services/api/src/${filename}`, specifier: "@shop/contracts/features/order",
+      }));
+    }
   });
   it("resolves bounded Vite URL asset globs against inventoried files", () => {
     const { root, config, inventory } = fixture();

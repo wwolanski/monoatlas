@@ -86,7 +86,54 @@ function installedNode(root, importer, name) {
   return null;
 }
 
+function packageScriptUsesTsx(root, importerNode, importer) {
+  const manifest = importerNode?.manifest;
+  const declared = dependencySections.map((section) => manifest?.[section]?.tsx).find((range) => typeof range === "string");
+  const installed = declared ? installedNode(root, importer, "tsx") : null;
+  if (!installed || installed.error || installed.manifest.name !== "tsx" || !semver.valid(installed.manifest.version) ||
+      !semver.validRange(declared) || !semver.satisfies(installed.manifest.version, declared)) return false;
+  const scripts = manifest?.scripts;
+  if (!scripts || typeof scripts !== "object" || Array.isArray(scripts)) return false;
+  const expected = path.resolve(root, importer);
+  const runsExactImporter = (command) => {
+    if (typeof command !== "string" || /[;&|<>`$()'"\\\n\r]/.test(command)) return false;
+    const args = command.trim().split(/\s+/);
+    if (args[0] === "tsx") return args.length === 2 && path.resolve(root, importerNode.root ?? ".", args[1]) === expected;
+    if (args[0] !== "node") return false;
+    let index = 1;
+    let tsxLoaders = 0;
+    while (index < args.length) {
+      const argument = args[index];
+      if (/^--(?:env-file(?:-if-exists)?|conditions)=\S+$/.test(argument)) { index += 1; continue; }
+      if (argument === "--import" && args[index + 1] === "tsx") { tsxLoaders += 1; index += 2; continue; }
+      if (argument === "--import=tsx") { tsxLoaders += 1; index += 1; continue; }
+      if (argument.startsWith("-")) return false;
+      return tsxLoaders === 1 && index === args.length - 1 && path.resolve(root, importerNode.root ?? ".", argument) === expected;
+    }
+    return false;
+  };
+  return Object.values(scripts).some(runsExactImporter);
+}
+
 function testRunnerResolvesTypeScript(config, importerNode, importer) {
+  const testingSystem = config?.testingSystem ?? config?.model?.testingSystem;
+  const declaredOwner = importerNode?.owner;
+  const testingOwner = importerNode?.id === "$root" || declaredOwner?.kind === "repository" ? "repository"
+    : declaredOwner?.kind === "package" ? `package:${declaredOwner.packageId ?? declaredOwner.id}`
+      : declaredOwner?.kind === "technical" ? `technical:${declaredOwner.technicalId ?? declaredOwner.id}`
+        : ["application", "business-unit"].includes(declaredOwner?.kind)
+          ? `application:${declaredOwner.applicationId ?? declaredOwner.id}` : null;
+  if (testingOwner && Array.isArray(testingSystem?.suites)) {
+    const matchesSuite = testingSystem.suites.some((suite) => {
+      if (suite?.runner !== "vitest" || suite.owner !== testingOwner || !Array.isArray(suite.files?.include)) return false;
+      const included = suite.files.include.some((pattern) => typeof pattern === "string" &&
+        matchesPathGlob(importer, pattern));
+      const excluded = (suite.files.exclude ?? []).some((pattern) => typeof pattern === "string" &&
+        matchesPathGlob(importer, pattern));
+      return included && !excluded;
+    });
+    if (matchesSuite) return true;
+  }
   const application = config?.model?.applications?.find(({ owner }) => owner.workspaceId === importerNode?.id);
   const relativeImporter = importerNode?.root === "." ? importer : importer?.slice(importerNode.root.length + 1);
   if (application?.profile?.id === "react-client" && application.testing) {
@@ -282,10 +329,11 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
         !project.options.outDir && project.fileNames.includes(direct));
       const testSource = testOnly && (localRelative && typeScriptTests.has(importer) ||
         testRunnerResolvesTypeScript(config, importerNode, importer));
-      if (bundledSource || testSource) {
+      const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer);
+      if (bundledSource || testSource || toolingSource) {
         const sourcePath = repositoryPath(root, direct);
         return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved",
-          ...(bundledSource ? { sourceMode: "typescript-bundler" } : {}) });
+          ...(bundledSource ? { sourceMode: "typescript-bundler" } : toolingSource ? { sourceMode: "tsx-script" } : {}) });
       }
     }
     if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
