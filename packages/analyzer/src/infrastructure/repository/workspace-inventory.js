@@ -218,6 +218,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
     ignorePatterns: config.tooling.ignores, cacheDirectory,
   }) : null;
   const testingFiles = testingInventory ? new Map(testingInventory.files.map((file) => [file.path, file])) : null;
+  if (testingFiles) Object.defineProperty(inventory, "testingFiles", { value: testingFiles });
   if (testingInventory) Object.defineProperty(inventory, "testSyntaxCache", { value: testingInventory.syntaxCache });
   const typeScriptSuites = new Map(resolvedTesting?.suites
     .filter((suite) => suite.runner === "vitest" || suite.runner === "playwright" ||
