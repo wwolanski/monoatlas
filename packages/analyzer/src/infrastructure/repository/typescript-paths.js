@@ -1,5 +1,8 @@
 import path from "node:path";
 import ts from "typescript";
+import { typeScriptProjectMembership } from "#src/infrastructure/repository/typescript-project-membership.js";
+
+const noProjects = Object.freeze([]);
 
 const inside = (root, file) => {
   const relative = path.relative(root, file);
@@ -29,11 +32,13 @@ export function typeScriptPathTargets(specifier, options, configPath) {
 }
 
 /** Read alias facts only; this does not establish TypeScript project membership. */
-export function typeScriptPathsForFile(importer, root, resolverContext, projects = []) {
+export function typeScriptPathsForFile(importer, root, resolverContext, projects = noProjects) {
   const cache = resolverContext.cache("typescript-paths", () => ({ directories: new Map(), configs: new Map() }));
-  const applicable = projects.filter((project) => !project.fileNames || project.fileNames.includes(importer));
+  const membership = typeScriptProjectMembership(projects, resolverContext);
+  const applicable = membership.applicableProjects(importer);
   const selected = applicable.length ? applicable : /\.[cm]?[jt]sx?$/.test(importer) ? [] : projects;
-  const explicit = selected.map((project) => project.path).filter((file) => inside(path.dirname(file), importer) && ts.sys.fileExists(file))
+  const explicit = selected.map((project) => path.resolve(root, typeof project === "string" ? project : project.path))
+    .filter((file) => inside(path.dirname(file), importer) && ts.sys.fileExists(file))
     .sort((a, b) => path.dirname(b).length - path.dirname(a).length);
   if (explicit.length) {
     const directory = path.dirname(explicit[0]);

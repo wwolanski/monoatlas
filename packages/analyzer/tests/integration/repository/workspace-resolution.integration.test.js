@@ -768,6 +768,8 @@ describe("R2 shared workspace resolver", () => {
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "value", status: "resolved" });
     project.options.verbatimModuleSyntax = false;
     expect(observe([project]).edges[0]).toMatchObject({ kind: "type", runtime: "erased" });
+    const overlappingProject = { ...project, path: "services/api/tsconfig.tests.json", options: { verbatimModuleSyntax: true } };
+    expect(observe([project, overlappingProject]).edges[0]).toMatchObject({ kind: "type", runtime: "unknown" });
   });
 
   it("reuses only parsed syntax facts while resolving changed exports and host conditions afresh", () => {

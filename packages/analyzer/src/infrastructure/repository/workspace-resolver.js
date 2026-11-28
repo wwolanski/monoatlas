@@ -5,6 +5,7 @@ import semver from "semver";
 import ts from "typescript";
 import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
+import { typeScriptProjectMembership } from "#src/infrastructure/repository/typescript-project-membership.js";
 import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { typeDeclarationPackageName } from "#src/domain/architecture/type-declaration-package.js";
@@ -52,9 +53,9 @@ function sourceCandidates(filename, host, form = "import") {
   return [filename, ...sourceExtensions.map((ext) => filename + ext), ...sourceExtensions.map((ext) => path.join(filename, `index${ext}`))];
 }
 
-function sourceForOutput(target, node, projects) {
+function sourceForOutput(target, node, membership) {
   const candidates = new Set();
-  for (const project of projects.filter((entry) => entry.workspaceId === node?.id)) {
+  for (const project of membership.projectsForOutput(target, node?.id)) {
     const { outDir, declarationDir, rootDir } = project.options;
     if (!rootDir) continue;
     for (const output of [outDir, declarationDir].filter(Boolean)) {
@@ -62,7 +63,7 @@ function sourceForOutput(target, node, projects) {
       const relative = path.relative(output, target).replace(/(?:\.d)?\.(?:[cm]?[jt]sx?)$/, "");
       for (const extension of sourceExtensions) {
         const filename = path.resolve(rootDir, relative + extension);
-        if (project.fileNames.includes(filename) && fileExists(filename)) candidates.add(filename);
+        if (membership.hasFile(project, filename) && fileExists(filename)) candidates.add(filename);
       }
     }
   }
@@ -178,9 +179,9 @@ function testRunnerResolvesTypeScript(config, importerNode, importer) {
     pattern.split("/").every((part) => part && part !== "." && part !== "..") && matchesPathGlob(relativeImporter, pattern));
 }
 
-function aliasTarget(specifier, importer, projects, root) {
+function aliasTarget(specifier, importer, membership, root) {
   const targets = new Set();
-  for (const project of projects.filter((entry) => entry.fileNames.includes(importer))) {
+  for (const project of membership.projectsForFile(importer)) {
     for (const target of typeScriptPathTargets(specifier, project.options, path.resolve(root, project.path))) targets.add(target);
   }
   return [...targets];
@@ -189,6 +190,7 @@ function aliasTarget(specifier, importer, projects, root) {
 /** One per-run resolver for all workspace graph observations. No install or emit. */
 export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config }) {
   const cache = resolverContext.cache("workspace-resolution", () => new Map());
+  const projectMembership = typeScriptProjectMembership(projects, resolverContext);
   const typeScriptTests = new Set(inventory.files?.filter(({ executesTypeScript }) => executesTypeScript).map(({ path }) => path));
   const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }, depth = 0) => {
     const key = JSON.stringify([importer, specifier, kind, form, host, testOnly]);
@@ -207,7 +209,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     }
     if (/^[a-zA-Z][\w+.-]*:/.test(moduleSpecifier) || moduleSpecifier.startsWith("/")) return finish({ status: "unknown", reason: "URL, absolute or custom module loader.", conditions });
     const absoluteImporter = path.resolve(root, importer);
-    const aliases = aliasTarget(moduleSpecifier, absoluteImporter, projects, root);
+    const aliases = aliasTarget(moduleSpecifier, absoluteImporter, projectMembership, root);
     if (!aliases.length && config && moduleSpecifier.startsWith(`${config.tooling.alias}/`)) {
       const app = config.model.applications.find((entry) => entry.owner.workspaceId === importerNode.id);
       const sourceRoot = app?.paths.source ?? (importerNode.id === "$root" ? config.tooling.paths.source : null);
@@ -306,7 +308,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     const candidates = assetQuery ? [target].filter(fileExists) : sourceCandidates(target, via === "package-export" ? "node" : host,
       via === "package-export" ? "import" : via === "package-main" ? "require" : form).filter(fileExists);
     const direct = candidates[0];
-    const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projects) : [];
+    const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership) : [];
     const sourceTarget = assetQuery ? null : mapped.length === 1 ? mapped[0] : direct;
     const base = { target: inside(root, target) ? repositoryPath(root, target) : target,
       sourceTarget: sourceTarget && inside(root, sourceTarget) ? repositoryPath(root, sourceTarget) : null,
@@ -322,11 +324,11 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     if (!fileExists(target) && runtimeNeedsExact && direct &&
         /\.(?:tsx?|mts|cts)$/.test(direct) && !/\.d\.[cm]?ts$/i.test(direct) && path.extname(target)) {
       const localRelative = via === "relative" && targetNode?.id === importerNode?.id;
-      const ownerProjects = localRelative ? projects.filter((project) =>
-        project.workspaceId === importerNode.id && project.fileNames.includes(absoluteImporter)) : [];
+      const ownerProjects = localRelative ? projectMembership.projectsForFile(absoluteImporter)
+        .filter((project) => project.workspaceId === importerNode.id) : [];
       const bundledSource = ownerProjects.length > 0 && ownerProjects.every((project) =>
         project.options.moduleResolution === ts.ModuleResolutionKind.Bundler && project.options.noEmit === true &&
-        !project.options.outDir && project.fileNames.includes(direct));
+        !project.options.outDir && projectMembership.hasFile(project, direct));
       const testSource = testOnly && (localRelative && typeScriptTests.has(importer) ||
         testRunnerResolvesTypeScript(config, importerNode, importer));
       const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer);
@@ -339,7 +341,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
       // A .js specifier in TS source names its emitted peer, not JS beside the .ts file.
       if (via !== "package-export" && direct) {
-        const outputs = projects.filter((project) => project.fileNames.includes(direct) && project.options.rootDir && project.options.outDir)
+        const outputs = projectMembership.projectsForFile(direct).filter((project) => project.options.rootDir && project.options.outDir)
           .map((project) => path.resolve(project.options.outDir, path.relative(project.options.rootDir, direct).replace(/\.(?:[cm]?tsx?)$/, path.extname(target))));
         const uniqueOutputs = [...new Set(outputs)];
         if (uniqueOutputs.length === 1) {
@@ -353,5 +355,5 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     if (!direct) return finish({ ...base, status: "unresolved", reason: "No target file matches the selected host." });
     return finish({ ...base, target: inside(root, direct) ? repositoryPath(root, direct) : direct, status: "resolved" });
   };
-  return { resolve };
+  return { resolve, projectsForFile: projectMembership.projectsForFile };
 }

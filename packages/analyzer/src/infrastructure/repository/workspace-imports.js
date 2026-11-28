@@ -175,16 +175,16 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
     catch (error) { errors.push({ stage: "workspace-imports", code: "read-error", field: file.path, message: error.message }); continue; }
     errors.push(...parsed.errors);
     if (parsed.errors.length) continue;
-    const sourceProjects = (projects ?? []).filter((project) => project.fileNames.includes(path.resolve(root, file.path)));
+    const sourceProjects = resolver.projectsForFile(path.resolve(root, file.path));
     const unavailable = sourceProjects.length ? [] : projectErrors.filter((error) => error.workspaceId
       ? error.workspaceId === file.workspaceId
       : error.project && (file.path === path.posix.dirname(error.project) || file.path.startsWith(`${path.posix.dirname(error.project)}/`)));
+    const modes = new Set(sourceProjects.map((project) => project.options.verbatimModuleSyntax === true));
+    const projectFailure = unavailable.length ? `TypeScript project discovery is incomplete for this owner: ${unavailable.map(({ project }) => project).join(", ")}. Import resolution is unknown, not evidence of a missing dependency.` : null;
     const imports = expandViteGlobFacts(parsed.imports, file.path, assetPaths);
     for (const host of file.hosts ?? [file.host]) for (const fact of imports) {
-      const modes = new Set(sourceProjects.map((project) => project.options.verbatimModuleSyntax === true));
       const runtime = fact.kind === "value" ? "value" : !fact.inlineTypes || typeDeclaration.test(file.path) ? "erased"
         : modes.size !== 1 ? "unknown" : modes.has(true) ? "value" : "erased";
-      const projectFailure = unavailable.length ? `TypeScript project discovery is incomplete for this owner: ${unavailable.map(({ project }) => project).join(", ")}. Import resolution is unknown, not evidence of a missing dependency.` : null;
       const resolution = fact.unknown || projectFailure ? { status: "unknown", reason: fact.unknown ?? projectFailure, conditions: [] }
         : resolver.resolve({ ...file, ...fact, kind: runtime === "value" ? "value" : fact.kind, host });
       const typeResolution = !projectFailure && fact.kind === "type" && runtime === "value" ? resolver.resolve({ ...file, ...fact, host }) : null;

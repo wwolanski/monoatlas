@@ -506,10 +506,7 @@ export function moduleSpecifierCandidates({
   if (!isRelativeSpecifier(cleanSpecifier) && !isSchemeSpecifier(cleanSpecifier)) {
     const importer = absolutePath(importerPath, cwd);
     const root = path.resolve(cwd, settings?.repositoryRoot ?? settings?.root ?? ".");
-    const projects = importer ? typeScriptPathsForFile(importer, root, resolverContext,
-      (settings?.moduleResolutionProjects ?? []).map((project) => typeof project === "string"
-        ? { path: path.resolve(root, project) }
-        : { path: path.resolve(root, project.path), fileNames: project.fileNames })) : [];
+    const projects = importer ? typeScriptPathsForFile(importer, root, resolverContext, settings?.moduleResolutionProjects ?? undefined) : [];
     const targets = [...new Set(projects.flatMap((project) => typeScriptPathTargets(cleanSpecifier, project.options, project.configPath)))];
     if (targets.length) {
       const extension = path.posix.extname(cleanSpecifier);
