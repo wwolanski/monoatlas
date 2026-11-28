@@ -44,7 +44,7 @@ function materialize(project, directory, installedModules) {
 }
 
 function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
-  const result = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+  const result = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory, encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 240_000,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });
@@ -121,7 +121,7 @@ try {
   run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
   const configPath = path.join(lifecycleRoot, ".repoatlas/config.yaml");
   const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).applications?.client?.architecture?.features;
-  const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json"], lifecycleRoot);
+  const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json", "--full"], lifecycleRoot);
   assert.match(optionsOutput, /global-state-engine/);
 
   write(lifecycleRoot, "enable-global-state.json", JSON.stringify({
@@ -139,7 +139,7 @@ try {
     kind: "configure-state", scope: { kind: "application", applicationId: "client" }, extensions: { "global-state": true },
     decisions: { "global-state-selectors": "directory" },
   }));
-  const selectorPlanOutput = run(process.execPath, [installedCli, "plan", "directory-selectors.json", "--format", "json", "--save", "directory-selectors.plan.json"], lifecycleRoot);
+  const selectorPlanOutput = run(process.execPath, [installedCli, "plan", "directory-selectors.json", "--format", "json", "--full", "--save", "directory-selectors.plan.json"], lifecycleRoot);
   const selectorPlan = JSON.parse(fs.readFileSync(path.join(lifecycleRoot, "directory-selectors.plan.json"), "utf8"));
   const consumerTask = selectorPlan.tasks?.find((task) => task.code === "state-consumers");
   const lifecycleTask = selectorPlan.tasks?.find((task) => task.code === "state-lifecycle");

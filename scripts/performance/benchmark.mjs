@@ -405,7 +405,7 @@ async function main() {
             profile + " corpus source changed before " + mode.id + " sample " + sample);
           if (condition === "process-cold") fs.rmSync(cache, { recursive: true, force: true });
           const timeFile = path.join(scratch, profile + "-" + mode.id + "-" + condition + "-" + sample + ".time");
-          const command = [process.execPath, corpus.cliPath, "check", "--format", "json",
+          const command = [process.execPath, corpus.cliPath, "check", "--format", "json", "--full",
             "--workers", String(mode.workers), "--memory-budget", String(memoryBudgetMb), "--worker-memory", String(workerMemoryMb), "--timeout", "600000",
             "--analysis-cache", path.join(cache, "syntax")];
           const output = run(time, ["-f", "%e %U %S %M", "-o", timeFile, "--", ...command], corpus.root, 660000, [0, 1],

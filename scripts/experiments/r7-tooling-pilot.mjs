@@ -91,13 +91,13 @@ async function main() {
 
     const fullSystemRoot = path.join(scratch, "full-system-seed");
     fs.mkdirSync(fullSystemRoot, { recursive: true });
-    const seed = runSync(process.execPath, [path.join(ROOT, "packages/cli/bin/repoatlas.js"), "seed", "--profile", "full-system", "--format", "json"], fullSystemRoot);
+    const seed = runSync(process.execPath, [path.join(ROOT, "packages/cli/bin/repoatlas.js"), "seed", "--profile", "full-system", "--format", "json", "--full"], fullSystemRoot);
     const seedJson = seed.stdout ? safeJson(seed.stdout) : { value: null, error: "empty stdout" };
     const seedEntries = seedJson.value?.entries ?? seedJson.value?.seed?.entries ?? [];
     const corpusStats = treeStats(fullSystemRoot);
     evidence.corpus = {
       generatedWith: "public RepoAtlas CLI architecture command",
-      command: ["node", "packages/cli/bin/repoatlas.js", "seed", "--profile", "full-system", "--format", "json"],
+      command: ["node", "packages/cli/bin/repoatlas.js", "seed", "--profile", "full-system", "--format", "json", "--full"],
       exitCode: seed.status,
       signal: seed.signal,
       error: seed.error?.message ?? null,

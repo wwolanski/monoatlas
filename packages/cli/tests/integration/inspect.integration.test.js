@@ -58,7 +58,7 @@ describe("inspect command", () => {
     fs.writeFileSync(path.join(root, target), "export {};\n");
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
 
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
@@ -73,7 +73,7 @@ describe("inspect command", () => {
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect", target, "--format=text"], write: (line) => text.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect", target, "--format=text", "--full"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Effect: ui-local-state");
     expect(text[0]).toContain("Effective parameters:");
     expect(text[0]).toContain("ui-hooks=directory");
@@ -84,7 +84,7 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
     expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: "STATE-012" } });
@@ -106,7 +106,7 @@ describe("inspect command", () => {
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--format=text"], write: (line) => text.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--format=text", "--full"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Decision dependency: ui-local-state");
     expect(text[0]).toContain("effective value requires repository context");
     expect(text[0]).toContain("Candidate state contract: ui-state");
@@ -118,7 +118,7 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders/adapters/api"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders/adapters/api", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     expect(JSON.parse(output[0])).toEqual(inspectRepositoryPath({ root, target: "src/features/orders/adapters/api" }));
     expect(result.inspection.options.decisions.some((decision) => decision.id === "api-operations")).toBe(true);
@@ -134,7 +134,7 @@ describe("inspect command", () => {
   });
   it("renders options even when the disabled global-state extension has no node", async () => {
     const output = [];
-    await runRepoAtlas({ root: fixture(), argv: ["options", "src/app/state", "--format=text"], write: (line) => output.push(line) });
+    await runRepoAtlas({ root: fixture(), argv: ["options", "src/app/state", "--format=text", "--full"], write: (line) => output.push(line) });
     expect(output[0]).toContain("Options: global-state-engine");
     expect(output[0]).toContain("Extension option: global-state=true");
     expect(output[0]).toContain("unavailable");
@@ -158,7 +158,7 @@ describe("inspect command", () => {
       ruleId: "PURITY-001", repositoryOwner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
       repositoryScope: { kind: "business-unit", applicationId: "client", unitId: "orders" }, applicability: "applicable", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" },
     }));
-    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text"], write: (line) => output.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text", "--full"], write: (line) => output.push(line) });
     for (const text of ["Requirement: PURITY-001", "enabled: false", "Decision: ui-state-selectors=directory", "Checks: not run; policies describe declared intent."])
       expect(output[0]).toContain(text);
   });
@@ -169,7 +169,7 @@ describe("inspect command", () => {
     const before = snapshot(root);
     const writeOutput = vi.fn();
 
-    const result = await runRepoAtlas({ root, argv: ["inspect", target, ...options], write: (line) => output.push(line), writeOutput });
+    const result = await runRepoAtlas({ root, argv: ["inspect", target, ...options, "--full"], write: (line) => output.push(line), writeOutput });
 
     expect(result).toMatchObject({ ok: true, command: "inspect", errors: [], diagnostics: [] });
     expect(output).toHaveLength(1);
@@ -186,7 +186,7 @@ describe("inspect command", () => {
   it("renders architectural context, provenance, presence and declared policies as text", async () => {
     const root = fixture();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     expect(output).toHaveLength(1);
     for (const text of ["declared", 'Owner: {"kind":"business-unit","applicationId":"client","unitId":"orders","workspaceId":"client"}',
@@ -207,7 +207,7 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
     expect(result).toMatchObject({ ok: true, inspection: { status, analysis: { status: "not-run" } } });
     expect(JSON.parse(output[0]).status).toBe(status);
     expect(snapshot(root)).toEqual(before);
@@ -286,7 +286,7 @@ describe("inspect command", () => {
   it("returns exit status 0 and one JSON document for a successful executable query", () => {
     const root = fixture();
     const before = snapshot(root);
-    const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api"], { cwd: root, encoding: "utf8" });
+    const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api", "--full"], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });

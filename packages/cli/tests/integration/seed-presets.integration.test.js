@@ -47,7 +47,7 @@ describe("seed preset CLI", () => {
 
   it("previews a recipe through the ordinary seed design and workspace flow", () => {
     const root = rootDirectory();
-    const preview = runCli(root, ["seed", "--seed-preset", "warehouse-management@1", "--dry-run", "--format", "json"]);
+    const preview = runCli(root, ["seed", "--seed-preset", "warehouse-management@1", "--dry-run", "--format", "json", "--full"]);
     expect(preview.status, preview.stderr).toBe(0);
     const seed = JSON.parse(preview.stdout);
     expect(seed.dryRun).toBe(true);
@@ -59,7 +59,7 @@ describe("seed preset CLI", () => {
 
   it("keeps seed recipes separate from feature-local presets and complete designs", () => {
     const root = rootDirectory();
-    const localPreset = runCli(root, ["seed", "--seed-preset", "point-of-sale@1", "--feature", "checkout", "--preset", "backend-integration=simple@1", "--dry-run", "--format", "json"]);
+    const localPreset = runCli(root, ["seed", "--seed-preset", "point-of-sale@1", "--feature", "checkout", "--preset", "backend-integration=simple@1", "--dry-run", "--format", "json", "--full"]);
     expect(localPreset.status, localPreset.stderr).toBe(0);
     expect(JSON.parse(localPreset.stdout).design.architecture.features.checkout.presets["backend-integration"])
       .toEqual({ preset: "simple", version: 1 });

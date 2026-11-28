@@ -44,7 +44,7 @@ function writeAt(root, name, content) {
 }
 
 function command(root, args, status = 0) {
-  return JSON.parse(run(node, [cli, ...args, "--format", "json"], root, status));
+  return JSON.parse(run(node, [cli, ...args, "--format", "json", "--full"], root, status));
 }
 
 function check(root, status = 0) {

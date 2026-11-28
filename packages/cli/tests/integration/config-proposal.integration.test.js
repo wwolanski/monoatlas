@@ -39,7 +39,7 @@ describe("repoatlas config --proposal", () => {
     const { root, source } = repository(singleApplicationConfig());
     const output = [];
 
-    const result = await runRepoAtlas({ root, argv: ["config", "--proposal"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["config", "--proposal", "--full"], write: (value) => output.push(value) });
     const json = JSON.parse(output.join(""));
 
     expect(result).toMatchObject({ apiVersion: "repoatlas.config-proposal/v1", ok: true, command: "config", errors: [] });
@@ -120,10 +120,10 @@ describe("repoatlas config --proposal", () => {
     expect(JSON.parse(output.join("")).proposal).toBeNull();
   });
 
-  it("describes validation and the read-only option in command help", async () => {
+  it("describes canonical validation in command help", async () => {
     const output = [];
     await runRepoAtlas({ argv: ["help", "config"], write: (value) => output.push(value) });
-    expect(output.join("\n")).toContain("does not add missing declarations");
+    expect(output.join("\n")).toContain("Displays the declared and resolved models.");
     expect(output.join("\n")).toContain("--proposal");
     expect(output.join("\n")).not.toContain("--to-version");
   });

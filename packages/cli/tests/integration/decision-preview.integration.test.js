@@ -32,7 +32,7 @@ describe("options decision preview", () => {
     const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
     const output = [];
     const argv = ["options", "src/features/orders", "--decision", "ui-state-selectors", "--value", "directory"];
-    const result = await runRepoAtlas({ root, argv: [...argv, "--format=json"], write: (text) => output.push(text) });
+    const result = await runRepoAtlas({ root, argv: [...argv, "--format=json", "--full"], write: (text) => output.push(text) });
     expect(result.ok).toBe(true);
     const preview = JSON.parse(output.join(""));
     expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" },
@@ -106,7 +106,7 @@ describe("options decision preview", () => {
     const root = fixture();
     for (const ruleId of ["STATE-009", "STATE-010", "STATE-012"]) {
       const output = [];
-      const result = await runRepoAtlas({ root, argv: ["inspect-rule", ruleId], write: (line) => output.push(line) });
+      const result = await runRepoAtlas({ root, argv: ["inspect-rule", ruleId, "--full"], write: (line) => output.push(line) });
       expect(result.ok).toBe(true);
       expect(JSON.parse(output.join(""))).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: ruleId, kind: "rule" } });
     }

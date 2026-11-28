@@ -1,3 +1,5 @@
+import { writeJson } from "#cli/presentation/write-json.js";
+import { relativeReportPath } from "#cli/presentation/command-output.js";
 import fs from "node:fs";
 import path from "node:path";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
@@ -38,7 +40,7 @@ function textResult(label, result) {
   return lines.join("\n");
 }
 
-export async function runApplyCommand({ command, root, repositoryRoot, forwarded, format = "json", write }) {
+export async function runApplyCommand({ command, root, repositoryRoot, reportPath, forwarded, format = "json", write }) {
   let target;
   let dryRun = false;
   for (let index = 0; index < forwarded.length; index += 1) {
@@ -56,19 +58,29 @@ export async function runApplyCommand({ command, root, repositoryRoot, forwarded
   let result;
   try {
     const plan = readPlan(root, target);
+    if (reportPath && !dryRun) {
+      const relative = relativeReportPath(reportPath, repositoryRoot);
+      if (relative !== undefined && (relative.startsWith(".repoatlas/changes/") ||
+          plan?.operations?.some((operation) => operation?.path === relative || operation?.to === relative))) {
+        throw Object.assign(new Error(`--output conflicts with a plan or recovery path: ${relative}`), { code: "OUTPUT_CONFLICT" });
+      }
+    }
     if (command === "apply") {
       result = await applyRepositoryChangePlan({ root: repositoryRoot, plan, dryRun });
     } else {
       result = recoverRepositoryChangePlan({ root: repositoryRoot, plan, dryRun });
     }
   } catch (error) {
+    if (error.code === "OUTPUT_CONFLICT") throw error;
     const errors = [{ code: error.code ?? "PLAN_APPLICATION_ERROR", message: error.message }];
     const output = { apiVersion, ok: false, status: "failed", planId: null, root: repositoryRoot, dryRun, issues: [], verification: { status: "not-run", diagnostics: [], errors, summary: "Plan processing failed before verification." } };
-    write(format === "json" ? JSON.stringify(output) : `ERROR ${errors[0].code}\n${errors[0].message}`);
+    if (format === "json") writeJson(write, output);
+    else write(`ERROR ${errors[0].code}\n${errors[0].message}`);
     return { ok: false, command, diagnostics: [], errors, [label]: output };
   }
 
   const output = { apiVersion, ...result };
-  write(format === "json" ? JSON.stringify(output) : textResult(label, output));
+  if (format === "json") writeJson(write, output);
+  else write(textResult(label, output));
   return { ok: output.ok, command, diagnostics: output.verification?.diagnostics ?? [], errors: output.verification?.errors ?? [], [label]: output };
 }

@@ -41,14 +41,14 @@ describe("repository design seed CLI transport", () => {
     const design = createRepositoryDesign(config);
     fs.writeFileSync(path.join(root, "design.json"), JSON.stringify(design, null, 2) + "\n");
 
-    const preview = runCli(root, ["seed", "--design", "design.json", "--dry-run", "--format=json"]);
+    const preview = runCli(root, ["seed", "--design", "design.json", "--dry-run", "--format=json", "--full"]);
     expect(preview.status, preview.stderr).toBe(0);
     const previewResult = JSON.parse(preview.stdout);
     expect(previewResult.dryRun).toBe(true);
     expect(previewResult.projection.some((entry) => entry.path === "apps/storefront/src/app/main.ts")).toBe(true);
     expect(fs.readdirSync(root)).toEqual(["design.json"]);
 
-    const written = runCli(root, ["seed", "--design", "design.json", "--format=json"]);
+    const written = runCli(root, ["seed", "--design", "design.json", "--format=json", "--full"]);
     expect(written.status, written.stderr).toBe(0);
     const writeResult = JSON.parse(written.stdout);
     expect(writeResult.dryRun).toBe(false);

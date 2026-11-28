@@ -48,24 +48,24 @@ afterEach(() => {
 });
 
 describe("repoatlas CLI", () => {
-  it("documents the stable quality commands", async () => {
+  it.each([
+    ["verify", ["repoatlas help verify typecheck", "repoatlas help verify dead-code", "repoatlas help verify report"]],
+    ["explore", ["repoatlas help explore context", "repoatlas help explore options"]],
+    ["policy", ["repoatlas help policy rules", "repoatlas help policy inspect-rule"]],
+    ["setup", ["repoatlas help setup sync", ".repoatlas/config.yaml"]],
+  ])("documents the stable commands under %s help", async (topic, entries) => {
     const output = [];
     await expect(
-      runRepoAtlas({ argv: ["--help"], write: (line) => output.push(line) }),
+      runRepoAtlas({ argv: ["help", topic], write: (line) => output.push(line) }),
     ).resolves.toMatchObject({ ok: true, command: "help" });
-    expect(output.join("\n")).toContain("repoatlas typecheck");
-    expect(output.join("\n")).toContain("repoatlas dead-code");
-    expect(output.join("\n")).toContain("repoatlas rules");
-    expect(output.join("\n")).toContain("repoatlas inspect-rule [ID]");
-    expect(output.join("\n")).toContain("repoatlas sync");
-    expect(output.join("\n")).toContain(".repoatlas/config.yaml");
+    for (const entry of entries) expect(output.join("\n")).toContain(entry);
     expect(output.join("\n")).not.toMatch(/^\s*--dry-run(?:\s|$)/m);
   });
 
-  it("inspects a rule as versioned JSON by default and text on request", async () => {
+  it("inspects full rule metadata as versioned JSON or text on request", async () => {
     const jsonOutput = [];
     const jsonResult = await runRepoAtlas({
-      argv: ["inspect-rule", "IMPORT-002"],
+      argv: ["inspect-rule", "IMPORT-002", "--full"],
       write: (line) => jsonOutput.push(line),
     });
     const inspection = JSON.parse(jsonOutput.join(""));
@@ -85,7 +85,7 @@ describe("repoatlas CLI", () => {
 
     const textOutput = [];
     await runRepoAtlas({
-      argv: ["inspect-rule", "structure-001", "--format", "text"],
+      argv: ["inspect-rule", "structure-001", "--format", "text", "--full"],
       write: (line) => textOutput.push(line),
     });
     expect(textOutput.join("\n")).toContain(
@@ -100,7 +100,10 @@ describe("repoatlas CLI", () => {
     ).rejects.toThrow(/inspect-rule <ID>/);
     await expect(
       runRepoAtlas({ argv: ["inspect-rule", "UNKNOWN-999"], write() {} }),
-    ).rejects.toThrow(/Unknown RepoAtlas rule ID/);
+    ).rejects.toThrow(/^Unknown RepoAtlas rule ID "UNKNOWN-999"\. Run repoatlas rules --search <QUERY> to find matching IDs\. Use repoatlas inspect-rule --workspace <ID> for repository rules\.$/);
+    await expect(runRepoAtlas({
+      argv: ["inspect-rule", "--workspace", "UNKNOWN-999", "--provider-rule", "no-console"], write() {},
+    })).rejects.toThrow(/Use repoatlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>/);
   });
 
   it("inspects installed provider rules through an explicit upstream path", async () => {
@@ -126,7 +129,7 @@ describe("repoatlas CLI", () => {
     })).rejects.toThrow(/Retired RepoAtlas rule ID/);
   });
 
-  it("discovers repository-owned rule metadata", async () => {
+  it("discovers and explicitly inspects repository-owned rule metadata", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspect-custom-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
@@ -148,40 +151,109 @@ describe("repoatlas CLI", () => {
     const output = [];
     await runRepoAtlas({
       root,
+      argv: ["rules", "--search", "custom-101", "--format", "json"],
+      write: (line) => output.push(line),
+    });
+
+    const discovered = {
+      id: "CUSTOM-101",
+      summary: "Repository-owned policy.",
+    };
+    expect(JSON.parse(output.join("")).rules).toEqual([discovered]);
+    await expect(runRepoAtlas({ root, argv: ["inspect-rule", discovered.id], write() {} }))
+      .rejects.toThrow(/inspect-rule --workspace <ID>/);
+
+    const json = [];
+    const result = await runRepoAtlas({
+      root,
+      argv: ["inspect-rule", "--workspace", "custom-101", "--full"],
+      write: (line) => json.push(line),
+    });
+    expect(JSON.parse(json[0])).toEqual(result.inspection);
+    expect(result.inspection).toMatchObject({
+      apiVersion: "repoatlas.rule-inspection/v3",
+      rule: {
+        ...discovered,
+        reason: "This repository-owned policy records a local requirement.",
+        fix: "Apply the correction described by the repository policy.",
+      },
+      configuration: {
+        path: "rules.CUSTOM-101",
+        architecture: { status: "unmapped", effects: [], reason: "This local policy has no declared architecture effects." },
+      },
+    });
+
+    const text = [];
+    await runRepoAtlas({ root, argv: ["inspect-rule", "--workspace=CUSTOM-101", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0]).toContain("Configuration path: rules.CUSTOM-101");
+    expect(text[0]).toContain(result.inspection.rule.fix);
+    await expect(runRepoAtlas({ root, argv: ["inspect-rule", "--workspace=IMPORT-002"], write() {} }))
+      .resolves.toMatchObject({ inspection: { apiVersion: "repoatlas.rule-inspection/v4", architecture: { ruleId: "IMPORT-002" } } });
+  });
+
+  it("prints a compact first page of rule IDs and summaries by default", async () => {
+    const output = [];
+    await runRepoAtlas({
       argv: ["rules"],
       write: (line) => output.push(line),
     });
 
-    expect(JSON.parse(output.join("")).rules).toContainEqual(expect.objectContaining({
-      id: "CUSTOM-101",
-      summary: "Repository-owned policy.",
-    }));
+    const [heading, ...lines] = output[0].split("\n");
+    expect(heading).toMatch(/^Showing rules 1–20 of \d+\.$/);
+    expect(lines.slice(0, -2)).toHaveLength(20);
+    expect(lines.slice(0, -2).every((line) => /^[A-Z0-9-]+ — \S/.test(line))).toBe(true);
+    expect(lines.at(-2)).toContain("--offset 20");
+    expect(lines.at(-1)).toContain("repoatlas inspect-rule <ID>");
+    expect(lines.at(-1)).toContain("repoatlas inspect-rule --workspace <ID>");
   });
 
-  it("prints registry requirement metadata with a versioned discovery contract", async () => {
-    const compactOutput = [];
-    await runRepoAtlas({
-      argv: ["rules"],
-      write: (line) => compactOutput.push(line),
-    });
+  it("filters discovery before paging and returns a versioned compact JSON payload", async () => {
+    const discover = async (...options) => {
+      const output = [];
+      await runRepoAtlas({ argv: ["rules", "--format=json", ...options], write: (line) => output.push(line) });
+      return JSON.parse(output[0]);
+    };
 
-    const compactRegistry = JSON.parse(compactOutput.join(""));
-    expect(compactRegistry.apiVersion).toBe("repoatlas.rule-discovery/v2");
-    expect(compactRegistry.rules.find(({ id }) => id === "TYPE-006")).toMatchObject({
-      id: "TYPE-006",
-      summary: "A file inside a types/ tree must not be named types.ts.",
+    const first = await discover("--search=tYpE-00", "--limit", "2");
+    expect(first).toMatchObject({
+      apiVersion: "repoatlas.rule-discovery/v3",
+      pagination: { total: expect.any(Number), offset: 0, limit: 2, nextOffset: 2 },
     });
-    expect(
-      compactRegistry.rules.every(
-        (rule) => rule.kind && rule.family && rule.subject && rule.reason && rule.fix && rule.parametersSchema,
-      ),
-    ).toBe(true);
+    expect(first.rules.map(({ id }) => id)).toEqual(["TYPE-001", "TYPE-002"]);
+    const rest = await discover("--search", "type-00", "--limit=50", "--offset=2");
+    expect(rest.pagination).toEqual({ total: first.pagination.total, offset: 2, limit: 50, nextOffset: null });
+    const all = [...first.rules, ...rest.rules];
+    expect(all.map(({ id }) => id)).toEqual(all.map(({ id }) => id).sort());
+    expect(new Set(all.map(({ id }) => id)).size).toBe(first.pagination.total);
+    expect(all).toContainEqual({ id: "TYPE-006", summary: "A file inside a types/ tree must not be named types.ts." });
+    expect(await discover("--search", "type-006 types.ts")).toMatchObject({
+      rules: [{ id: "TYPE-006" }], pagination: { total: 1, nextOffset: null },
+    });
+    expect(await discover("--search", "no-such-rule-ever")).toMatchObject({
+      rules: [], pagination: { total: 0, nextOffset: null },
+    });
+    expect(await discover("--search=type-006", "--offset=3")).toMatchObject({
+      rules: [], pagination: { total: 1, offset: 3, nextOffset: null },
+    });
   });
 
-  it("directs removed full rule output to inspect-rule", async () => {
-    await expect(
-      runRepoAtlas({ argv: ["rules", "--full"], write() {} }),
-    ).rejects.toThrow(/inspect-rule <ID>/);
+  it.each([
+    [["--limit=0"], /--limit must be an integer from 1 to 50/],
+    [["--limit=51"], /--limit must be an integer from 1 to 50/],
+    [["--offset=1.5"], /--offset must be a non-negative safe integer/],
+    [["--offset=9007199254740992"], /--offset must be a non-negative safe integer/],
+    [["--search", "  "], /--search requires a value/],
+    [["--limit=1", "--limit=2"], /--limit may only be specified once/],
+  ])("rejects invalid discovery options %j", async (args, error) => {
+    await expect(runRepoAtlas({ argv: ["rules", ...args], write() {} })).rejects.toThrow(error);
+  });
+
+  it("keeps the discovery page bounded when full output is requested", async () => {
+    const output = [];
+    await runRepoAtlas({ argv: ["rules", "--full", "--limit=3", "--format=json"], write: (line) => output.push(line) });
+    const discovery = JSON.parse(output[0]);
+    expect(discovery.rules).toHaveLength(3);
+    expect(discovery.pagination).toMatchObject({ offset: 0, limit: 3, nextOffset: 3 });
   });
 
   it("initializes .repoatlas without overwriting files", async () => {
@@ -241,7 +313,7 @@ describe("repoatlas CLI", () => {
 
     const result = await runRepoAtlas({
       root,
-      argv: ["init", "--proposal", "--format", "json"],
+      argv: ["init", "--proposal", "--format", "json", "--full"],
       write: (line) => output.push(line),
     });
     const proposal = JSON.parse(output.join(""));

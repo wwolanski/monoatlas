@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outputAnalysisExecution, outputExecutionSummary } from "@cli/presentation/execution.js";
+import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "@cli/presentation/execution.js";
 
 function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" },
   executor = { provider: "repoatlas", integration: "native", rule: "workspace-graph" },
@@ -9,9 +9,11 @@ function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId:
     coverage, description, ...(projects ? { projects } : {}) }, ...(error ? { error } : {}) };
 }
 
-function render(records) {
+function render(records, limit) {
   const lines = [];
-  outputExecutionSummary({ records, write: (line) => lines.push(line) });
+  const write = (line) => lines.push(line);
+  outputExecutionSummary({ records, write });
+  outputOtherExecutionOutcomes({ records, limit, write });
   return lines;
 }
 
@@ -22,7 +24,7 @@ describe("compact execution presentation", () => {
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain("completed (observed): 1000");
     expect(lines.join("\n")).toContain("not a clean result");
-    expect(lines.join("\n")).toContain("--format json");
+    expect(lines.join("\n")).toContain("--select /execution/records");
     expect(lines.join("\n")).not.toContain("admin-ui");
     expect(lines.join("\n")).not.toContain("passed");
   });
@@ -98,6 +100,19 @@ describe("compact execution presentation", () => {
   it("never hides an attached provider error behind an observed status", () => {
     expect(render([record({ error: "Provider integrity error" })]).join("\n"))
       .toContain("Error: Provider integrity error");
+  });
+
+  it("prioritizes failed scopes when only some groups fit in the text preview", () => {
+    const records = [record({ status: "disabled", coverage: "unknown" }),
+      record({ owner: { kind: "application", applicationId: "worker", workspaceId: "worker" },
+        status: "failed", coverage: "unknown", error: "Compiler could not start" })];
+    const text = render(records, 1).join("\n");
+    expect(text).toContain("disabled (unknown): 1");
+    expect(text).toContain("failed (unknown): 1");
+    expect(text).toContain("Application worker");
+    expect(text).toContain("Compiler could not start");
+    expect(text).not.toContain("Workspace admin-ui");
+    expect(text).toContain("Showing 1 of 2 other execution outcomes");
   });
 
   it("groups rules sharing an executor even when executor metadata repeats their individual IDs", () => {

@@ -7,9 +7,9 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   const records = [];
   const gate = (id, detail = {}) => records.push({ id, status: "passed", ...detail });
   const command = async (executable, args, statuses = [0], cwd) => {
-    const result = await run(process.execPath, [executable, ...args, "--format", "json"], cwd, statuses);
+    const result = await run(process.execPath, [executable, ...args, "--format", "json", "--full"], cwd, statuses);
     let value;
-    try { value = JSON.parse(result.stdout); } catch { /* Help and expected CLI errors can be plain text. */ }
+    try { value = JSON.parse(result.stdout); } catch { /* Expected CLI errors can be plain text. */ }
     return { ...result, value };
   };
   const outputJson = (result, label) => {
@@ -52,11 +52,18 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   await run("git", ["init", "--quiet"], consumerRoot, [0]);
 
   const testsHelp = await run(process.execPath, [cli, "tests", "--help"], consumerRoot, [0]);
-  for (const option of ["--suite ID", "--variant ID", "--gate ID", "--force", "--evidence FILE", "--profile NAME", "--format text|json"]) {
-    assert.ok(testsHelp.stdout.includes(option), `installed tests help must document ${option}`);
-  }
-  for (const example of ["tests discover --suite", "tests run --gate", "tests verify --gate", "repoatlas.test-bridge/v1"]) {
-    assert.ok(testsHelp.stdout.includes(example), `installed tests help must describe ${example}`);
+  const operationHelp = {
+    discover: ["--suite ID", "--variant ID", "tests discover --suite"],
+    run: ["--gate ID", "--force", "--format text|json", "tests run --gate"],
+    verify: ["--evidence FILE", "tests verify --gate"],
+    example: ["--profile NAME", "repoatlas.test-bridge/v1"],
+  };
+  for (const [operation, details] of Object.entries(operationHelp)) {
+    assert.ok(testsHelp.stdout.includes(`repoatlas help tests ${operation}`));
+    const detail = await run(process.execPath, [cli, "help", "tests", operation], consumerRoot, [0]);
+    for (const entry of details) {
+      assert.ok(detail.stdout.includes(entry), `installed tests ${operation} help must document ${entry}`);
+    }
   }
 
   // Ask the installed CLI for the exact public schema and complete authoring examples.
@@ -84,8 +91,8 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   writeJson(consumerRoot, ".repoatlas/config.yaml", missingExecutorDeclaration);
   const missingToolingResult = await command(cli, ["config", "--proposal"], [1], consumerRoot);
   assert.match(`${missingToolingResult.stdout ?? ""}${missingToolingResult.stderr ?? ""}${JSON.stringify(missingToolingResult.value ?? "")}`, /tooling\.testing|testing/i);
-  const planHelp = await command(cli, ["plan", "--help"], [0], consumerRoot);
-  assert.match(`${planHelp.stdout ?? ""}${planHelp.value ?? ""}`, /configure-testing-system/);
+  const planHelp = await run(process.execPath, [cli, "plan", "--help"], consumerRoot, [0]);
+  assert.match(planHelp.stdout, /configure-testing-system/);
   assert.ok(exampleOutput.scenarioTargets.some(({ target }) => target === "repository"));
   assert.match(exampleOutput.notes.join(" "), /#unit.*#responsibility/);
   writeJson(consumerRoot, ".repoatlas/config.yaml", exampleConfig);

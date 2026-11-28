@@ -25,7 +25,7 @@ describe("informational reference on an uninitialized repository", () => {
   it("shows the default reference without requiring or creating config", async () => {
     const root = temporaryRoot();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--full"], write: (value) => output.push(value) });
     expect(result.ok).toBe(true);
     expect(result.reference.profile).toBe("feature-layered");
     expect(JSON.parse(output.join("")).nodes.length).toBeGreaterThan(0);
@@ -44,7 +44,7 @@ describe("informational reference on an uninitialized repository", () => {
     await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
 
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--full"], write: (value) => output.push(value) });
 
     expect(result.ok).toBe(true);
     expect(result.reference.catalogVersion).toBe(1);

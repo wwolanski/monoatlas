@@ -50,7 +50,7 @@ function materialize(project, directory, installedModules) {
 }
 
 function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
-  const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+  const execution = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -231,7 +231,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
       kind: "configure-state", scope: { kind: "application", applicationId: "client" }, feature: "orders",
       decisions: { "state-engine": engine, "ui-state-engine": engine },
     }, null, 2));
-    const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json"], noDemoRoot));
+    const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json", "--full"], noDemoRoot));
     const configPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
     const configBefore = fs.readFileSync(configPath, "utf8");
     const manifestBefore = fs.readFileSync(manifestPath, "utf8");

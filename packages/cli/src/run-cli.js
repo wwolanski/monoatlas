@@ -8,29 +8,31 @@ export async function runRepoAtlas({
   writeOutput,
   signal,
 } = {}) {
-  const {
-    command,
-    helpCommand,
-    format: requestedFormat,
-    detailed,
-    forwarded,
-    scope,
-    gitBase,
-    execution,
-    cacheDirectory,
-  } = parseArguments(argv, { root });
-
-  if (command === "help") {
-    await printHelp(write, helpCommand);
-    return { ok: true, command, diagnostics: [], errors: [] };
+  const parsed = parseArguments(argv, { root });
+  if (parsed.command === "help") {
+    await printHelp(write, parsed.helpCommand);
+    return { ok: true, command: "help", diagnostics: [], errors: [] };
   }
 
+  const { createCommandOutput } = await import("#cli/presentation/command-output.js");
+  const output = createCommandOutput({ root, command: parsed.command, output: parsed.output, write, writeOutput });
+  const result = await executeCommand({ ...parsed, root, signal, reportPath: output.target,
+    write: output.write, writeOutput: output.writeOutput });
+  output.finish(result);
+  return result;
+}
+
+async function executeCommand({ command, format: requestedFormat, detailed, output, forwarded, scope, gitBase,
+  execution, cacheDirectory, root, signal, reportPath, write, writeOutput }) {
+  if (command === "report") {
+    const { runReportCommand } = await import("#cli/commands/report.js");
+    return runReportCommand({ root, forwarded, full: output.full, write });
+  }
   const { resolveRepositoryRoot } = await import("@repoatlas/analyzer/workspace");
   const repositoryRoot = resolveRepositoryRoot(root);
-
   if (command === "context") {
     const { runContextCommand } = await import("#cli/commands/context.js");
-    return runContextCommand({ root, forwarded, format: requestedFormat, write });
+    return runContextCommand({ root, forwarded, format: requestedFormat, full: output.full, write });
   }
   if (command === "review") {
     const { runReviewCommand } = await import("#cli/commands/review.js");
@@ -44,17 +46,17 @@ export async function runRepoAtlas({
 
   if (["plan", "validate-plan"].includes(command)) {
     const { runPlanCommand } = await import("#cli/commands/plan.js");
-    return runPlanCommand({ command, root, forwarded, format: requestedFormat, write });
+    return runPlanCommand({ command, root, forwarded, format: requestedFormat, reportPath, write });
   }
 
   if (["apply", "recover-plan"].includes(command)) {
     const { runApplyCommand } = await import("#cli/commands/apply.js");
-    return runApplyCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });
+    return runApplyCommand({ command, root, repositoryRoot, reportPath, forwarded, format: requestedFormat ?? "json", write });
   }
 
   if (["inspect", "options"].includes(command)) {
     const { runInspectCommand } = await import("#cli/commands/inspect.js");
-    return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, write });
+    return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, full: output.full, write });
   }
 
   if (["seed", "reference", "decisions"].includes(command)) {
@@ -65,6 +67,7 @@ export async function runRepoAtlas({
       repositoryRoot,
       forwarded,
       format: requestedFormat,
+      reportPath,
       write,
     });
   }
@@ -78,7 +81,7 @@ export async function runRepoAtlas({
       process.on("SIGTERM", cancel);
     }
     try {
-      return await runTestingCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write,
+      return await runTestingCommand({ root, repositoryRoot, forwarded, format: requestedFormat ?? "json", full: output.full, write,
         signal: signal ?? controller.signal });
     } finally {
       if (controller) {
@@ -90,7 +93,7 @@ export async function runRepoAtlas({
 
   if (["init", "sync"].includes(command)) {
     const { runWorkspaceCommand } = await import("#cli/commands/workspace.js");
-    return runWorkspaceCommand({ command, repositoryRoot, forwarded, format: requestedFormat, write });
+    return runWorkspaceCommand({ command, repositoryRoot, forwarded, format: requestedFormat, reportPath, write });
   }
 
   if (["rules", "inspect-rule"].includes(command)) {
@@ -99,6 +102,6 @@ export async function runRepoAtlas({
   }
 
   const { runAnalysisCommand } = await import("#cli/commands/analysis.js");
-  return runAnalysisCommand({ command, repositoryRoot, requestedFormat, detailed, forwarded, scope, gitBase,
+  return runAnalysisCommand({ command, repositoryRoot, requestedFormat, detailed, full: output.full, forwarded, scope, gitBase,
     execution, cacheDirectory, write, writeOutput, signal });
 }

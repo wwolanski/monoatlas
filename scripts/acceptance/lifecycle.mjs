@@ -1,44 +1,117 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
+import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
+import { resolvePackageManager } from "./package-manager.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
-const cliPath = path.join(repositoryRoot, "packages/cli/bin/repoatlas.js");
 const fixtureDirectory = path.join(scriptDirectory, "fixtures");
-const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "repoatlas-acceptance-"));
+const temporaryRoot = path.join(scratch, "consumer");
+const toolsRoot = path.join(scratch, "tools");
+const cliPath = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
 const timeout = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
 const keepOnFailure = process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
 let failed = false;
 
-function command(args, { expectedStatus = 0, timeoutMs = timeout } = {}) {
-  const result = spawnSync(process.execPath, [cliPath, ...args], {
-    cwd: temporaryRoot,
+function run(executable, args, cwd, expectedStatus = 0) {
+  const result = spawnSync(executable, args, {
+    cwd,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
-    timeout: timeoutMs,
+    timeout,
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });
   if (result.error) throw result.error;
   assert.equal(
     result.status,
     expectedStatus,
-    `repoatlas ${args.join(" ")} exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+    `${executable} ${args.join(" ")} exited ${result.status}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
   );
   return result.stdout.trim();
 }
 
-function readJsonOutput(args, options) {
-  const output = command(args, options);
+function readJsonOutput(args, { expectedStatus = 0, full = true } = {}) {
+  const argumentsWithFormat = [...args, "--format", "json", ...(full ? ["--full"] : [])];
+  const output = run(process.execPath, [cliPath, ...argumentsWithFormat], temporaryRoot, expectedStatus);
   try {
     return JSON.parse(output);
   } catch (error) {
     throw new Error(`Expected JSON from repoatlas ${args.join(" ")}: ${error.message}\n${output}`);
   }
+}
+
+function installCli() {
+  const npm = resolvePackageManager("npm");
+  fs.mkdirSync(toolsRoot);
+  fs.writeFileSync(path.join(toolsRoot, "package.json"), JSON.stringify({ name: "repoatlas-lifecycle-tools", private: true }));
+  const tarballs = ["analyzer", "cli"].map((name) => {
+    const packed = JSON.parse(run(npm.executable, [...npm.args, "pack", "--json", "--pack-destination", scratch],
+      path.join(repositoryRoot, "packages", name)));
+    return path.join(scratch, packed[0].filename);
+  });
+  run(npm.executable, [...npm.args, "install", "--ignore-scripts", "--no-audit", "--no-fund",
+    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], toolsRoot);
+  assert.ok(fs.existsSync(cliPath), `Installed CLI entrypoint not found: ${cliPath}`);
+}
+
+function checkCliDiscoveryAndOutput() {
+  const discovery = readJsonOutput(["rules"], { full: false });
+  assert.equal(discovery.apiVersion, "repoatlas.rule-discovery/v3");
+  assert.equal(discovery.pagination.offset, 0);
+  assert.equal(discovery.rules.length, discovery.pagination.limit);
+  assert.equal(discovery.pagination.nextOffset, discovery.rules.length);
+  assert.ok(discovery.pagination.total > discovery.rules.length);
+  for (const rule of discovery.rules) {
+    assert.deepEqual(Object.keys(rule).sort(), ["id", "summary"]);
+    assert.ok(rule.summary.trim());
+  }
+  const secondPage = readJsonOutput(["rules", "--offset", String(discovery.pagination.nextOffset)]);
+  assert.equal(secondPage.pagination.total, discovery.pagination.total);
+  assert.equal(secondPage.pagination.offset, discovery.pagination.nextOffset);
+  assert.ok(secondPage.rules.length > 0 && secondPage.rules.length <= discovery.pagination.limit);
+  assert.ok(secondPage.rules.every(({ id }) => !discovery.rules.some((rule) => rule.id === id)));
+  const search = readJsonOutput(["rules", "--search", "TYPE-004", "--limit", "1"], { full: false });
+  assert.deepEqual(search.rules.map(({ id }) => id), ["TYPE-004"]);
+  assert.equal(search.pagination.nextOffset, null);
+  console.log("PASS installed rules discovery returns compact, paginated search results");
+
+  const previewCommand = ["seed", "--feature", "orders", "--dry-run"];
+  const overview = readJsonOutput(previewCommand, { full: false });
+  assert.equal(overview.apiVersion, "repoatlas.output-overview/v1");
+  assert.equal(overview.command, "seed");
+  assert.ok(overview.fields.some(({ pointer }) => pointer === "/files"));
+  const full = readJsonOutput(previewCommand);
+  assert.equal(full.apiVersion, "repoatlas.seed/v2");
+  assert.ok(full.projection.length > 0);
+  assert.ok(JSON.stringify(overview).length < JSON.stringify(full).length);
+
+  const reportPath = path.join(scratch, "seed preview report.json");
+  const exportArguments = [cliPath, ...previewCommand, "--output", reportPath];
+  const receipt = JSON.parse(run(process.execPath, exportArguments, temporaryRoot));
+  assert.equal(receipt.apiVersion, "repoatlas.output-file/v1");
+  assert.equal(receipt.path, reportPath);
+  assert.deepEqual(JSON.parse(fs.readFileSync(reportPath, "utf8")), full);
+  run(process.execPath, exportArguments, temporaryRoot, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(reportPath, "utf8")), full);
+
+  const selectFiles = ["report", reportPath, "--select", "/files", "--limit", "5"];
+  const files = readJsonOutput(selectFiles, { full: false });
+  assert.equal(files.apiVersion, "repoatlas.output-page/v1");
+  assert.equal(files.pointer, "/files");
+  assert.equal(files.total, full.files.length);
+  assert.equal(files.offset, 0);
+  assert.equal(files.nextOffset, 5);
+  assert.deepEqual(files.value, full.files.slice(0, 5));
+  const moreFiles = readJsonOutput([...selectFiles, "--offset", String(files.nextOffset)], { full: false });
+  assert.equal(moreFiles.offset, files.nextOffset);
+  assert.deepEqual(moreFiles.value, full.files.slice(5, 10));
+  assert.equal(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")), false);
+  console.log("PASS installed CLI previews, exports, and pages through a complete seed report");
 }
 
 function writeFixture(relativePath, fixtureName) {
@@ -78,20 +151,20 @@ function checkLintSelection(projection) {
   };
   const eslintRecords = (analysis) => analysis.execution.records.filter(({ executor }) => executor.provider === "eslint");
 
-  const defaults = readJsonOutput(["check", "--format", "json"]);
+  const defaults = readJsonOutput(["check"]);
   assertSeedProviderOutcome(defaults, { root: temporaryRoot, projections: [projection] });
   assertTypesCompleted(defaults);
   assert.ok(eslintRecords(defaults).some(({ owner, status, scope }) =>
     owner.applicationId === "client" && status === "completed" && scope.coverage === "observed" && scope.paths.length > 0));
 
-  const eslintOnly = readJsonOutput(["check", "--eslint-only", "--format", "json"]);
+  const eslintOnly = readJsonOutput(["check", "--eslint-only"]);
   assertSeedProviderOutcome(eslintOnly, { root: temporaryRoot });
   assert.deepEqual(ownedTypes(eslintOnly.execution.records), [], "ESLint-only must not execute type-locality");
   assert.ok(eslintRecords(eslintOnly).some(({ owner, status }) => owner.applicationId === "client" && status === "completed"));
   const eslintOnlyOwner = eslintOnly.coverage.owners.find(({ owner }) => owner.applicationId === "client");
   assert.deepEqual(ownedTypes(eslintOnlyOwner.records), [], "ESLint-only coverage must not claim a type-locality execution");
 
-  const checksOnly = readJsonOutput(["lint", "--checks-only", "--format", "json"]);
+  const checksOnly = readJsonOutput(["lint", "--checks-only"]);
   assertSeedProviderOutcome(checksOnly, { root: temporaryRoot, participantProjections: [projection] });
   assertTypesCompleted(checksOnly);
   assert.ok(eslintRecords(checksOnly).length > 0);
@@ -127,7 +200,7 @@ function writeModuleExtensionCases(corrected) {
 
 function checkModuleExtensions() {
   writeModuleExtensionCases(false);
-  const negative = readJsonOutput(["lint", "--eslint-only", "--format", "json"], { expectedStatus: 1 });
+  const negative = readJsonOutput(["lint", "--eslint-only"], { expectedStatus: 1 });
   const expected = [
     "client/src/features/orders/domain/extension-commonjs.cjs:IMPORT-001",
     "client/src/features/orders/domain/extension-commonjs.cjs:import-x/no-unresolved",
@@ -142,7 +215,7 @@ function checkModuleExtensions() {
   assert.deepEqual(diagnosticKeys(negative), expected);
 
   writeModuleExtensionCases(true);
-  const corrected = readJsonOutput(["lint", "--eslint-only", "--format", "json"]);
+  const corrected = readJsonOutput(["lint", "--eslint-only"]);
   assertSeedProviderOutcome(corrected, { root: temporaryRoot });
   for (const extension of ["mjs", "cjs", "mts", "cts"]) {
     assert.ok(fs.existsSync(path.join(temporaryRoot, `client/src/features/orders/domain/extension-esm.${extension}`))
@@ -160,20 +233,15 @@ function checkModuleExtensions() {
 }
 
 try {
-  assert.ok(fs.existsSync(cliPath), `CLI entrypoint not found: ${cliPath}`);
-  const repositoryInit = spawnSync("git", ["init", "--quiet"], {
-    cwd: temporaryRoot,
-    encoding: "utf8",
-  });
-  if (repositoryInit.error) throw repositoryInit.error;
-  assert.equal(repositoryInit.status, 0, `git init failed: ${repositoryInit.stderr}`);
+  installCli();
+  fs.mkdirSync(temporaryRoot);
+  run("git", ["init", "--quiet"], temporaryRoot);
+  checkCliDiscoveryAndOutput();
 
-  const seed = readJsonOutput(["seed", "--feature", "orders", "--format", "json"]);
+  const seed = readJsonOutput(["seed", "--feature", "orders"]);
   assert.equal(seed.apiVersion, "repoatlas.seed/v2");
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")));
-  // Lifecycle acceptance uses the installed workspace stack; packaged consumers
-  // are verified independently by the React and Query acceptance suites.
   fs.symlinkSync(path.join(repositoryRoot, "node_modules"), path.join(temporaryRoot, "node_modules"), "junction");
   console.log("PASS seed created the configured orders repository");
 
@@ -186,7 +254,7 @@ try {
   writeFixture(modelPath, "domain-model.ts");
   const cleanModel = fs.readFileSync(modelFile);
   fs.writeFileSync(indexFile, `${generatedIndex}\n${fixtureIndex}`);
-  const cleanCheck = readJsonOutput(["check", "--format", "json"]);
+  const cleanCheck = readJsonOutput(["check"]);
   assertSeedProviderOutcome(cleanCheck, { root: temporaryRoot, projections: [seed.projection] });
   console.log("PASS legitimate feature source has only expected seed placeholder warnings");
 
@@ -200,7 +268,7 @@ try {
     modelFile,
     'import { component } from "@/features/orders/ui/components/order-component.js";\nexport const model = (() => { void component; return "order-1"; })();\n',
   );
-  const negativeCheck = readJsonOutput(["check", "--format", "json"], { expectedStatus: 1 });
+  const negativeCheck = readJsonOutput(["check"], { expectedStatus: 1 });
   const seedWarningKeys = assertSeedProviderOutcome(negativeCheck, {
     root: temporaryRoot,
     projections: [seed.projection],
@@ -221,7 +289,7 @@ try {
 
   const restoreConfig = appendRuleControl("BOUNDARY-003", { severity: "warning" });
   try {
-    const controlledCheck = readJsonOutput(["check", "--format", "json"]);
+    const controlledCheck = readJsonOutput(["check"]);
     const controlledWarningKeys = assertSeedProviderOutcome(controlledCheck, {
       root: temporaryRoot,
       projections: [seed.projection],
@@ -239,7 +307,7 @@ try {
   fs.writeFileSync(modelFile, cleanModel);
   fs.rmSync(path.join(temporaryRoot, componentPath));
   fs.writeFileSync(indexFile, `${generatedIndex}\n${fixtureIndex}`);
-  const restoredCheck = readJsonOutput(["check", "--format", "json"]);
+  const restoredCheck = readJsonOutput(["check"]);
   assertSeedProviderOutcome(restoredCheck, { root: temporaryRoot, projections: [seed.projection] });
   console.log("PASS restored source has no unexpected diagnostics");
 
@@ -263,7 +331,7 @@ try {
   assert.equal(application.dryRun, false);
   assert.deepEqual(application.verification?.errors ?? [], []);
   assert.equal(fs.existsSync(path.join(temporaryRoot, "client/src/features/billing/index.ts")), true);
-  const finalCheck = readJsonOutput(["check", "--format", "json"]);
+  const finalCheck = readJsonOutput(["check"]);
   assertSeedProviderOutcome(finalCheck, {
     root: temporaryRoot,
     projections: [seed.projection],
@@ -276,6 +344,6 @@ try {
   console.error(`Acceptance lifecycle failed in ${temporaryRoot}`);
   throw error;
 } finally {
-  if (!failed || !keepOnFailure) fs.rmSync(temporaryRoot, { recursive: true, force: true });
-  else console.error(`Kept failed acceptance repository at ${temporaryRoot}`);
+  if (!failed || !keepOnFailure) fs.rmSync(scratch, { recursive: true, force: true });
+  else console.error(`Kept acceptance files at ${scratch}`);
 }

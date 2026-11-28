@@ -61,7 +61,7 @@ describe("CLI change plans", () => {
   it("returns one deterministic JSON document without writes or extension execution", async () => {
     const root = fixture();
     const before = tree(root);
-    const { result, output } = await run(root, ["plan", "request.json"]);
+    const { result, output } = await run(root, ["plan", "request.json", "--full"]);
     expect(result.ok).toBe(true);
     const plan = JSON.parse(output);
     expect(plan.apiVersion).toBe("repoatlas.change-plan/v3");
@@ -75,7 +75,7 @@ describe("CLI change plans", () => {
       expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
     }
     expect(tree(root)).toEqual(before);
-    const process = spawnSync(globalThis.process.execPath, [cli, "plan", "request.json", "--format=json"], { cwd: root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
+    const process = spawnSync(globalThis.process.execPath, [cli, "plan", "request.json", "--format=json", "--full"], { cwd: root, encoding: "utf8", timeout: 30000, maxBuffer: 32 * 1024 * 1024 });
     expect(process.status).toBe(0);
     expect(process.stderr).toBe("");
     expect(JSON.parse(process.stdout)).toEqual(plan);
@@ -84,7 +84,7 @@ describe("CLI change plans", () => {
 
   it("shows manual work, policy changes, impact and preconditions in text", async () => {
     const root = fixture({ kind: "add-feature", feature: "billing", policy: { rules: { "BOUNDARY-004": false } } });
-    const { output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    const { output } = await run(root, ["plan", "request.json", "--format", "text", "--full"]);
     for (const label of ["Execution: unavailable; this is a review document.", "Operation:", "Policy change: rules.BOUNDARY-004", "rule-disabled", "Manual task: policy-change", "Fingerprint configuration:", "Precondition:", "Limitation:"]) expect(output).toContain(label);
   });
 
@@ -92,7 +92,7 @@ describe("CLI change plans", () => {
     const root = fixture({ kind: "configure-state", feature: "orders", extensions: { "ui-state": true },
       decisions: { "ui-state-selectors": "directory" } });
     const preview = await run(root, ["options", "client/src/features/orders", "--decision=ui-state-selectors", "--value=directory"]);
-    const planned = await run(root, ["plan", "request.json"]);
+    const planned = await run(root, ["plan", "request.json", "--full"]);
     expect(planned.result.ok).toBe(true);
     expect(preview.result.ok).toBe(true);
     const comparison = JSON.parse(planned.output).comparison;
@@ -100,7 +100,7 @@ describe("CLI change plans", () => {
     expect(comparison.requirements).toEqual(preview.result.preview.requirements);
     expect(comparison.validations).toEqual(preview.result.preview.validations);
     expect(comparison.requirements.enable.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["PURITY-001", "PURITY-002", "BOUNDARY-031"]));
-    const text = await run(root, ["plan", "request.json", "--format=text"]);
+    const text = await run(root, ["plan", "request.json", "--format=text", "--full"]);
     for (const label of ["Enables requirements:", "PURITY-001:", "owner: orders", "Changes configuration:", "Application details:", "Origins:"])
       expect(text.output).toContain(label);
   });
@@ -113,7 +113,7 @@ describe("CLI change plans", () => {
       'import "./missing.js";',
     ].join("\n"));
 
-    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text", "--full"]);
 
     expect(result.ok).toBe(true);
     expect(output).toContain('Limitation: unresolved-dependency client/src/features/orders/unresolved-imports.ts [specifier: "@custom/feature"]');
@@ -127,7 +127,7 @@ describe("CLI change plans", () => {
     fs.writeFileSync(path.join(root, "client/src/features/orders/ui/components/consumer.tsx"),
       'import { useUiState } from "@/features/orders/ui/hooks/ui-state/use-ui-state.js";\nexport const Consumer = useUiState;\n');
 
-    const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
+    const { result, output } = await run(root, ["plan", "request.json", "--format", "text", "--full"]);
 
     expect(result.ok).toBe(true);
     expect(output).toContain("after ui-state runtime: client/src/features/orders/ui/providers/ui-state");
@@ -171,7 +171,7 @@ describe("CLI change plans", () => {
     const root = fixture();
     const nested = path.join(root, ".repoatlas");
     fs.copyFileSync(path.join(root, "request.json"), path.join(nested, "request.json"));
-    const { result, output } = await run(nested, ["plan", "request.json", "--save=plan.json"]);
+    const { result, output } = await run(nested, ["plan", "request.json", "--save=plan.json", "--full"]);
     expect(result.ok).toBe(true);
     expect(JSON.parse(output).root).toBe(root);
     expect(result.saved.path).toBe(".repoatlas/plan.json");
@@ -197,7 +197,7 @@ describe("CLI change plans", () => {
     const unknown = JSON.parse((await run(root, ["plan", "request.json"])).output);
     expect(unknown.errors).toContainEqual(expect.objectContaining({ code: "PLAN_INPUT_ERROR" }));
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "orders" }));
-    const blocked = await run(root, ["plan", "request.json"]);
+    const blocked = await run(root, ["plan", "request.json", "--full"]);
     expect(blocked.result.ok).toBe(false);
     expect(JSON.parse(blocked.output).status).toBe("blocked");
   });

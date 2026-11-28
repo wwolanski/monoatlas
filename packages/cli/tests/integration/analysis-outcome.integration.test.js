@@ -45,7 +45,7 @@ describe("consistent public analysis outcomes", () => {
     config.tooling.tools.knip.enabled = false;
     fs.writeFileSync(file, JSON.stringify(config));
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["check", "--format=json", "--full"], write: (value) => output.push(value) });
     const json = JSON.parse(output.join(""));
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(severity !== "error");
@@ -83,7 +83,7 @@ describe("consistent public analysis outcomes", () => {
     fs.writeFileSync(configPath, JSON.stringify(config));
 
     const jsonOutput = [];
-    const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json"], write: (value) => jsonOutput.push(value) });
+    const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json", "--full"], write: (value) => jsonOutput.push(value) });
     const json = JSON.parse(jsonOutput.join(""));
     expect(json.configuration).toEqual(result.configuration);
     expect(json.configuration.status).toBe("resolved");
@@ -130,7 +130,7 @@ describe("consistent public analysis outcomes", () => {
     expect(output.join("\n")).toContain(`Execution summary (${result.execution.records.length} records):`);
     expect(output.join("\n")).toContain("Other execution outcomes by workspace:");
     expect(output.join("\n")).toContain("Workspace renderer:");
-    expect(output.join("\n")).toContain("--format json");
+    expect(output.join("\n")).toContain("--select /execution/records");
     expect(output.join("\n")).not.toContain('{"kind":');
   }, 30000);
 });

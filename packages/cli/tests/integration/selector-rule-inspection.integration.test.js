@@ -25,16 +25,24 @@ describe("selector pilot CLI rule inspection", () => {
     fs.mkdirSync(path.join(root, ".repoatlas"));
     // A static description must work independently of repository configuration.
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "invalid: [");
-    const discoveryOutput = [];
-    await runRepoAtlas({ root, argv: ["rules", "--format=json"], write: (line) => discoveryOutput.push(line) });
-    const discovery = JSON.parse(discoveryOutput[0]);
-    expect(discovery.apiVersion).toBe("repoatlas.rule-discovery/v2");
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Static inspection must not load extensions");');
-    for (const id of ["PURITY-001", "STATE-010", "TYPECHECK-001", "XSTATE-001"]) {
+    const ids = ["PURITY-001", "STATE-010", "TYPECHECK-001", "XSTATE-001"];
+    const discovered = await Promise.all(ids.map(async (id) => {
+      const output = [];
+      await runRepoAtlas({ root, argv: ["rules", "--search", id, "--format=json"], write: (line) => output.push(line) });
+      const discovery = JSON.parse(output[0]);
+      expect(discovery.apiVersion).toBe("repoatlas.rule-discovery/v3");
+      expect(discovery.rules).toHaveLength(1);
+      return discovery.rules[0];
+    }));
+    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Temporary repository extension failed");');
+    await expect(runRepoAtlas({ root, argv: ["inspect-rule", "--workspace", "PURITY-001"], write() {} }))
+      .rejects.toThrow("Temporary repository extension failed");
+    for (const listing of discovered) {
+      const { id } = listing;
       const result = await runRepoAtlas({ root, argv: ["inspect-rule", id], write() {} });
-      expect(discovery.rules.find((rule) => rule.id === id)).toEqual(result.inspection.rule);
+      expect(listing).toEqual({ id: result.inspection.rule.id, summary: result.inspection.rule.summary });
       const text = [];
-      await runRepoAtlas({ root, argv: ["inspect-rule", id, "--format=text"], write: (line) => text.push(line) });
+      await runRepoAtlas({ root, argv: ["inspect-rule", id, "--format=text", "--full"], write: (line) => text.push(line) });
       for (const value of [result.inspection.rule.summary, result.inspection.rule.reason, result.inspection.rule.fix, result.inspection.rule.subject])
         expect(text[0]).toContain(value);
       expect(text[0]).toContain("Resolved parameter schema:");
@@ -43,7 +51,7 @@ describe("selector pilot CLI rule inspection", () => {
       expect(result.inspection.rule).toHaveProperty("details", expect.any(Array));
     }
     const xstateOutput = [];
-    const xstateResult = await runRepoAtlas({ root, argv: ["inspect-rule", "XSTATE-001", "--format=text"], write: (line) => xstateOutput.push(line) });
+    const xstateResult = await runRepoAtlas({ root, argv: ["inspect-rule", "XSTATE-001", "--format=text", "--full"], write: (line) => xstateOutput.push(line) });
     const xstateDetails = xstateResult.inspection.rule.details;
     expect(xstateDetails).toHaveLength(1);
     expect(xstateOutput[0]).toContain("Guidance:");
@@ -51,11 +59,12 @@ describe("selector pilot CLI rule inspection", () => {
     expect(xstateOutput[0]).toContain(`Diagnostic message template:\n${xstateResult.inspection.rule.message}`);
     fs.rmSync(path.join(root, ".repoatlas/index.js"));
     const text = [];
-    await runRepoAtlas({ root, argv: ["rules", "--format=text"], write: (line) => text.push(line) });
-    expect(text[0]).toContain("TYPECHECK-001");
-    expect(text[0]).toContain("Kind: project-validation");
-    expect(text[0]).toContain("Reason:");
-    expect(text[0]).toContain("Fix:");
+    await runRepoAtlas({ root, argv: ["rules", "--search", "TYPECHECK-001", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0].split("\n")).toEqual([
+      "Showing rules 1–1 of 1.",
+      `TYPECHECK-001 — ${discovered.find(({ id }) => id === "TYPECHECK-001").summary}`,
+      "Inspect built-in rules with repoatlas inspect-rule <ID> and repository rules with repoatlas inspect-rule --workspace <ID>.",
+    ]);
   });
 
   it("inspects each atomic rule and rejects the retired umbrella without writes or provider execution", async () => {
@@ -73,7 +82,7 @@ describe("selector pilot CLI rule inspection", () => {
 
     for (const ruleId of ["BOUNDARY-031", "PURITY-001", "PURITY-002"]) {
       const output = [];
-      const result = await runRepoAtlas({ root, argv: ["inspect-rule", ruleId], write: (line) => output.push(line), writeOutput });
+      const result = await runRepoAtlas({ root, argv: ["inspect-rule", ruleId, "--full"], write: (line) => output.push(line), writeOutput });
       expect(result).toMatchObject({ ok: true, command: "inspect-rule" });
       const inspection = JSON.parse(output.join(""));
       expect(inspection).toMatchObject({
@@ -85,7 +94,7 @@ describe("selector pilot CLI rule inspection", () => {
       }));
       for (const executor of inspection.rule.executors) executorNames.add(executor.rule);
       const text = [];
-      await runRepoAtlas({ root, argv: ["inspect-rule", ruleId, "--format=text"], write: (line) => text.push(line), writeOutput });
+      await runRepoAtlas({ root, argv: ["inspect-rule", ruleId, "--format=text", "--full"], write: (line) => text.push(line), writeOutput });
       expect(text.join("\n")).toContain(`Configuration path: rules.${ruleId}`);
     }
     expect(executorNames).toEqual(new Set([

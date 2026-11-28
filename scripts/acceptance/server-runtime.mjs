@@ -246,7 +246,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
 
   const designFile = jsonFile(root, "server-seed-design.json", design);
   const beforeDryRun = snapshot(root);
-  const preview = parseCommandJson(run(process.execPath, [cli, "seed", "--design", "server-seed-design.json", "--dry-run", "--format", "json"], root),
+  const preview = parseCommandJson(run(process.execPath, [cli, "seed", "--design", "server-seed-design.json", "--dry-run", "--format", "json", "--full"], root),
   "installed CLI seed --design --dry-run");
   assertSnapshotEqual(beforeDryRun, snapshot(root), "installed CLI dry-run");
   assert.deepEqual(preview.projection, project.entries, "CLI dry-run and installed public project API must agree");
@@ -275,7 +275,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
 }
 
 function cliCommand(cli, root, args, acceptedStatuses = [0]) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json"], root, acceptedStatuses);
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], root, acceptedStatuses);
   return parseCommandJson(result, `installed CLI ${args.join(" ")}`);
 }
 

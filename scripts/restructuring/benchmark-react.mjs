@@ -16,7 +16,7 @@ const started = performance.now();
 const { runRepoAtlas } = await import("@repoatlas/cli");
 const imported = performance.now();
 let output = "";
-const result = await runRepoAtlas({ argv: ["check", "--format=json"], write: (value) => { output = value; } });
+const result = await runRepoAtlas({ argv: ["check", "--format=json", "--full"], write: (value) => { output = value; } });
 const completed = performance.now();
 const report = JSON.parse(output);
 if (!result.ok || report.errors.length || report.diagnostics.length) {

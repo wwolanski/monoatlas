@@ -36,7 +36,7 @@ function write(relativePath, contents) {
 }
 
 function command(args, status = 0) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
 
 function lintChecks(status = 1) {

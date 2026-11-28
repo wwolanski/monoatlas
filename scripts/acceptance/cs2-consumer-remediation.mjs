@@ -254,7 +254,7 @@ function writeWorkspace({ config, control } = {}) {
 }
 
 function check(cli) {
-  const result = run(process.execPath, [cli, "check", "--format", "json"], consumer, [0, 1]);
+  const result = run(process.execPath, [cli, "check", "--format", "json", "--full"], consumer, [0, 1]);
   let report;
   try {
     report = JSON.parse(result.stdout);
@@ -302,7 +302,7 @@ export const escape = /\:/;
 export function callback({}) {}
 `);
   write(root, "src/callback.js", "export function other({}) {}\n");
-  const failed = run(process.execPath, [cli, "lint", "--format", "json"], root, [1]);
+  const failed = run(process.execPath, [cli, "lint", "--format", "json", "--full"], root, [1]);
   const report = JSON.parse(failed.stdout);
   assert.equal(report.status, "error");
   assert.deepEqual(report.diagnostics.filter(({ ruleId }) => ruleId === "QUALITY-002").map(({ ruleId, provider, severity, message, location }) =>
@@ -327,7 +327,7 @@ export function callback({}) {}
   assert.ok(report.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "completed" && scope.coverage === "observed"));
 
   write(root, "src/sanitizer.js", "export const invalid = ;\n");
-  const parserFailure = run(process.execPath, [cli, "lint", "--format", "json"], root, [1]);
+  const parserFailure = run(process.execPath, [cli, "lint", "--format", "json", "--full"], root, [1]);
   const invalid = JSON.parse(parserFailure.stdout);
   assert.ok(invalid.errors.some(({ stage, message }) => stage === "eslint" && message.includes("Parsing error")),
     "a genuine parser failure must retain its operational error and message");
@@ -335,7 +335,7 @@ export function callback({}) {}
 
   write(root, "src/sanitizer.js", "export const repaired = true;\n");
   write(root, "src/callback.js", "export function other() {}\n");
-  const repaired = JSON.parse(run(process.execPath, [cli, "lint", "--format", "json"], root).stdout);
+  const repaired = JSON.parse(run(process.execPath, [cli, "lint", "--format", "json", "--full"], root).stdout);
   assert.deepEqual(repaired.errors, []);
   assert.ok(repaired.execution.records.some(({ executor, status, scope }) => executor.provider === "eslint" && status === "completed" && scope.coverage === "observed"));
   evidence.scenarios.push({ name: "mapped and upstream ESLint findings retain located diagnostics while parser failures retain unknown execution coverage", status: "passed",

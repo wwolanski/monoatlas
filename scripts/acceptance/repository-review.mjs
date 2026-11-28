@@ -125,7 +125,7 @@ function createAnalysisWorkspace(root, config) {
 }
 
 function cliJson(cli, cwd, args, acceptedStatuses = [0, 1]) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json"], cwd, acceptedStatuses);
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, acceptedStatuses);
   try { return { ...result, json: JSON.parse(result.stdout) }; }
   catch (error) { throw new Error(`Installed CLI did not emit JSON for ${args.join(" ")}\n${result.stdout}\n${result.stderr}`, { cause: error }); }
 }

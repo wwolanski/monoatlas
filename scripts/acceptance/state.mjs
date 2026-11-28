@@ -50,7 +50,7 @@ function materialize(project, directory, installedModules) {
 }
 
 function check(directory, cli, projection, { additionalParticipantFiles = [] } = {}) {
-  const execution = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+  const execution = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
     cwd: directory,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -188,7 +188,7 @@ try {
     decisions: { "ui-state-selectors": "directory" },
   }, null, 2)}\n`);
   const statePlan = JSON.parse(run(process.execPath, [installedCli, "plan", "configure-state.request.json",
-    "--save", "configure-state.plan.json", "--format", "json"], noDemoRoot));
+    "--save", "configure-state.plan.json", "--format", "json", "--full"], noDemoRoot));
   assert.equal(statePlan.status, "requires-work");
   assert.equal(statePlan.executable, false);
   assert.ok(statePlan.tasks.length > 0, "selector layout migration should retain semantic work");
@@ -208,10 +208,10 @@ try {
   }
 
   const validation = JSON.parse(run(process.execPath, [installedCli, "validate-plan", "configure-state.plan.json",
-    "--format", "json"], noDemoRoot));
+    "--format", "json", "--full"], noDemoRoot));
   assert.equal(validation.valid, true);
   const preview = JSON.parse(run(process.execPath, [installedCli, "apply", "configure-state.plan.json",
-    "--dry-run", "--format", "json"], noDemoRoot));
+    "--dry-run", "--format", "json", "--full"], noDemoRoot));
   assert.equal(preview.ok, true);
   assert.equal(preview.status, "dry-run");
   assert.equal(preview.verification.status, "not-run");
@@ -221,7 +221,7 @@ try {
     "dry-run must not create the selected selector directory");
 
   const application = JSON.parse(run(process.execPath, [installedCli, "apply", "configure-state.plan.json",
-    "--format", "json"], noDemoRoot));
+    "--format", "json", "--full"], noDemoRoot));
   assert.equal(application.ok, true);
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
@@ -236,14 +236,14 @@ try {
   }
 
   const repeatedApplication = JSON.parse(run(process.execPath, [installedCli, "apply", "configure-state.plan.json",
-    "--format", "json"], noDemoRoot));
+    "--format", "json", "--full"], noDemoRoot));
   assert.equal(repeatedApplication.ok, true);
   assert.equal(repeatedApplication.status, "requires-work");
   assert.equal(repeatedApplication.alreadyApplied, true);
   assert.equal(repeatedApplication.verification.status, "not-run");
   assert.deepEqual(repeatedApplication.verification.tasks, statePlan.tasks);
   const repeatedPlan = JSON.parse(run(process.execPath, [installedCli, "plan", "configure-state.request.json",
-    "--format", "json"], noDemoRoot));
+    "--format", "json", "--full"], noDemoRoot));
   assert.equal(repeatedPlan.status, "manual");
   assert.deepEqual(repeatedPlan.operations, []);
   const taskLocations = (task) => [...new Map((task.locations ?? []).map(({ path: locationPath, kind, role, module, responsibility }) => {

@@ -40,7 +40,7 @@ function write(relativePath, contents) {
 }
 
 function command(args, status) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
 
 function lint(status = 0) {

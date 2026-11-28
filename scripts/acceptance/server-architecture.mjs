@@ -55,7 +55,7 @@ function write(relative, contents) {
 }
 
 function command(args, status = 0) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
 
 function saveConfig(mutator) {

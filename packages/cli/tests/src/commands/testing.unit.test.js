@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { testingSystemConfigSchema, validateTestingSystemConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { commandCatalog } from "#cli/command-catalog.js";
 import { parseTestingArguments, runTestingCommand } from "#cli/commands/testing.js";
+import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 
 describe("tests command", () => {
   it("requires explicit selectors for executable and gate operations", () => {
@@ -26,6 +26,16 @@ describe("tests command", () => {
   it("rejects duplicate and unknown selectors before invoking a runner", () => {
     expect(() => parseTestingArguments(["run", "--suite", "unit", "--suite", "e2e"])).toThrow("only be specified once");
     expect(() => parseTestingArguments(["inspect", "--layout", "legacy"])).toThrow("Unknown repoatlas tests");
+  });
+
+  it.each([
+    ["inspect", ["--suite", "unit"], "--suite"],
+    ["discover", ["--suite", "unit", "--gate", "release"], "--gate"],
+    ["run", ["--suite", "unit", "--evidence", "run.json"], "--evidence"],
+    ["verify", ["--gate", "release", "--suite", "unit"], "--suite"],
+    ["import", ["--evidence", "run.json", "--gate", "release"], "--gate"],
+  ])("rejects selectors that %s cannot honor", (operation, args, flag) => {
+    expect(() => parseTestingArguments([operation, ...args])).toThrow(`does not accept ${flag}`);
   });
 
   it("prints the shared versioned schema without reading repository configuration", async () => {
@@ -68,9 +78,7 @@ describe("tests command", () => {
   });
 
   it("documents the configure-testing-system planner and a real request shape", () => {
-    const plan = commandCatalog.plan;
-    expect(plan.notes.join(" ")).toContain("configure-testing-system");
-    const request = plan.requestExamples.find(({ request: value }) => value.kind === "configure-testing-system").request;
+    const request = planRequestTopics["configure-testing-system"].examples[0];
     expect(request.testingSystem.apiVersion).toBe("repoatlas.testing-system/v1");
     expect(request.classifications[0]).toMatchObject({ level: "unit", targets: [{ owner: "repository" }] });
   });
@@ -87,6 +95,26 @@ describe("tests command", () => {
     expect(JSON.parse(write.mock.calls[0][0]).status).toBe("ready");
   });
 
+  it("includes every static limitation and suite in full text inspection", async () => {
+    const inspect = vi.fn(async () => ({
+      status: "observed", exitCode: 0, files: [],
+      static: { limitations: Array.from({ length: 4 }, (_, index) => `limitation-${index + 1}`) },
+      system: { suites: Array.from({ length: 13 }, (_, index) => ({ id: `suite-${index + 1}`, owner: "repository", runner: "node-test" })) },
+    }));
+    const write = vi.fn();
+    const args = { repositoryRoot: "/repo", forwarded: ["inspect"], format: "text", write,
+      loadConfig: () => ({ parsed: {} }), api: { inspect } };
+
+    await runTestingCommand(args);
+    expect(write.mock.calls[0][0]).toContain("1 more static limitations");
+    expect(write.mock.calls[0][0]).not.toContain("Suite suite-13");
+
+    await runTestingCommand({ ...args, full: true });
+    expect(write.mock.calls[1][0]).toContain("LIMITATION: limitation-4");
+    expect(write.mock.calls[1][0]).toContain("Suite suite-13");
+    expect(write.mock.calls[1][0]).not.toContain("more static limitations");
+  });
+
   it.each([
     ["passed", 0], ["violations", 1], ["execution-error", 2], ["insufficient", 3],
   ])("maps %s to exit code %d", async (status, exitCode) => {
@@ -100,6 +128,9 @@ describe("tests command", () => {
     const controller = new AbortController();
     const stderr = vi.fn();
     const run = vi.fn(async ({ onProgress }) => {
+      onProgress({ phase: "measurement", status: "started" });
+      onProgress({ phase: "shard", suiteId: "unit", variantId: "linux", shard: 2 });
+      onProgress({ phase: "runner", status: "completed", suiteId: "unit", variantId: "linux", shard: 2 });
       onProgress({ phase: "shard", suiteId: "unit", variantId: "linux", shard: 2 });
       return { status: "passed" };
     });
@@ -110,8 +141,18 @@ describe("tests command", () => {
       root: "/repo", config: {}, gate: "release", force: true, signal: controller.signal,
       onProgress: expect.any(Function),
     }));
-    expect(stderr).toHaveBeenCalledWith("RepoAtlas tests run: starting release");
-    expect(stderr).toHaveBeenCalledWith("RepoAtlas tests run: shard unit linux 2");
+    expect(stderr.mock.calls.flat()).toEqual([
+      "RepoAtlas tests run: starting release",
+      "RepoAtlas tests run: shard unit linux 2",
+    ]);
+  });
+
+  it("explains a gate verification failure in text", async () => {
+    const verify = vi.fn(async () => ({ status: "configuration-error", exitCode: 2, reasons: ["unknown-gate"] }));
+    const write = vi.fn();
+    await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["verify", "--gate", "release"], format: "text", write,
+      loadConfig: () => ({ parsed: {} }), api: { verify } });
+    expect(write.mock.calls[0][0]).toBe("RepoAtlas tests verify: configuration-error\nGate: release\nReason: unknown-gate");
   });
 
   it("imports evidence as parsed data and never interprets its fields as commands", async () => {

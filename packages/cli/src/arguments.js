@@ -1,5 +1,7 @@
 import path from "node:path";
-import { commandCatalog, commandUsage } from "#cli/command-catalog.js";
+import { commandCatalog, commandUsage, presentationOptions } from "#cli/command-catalog.js";
+import { resolveHelpRoute } from "#cli/help-routing.js";
+import { validateOutputOptions } from "#cli/output-options.js";
 import { readChangedRepositoryPaths } from "#cli/git-changed-paths.js";
 
 const ownedFlags = new Set(Object.values(commandCatalog).flatMap(({ options }) => Object.keys(options)));
@@ -14,32 +16,22 @@ function argumentError(command, message) {
   return new Error(`${message}. Usage: ${commandUsage(command)}. Run \`repoatlas ${command} --help\` for arguments and options.${ruleHint}`);
 }
 
-function knownCommand(command, helpContext) {
+function knownCommand(command) {
   if (!Object.hasOwn(commandCatalog, command)) {
-    if (helpContext) throw argumentError("help", `Unknown RepoAtlas command: ${command}`);
     throw new Error(`Unknown RepoAtlas command: ${command}. Run \`repoatlas --help\` to list commands.`);
   }
   return command;
 }
 
 export function parseArguments(argv, { root = process.cwd() } = {}) {
-  const args = argv.length ? [...argv] : ["--help"];
+  const help = resolveHelpRoute(argv);
+  if (help) return help;
+  const args = [...argv];
   const explicitCommand = args[0] && !args[0].startsWith("-");
   const command = explicitCommand ? knownCommand(args.shift()) : "check";
-  if (command === "help") {
-    if (args.includes("--help") || args.includes("-h")) {
-      return { command: "help", helpCommand: "help", forwarded: [] };
-    }
-    if (args.length > 1) throw argumentError("help", "Expected at most one command name");
-    return { command: "help", helpCommand: args.length ? knownCommand(args[0], true) : undefined, forwarded: [] };
-  }
-  const separator = args.indexOf("--");
-  const helpArgs = separator === -1 ? args : args.slice(0, separator);
-  if (helpArgs.includes("--help") || helpArgs.includes("-h")) {
-    return { command: "help", helpCommand: explicitCommand ? command : undefined, forwarded: [] };
-  }
   const definition = commandCatalog[command];
   let format;
+  const output = {};
   let detailed = false;
   const forwarded = [];
   const owners = [];
@@ -62,7 +54,9 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
       continue;
     }
     const [flag, inline] = argument.split(/=(.*)/s);
-    const option = Object.hasOwn(definition.options, flag) ? definition.options[flag] : undefined;
+    const localOption = Object.hasOwn(definition.options, flag) ? definition.options[flag] : undefined;
+    const presentation = Object.hasOwn(presentationOptions, flag) && !(command === "rules" && ["--limit", "--offset"].includes(flag));
+    const option = localOption ?? (presentation ? presentationOptions[flag] : undefined);
     if (!option) {
       if (!definition.passthrough || ownedFlags.has(flag)) {
         throw argumentError(command, `Unknown repoatlas ${command} option: ${argument}`);
@@ -70,15 +64,21 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
       forwarded.push(argument);
       continue;
     }
+    if (presentation && Object.hasOwn(output, flag.slice(2))) throw argumentError(command, `${flag} may only be specified once`);
     if (!option.value) {
       if (inline !== undefined) throw argumentError(command, `${flag} does not take a value`);
-      if (flag === "--detailed") detailed = true;
+      if (presentation) output[flag.slice(2)] = true;
+      else if (flag === "--detailed") detailed = true;
       else forwarded.push(argument);
       continue;
     }
     const value = inline ?? args[++index];
-    if (!value || (value.startsWith("-") && !(flag === "--design" && value === "-"))) throw argumentError(command, `${flag} requires ${option.value}`);
-    if (flag === "--format") format = value;
+    if ((value === undefined || value === "" && flag !== "--select") || (value.startsWith("-") && !(flag === "--design" && value === "-"))) throw argumentError(command, `${flag} requires ${option.value}`);
+    if (presentation) output[flag.slice(2)] = value;
+    else if (flag === "--format") {
+      if (format !== undefined) throw argumentError(command, "--format may only be specified once");
+      format = value;
+    }
     else if (analysisCommands.has(command) && analysisValueFlags.has(flag)) {
       if (positiveIntegerFlags.has(flag)) {
         if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
@@ -97,13 +97,18 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
       else if (flag === "--since") baseRevisions.push(value);
       else if (flag === "--analysis-cache") {
         if (cacheDirectory !== undefined) throw argumentError(command, `${flag} may only be specified once`);
-        cacheDirectory = path.resolve(process.cwd(), value);
+        cacheDirectory = path.resolve(root, value);
       }
     } else if (inline === undefined) forwarded.push(argument, value);
     else forwarded.push(argument);
   }
   if (format !== undefined && !["text", "json"].includes(format)) {
     throw argumentError(command, '--format must be either "text" or "json"');
+  }
+  try {
+    format = validateOutputOptions({ command, output, format, forwarded });
+  } catch (error) {
+    throw argumentError(command, error.message);
   }
   if (baseRevisions.length > 1) throw argumentError(command, "--since may only be specified once");
   if (baseRevisions.length && (owners.length || affectedPaths.length)) {
@@ -124,6 +129,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
   }
   return {
     command,
+    output,
     format,
     detailed,
     forwarded,

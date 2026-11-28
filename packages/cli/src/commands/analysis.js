@@ -2,14 +2,43 @@ import fs from "node:fs";
 import path from "node:path";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { readRepositoryConfig } from "@repoatlas/analyzer/config";
-import { configurationFailure, outputDiagnostics } from "#cli/presentation/diagnostics.js";
-import { outputAnalysisExecution, outputExecutionSummary } from "#cli/presentation/execution.js";
+import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
+import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
+import { writeJson } from "#cli/presentation/write-json.js";
+
+function fallbackMessage(reason) {
+  return typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason);
+}
+
+function outputScope(analysisScope, limit, write) {
+  if (!analysisScope) write("Analysis scope could not be resolved.");
+  else if (analysisScope.mode === "full" && analysisScope.requested == null) {
+    write("Analysis scope: full (scope omitted)");
+  } else {
+    const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
+    const owners = selected.slice(0, limit).join(", ");
+    const selection = owners ? `; selected owners: ${owners}` : "";
+    const scope = `Analysis scope: ${analysisScope.mode ?? "unknown"}${selection}`;
+    const preview = limit === Infinity ? scope : clipAnalysisText(scope);
+    write(preview);
+    if (selected.length > limit || preview !== scope) {
+      write(`Selected ${selected.length} owners. Use --select /scope/selectedWorkspaceIds to page through the list.`);
+    }
+  }
+  writeAnalysisRows({ items: analysisScope?.fallbackReasons ?? [], limit, label: "scope fallback reasons",
+    pointer: "/scope/fallbackReasons", render: (reason) => `Scope fallback: ${fallbackMessage(reason)}`, write });
+  writeAnalysisRows({ items: analysisScope?.fallbackFacts ?? [], limit, label: "scope fallback facts",
+    pointer: "/scope/fallbackFacts",
+    render: (fact) => `  ${[fact.path, fact.specifier, fact.reason].filter(Boolean).join(" — ")}`, write });
+}
 
 export async function runAnalysisCommand({
   command,
   repositoryRoot,
   requestedFormat,
   detailed,
+  full = false,
   forwarded,
   scope,
   gitBase,
@@ -53,7 +82,8 @@ export async function runAnalysisCommand({
     const skipped = { apiVersion: "repoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
       baseRevision: gitBase, paths: [], ok: true, diagnostics: [], errors: [] };
     const format = requestedFormat ?? readRepositoryConfig(repositoryRoot).parsed?.tooling?.tools?.output?.format;
-    write(format === "json" ? JSON.stringify(skipped) : `No changed paths since ${gitBase}. Analysis skipped.`);
+    if (format === "json") writeJson(write, skipped);
+    else write(`No changed paths since ${gitBase}. Analysis skipped.`);
     return skipped;
   }
 
@@ -71,8 +101,20 @@ export async function runAnalysisCommand({
     }
   }
 
-  // Keep writes from the analyzer in their original order across both streams.
+  const showDetails = command !== "check" || detailed || full;
   const events = [];
+  let providerBudget = full ? Infinity : 1200;
+  let providerOutputClipped = false;
+  const collect = (message, stream) => {
+    const text = String(message);
+    if ((command === "check" || !full) && !stream && /^\s*=== [^\n]+ ===\s*$/.test(text)) return;
+    const preview = providerBudget > 0 ? clipAnalysisText(text, providerBudget) : "";
+    if (preview) events.push({ message: preview, stream });
+    providerOutputClipped ||= text !== preview;
+    providerBudget -= text.length + 1;
+  };
+  // Preserve provider stream order for detailed text output.
+  const collectProviderOutput = showDetails && requestedFormat !== "json";
   const abortController = execution && !signal ? new AbortController() : null;
   const abortOnSignal = (name) => {
     const reason = new Error(`Received ${name}`);
@@ -95,8 +137,8 @@ export async function runAnalysisCommand({
       ...(execution ? { execution } : {}),
       ...(cacheDirectory ? { cacheDirectory } : {}),
       ...(signal || abortController ? { signal: signal ?? abortController.signal } : {}),
-      write: (message) => events.push({ type: "line", message }),
-      writeOutput: (message, stream) => events.push({ type: "output", message, stream }),
+      write: collectProviderOutput ? (message) => collect(message) : () => {},
+      writeOutput: collectProviderOutput ? (message, stream) => collect(message, stream ?? "stdout") : () => {},
     });
   } finally {
     if (abortController) {
@@ -105,45 +147,40 @@ export async function runAnalysisCommand({
     }
   }
   const format = requestedFormat ?? result.format;
-  if (format === "json") write(JSON.stringify(result));
-  else {
-    const showDetails = command !== "check" || detailed;
-    const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
-    if (command === "check" && detailed) outputAnalysisExecution({ records: result.execution.records, workspace: result.workspace, write });
-    for (const event of showDetails ? events : []) {
-      if (event.type === "line") {
-        // Legacy stage headings are partial; the execution ledger above covers every provider.
-        if (command !== "check" || !/^\s*=== [^\n]+ ===\s*$/.test(event.message)) write(event.message);
-      }
-      else outputWriter(event.message, event.stream);
-    }
-    write(`RepoAtlas workspace analysis — ${result.status}`);
-    if (showDetails) write(`Repository root: ${result.root}`);
-    outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
-    for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}${error.hint ? `\nHint: ${error.hint}` : ""}`);
-    if (!showDetails && !scope) return result;
-    if (showDetails) {
-      outputExecutionSummary({ records: result.execution.records, write });
-      for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
-    }
-    const analysisScope = result.scope;
-    if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {
-      write("Analysis scope: full (scope omitted)");
-    } else {
-      const selected = analysisScope.selectedWorkspaceIds ?? analysisScope.selected ?? [];
-      write(`Analysis scope: ${analysisScope.mode ?? "unknown"}${selected.length ? `; selected owners: ${selected.join(", ")}` : ""}`);
-    }
-    for (const reason of analysisScope?.fallbackReasons ?? []) {
-      write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
-    }
-    const fallbackFacts = analysisScope?.fallbackFacts ?? [];
-    for (const fact of fallbackFacts.slice(0, 8)) {
-      write(`  ${[fact.path, fact.specifier, fact.reason].filter(Boolean).join(" — ")}`);
-    }
-    if (fallbackFacts.length > 8) write(`  … ${fallbackFacts.length - 8} more fallback facts in --format json`);
-    if (!showDetails) return result;
-    const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
-    write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
+  if (format === "json") {
+    writeJson(write, result);
+    return result;
   }
+
+  const detailLimit = full ? Infinity : 4;
+  const records = result.execution.records;
+  const unknownExecutionRecords = records.filter((record) => record.status === "unknown").length;
+  write(`RepoAtlas workspace analysis — ${result.status}`);
+  if (showDetails) write(`Repository root: ${result.root}`);
+  outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
+  write(`Analysis errors: ${result.errors.length}.`);
+  write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
+  outputExecutionSummary({ records, write });
+  if (command === "check" && detailed) {
+    outputAnalysisExecution({ records, workspace: result.workspace, limit: detailLimit, write });
+  }
+  writeAnalysisRows({ items: result.errors, limit: detailLimit, label: "analysis errors", pointer: "/errors",
+    render: ({ stage, field, project, message, hint }) =>
+      `ERROR ${[stage, field ?? project].filter(Boolean).join(" ")}\n${message}${hint ? `\nHint: ${hint}` : ""}`, write });
+  outputDiagnostics({ diagnostics: result.diagnostics, limit: full ? Infinity : 10, write });
+  outputScope(result.scope, detailLimit, write);
+  if (showDetails) {
+    outputOtherExecutionOutcomes({ records, limit: detailLimit, write });
+    writeAnalysisRows({ items: result.limitations, limit: detailLimit, label: "analysis limitations",
+      pointer: "/limitations", render: fallbackMessage, write });
+  } else if (result.limitations.length || unknownExecutionRecords) {
+    write("Inspect coverage with --select /execution/records or --select /limitations.");
+  }
+  const outputWriter = writeOutput ?? ((message) => process.stdout.write(message));
+  for (const event of events) {
+    if (event.stream) outputWriter(event.message, event.stream);
+    else write(event.message);
+  }
+  if (providerOutputClipped) write("Provider output was shortened. Use --full to show all provider output.");
   return result;
 }

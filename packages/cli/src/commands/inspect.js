@@ -1,4 +1,6 @@
+import { writeJson } from "#cli/presentation/write-json.js";
 import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
+import { discoveryOverview } from "#cli/presentation/discovery-overview.js";
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
@@ -56,6 +58,32 @@ function inspectionText(inspection) {
   return lines.join("\n");
 }
 
+function pathSummary(command, inspection) {
+  const view = discoveryOverview(command, inspection);
+  const owner = view.owner;
+  const lines = [
+    `${view.path} — ${view.status}`,
+    `Owner: ${[owner?.applicationId ?? owner?.packageId ?? owner?.workspaceId ?? owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unassigned"}`,
+  ];
+  if (command === "options") {
+    for (const choice of view.decisions) {
+      lines.push(`${choice.id} = ${choice.current ?? "unset"}  (available: ${choice.available.join(", ") || "none"})`);
+    }
+    for (const extension of view.extensions) lines.push(`Extension ${extension.id}: ${extension.current ?? "unset"} (available: ${extension.available.join(", ") || "none"})`);
+    for (const preset of view.presets) lines.push(`Preset ${preset.module}: ${preset.current ?? "unset"} (available: ${preset.available.join(", ") || "none"})`);
+    lines.push("Inspect unavailable choices and their reasons with --select /options/decisions.");
+  } else {
+    if (view.boundaryPath) lines.push(`Boundary: ${view.boundaryPath}`);
+    if (view.role) lines.push(`Role: ${view.role}`);
+    if (view.node) lines.push(`Architecture node: ${view.node.path}${view.node.presence ? ` (${view.node.presence})` : ""}`);
+    for (const decision of view.decisions) lines.push(`Decision: ${decision.id}=${decision.value}${decision.source ? ` (${decision.source})` : ""}`);
+    if (view.rules.length) lines.push(`Related rules (${view.rules.length} of ${view.ruleCount}): ${view.rules.join(", ")}`);
+    lines.push("Read applicability and configured controls with --select /ruleApplications.");
+  }
+  lines.push(`Checks: ${view.analysis?.status ?? "not-run"}.`);
+  return lines.join("\n");
+}
+
 function previewArguments(forwarded) {
   const paths = [];
   const choices = {};
@@ -72,7 +100,7 @@ function previewArguments(forwarded) {
   return { paths, ...choices };
 }
 
-export function runInspectCommand({ command = "inspect", root, repositoryRoot, forwarded, format = "json", write }) {
+export function runInspectCommand({ command = "inspect", root, repositoryRoot, forwarded, format = "json", full = false, write }) {
   const args = command === "options" ? previewArguments(forwarded) : { paths: forwarded };
   if (args.paths.length !== 1 || args.paths[0].startsWith("-")) {
     throw new Error(`Usage: repoatlas ${command} <path> [--format json|text]`);
@@ -81,7 +109,8 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
   try {
     if (args.decision) {
       const preview = previewRepositoryDecision({ root, target: args.paths[0], decision: args.decision, value: args.value });
-      write(format === "json" ? JSON.stringify(preview) : decisionPreviewText(preview));
+      if (format === "json") writeJson(write, preview);
+      else write(decisionPreviewText(preview));
       return { ok: preview.status === "ready", command, diagnostics: [], errors: preview.conflicts, preview };
     }
     inspection = inspectRepositoryPath({ root, target: args.paths[0] });
@@ -91,9 +120,11 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
         issues: [{ field: ".repoatlas/config.yaml", message: error.message }], write });
     }
     const errors = [{ stage: "inspection", code: error.code, message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.repository-path-inspection/v1", command, errors }) : `ERROR ${error.code}\n${error.message}`);
+    if (format === "json") writeJson(write, { apiVersion: "repoatlas.repository-path-inspection/v1", command, errors });
+    else write(`ERROR ${error.code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }
-  write(format === "json" ? JSON.stringify(inspection) : inspectionText(inspection));
+  if (format === "json") writeJson(write, inspection);
+  else write(full ? inspectionText(inspection) : pathSummary(command, inspection));
   return { ok: true, command, diagnostics: [], errors: [], inspection };
 }

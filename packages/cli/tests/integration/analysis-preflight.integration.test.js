@@ -17,6 +17,7 @@ import { configurationFailure } from "@cli/presentation/diagnostics.js";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
 const roots = [];
@@ -166,7 +167,7 @@ describe("analysis CLI preparation", () => {
     const before = snapshot(root);
     const output = [];
 
-    const result = await runRepoAtlas({ root, argv: [command, "--format=json"], write: (value) => output.push(value) });
+    const result = await runRepoAtlas({ root, argv: [command, "--format=json", "--full"], write: (value) => output.push(value) });
 
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
@@ -303,6 +304,47 @@ describe("analysis CLI preparation", () => {
     expect(result).toMatchObject({ ok: false, errors: [{ stage: "knip" }] });
     expect(snapshot(root)).toEqual(before);
   });
+
+  it("summarizes many typecheck findings and pages the original diagnostics", async () => {
+    const root = temporaryRoot();
+    const config = repositoryModelConfig({
+      apps: [], servers: [], unmanaged: [],
+      packages: [{ id: "root", workspaceId: "root", root: ".", name: "@fixture/preflight", capabilities: ["node"] }],
+    });
+    config.tooling.typescript.projects = ["tsconfig.json"];
+    config.tooling.tools.typecheck.enabled = true;
+    config.tooling.tools.typecheck.projects = ["tsconfig.json"];
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    linkConsumerTypeScript(root);
+    fs.writeFileSync(path.join(root, "tsconfig.json"), '{"include":["src/**/*.ts"]}\n');
+    fs.writeFileSync(path.join(root, "src/failures.ts"), Array.from({ length: 40 }, (_, index) =>
+      `export const value${index}: number = "value";`).join("\n"));
+
+    const text = spawnSync(process.execPath, [cliPath, "typecheck"], { cwd: root, encoding: "utf8" });
+    expect(text.status, text.stdout + text.stderr).toBe(1);
+    expect(text.stdout).toContain("40 problems (40 errors, 0 warnings, 0 info)");
+    expect(text.stdout).toContain("Showing 10 of 40 findings");
+    expect(text.stdout).toContain("--select /diagnostics");
+    expect(text.stdout).toContain("src/failures.ts:1:");
+    expect(text.stdout).not.toContain("src/failures.ts:40:");
+
+    const output = [];
+    const report = await runRepoAtlas({ root, argv: ["typecheck", "--format", "json"], write: (line) => output.push(line) });
+    const preview = JSON.parse(output.join(""));
+    expect(report.diagnostics).toHaveLength(40);
+    expect(preview).toMatchObject({ apiVersion: "repoatlas.output-overview/v1", overview: {
+      ok: false, summary: { errors: 40, problems: 40 },
+    } });
+    expect(preview.overview.diagnostics[0]).toMatchObject({ ruleId: "TYPECHECK-001", location: { file: "src/failures.ts", line: 1 } });
+    expect(preview.overview.diagnostics.length).toBeLessThan(report.diagnostics.length);
+
+    const selected = spawnSync(process.execPath, [cliPath, "typecheck", "--select", "/diagnostics", "--offset", "20", "--limit", "2"],
+      { cwd: root, encoding: "utf8" });
+    expect(selected.status).toBe(1);
+    expect(JSON.parse(selected.stdout)).toMatchObject({ apiVersion: "repoatlas.output-page/v1",
+      pointer: "/diagnostics", offset: 20, total: 40, nextOffset: 22, value: report.diagnostics.slice(20, 22) });
+  }, 30_000);
 
   it("preserves an empty YAML file and reports all missing declarations before checks", async () => {
     const root = temporaryRoot();

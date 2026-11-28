@@ -28,7 +28,7 @@ const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "pa
 const installedCli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
 function command(args, status = 0) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
 function check(status = 0) {
   const result = command(["check"], status);
@@ -114,7 +114,7 @@ try {
     run("git", ["init", "--quiet"], directory);
   };
   const checkProject = (directory, project) => {
-    const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json"], directory));
+    const result = JSON.parse(run(process.execPath, [installedCli, "check", "--format", "json", "--full"], directory));
     assertSeedProviderOutcome(result, { root: directory, projections: [project.entries] });
   };
 
@@ -156,15 +156,15 @@ try {
     decisions: { "server-cache-library": "tanstack-query" },
   }, null, 2)}\n`);
   const libraryPlan = JSON.parse(run(process.execPath, [installedCli, "plan", "configure-library.request.json",
-    "--save", "configure-library.plan.json", "--format", "json"], libraryPlanningDirectory));
+    "--save", "configure-library.plan.json", "--format", "json", "--full"], libraryPlanningDirectory));
   assert.equal(libraryPlan.status, "requires-work");
   assert.equal(libraryPlan.scope.application, "client",
     "the installed library planner must report the explicitly selected application");
   assert.deepEqual(libraryPlan.change.scope, { kind: "application", applicationId: "client" });
   assert.equal(JSON.parse(run(process.execPath, [installedCli, "validate-plan", "configure-library.plan.json",
-    "--format", "json"], libraryPlanningDirectory)).valid, true);
+    "--format", "json", "--full"], libraryPlanningDirectory)).valid, true);
   assert.equal(JSON.parse(run(process.execPath, [installedCli, "apply", "configure-library.plan.json", "--dry-run",
-    "--format", "json"], libraryPlanningDirectory)).status, "dry-run");
+    "--format", "json", "--full"], libraryPlanningDirectory)).status, "dry-run");
   console.log("PASS installed configure-library planning retains explicit application scope");
 
   let matrixFeatureCount = 0;

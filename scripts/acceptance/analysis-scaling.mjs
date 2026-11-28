@@ -202,7 +202,7 @@ function canonicalPayload(result) {
 }
 
 function cliJson(cli, args, acceptedStatuses = [0]) {
-  const result = run(process.execPath, [cli, "check", ...args, "--format", "json"], fixture, acceptedStatuses);
+  const result = run(process.execPath, [cli, "check", ...args, "--format", "json", "--full"], fixture, acceptedStatuses);
   try { return { ...result, json: JSON.parse(result.stdout) }; }
   catch (error) { throw new Error(`Installed CLI did not emit JSON\n${result.stdout}\n${result.stderr}`, { cause: error }); }
 }

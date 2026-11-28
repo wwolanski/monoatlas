@@ -66,7 +66,7 @@ function setRule(config, ruleId, controls) {
 }
 
 function lint(cli, expectedStatus, args = []) {
-  const result = JSON.parse(run(process.execPath, [cli, "lint", "--eslint-only", ...args, "--format", "json"], consumer, expectedStatus));
+  const result = JSON.parse(run(process.execPath, [cli, "lint", "--eslint-only", ...args, "--format", "json", "--full"], consumer, expectedStatus));
   assert.deepEqual(result.errors, [], "scoped ESLint acceptance must not pass when the provider fails");
   return result;
 }
@@ -136,7 +136,7 @@ try {
   const qualityWarning = lint(cli, 0);
   assert.deepEqual(diagnosticsAt(qualityWarning, excepted, "QUALITY-002"), [], "the configured path exception must suppress the matching file");
   assert.deepEqual(diagnosticsAt(qualityWarning, control, "QUALITY-002").map(({ severity }) => severity), ["warning"]);
-  const inspectedQuality = JSON.parse(run(process.execPath, [cli, "inspect-rule", "QUALITY-002", "--format", "json"]));
+  const inspectedQuality = JSON.parse(run(process.execPath, [cli, "inspect-rule", "QUALITY-002", "--format", "json", "--full"]));
   assert.equal(inspectedQuality.rule.id, "QUALITY-002");
   assert.equal(inspectedQuality.rule.provider, "eslint");
   assert.ok(inspectedQuality.rule.executors.some(({ rule }) => rule === "no-control-regex"),

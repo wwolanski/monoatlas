@@ -30,7 +30,7 @@ describe("decision architecture public commands", () => {
   it("explains the full seed projection in JSON and text, and the simplest seed passes check", async () => {
     const root = rootDirectory();
     const json = [];
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json"], write: (value) => json.push(value) });
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json", "--full"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
     expect(plan.apiVersion).toBe("repoatlas.seed/v2");
     expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
@@ -39,7 +39,7 @@ describe("decision architecture public commands", () => {
     expect(plan.files).toContain("client/src/app/main.ts");
     expect(plan.files).toContain("client/src/features/orders/domain/model.ts");
     const text = [];
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run"], write: (value) => text.push(value) });
+    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--full"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
     expect(fs.readdirSync(root)).toEqual([]);
     const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
@@ -60,7 +60,7 @@ describe("decision architecture public commands", () => {
   it("previews composed decisions and provenance without writes", async () => {
     const root = rootDirectory();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--feature", "orders", ...choices], write: (text) => output.push(text) });
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--full", "--feature", "orders", ...choices], write: (text) => output.push(text) });
     expect(JSON.parse(output.join("")).apiVersion).toBe("repoatlas.reference/v2");
     expect(result.reference.nodes.map((node) => node.path)).toEqual(expect.arrayContaining([
       "src/features/orders/infrastructure/api/read", "src/features/orders/infrastructure/api/dto",

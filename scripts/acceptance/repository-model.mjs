@@ -30,7 +30,7 @@ function run(executable, args, cwd = consumer, acceptedStatuses = [0]) {
 }
 
 function command(cli, args, acceptedStatuses = [0]) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json"], consumer, acceptedStatuses);
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, acceptedStatuses);
   return { result, json: JSON.parse(result.stdout) };
 }
 
@@ -78,7 +78,7 @@ function assertSyncPreservedConfig(before, after) {
 function verifyInstalledSync(cli, consumerRequire, architecture) {
   const root = path.join(scratch, "sync-consumer");
   fs.mkdirSync(root);
-  const invoke = (args, statuses = [0]) => run(process.execPath, [cli, ...args, "--format", "json"], root, statuses);
+  const invoke = (args, statuses = [0]) => run(process.execPath, [cli, ...args, "--format", "json", "--full"], root, statuses);
   const seeded = invoke(["seed", "--feature", "orders"]);
   assert.equal(seeded.status, 0, "the installed CLI must seed the sync fixture");
   const configPath = path.join(root, ".repoatlas/config.yaml");
@@ -127,8 +127,10 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   const packageTsconfig = JSON.parse(packageTsconfigSource);
 
   const generalHelp = run(process.execPath, [cli, "--help"], root).stdout;
-  assert.match(generalHelp, /repoatlas sync\s+Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
-  assert.match(generalHelp, /tooling\.paths\.source/);
+  assert.match(generalHelp, /repoatlas help setup/);
+  const setupHelp = run(process.execPath, [cli, "help", "setup"], root).stdout;
+  assert.match(setupHelp, /repoatlas help setup sync\s+Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
+  assert.match(setupHelp, /\.repoatlas\/config\.yaml/);
   const metadataHelp = run(process.execPath, [cli, "sync", "--help"], root).stdout;
   const aliasHelp = run(process.execPath, [cli, "help", "sync"], root).stdout;
   assert.equal(metadataHelp, aliasHelp, "both installed sync help surfaces must report the same current contract");

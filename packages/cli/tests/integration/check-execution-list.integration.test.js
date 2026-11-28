@@ -71,7 +71,7 @@ describe("check execution list", () => {
     expect(text.indexOf("repoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
   });
 
-  it("shows findings and execution errors without execution details by default", async () => {
+  it("shows findings, errors and execution totals with no raw provider logs by default", async () => {
     const report = result();
     report.diagnostics.push({ ...report.diagnostics[0], severity: "warning", message: "Server warning" });
     report.summary = { problems: 2, errors: 1, warnings: 1, info: 0 };
@@ -90,10 +90,29 @@ describe("check execution list", () => {
     expect(text).toContain("Server warning");
     expect(text).toContain("2 problems (1 errors, 1 warnings, 0 info)");
     expect(text).toContain("ERROR eslint\nProvider failed\nHint: Repair provider configuration.");
-    for (const detail of ["Analysis execution", "Execution summary", "Other execution outcomes", "Provider retained output",
-      "Repository root:", "Analysis scope:", "Unknown facts:"]) expect(text).not.toContain(detail);
+    expect(text).toContain("Execution summary (4 records): completed (observed): 3; disabled (unknown): 1.");
+    expect(text).toContain("Unknown facts: 0; unknown execution records: 0.");
+    for (const detail of ["Analysis execution", "Provider retained output", "Repository root:"]) expect(text).not.toContain(detail);
     expect(writeOutput).not.toHaveBeenCalled();
     expect(analyzeRepository.mock.calls[0][0].eslintArgs).toEqual([]);
+  });
+
+  it("bounds detailed provider logs across both output streams", async () => {
+    analyzeRepository.mockImplementation(async ({ write, writeOutput }) => {
+      write("Provider output");
+      writeOutput(`Provider stderr ${"details ".repeat(2_000)}`, "stderr");
+      write("Late provider output");
+      return result();
+    });
+    const lines = [];
+    const writeOutput = vi.fn();
+    await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (line) => lines.push(line), writeOutput });
+    expect(lines.join("\n")).toContain("Provider output was shortened");
+    expect(lines.join("\n")).not.toContain("Late provider output");
+    expect(writeOutput).toHaveBeenCalledOnce();
+    expect(writeOutput.mock.calls[0][0]).toMatch(/^Provider stderr /);
+    expect(writeOutput.mock.calls[0][0].length).toBeLessThan(1200);
+    expect(writeOutput.mock.calls[0][1]).toBe("stderr");
   });
 
   it.each([{ flags: [] }, { flags: ["--detailed"] }])("keeps JSON a single unmodified analysis report with $flags", async ({ flags }) => {

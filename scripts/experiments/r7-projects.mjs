@@ -105,7 +105,7 @@ function resolvePackageVersion(packageName) {
 function materializeSeedWithCli(destination) {
   fs.mkdirSync(destination, { recursive: true });
   const cliPath = path.join(repositoryRoot, "packages/cli/bin/repoatlas.js");
-  const result = run(process.execPath, [cliPath, "seed", "--profile", "full-system", "--format", "json"], { cwd: destination });
+  const result = run(process.execPath, [cliPath, "seed", "--profile", "full-system", "--format", "json", "--full"], { cwd: destination });
   let response;
   try {
     response = JSON.parse(result.stdout.trim());
@@ -827,14 +827,14 @@ async function main() {
       installedGeneratedDependencies: setup.dependencyResult.dependencies,
       exactCommands: [
         "rtk node scripts/experiments/r7-projects.mjs",
-        "node packages/cli/bin/repoatlas.js seed --profile full-system --format json",
+        "node packages/cli/bin/repoatlas.js seed --profile full-system --format json --full",
         "npm install --ignore-scripts --no-audit --no-fund --no-progress",
         "node <temporary-dependencies>/node_modules/typescript/bin/tsc -b packages/contracts packages/core",
         "node scripts/experiments/r7-projects.mjs --worker <corpus> <project|projectService> <phase> <negativeControl:0|1>",
       ],
     },
     generation: {
-      publicApi: "repoatlas seed --profile full-system --format json",
+      publicApi: "repoatlas seed --profile full-system --format json --full",
       cliPath: path.relative(repositoryRoot, setup.generated.cliPath),
       responseApiVersion: setup.generated.response.apiVersion,
       architecture: setup.generated.response.architecture,

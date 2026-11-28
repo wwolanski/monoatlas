@@ -1,3 +1,5 @@
+import { writeJson } from "#cli/presentation/write-json.js";
+import { relativeReportPath } from "#cli/presentation/command-output.js";
 import {
   ensureCustomRulesScaffold,
   proposeWorkspaceAdoption,
@@ -115,26 +117,31 @@ function runInit({ repositoryRoot, forwarded, format, write }) {
   if (proposalMode) {
     const proposal = proposeWorkspaceAdoption({ root: repositoryRoot });
     const result = { ...proposal, command: "init", ok: true };
-    write(format === "json" ? JSON.stringify(result) : formatAdoptionProposal(proposal));
+    if (format === "json") writeJson(write, result);
+    else write(formatAdoptionProposal(proposal));
     return { ok: true, command: "init", diagnostics: [], errors: [], proposal };
   }
   const scaffold = ensureCustomRulesScaffold(repositoryRoot, {
     installScripts: !forwarded.includes("--no-install-scripts"),
   });
   write(describeInitialization(scaffold, repositoryRoot));
+  write("Agent instructions: .repoatlas/AGENTS.md");
   return { ok: true, command: "init", diagnostics: [], errors: [] };
 }
 
-function runSync({ repositoryRoot, forwarded, format, write }) {
+function runSync({ repositoryRoot, forwarded, format, reportPath, write }) {
   const unknown = forwarded.filter((argument) => argument !== "--dry-run");
   if (unknown.length > 0) {
     throw new Error(`Unknown repoatlas sync option: ${unknown[0]}. Usage: repoatlas sync [--dry-run] [--format text|json]`);
   }
-  const sync = syncWorkspace(repositoryRoot, {
-    dryRun: forwarded.includes("--dry-run"),
-  });
+  const dryRun = forwarded.includes("--dry-run");
+  const relative = reportPath && !dryRun ? relativeReportPath(reportPath, repositoryRoot) : undefined;
+  if (relative?.startsWith(".repoatlas/") && syncWorkspace(repositoryRoot, { dryRun: true }).files.includes(relative)) {
+    throw new Error(`--output conflicts with a file managed by sync: ${reportPath}`);
+  }
+  const sync = syncWorkspace(repositoryRoot, { dryRun });
   if (format === "json") {
-    write(JSON.stringify({ command: "sync", ...sync }));
+    writeJson(write, { command: "sync", ...sync });
   } else {
     write(
       sync.changes.length
@@ -167,13 +174,14 @@ export function runWorkspaceCommand({
   repositoryRoot,
   forwarded,
   format,
+  reportPath,
   write,
 }) {
   if (command === "init") {
     return runInit({ repositoryRoot, forwarded, format, write });
   }
   if (command === "sync") {
-    return runSync({ repositoryRoot, forwarded, format, write });
+    return runSync({ repositoryRoot, forwarded, format, reportPath, write });
   }
   return null;
 }

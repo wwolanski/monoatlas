@@ -161,7 +161,7 @@ describe("CLI API migration", () => {
     const manifestsBefore = ["package.json", "client/package.json", "tsconfig.json"].map((name) => [name, fs.readFileSync(path.join(root, name))]);
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(request));
 
-    const planned = run(root, "plan", "request.json", "--save", "migration.json");
+    const planned = run(root, "plan", "request.json", "--save", "migration.json", "--full");
     expect(planned.status, planned.stdout).toBe(0);
     expect(planned.stderr).toBe("");
     const plan = JSON.parse(planned.stdout);
@@ -184,12 +184,12 @@ describe("CLI API migration", () => {
     expect(JSON.parse(validated.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-validation/v1", valid: true });
 
     const beforePreview = snapshot(root);
-    const preview = run(root, "apply", "migration.json", "--dry-run");
+    const preview = run(root, "apply", "migration.json", "--dry-run", "--full");
     expect(preview.status).toBe(0);
     expect(JSON.parse(preview.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: true });
     expect(snapshot(root)).toEqual(beforePreview);
 
-    const applied = run(root, "apply", "migration.json");
+    const applied = run(root, "apply", "migration.json", "--full");
     expect(applied.status, applied.stdout).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
     expect(publicBehavior(root).status).toBe(0);
@@ -201,10 +201,10 @@ describe("CLI API migration", () => {
     expect(snapshot(billing)).toEqual(billingBefore);
     for (const [name, bytes] of manifestsBefore) expect(fs.readFileSync(path.join(root, name))).toEqual(bytes);
 
-    const inspected = run(root, "inspect", "client/src/features/orders/infrastructure/api/read", "--format", "json");
+    const inspected = run(root, "inspect", "client/src/features/orders/infrastructure/api/read", "--format", "json", "--full");
     expect(inspected.status).toBe(0);
     expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });
-    const checked = run(root, "check", "--format", "json");
+    const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
   }, 60000);
@@ -219,7 +219,7 @@ describe("CLI API migration", () => {
     }
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(request));
     const before = snapshot(root);
-    const planned = run(root, "plan", "request.json");
+    const planned = run(root, "plan", "request.json", "--full");
     expect(planned.status).toBe(1);
     expect(JSON.parse(planned.stdout).status).toBe("blocked");
     expect(snapshot(root)).toEqual(before);

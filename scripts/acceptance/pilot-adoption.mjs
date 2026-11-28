@@ -30,7 +30,7 @@ function write(root, relative, contents) {
 }
 
 function jsonCommand(cli, root, args, allowedStatuses = [0]) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json"], root, allowedStatuses);
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], root, allowedStatuses);
   let value;
   try {
     value = JSON.parse(result.stdout);
@@ -519,7 +519,7 @@ export function isOrder(value: unknown): value is Order {
         unregisteredManifestRemovedForCleanPhases: unregisteredManifestRemovedForAnalysis,
       },
       proposal: {
-        command: "repoatlas config --proposal --format json",
+        command: "repoatlas config --proposal --format json --full",
         ok: proposalResult.value.ok,
         introducedDeclarations: proposalResult.value.introducedDeclarations,
         originalContractIssues: proposalResult.value.originalContractIssues,

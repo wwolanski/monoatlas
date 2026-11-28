@@ -53,14 +53,14 @@ describe("CLI plan application", () => {
   // apply verification and the explicit check each run a full provider pipeline.
   it("applies via the public CLI and supports inspect and check afterwards", () => {
     const { root } = fixture();
-    const applied = run(root, "apply", "plan.json");
+    const applied = run(root, "apply", "plan.json", "--full");
     expect(applied.status).toBe(0);
     expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
     expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(true);
-    const inspected = run(root, "inspect", "client/src/features/billing", "--format", "json");
+    const inspected = run(root, "inspect", "client/src/features/billing", "--format", "json", "--full");
     expect(inspected.status).toBe(0);
     expect(JSON.parse(inspected.stdout).path).toBe("client/src/features/billing");
-    const checked = run(root, "check", "--format", "json");
+    const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status).toBe(0);
     expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
   }, 30000);
@@ -118,9 +118,9 @@ describe("CLI plan application", () => {
     const invalid = run(root, "apply", "plan.json", "--unknown");
     expect(invalid.status).toBe(1);
     expect(invalid.stderr).toContain("Unknown repoatlas apply option");
-    const help = run(root, "help");
+    const help = run(root, "help", "change");
     expect(help.status).toBe(0);
-    expect(help.stdout).toContain("repoatlas apply <plan.json>");
-    expect(help.stdout).toContain("repoatlas recover-plan <plan.json>");
+    expect(help.stdout).toContain("repoatlas help change apply");
+    expect(help.stdout).toContain("repoatlas help change recover-plan");
   });
 });

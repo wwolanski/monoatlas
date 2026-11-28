@@ -80,7 +80,7 @@ function pack(packageName) {
 }
 
 function command(cli, args, acceptedStatuses = [0], cwd = consumer) {
-  const result = run(process.execPath, [cli, ...args, "--format", "json"], cwd, acceptedStatuses);
+  const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, acceptedStatuses);
   let value;
   try { value = JSON.parse(result.stdout); }
   catch (error) { throw new Error(`Expected JSON from repoatlas tests ${args.join(" ")}: ${result.stdout}\n${result.stderr}`, { cause: error }); }
@@ -360,12 +360,13 @@ async function main() {
     localMirror: inspected.expectedPath, api: inspection.apiVersion ?? inspection.testingSystem?.apiVersion ?? null });
 
   const cli = installedCli;
-  const cliInspection = command(cli, ["tests", "inspect", "--suite", "client-unit"]);
+  const cliInspection = command(cli, ["tests", "inspect"]);
   assert.ok(cliInspection.value.ok === true || cliInspection.value.status === "observed" || cliInspection.value.status === "passed",
     `installed CLI inspection must complete: ${JSON.stringify(cliInspection.value)}`);
   assert.equal(cliInspection.value.operation, "inspect");
-  pilots.push({ id: "cli-inspection", status: "passed", suites: cliInspection.value.suites?.length ?? 1,
-    owner: cliInspection.value.suite?.owner ?? "application:storefront" });
+  const clientSuite = cliInspection.value.suites.find(({ id }) => id === "client-unit");
+  assert.equal(clientSuite?.owner, "application:storefront");
+  pilots.push({ id: "cli-inspection", status: "passed", suites: cliInspection.value.suites.length, owner: clientSuite.owner });
 
   for (const suite of config.testingSystem.suites) {
     const runnerName = suite.runner === "external" ? suite.command.executable : suite.runner;
@@ -520,9 +521,10 @@ async function main() {
     fs.writeFileSync(filename, fs.readFileSync(filename, "utf8").replace(/^\s*\* @covers [^\n]+\n/m, ""));
   }
   write(pnpmRoot, pnpmLegacyName, `import test from "node:test";\ntest("unapproved suffix stays visible", () => {});\n`);
-  const pnpmInspect = command(pnpmCli, ["tests", "inspect", "--suite", "repository-unit"], [0, 1], pnpmRoot);
+  const pnpmInspect = command(pnpmCli, ["tests", "inspect"], [0, 1], pnpmRoot);
   assert.equal(pnpmInspect.value.apiVersion, "repoatlas.testing-inspection/v1",
     `the pnpm consumer must load installed inspection APIs: ${JSON.stringify(pnpmInspect.value)}`);
+  assert.ok(pnpmInspect.value.suites.some(({ id, owner }) => id === "repository-unit" && owner === "repository"));
   assert.ok(pnpmInspect.value.static.findings.some(({ ruleId, file, status }) =>
     ruleId === "TEST-009" && file === pnpmLegacyName && status === "violation"),
   "the pnpm installed consumer must retain the negative naming control");

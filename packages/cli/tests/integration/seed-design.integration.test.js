@@ -92,7 +92,7 @@ describe("seed design API and CLI transport", () => {
     const designPath = path.join(root, "design.json");
     fs.writeFileSync(designPath, `${JSON.stringify(design, null, 2)}\n`);
 
-    const written = runCli(root, ["seed", "--design", "design.json", "--format=json"]);
+    const written = runCli(root, ["seed", "--design", "design.json", "--format=json", "--full"]);
     expect(written.status, written.stderr).toBe(0);
     const writeResult = JSON.parse(written.stdout);
     expect(writeResult.projection).toEqual(project.entries);
@@ -107,7 +107,7 @@ describe("seed design API and CLI transport", () => {
       : { path: entry.path, kind: entry.kind, content: entry.content }));
 
     const previewRoot = rootDirectory();
-    const preview = runCli(previewRoot, ["seed", "--design", "-", "--dry-run", "--format=json"], JSON.stringify(design));
+    const preview = runCli(previewRoot, ["seed", "--design", "-", "--dry-run", "--format=json", "--full"], JSON.stringify(design));
     expect(preview.status, preview.stderr).toBe(0);
     const previewResult = JSON.parse(preview.stdout);
     expect(previewResult.projection).toEqual(project.entries);

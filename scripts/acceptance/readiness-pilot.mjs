@@ -79,7 +79,8 @@ function assertSnapshot(root, captured, label) {
 }
 
 function command(args, expectedStatus = 0, format = "json") {
-  const { stdout } = run(process.execPath, [installedCli, ...args, "--format", format], consumer, expectedStatus);
+  const outputArgs = format === "json" ? ["--format", "json", "--full"] : ["--format", format];
+  const { stdout } = run(process.execPath, [installedCli, ...args, ...outputArgs], consumer, expectedStatus);
   return format === "json" ? JSON.parse(stdout) : stdout;
 }
 
@@ -183,7 +184,7 @@ try {
   const design = createSeedDesign(designOptions);
   write(consumer, "pilot-design.json", `${JSON.stringify(design, null, 2)}\n`);
   const seeded = JSON.parse(run(process.execPath,
-    [installedCli, "seed", "--design", "pilot-design.json", "--format", "json"], consumer).stdout);
+    [installedCli, "seed", "--design", "pilot-design.json", "--format", "json", "--full"], consumer).stdout);
   const removedOptionalPlaceholders = removeOptionalCommentOnlyStarters(design);
   await assignIsolatedPlaywrightPort(path.join(consumer, design.applications.client.root));
   assert.equal(seeded.dryRun, false);

@@ -253,19 +253,21 @@ async function prepareVariant({ label, repoAtlasRevision, execbookRevision, exec
   run(npm, ["run", "build:server"], consumerRoot, { timeout: 1800000 });
   const cli = path.join(consumerRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "RepoAtlas CLI must resolve from its installed tarball.");
+  const generalHelp = run(process.execPath, [cli, "--help"], consumerRoot);
+  const fullOutput = generalHelp.includes("repoatlas help output");
   const analysisCache = path.join(variantRoot, "cache", "analysis");
   const cacheRoot = path.join(variantRoot, "cache");
   result.variants[label] = { repoatlas: repoAtlasSnapshot, execbook: execbookSnapshot,
     consumerLockSha256: sha256(fs.readFileSync(path.join(consumerRoot, "package-lock.json"))),
     artifactDirectory: tarballDirectory,
     artifacts: artifacts.map(({ name, sha256: digest, size, reportPath }) => ({ name, sha256: digest, size, reportPath })) };
-  return { label, root: variantRoot, consumerRoot, cli, cacheRoot, analysisCache };
+  return { label, root: variantRoot, consumerRoot, cli, cacheRoot, analysisCache, fullOutput };
 }
 
 function cliArguments(variant, options) {
   return [variant.cli, "check", "--workers", String(options.workers), "--memory-budget", String(options.memoryBudget),
     "--worker-memory", String(options.workerMemory), "--timeout", String(options.timeout),
-    "--analysis-cache", variant.analysisCache, "--format", "json"];
+    "--analysis-cache", variant.analysisCache, "--format", "json", ...(variant.fullOutput ? ["--full"] : [])];
 }
 
 function verifyFullReport(measured, reportPath) {

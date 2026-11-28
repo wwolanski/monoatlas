@@ -109,7 +109,7 @@ export async function measurePilotAnalysis({ root, cli, samples = 3 }) {
     for (let index = 0; index < samples; index += 1) {
       const sampleNumber = index + 1;
       const measurementPath = path.join(temporary, `time-${sampleNumber}.txt`);
-      const command = [process.execPath, cliPath, "check", "--format", "json"];
+      const command = [process.execPath, cliPath, "check", "--format", "json", "--full"];
       const args = memoryAvailable
         ? ["-f", "%e %M", "-o", measurementPath, "--", ...command]
         : command;
@@ -144,7 +144,7 @@ export async function measurePilotAnalysis({ root, cli, samples = 3 }) {
   const cpu = cpus()[0];
   return {
     schemaVersion: 1,
-    command: [process.execPath, cliPath, "check", "--format", "json"],
+    command: [process.execPath, cliPath, "check", "--format", "json", "--full"],
     samples: measurements,
     summary: {
       elapsedWallMs: summarize(measurements.map(({ elapsedWallMs }) => elapsedWallMs)),

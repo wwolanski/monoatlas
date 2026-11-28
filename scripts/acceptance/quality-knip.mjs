@@ -180,7 +180,7 @@ function writeConsumerConfig(materializeRepositoryConfig, analysis, options) {
 }
 
 function cliDeadCode(cliPath, acceptedStatuses = [0, 1]) {
-  const result = run(process.execPath, [cliPath, "dead-code", "--format", "json"], fixtureRoot, acceptedStatuses);
+  const result = run(process.execPath, [cliPath, "dead-code", "--format", "json", "--full"], fixtureRoot, acceptedStatuses);
   try {
     return JSON.parse(result.stdout);
   } catch (error) {
@@ -257,7 +257,7 @@ try {
     "",
   ].join("\n"));
   writeConsumerConfig(materializeRepositoryConfig, { production: false, strict: false }, { eslintEnabled: true });
-  const lintRun = run(process.execPath, [cliPath, "lint", "--eslint-only", "--format", "json"], fixtureRoot, [0, 1]);
+  const lintRun = run(process.execPath, [cliPath, "lint", "--eslint-only", "--format", "json", "--full"], fixtureRoot, [0, 1]);
   const cliLint = JSON.parse(lintRun.stdout);
   assert.notEqual(lintRun.status, 0, "inline disable directives must not silence the configured lint finding");
   assert.deepEqual(cliLint.errors, []);

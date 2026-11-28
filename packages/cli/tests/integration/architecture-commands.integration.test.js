@@ -27,12 +27,12 @@ describe("architecture commands", () => {
   it("prints a complete preview without creating files and exposes versioned reference JSON", async () => {
     const root = temporaryRoot();
     const output = [];
-    await runRepoAtlas({ root, argv: ["seed", "--dry-run", "--format=json"], write: (value) => output.push(value) });
+    await runRepoAtlas({ root, argv: ["seed", "--dry-run", "--format=json", "--full"], write: (value) => output.push(value) });
     const preview = JSON.parse(output.join(""));
     expect(preview.files).toContain(".repoatlas/config.yaml");
     expect(fs.readdirSync(root)).toEqual([]);
     output.length = 0;
-    await runRepoAtlas({ root, argv: ["reference", "--format", "json", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--feature", "orders"], write: (value) => output.push(value) });
+    await runRepoAtlas({ root, argv: ["reference", "--format", "json", "--full", "--extension", "backend-integration=true", "--decision", "api-contracts=dto", "--feature", "orders"], write: (value) => output.push(value) });
     const reference = JSON.parse(output.join(""));
     expect(reference.apiVersion).toBe("repoatlas.reference/v2");
     expect(reference.nodes.map((node) => node.path)).toContain("src/features/orders/infrastructure/api/dto");
@@ -62,7 +62,7 @@ describe("architecture commands", () => {
     const configPath = path.join(root, ".repoatlas/config.yaml");
     const before = fs.readFileSync(configPath, "utf8");
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--format", "json"], write: (line) => output.push(line) });
+    const result = await runRepoAtlas({ root, argv: ["reference", "--format", "json", "--full"], write: (line) => output.push(line) });
     const reference = JSON.parse(output[0]);
     const appReference = reference.applications.find(({ id }) => id === "client");
     expect(result.ok).toBe(true);
@@ -136,7 +136,7 @@ describe("architecture commands", () => {
     expect(apiPresetOptions.scope).toBe("feature");
 
     const output = [];
-    await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders", "--format", "text"], write: (line) => output.push(line) });
+    await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders", "--format", "text", "--full"], write: (line) => output.push(line) });
     expect(output[0]).toContain("Module preset: backend-integration=simple@1");
     expect(output[0]).toContain("Preset deviation: api-operations=read-write");
     expect(output[0]).toContain("advanced@1:");

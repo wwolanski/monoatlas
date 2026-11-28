@@ -24,7 +24,7 @@ function run(executable, args, cwd = consumer, status = 0) {
 }
 const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
 let cli = localCli;
-const command = (args, status = 0) => JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+const command = (args, status = 0) => JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 const analyze = (args = ["check"], status = 0) => {
   const result = command(args, status);
   assert.deepEqual(result.errors, []);

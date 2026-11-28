@@ -68,7 +68,7 @@ function snapshot(root) {
 }
 
 function cliJson(cli, root, args, accepted = [0]) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], root, accepted).stdout);
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], root, accepted).stdout);
 }
 
 function analysis(cli, root, args = []) {

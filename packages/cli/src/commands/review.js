@@ -1,3 +1,4 @@
+import { writeJson } from "#cli/presentation/write-json.js";
 import fs from "node:fs";
 import path from "node:path";
 import { compareAnalysisReports } from "@repoatlas/analyzer";
@@ -118,7 +119,8 @@ export function runReviewCommand({ root, forwarded, format = "text", write }) {
     const before = readReport(root, forwarded[0], "before");
     const after = readReport(root, forwarded[1], "after");
     const result = compareAnalysisReports(before, after);
-    write(format === "text" ? textReport(result) : JSON.stringify(result));
+    if (format === "text") write(textReport(result));
+    else writeJson(write, result);
     const errors = result.validation?.status === "invalid"
       ? [...(result.validation.before ?? []), ...(result.validation.after ?? [])]
       : [];
@@ -126,7 +128,8 @@ export function runReviewCommand({ root, forwarded, format = "text", write }) {
   } catch (error) {
     const errors = [{ stage: "review", code: error.code ?? "ANALYSIS_REVIEW_ERROR", message: error.message }];
     const output = { apiVersion, command: "review", status: "invalid", errors };
-    write(format === "text" ? `ERROR ${errors[0].code}\n${error.message}` : JSON.stringify(output));
+    if (format === "text") write(`ERROR ${errors[0].code}\n${error.message}`);
+    else writeJson(write, output);
     return { ok: false, command: "review", diagnostics: [], errors };
   }
 }

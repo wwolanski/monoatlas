@@ -100,7 +100,7 @@ function parseCommandJson(result, label) {
 }
 
 function cliCommand(cli, cwd, args, acceptedStatuses = [0], env = {}) {
-  return parseCommandJson(run(process.execPath, [cli, ...args, "--format", "json"], cwd, { acceptedStatuses, env }),
+  return parseCommandJson(run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, { acceptedStatuses, env }),
     `installed CLI ${args.join(" ")}`);
 }
 
@@ -363,7 +363,7 @@ function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}
 }
 
 function cliAnalysis(installed, fixture, args = ["check"], acceptedStatuses = [0, 1], env = {}) {
-  const command = run(process.execPath, [installed.cli, ...args, "--format", "json"], fixture.root, { acceptedStatuses, env });
+  const command = run(process.execPath, [installed.cli, ...args, "--format", "json", "--full"], fixture.root, { acceptedStatuses, env });
   return parseCommandJson(command, `installed CLI ${args.join(" ")}`);
 }
 

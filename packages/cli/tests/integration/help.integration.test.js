@@ -1,9 +1,9 @@
 /*
  * @scenario-id repoatlas-cli-help
  * @targets package:cli
- * @scenario groups root help aliases and explains the repository configuration
+ * @scenario groups help by task and lets users drill down
  * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
- * @expect The CLI satisfies this scenario: groups root help aliases and explains the repository configuration
+ * @expect The CLI satisfies this scenario: groups help by task and lets users drill down
  */
 
 import fs from "node:fs";
@@ -20,11 +20,14 @@ import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/r
 
 const roots = [];
 const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
-const commands = [
-  "check", "lint", "repo", "typecheck", "dead-code", "rules", "inspect-rule", "tests",
-  "inspect", "context", "review", "options", "plan", "validate-plan", "init", "sync", "seed", "reference", "decisions",
-];
-const helpTargets = [...commands, "help"];
+const taskCommands = {
+  explore: ["context", "inspect", "options", "reference", "decisions"],
+  policy: ["rules", "inspect-rule"],
+  verify: ["check", "lint", "repo", "typecheck", "dead-code", "review", "tests", "report"],
+  change: ["plan", "validate-plan", "apply", "recover-plan"],
+  setup: ["init", "config", "sync", "seed"],
+};
+const helpTargets = [...Object.values(taskCommands).flat(), "help"];
 
 function temporaryRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-help-"));
@@ -61,24 +64,43 @@ afterEach(() => {
 });
 
 describe("CLI help", () => {
-  it("groups root help aliases and explains the repository configuration", async () => {
+  it("groups help by task and lets users drill down", async () => {
     const help = await helpText(["--help"]);
     expect(await helpText([])).toBe(help);
     expect(await helpText(["-h"])).toBe(help);
     expect(await helpText(["help"])).toBe(help);
 
-    for (const command of commands) expect(help).toContain(`repoatlas ${command}`);
-    expect(help).not.toMatch(/^ {2}repoatlas(?:\s{2,}|$)/m);
-    expect(help).not.toContain("default command");
-    expect(help).toContain(".repoatlas/config.yaml");
-    expect(help).toMatch(/configuration/i);
-    expect(help).toContain("plan --help");
-    expect(help).toContain("apply --dry-run");
-    for (const commandOption of ["--dry-run", "--no-install-scripts", "--feature", "--schema"]) {
-      expect(help).not.toMatch(new RegExp(`^\\s*${commandOption}(?:\\s|$)`, "m"));
+    for (const [group, commands] of Object.entries(taskCommands)) {
+      expect(help).toContain(`repoatlas help ${group}`);
+      const menu = await helpText(["help", group]);
+      for (const command of commands) {
+        expect(menu).toContain(`repoatlas help ${group} ${command}`);
+        expect(await helpText(["help", group, command])).toBe(await helpText([command, "--help"]));
+        expect(help).not.toContain(`repoatlas ${command} `);
+      }
     }
+    expect(help).not.toContain(".repoatlas/config.yaml");
+    expect(help).toContain(".repoatlas/AGENTS.md");
+    expect(help).toContain("repoatlas help output");
+    expect(help.trim().split("\n").length).toBeLessThanOrEqual(15);
   });
 
+  it("discovers shared output options and documents the supported report options", async () => {
+    const output = await helpText(["help", "output"]);
+    expect(output).toContain("--output FILE");
+    expect(output).toContain("--full");
+    expect(output).toContain("--select POINTER");
+    expect(output).toContain("--limit N");
+    expect(output).toContain("--offset N");
+    expect(output).toContain("repoatlas.output-page/v1");
+    expect(output).toContain("UTF-16 code units");
+    const review = await helpText(["review", "--help"]);
+    expect(review).toContain("repoatlas repo --output /tmp/before.json");
+    const report = await helpText(["report", "--help"]);
+    expect(report).toContain("repoatlas report <file> [options]");
+    expect(report).toContain("--select POINTER");
+    expect(report).not.toContain("--output FILE");
+  });
   it.each(helpTargets.map((command) => ({
     command,
     usesOptionUsage: ["check", "lint"].includes(command),
@@ -118,7 +140,7 @@ describe("CLI help", () => {
     expect(reference).not.toContain("--dry-run");
     expect(reference).toMatch(/Without \.repoatlas\/config\.yaml[\s\S]*preview the default template choices/);
     expect(reference).toMatch(/With \.repoatlas\/config\.yaml[\s\S]*unqualified architecture flags are rejected/);
-    expect(reference).toMatch(/application-scoped configure-state request[\s\S]*repoatlas plan --help/);
+    expect(reference).toContain("repoatlas help plan configure-state");
     expect(reference).not.toContain("repoatlas reference --feature");
 
     const decisions = await helpText(["decisions", "--help"]);
@@ -134,45 +156,27 @@ describe("CLI help", () => {
     }
 
     const inspectRule = await helpText(["inspect-rule", "--help"]);
-    expect(inspectRule).toContain("[ID]");
+    expect(inspectRule).toContain("<ID> [options] | --workspace ID [options] | --provider-rule ID [options]");
     expect(inspectRule).toContain("--provider-rule ID");
     expect(inspectRule).toContain("Arguments:");
 
     const tests = await helpText(["tests", "--help"]);
-    expect(tests).toContain("schema, example, inspect");
-    expect(tests).toContain("tests schema");
-    expect(tests).toContain("tests example --profile technical-bridge");
-    for (const option of ["--suite ID", "--variant ID", "--gate ID", "--force", "--evidence FILE", "--profile NAME", "--format text|json"]) {
-      expect(tests).toContain(option);
-    }
-    expect(tests).toMatch(/discover requires --suite ID and --variant ID[\s\S]*run requires either --suite ID, optionally narrowed by --variant ID, or --gate ID/);
-    expect(tests).toMatch(/verify requires --gate ID and accepts optional --evidence FILE[\s\S]*import requires --evidence FILE/);
-    expect(tests).toMatch(/--variant requires --suite[\s\S]*--force is valid only with run --gate/);
-    expect(tests).toContain("repoatlas.test-bridge/v1");
-    expect(tests).toMatch(/The native Node runner uses the built-in TypeScript loader[\s\S]*Custom commands, configs and loaders require an external runner/);
-    expect(tests).toMatch(/tool identity, scope and input fingerprint/);
-    expect(tests).toContain("tests discover --suite repository-unit --variant default");
-    expect(tests).toContain("tests verify --gate release");
+    expect(tests).toContain("repoatlas help tests schema");
+    expect(tests).toContain("repoatlas help tests run");
+    expect(tests).not.toContain("--suite ID");
 
     const plan = await helpText(["plan", "--help"]);
-    expect(plan).toContain("configure-library");
-    expect(plan).toContain("configure-state");
-    expect(plan).toContain('"scope": {');
-    expect(plan).toContain('"kind": "repository"');
-    expect(plan).toMatch(/Repository configure-state uses scope/);
-    expect(plan).toMatch(/consumer\/lifecycle work/);
-    expect(plan).toContain("retaining semantic tasks and skipping checks");
-    expect(plan).toContain("configure-architecture");
-    expect(plan).toContain("configure-testing-system");
-    expect(plan).toContain("If it has no operations, apply is unavailable");
+    expect(plan).toContain("repoatlas help plan configure-library");
+    expect(plan).toContain("repoatlas help plan configure-testing-system");
+    expect(plan).not.toContain("Request JSON:");
 
     const apply = await helpText(["apply", "--help"]);
-    expect(apply).toMatch(/requires-work library, state, or architecture plans/);
+    expect(apply).toMatch(/current preconditions, explicit automatic operations/);
     expect(apply).toMatch(/requires-work plans retain their semantic tasks and skip verification/);
 
     const rules = await helpText(["rules", "--help"]);
     expect(rules).toContain("--format text|json");
-    expect(rules).toContain("families and subjects");
+    expect(rules).toContain("--search QUERY");
   });
 
   it("documents native lint autofix and the check-only execution switches", async () => {
@@ -232,17 +236,47 @@ describe("CLI help", () => {
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
-  it("shows the explicit application selector shape for add-feature plans", async () => {
-    const plan = await helpText(["plan", "--help"]);
-    expect(plan).toContain('"applicationId":"renderer"');
-    expect(plan).toContain("repoatlas plan feature.request.json");
+  it("routes testing topics to their own usages and options", async () => {
+    const run = await helpText(["tests", "run", "--help"]);
+    expect(await helpText(["help", "tests", "run"])).toBe(run);
+    expect(await helpText(["help", "verify", "tests", "run"])).toBe(run);
+    expect(await helpText(["tests", "run", "--suite", "repository-unit", "-h"])).toBe(run);
+    expect(run).toContain("repoatlas tests run --suite ID [--variant ID]");
+    expect(run).toContain("repoatlas tests run --gate ID [--force]");
+    expect(run).not.toContain("--evidence");
+
+    const discover = await helpText(["help", "tests", "discover"]);
+    expect(discover).toContain("--suite ID [--variant ID]");
+    expect(discover).not.toContain("--gate");
+    const inspect = await helpText(["help", "tests", "inspect"]);
+    expect(inspect).not.toContain("--suite");
+    const example = await helpText(["help", "tests", "example"]);
+    expect(example).toContain("repoatlas tests example --profile technical-bridge");
+    expect(example).not.toContain("--gate");
+    const verify = await helpText(["help", "tests", "verify"]);
+    expect(verify).toContain("--gate ID [--evidence FILE]");
+    const importHelp = await helpText(["help", "tests", "import"]);
+    expect(importHelp).toContain("--evidence FILE");
+    expect(importHelp).not.toContain("--gate");
+  });
+
+  it("shows request JSON only for the selected plan kind", async () => {
+    const plan = await helpText(["plan", "add-feature", "--help"]);
+    expect(await helpText(["help", "change", "plan", "add-feature"])).toBe(plan);
+    expect(await helpText(["help", "plan", "add-feature"])).toBe(plan);
+    expect(plan).toContain('"applicationId": "client"');
+    expect(plan).toContain("repoatlas plan add-feature.request.json");
     expect(plan).toContain("even when the repository has one application");
-    expect(plan).toContain('"kind":"add-feature","feature":"billing"');
+    expect(plan).toContain('"kind": "add-feature"');
+    expect(plan).not.toContain('"kind": "configure-tests"');
+    expect(await helpText(["plan", "request.json", "--help"])).toBe(await helpText(["plan", "--help"]));
   });
 
   it("rejects unknown help targets and extra help arguments with usage", async () => {
     await expect(helpText(["help", "unknown-command"])).rejects.toThrow(/Usage:.*help/i);
     await expect(helpText(["help", "seed", "extra"])).rejects.toThrow(/Usage:.*help/i);
+    await expect(helpText(["help", "setup", "tests"])).rejects.toThrow(/Usage:.*help/i);
+    await expect(helpText(["tests", "missing", "--help"])).rejects.toThrow(/Usage:.*help/i);
   });
 
   it.each([

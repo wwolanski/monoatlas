@@ -61,12 +61,12 @@ function snapshotConsumer() {
 }
 
 function command(args, status = 0) {
-  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json"], consumer, status));
+  return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
 
 function rejectedWithoutChanges(args, description) {
   const before = snapshotConsumer();
-  const result = spawnSync(process.execPath, [cli, ...args, "--format", "json"], {
+  const result = spawnSync(process.execPath, [cli, ...args, "--format", "json", "--full"], {
     cwd: consumer,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
@@ -144,7 +144,7 @@ function verifyInstalledHelp() {
   const referenceHelp = run(process.execPath, [cli, "reference", "--help"]);
   assert.ok(referenceHelp.includes("Without .repoatlas/config.yaml"));
   assert.ok(referenceHelp.includes("unqualified architecture flags are rejected"));
-  assert.ok(referenceHelp.includes("repoatlas plan --help"));
+  assert.ok(referenceHelp.includes("repoatlas help plan configure-state"));
   assert.equal(command(["reference"]).applications[0].id, "client");
 
   rejectedWithoutChanges(["check", "--fix"], "check --fix");

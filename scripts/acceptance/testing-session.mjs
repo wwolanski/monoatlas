@@ -63,7 +63,8 @@ function pack(name) {
 
 function testingCommand(args, format, accepted) {
   const cliPath = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  return run(process.execPath, [cliPath, "tests", ...args, "--format", format], consumer, accepted);
+  const outputArgs = format === "json" ? ["--format", "json", "--full"] : ["--format", format];
+  return run(process.execPath, [cliPath, "tests", ...args, ...outputArgs], consumer, accepted);
 }
 
 function cli(args, accepted = [0]) {
@@ -336,7 +337,7 @@ async function main() {
         await new Promise((resolve) => setTimeout(resolve, 60_000));
       }`));
     const child = spawn(process.execPath, [path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js"),
-      "tests", "run", "--suite", "beta", "--variant", "node", "--format", "json"], {
+      "tests", "run", "--suite", "beta", "--variant", "node", "--format", "json", "--full"], {
       cwd: consumer, stdio: ["ignore", "pipe", "ignore"],
     });
     let output = "";

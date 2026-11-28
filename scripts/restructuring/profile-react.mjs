@@ -88,7 +88,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-m6-profile-"));
 const cli = path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js");
 try {
   const scenarios = [
-    { name: "packed-react-check", args: [cli, "check", "--format", "json"] },
+    { name: "packed-react-check", args: [cli, "check", "--format", "json", "--full"] },
     { name: "analyzer-eslint-import", args: ["--input-type=module", "-e", "await import('@repoatlas/analyzer/eslint')"] },
     { name: "analyzer-eslint-config-import", args: ["--input-type=module", "-e", "await import('@repoatlas/analyzer/eslint/config')"] },
   ];

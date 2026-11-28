@@ -256,7 +256,7 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   const seedBuild = run(npm, ["run", "build", "--workspace", "@example/domain"], root);
   const behaviorCommand = ["--input-type=module", "-e", "import { sum } from '@example/domain'; process.stdout.write(String(sum(19, 23)))"];
   const before = run(process.execPath, behaviorCommand, root).stdout.trim();
-  const seedCheckResult = run(process.execPath, [cliPath, "check", "--format", "json"], root);
+  const seedCheckResult = run(process.execPath, [cliPath, "check", "--format", "json", "--full"], root);
   const seedCheck = jsonOutput(seedCheckResult, "domain package pre-extraction check");
   assert.equal(seedCheck.errors?.length ?? 0, 0, JSON.stringify(seedCheck.errors));
   assert.equal(seedCheck.diagnostics?.length ?? 0, 0, JSON.stringify(seedCheck.diagnostics));
@@ -300,7 +300,7 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   const after = run(process.execPath, behaviorCommand, root).stdout.trim();
   assert.equal(after, before, "consumer behavior must match before and after package extraction");
 
-  const checkResult = run(process.execPath, [cliPath, "check", "--format", "json"], root, [0]);
+  const checkResult = run(process.execPath, [cliPath, "check", "--format", "json", "--full"], root, [0]);
   const check = jsonOutput(checkResult, "clean extracted consumer check");
   assert.equal(check.errors?.length ?? 0, 0);
   assert.equal(check.diagnostics?.length ?? 0, 0);
@@ -616,7 +616,7 @@ async function main() {
   assert.equal(adoption.suggestedWorkspaces["apps/web"].assignment, null);
   assert.equal(adoption.suggestedWorkspaces["apps/web"].hints.profileCandidate, "react-client");
   assert.equal(adoption.inventory.customRoots.source, "apps/web/src");
-  const cliJson = jsonOutput(run(process.execPath, [installed.cliPath, "init", "--proposal", "--format", "json"], root), "init --proposal JSON");
+  const cliJson = jsonOutput(run(process.execPath, [installed.cliPath, "init", "--proposal", "--format", "json", "--full"], root), "init --proposal JSON");
   assert.equal(cliJson.apiVersion, adoption.apiVersion);
   assert.equal(cliJson.configCandidate, null);
   const cliText = run(process.execPath, [installed.cliPath, "init", "--proposal", "--format", "text"], root).stdout;
@@ -698,7 +698,7 @@ async function main() {
   assert.equal(afterBehavior, beforeBehavior, "the extracted package consumer must retain runtime behavior");
   evidence.verification.push({ id: "extraction-runtime-parity", status: "passed", before: beforeBehavior, after: afterBehavior });
 
-  const checkResult = run(process.execPath, [installed.cliPath, "check", "--format", "json"], changeRoot, [0, 1]);
+  const checkResult = run(process.execPath, [installed.cliPath, "check", "--format", "json", "--full"], changeRoot, [0, 1]);
   const check = jsonOutput(checkResult, "installed consumer check");
   evidence.verification.push({ id: "installed-consumer-check", status: checkResult.status === 0 ? "passed" : "reported-work",
     exitCode: checkResult.status, errorCount: check.errors?.length ?? 0, diagnosticCount: check.diagnostics?.length ?? 0 });

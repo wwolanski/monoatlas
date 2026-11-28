@@ -11,6 +11,10 @@ import {
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
 import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
 import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
+import { writeJson } from "#cli/presentation/write-json.js";
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
 
 function candidateRequirements(decision) {
   return decision.options.flatMap((option) => {
@@ -23,14 +27,17 @@ function candidateRequirements(decision) {
   });
 }
 
-function staticRuleInspectionText(inspection) {
+function ruleInspectionText(inspection) {
   const lines = [formatRuleInspection(inspection),
     `Reason: ${inspection.rule.reason}`,
     `Fix: ${inspection.rule.fix}`,
-    `Resolved parameter schema: ${JSON.stringify(inspection.rule.parametersSchema)}`,
+    `Resolved parameter schema: ${JSON.stringify(inspection.rule.parametersSchema)}`];
+  if (!inspection.architecture) return lines.join("\n");
+  lines.push(
     "Application conditions (static dependencies; effective activation requires path inspection):",
     `Architecture support: ${inspection.architecture.status} — ${inspection.architecture.reason}`,
-    `Projection: ${inspection.architecture.projection.support} — ${inspection.architecture.projection.reason}`];
+    `Projection: ${inspection.architecture.projection.support} — ${inspection.architecture.projection.reason}`,
+  );
   for (const effect of inspection.architecture.effects) {
     lines.push(`Effect: ${effect.id} (${effect.kind}; scope: ${effect.scope}; module: ${effect.module})`);
     for (const input of effect.inputs) {
@@ -52,13 +59,64 @@ function staticRuleInspectionText(inspection) {
   return lines.join("\n");
 }
 
-function getRuleDiscovery(registry) {
+function parseDiscoveryOptions(args) {
+  const values = new Map();
+  for (let index = 0; index < args.length; index += 1) {
+    const [flag, inline] = args[index].split(/=(.*)/s);
+    if (!["--search", "--limit", "--offset"].includes(flag)) {
+      throw new Error("Run repoatlas rules --help for discovery options. Use repoatlas inspect-rule <ID> for full rule metadata.");
+    }
+    if (values.has(flag)) throw new Error(`${flag} may only be specified once.`);
+    const value = (inline ?? args[++index])?.trim();
+    if (!value) throw new Error(`${flag} requires a value.`);
+    values.set(flag, value);
+  }
+
+  function readInteger(flag, fallback, minimum, maximum) {
+    const value = values.get(flag);
+    if (value === undefined) return fallback;
+    const number = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < minimum || number > maximum) {
+      const range = flag === "--limit" ? `an integer from 1 to ${MAX_LIMIT}` : "a non-negative safe integer";
+      throw new Error(`${flag} must be ${range}.`);
+    }
+    return number;
+  }
+
   return {
-    apiVersion: "repoatlas.rule-discovery/v2",
-    rules: collectRuleDefinitions(registry)
-      .map(({ definition }) => inspectRule(registry, definition.code).rule)
-      .sort((left, right) => left.id.localeCompare(right.id)),
+    terms: values.get("--search")?.toLowerCase().split(/\s+/) ?? [],
+    limit: readInteger("--limit", DEFAULT_LIMIT, 1, MAX_LIMIT),
+    offset: readInteger("--offset", 0, 0, Number.MAX_SAFE_INTEGER),
   };
+}
+
+function getRuleDiscovery(registry, { terms, limit, offset }) {
+  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
+  const exact = terms.length === 1 && definitions.find(({ code }) => code.toLowerCase() === terms[0]);
+  const matches = exact ? [exact] : definitions.filter(({ code, summary, kind, family, subject, tags }) => {
+    if (terms.length === 0) return true;
+    const keywords = [code, summary, kind, family, subject, ...(tags ?? [])].join(" ").toLowerCase();
+    return terms.every((term) => keywords.includes(term));
+  });
+  matches.sort((left, right) => left.code.localeCompare(right.code, "en"));
+  const rules = matches.slice(offset, offset + limit)
+    .map(({ code, summary }) => ({ id: code, summary: summary.replace(/\s+/g, " ").trim() }));
+  const next = offset + rules.length;
+  return {
+    apiVersion: "repoatlas.rule-discovery/v3",
+    rules,
+    pagination: { total: matches.length, offset, limit, nextOffset: next < matches.length ? next : null },
+  };
+}
+
+function ruleDiscoveryText({ rules, pagination: { total, offset, nextOffset } }) {
+  const heading = total === 0 ? "No rules match your search."
+    : rules.length === 0 ? `No rules at offset ${offset}. ${total} rules match. Try --offset 0.`
+    : `Showing rules ${offset + 1}–${offset + rules.length} of ${total}.`;
+  const lines = [heading, ...rules.map(({ id, summary }) => `${id} — ${summary}`)];
+  if (nextOffset !== null) lines.push(`For the next page, rerun with --offset ${nextOffset} and the same options. Filter with --search QUERY.`);
+  lines.push("Inspect built-in rules with repoatlas inspect-rule <ID> and repository rules with repoatlas inspect-rule --workspace <ID>.");
+  return lines.join("\n");
 }
 
 function providerRuleInspectionText(inspection) {
@@ -73,7 +131,7 @@ function providerRuleInspectionText(inspection) {
   ].join("\n");
 }
 
-async function loadDiscoveryRegistry(repositoryRoot) {
+async function loadWorkspaceRuleRegistry(repositoryRoot) {
   const extensionEntry = path.join(repositoryRoot, ".repoatlas/index.js");
   if (!fs.existsSync(extensionEntry)) return lintMessageRegistry;
   const { extension } = await loadWorkspaceCustomization(repositoryRoot);
@@ -88,47 +146,49 @@ export async function runRulesCommand({
   write,
 }) {
   if (command === "rules") {
-    if (forwarded.length > 0) {
-      throw new Error(
-        "Usage: repoatlas rules. Use repoatlas inspect-rule <ID> for full rule metadata.",
-      );
-    }
-    const registry = await loadDiscoveryRegistry(repositoryRoot);
-    const discovery = getRuleDiscovery(registry);
-    write(requestedFormat === "text"
-      ? discovery.rules.map((rule) => `${rule.id} — ${rule.summary}\n  Kind: ${rule.kind}; family: ${rule.family}; subject: ${rule.subject}\n  Reason: ${rule.reason}\n  Fix: ${rule.fix}`).join("\n")
-      : JSON.stringify(discovery, null, 2));
-    return { ok: true, command, diagnostics: [], errors: [] };
+    const options = parseDiscoveryOptions(forwarded);
+    const registry = await loadWorkspaceRuleRegistry(repositoryRoot);
+    const discovery = getRuleDiscovery(registry, options);
+    if (requestedFormat === "json") writeJson(write, discovery);
+    else write(ruleDiscoveryText(discovery));
+    return { ok: true, command, diagnostics: [], errors: [], discovery };
   }
 
   if (command === "inspect-rule") {
-    const providerRule = forwarded[0] === "--provider-rule" || forwarded[0]?.startsWith("--provider-rule=");
-    const providerRuleId = forwarded[0]?.startsWith("--provider-rule=")
-      ? forwarded[0].slice("--provider-rule=".length)
-      : forwarded[1];
-    const providerArgumentCount = forwarded[0]?.startsWith("--provider-rule=") ? 1 : 2;
-    if (providerRule ? forwarded.length !== providerArgumentCount || !providerRuleId : forwarded.length !== 1) {
-      throw new Error("Usage: repoatlas inspect-rule <ID> [--format json|text]");
+    const [first, second] = forwarded;
+    const [flag, inline] = first?.split(/=(.*)/s) ?? [];
+    const mode = ["--provider-rule", "--workspace"].includes(flag) ? flag : undefined;
+    const ruleId = mode ? inline ?? second : first;
+    const argumentCount = mode && inline === undefined ? 2 : 1;
+    if (!ruleId || forwarded.length !== argumentCount) {
+      throw new Error("Use repoatlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>. Run repoatlas inspect-rule --help for options.");
     }
-    if (providerRule) {
-      const inspection = inspectEslintRule(providerRuleId);
+    if (mode === "--provider-rule") {
+      const inspection = inspectEslintRule(ruleId);
       const format = requestedFormat ?? "json";
-      write(format === "text"
-        ? providerRuleInspectionText(inspection)
-        : JSON.stringify(inspection, null, 2));
+      if (format === "text") write(providerRuleInspectionText(inspection));
+      else writeJson(write, inspection, 2);
       return { ok: true, command, diagnostics: [], errors: [], inspection };
     }
-    // Static inspection must be safe even when repository extension code throws
-    // or mutates the workspace. Executable extension discovery belongs to rules.
-    const base = inspectRule(lintMessageRegistry, forwarded[0]);
-    const inspection = { ...base, apiVersion: "repoatlas.rule-inspection/v4",
-      architecture: getRuleArchitectureMetadata(base.rule.id) };
+    // Loading the workspace registry executes the repository's extension module.
+    const workspace = mode === "--workspace";
+    const registry = workspace ? await loadWorkspaceRuleRegistry(repositoryRoot) : lintMessageRegistry;
+    let base;
+    try {
+      base = inspectRule(registry, ruleId);
+    } catch (error) {
+      if (!error.message.startsWith("Unknown RepoAtlas rule ID ")) throw error;
+      const hint = workspace ? "" : " Use repoatlas inspect-rule --workspace <ID> for repository rules.";
+      throw new Error(`Unknown RepoAtlas rule ID ${JSON.stringify(ruleId)}. Run repoatlas rules --search <QUERY> to find matching IDs.${hint}`);
+    }
+    const { category, name, id } = base.rule;
+    const builtIn = lintMessageRegistry[category]?.[name]?.code === id;
+    const inspection = builtIn
+      ? { ...base, apiVersion: "repoatlas.rule-inspection/v4", architecture: getRuleArchitectureMetadata(id) }
+      : base;
     const format = requestedFormat ?? "json";
-    write(
-      format === "text"
-        ? staticRuleInspectionText(inspection)
-        : JSON.stringify(inspection, null, 2),
-    );
+    if (format === "text") write(ruleInspectionText(inspection));
+    else writeJson(write, inspection, 2);
     return { ok: true, command, diagnostics: [], errors: [], inspection };
   }
 

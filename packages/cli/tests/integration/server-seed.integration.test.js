@@ -26,7 +26,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 
 it("previews the minimal server profile without writing or installing", () => {
   const root = directory();
-  const result = run(root, ["--profile", "node-server", "--dry-run", "--format", "json"]);
+  const result = run(root, ["--profile", "node-server", "--dry-run", "--format", "json", "--full"]);
   expect(result.status, result.stderr).toBe(0);
   const seed = JSON.parse(result.stdout);
   expect(seed.design).toEqual(createServerSeedDesign());
@@ -38,7 +38,7 @@ it("previews the minimal server profile without writing or installing", () => {
 it("materializes a complete server design through stdin and preserves its exact projection", () => {
   const root = directory();
   const design = createServerSeedDesign({ applicationId: "backend", root: "services/backend", units: ["orders"], starters: false });
-  const result = run(root, ["--design", "-", "--format", "json"], JSON.stringify(design));
+  const result = run(root, ["--design", "-", "--format", "json", "--full"], JSON.stringify(design));
   expect(result.status, result.stderr).toBe(0);
   const seed = JSON.parse(result.stdout);
   for (const entry of seed.projection.filter(({ kind }) => kind === "file")) expect(fs.readFileSync(path.join(root, entry.path), "utf8")).toBe(entry.content);

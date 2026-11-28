@@ -1,3 +1,4 @@
+import { writeJson } from "#cli/presentation/write-json.js";
 import {
   readRepositoryConfig,
   resolveRepositoryConfig,
@@ -32,7 +33,8 @@ function formatText(result) {
 export function runConfigCommand({ command = "config", root, repositoryRoot, forwarded, format = "json", write }) {
   if (!forwarded.includes("--proposal")) {
     const result = resultError(command, "CONFIG_PROPOSAL_REQUIRED", "The config command requires --proposal.", "Run `repoatlas config --proposal` to review a complete configuration proposal.");
-    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    if (format === "text") write(formatText(result));
+    else writeJson(write, result);
     return result;
   }
 
@@ -41,12 +43,14 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
     state = readRepositoryConfig(repositoryRoot ?? root);
   } catch (error) {
     const result = resultError(command, "CONFIG_READ_ERROR", error instanceof Error ? error.message : String(error));
-    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    if (format === "text") write(formatText(result));
+    else writeJson(write, result);
     return result;
   }
   if (state.parsed === undefined) {
     const result = resultError(command, "CONFIG_MISSING", "No .repoatlas/config.yaml exists to propose from.", `Run \`repoatlas init\` in \`${state.directory}\` to prepare the repository, then review its detected configuration.`);
-    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    if (format === "text") write(formatText(result));
+    else writeJson(write, result);
     return result;
   }
   try {
@@ -62,11 +66,13 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
       originalContractIssues: [],
       errors: [],
     };
-    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    if (format === "text") write(formatText(result));
+    else writeJson(write, result);
     return result;
   } catch (error) {
     const result = resultError(command, "CONFIG_PROPOSAL_INVALID", error instanceof Error ? error.message : String(error));
-    write(format === "text" ? formatText(result) : JSON.stringify(result));
+    if (format === "text") write(formatText(result));
+    else writeJson(write, result);
     return result;
   }
 }

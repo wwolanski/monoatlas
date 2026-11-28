@@ -1,3 +1,5 @@
+import { writeJson } from "#cli/presentation/write-json.js";
+import { resolveReportPath } from "#cli/presentation/command-output.js";
 import fs from "node:fs";
 import { comparisonText } from "#cli/presentation/decision-preview.js";
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
@@ -61,7 +63,7 @@ function planText(plan) {
   return lines.join("\n");
 }
 
-export function runPlanCommand({ command, root, forwarded, format = "json", write }) {
+export function runPlanCommand({ command, root, forwarded, format = "json", reportPath, write }) {
   let target;
   let save;
   for (let index = 0; index < forwarded.length; index += 1) {
@@ -74,20 +76,27 @@ export function runPlanCommand({ command, root, forwarded, format = "json", writ
     else throw new Error(`Usage: repoatlas ${command} <${command === "plan" ? "request" : "plan"}.json> [--format json|text]${command === "plan" ? " [--save plan.json]" : ""}`);
   }
   if (!target) throw new Error(`repoatlas ${command} requires a JSON input path. Run \`repoatlas ${command} --help\`.`);
+  if (reportPath && save && fs.existsSync(path.dirname(path.resolve(root, save))) &&
+      resolveReportPath(root, save) === reportPath) {
+    throw new Error(`--save and --output require different paths: ${reportPath}`);
+  }
   try {
     const input = JSON.parse(fs.readFileSync(path.resolve(root, target), "utf8"));
     if (command === "validate-plan") {
       const validation = validateRepositoryChangePlan({ root, plan: input });
-      write(format === "json" ? JSON.stringify(validation) : [`Plan validation: ${validation.valid ? "current" : "invalid"}`, ...validation.issues.map((issue) => `${issue.code}: ${issue.message}`)].join("\n"));
+      if (format === "json") writeJson(write, validation);
+      else write([`Plan validation: ${validation.valid ? "current" : "invalid"}`, ...validation.issues.map((issue) => `${issue.code}: ${issue.message}`)].join("\n"));
       return { ok: validation.valid, command, diagnostics: [], errors: validation.issues, validation };
     }
     const plan = planRepositoryChange({ root, change: input });
     const saved = save === undefined ? null : saveRepositoryChangePlan({ root, plan, target: save });
-    write(format === "json" ? JSON.stringify(plan) : `${planText(plan)}${saved ? `\nSaved: ${saved.path}` : ""}`);
+    if (format === "json") writeJson(write, plan);
+    else write(`${planText(plan)}${saved ? `\nSaved: ${saved.path}` : ""}`);
     return { ok: plan.status !== "blocked", command, diagnostics: [], errors: [], plan, saved };
   } catch (error) {
     const errors = [{ stage: "planning", code: error.code ?? "PLAN_INPUT_ERROR", message: error.message }];
-    write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.change-plan/v3", command, errors }) : `ERROR ${errors[0].code}\n${error.message}`);
+    if (format === "json") writeJson(write, { apiVersion: "repoatlas.change-plan/v3", command, errors });
+    else write(`ERROR ${errors[0].code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }
 }

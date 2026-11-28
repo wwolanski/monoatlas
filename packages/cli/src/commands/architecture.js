@@ -1,3 +1,5 @@
+import { writeJson } from "#cli/presentation/write-json.js";
+import { relativeReportPath } from "#cli/presentation/command-output.js";
 import path from "node:path";
 import fs from "node:fs";
 
@@ -110,11 +112,12 @@ function readDesign(root, filename) {
   catch { throw new Error("Seed design must contain valid JSON exported by the repository designer."); }
 }
 
-export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, write }) {
+export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, reportPath, write }) {
   if (command === "decisions") {
     if (forwarded.some((flag) => flag !== "--schema")) throw new Error("Usage: repoatlas decisions [--schema] [--format json|text]");
     const discovery = forwarded.includes("--schema") ? architectureConfigSchema : { apiVersion: "repoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
-    write(forwarded.includes("--schema") || format !== "text" ? JSON.stringify(discovery, null, 2) : Object.entries(architectureDecisionCatalog.modules)
+    if (forwarded.includes("--schema") || format !== "text") writeJson(write, discovery, 2);
+    else write(Object.entries(architectureDecisionCatalog.modules)
       .filter(([id, module]) => module.extension || Object.values(architectureDecisionCatalog.decisions).some((decision) => decision.module === id))
       .map(([id, module]) => {
         const extension = module.extension ? architectureDecisionCatalog.extensions[module.extension] : null;
@@ -129,7 +132,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   if (command === "seed") {
     if (options.listPresets) {
       const presets = getSeedPresets();
-      write(format === "json" ? JSON.stringify({ apiVersion: "repoatlas.seed-presets/v1", presets }) : presets.map((preset) =>
+      if (format === "json") writeJson(write, { apiVersion: "repoatlas.seed-presets/v1", presets });
+      else write(presets.map((preset) =>
         `${preset.id}@${preset.version} — ${preset.label}\n  ${preset.description}\n  Features: ${preset.featureNames.join(", ")}\n  Examples: ${preset.selection.examples.map(({ id }) => id).join(", ") || "none"}`).join("\n\n"));
       return { ok: true, command, diagnostics: [], errors: [], presets };
     }
@@ -156,9 +160,19 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
       delete seedOptions.seedPreset;
       delete seedOptions.listPresets;
     }
-    const seed = seedWorkspace(path.resolve(root), seedOptions);
-    write(format === "json" ? JSON.stringify({ command, ...seed }) :
-      `${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} seed in ${path.resolve(root)}\n` +
+    const seedRoot = path.resolve(root);
+    if (reportPath && !seedOptions.dryRun && fs.existsSync(seedRoot)) {
+      const relative = relativeReportPath(reportPath, seedRoot);
+      if (relative !== undefined) {
+        const { files, directories } = seedWorkspace(seedRoot, { ...seedOptions, dryRun: true });
+        if (files.includes(relative) || directories.includes(relative)) {
+          throw new Error(`--output conflicts with a generated seed path: ${reportPath}`);
+        }
+      }
+    }
+    const seed = seedWorkspace(seedRoot, seedOptions);
+    if (format === "json") writeJson(write, { command, ...seed });
+    else write(`${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
       (seed.design.apiVersion === "repoatlas.system-seed-design/v1"
         ? "\nNext: npm install; npm run build; npm test; npm run dev. Verify: npm run check. Provision selected integrations and run any database migration as explicit deployment tasks. Dependencies are not installed by seed."
@@ -173,7 +187,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   if (state.parsed !== undefined) {
     if (forwarded.length) throw new TypeError("Repository reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
     const reference = getRepositoryModelReference(state.parsed);
-    write(format === "json" ? JSON.stringify(reference) : [
+    if (format === "json") writeJson(write, reference);
+    else write([
       `RepoAtlas repository — ${reference.fingerprint}`,
       ...reference.applications.map((app) => `Application ${app.id}: ${app.profile.id}@${app.profile.version}; workspace ${app.workspaceId}; ${app.root}; ${app.support}\n${app.units.map((unit) => `  ${app.id}/${unit.id}: ${unit.path}`).join("\n")}`),
       ...reference.packages.map((pkg) => `Package ${pkg.id}: ${pkg.name}; workspace ${pkg.workspaceId}; ${pkg.root}; ${pkg.capabilities.join(", ")}`),
@@ -183,8 +198,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], reference };
   }
   const reference = createReferenceArchitecture(options);
-  write(format === "json" ? JSON.stringify({ apiVersion: `repoatlas.reference/v${reference.version}`, ...reference }) :
-    `RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
+  if (format === "json") writeJson(write, { apiVersion: `repoatlas.reference/v${reference.version}`, ...reference });
+  else write(`RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
     reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +
     (reference.presetRecord ?? []).map((preset) => `  [${preset.module}] preset ${preset.preset}@${preset.version} (${preset.scope}; ${preset.status})\n` +
       Object.entries(preset.decisions ?? {}).map(([id, value]) => `    ${id}=${value} (preset)\n`).join("") +

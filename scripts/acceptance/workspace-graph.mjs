@@ -169,7 +169,7 @@ function snapshot(root) {
 }
 
 function cliCommand(cli, root, cwd, args, environment = {}) {
-  const runResult = run(process.execPath, [cli, ...args, "--format", "json"], cwd, [0, 1], environment);
+  const runResult = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, [0, 1], environment);
   let json;
   try {
     json = JSON.parse(runResult.stdout);
