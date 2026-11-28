@@ -1,5 +1,5 @@
 import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
-import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
+import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/domain/architecture/import-boundary-policies.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
@@ -84,6 +84,25 @@ function directContext(node, boundary, anchors, explicitPortPolicies, portAdapte
     ...(explicitPortPolicy ? { explicitPortApplicability: explicitPortPolicy.effect.applicability } : {}),
     ...(portAdapterPolicy ? { portAdapterApplicability: Object.fromEntries(Object.entries(portAdapterPolicy.effects)
       .map(([id, effect]) => [id, effect.applicability])) } : {}) };
+}
+
+/** Classify a source file or a declared directory with a single import responsibility. */
+export function importRuleScopesForPath(reference, boundary, path) {
+  if (!boundary || reference?.profile !== "feature-layered") return null;
+  const directory = boundary.path === path && boundary.kind === "directory";
+  if (!directory && !codeFile.test(path)) return null;
+  const anchors = new Map(reference.nodes.map((node) => [`${node.owner}:${node.nodeId}`, node]));
+  const type = boundaryType(boundary, anchors);
+  if (!type || type === "test-only") return null;
+  const source = { type, publicApi: boundary.role === "public-api" };
+  if (directory && reference.nodes.some((child) => child.path.startsWith(`${path}/`) &&
+      (boundaryType(child, anchors) !== type || (child.role === "public-api") !== source.publicApi))) return null;
+  const scopes = new Map();
+  for (const policy of importBoundaryPolicyCatalog.policies) {
+    if (!scopes.has(policy.ruleId)) scopes.set(policy.ruleId, { sourceType: type, policies: [] });
+    if (matchesImportPolicySource(policy, source, true)) scopes.get(policy.ruleId).policies.push(policy);
+  }
+  return scopes;
 }
 
 function mergeContexts(target, values) {

@@ -312,4 +312,19 @@ describe("explicit repository ownership model", () => {
     expect(inspection.analysis).toEqual({ status: "not-run" });
     expect(inspection.coverage).toBeNull();
   });
+
+  it("resolves import requirements from the configured source layer independently of rule controls", () => {
+    const config = repositoryModelConfig();
+    const app = config.applications.storefront;
+    const path = "apps/storefront/src/features/orders/ui/components/order-card.tsx";
+    app.rules["BOUNDARY-006"] = { enabled: false, severity: "warning", exceptions: [path], options: {} };
+    const inspection = inspectRepositoryModelPath(config, path);
+    const rule = (id) => inspection.ruleApplications.find((entry) => entry.ruleId === id);
+    expect(rule("BOUNDARY-006")).toMatchObject({ applicability: "applicable", unresolvedInputs: [],
+      importSource: { sourceType: "feature-ui", policies: [{ id: "ui-depends-on-infrastructure" }] },
+      controls: { enabled: false, severity: "warning", exceptions: [path] }, execution: { status: "not-run" } });
+    expect(rule("BOUNDARY-022")).toMatchObject({ applicability: "out-of-scope" });
+    expect(rule("BOUNDARY-023").importSource.policies.map(({ id }) => id)).toEqual(["profile-ui-depends-on-shared-transport"]);
+    expect(rule("STRUCTURE-003")).toMatchObject({ applicability: "unknown" });
+  });
 });

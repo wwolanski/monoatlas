@@ -1,4 +1,4 @@
-import type { ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph } from "#src/domain/architecture/model.js";
+import type { ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph, ImportBoundaryPolicy } from "#src/domain/architecture/model.js";
 import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 
 export interface ServerArchitectureConfig {
@@ -132,6 +132,7 @@ export interface RepositoryModel {
   readonly analysis: { readonly status: "not-run" };
 }
 export interface RepositoryRuleApplication {
+  readonly importSource?: { readonly sourceType: string; readonly policies: readonly ImportBoundaryPolicy[] };
   readonly id: string; readonly ruleId: string; readonly applicability: string;
   readonly repositoryOwner: RepositoryOwner; readonly repositoryScope: RepositoryScope;
   readonly target: { readonly id: string; readonly owner: string; readonly paths: readonly string[] };

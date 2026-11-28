@@ -2,6 +2,7 @@ import { resolveRepositoryModel, resolveRepositoryOwner } from "#src/domain/arch
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
+import { importRuleScopesForPath } from "#src/domain/architecture/import-model.js";
 import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { inspectPackageContract, resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
@@ -239,6 +240,7 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
   const relatedRules = [...new Set([...(context?.rules ?? []), ...(unitReference?.nodes ?? [])
     .filter((boundary) => path === boundary.path || path.startsWith(`${boundary.path}/`))
     .flatMap((boundary) => boundary.rules ?? [])])];
+  const importScopes = importRuleScopesForPath(unitReference, node, path);
   const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? [])].filter((application) =>
     application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
@@ -246,7 +248,13 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
     // relevant here only when this boundary names the requirement; they must
     // not make unrelated paths appear to activate every architecture rule.
     (application.applicability !== "unknown" ||
-      !application.origins.every((origin) => origin.kind === "registry") || relatedRules.includes(application.ruleId)));
+      !application.origins.every((origin) => origin.kind === "registry") || relatedRules.includes(application.ruleId)))
+    .map((application) => {
+      const scope = importScopes?.get(application.ruleId);
+      if (!scope || application.applicability !== "unknown" || !application.origins.every((origin) => origin.kind === "registry")) return application;
+      return { ...application, applicability: scope.policies.length ? "applicable" : "out-of-scope",
+        unresolvedInputs: [], importSource: scope };
+    });
   if (packageInspection) packageInspection.context.rules.push(...ruleApplications.map(({ ruleId }) => ruleId)
     .filter((ruleId) => !packageInspection.context.rules.includes(ruleId)));
   const rules = { ...reference.tooling.rules, ...(app?.rules ?? {}) };

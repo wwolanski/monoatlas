@@ -125,7 +125,8 @@ describe("public repository path inspection", () => {
     expect(result.coverage.rules.find((rule) => rule.ruleId === "BOUNDARY-007").status).toBe("disabled");
     expect(result.coverage.rules.find((rule) => rule.ruleId === "BOUNDARY-009").status).toBe("excepted");
     expect(result.coverage.rules.map((rule) => rule.ruleId)).toContain("BOUNDARY-001");
-    expect(result.coverage.rules.find((rule) => rule.ruleId === "API-001")).toMatchObject({ status: "provider-disabled" });
+    // The public entry's re-export restriction does not apply inside an adapter directory.
+    expect(result.coverage.rules.find((rule) => rule.ruleId === "API-001")).toMatchObject({ status: "out-of-scope" });
     expect(result.coverage.rules.some((rule) => rule.status === "provider-disabled")).toBe(true);
     expect(result.coverage.rules.some((rule) => rule.status === "passed")).toBe(false);
   });

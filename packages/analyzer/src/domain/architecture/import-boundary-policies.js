@@ -170,6 +170,13 @@ function ownerMatches(policy, from, to) {
   return policy.owner === "same-feature" ? fromOwner === toOwner : fromOwner !== toOwner;
 }
 
+/** Source-side eligibility. The destination and import kind are checked on an actual edge. */
+export function matchesImportPolicySource(policy, from, profile) {
+  return (!policy.profileOnly || profile) &&
+    (!policy.fromPublicApi || from.publicApi === true) &&
+    (policy.from.includes("*") || policy.from.includes(from.type));
+}
+
 function evaluateAgainstCatalog(selectedCatalog, {
   from,
   to,
@@ -184,10 +191,8 @@ function evaluateAgainstCatalog(selectedCatalog, {
   if (typeof profile !== "boolean") throw new TypeError("profile must be a boolean.");
 
   return selectedCatalog.policies.filter((policy) =>
-    (!policy.profileOnly || profile) &&
+    matchesImportPolicySource(policy, from, profile) &&
     (!policy.dependencyKind || policy.dependencyKind === dependencyKind) &&
-    (!policy.fromPublicApi || from.publicApi === true) &&
-    (policy.from.includes("*") || policy.from.includes(from.type)) &&
     policy.to.includes(to.type) &&
     ownerMatches(policy, from, to));
 }
