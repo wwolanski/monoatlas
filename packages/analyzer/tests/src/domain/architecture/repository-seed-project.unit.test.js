@@ -47,6 +47,8 @@ describe("repository design seed project", () => {
     expect(first.architecture).toEqual({ profile: "repository-model" });
     expect(first.config).toEqual(config);
     expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(config);
+    expect(first.entries.filter(({ path }) => path.endsWith(".repoatlas/AGENTS.md")).map(({ path }) => path))
+      .toEqual([".repoatlas/AGENTS.md"]);
     expect(byPath.has("apps/storefront/src/app/main.ts")).toBe(true);
     expect(byPath.has("apps/admin/src/app/main.ts")).toBe(true);
     expect(byPath.has("services/api/src/app/bootstrap/main.ts")).toBe(true);

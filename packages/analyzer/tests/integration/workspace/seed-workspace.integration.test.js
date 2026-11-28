@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { seedWorkspace } from "@/composition/seed-workspace.js";
 import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 
@@ -54,6 +55,8 @@ describe("seedWorkspace", () => {
 
     expect(first).toEqual(second);
     expect(first.files).toContain(".repoatlas/config.yaml");
+    expect(first.files.filter((file) => file.endsWith("/.repoatlas/AGENTS.md") || file === ".repoatlas/AGENTS.md"))
+      .toEqual([".repoatlas/AGENTS.md"]);
     expect(first.files).toContain(".repoatlas/index.js");
     expect(first.files).toContain(".repoatlas/sync-state.json");
     expect(first.files).toContain("package.json");
@@ -90,6 +93,7 @@ describe("seedWorkspace", () => {
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
+    expect(fs.readFileSync(path.join(root, ".repoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- repoatlas --help");
     expect(created.files).toContain("client/src/assets/.gitkeep");
     expect(created.files).toContain("client/src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);
@@ -110,7 +114,7 @@ describe("seedWorkspace", () => {
   it("supports custom paths, feature names, and architecture variants", () => {
     const root = createRoot();
     const result = seedWorkspace(root, {
-      applications: { client: { kind: "react-client", root: "web/client" } },
+      applications: { storefront: { kind: "react-client", root: "web/client" } },
       paths: { packages: null },
       featureName: "billing",
       architecture: {
@@ -129,7 +133,11 @@ describe("seedWorkspace", () => {
     expect(result.files).not.toContain("packages/.gitkeep");
     expect(fs.existsSync(path.join(root, "web/client/src/app/main.ts"))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
-      .applications.client.architecture.layers.domain).toBe("core");
+      .applications.storefront.architecture.layers.domain).toBe("core");
+    const readme = fs.readFileSync(path.join(root, "web/client/README.md"), "utf8");
+    const change = JSON.parse(readme.match(/```json\n([\s\S]*?)```/)[1]);
+    expect(change.scope).toEqual({ kind: "application", applicationId: "storefront" });
+    expect(planRepositoryChange({ root, change })).toMatchObject({ status: "reviewable", blockers: [] });
   });
 
   it.each([

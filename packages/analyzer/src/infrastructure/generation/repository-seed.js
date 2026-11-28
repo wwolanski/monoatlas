@@ -1,5 +1,6 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -293,7 +294,7 @@ export function composeRepositorySeed({ config, owners }) {
       result = { entries: [], knipConfigs: [], typeConfigs: [], ignores: [] };
       for (const entry of owner.entries) {
         if (entry.path === "package.json") { manifests.push(parseJson(entry.content, entry.path)); continue; }
-        if (entry.path === ".repoatlas/config.yaml") continue;
+        if (entry.path === ".repoatlas/config.yaml" || entry.path === ".repoatlas/AGENTS.md") continue;
         if (entry.path === owner.root + "/tsconfig.json") {
           typeConfigs.push({ root: owner.root, config: parseJson(entry.content, entry.path) });
         }
@@ -342,9 +343,11 @@ export function composeRepositorySeed({ config, owners }) {
   const allOwners = owners.map(ownerRef);
   projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config) + "\n", allOwners, "repository-design-config",
     "Complete explicit repository ownership configuration supplied by the repository design."));
+  projected.push(entryFor(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE, allOwners, "repository-agent-guide",
+    "RepoAtlas command discovery, architecture inspection and verification workflow."));
   projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
     "Deterministic root workspace manifest composed from the declared owners."));
-  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n",
+  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\nSee the [RepoAtlas workflow](.repoatlas/AGENTS.md) for checking and planning changes.\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
   projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
     "Union of generated ignore entries from the rendered workspaces."));

@@ -73,7 +73,7 @@ describe("React runtime seed", () => {
       cwd: root, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", NO_COLOR: "1" },
     });
     expect(build.status, `${build.stdout}\n${build.stderr}`).toBe(0);
-    const check = spawnSync(process.execPath, [path.join(process.cwd(), "packages/cli/bin/repoatlas.js"), "check", "--format", "json"], {
+    const check = spawnSync(process.execPath, [path.join(process.cwd(), "packages/cli/bin/repoatlas.js"), "check", "--format", "json", "--full"], {
       cwd: root, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", NO_COLOR: "1" },
     });
     expect(check.status, `${check.stdout}\n${check.stderr}`).toBe(0);

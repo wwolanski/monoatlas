@@ -57,7 +57,7 @@ function materializeAndCheck(project) {
     }
     fs.symlinkSync(path.resolve("node_modules"), path.join(root, "node_modules"), "junction");
     const cli = path.resolve("packages/cli/bin/repoatlas.js");
-    const result = spawnSync(process.execPath, [cli, "check", "--format", "json"], {
+    const result = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
       cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
     });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

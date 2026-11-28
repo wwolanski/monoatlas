@@ -135,6 +135,7 @@ describe("repository custom-rules scaffold", () => {
     const root = createTemporaryRoot("repoatlas-scaffold-");
     const first = ensureCustomRulesScaffold(root);
     expect(first.created.sort()).toEqual([
+      "AGENTS.md",
       "README.md",
       "config.yaml",
       "index.js",
@@ -146,6 +147,10 @@ describe("repository custom-rules scaffold", () => {
     expect(first.directory).toBe(path.join(root, ".repoatlas"));
     expect(fs.readFileSync(path.join(first.directory, "README.md"), "utf8"))
       .toContain("npm install --save-dev @repoatlas/cli");
+    const agentGuide = path.join(first.directory, "AGENTS.md");
+    const generatedGuide = fs.readFileSync(agentGuide, "utf8");
+    expect(generatedGuide).toContain("npm exec --no -- repoatlas --help");
+    expect(generatedGuide).toContain("check --since HEAD");
     expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
       .not.toContain('from "@repoatlas/analyzer/extension"');
     expect(
@@ -204,6 +209,8 @@ describe("repository custom-rules scaffold", () => {
     });
     const entry = path.join(root, CUSTOM_RULES_DIR, "index.js");
     fs.writeFileSync(entry, "export default { name: 'kept' };\n");
+    const authoredGuide = "# Local repository instructions\n";
+    fs.writeFileSync(agentGuide, authoredGuide);
     const authoredConfig = parse(fs.readFileSync(configPath, "utf8"));
     authoredConfig.tooling.rules = {};
     fs.writeFileSync(configPath, stringify(authoredConfig));
@@ -211,6 +218,11 @@ describe("repository custom-rules scaffold", () => {
     const second = ensureCustomRulesScaffold(root);
     expect(second.created).toEqual([]);
     expect(fs.readFileSync(entry, "utf8")).toContain("kept");
+    expect(fs.readFileSync(agentGuide, "utf8")).toBe(authoredGuide);
+
+    fs.unlinkSync(agentGuide);
+    expect(ensureCustomRulesScaffold(root).created).toEqual(["AGENTS.md"]);
+    expect(fs.readFileSync(agentGuide, "utf8")).toBe(generatedGuide);
 
     const loaded = await loadWorkspaceCustomization(root);
     expect(loaded.extension.name).toBe("kept");

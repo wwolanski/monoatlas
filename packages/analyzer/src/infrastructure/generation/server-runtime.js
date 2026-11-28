@@ -1,6 +1,7 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 
@@ -582,6 +583,7 @@ function readme(design, packageName) {
   const registration = design.registration === "autoload"
     ? "The app loads the health plugin and declared module assembly plugins with `@fastify/autoload`."
     : "The app registers the health plugin and declared module assembly plugins explicitly.";
+  const guidePath = "../".repeat(design.root.split("/").length) + ".repoatlas/AGENTS.md";
   return `# ${design.applicationId} Node server\n\n` +
     `This is a Node.js ${design.applicationId} server using Fastify 5 and TypeScript ESM. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
     `- Build: \`npm run build --workspace ${packageName}\`\n` +
@@ -589,6 +591,7 @@ function readme(design, packageName) {
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
     `- Tests: \`npm test --workspace ${packageName}\`\n\n` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
+    `See the [RepoAtlas workflow](${guidePath}) for checking and planning changes.\n\n` +
     `${registration}\n\n` +
     `The technical health route is \`GET /health\`. Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
 }
@@ -600,6 +603,7 @@ export function createServerRuntime(design, architecture) {
   const entries = [
     generatedEntry("package.json", json(rootManifest(design, packageName))),
     generatedEntry(".repoatlas/config.yaml", json(serverConfig(design, architecture))),
+    generatedEntry(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
     generatedEntry(".repoatlas/knip.json", json(knipConfig(design, architecture))),
     generatedEntry(`${root}/package.json`, json(serverManifest(design, packageName))),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),

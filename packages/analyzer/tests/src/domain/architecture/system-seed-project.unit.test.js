@@ -8,6 +8,7 @@ describe("full system seed", () => {
     expect(project.config).not.toHaveProperty("configVersion");
     expect(project.config.catalogVersion).toBe(1);
     const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
+    expect(files.get(".repoatlas/AGENTS.md")).toContain("help verify");
     expect(validateRepositoryModelConfig(project.config)).toEqual([]);
     expect(project.config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
       owners: expect.arrayContaining([

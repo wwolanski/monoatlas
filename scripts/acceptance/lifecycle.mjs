@@ -114,6 +114,24 @@ function checkCliDiscoveryAndOutput() {
   console.log("PASS installed CLI previews, exports, and pages through a complete seed report");
 }
 
+function checkProjectGuide() {
+  const guide = path.join(temporaryRoot, ".repoatlas", "AGENTS.md");
+  const contents = fs.readFileSync(guide, "utf8");
+  assert.match(contents, /^# Working with RepoAtlas/m);
+  assert.match(contents, /npm exec --no -- repoatlas --help/);
+  assert.match(contents, /help explore/);
+  assert.match(contents, /check --since HEAD/);
+  const init = () => run(process.execPath, [cliPath, "init", "--no-install-scripts"], temporaryRoot);
+  fs.rmSync(guide);
+  init();
+  assert.equal(fs.readFileSync(guide, "utf8"), contents);
+  const authoredGuide = "# Local repository instructions\n\nPreserve the consumer's own instructions.\n";
+  fs.writeFileSync(guide, authoredGuide);
+  init();
+  assert.equal(fs.readFileSync(guide, "utf8"), authoredGuide);
+  console.log("PASS installed seed adds project guidance and init preserves authored instructions");
+}
+
 function writeFixture(relativePath, fixtureName) {
   const target = path.join(temporaryRoot, relativePath);
   fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -243,6 +261,7 @@ try {
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")));
   fs.symlinkSync(path.join(repositoryRoot, "node_modules"), path.join(temporaryRoot, "node_modules"), "junction");
+  checkProjectGuide();
   console.log("PASS seed created the configured orders repository");
 
   const modelPath = "client/src/features/orders/domain/model.ts";

@@ -5,21 +5,21 @@ import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
+import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
 
 const SCAFFOLD_FILES = {
+  "AGENTS.md": REPOSITORY_AGENT_GUIDE,
   "README.md": `# Repository-specific RepoAtlas rules
 
 This directory belongs to this repository. It is never part of the shared
 \`repoatlas\` package.
 
-Before changing code, use \`repoatlas context <file>\` or \`repoatlas context --symbol NAME\`
-for ownership, architectural policy and related verification. Open the reported
-symbols and locations in CodeGraph to trace calls. After editing, use
-\`repoatlas check --since HEAD\` to select affected workspaces.
+See [the repository workflow](AGENTS.md) for command discovery, architecture
+inspection and verification.
 
 Connect the shared package:
 

@@ -55,7 +55,7 @@ export function createServerSeedProject(input, operations) {
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 
   const byPath = new Map();
-  const technicalRootFiles = new Set(["package.json", ".repoatlas/config.yaml", ".repoatlas/knip.json"]);
+  const technicalRootFiles = new Set(["package.json", ".repoatlas/config.yaml", ".repoatlas/knip.json", ".repoatlas/AGENTS.md"]);
   for (const entry of rendered.entries) {
     if (!entry || typeof entry !== "object" || entry.kind !== "file" || typeof entry.path !== "string" || typeof entry.content !== "string") {
       throw new TypeError("Server runtime entries must be files with normalized paths and string content.");

@@ -15,6 +15,7 @@ describe("server seed project renderer", () => {
     expect(project.fingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(project.entries).toContainEqual(expect.objectContaining({ kind: "directory", path: "server", technical: true }));
     expect(project.entries.every((entry) => entry.technical && entry.reason?.message)).toBe(true);
+    expect(contentAt(project, ".repoatlas/AGENTS.md")).toContain("help setup");
     const rootManifest = JSON.parse(contentAt(project, "package.json"));
     const serverManifest = JSON.parse(contentAt(project, "server/package.json"));
     const baseTsconfig = JSON.parse(contentAt(project, "server/tsconfig.json"));

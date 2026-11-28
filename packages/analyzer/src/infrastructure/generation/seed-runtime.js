@@ -189,6 +189,13 @@ test("renders the React application", async ({ page }) => {
     devDependencies: { ...adapter.devDependencies, ...(testing?.plan.dependencies ?? {}) },
   };
   if (!hasBrowserTests) delete manifest.devDependencies["@playwright/test"];
+  let newFeature = "billing";
+  while (design.featureNames.includes(newFeature)) newFeature += "-new";
+  const featureRequest = json({
+    kind: "add-feature",
+    feature: newFeature,
+    scope: { kind: "application", applicationId: clientApplication.id },
+  });
   return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries,
     ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
     ...tooling,
@@ -231,8 +238,10 @@ Requires Node ${adapter.engines.node}. Package versions are pinned in package.js
 
 ## Run and verify
 
+Run \`npm install\` from the repository root, then use these commands from this
+application directory.
+
 \`\`\`sh
-npm install
 ${hasBrowserTests ? "npx playwright install chromium\n" : ""}
 npm run dev
 # In another terminal:
@@ -254,16 +263,21 @@ example packs add their own business scenarios and namespaced source files. Appl
 composition consumes feature public entrypoints; integrations own their bindings, providers,
 and effect lifetimes. Starter and example files may be replaced or removed as the project grows.
 
-Run repoatlas --help, repoatlas seed --help, and repoatlas plan --help for workflows.
-To add a feature, save {"kind":"add-feature","feature":"billing"} as a JSON request,
-then run:
+From the repository root, run \`npm exec --no -- repoatlas --help\` for the command menu.
+To add a feature to this application, save this request as \`request.json\` in the repository root.
+
+\`\`\`json
+${featureRequest}\`\`\`
+
+Run these commands from the repository root. Use a new path for the plan file,
+then review the plan and dry run before applying it.
 
 \`\`\`sh
-repoatlas plan request.json --save change.plan.json
-repoatlas validate-plan change.plan.json
-repoatlas apply change.plan.json --dry-run
-repoatlas apply change.plan.json
-npm run check
+npm exec --no -- repoatlas plan request.json --save change.plan.json
+npm exec --no -- repoatlas validate-plan change.plan.json
+npm exec --no -- repoatlas apply change.plan.json --dry-run
+npm exec --no -- repoatlas apply change.plan.json
+npm exec --no -- repoatlas check
 \`\`\`
 
 Adding a feature creates its architectural foundation; implement its behavior and
