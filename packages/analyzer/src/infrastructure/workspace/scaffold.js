@@ -16,6 +16,11 @@ const SCAFFOLD_FILES = {
 This directory belongs to this repository. It is never part of the shared
 \`repoatlas\` package.
 
+Before changing code, use \`repoatlas context <file>\` or \`repoatlas context --symbol NAME\`
+for ownership, architectural policy and related verification. Open the reported
+symbols and locations in CodeGraph to trace calls. After editing, use
+\`repoatlas check --since HEAD\` to select affected workspaces.
+
 Connect the shared package:
 
 \`\`\`bash

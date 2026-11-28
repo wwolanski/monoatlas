@@ -24,8 +24,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "96f6e0f367bc271fecef4353f4182de47c828e939e30e49a431463b5155c3db1",
-      "projectionSha256": "sha256:dff8901e0e33db6c93be8e9bd6292adb88af7de4cc31556d7ee13fd156c200e7",
+      "fingerprint": "3ce40ef70491e46489d465ac19426fef563b24038bc1668c1cde5c76f1637175",
+      "projectionSha256": "sha256:ed9c705f1a1d613a9590fba30ef680070e1d8014f74f6d79689b175e395c8d6a",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -47,7 +47,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -96,8 +96,8 @@
           "nodes": 49
         }
       ],
-      "fingerprint": "49b33ba0c77ffaa1d305d78ef0bc9ae409e8c9fccf8f958cb32897f90057bfd2",
-      "projectionSha256": "sha256:d188bb0017d902ded437870693679f4cc143b06f6ab48fe1b533c54f19ec6598",
+      "fingerprint": "ba61f40bf594c409abdc2cf85ad1f030c0d837ae79b14d08d963d7eb5d6dcc22",
+      "projectionSha256": "sha256:df0addcc793cc8561a3a49ef7a7a14c0a6009a4107778458c89a923928759fe4",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -119,7 +119,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -175,8 +175,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "c2e60de582677e00435a50eaf1105cf637cbd06b0a5bae6c4fac3535f7b54ec0",
-      "projectionSha256": "sha256:676d787f8bbc24dda8a81b01bc505cf53a9d5de490d99f4e4240b67baaaadbea",
+      "fingerprint": "2ed321b324169412b577b6ab8419157944017ad3bf031455fd62939622e2e37a",
+      "projectionSha256": "sha256:233364176c403d7e7a9557f1071fa6bdecaa0cd4df1da17be0880a61e3a4e509",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -198,7 +198,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -238,8 +238,8 @@
           "nodes": 40
         }
       ],
-      "fingerprint": "7655ed522a6c904633862334fa077b121a36c5ebffc2622b3681b3bdbad95dc2",
-      "projectionSha256": "sha256:308616f4870b7d9fdfaee0bdf3435881d88e14d05a851b6995f51b2cb79e2e1f",
+      "fingerprint": "0edd0112eae86feb8b2ed2cd915c3e2a8ac4da03ff704a91fae4aeb47e6bff47",
+      "projectionSha256": "sha256:7fd75926ae84ac37538dea826f4af4c01548b0d50190d797a2bdfc1351260066",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -262,7 +262,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -329,8 +329,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "cb8777ec02c76cf9a1a28b669d2fd267c7c85bf63572fb7607469b6c6534b530",
-      "projectionSha256": "sha256:35825937b6bbb3d48d847c6f79251dde06dcfc672d4f4e3cae55e7f3e4a3a37b",
+      "fingerprint": "186fb961e6d624aa991e750ce65b35c2dc15689a6564032ad1bea6c4fae21388",
+      "projectionSha256": "sha256:6e0db1dfddd31db7e882917d5c29722017556cb04eeaf228a51f34f7bc5bf48b",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -353,7 +353,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:e7c3be63db1cedc6d05ca45593d3d4e8682c247614b6a8cb9a044bf73474c438"],
@@ -446,8 +446,8 @@
           "nodes": 45
         }
       ],
-      "fingerprint": "7f80bc2e76582d01799def566fa23f2c9c7eca724b526b65b8a7126eb8cb6c15",
-      "projectionSha256": "sha256:54d8b04cf2f2a6c2a74aa6d5c53a7c8162108d761119efb334e05a990947eb97",
+      "fingerprint": "03aa65190aab56604b59d349d3e8a4f9dab09dd83dee4461ab7af83b67c13611",
+      "projectionSha256": "sha256:994505c9c354a632fbd24e1d3531c13ee3d691fd2d967d8681833fe231283c8d",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:eb9e1c314b8caa63d1770fa7a03bd9cbdeeb1e67b4c8a3b461025e43cf4f079f"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:1465d966d3b5d2ab66dcc6457f58b66e10d349f4777030e22dfdb75123f5dd6c"],
@@ -475,7 +475,7 @@
         ["web/storefront/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"b6e8d9f87149d1bf33f03d7bc3ac4a5b8fcde50964006229c678b214ba37678a","sha256:b6e8d9f87149d1bf33f03d7bc3ac4a5b8fcde50964006229c678b214ba37678a","sha256:dabb0bece5126360c57b03250c329341acd7c68abe827bcbfbf90fafbf120190"],
         ["web/storefront/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"52f35d6f628e492df03f5979f58e3d9c9370c858741847cd311dd7f5a188da7d","sha256:52f35d6f628e492df03f5979f58e3d9c9370c858741847cd311dd7f5a188da7d","sha256:bfaae81b073f84b3777d08ba200eef8e4eab06af3d093da57e7279538614c9ca"],
         ["web/storefront/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:6e54b2032a4d086736aec861030e9d5d2c180b573ac3e944e29c149e00f9340b"],
-        ["web/storefront/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:f1df376aeba23421626ffc3e3e6d31e4732d3ad185d078753604fc56940530e1"],
+        ["web/storefront/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:2fc469a73fcf8f97ca5a71bb1c853e01c5c141c2c92c0a42de82725f4aa3300f"],
         ["web/storefront/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"76857aba49220865259e3cb678219589c0c51f90120f23596819b956d0334508","sha256:76857aba49220865259e3cb678219589c0c51f90120f23596819b956d0334508","sha256:a8c647be0d05612104b50bc4df5947d59060e4ae796c633d09229d1e45636c4f"],
         ["web/storefront/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"341be673065d64c29b7d7d19f39adb3907e4b64c069d361982929fdd4c6c2f8a","sha256:341be673065d64c29b7d7d19f39adb3907e4b64c069d361982929fdd4c6c2f8a","sha256:733a4654bad72d5649b934ca570180ccb1291a7dfce8096125868b204e9d92c8"],
         ["web/storefront/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:c114ed90501fa86eddc490fa35f1680d8f722927d0e38ac50b8b504910549f9a"],
@@ -592,8 +592,8 @@
           "nodes": 53
         }
       ],
-      "fingerprint": "28fb4a016e5fece6c5665836dc0636ec8eede8c88248e9f1908a008ae812ebef",
-      "projectionSha256": "sha256:c32859ff90624bf8236f4d1119ec3d0bc781b9b43606b1f8a1d2f22050eba67b",
+      "fingerprint": "e24db573ca80368d06fd6976b12e80c8c472e481e4860af9672c9300d3f9ff4c",
+      "projectionSha256": "sha256:5e90069e5e64cf346b4af7161c33bf72d3c780e0ffdcaa5aa58230bab3c38ca7",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -616,7 +616,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"fb436de36a7ceb2394fdfae1dfa2e39a06cf4710c74cfe3376c8bc70b161c372","sha256:fb436de36a7ceb2394fdfae1dfa2e39a06cf4710c74cfe3376c8bc70b161c372","sha256:bb31dd93dfa9e5308bfe4a4b4bc82415a0311b246e123ad54af4e2b21d935c79"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:e7c3be63db1cedc6d05ca45593d3d4e8682c247614b6a8cb9a044bf73474c438"],
@@ -710,8 +710,8 @@
           "nodes": 44
         }
       ],
-      "fingerprint": "ab00456e6b42173e42ab94e7108aeb4b95be3299956b065beaff3b2a0bfb19d4",
-      "projectionSha256": "sha256:3b79d922a29e8ff6bf6b716ce5d6626b1fefc772fbac69d7ad52e41462ddfd03",
+      "fingerprint": "6829904736be2ff1e98f6825cba4ca1bb30b1a36194fb94979d336c564dd3dd9",
+      "projectionSha256": "sha256:8c8f3ba462b8dba97977225e2a7ab19fbf748b8a015cc54b5a1fb04b684f6cb1",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -736,7 +736,7 @@
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"26272cfaea0a1ddec44ddd9465fff8769c3fdc64a7252ce765d6b5bb8b5fd9a4","sha256:26272cfaea0a1ddec44ddd9465fff8769c3fdc64a7252ce765d6b5bb8b5fd9a4","sha256:43b1c4b8954646f7bea8fc7744769f1e15b274bfaeed3976b34e02c5b17f673c"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
         ["scripts/_orders-demo-api.example.js","file","tooling.scripts/_orders-demo-api.example.js","repository","tooling","example","optional",null,"da107c6fdc2a6c4202a217d1fe69efddc9bb3abb22a3ffd67ac7515f57c40e88","sha256:da107c6fdc2a6c4202a217d1fe69efddc9bb3abb22a3ffd67ac7515f57c40e88","sha256:f42a915a59e50b55186132d58b2e4242c057f3671485a08d667da0f4abf19006"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:3579b0ed07378b4a9331c96c51f066a36015ff0625df6949010af1f7b457fe93","sha256:895992c0ea8713c856b6be3098927e0a6f3b911c3773aaff86e38be3c4be2585"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -824,8 +824,8 @@
           "nodes": 47
         }
       ],
-      "fingerprint": "39a2ef903d167c7bd08ce75e4c8e1ba6e32876d7143469a07a91ab84688b7ce5",
-      "projectionSha256": "sha256:95b205c12b49c126a5e7ccc6f506d3a21b9ab4dee47f7d796dcb56895a6f18e3",
+      "fingerprint": "3cbb0d6aee1e73060c0acd24f1e5efda8d37fcbc8c1dc50a891a4b3a8d9c5dc8",
+      "projectionSha256": "sha256:9f166f51e84c8a3c38ef178ac935c26a4d37ed088f360235bc903c5b187f00e1",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
@@ -848,7 +848,7 @@
         ["client/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:f148911404bd654598831853ce9fd4a1c3869278aa2470d89c83a408d17e024a","sha256:2be50cd67a864ac4559e458eace08656eaad86b3c733e5e9cffaf46dbaba44ac"],
         ["client/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:da3c28a2792b63060da6a68dcb8f382b8bb4b8538cb730dc0a0c0baa5ac69c43","sha256:877afe22da8298ce558b00a59c92440b352464ac1264690ac21e6314f13a45d9"],
         ["client/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:43e23c33b660c135ab722da8c7be10059493ad7a62791c9aff6be6f1302783ad"],
-        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:5252d04fae48d6729cc63dcfa2c474c66ed5acad0447d7e2a5b634656fbe5da7"],
+        ["client/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:223b0789fd5ca2d785db003236b5b25331f31ccdf4b9535fe36aa042edac2cc3"],
         ["client/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"ad937189fd511962e6b7989e75f438f9c5009663dacbe0d6f6160bf315efc248","sha256:ad937189fd511962e6b7989e75f438f9c5009663dacbe0d6f6160bf315efc248","sha256:3b723a3599ba5aedc76d9940e11f46816f50b673e7dfa15bebc265f7ddc684dd"],
         ["client/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:9f804e22e6f642a42445eed3f4f4fa4a6f93b17fb7af0a35c78918bb932b8931","sha256:5ed43438418b2fb558cebde6b1a2d0249d1cce8c26f9964c8cfa23fd6681f530"],
         ["client/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:21843018d7ae27f63743624d65fe85ddb8b5538ed5162c6f29dd244e810c0a5e"],
@@ -933,8 +933,8 @@
           "nodes": 63
         }
       ],
-      "fingerprint": "f41f02d3d7e548125a336cebe2e04f786c55f1e4b4ccbfd092a90953bac48bee",
-      "projectionSha256": "sha256:2bd5bfeecd6275eafad1699bf9af8af5594b509374ec8de996322f5bf69499df",
+      "fingerprint": "7531ae461871df75f222cba1d334a7243a5b21c683f9d7882bdc15549ea9b589",
+      "projectionSha256": "sha256:b1108c6c413e535570ffcad3780ec9075608dace54b023cd557774c59f72d2eb",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:fbb5b9c3bcd85aa1a327d5322f5f32ad56e9e71ea98833416937c3ec2fac6303"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:338a99464259ef52d7f4f780bc4f7aa0652bcc3df6cbfaa5f32b5bf44ff98965"],
@@ -962,7 +962,7 @@
         ["apps/portal/tsconfig.json","file","tooling.tsconfig.json","repository","tooling","structural","optional",[],"4fabd46a6aaa79d55be2d70593f4b63af05aae3db772ebf4104a80507bc0d23a","sha256:4fabd46a6aaa79d55be2d70593f4b63af05aae3db772ebf4104a80507bc0d23a","sha256:e70832eeda0c8ed957bd2434736f99ce6f3c9b4698edbf92d3bb53cb01a461ed"],
         ["apps/portal/vite.config.js","file","tooling.vite.config.js","repository","tooling","structural","optional",[],"52f35d6f628e492df03f5979f58e3d9c9370c858741847cd311dd7f5a188da7d","sha256:52f35d6f628e492df03f5979f58e3d9c9370c858741847cd311dd7f5a188da7d","sha256:0cb78d134a42d6c5df01625e67ac8dc8ef77f7b1cd99da22438484983699ee99"],
         ["apps/portal/vitest.config.js","file","tooling.vitest.config.js","repository","tooling","structural","optional",[],"5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:5f73f1a67ef311c245bc5506e4473b8ea7ac3bed9e9390cb15dbaba5676a2968","sha256:fc84fa56f933736200993fb1287ec6294a94bc5bddbf797cf88972a5e205e63b"],
-        ["apps/portal/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:350b11fb521ba3f74f5155a02dc1f5287332efeb2177ee479a1e54fd26269efd","sha256:0370a2f7ed311e39ae3cfa366bfad5050be7e5dc8cbbeb16f0bf8d1d408d6155"],
+        ["apps/portal/.repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3358f87314e13409ba6a18bcc9fb05f5a14221c04de901b0abc30d9be3bd260d","sha256:3660ddf8454f20ab2617f29bc78250ad2304545509b4168c0f5accbcbc80f653"],
         ["apps/portal/.repoatlas/knip.json","file","tooling..repoatlas/knip.json","repository","tooling","structural","optional",[],"e8ace192e2b439b56f49dcfa7548e1a556a9c7a13082b7238fdefce41834ad0b","sha256:e8ace192e2b439b56f49dcfa7548e1a556a9c7a13082b7238fdefce41834ad0b","sha256:b1e17f699d4196952634af46226bfad8d878d953f8b4ba28f14a4c18b8286289"],
         ["apps/portal/.repoatlas/tsconfig.eslint.json","file","tooling..repoatlas/tsconfig.eslint.json","repository","tooling","structural","optional",[],"f2366e4a4232c256ada357dbd28307f2d02048c272e2b2b37a378dd079815262","sha256:f2366e4a4232c256ada357dbd28307f2d02048c272e2b2b37a378dd079815262","sha256:18d0a4299b0d446cd07d4603e2e4f7b5875faec8f353c04d2e7488c850e0a021"],
         ["apps/portal/src/app","directory","repository.app","repository","composition","structural","required",null,null,null,"sha256:82005c3b59d19a052d0845243c9080a21d17764568faed94fba815e09494ee50"],
