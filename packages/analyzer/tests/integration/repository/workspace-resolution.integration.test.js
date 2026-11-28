@@ -20,6 +20,7 @@ import { observeWorkspaceImports } from "../../../src/infrastructure/repository/
 import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
 import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
 import { evaluateWorkspaceGraphResult } from "../../../src/domain/architecture/workspace-graph.js";
+import { resolveWorkspaceAnalysisScope } from "../../../src/domain/architecture/analysis-scope.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -59,6 +60,31 @@ function testingSuite(id, owner, include) {
 }
 
 describe("R2 workspace discovery", () => {
+  it("rules out an unresolved external package using the workspace resolver's package evidence", () => {
+    const { root, config, inventory } = fixture();
+    const source = "services/api/src/main.ts";
+    write(root, source, 'import "external-library";\n');
+    const result = resolverResult();
+
+    function resolverResult() {
+      const observedInventory = inventory();
+      const edges = observeWorkspaceImports({ root, config, inventory: observedInventory, projects: [],
+        resolverContext: createResolverContext() }).edges;
+      return { observedInventory, edges };
+    }
+    const edge = result.edges[0];
+    expect(edge).toMatchObject({ path: source, specifier: "external-library", packageName: "external-library", status: "unresolved" });
+    expect(edge.toWorkspaceId).toBeUndefined();
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages/nested/contracts/src/index.ts"] },
+      inventory: result.observedInventory, graph: { nodes: result.observedInventory.nodes, edges: result.edges,
+        unknown: [edge], prerequisites: [{ code: edge.status, field: edge.path, specifier: edge.specifier }], errors: [], manifests: [] } });
+
+    expect(scope.full).toBe(false);
+    expect(scope.ruledOutFacts).toContainEqual(expect.objectContaining({
+      path: source, workspaceId: "api", specifier: "external-library", conclusion: "external-package",
+    }));
+  });
+
   it("keeps a configured legacy test root out of production dependency checks", () => {
     const { root, config, inventory } = fixture();
     config.tooling.testing.roots = [{ path: "services/api/e2e", ownership: "external" }];

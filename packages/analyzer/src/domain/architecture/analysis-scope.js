@@ -37,7 +37,7 @@ function allManagedIds(nodes) {
   return [...new Set([...(syntheticRoot ? ["$root"] : []), ...nodes.map(({ id }) => id)])].sort(lexical);
 }
 
-function result({ mode, requested, selected, all, fallbackReasons = [] }) {
+function result({ mode, requested, selected, all, fallbackReasons = [], fallbackFacts = [], ruledOutFacts = [] }) {
   const selectedWorkspaceIds = [...new Set([...(all.includes("$root") ? ["$root"] : []), ...selected])].sort(lexical);
   const selectedSet = new Set(selectedWorkspaceIds);
   const omittedWorkspaceIds = all.filter((id) => !(id === "$root" && all.includes("$root")) && !selectedSet.has(id));
@@ -49,8 +49,15 @@ function result({ mode, requested, selected, all, fallbackReasons = [] }) {
     selectedWorkspaceIds: full ? all : selectedWorkspaceIds,
     omittedWorkspaceIds: full ? [] : omittedWorkspaceIds,
     fallbackReasons: [...new Set(fallbackReasons)].sort(lexical),
+    fallbackFacts: uniqueFacts(fallbackFacts),
+    ruledOutFacts: uniqueFacts(ruledOutFacts),
     full,
   };
+}
+
+function uniqueFacts(facts) {
+  const byKey = new Map(facts.map((fact) => [JSON.stringify(fact), fact]));
+  return [...byKey.values()].sort((left, right) => lexical(JSON.stringify(left), JSON.stringify(right)));
 }
 
 function cloneRequest(request) {
@@ -60,7 +67,7 @@ function cloneRequest(request) {
 function validateRequest(request) {
   if (request === undefined || request === null) return { mode: "full" };
   if (!isRecord(request) || !["selected", "affected"].includes(request.mode)) {
-    fail('expected { mode: "selected", owners } or { mode: "affected", paths }.');
+    fail('expected { mode: "selected", owners } or { mode: "affected", paths, baseRevision? }.');
   }
   if (request.mode === "selected") {
     if (Object.keys(request).some((key) => !["mode", "owners"].includes(key))) fail("selected scope accepts only mode and owners.");
@@ -70,12 +77,15 @@ function validateRequest(request) {
     if (new Set(request.owners).size !== request.owners.length) fail("selected owners must be unique.");
     return { mode: "selected", owners: [...request.owners].sort(lexical) };
   }
-  if (Object.keys(request).some((key) => !["mode", "paths"].includes(key))) fail("affected scope accepts only mode and paths.");
+  if (Object.keys(request).some((key) => !["mode", "paths", "baseRevision"].includes(key))) fail("affected scope accepts mode, paths and optional baseRevision.");
   if (!Array.isArray(request.paths) || request.paths.length === 0 || request.paths.some((item) => typeof item !== "string")) {
     fail("affected scope requires a non-empty paths array of repository-relative paths.");
   }
+  if (request.baseRevision !== undefined && (typeof request.baseRevision !== "string" || !/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(request.baseRevision))) {
+    fail("baseRevision must be a 40- or 64-character hexadecimal Git object ID.");
+  }
   const paths = request.paths.map((item, index) => normalizedPath(item, `paths[${index}]`));
-  return { mode: "affected", paths: [...new Set(paths)].sort(lexical) };
+  return { mode: "affected", paths: [...new Set(paths)].sort(lexical), ...(request.baseRevision ? { baseRevision: request.baseRevision } : {}) };
 }
 
 function nodeRoots(nodes) {
@@ -112,26 +122,119 @@ function triggerReason(filename) {
   return null;
 }
 
-function graphSafetyReasons(graph, managedIds) {
+function graphSafety(graph, managedIds) {
   const reasons = [];
-  if (!isRecord(graph) || !Array.isArray(graph.edges) || !Array.isArray(graph.nodes)) return ["workspace-graph-unavailable"];
-  if (Array.isArray(graph.unknown) && graph.unknown.length) reasons.push("workspace-graph-has-unknown-facts");
-  if (Array.isArray(graph.errors) && graph.errors.length) reasons.push("workspace-graph-has-errors");
-  if (Array.isArray(graph.prerequisites) && graph.prerequisites.length) reasons.push("workspace-graph-has-prerequisites");
+  const fallbackFacts = [];
+  const ruledOutFacts = [];
+  if (!isRecord(graph) || !Array.isArray(graph.edges) || !Array.isArray(graph.nodes)) {
+    return { reasons: ["workspace-graph-unavailable"], fallbackFacts, ruledOutFacts };
+  }
+  if (Array.isArray(graph.errors) && graph.errors.length) {
+    reasons.push("workspace-graph-has-errors");
+    fallbackFacts.push(...graph.errors.map((item) => ({ path: item.field ?? item.path ?? null,
+      workspaceId: item.workspaceId ?? item.fromWorkspaceId ?? null, host: item.host ?? null,
+      specifier: item.specifier ?? null, status: item.code ?? null,
+      reason: item.message ?? item.reason ?? "A workspace graph observation failed.",
+      ...(item.stage ? { stage: item.stage } : {}), ...(item.line ? { line: item.line } : {}),
+      ...(item.column ? { column: item.column } : {}) })));
+  }
+  const safeFactKeys = new Set();
+  const unsafeFactKeys = new Set();
   const graphIds = new Set(graph.nodes.map((node) => node?.id).filter((id) => typeof id === "string"));
+  const packageOwners = new Map(graph.nodes.filter((node) => typeof node?.manifest?.name === "string")
+    .map((node) => [node.manifest.name, node.id]));
+  const unsafeEdges = new Set();
   if (managedIds.some((id) => !graphIds.has(id))) reasons.push("workspace-graph-missing-managed-node");
-  for (const edge of graph.edges) {
+  for (const [index, edge] of graph.edges.entries()) {
     if (!isRecord(edge)) { reasons.push("workspace-graph-has-invalid-edge"); continue; }
-    if (typeof edge.status !== "string") reasons.push("workspace-graph-has-unknown-target");
-    if (["unknown", "unresolved", "blocked", "missing-artifact"].includes(edge.status) || edge.runtime === "unknown") {
+    if (typeof edge.status !== "string") {
       reasons.push("workspace-graph-has-unknown-target");
+      unsafeEdges.add(index);
     }
-    if (typeof edge.fromWorkspaceId !== "string" || !graphIds.has(edge.fromWorkspaceId)) reasons.push("workspace-graph-has-unknown-target");
+    if (typeof edge.fromWorkspaceId !== "string" || !graphIds.has(edge.fromWorkspaceId)) {
+      reasons.push("workspace-graph-has-unknown-target");
+      unsafeEdges.add(index);
+    }
     for (const id of [edge.fromWorkspaceId, edge.toWorkspaceId]) {
-      if (id !== null && id !== undefined && typeof id === "string" && !graphIds.has(id)) reasons.push("workspace-graph-has-unknown-target");
+      if (id !== null && id !== undefined && typeof id === "string" && !graphIds.has(id)) {
+        reasons.push("workspace-graph-has-unknown-target");
+        unsafeEdges.add(index);
+      }
+    }
+    const resolutions = [edge, ...(isRecord(edge.typeResolution) ? [edge.typeResolution] : [])];
+    for (const resolution of resolutions) {
+      const uncertain = ["unknown", "unresolved", "blocked", "missing-artifact"].includes(resolution.status) ||
+        (resolution === edge && edge.runtime === "unknown");
+      if (!uncertain) continue;
+      const targetId = resolution.toWorkspaceId ?? packageOwners.get(resolution.packageName ?? edge.packageName);
+      const knownTarget = resolution.status !== "missing-artifact" && typeof targetId === "string" && graphIds.has(targetId);
+      const packageName = resolution.packageName ?? edge.packageName;
+      const packageSpecifier = edge.specifier;
+      const matchesPackageSpecifier = typeof packageName === "string" && typeof packageSpecifier === "string" &&
+        (packageSpecifier === packageName || packageSpecifier.startsWith(`${packageName}/`));
+      const hasExternalPackageName = matchesPackageSpecifier && !packageOwners.has(packageName);
+      const fact = {
+        path: edge.path ?? null,
+        workspaceId: edge.fromWorkspaceId ?? null,
+        host: edge.host ?? null,
+        specifier: edge.specifier ?? null,
+        status: resolution.status ?? null,
+        reason: resolution.reason ?? (resolution === edge ? edge.runtimeReason : null) ?? "Dependency target is unresolved.",
+      };
+      if (knownTarget || hasExternalPackageName) {
+        ruledOutFacts.push({ ...fact, conclusion: knownTarget ? "known-workspace-target" : "external-package" });
+        if (typeof fact.specifier === "string") safeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
+      } else {
+        reasons.push("workspace-graph-has-unknown-target");
+        fallbackFacts.push(fact);
+        unsafeEdges.add(index);
+        if (typeof fact.specifier === "string") unsafeFactKeys.add(`${fact.path ?? ""}\0${fact.specifier}`);
+      }
     }
   }
-  return [...new Set(reasons)];
+  const unresolvedPrerequisites = (graph.prerequisites ?? []).filter((item) =>
+    !safeFactKeys.has(`${item.field ?? item.path ?? ""}\0${item.specifier ?? ""}`) ||
+    unsafeFactKeys.has(`${item.field ?? item.path ?? ""}\0${item.specifier ?? ""}`));
+  if (unresolvedPrerequisites.length) {
+    reasons.push("workspace-graph-has-prerequisites");
+    for (const item of unresolvedPrerequisites) {
+      const path = item.field ?? item.path ?? null;
+      const matches = graph.edges.filter((edge) => isRecord(edge) && edge.path === path && edge.specifier === item.specifier);
+      const missing = matches.filter((edge) => !fallbackFacts.some((fact) => fact.path === (edge.path ?? null) &&
+        fact.specifier === (edge.specifier ?? null) && fact.host === (edge.host ?? null)));
+      if (missing.length) {
+        fallbackFacts.push(...missing.map((edge) => ({ path: edge.path ?? null, workspaceId: edge.fromWorkspaceId ?? null,
+          host: edge.host ?? null, specifier: edge.specifier ?? null, status: item.code ?? edge.status ?? null,
+          reason: item.message ?? edge.reason ?? "A graph prerequisite is unresolved.",
+          ...(item.stage ? { stage: item.stage } : {}), ...(item.line ? { line: item.line } : {}) })));
+      } else if (matches.length === 0) {
+        fallbackFacts.push({ path, workspaceId: item.workspaceId ?? null, host: item.host ?? null,
+          specifier: item.specifier ?? null, status: item.code ?? null,
+          reason: item.message ?? "A graph prerequisite is unresolved.",
+          ...(item.stage ? { stage: item.stage } : {}), ...(item.line ? { line: item.line } : {}) });
+      }
+    }
+  }
+  const representedUnknown = new Set(graph.edges.filter((edge) => isRecord(edge) &&
+    (["unknown", "unresolved", "blocked", "missing-artifact"].includes(edge.status) || edge.runtime === "unknown"))
+    .map((edge) => `${edge.path ?? ""}\0${edge.specifier ?? ""}\0${edge.fromWorkspaceId ?? ""}\0${edge.host ?? ""}`));
+  const uncoveredUnknown = (Array.isArray(graph.unknown) ? graph.unknown : []).filter((item) => !representedUnknown.has(
+    `${item.path ?? ""}\0${item.specifier ?? ""}\0${item.workspaceId ?? item.fromWorkspaceId ?? ""}\0${item.host ?? ""}`));
+  if (uncoveredUnknown.length) {
+    reasons.push("workspace-graph-has-unknown-facts");
+    fallbackFacts.push(...uncoveredUnknown.map((item) => ({ path: item.path ?? null,
+      workspaceId: item.workspaceId ?? item.fromWorkspaceId ?? null, specifier: item.specifier ?? null,
+      status: item.status ?? null, reason: item.reason ?? "Unclassified graph fact is unknown." })));
+  }
+  for (const index of unsafeEdges) {
+    const edge = graph.edges[index];
+    if (!fallbackFacts.some((fact) => fact.path === (edge.path ?? null) && fact.specifier === (edge.specifier ?? null))) {
+      fallbackFacts.push({ path: edge.path ?? null, workspaceId: edge.fromWorkspaceId ?? null,
+        specifier: edge.specifier ?? null, status: edge.status ?? null,
+        reason: edge.reason ?? edge.runtimeReason ?? "Dependency ownership or target is unknown." });
+    }
+  }
+  return { reasons: [...new Set(reasons)], fallbackFacts, ruledOutFacts };
 }
 
 function localWorkspaceEdges(graph, nodes, reverse = true) {
@@ -263,8 +366,9 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   }
   if (reasons.size) return result({ mode: "affected", requested, selected: all, all, fallbackReasons: [...reasons] });
 
-  const unsafeGraph = graphSafetyReasons(graph, all);
-  if (unsafeGraph.length) return result({ mode: "affected", requested, selected: all, all, fallbackReasons: unsafeGraph });
+  const safety = graphSafety(graph, all);
+  if (safety.reasons.length) return result({ mode: "affected", requested, selected: all, all,
+    fallbackReasons: safety.reasons, fallbackFacts: safety.fallbackFacts, ruledOutFacts: safety.ruledOutFacts });
 
   const publicSources = publicEntrySources(roots);
   const systemSources = systemContractSources(model);
@@ -280,5 +384,5 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   // A public entry or declared system contract includes every registered consumer,
   // even when a consumer currently has no source import edge.
   const closure = workspaceClosure([...seeds, ...publicOwners], observedEdges);
-  return result({ mode: "affected", requested, selected: [...closure], all });
+  return result({ mode: "affected", requested, selected: [...closure], all, ruledOutFacts: safety.ruledOutFacts });
 }

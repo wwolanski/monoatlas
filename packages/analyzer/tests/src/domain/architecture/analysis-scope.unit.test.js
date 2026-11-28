@@ -43,7 +43,7 @@ describe("workspace analysis scope", () => {
     const scope = resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["web"] }, inventory });
     expect(scope.selectedWorkspaceIds).toEqual(["$root", "web"]);
     expect(scope.omittedWorkspaceIds).toEqual(["api", "contracts", "other", "shell"]);
-    expect(scope.full).toBe(false);
+    expect(scope.fallbackReasons).toEqual([]);
   });
 
   it("closes transitively over type/runtime imports and manifest dependencies", () => {
@@ -107,11 +107,55 @@ describe("workspace analysis scope", () => {
     [{ errors: [{ code: "read-error" }] }, "workspace-graph-has-errors"],
     [{ prerequisites: [{ code: "missing-artifact" }] }, "workspace-graph-has-prerequisites"],
     [{ edges: [{ status: "resolved", fromWorkspaceId: "web", toWorkspaceId: "vanished" }] }, "workspace-graph-has-unknown-target"],
-    [{ edges: [{ status: "unresolved", fromWorkspaceId: "web", toWorkspaceId: null, packageName: "unresolved-external" }] }, "workspace-graph-has-unknown-target"],
+    [{ edges: [{ status: "unresolved", fromWorkspaceId: "web", toWorkspaceId: null, packageName: null }] }, "workspace-graph-has-unknown-target"],
+    [{ edges: [{ status: "missing-artifact", fromWorkspaceId: "api", toWorkspaceId: "contracts", path: "packages/contracts/src/index.js", specifier: "@shop/contracts" }] }, "workspace-graph-has-unknown-target"],
   ])("falls back to full when graph evidence is incomplete (%s)", (change, reason) => {
     const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/page.ts"] }, inventory, graph: { ...graph, ...change } });
     expect(scope.full).toBe(true);
     expect(scope.fallbackReasons).toContain(reason);
+  });
+
+  it("keeps external unresolved imports out of affected-scope fallback and reports the evidence", () => {
+    const edge = { status: "unknown", runtime: "value", fromWorkspaceId: "other", toWorkspaceId: null,
+      path: "packages/other/src/index.js", specifier: "external-library", packageName: "external-library", reason: "Package is not installed." };
+    const scopedGraph = { ...graph, edges: [...graph.edges, edge], unknown: [edge],
+      prerequisites: [{ stage: "workspace-resolver", code: "unresolved", field: edge.path, specifier: edge.specifier }] };
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/page.ts"] }, inventory, graph: scopedGraph });
+
+    expect(scope.full).toBe(false);
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", "shell", "web"]);
+    expect(scope.fallbackReasons).toEqual([]);
+    expect(scope.fallbackFacts).toEqual([]);
+    expect(scope.ruledOutFacts).toContainEqual(expect.objectContaining({
+      path: edge.path, workspaceId: "other", specifier: "external-library", conclusion: "external-package",
+    }));
+  });
+
+  it("identifies the unresolved import that can change affected scope", () => {
+    const edge = { status: "unknown", fromWorkspaceId: "other", toWorkspaceId: null,
+      path: "packages/other/src/index.js", specifier: null, packageName: null, reason: "Computed module specifier." };
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/page.ts"] }, inventory,
+      graph: { ...graph, edges: [...graph.edges, edge], unknown: [edge] } });
+
+    expect(scope.full).toBe(true);
+    expect(scope.fallbackReasons).toContain("workspace-graph-has-unknown-target");
+    expect(scope.fallbackFacts).toContainEqual(expect.objectContaining({
+      path: edge.path, workspaceId: "other", specifier: null, reason: "Computed module specifier.",
+    }));
+  });
+
+  it("includes known type-resolution workspace targets even when the value edge is unresolved", () => {
+    const edge = { status: "unresolved", fromWorkspaceId: "other", toWorkspaceId: null,
+      path: "packages/other/src/index.ts", specifier: "external-library", packageName: "external-library", host: "node",
+      typeResolution: { status: "resolved", toWorkspaceId: "contracts" } };
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages/contracts/src/index.ts"] }, inventory,
+      graph: { ...graph, edges: [...graph.edges, edge], unknown: [edge] } });
+
+    expect(scope.fallbackReasons).toEqual([]);
+    expect(scope.selectedWorkspaceIds).toContain("other");
+    expect(scope.ruledOutFacts).toContainEqual(expect.objectContaining({
+      path: edge.path, host: "node", conclusion: "external-package",
+    }));
   });
 
   it("normalizes separators and Unicode to NFC while preserving case-sensitive paths", () => {
@@ -148,5 +192,15 @@ describe("workspace analysis scope", () => {
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [] }, inventory, graph })).toThrow(/non-empty paths/);
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["api", "api"] }, inventory })).toThrow(/unique/);
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["missing"] }, inventory })).toThrow(/unknown managed workspace/);
+  });
+
+  it("validates and preserves the affected-scope Git base revision", () => {
+    const baseRevision = "a".repeat(40);
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/src/page.ts"], baseRevision }, inventory, graph });
+    expect(scope.requested).toEqual({ mode: "affected", paths: ["apps/web/src/page.ts"], baseRevision });
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["apps/web/a.ts"], baseRevision: "not-a-hash" }, inventory, graph }))
+      .toThrow(/40- or 64-character hexadecimal Git object ID/);
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["web"], baseRevision }, inventory, graph }))
+      .toThrow(/selected scope accepts only mode and owners/);
   });
 });
