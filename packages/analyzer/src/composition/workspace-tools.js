@@ -8,16 +8,13 @@ import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/in
 import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
 import { measureAnalysisStage } from "#src/infrastructure/repository/analysis-measurement.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
+import { selectWorkspaceTools, workspaceCommandFlags } from "#src/application/analysis/command-selection.js";
 
-function selectedTools(command, eslintArgs = []) {
-  if (["lint", "check"].includes(command) && eslintArgs.includes("--eslint-only")) return new Set(["eslint"]);
-  if (command === "lint") return new Set(eslintArgs.includes("--checks-only") ? [] : ["eslint"]);
-  if (["lint", "check"].includes(command) && eslintArgs.includes("--checks-only")) return new Set();
-  if (command === "typecheck") return new Set(["typecheck"]);
-  if (command === "dead-code") return new Set(["knip"]);
-  if (command === "check") return new Set(["eslint", "typecheck", "knip"]);
-  return new Set();
-}
+export const WORKSPACE_TOOL_PARTS = Object.freeze([
+  { id: "packages", errorId: "tools-packages", resultOrder: 2 },
+  { id: "lint", errorId: "tools-eslint", resultOrder: 1 },
+  { id: "knip", errorId: "tools-knip", resultOrder: 3 },
+]);
 
 function sortToolExecution(execution) {
   return execution.sort((a, b) => `${a.executor.provider}:${a.owner.kind}:${a.owner.applicationId ?? a.owner.packageId ?? a.owner.workspaceId ?? ""}:${a.executor.project ?? ""}`
@@ -25,7 +22,7 @@ function sortToolExecution(execution) {
 }
 
 export function workspaceTypecheckPlan(context) {
-  if (!selectedTools(context.command, context.eslintArgs).has("typecheck")) return null;
+  if (!selectWorkspaceTools(context.command, context.eslintArgs).has("typecheck")) return null;
   const selectedWorkspaceIds = context.analysisScope && !context.analysisScope.full ? new Set(context.analysisScope.selectedWorkspaceIds) : null;
   return prepareWorkspaceTypecheck({ ...context, selectedWorkspaceIds });
 }
@@ -71,7 +68,8 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
   const absoluteRoot = path.resolve(root);
   const tooling = workspaceToolConfig(config);
   const effectiveTimeoutMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS;
-  const selected = selectedTools(command, eslintArgs);
+  const selected = selectWorkspaceTools(command, eslintArgs);
+  const selectionFlags = workspaceCommandFlags(eslintArgs);
   const diagnostics = [];
   const errors = [];
   const execution = [];
@@ -86,24 +84,24 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
     packages: config.model.packages.filter((pkg) => selectedIds.has(pkg.workspaceId ?? pkg.owner?.workspaceId)) } } : config;
   const discovered = projects ? { projects, errors: [] } : discoverWorkspaceProjects({ root: absoluteRoot, config, inventory });
   const runs = (part) => toolPart === "all" || toolPart === part;
-  if (runs("eslint")) for (const [tool, executor] of Object.entries({
+  if (runs("lint")) for (const [tool, executor] of Object.entries({
     eslint: { provider: "eslint", integration: "command", rule: "eslint" },
     typecheck: { provider: "typescript", integration: "cli", rule: "tsc" },
     knip: { provider: "knip", integration: "cli", rule: "knip" },
   })) {
     if (selected.has(tool)) continue;
-    const flagSelection = eslintArgs.includes("--checks-only") || eslintArgs.includes("--eslint-only");
+    const flagSelection = selectionFlags.checksOnly || selectionFlags.eslintOnly;
     execution.push(workspaceToolStatusRecord({ executor, owner: { kind: "repository" }, status: "not-selected", kind: "repository",
       description: `Tool was not selected for command "${command}"${flagSelection ? " by lint selection flags" : ""}.`,
       error: { kind: flagSelection ? "flag-selection" : "command-selection", message: `Not selected for ${command}.` } }));
   }
-  if (runs("eslint") && !selected.size) limitations.push(`No workspace tools are selected for command "${command}".`);
+  if (runs("lint") && !selected.size) limitations.push(`No workspace tools are selected for command "${command}".`);
   if (runs("typecheck") && selected.has("typecheck")) {
     const result = typecheckToolOutput(await measure("typecheck", () => runWorkspaceTypecheck(absoluteRoot, config, inventory, effectiveTimeoutMs, selectedIds, toolchain)));
     diagnostics.push(...result.diagnostics); errors.push(...result.errors);
     execution.push(...result.execution); projectGraph = result.projects; limitations.push(...result.limitations);
   }
-  if (runs("eslint") && selected.has("eslint")) {
+  if (runs("lint") && selected.has("eslint")) {
     const versionIssue = providerCompatibilityIssue(toolchain, "eslint");
     if (tooling.tools?.eslint?.enabled === false) execution.push({ executor: { provider: "eslint", integration: "command", rule: "eslint" }, owner: { kind: "repository" }, status: "disabled", scope: { kind: "repository", paths: [], projects: [], coverage: "unknown", description: "ESLint is disabled." } });
     else if (versionIssue) {

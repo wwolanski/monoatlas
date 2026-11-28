@@ -1,6 +1,7 @@
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
@@ -220,7 +221,7 @@ export async function analyzeWorkspace(operations, context) {
     }
     catch (error) { result.errors.push({ stage: "toolchain", code: "identity-error", message: error.message }); }
   }
-  const selected = ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
+  const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   // Affected scope needs the full dependency graph even for a tool-only command.
   let graph;
   try {

@@ -3,6 +3,7 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { runExtensionCheck } from "#src/infrastructure/extensions/extension-check.js";
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 
 /** Run declared repository checks with registry-backed diagnostics and explicit evidence. */
 export async function runWorkspaceExtensionChecks({ root, config, extension, command, eslintArgs = [] } = {}) {
@@ -13,7 +14,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
   const errors = [];
   const execution = [];
   const record = (fields) => execution.push({ ...createExecutionRecord(fields), owner: { kind: "repository" } });
-  const selected = ["check", "lint", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
+  const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   for (const check of checks) {
     const executors = definitions.get(check.ruleId)?.executors ?? [];
     const executor = executors.find(({ integration, rule }) => integration === "repository-check" && rule === check.name) ??

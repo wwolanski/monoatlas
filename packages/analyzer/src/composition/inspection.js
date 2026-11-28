@@ -3,7 +3,7 @@ import { observeInspectionTarget, observePackageRoleDirectories } from "#src/inf
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
-import { repositoryControlCoverage } from "#src/infrastructure/repository/control-coverage.js";
+import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
 import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 
 function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }) {

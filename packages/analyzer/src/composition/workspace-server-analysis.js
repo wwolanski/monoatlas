@@ -18,6 +18,7 @@ import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js"
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 function selectedApplications(applications, analysisScope) {
@@ -31,7 +32,6 @@ const inside = (parent, child) => child === parent || (parent === "."
   ? typeof child === "string" && child.length > 0 && !child.startsWith("/") && !child.split("/").some((part) => part === "." || part === "..")
   : typeof child === "string" && child.startsWith(`${parent}/`));
 const joinWorkspacePath = (parent, child) => parent === "." ? child : `${parent}/${child}`;
-const nativeSelected = (command, eslintArgs) => ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
 
 function record({ ruleId, owner, status, paths, description, error, executor = { provider: "repoatlas", integration: "native", rule: "server-architecture" } }) {
   return { ...createExecutionRecord({
@@ -125,7 +125,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
   const testingSystem = testingDeclaration ? resolveTestingSystem(model, testingDeclaration) : null;
   const applications = selectedApplications(model?.applications ?? [], analysisScope)
     .filter((app) => app.profile?.id === "node-server");
-  const selected = nativeSelected(command, eslintArgs);
+  const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   const diagnostics = [];
   const errors = [];
   const execution = [];
@@ -172,7 +172,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     }));
     const testFiles = new Set(testPaths);
 
-    const typeSelected = ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
+    const typeSelected = isRepositoryNativeCheckSelected(command, eslintArgs);
     const typeFiles = ownerFiles.filter((file) => !testFiles.has(file.path) &&
       [".cts", ".mts", ".ts", ".tsx"].includes(path.extname(file.path).toLowerCase())).map((file) => file.path);
     const typeFileSet = new Set(typeFiles.map((file) => path.resolve(repositoryRoot, file)));

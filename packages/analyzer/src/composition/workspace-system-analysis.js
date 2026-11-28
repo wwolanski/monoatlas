@@ -4,10 +4,10 @@ import { composeSystemRuleApplications } from "#src/composition/system-rule-appl
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { isRuleEnabled, isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { collectRepositorySystemFacts } from "#src/infrastructure/repository/system-facts.js";
 
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
-const selectedForCommand = (command, eslintArgs) => ["check", "repo", "lint"].includes(command) && !eslintArgs.includes("--eslint-only");
 
 function executionRecord(application, status, paths, description, error) {
   return {
@@ -54,7 +54,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
   }
   const model = config?.model ?? config;
   const applications = composeSystemRuleApplications(model);
-  const selected = selectedForCommand(command, eslintArgs);
+  const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   const diagnostics = [];
   const errors = [];
   const unknown = [];

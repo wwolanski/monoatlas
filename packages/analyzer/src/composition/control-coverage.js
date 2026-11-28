@@ -7,12 +7,12 @@ import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/in
 import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 import { analysisStages, availableStageExecutors, stageExecutorState } from "#src/application/analysis/stages.js";
 import { testingOperationExecutors } from "#src/application/testing/operations.js";
+import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
-const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
 
 function builtinAvailable(executor, builtinExecutors) {
-  if (eslintIntegrations.has(executor.integration)) return builtinEslintExecutorAvailability(executor) === "available";
+  if (lintToolForRuleExecutor(executor) !== null) return builtinEslintExecutorAvailability(executor) === "available";
   return builtinExecutors.has(executorKey(executor));
 }
 

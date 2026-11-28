@@ -52,15 +52,3 @@ export function observePortAdapterRelations({ root, config, resolverContext, fil
   return createPortAdapterGraph({ ...facts, boundaries, unknown: [...facts.unknown, ...unknown],
     status: facts.status === "unknown" || unknown.length ? "unknown" : "observed" });
 }
-
-/** Observation failures are provider errors, not fabricated architectural findings. */
-export function runPortAdapterObservationStage({ root, config, resolverContext }) {
-  try {
-    return { diagnostics: [], errors: [], execution: [],
-      portsAndAdapters: observePortAdapterRelations({ root, config, resolverContext }) };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { diagnostics: [], errors: [{ stage: "port-adapter-relations", message }], execution: [],
-      portsAndAdapters: createPortAdapterGraph({ status: "error", unknown: [{ code: "provider-error", reason: message }] }) };
-  }
-}

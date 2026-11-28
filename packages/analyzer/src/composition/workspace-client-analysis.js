@@ -2,6 +2,11 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 
 import { analysisStages } from "#src/application/analysis/stages.js";
+import {
+  isClientNativeCheckSelected,
+  isRepositoryNativeCheckSelected,
+  selectWorkspaceTools,
+} from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
@@ -207,16 +212,6 @@ function rebaseDiagnostic(diagnostic, ownerRoot, ownerRootRelative) {
   return { ...diagnostic, location: { ...diagnostic.location, file: `${prefix}${file}` } };
 }
 
-function selectedEslint(command, eslintArgs) {
-  if (command === "repo") return false;
-  if (!["check", "lint"].includes(command)) return false;
-  return !eslintArgs.includes("--checks-only");
-}
-
-function selectedNative(command, eslintArgs) {
-  return ["check", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
-}
-
 function unsupportedEslintArgs(eslintArgs) {
   const internal = new Set(["--checks-only", "--eslint-only", "--fix"]);
   return eslintArgs.filter((argument) => !internal.has(argument));
@@ -281,9 +276,9 @@ export async function runWorkspaceClientAnalysis({
       TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
     const eligibleTypeFiles = [...new Set(appProjects.flatMap(projectFileNames)
       .map((file) => path.resolve(repositoryRoot, file)).filter((file) => clientFileSet.has(file)))];
-    const nativeSelected = selectedNative(command, eslintArgs);
-    const typeLocalitySelected = ["check", "lint", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
-    const eslintSelected = selectedEslint(command, eslintArgs);
+    const nativeSelected = isClientNativeCheckSelected(command, eslintArgs);
+    const typeLocalitySelected = isRepositoryNativeCheckSelected(command, eslintArgs);
+    const eslintSelected = selectWorkspaceTools(command, eslintArgs).has("eslint");
     const stages = analysisStages.filter((stage) => ["client-testing", "react-platform", "reference-structure", "type-locality", "style-policy",
       "source-directory", "file-lines", "test-public-api", "library-dependencies"].includes(stage.id));
 

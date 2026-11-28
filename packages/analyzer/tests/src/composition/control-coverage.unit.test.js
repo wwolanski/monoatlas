@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { repositoryControlCoverage } from "@/infrastructure/repository/control-coverage.js";
+import { repositoryControlCoverage } from "@/composition/control-coverage.js";
 
 const config = {
   root: "/repository", rules: {}, ignores: [],

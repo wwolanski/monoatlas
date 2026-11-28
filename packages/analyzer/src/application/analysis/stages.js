@@ -1,12 +1,12 @@
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
+import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/application/analysis/command-selection.js";
 
 const executor = (provider, integration, rule, ruleId) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) });
 const native = (rule, ruleId) => executor("repoatlas", "native", rule, ruleId);
 const repositoryCommands = ["check", "repo"];
 
-/** Ordered stage declarations. Composition supplies run operations; registry owns rule metadata. */
+/** Executor declarations used by inspection and owner-specific analysis. */
 export const analysisStages = Object.freeze([
   { id: "lint", commands: ["check", "lint", "repo"], executors: [
     executor("eslint", "command", "eslint"),
@@ -16,8 +16,6 @@ export const analysisStages = Object.freeze([
   { id: "workspace-graph", commands: ["check", "lint", "repo"],
     executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
       "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
-  { id: "port-adapter-relations", commands: ["check", "lint", "repo"],
-    when: ({ config }) => Boolean(config.architecture), executors: [] },
   { id: "server-architecture", commands: ["check", "lint", "repo"],
     when: ({ config }) => (config.model?.applications ?? []).some((app) => app.profile?.id === "node-server"),
     executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },
@@ -32,7 +30,7 @@ export const analysisStages = Object.freeze([
       ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"].map((ruleId) => native("client-test-tooling", ruleId)),
       native("client-test-tooling", "DEPS-014"),
     ] },
-  { id: "testing-system", commands: repositoryCommands,
+  { id: "testing-system", commands: ["check", "repo", "lint"],
     when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem),
     executors: ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)]
       .map((ruleId) => native("testing-system", ruleId)).concat(
@@ -66,22 +64,11 @@ export const analysisStages = Object.freeze([
       ["DEPS-001", "dependencies"], ["DEPS-002", "devDependencies"], ["DEPS-003", "unlisted"], ["DEPS-004", "unresolved"], ["DEPS-005", "cycles"]]
       .map(([ruleId, rule]) => executor("knip", "cli", rule, ruleId)),
   ] },
-].map((stage) => Object.freeze({ ...stage, commands: Object.freeze([...stage.commands]),
+].map((stage) => Object.freeze({ ...stage, nativeChecks: !stage.tool && stage.id !== "lint", commands: Object.freeze([...stage.commands]),
   executors: Object.freeze(stage.executors.map(Object.freeze)) })));
 
 function stageCommandSelected(stage, context) {
   return stage.commands.includes(context.command) && (!stage.when || stage.when(context));
-}
-
-export function stageSelected(stage, context) {
-  return stageCommandSelected(stage, context) && (!stage.tool || context.config.tools[stage.tool].enabled);
-}
-
-export function stageExecutors(stage, config) {
-  const testingSystemDeclared = Boolean(config.testingSystem ?? config.model?.testingSystem);
-  return stage.executors.filter(({ ruleId, rule }) => !(testingSystemDeclared && rule === "client-test-layout" && ["TEST-005", "TEST-008"].includes(ruleId)))
-    .filter(({ ruleId }) => !ruleId || getRuleControl(config.rules, ruleId).enabled)
-    .map(({ provider, integration, rule, ruleId }) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) }));
 }
 
 /** The same descriptors drive availability and execution; no second builtin list. */
@@ -96,24 +83,21 @@ export function availableStageExecutors(stages = analysisStages) {
 
 /** Describe selection independently of availability, rule controls and execution. */
 export function stageExecutorState(executor, { config, command = null, eslintArgs = [] }, stages = analysisStages) {
-  const eslint = ["custom-eslint-rule", "eslint-plugin", "core-rule"].includes(executor.integration) ||
-    executor.provider === "eslint" && executor.integration === "command";
+  const workspaceTool = workspaceToolForExecutor(executor);
   let owners = stages.filter((stage) => stage.executors.some((candidate) =>
     candidate.provider === executor.provider && candidate.integration === executor.integration && candidate.rule === executor.rule));
   // ESLint rule executors and custom repository checks run inside the lint stage.
   // Built-in type-locality has its own stage and keeps its own command selection.
   const typeLocality = executor.provider === "repoatlas" &&
     executor.integration === "repository-check" && executor.rule === "type-locality";
-  if (!owners.length && (eslint || executor.integration === "repository-check" && !typeLocality)) {
+  if (!owners.length && (workspaceTool || executor.integration === "repository-check" && !typeLocality)) {
     owners = stages.filter((stage) => stage.id === "lint");
   }
-  const tool = eslint ? "eslint" : owners.find((stage) => stage.tool)?.tool;
+  const tool = workspaceTool ?? owners.find((stage) => stage.tool)?.tool;
   const enabled = tool ? config.tools[tool].enabled : true;
   const selected = command === null ? true : owners.length ? owners.some((stage) => {
-    if (!stageCommandSelected(stage, { config, command, eslintArgs })) return false;
-    if (stage.id === "type-locality") return !eslintArgs.includes("--eslint-only");
-    if (stage.id !== "lint") return true;
-    return eslint ? command !== "repo" && !eslintArgs.includes("--checks-only") : !eslintArgs.includes("--eslint-only");
+    return stageCommandSelected(stage, { config, command, eslintArgs }) &&
+      isStageExecutorSelected(stage, executor, command, eslintArgs);
   }) : null;
   return { enabled, ...(selected === null ? {} : { selected }) };
 }

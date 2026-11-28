@@ -14,7 +14,7 @@ import {
   shippedEslintIntegrations,
 } from "@/infrastructure/eslint/integration-descriptors.js";
 import { collectRuleDefinitions, lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { repositoryControlCoverage } from "@/infrastructure/repository/control-coverage.js";
+import { repositoryControlCoverage } from "@/composition/control-coverage.js";
 
 const integrations = new Set(["core-rule", "eslint-plugin", "custom-eslint-rule"]);
 const key = ({ provider, integration, rule }) => `${provider}:${integration}:${rule}`;

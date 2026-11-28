@@ -5,7 +5,13 @@ import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 import { resolveConsumerTypeScript } from "#src/infrastructure/typescript/consumer-compiler.js";
-import { combineWorkspaceToolOutputs, runWorkspaceTools, workspaceTypecheckOutput, workspaceTypecheckPlan } from "#src/composition/workspace-tools.js";
+import {
+  combineWorkspaceToolOutputs,
+  runWorkspaceTools,
+  workspaceTypecheckOutput,
+  workspaceTypecheckPlan,
+  WORKSPACE_TOOL_PARTS,
+} from "#src/composition/workspace-tools.js";
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
@@ -34,17 +40,16 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   const otherProviders = tasks.filter(({ id }) => id !== "tools");
   const plan = workspaceTypecheckPlan(context);
   const typecheckJobs = (plan?.jobs ?? []).map((job) => ({ id: "typecheck-project", context: { root: context.root, job, timeoutMs: context.timeoutMs } }));
-  const parts = ["packages", "eslint", "knip"];
   const { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath } = context;
   const toolContext = { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath };
-  const toolTasks = parts.map((toolPart) => ({ id: "tools", context: { ...toolContext, toolPart } }));
-  // Start the two ESLint-heavy providers together where the admission budget permits it.
+  const toolTasks = WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) => ({ id: "tools", context: { ...toolContext, toolPart } }));
+  // Start package analysis before lint analysis where the admission budget permits it.
   const queue = [...otherProviders.slice(0, 1), ...toolTasks, ...typecheckJobs, ...otherProviders.slice(1)];
   const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal });
   const start = Math.min(otherProviders.length, 1);
-  const toolResults = responses.slice(start, start + parts.length);
-  const projectResults = responses.slice(start + parts.length, start + parts.length + typecheckJobs.length);
-  const independentResults = [...responses.slice(0, start), ...responses.slice(start + parts.length + typecheckJobs.length)];
+  const toolResults = new Map(WORKSPACE_TOOL_PARTS.map(({ id }, index) => [id, responses[start + index]]));
+  const projectResults = responses.slice(start + WORKSPACE_TOOL_PARTS.length, start + WORKSPACE_TOOL_PARTS.length + typecheckJobs.length);
+  const independentResults = [...responses.slice(0, start), ...responses.slice(start + WORKSPACE_TOOL_PARTS.length + typecheckJobs.length)];
   const completedTools = [];
   if (plan) {
     const output = workspaceTypecheckOutput(plan, projectResults);
@@ -53,12 +58,12 @@ async function runPlannedProviders({ tasks, execution, signal }) {
     completedTools.push(output);
   }
   const failedTools = [];
-  for (const index of [1, 0, 2]) {
-    const response = toolResults[index];
-    if (response.error) failedTools.push({ ...response, id: `tools-${parts[index]}` });
+  for (const { id, errorId } of [...WORKSPACE_TOOL_PARTS].sort((left, right) => left.resultOrder - right.resultOrder)) {
+    const response = toolResults.get(id);
+    if (response.error) failedTools.push({ ...response, id: errorId });
     else completedTools.push(response.output);
   }
-  const combined = { id: "tools", output: combineWorkspaceToolOutputs(completedTools), performance: pooledStage("tools", [...toolResults, ...projectResults]) };
+  const combined = { id: "tools", output: combineWorkspaceToolOutputs(completedTools), performance: pooledStage("tools", [...toolResults.values(), ...projectResults]) };
   return tasks.flatMap(({ id }) => id === "tools" ? [combined, ...failedTools] : [independentResults.shift()]);
 }
 

@@ -3,6 +3,11 @@ import { minimatch } from "minimatch";
 
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
+import {
+  isRepositoryNativeCheckSelected,
+  selectWorkspaceTools,
+  workspaceCommandFlags,
+} from "#src/application/analysis/command-selection.js";
 import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
@@ -39,10 +44,6 @@ function record({ owner, executor = ESLINT_EXECUTOR, ruleId, status, paths = [],
       scope: { kind: "paths", paths, coverage, description }, ...(error ? { error } : {}) }),
     owner: structuredClone(owner),
   };
-}
-
-function selectedEslint(command, eslintArgs) {
-  return ["check", "lint"].includes(command) && !eslintArgs.includes("--checks-only");
 }
 
 function unsupportedArguments(eslintArgs) {
@@ -95,7 +96,7 @@ function membershipIssue({ root, file, owner, reason }) {
 }
 
 function packageTypeLocality({ root, config, pkg, owner, files, inventory, projects, command, eslintArgs, diagnostics, errors, execution }) {
-  const selected = ["check", "lint", "repo"].includes(command) && !eslintArgs.includes("--eslint-only");
+  const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   const paths = files.map((file) => relative(root, file));
   const ownerProjects = projects.filter((project) => {
     const projectRoot = path.resolve(root, project.path);
@@ -203,7 +204,8 @@ export async function runWorkspacePackageAnalysis({
   const errors = [];
   const execution = [];
   const limitations = [];
-  const eslintSelected = selectedEslint(command, eslintArgs);
+  const eslintSelected = selectWorkspaceTools(command, eslintArgs).has("eslint");
+  const selectionFlags = workspaceCommandFlags(eslintArgs);
   const rejectedArguments = unsupportedArguments(eslintArgs);
 
   const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
@@ -215,7 +217,7 @@ export async function runWorkspacePackageAnalysis({
     packageTypeLocality({ root: repositoryRoot, config, pkg, owner, files, inventory, projects, command, eslintArgs,
       diagnostics, errors, execution });
     if (!eslintSelected) {
-      const flagSelection = eslintArgs.includes("--checks-only") || eslintArgs.includes("--eslint-only");
+      const flagSelection = selectionFlags.checksOnly || selectionFlags.eslintOnly;
       const reason = flagSelection ? "flag-selection" : "command-selection";
       execution.push(record({ owner, status: "not-selected", paths: relativeFiles,
         description: `Package ESLint was not selected for command "${command}".`,

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { getControlCoverage } from "@repoatlas/analyzer/architecture";
 import { createExecutionEvidence, createExecutionRecord } from "@/application/analysis/execution-evidence.js";
-import { repositoryControlCoverage } from "@/infrastructure/repository/control-coverage.js";
+import { repositoryControlCoverage } from "@/composition/control-coverage.js";
 import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
 const ruleIds = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];

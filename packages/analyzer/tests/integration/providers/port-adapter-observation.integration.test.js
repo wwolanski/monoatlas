@@ -1,9 +1,9 @@
 /*
  * @scenario-id repoatlas-analyzer-providers-port-adapter-observation
  * @targets package:analyzer
- * @scenario reports declarations independently of controls, without executing user modules
- * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
- * @expect The analyzer reports the verified result: reports declarations independently of controls, without executing user modules
+ * @scenario observes declarations independently of controls, without executing user modules
+ * @flow Create bounded repository fixtures → observe source facts → inspect recognized relations.
+ * @expect The analyzer reports the verified result: observes declarations independently of controls, without executing user modules
  */
 
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { observePortAdapterRelations, runPortAdapterObservationStage } from "../../../src/infrastructure/repository/port-adapter-observation.js";
+import { observePortAdapterRelations } from "../../../src/infrastructure/repository/port-adapter-observation.js";
 import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
 import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
@@ -33,7 +33,7 @@ function fixture(extra = {}) {
   return { root, config, put, resolverContext: createResolverContext() };
 }
 
-describe("port and adapter observation stage", () => {
+describe("port and adapter observation", () => {
   it("reports declarations independently of controls, without executing user modules", () => {
     const context = fixture();
     context.put("src/features/orders/application/ports/load.ts", "export type Load = () => string;");
@@ -44,16 +44,6 @@ describe("port and adapter observation stage", () => {
     expect(graph.relations.some((relation) => relation.kind === "implementation")).toBe(true);
     expect(graph.symbols.some((symbol) => symbol.owner === "preview")).toBe(false);
     expect(JSON.parse(JSON.stringify(graph))).toEqual(graph);
-  });
-
-  it("reports parser failure as an execution error rather than a rule violation", () => {
-    const context = fixture();
-    context.put("src/features/orders/infrastructure/adapters/broken.ts", "export function broken( {");
-    const result = runPortAdapterObservationStage(context);
-    expect(result.diagnostics).toEqual([]);
-    expect(result.errors).toEqual([expect.objectContaining({ stage: "port-adapter-relations" })]);
-    expect(result.portsAndAdapters.status).toBe("error");
-    expect(result.execution).toEqual([]);
   });
 
   it("does not follow symlinks and retains unknown when no code was observed", () => {
