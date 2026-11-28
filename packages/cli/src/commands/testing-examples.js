@@ -1,5 +1,3 @@
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
-
 const emptyCoverage = { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] };
 const ownerTesting = {
   apiVersion: "repoatlas.testing-system/v1",
@@ -57,7 +55,8 @@ export const testingExamples = Object.freeze({
 });
 
 /** Build the full canonical config consumers can validate or adapt after init. */
-export function createTestingExampleConfiguration(example) {
+export async function createTestingExampleConfiguration(example) {
+  const { materializeRepositoryConfig } = await import("@repoatlas/analyzer/architecture");
   const config = materializeRepositoryConfig({
     ...(example.workspaces ? { workspaces: example.workspaces } : {}),
     ...(example.technical ? { technical: example.technical } : {}),

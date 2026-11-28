@@ -1,13 +1,14 @@
-import { commandCatalog, commandUsage } from "#cli/command-catalog.js";
+import { commandCatalog, commandNotes, commandUsage } from "#cli/command-catalog.js";
 
 function rows(entries) {
   const width = Math.max(...entries.map(([label]) => label.length));
   return entries.map(([label, description]) => `  ${label.padEnd(width + 2)}${description}`).join("\n");
 }
 
-export function printHelp(write, command) {
+export async function printHelp(write, command) {
   if (command) {
     const definition = commandCatalog[command];
+    const notes = await commandNotes(command);
     const options = Object.entries(definition.options).map(([flag, option]) =>
       [`${flag}${option.value ? ` ${option.value}` : ""}`, option.description]);
     options.push(["-h, --help", "Show help for this command without running it."]);
@@ -21,7 +22,7 @@ export function printHelp(write, command) {
         `Request JSON (save one object in <request.json>):\n${definition.requestExamples.map(({ description, request }) =>
           `  ${description}:\n${JSON.stringify(request, null, 2).split("\n").map((line) => `    ${line}`).join("\n")}`).join("\n\n")}`,
       ] : []),
-      `Notes:\n${definition.notes.map((note) => `  ${note}`).join("\n")}`,
+      `Notes:\n${notes.map((note) => `  ${note}`).join("\n")}`,
       `See also: repoatlas --help; repoatlas help ${command}`,
     ].join("\n\n"));
     return;

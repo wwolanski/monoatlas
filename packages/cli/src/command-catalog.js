@@ -1,7 +1,4 @@
-import { seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
 import { testingExamples } from "#cli/commands/testing-examples.js";
-
-const reactRuntime = seedRuntimeCatalog["react-vite"];
 const diagnosticFormat = {
   value: "text|json",
   description: "Diagnostic output (default: tools.output.format in config, otherwise text).",
@@ -138,7 +135,6 @@ export const commandCatalog = {
     notes: ["After React generation: npm install; npx playwright install chromium; npm run dev. Verify with npm test, npm run build and npm run check. Seed never installs dependencies.",
       "The full-system profile uses fixed apps/client, apps/api, packages/contracts and packages/core roots, proxy transport and memory persistence. createSystemSeedDesign selects CORS, PostgreSQL and independent backend integrations; export that complete design and pass --design.",
       "The default application is applications.client with kind react-client and root client. Source, feature and test roots derive as client/src, client/src/features and client/tests. Choose another application root in the designer or createSeedDesign before exporting the complete --design document; its resolved paths are read-only projection data.",
-      `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${reactRuntime.devDependencies.typescript}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths are derived from the application root; browser journeys remain under its tests/e2e directory.`,
       "Writes source, package and configuration files in the current directory; does not overwrite conflicting files.",
       "Use repoatlas init to prepare an existing repository without generating application code.",
       "Use --decision for repository/template choices and --feature-decision for one named feature.",
@@ -370,4 +366,13 @@ export const commandCatalog = {
 export function commandUsage(command) {
   const definition = commandCatalog[command];
   return [`repoatlas ${command}`, ...definition.arguments.map(({ name }) => name), "[options]"].join(" ");
+}
+
+export async function commandNotes(command) {
+  const notes = commandCatalog[command].notes;
+  if (command !== "seed") return notes;
+  const { seedRuntimeCatalog } = await import("@repoatlas/analyzer/architecture");
+  const reactRuntime = seedRuntimeCatalog["react-vite"];
+  return [...notes,
+    `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${reactRuntime.devDependencies.typescript}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths are derived from the application root; browser journeys remain under its tests/e2e directory.`];
 }

@@ -142,8 +142,8 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
   }
   if (operation === "example") {
     const selected = options.profile ? { [options.profile]: testingExamples[options.profile] } : testingExamples;
-    const profiles = Object.fromEntries(Object.entries(selected).map(([name, example]) =>
-      [name, { description: example.description, configuration: createTestingExampleConfiguration(example) }]));
+    const profiles = Object.fromEntries(await Promise.all(Object.entries(selected).map(async ([name, example]) =>
+      [name, { description: example.description, configuration: await createTestingExampleConfiguration(example) }])));
     const result = { apiVersion: "repoatlas.testing-example/v1", configField: "testingSystem", profiles,
       scenarioTargets: [
         { target: "repository", meaning: "Repository-wide target; repository targets cannot include #unit or #responsibility." },
