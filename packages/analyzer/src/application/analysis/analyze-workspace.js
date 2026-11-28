@@ -11,6 +11,21 @@ import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
+function analysisPolicy(configModel) {
+  const globalRules = configModel.tooling?.rules ?? {};
+  const scopes = [{ kind: "repository", id: "repository", rules: globalRules },
+    ...(configModel.applications ?? []).map((application) => ({ kind: "application", id: application.id,
+      rules: { ...globalRules, ...(application.rules ?? {}) } }))];
+  const controls = scopes.flatMap(({ kind, id, rules }) => Object.entries(rules).map(([ruleId]) => {
+    const normalized = getRuleControl(rules, ruleId);
+    return { scope: { kind, id }, ruleId, enabled: normalized.enabled,
+      severity: normalized.severity, exceptions: normalized.exceptions };
+  }));
+  controls.sort((left, right) => `${left.scope.kind}:${left.scope.id}:${left.ruleId}`
+    .localeCompare(`${right.scope.kind}:${right.scope.id}:${right.ruleId}`, "en"));
+  return { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls };
+}
+
 function errorBelongsToWorkspace(error, node, model, inventory, contractRule) {
   if (error.workspaceId === node.id) return true;
   if (inventory.files.some((file) => file.workspaceId === node.id && file.path === error.field)) return true;
@@ -154,7 +169,7 @@ export async function analyzeWorkspace(operations, context) {
     return { ...config.tooling.rules, ...(app?.rules ?? {}) };
   };
   const result = { apiVersion: "repoatlas.analysis/v2", ok: false, status: "error", command, root,
-    format: config.tooling.tools.output.format, diagnostics: [], errors: [], lintResults: [],
+    format: config.tooling.tools.output.format, diagnostics: [], errors: [], lintResults: [], policy: analysisPolicy(config.model),
     summary: diagnosticsSummary([]), providerSummary: diagnosticsSummary([]),
     execution: { apiVersion: "repoatlas.execution/v2", records: [] }, coverage: null,
     configuration: { status: "resolved", fingerprint: config.model.fingerprint }, repository: config.model,

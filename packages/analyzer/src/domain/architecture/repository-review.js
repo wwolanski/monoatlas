@@ -42,6 +42,20 @@ function validateAnalysisReport(report) {
   else report.errors.forEach((error, index) => {
     if (!object(error) || !nonEmpty(error.message)) add("invalid-error", `errors.${index}`, "Each analysis error must be an object with a message.");
   });
+  if (report.policy !== undefined) {
+    if (!object(report.policy) || report.policy.apiVersion !== "repoatlas.analysis-policy/v1" || !Array.isArray(report.policy.controls)) {
+      add("invalid-policy-controls", "policy", "Policy evidence must use repoatlas.analysis-policy/v1 and contain a controls array.");
+    }
+    else report.policy.controls.forEach((control, index) => {
+      const field = `policy.controls.${index}`;
+      if (!object(control) || !nonEmpty(control.ruleId) || !object(control.scope) || !nonEmpty(control.scope.kind) ||
+          !nonEmpty(control.scope.id) || typeof control.enabled !== "boolean" ||
+          !(control.severity === null || ["info", "warning", "error"].includes(control.severity)) ||
+          !Array.isArray(control.exceptions) || control.exceptions.some((pattern) => !nonEmpty(pattern))) {
+        add("invalid-policy-control", field, "Each policy control must identify its scope and rule and declare enabled, severity, and exception patterns.");
+      }
+    });
+  }
   if (!object(report.configuration) || !nonEmpty(report.configuration.fingerprint)) {
     add("invalid-config-fingerprint", "configuration.fingerprint", "Expected a non-empty configuration fingerprint.");
   }
@@ -63,8 +77,19 @@ function validateAnalysisReport(report) {
       }
     });
   }
-  if (report.execution !== undefined && (!object(report.execution) || !Array.isArray(report.execution.records))) {
-    add("invalid-execution", "execution.records", "Execution evidence must contain a records array.");
+  if (report.execution !== undefined) {
+    if (!object(report.execution) || !Array.isArray(report.execution.records)) {
+      add("invalid-execution", "execution.records", "Execution evidence must contain a records array.");
+    } else report.execution.records.forEach((record, index) => {
+      if (!object(record)) add("invalid-execution-record", `execution.records.${index}`, "Each execution record must be an object.");
+      else {
+        if (record.executor !== undefined && !object(record.executor)) add("invalid-execution-executor", `execution.records.${index}.executor`, "Execution executor evidence must be an object.");
+        if (record.scope !== undefined && !object(record.scope)) add("invalid-execution-scope", `execution.records.${index}.scope`, "Execution scope evidence must be an object.");
+        if (object(record.scope) && record.scope.paths !== undefined && (!Array.isArray(record.scope.paths) || record.scope.paths.some((item) => !nonEmpty(item)))) {
+          add("invalid-execution-paths", `execution.records.${index}.scope.paths`, "Execution scope paths must be an array of non-empty paths.");
+        }
+      }
+    });
   }
   if (report.freshness !== undefined && (!object(report.freshness) ||
       !["current", "stale", "unknown"].includes(report.freshness.status) ||

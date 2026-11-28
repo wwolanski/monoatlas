@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { compareRepositoryDesigns, createRepositoryDesign, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
 import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
+import { compareAnalysisReports } from "../../../../src/domain/architecture/analysis-comparison.js";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -163,6 +164,139 @@ describe("browser-safe repository review API", () => {
     ]));
     const malformedPackage = readAnalysisReviewReport(report({ repository: { packages: [null] } }));
     expect(malformedPackage.validation.issues.map(({ code }) => code)).toContain("invalid-repository-package");
+  });
+
+  it("compares findings, policy, dependencies, declared package entries, and verification evidence", () => {
+    const before = report({
+      policy: { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls: [
+        { scope: { kind: "application", id: "storefront" }, ruleId: "RULE-A", enabled: true, severity: "error", exceptions: [] },
+      ] },
+      diagnostics: [{ ruleId: "RULE-A", message: "Use the public entry.", severity: "error",
+        location: { file: "apps/storefront/src/index.ts", line: 2 }, evidence: { specifier: "@example/contracts/private" } }],
+      graph: { apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [
+        { path: "apps/storefront/src/index.ts", line: 2, specifier: "@example/contracts/private", kind: "value", status: "resolved", fromWorkspaceId: "storefront", toWorkspaceId: "contracts",
+          fromOwner: { kind: "application", applicationId: "storefront" }, toOwner: { kind: "package", packageId: "contracts" } },
+      ], unknown: [], errors: [], packageContractFacts: { entries: [{ workspaceId: "contracts", key: ".", host: "browser", status: "resolved" }], declarationEntries: [], unknown: [], errors: [] } },
+      execution: { records: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "completed",
+        scope: { kind: "paths", paths: ["apps/storefront/src/index.ts"], coverage: "observed" } }] },
+    });
+    const after = report({
+      configuration: { fingerprint: "config-b" },
+      policy: { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls: [
+        { scope: { kind: "application", id: "storefront" }, ruleId: "RULE-A", enabled: false, severity: "error", exceptions: [] },
+      ] },
+      diagnostics: [],
+      graph: { apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [], unknown: [], errors: [],
+        packageContractFacts: { entries: [], declarationEntries: [], unknown: [], errors: [] } },
+      execution: { records: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "disabled",
+        scope: { kind: "paths", paths: ["apps/storefront/src/index.ts"], coverage: "unknown" } }] },
+    });
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.status).toBe("changed");
+    expect(comparison.findings.resolved).toHaveLength(1);
+    expect(comparison.policyChanges.changed[0].after.enabled).toBe(false);
+    expect(comparison.dependencies.resolved).toHaveLength(1);
+    expect(comparison.publicContracts.resolved).toHaveLength(1);
+    expect(comparison.publicContracts.typeSurface).toBe("not-provided");
+    expect(comparison.verification.resolved).toHaveLength(1);
+    expect(comparison.verification.introduced).toHaveLength(1);
+  });
+
+  it("marks directional finding changes uncertain when scope changes or analysis errors exist", () => {
+    const before = report({ scope: { full: false, selectedWorkspaceIds: ["storefront"] }, diagnostics: [
+      { ruleId: "RULE-A", message: "Finding", location: { file: "apps/storefront/src/a.ts" } },
+    ] });
+    const after = report({ scope: { full: false, selectedWorkspaceIds: ["contracts"] }, diagnostics: [],
+      errors: [{ stage: "workspace-graph", message: "provider failed" }] });
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.findings.status).toBe("partial");
+    expect(comparison.findings.uncertain).toEqual({ introduced: 0, resolved: 1 });
+    expect(comparison.limitations.join(" ")).toContain("lack matching analysis scopes");
+    expect(comparison.limitations.join(" ")).toContain("contains errors");
+  });
+
+  it("ignores line-only movement and does not infer policy removal from missing snapshots", () => {
+    const finding = { ruleId: "RULE-A", message: "Finding", severity: "warning", evidence: { target: "x" } };
+    const before = report({ diagnostics: [{ ...finding, location: { file: "src/module.ts", line: 4 } }] });
+    const after = report({ diagnostics: [{ ...finding, location: { file: "src/module.ts", line: 9 } }], configuration: { fingerprint: "config-b" } });
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.findings.unchangedCount).toBe(1);
+    expect(comparison.findings.changed).toEqual([]);
+    expect(comparison.policyChanges.status).toBe("unavailable");
+    expect(comparison.policyChanges.changed).toEqual([]);
+    expect(comparison.policyChanges.configurationChanged).toBe(true);
+  });
+
+  it("treats a diagnostic moving between files as a resolved and introduced pair", () => {
+    const finding = { ruleId: "RULE-A", message: "Finding", evidence: { target: "x" } };
+    const comparison = compareAnalysisReports(
+      report({ diagnostics: [{ ...finding, location: { file: "src/old.ts" } }] }),
+      report({ diagnostics: [{ ...finding, location: { file: "src/new.ts" } }] }),
+    );
+    expect(comparison.findings.resolved).toHaveLength(1);
+    expect(comparison.findings.introduced).toHaveLength(1);
+  });
+
+  it("ignores line and column movement in findings and imports while matching execution by its actual scope", () => {
+    const coverage = (description) => ({ apiVersion: "repoatlas.workspace-coverage/v1", repoWide: true,
+      repositoryExecutors: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "DEPS-003", owner: "repository",
+        status: "completed", scope: { kind: "paths", paths: ["src/module.ts"], exceptions: [], coverage: "observed", description } }],
+      owners: [{ owner: { kind: "application", applicationId: "storefront" }, workspaceId: "storefront", selected: true, status: "selected",
+        declared: ["src/module.ts"], records: [] }], excluded: [], description: `Coverage narrative ${description}` });
+    const diagnostic = (line) => ({ ruleId: "RULE-A", message: "Finding", severity: "warning",
+      location: { file: "src/module.ts", line, column: 4 }, evidence: { path: "src/module.ts", line, column: 4, details: "stable evidence" } });
+    const edge = (line) => ({ path: "src/module.ts", line, column: 1, specifier: "@example/contracts", kind: "type", status: "resolved",
+      fromWorkspaceId: "storefront", toWorkspaceId: "contracts", fromOwner: { kind: "application", applicationId: "storefront" },
+      toOwner: { kind: "package", packageId: "contracts" } });
+    const execution = (description) => ({ executor: { provider: "repoatlas", integration: "native", rule: "workspace-graph" },
+      ruleId: "DEPS-003", owner: { kind: "application", applicationId: "storefront" }, status: "completed",
+      scope: { kind: "paths", paths: ["src/module.ts"], exceptions: [], coverage: "observed", description } });
+    const common = { command: "check", scope: { full: true }, freshness: { status: "current", fingerprint: "input" } };
+    const before = report({ ...common, diagnostics: [diagnostic(4)], coverage: coverage("0 finding(s) emitted"),
+      graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(4)], unknown: [], errors: [] },
+      execution: { records: [execution("0 finding(s) emitted")] } });
+    const after = report({ ...common, diagnostics: [diagnostic(9)], coverage: coverage("2 finding(s) emitted"),
+      graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(9)], unknown: [], errors: [] },
+      execution: { records: [execution("2 finding(s) emitted")] } });
+
+    const comparison = compareAnalysisReports(before, after);
+    expect(comparison.findings.unchangedCount).toBe(1);
+    expect(comparison.findings.introduced).toEqual([]);
+    expect(comparison.findings.resolved).toEqual([]);
+    expect(comparison.dependencies.unchangedCount).toBe(1);
+    expect(comparison.dependencies.changed).toEqual([]);
+    expect(comparison.verification.unchangedCount).toBe(1);
+    expect(comparison.verification.changed).toEqual([]);
+    expect(comparison.findings.status).toBe("comparable");
+  });
+
+  it("returns validation details for invalid analysis reports", () => {
+    const comparison = compareAnalysisReports("{", report());
+    expect(comparison.status).toBe("invalid");
+    expect(comparison.validation.before[0].code).toBe("invalid-json");
+    const malformedPolicy = readAnalysisReviewReport(report({ policy: { apiVersion: "repoatlas.analysis-policy/v1", controls: [{ ruleId: "RULE-A" }] } }));
+    expect(malformedPolicy.validation.issues.map(({ code }) => code)).toContain("invalid-policy-control");
+    const malformedExecution = readAnalysisReviewReport(report({ execution: { records: [null] } }));
+    expect(malformedExecution.validation.issues.map(({ code }) => code)).toContain("invalid-execution-record");
+    const malformedDiagnosticComparison = compareAnalysisReports(report({ diagnostics: [null] }), report());
+    expect(malformedDiagnosticComparison.status).toBe("invalid");
+    expect(malformedDiagnosticComparison.validation.before.map(({ code }) => code)).toContain("invalid-diagnostic");
+    const malformedExecutionComparison = compareAnalysisReports(report({ execution: { records: [null] } }), report());
+    expect(malformedExecutionComparison.status).toBe("invalid");
+    expect(malformedExecutionComparison.validation.before.map(({ code }) => code)).toContain("invalid-execution-record");
+  });
+
+  it("marks finding changes partial when input freshness is stale or coverage is absent", () => {
+    const complete = report({ command: "check", scope: { full: true }, coverage: { status: "observed" },
+      diagnostics: [{ ruleId: "RULE-A", message: "Finding" }] });
+    const stale = report({ command: "check", scope: { full: true }, coverage: { status: "observed" },
+      freshness: { status: "stale", fingerprint: "input-old" }, diagnostics: [] });
+    const staleComparison = compareAnalysisReports(complete, stale);
+    expect(staleComparison.findings.status).toBe("partial");
+    expect(staleComparison.limitations.join(" ")).toContain("lack current input freshness");
+
+    const withoutCoverage = report({ command: "check", scope: { full: true }, coverage: null, diagnostics: [] });
+    expect(compareAnalysisReports(complete, withoutCoverage).findings.status).toBe("partial");
   });
 
   it("projects only declared design relations without implying observed imports or execution", () => {
