@@ -6,12 +6,12 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
-import { declaredScaffoldNode } from "#src/infrastructure/eslint/base-scaffold.js";
+import { declaredScaffoldNode } from "#src/infrastructure/repository/scaffold-observation.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { requiredIntegrationDependencies } from "#src/infrastructure/repository/checks/library-integration-manifests.js";
+import { requiredIntegrationDependencies } from "#src/infrastructure/repository/library-integration-manifests.js";
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 
 export const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";

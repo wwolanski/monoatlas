@@ -4,7 +4,7 @@ import { resolveLibraryIntegrations } from "@/domain/architecture/library-integr
 import { getArchitectureOptions } from "@/domain/architecture/decision-options.js";
 import { getSeedExclusionReason } from "@/domain/architecture/seed-selection.js";
 import { architectureConfigSchema } from "@/domain/architecture/schema.js";
-import { repositoryLibraryIntegrations } from "@/infrastructure/eslint/library-integration-settings.js";
+import { repositoryLibraryIntegrations } from "@/infrastructure/repository/library-integration-observation.js";
 
 const paths = { source: "client", features: "client/features", packages: null, tests: null };
 const reference = (decisions = {}, featureName = "orders") => createReferenceArchitecture({

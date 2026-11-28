@@ -48,7 +48,7 @@ import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js"
 import { corePresentationDependencyPatterns, legacyPresentationDependencyPatterns, domainInfrastructureDependencyPatterns } from "#src/domain/architecture/core-boundary-contract.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
-import { repositoryLibraryIntegrations } from "#src/infrastructure/eslint/library-integration-settings.js";
+import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import {

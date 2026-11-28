@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectServerEffectFacts } from "@/infrastructure/repository/server-effect-facts.js";
+import { collectServerEffectFacts } from "@/infrastructure/eslint/server-effect-facts.js";
 
 const roots = [];
 

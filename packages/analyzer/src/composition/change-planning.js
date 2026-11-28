@@ -8,16 +8,22 @@ import { getArchitectureSeedPlan } from "#src/composition/architecture.js";
 import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
 import { createServerSeedProject } from "#src/composition/server-seed.js";
 import { observeMonorepoChange } from "#src/composition/monorepo-change-observation.js";
+import { planningCatalogFingerprint } from "#src/composition/planning-catalog.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 /**
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {
+ *   catalogFingerprint: typeof planningCatalogFingerprint,
  *   getArchitectureSeedPlan: typeof getArchitectureSeedPlan,
  *   compareArchitectureContracts: typeof compareArchitectureContracts
  * }} ChangePlanningOperations
  */
 /** @type {ChangePlanningOperations} */
-const operations = { ...createChangePlanningOperations(), getArchitectureSeedPlan, compareArchitectureContracts, createServerSeedProject, observeMonorepoChange, collectTestingInventory };
+const operations = {
+  ...createChangePlanningOperations(),
+  catalogFingerprint: planningCatalogFingerprint,
+  getArchitectureSeedPlan, compareArchitectureContracts, createServerSeedProject, observeMonorepoChange, collectTestingInventory,
+};
 
 /** Compose synchronous repository observations with the browser-safe planner. */
 export function planRepositoryChange(input = {}) {

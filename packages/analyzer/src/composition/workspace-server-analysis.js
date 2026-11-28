@@ -7,7 +7,7 @@ import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/domain/archite
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
-import { collectServerEffectFacts } from "#src/infrastructure/repository/server-effect-facts.js";
+import { collectServerEffectFacts } from "#src/infrastructure/eslint/server-effect-facts.js";
 import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
 import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
 import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src/infrastructure/repository/port-adapter-facts.js";

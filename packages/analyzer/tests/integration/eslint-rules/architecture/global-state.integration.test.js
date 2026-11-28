@@ -18,7 +18,7 @@ import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-en
 import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 import library from "@/infrastructure/eslint/rules/architecture/library-boundaries.js";
 import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import { repositoryLibraryIntegrations } from "@/infrastructure/eslint/library-integration-settings.js";
+import { repositoryLibraryIntegrations } from "@/infrastructure/repository/library-integration-observation.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

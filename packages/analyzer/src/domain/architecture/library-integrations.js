@@ -1,6 +1,7 @@
 import catalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
 import decisions from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 
 export const libraryIntegrationCatalog = catalog;
 
@@ -108,4 +109,9 @@ export function collectLibraryIntegrationDependencies(references, options = {}) 
     }
   }
   return Object.fromEntries(Object.entries(dependencies).sort(([left], [right]) => left.localeCompare(right)));
+}
+
+/** Resolve a feature-layered integration file to the declared node that owns it. */
+export function resolveLibraryIntegrationNode(nodes, relative) {
+  return resolveArchitecturePath({ profile: "feature-layered", version: 2, nodes }, relative, "file").node;
 }

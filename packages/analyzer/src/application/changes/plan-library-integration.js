@@ -1,7 +1,7 @@
 import semver from "semver";
 
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
@@ -424,7 +424,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
         const retained = [...activeById.values()].flat().some((entry) => {
           if (entry.feature !== reference.ownerFeature || entry.integration.id === integrationId ||
               !entry.integration.packages.some((item) => item.name === reference.package)) return false;
-          const node = operations.resolveLibraryIntegrationNode(entry.reference.nodes, reference.path);
+          const node = resolveLibraryIntegrationNode(entry.reference.nodes, reference.path);
           return node?.module === entry.integration.module;
         });
         return !retained;

@@ -35,14 +35,14 @@ vi.mock("#src/domain/architecture/server-architecture.js", async (importOriginal
     { applicationId: "api", unitId: "orders", workspaceId: "api", boundaries: [] },
   ]),
 }));
-vi.mock("#src/infrastructure/repository/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
+vi.mock("#src/infrastructure/eslint/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
 vi.mock("#src/infrastructure/repository/port-adapter-facts.js", async (importOriginal) => ({
   ...await importOriginal(), collectServerPortAdapterFacts: vi.fn(() => state.portGraph),
 }));
 
 import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
-import { collectServerEffectFacts } from "../../../src/infrastructure/repository/server-effect-facts.js";
+import { collectServerEffectFacts } from "../../../src/infrastructure/eslint/server-effect-facts.js";
 
 function input({ rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {
   const application = { id: "api", workspaceId: "api", root: "api", profile: { id: "node-server" },
