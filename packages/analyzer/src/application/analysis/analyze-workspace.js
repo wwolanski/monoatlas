@@ -262,12 +262,21 @@ export async function analyzeWorkspace(operations, context) {
           description: "Test convention inspection did not complete." }, error: { message } });
     }
   }
+  // Jobs need provider compatibility and content identities. The full package
+  // file lists belong to the report and its before/after freshness comparison.
+  const executionToolchain = result.toolchain && {
+    ...result.toolchain,
+    providers: result.toolchain.providers.map(({ runtimeDependencies, ...provider }) => {
+      void runtimeDependencies;
+      return provider;
+    }),
+  };
   if (eslintArgs.includes("--fix")) {
     if (result.errors.length) return fingerprint();
     // Mutations precede the reporting pass: imports, native checks and freshness
     // must all describe the written sources, with a new resolver context.
     const fixContext = { ...context, eslintArgs: ["--eslint-only", "--fix"], inventory: result.workspace,
-      graph, projects: discovered.projects, toolchain: result.toolchain, timeoutMs: context.execution?.timeoutMs };
+      graph, projects: discovered.projects, toolchain: executionToolchain, timeoutMs: context.execution?.timeoutMs };
     const fixErrors = [];
     for (const [id, run] of [["tools", operations.runTools], ["clients", operations.runClients]]) {
       try {
@@ -335,7 +344,7 @@ export async function analyzeWorkspace(operations, context) {
   }
   const baseContext = { ...providerContext, extensionRegistry: extension?.registry ?? context.extensionRegistry ?? {},
     inventory: result.workspace, graph, projects: discovered.projects,
-    timeoutMs: context.execution?.timeoutMs, toolchain: result.toolchain };
+    timeoutMs: context.execution?.timeoutMs, toolchain: executionToolchain };
   const providers = [["tools", operations.runTools], ["clients", operations.runClients], ["servers", operations.runServers], ["system", operations.runSystem]]
     .filter(([, run]) => typeof run === "function");
   let outputs;

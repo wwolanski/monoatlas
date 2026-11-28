@@ -10,10 +10,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { computeAnalyzerSourceFingerprint, describeAnalysisToolchain as describeToolchain } from "../../../src/infrastructure/repository/analysis-toolchain.js";
-import { resolveConsumerTypeScript } from "../../../src/infrastructure/typescript/consumer-compiler.js";
+import { computeAnalyzerSourceFingerprint } from "../../../src/infrastructure/repository/analyzer-runtime.js";
+import { describeAnalysisToolchain } from "../../../src/composition/analysis-toolchain.js";
 
-const describeAnalysisToolchain = (options) => describeToolchain({ ...options, resolveTypeScript: resolveConsumerTypeScript });
 const platformPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
 const executableName = process.platform === "win32" ? "tsc.exe" : "tsc";
 
@@ -60,8 +59,15 @@ describe("analysis toolchain identity", () => {
       resolvedFrom: "apps/client/tsconfig.json", contentFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(typescript.runtimeDependencies.packages).toEqual(expect.arrayContaining([expect.objectContaining({ name: platformPackage,
       files: expect.arrayContaining([`lib/${executableName}`]) })]));
-    expect(result.providers.find(({ name }) => name === "eslint")).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
-    expect(result.providers.find(({ name }) => name === "knip")).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
+    for (const [name, adapter, dependency] of [
+      ["eslint", "eslint/workspace-lint.js", "@typescript-eslint/parser"],
+      ["knip", "knip/workspace-knip.js", "typescript"],
+    ]) {
+      const provider = result.providers.find((entry) => entry.name === name);
+      expect(provider).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
+      expect(provider.resolvedFrom.split(path.sep).join("/")).toMatch(`/infrastructure/${adapter}`);
+      expect(provider.runtimeDependencies.packages).toContainEqual(expect.objectContaining({ name: dependency }));
+    }
     expect(result.errors).toEqual([]);
   });
 

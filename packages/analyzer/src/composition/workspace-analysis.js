@@ -4,7 +4,6 @@ import { observeWorkspaceImports } from "#src/infrastructure/repository/workspac
 import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/import-facts-cache.js";
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
-import { resolveConsumerTypeScript } from "#src/infrastructure/typescript/consumer-compiler.js";
 import {
   combineWorkspaceToolOutputs,
   runWorkspaceTools,
@@ -18,10 +17,12 @@ import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-an
 import { runWorkspaceTestingAnalysis } from "#src/composition/workspace-testing-analysis.js";
 import { runWorkspaceProviderPool } from "#src/infrastructure/repository/provider-pool.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
-import { describeAnalysisToolchain } from "#src/infrastructure/repository/analysis-toolchain.js";
+import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
 import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
 import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+
+const workerURL = new URL("./workspace-provider-worker.js", import.meta.url);
 
 function pooledStage(name, responses) {
   const stages = responses.map(({ performance }) => performance).filter((stage) => stage?.startedAtMs !== undefined);
@@ -34,7 +35,7 @@ function pooledStage(name, responses) {
 async function runPlannedProviders({ tasks, execution, signal }) {
   const tools = tasks.find(({ id }) => id === "tools");
   if (!tools || tools.context.eslintArgs.includes("--fix") || !["check", "typecheck"].includes(tools.context.command)) {
-    return runWorkspaceProviderPool({ tasks, execution, signal });
+    return runWorkspaceProviderPool({ tasks, execution, signal, workerURL });
   }
   const { context } = tools;
   const otherProviders = tasks.filter(({ id }) => id !== "tools");
@@ -45,7 +46,7 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   const toolTasks = WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) => ({ id: "tools", context: { ...toolContext, toolPart } }));
   // Start package analysis before lint analysis where the admission budget permits it.
   const queue = [...otherProviders.slice(0, 1), ...toolTasks, ...typecheckJobs, ...otherProviders.slice(1)];
-  const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal });
+  const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal, workerURL });
   const start = Math.min(otherProviders.length, 1);
   const toolResults = new Map(WORKSPACE_TOOL_PARTS.map(({ id }, index) => [id, responses[start + index]]));
   const projectResults = responses.slice(start + WORKSPACE_TOOL_PARTS.length, start + WORKSPACE_TOOL_PARTS.length + typecheckJobs.length);
@@ -78,7 +79,7 @@ export function analyzeRepositoryWorkspace(context) {
     runSystem: runWorkspaceSystemAnalysis, runProviders: runPlannedProviders,
     runTesting: runWorkspaceTestingAnalysis,
     runExtensionChecks: runWorkspaceExtensionChecks,
-    measure: measureAnalysisStage, describeToolchain: (input) => describeAnalysisToolchain({ ...input, resolveTypeScript: resolveConsumerTypeScript }),
+    measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
     validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),
     evidenceFingerprint: fingerprintAnalysisEvidence }, context);
 }

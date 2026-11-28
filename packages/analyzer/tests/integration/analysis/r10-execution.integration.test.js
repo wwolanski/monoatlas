@@ -115,6 +115,18 @@ describe("R10 workspace analysis execution and scope", () => {
     expect(result.scope.omittedWorkspaceIds).toEqual(["admin"]);
   });
 
+  it("keeps package inventories in the report while passing compact provider identities into execution", async () => {
+    const { operations, context } = setup();
+    const provider = { name: "eslint", compatible: true, contentFingerprint: "abc" };
+    const toolchain = { providers: [{ ...provider, runtimeDependencies: { packages: [{ name: "eslint", files: ["index.js"] }] } }] };
+    operations.describeToolchain = () => toolchain;
+
+    const result = await analyzeWorkspace(operations, context);
+
+    expect(result.toolchain).toEqual(toolchain);
+    expect(operations.runTools.mock.calls[0][0].toolchain.providers).toEqual([provider]);
+  });
+
   it("observes the full dependency graph for affected typecheck scope", async () => {
     const { operations, context, graph, inventory } = setup({ command: "typecheck",
       scope: { mode: "affected", paths: ["packages/contracts/src/index.ts"] },

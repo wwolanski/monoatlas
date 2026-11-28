@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, it } from "vitest";
 import { runWorkspaceProviderPool } from "../../../src/infrastructure/repository/provider-pool.js";
 
+const compositionWorker = new URL("../../../src/composition/workspace-provider-worker.js", import.meta.url);
 const fixtureURL = fileURLToPath(new URL("../../fixtures/provider-pool-worker.js", import.meta.url));
 const temporaryRoots = [];
 
@@ -198,6 +199,7 @@ describe("runWorkspaceProviderPool", () => {
   it("dispatches through the real composition worker and reports worker metrics", async () => {
     const root = temporaryRoot();
     const [result] = await runWorkspaceProviderPool({
+      workerURL: compositionWorker,
       tasks: [{ id: "system", context: { root, config: { model: {} }, inventory: { files: [] } } }],
     });
     assert.equal(result.output.apiVersion, "repoatlas.system-analysis/v1");
@@ -209,6 +211,7 @@ describe("runWorkspaceProviderPool", () => {
   it("routes compact TypeScript project jobs through the composition worker", async () => {
     const root = temporaryRoot();
     const [result] = await runWorkspaceProviderPool({
+      workerURL: compositionWorker,
       tasks: [{ id: "typecheck-project", context: {
         root,
         job: { projectId: path.join(root, "tsconfig.json"), options: {}, references: [],

@@ -1,7 +1,6 @@
 import { fork, spawn } from "node:child_process";
 import { performance as clock } from "node:perf_hooks";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 const DEFAULT_EXECUTION = Object.freeze({
   concurrency: 1,
@@ -15,20 +14,18 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const PROCESS_GROUP_TERM_GRACE_MS = 100;
 const PROCESS_GROUP_KILL_GRACE_MS = 50;
 const WINDOWS_TASKKILL_TIMEOUT_MS = 5_000;
-const PROVIDER_IDS = new Set(["tools", "clients", "servers", "system", "typecheck-project"]);
 const EXECUTION_KEYS = new Set(Object.keys(DEFAULT_EXECUTION));
 const EVAL_PRINT_FLAGS = new Set(["--eval", "-e", "--print", "-p", "-pe", "-ep"]);
 const CONTEXT_KEYS_TO_OMIT = new Set(["signal", "write", "writeOutput", "resolverContext"]);
-const DEFAULT_WORKER_URL = fileURLToPath(new URL("../../composition/workspace-provider-worker.js", import.meta.url));
 
 /**
  * Run workspace providers in isolated Node processes with a bounded worker pool.
  * Memory reservations bound the number of V8 heaps; they do not bound aggregate
  * RSS from workers, native allocations, or their descendants.
  *
- * `workerURL` is an internal test seam for exercising process failure paths.
+ * Composition supplies the worker entrypoint that implements the task protocol.
  */
-export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution = {}, signal, workerURL = DEFAULT_WORKER_URL } = {}) {
+export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution = {}, signal, workerURL } = {}) {
   if (!Array.isArray(suppliedTasks)) throw new TypeError("Provider pool tasks must be an array.");
   const settings = executionSettings(execution);
   if (signal !== undefined && (!signal || typeof signal.addEventListener !== "function" || typeof signal.removeEventListener !== "function" || typeof signal.aborted !== "boolean")) {
@@ -40,8 +37,8 @@ export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution
 
   // Validate task shapes before starting children; copy heavy contexts only as slots open.
   const prepared = suppliedTasks.map((task, index) => {
-    if (!task || typeof task !== "object" || !PROVIDER_IDS.has(task.id)) {
-      throw new TypeError(`Provider pool task ${index} has an unsupported id.`);
+    if (!task || typeof task !== "object" || typeof task.id !== "string" || !task.id.trim()) {
+      throw new TypeError(`Provider pool task ${index} requires a non-empty id.`);
     }
     const context = task.context ?? {};
     if (!context || typeof context !== "object" || Array.isArray(context)) {
