@@ -37,12 +37,12 @@ function importClosure(entry) {
   return { files: [...files], runtimeImports: [...runtimeImports] };
 }
 
-function repository(files, directories = [], additionalAnalyzerExports = {}) {
+function repository(files, directories = [], additionalAnalyzerExports = {}, additionalAnalyzerImports = {}, additionalCliImports = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-boundaries-"));
   roots.push(root);
   const manifests = {
-    "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports } },
-    "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" } },
+    "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports }, imports: { "#src/*": "./src/*", "#tests/*": "./tests/*", ...additionalAnalyzerImports } },
+    "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" }, imports: { "#cli/*": "./src/*", ...additionalCliImports } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
@@ -70,6 +70,23 @@ describe("architecture enforcement", () => {
     })).toEqual([]);
   });
 
+  it("allows app imports from a TypeScript feature index and rejects feature-to-feature imports", () => {
+    expect(repository({
+      "apps/web/src/app/main.ts": 'import { feature } from "@web/features/orders/index.tsx";',
+      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
+      "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
+    })).toEqual([]);
+    expect(repository({
+      "apps/web/src/features/cart/ui/view.ts": 'import "@web/features/orders/index.tsx";',
+      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
+      "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
+    }).join("\n")).toContain("WEB-001: Features cannot depend on feature orders");
+    expect(repository({
+      "apps/web/src/features/orders/ui/view.ts": 'import "@web/features/orders/index.tsx";',
+      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
+    }).join("\n")).toContain("Feature internals must import their owner directly instead of their own public API");
+  });
+
   it("requires every analyzer package export condition to target a public facade", () => {
     const issues = repository({}, [], {
       "./workspace": "./src/workspace/index.js",
@@ -87,7 +104,7 @@ describe("architecture enforcement", () => {
       "apps/web/src/features/orders/domain/order.ts": 'import "@web/features/orders/ui/view.js";',
       "apps/web/src/features/orders/ui/view.ts": 'import "../../../../../../packages/analyzer/src/domain/rules/registry/index.js";',
     }).join("\n");
-    expect(issues).toContain("through its index.js public API");
+    expect(issues).toContain("through its index public API");
     expect(issues).toContain("Layer domain cannot depend on ui");
     expect(issues).toContain("not a declared public package export");
     expect(issues).toContain("crosses a package boundary");
@@ -196,6 +213,102 @@ describe("architecture enforcement", () => {
     }
   });
 
+  it("rejects future linter executors from domain and application layers", () => {
+    const issues = repository({
+      "packages/analyzer/src/domain/architecture/model.js": 'import "oxlint"; import "@oxlint/binding"; import "biome"; import "@biomejs/biome";',
+      "packages/analyzer/src/application/analysis/use-case.js": 'import "oxlint/config"; import "@oxlint/core"; import "@biomejs/js-api";',
+      "packages/analyzer/src/infrastructure/repository/effects.js": 'import "eslint"; import "oxlint"; import "@biomejs/biome";',
+    }).join("\n");
+    for (const executor of ["oxlint", "@oxlint/binding", "biome", "@biomejs/biome", "@oxlint/core", "@biomejs/js-api"]) {
+      expect(issues).toContain(`concrete tool executors such as ${executor}`);
+    }
+    expect(issues).toContain("Repository observation modules cannot depend directly on lint executors such as eslint");
+    expect(issues).toContain("Repository observation modules cannot depend directly on lint executors such as oxlint");
+    expect(issues).toContain("Repository observation modules cannot depend directly on lint executors such as @biomejs/biome");
+  });
+
+  it("resolves analyzer test aliases and prevents packages from exporting test files", () => {
+    const issues = repository({
+      "packages/analyzer/src/domain/architecture/model.js": 'import "#tests/unit.test.js"; import "#src/../tests/escaped.test.js"; import "../../../tests/relative.test.js"; import "#testing/unit.test.js"; import "#testing/$unit.test.js"; import "#typed/unit.test.js"; import "#specific-test";',
+      "packages/analyzer/tests/unit.test.js": "export const testOnly = true;",
+      "packages/analyzer/tests/escaped.test.js": "export const escapedTestOnly = true;",
+      "packages/analyzer/tests/relative.test.js": "export const relativeTestOnly = true;",
+      "packages/analyzer/tests/alias.unit.test.js": "export const aliasTestOnly = true;",
+      "packages/analyzer/tests/$unit.test.js": "export const dollarAliasTestOnly = true;",
+      "packages/analyzer/src/alias.unit.test.js": "export const typedAliasTestOnly = true;",
+      "packages/analyzer/tests/specific.test.js": "export const specificTestOnly = true;",
+    }, [], { "./tests/*": "./tests/*" }, {
+      "#testing/*": "./tests/*",
+      "#typed/*": { types: "./tests/*", default: "./src/*" },
+      "#specific-test": "./tests/specific.test.js",
+    }).join("\n");
+    expect(issues).toContain("Production code imports test code through #tests/unit.test.js");
+    expect(issues).toContain("Production code imports test code through #src/../tests/escaped.test.js");
+    expect(issues).toContain("Production code imports test code through ../../../tests/relative.test.js");
+    expect(issues).toContain("Production code imports test code through #testing/unit.test.js");
+    expect(issues).toContain("Production code imports test code through #testing/$unit.test.js");
+    expect(issues).toContain("Production code imports test code through #typed/unit.test.js");
+    expect(issues).toContain("Production code imports test code through #specific-test");
+    expect(issues).toContain("Export ./tests/* exposes package test files");
+  });
+
+  it("checks external and every local package-import target with exact alias precedence", () => {
+    const issues = repository({
+      "packages/analyzer/src/domain/architecture/model.js": 'import "#engine"; import "#conditions/server"; import "#selected/specific";',
+      "packages/analyzer/src/domain/architecture/server-contract.js": "export const contract = {};",
+      "packages/analyzer/src/domain/architecture/specific.js": "export const specific = {};",
+      "packages/analyzer/src/infrastructure/repository/server-adapter.js": "export const adapter = {};",
+    }, [], {}, {
+      "#engine": "eslint",
+      "#conditions/*": { node: "./src/domain/architecture/server-contract.js", default: "./src/infrastructure/repository/server-adapter.js" },
+      "#selected/*": "./src/infrastructure/repository/*",
+      "#selected/specific": "./src/domain/architecture/specific.js",
+    }).join("\n");
+    expect(issues).toContain("concrete tool executors such as eslint");
+    expect(issues).toContain("Analyzer domain may import only domain");
+    expect(repository({
+      "packages/analyzer/src/domain/architecture/model.js": 'import "#selected/specific";',
+      "packages/analyzer/src/domain/architecture/specific.js": "export const specific = {};",
+      "packages/analyzer/src/infrastructure/repository/specific.js": "export const fallback = {};",
+    }, [], {}, {
+      "#selected/*": "./src/infrastructure/repository/*",
+      "#selected/specific": "./src/domain/architecture/specific.js",
+    })).toEqual([]);
+  });
+
+  it("validates declared package exports and package boundaries through external aliases", () => {
+    const issues = repository({
+      "packages/cli/src/run-cli.js": 'import "#private-api"; import "#public-api";',
+      "packages/analyzer/src/domain/architecture/model.js": 'import "#self-api";',
+    }, [], {}, { "#self-api": "@repoatlas/analyzer/architecture" }, {
+      "#private-api": "@repoatlas/analyzer/private",
+      "#public-api": "@repoatlas/analyzer/architecture",
+    }).join("\n");
+    expect(issues).toContain("Import @repoatlas/analyzer/private is not a declared public package export");
+    expect(issues).toContain("Analyzer modules cannot depend on application packages or import their own package facade");
+    expect(issues).not.toContain("Import @repoatlas/analyzer/architecture is not a declared public package export");
+  });
+
+  it("follows browser-specific package-import conditions from browser exports", () => {
+    const safe = repository({
+      "packages/analyzer/src/domain/architecture/index.js": 'import "#renderer"; export const architecture = {};',
+      "packages/analyzer/src/domain/architecture/browser-entry.js": "export const browserEntry = true;",
+    }, [], {}, { "#renderer": { node: { require: "node-runtime" }, browser: "./src/domain/architecture/browser-entry.js", default: "some-runtime" } });
+    expect(safe).toEqual([]);
+
+    const unsafe = repository({
+      "packages/analyzer/src/domain/architecture/index.js": 'import "#renderer"; export const architecture = {};',
+      "packages/analyzer/src/domain/architecture/browser-entry.js": 'import "node:fs"; export const browserEntry = true;',
+    }, [], {}, { "#renderer": { browser: "./src/domain/architecture/browser-entry.js", default: "some-runtime" } }).join("\n");
+    expect(unsafe).toContain("reachable from a browser export and cannot import Node runtime modules");
+
+    const manifestOrder = repository({
+      "packages/analyzer/src/domain/architecture/index.js": 'import "#renderer"; export const architecture = {};',
+      "packages/analyzer/src/domain/architecture/browser-entry.js": "export const browserEntry = true;",
+    }, [], {}, { "#renderer": { default: "node-runtime", browser: "./src/domain/architecture/browser-entry.js" } }).join("\n");
+    expect(manifestOrder).toContain("Browser data exports must remain independent of runtime packages such as node-runtime");
+  });
+
   it("rejects application imports from composition", () => {
     const issues = repository({
       "packages/analyzer/src/application/analysis/use-case.js": 'import "#src/composition/wire.js";',
@@ -234,11 +347,18 @@ describe("architecture enforcement", () => {
     expect(issues.match(/Analyzer imports must stay inside declared layers and owners/g)).toHaveLength(2);
   });
 
-  it("allows dependencies between infrastructure adapters with different owners", () => {
-    expect(repository({
+  it("keeps repository, knip and workspace adapters independent of ESLint ownership", () => {
+    const issues = repository({
       "packages/analyzer/src/infrastructure/repository/checks/lint.js": 'import "#src/infrastructure/eslint/runner.js";',
+      "packages/analyzer/src/infrastructure/knip/knip.js": 'import "#src/infrastructure/eslint/base-scaffold.js";',
+      "packages/analyzer/src/infrastructure/workspace/change-planning.js": 'import "#src/infrastructure/eslint/library-integration-settings.js";',
       "packages/analyzer/src/infrastructure/eslint/runner.js": "export const run = () => {};",
-    })).toEqual([]);
+      "packages/analyzer/src/infrastructure/eslint/base-scaffold.js": "export const scaffold = () => {};",
+      "packages/analyzer/src/infrastructure/eslint/library-integration-settings.js": "export const integrations = {};",
+    }).join("\n");
+    expect(issues).toContain("Analyzer infrastructure owner repository cannot depend on infrastructure owner eslint");
+    expect(issues).toContain("Analyzer infrastructure owner knip cannot depend on infrastructure owner eslint");
+    expect(issues).toContain("Analyzer infrastructure owner workspace cannot depend on infrastructure owner eslint");
   });
 
   it("prevents layer internals from importing their own public facade", () => {
@@ -265,8 +385,8 @@ describe("architecture enforcement", () => {
     }).join("\n");
     expect(issues).toContain("Analyzer infrastructure owner generation cannot depend on infrastructure owner workspace");
     expect(repository({
-      "packages/analyzer/src/infrastructure/repository/checks/lint.js": 'import "#src/infrastructure/eslint/runner.js";',
-      "packages/analyzer/src/infrastructure/eslint/runner.js": "export const run = () => {};",
+      "packages/analyzer/src/infrastructure/knip/knip.js": 'import "#src/infrastructure/repository/package-context.js";',
+      "packages/analyzer/src/infrastructure/repository/package-context.js": "export const packageContext = {};",
     })).toEqual([]);
   });
 

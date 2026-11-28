@@ -3,18 +3,13 @@ import path from "node:path";
 import { createRequire, isBuiltin } from "node:module";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { analyzerLayerOwners } from "./architecture/analyzer-layers.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
 const codePattern = /\.(?:[cm]?js|tsx?)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
-const layeredOwners = {
-  domain: ["architecture", "configuration", "rules", "diagnostics"],
-  application: ["analysis", "inspection", "seed", "changes", "testing"],
-  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions", "testing", "testing-evidence"],
-  composition: [],
-  public: [],
-};
+const layeredOwners = analyzerLayerOwners;
 // Same-layer module dependencies are explicit; cross-layer direction is checked below.
 const layeredOwnerDependencies = {
   domain: {
@@ -31,19 +26,19 @@ const layeredOwnerDependencies = {
     testing: [],
   },
   infrastructure: {
-    repository: ["configuration", "eslint"],
+    repository: ["configuration"],
     configuration: ["repository"],
     eslint: ["repository", "configuration", "extensions"],
     typescript: ["repository"],
-    knip: ["eslint", "repository"],
+    knip: ["repository"],
     generation: [],
-    workspace: ["configuration", "eslint", "generation", "repository"],
+    workspace: ["configuration", "generation", "repository"],
     extensions: ["repository", "configuration"],
     testing: [],
     "testing-evidence": ["testing"],
   },
 };
-const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn"]);
+const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn", "oxlint", "biome"]);
 
 function sourceFiles(directory) {
   if (!fs.existsSync(directory)) return [];
@@ -81,7 +76,7 @@ function regularFiles(directory) {
   return files;
 }
 
-function importsOf(file) {
+function parseSource(file) {
   const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const imports = [];
   const visit = (node) => {
@@ -98,14 +93,22 @@ function importsOf(file) {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return imports;
+  const thinFacade = source.isDeclarationFile || source.statements.length > 0 && source.statements.every((statement) =>
+    ts.isExportDeclaration(statement) && Boolean(statement.moduleSpecifier));
+  return { imports, thinFacade };
 }
 
-function isThinPublicFacade(file) {
-  const source = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-  if (source.isDeclarationFile) return true;
-  return source.statements.length > 0 && source.statements.every((statement) =>
-    ts.isExportDeclaration(statement) && Boolean(statement.moduleSpecifier));
+function parsedSource(file, cache) {
+  if (!cache.has(file)) cache.set(file, parseSource(file));
+  return cache.get(file);
+}
+
+function importsOf(file, cache) {
+  return parsedSource(file, cache).imports;
+}
+
+function isThinPublicFacade(file, cache) {
+  return parsedSource(file, cache).thinFacade;
 }
 
 function owner(file) {
@@ -134,9 +137,16 @@ function packageName(specifier) {
 
 function isToolExecutor(specifier) {
   const name = packageName(specifier);
-  return executorPackages.has(name) || name.startsWith("@eslint/") || name.startsWith("@vitest/eslint-plugin") ||
-    name.startsWith("@tanstack/eslint-plugin-") || name.startsWith("@typescript-eslint/") ||
-    name.startsWith("eslint-plugin-") || name.startsWith("eslint-import-resolver-");
+  return executorPackages.has(name) || isLintExecutor(specifier);
+}
+
+function isLintExecutor(specifier) {
+  const name = packageName(specifier);
+  return ["eslint", "typescript-eslint", "oxlint", "biome"].includes(name) ||
+    name.startsWith("@eslint/") || name.startsWith("@oxlint/") || name.startsWith("@biomejs/") ||
+    name.startsWith("@typescript-eslint/") || name.startsWith("eslint-plugin-") ||
+    name.startsWith("eslint-import-resolver-") || name.startsWith("@vitest/eslint-plugin") ||
+    name.startsWith("@tanstack/eslint-plugin-");
 }
 
 function publicExportTargets(manifest, report) {
@@ -155,6 +165,41 @@ function publicExportTargets(manifest, report) {
   };
   Object.entries(manifest.exports ?? {}).forEach(([exportPath, target]) => collect(target, exportPath));
   return targets;
+}
+
+function validatePackageExports(manifests, report) {
+  for (const [ownerName, manifest] of Object.entries(manifests)) {
+    const visit = (target, exportPath) => {
+      if (typeof target === "string") {
+        const normalized = path.posix.normalize(target.replace(/^\.\//, ""));
+        if (normalized === "tests" || normalized.startsWith("tests/")) {
+          const manifestPath = ownerName === "web" ? "apps/web/package.json" : `packages/${ownerName}/package.json`;
+          report(manifestPath, `Export ${exportPath} exposes package test files. Keep tests out of the public package API.`);
+        }
+      } else if (Array.isArray(target)) {
+        target.forEach((entry, index) => visit(entry, `${exportPath} (${index})`));
+      } else if (target && typeof target === "object") {
+        Object.entries(target).forEach(([condition, entry]) => visit(entry, `${exportPath} (${condition})`));
+      }
+    };
+    Object.entries(manifest.exports ?? {}).forEach(([exportPath, target]) => visit(target, exportPath));
+  }
+}
+
+function packageExportAllows(manifest, specifier) {
+  const exports = manifest?.exports;
+  if (typeof exports === "string") return specifier === packageName(specifier);
+  const segments = specifier.split("/");
+  const subpath = segments.slice(2).join("/");
+  const requested = subpath ? `./${subpath}` : ".";
+  if (Object.hasOwn(exports ?? {}, requested)) return true;
+  return Object.keys(exports ?? {}).some((exportPath) => {
+    const marker = exportPath.indexOf("*");
+    if (marker < 0) return false;
+    const prefix = exportPath.slice(0, marker);
+    const suffix = exportPath.slice(marker + 1);
+    return requested.startsWith(prefix) && requested.endsWith(suffix) && requested.length >= prefix.length + suffix.length;
+  });
 }
 
 function validateLayeredLayout(root, manifests, report) {
@@ -201,16 +246,88 @@ function validateLayeredLayout(root, manifests, report) {
   }
 }
 
-function resolveLocal(file, specifier) {
-  const aliases = { "#src/": "packages/analyzer/src/", "#cli/": "packages/cli/src/", "@web/": "apps/web/src/" };
+function packageRoot(file) {
+  if (file.startsWith("packages/analyzer/")) return "packages/analyzer";
+  if (file.startsWith("packages/cli/")) return "packages/cli";
+  if (file.startsWith("apps/web/")) return "apps/web";
+  return null;
+}
+
+function aliasMatches(alias, specifier) {
+  const marker = alias.indexOf("*");
+  if (marker < 0) return alias === specifier ? "" : null;
+  const prefix = alias.slice(0, marker);
+  const suffix = alias.slice(marker + 1);
+  if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix) || specifier.length < prefix.length + suffix.length) return null;
+  return specifier.slice(prefix.length, specifier.length - suffix.length);
+}
+
+function packageImportTargets(file, specifier, manifests, conditions) {
+  const root = packageRoot(file);
+  const imports = root && manifests[owner(file)]?.imports;
+  if (!imports) return null;
+  const matches = Object.entries(imports)
+    .map(([alias, target]) => ({ alias, target, substitution: aliasMatches(alias, specifier) }))
+    .filter(({ substitution }) => substitution !== null)
+    .sort((left, right) => {
+      const leftExact = !left.alias.includes("*");
+      const rightExact = !right.alias.includes("*");
+      if (leftExact !== rightExact) return Number(rightExact) - Number(leftExact);
+      const leftPrefix = left.alias.indexOf("*");
+      const rightPrefix = right.alias.indexOf("*");
+      return rightPrefix - leftPrefix || right.alias.length - left.alias.length;
+    });
+  const match = matches[0];
+  if (!match) return null;
+  const targets = [];
+  const collect = (value) => {
+    if (typeof value === "string") {
+      const expanded = value.split("*").join(match.substitution);
+      targets.push(expanded.startsWith(".")
+        ? { specifier, local: path.posix.normalize(path.posix.join(root, expanded)) }
+        : { specifier: expanded, local: null });
+      return true;
+    }
+    if (Array.isArray(value)) {
+      if (conditions) {
+        for (const entry of value) if (collect(entry)) return true;
+        return false;
+      }
+      value.forEach(collect);
+      return value.length > 0;
+    }
+    else if (value && typeof value === "object") {
+      if (conditions) {
+        for (const [condition, entry] of Object.entries(value)) {
+          if (conditions.includes(condition) && collect(entry)) return true;
+        }
+        return false;
+      }
+      Object.values(value).forEach(collect);
+      return Object.keys(value).length > 0;
+    }
+    return false;
+  };
+  collect(match.target);
+  return [...new Map(targets.map((target) => [JSON.stringify(target), target])).values()];
+}
+
+function resolveImportEdges(file, specifier, manifests, options) {
+  if (specifier.startsWith("#")) return packageImportTargets(file, specifier, manifests, options?.conditions);
+  const aliases = { "@web/": "apps/web/src/" };
   const alias = Object.keys(aliases).find((prefix) => specifier.startsWith(prefix));
-  const target = alias ? aliases[alias] + specifier.slice(alias.length) : specifier.startsWith(".") ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)) : null;
-  return target;
+  const target = alias ? path.posix.normalize(aliases[alias] + specifier.slice(alias.length))
+    : specifier.startsWith(".") ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)) : null;
+  return target ? [{ specifier, local: target }] : null;
 }
 
 function webLocation(file) {
   const match = file.match(/^apps\/web\/src\/features\/([^/]+)\/(.*)$/);
   return match ? { feature: match[1], layer: match[2].split("/")[0] } : null;
+}
+
+function isFeatureEntrypoint(layer) {
+  return /^index\.(?:[cm]?js|tsx?)$/.test(layer);
 }
 
 /** Validate the real source graph, including public package entrypoints and browser safety. */
@@ -219,33 +336,53 @@ export function getArchitectureIssues(root = repositoryRoot) {
   const files = sourceRoots.flatMap((directory) => sourceFiles(path.join(root, directory)))
     .map((file) => path.relative(root, file).split(path.sep).join("/"));
   const fileSet = new Set(files);
+  const sourceCache = new Map();
   const manifests = Object.fromEntries(["analyzer", "cli", "web"].map((name) => [name,
     JSON.parse(fs.readFileSync(path.join(root, name === "web" ? "apps/web/package.json" : `packages/${name}/package.json`), "utf8")),
   ]));
   const graph = new Map();
   const report = (file, message) => issues.push(`${file}: ${message}`);
+  validatePackageExports(manifests, report);
   validateLayeredLayout(root, manifests, report);
   for (const file of files) {
     graph.set(file, []);
     const fromLayered = layeredLocation(file);
-    if (fromLayered?.layer === "public" && !isThinPublicFacade(path.join(root, file))) {
+    if (fromLayered?.layer === "public" && !isThinPublicFacade(path.join(root, file), sourceCache)) {
       report(file, "Public modules must be thin re-export facades. Move implementation into a layer or composition module and re-export it here.");
     }
-    for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
-      const local = resolveLocal(file, specifier);
-      const targetPath = local && [local, ...[".ts", ".d.ts", ".tsx"].map((extension) => local.replace(/\.js$/, extension))]
-        .find((candidate) => fileSet.has(candidate));
-      const toLayered = local ? layeredLocation(targetPath ?? local) : null;
-      if (fromLayered && ["domain", "application"].includes(fromLayered.layer) &&
-        (isBuiltin(specifier) || isToolExecutor(specifier))) {
-        const boundary = fromLayered.layer === "domain" ? "Domain" : "Application";
-        report(file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${specifier}. Keep execution in infrastructure and pass a small operation inward.`);
+    for (const { specifier, typeOnly } of importsOf(path.join(root, file), sourceCache)) {
+      const edges = resolveImportEdges(file, specifier, manifests);
+      const dependencies = edges === null ? [specifier] : edges.filter(({ local }) => local === null).map(({ specifier: target }) => target);
+      for (const dependency of dependencies) {
+        if (fromLayered && ["domain", "application"].includes(fromLayered.layer) &&
+            (isBuiltin(dependency) || isToolExecutor(dependency))) {
+          const boundary = fromLayered.layer === "domain" ? "Domain" : "Application";
+          report(file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${dependency}. Keep execution in infrastructure and pass a small operation inward.`);
+        }
+        if (fromLayered?.layer === "infrastructure" && fromLayered.owner === "repository" && isLintExecutor(dependency)) {
+          report(file, `Repository observation modules cannot depend directly on lint executors such as ${dependency}. Keep tool execution in its adapter and pass observed facts inward.`);
+        }
+        if (owner(file) === "web" && isBuiltin(dependency)) report(file, "Browser code cannot import Node runtime modules.");
+        if (dependency.startsWith("@repoatlas/")) {
+          const target = dependency.split("/")[1];
+          if (!packageExportAllows(manifests[target], dependency)) report(file, `Import ${dependency} is not a declared public package export.`);
+          if (owner(file) === "analyzer") report(file, "Analyzer modules cannot depend on application packages or import their own package facade.");
+          if (owner(file) === "web" && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(dependency)) {
+            report(file, "Browser code may consume the architecture and registry data APIs. Keep Node analysis in the analyzer runtime.");
+          }
+        }
       }
-      if (local) {
-        if (specifier.startsWith(".")) report(file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
+      for (const { local } of edges ?? []) {
+        if (local === null) continue;
+        const targetPath = [local, ...[".ts", ".d.ts", ".tsx"].map((extension) => local.replace(/\.js$/, extension))]
+          .find((candidate) => fileSet.has(candidate));
         const target = targetPath ?? local;
+        const toLayered = layeredLocation(target);
+        if (specifier.startsWith(".")) report(file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
+        if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/web\/tests|tests)(?:\/|$)/.test(local)) {
+          report(file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
+        }
         if (owner(file) !== owner(local)) report(file, `Import ${specifier} crosses a package boundary. Use the target package's declared export.`);
-        if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/web\/tests|tests)\//.test(local)) report(file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
         if (codePattern.test(local) && !fileSet.has(target)) report(file, `Import ${specifier} does not resolve to a source file.`);
         if (fileSet.has(target) && !typeOnly) graph.get(file).push(target);
         if (owner(file) === "web") {
@@ -253,42 +390,38 @@ export function getArchitectureIssues(root = repositoryRoot) {
           const to = webLocation(target);
           if (file.includes("/shared/") && !target.startsWith("apps/web/src/shared/")) report(file, "Shared code must remain independent of app and features.");
           if (from && target.startsWith("apps/web/src/app/")) report(file, "Features must receive application composition through their public contract; they cannot import app.");
-          if (to && from?.feature !== to.feature && to.layer !== "index.ts") report(file, `Consume feature ${to.feature} through its index.js public API.`);
-          if (from && to?.feature === from.feature && from.layer !== "index.ts" && to.layer === "index.ts") report(file, "Feature internals must import their owner directly instead of their own public API.");
+          if (to && from && from.feature !== to.feature) report(file, `WEB-001: Features cannot depend on feature ${to.feature}. Move the composition into app and pass the required contract into each feature.`);
+          if (to && !from && !isFeatureEntrypoint(to.layer)) report(file, `Consume feature ${to.feature} through its index public API.`);
+          if (from && to?.feature === from.feature && !isFeatureEntrypoint(from.layer) && isFeatureEntrypoint(to.layer)) report(file, "Feature internals must import their owner directly instead of their own public API.");
           if (from && to?.feature === from.feature && webLayers[from.layer] && !webLayers[from.layer].includes(to.layer)) report(file, `Layer ${from.layer} cannot depend on ${to.layer}. Put composition in app and pass dependencies inward.`);
         }
-      } else if (specifier.startsWith("@repoatlas/")) {
-        const target = specifier.split("/")[1];
-        const subpath = specifier.split("/").slice(2).join("/");
-        if (!manifests[target] || !Object.hasOwn(manifests[target].exports ?? {}, subpath ? `./${subpath}` : ".")) report(file, `Import ${specifier} is not a declared public package export.`);
-        if (owner(file) === "analyzer") report(file, "Analyzer modules cannot depend on application packages or import their own package facade.");
-        if (owner(file) === "web" && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(specifier)) report(file, "Browser code may consume the architecture and registry data APIs. Keep Node analysis in the analyzer runtime.");
-      } else if (owner(file) === "web" && isBuiltin(specifier)) {
-        report(file, "Browser code cannot import Node runtime modules.");
+        if (fromLayered && toLayered) {
+          if (fromLayered.layer === "public" && toLayered.layer === "public") {
+            report(file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
+          } else if (fromLayered.layer !== "public" && toLayered.layer === "public") {
+            report(file, "Analyzer internals cannot import public facades. Import the owning layer or composition module directly.");
+          }
+          const allowedLayers = {
+            domain: ["domain"],
+            application: ["domain", "application"],
+            infrastructure: ["domain", "application", "infrastructure"],
+            composition: ["domain", "application", "infrastructure", "composition"],
+            public: ["domain", "application", "infrastructure", "composition"],
+          };
+          if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
+            report(file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
+          }
+          if (fromLayered.layer === toLayered.layer && fromLayered.owner !== toLayered.owner &&
+              layeredOwnerDependencies[fromLayered.layer] &&
+              !layeredOwnerDependencies[fromLayered.layer][fromLayered.owner]?.includes(toLayered.owner)) {
+            report(file, `Analyzer ${fromLayered.layer} owner ${fromLayered.owner} cannot depend on ${fromLayered.layer} owner ${toLayered.owner}. Keep module responsibilities within the declared owner dependency matrix.`);
+          }
+        } else if (local.startsWith("packages/analyzer/src/") && (!fromLayered || !toLayered)) {
+          report(file, `Analyzer imports must stay inside declared layers and owners (${file} → ${targetPath ?? local}). Place the module under its architectural owner.`);
+        }
       }
-      if (fromLayered && toLayered) {
-        if (fromLayered.layer === "public" && toLayered.layer === "public") {
-          report(file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
-        } else if (fromLayered.layer !== "public" && toLayered.layer === "public") {
-          report(file, "Analyzer internals cannot import public facades. Import the owning layer or composition module directly.");
-        }
-        const allowedLayers = {
-          domain: ["domain"],
-          application: ["domain", "application"],
-          infrastructure: ["domain", "application", "infrastructure"],
-          composition: ["domain", "application", "infrastructure", "composition"],
-          public: ["domain", "application", "infrastructure", "composition"],
-        };
-        if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
-          report(file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
-        }
-        if (fromLayered.layer === toLayered.layer && fromLayered.owner !== toLayered.owner &&
-            layeredOwnerDependencies[fromLayered.layer] &&
-            !layeredOwnerDependencies[fromLayered.layer][fromLayered.owner]?.includes(toLayered.owner)) {
-          report(file, `Analyzer ${fromLayered.layer} owner ${fromLayered.owner} cannot depend on ${fromLayered.layer} owner ${toLayered.owner}. Keep module responsibilities within the declared owner dependency matrix.`);
-        }
-      } else if (local?.startsWith("packages/analyzer/src/") && (!fromLayered || !toLayered)) {
-        report(file, `Analyzer imports must stay inside declared layers and owners (${file} → ${targetPath ?? local}). Place the module under its architectural owner.`);
+      if (edges === null && specifier.startsWith("#")) {
+        report(file, `Internal import alias ${specifier} is not declared by its owning package. Use a declared source or test alias.`);
       }
     }
   }
@@ -300,26 +433,41 @@ export function getArchitectureIssues(root = repositoryRoot) {
   const checkBrowser = (file) => {
     if (visitedBrowser.has(file)) return;
     visitedBrowser.add(file);
-    for (const { specifier, typeOnly } of importsOf(path.join(root, file))) {
+    for (const { specifier, typeOnly } of importsOf(path.join(root, file), sourceCache)) {
       if (typeOnly) continue;
-      if (isBuiltin(specifier)) report(file, "This module is reachable from a browser export and cannot import Node runtime modules.");
-      let target = resolveLocal(file, specifier);
-      if (!target && !isBuiltin(specifier) && browserPureDependencies.has(specifier)) {
+      const edges = resolveImportEdges(file, specifier, manifests, { conditions: ["browser", "import", "default"] });
+      for (const edge of edges ?? [{ specifier, local: null }]) {
+        if (edge.local !== null) {
+          const target = edge.local;
+          if (fileSet.has(target) || file.includes("node_modules/") || target.includes("node_modules/")) {
+            if (fs.existsSync(path.join(root, target))) checkBrowser(target);
+            else report(file, `Browser dependency does not resolve: ${specifier}.`);
+          }
+          continue;
+        }
+        if (isBuiltin(edge.specifier)) {
+          report(file, "This module is reachable from a browser export and cannot import Node runtime modules.");
+          continue;
+        }
+        if (!browserPureDependencies.has(edge.specifier)) {
+          report(file, `Browser data exports must remain independent of runtime packages such as ${edge.specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
+          continue;
+        }
         try {
           const require = createRequire(path.join(root, file));
-          const manifestPath = require.resolve(`${specifier}/package.json`);
+          const manifestPath = require.resolve(`${edge.specifier}/package.json`);
           const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
           const browserEntry = (value) => typeof value === "string" ? value
             : value && typeof value === "object" ? ["browser", "import", "default"].map((condition) => browserEntry(value[condition])).find(Boolean) : null;
           const entry = browserEntry(manifest.exports?.["."] ?? manifest.exports) ?? manifest.module ?? manifest.main;
           if (!entry) throw Object.assign(new Error("No supported browser/import entry."), { code: "BROWSER_EXPORT_UNAVAILABLE" });
           const resolved = path.resolve(path.dirname(manifestPath), entry);
-          target = path.relative(root, resolved).split(path.sep).join("/");
-        } catch (error) { report(file, `Declared pure browser dependency ${specifier} is unavailable: ${error.code}.`); }
-      } else if (!target && !isBuiltin(specifier)) report(file, `Browser data exports must remain independent of runtime packages such as ${specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
-      if (target && (fileSet.has(target) || file.includes("node_modules/") || target.includes("node_modules/"))) {
-        if (fs.existsSync(path.join(root, target))) checkBrowser(target);
-        else report(file, `Browser dependency does not resolve: ${specifier}.`);
+          const target = path.relative(root, resolved).split(path.sep).join("/");
+          if (fs.existsSync(path.join(root, target))) checkBrowser(target);
+          else report(file, `Browser dependency does not resolve: ${edge.specifier}.`);
+        } catch (error) {
+          report(file, `Declared pure browser dependency ${edge.specifier} is unavailable: ${error.code}.`);
+        }
       }
     }
   };

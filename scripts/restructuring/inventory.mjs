@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzerLayerOwners } from "../architecture/analyzer-layers.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
@@ -80,18 +81,11 @@ export async function capturePublicExports() {
 const previousSources = new Map(JSON.parse(fs.readFileSync(new URL(
   "../../docs/archive/vision/implementation/analyzer/analyzer-m4/inventory.json", import.meta.url,
 ), "utf8")).sources.map((entry) => [entry.source, entry]));
-const owners = {
-  domain: ["architecture", "configuration", "rules", "diagnostics"],
-  application: ["analysis", "inspection", "seed", "changes", "testing"],
-  infrastructure: ["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions", "testing", "testing-evidence"],
-  composition: [], public: [],
-};
-
 /** Every production file has reached its final layer and responsibility owner. */
 export function migrationFor(file) {
   const [layer, owner, ...rest] = file.split("/");
-  if (!Object.hasOwn(owners, layer) || !owner ||
-      (!["composition", "public"].includes(layer) && (!owners[layer].includes(owner) || rest.length === 0))) {
+  if (!Object.hasOwn(analyzerLayerOwners, layer) || !owner ||
+      (!["composition", "public"].includes(layer) && (!analyzerLayerOwners[layer].includes(owner) || rest.length === 0))) {
     throw new Error(`Unassigned analyzer source file: ${file}`);
   }
   return { layer, owner: ["composition", "public"].includes(layer) ? layer : owner,
