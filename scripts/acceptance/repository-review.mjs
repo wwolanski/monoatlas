@@ -94,6 +94,7 @@ function configForFixture() {
     unmanaged: [],
   });
   for (const tool of ["eslint", "typecheck", "knip"]) config.tooling.tools[tool].enabled = false;
+  config.tooling.rules["DEPS-003"] = true;
   config.tooling.tools.output.format = "json";
   config.tooling.typescript.projects = ["apps/client/tsconfig.json", "services/api/tsconfig.json", "packages/contracts/tsconfig.json"];
   config.tooling.typescript.lintProject = "packages/contracts/tsconfig.json";
@@ -114,10 +115,12 @@ function createAnalysisWorkspace(root, config) {
     jsonFile(root, `${relative}/tsconfig.json`, { compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"] });
   }
   write(root, "apps/client/src/features/orders/domain/order.ts",
-    'import { OrderContract } from "@example/contracts";\nexport const orderId: string = \'ready\';\n' +
+    'import type { OrderContract } from "@example/contracts";\nimport { runtimeContract } from "@example/contracts";\nexport const orderId: string = \'ready\';\n' +
     "export const loadOptional = (specifier: string) => import(specifier);\nvoid (null as unknown as OrderContract);\n");
   write(root, "services/api/src/index.ts", "export const serverReady: boolean = true;\n");
   write(root, "packages/contracts/src/index.ts", "export interface OrderContract { readonly id: string }\n");
+  write(root, "packages/contracts/dist/index.d.ts", "export interface OrderContract { readonly id: string }\n");
+  write(root, ".gitignore", "node_modules/\n");
   jsonFile(root, ".repoatlas/config.yaml", config);
 }
 
@@ -210,6 +213,96 @@ try {
     errors: report.errors.length,
     unknown: report.unknown.length,
     controls: report.execution.records.filter((record) => ["disabled", "not-run", "not-selected"].includes(record.status)).length,
+  });
+
+  const reportDirectory = path.join(scratch, "analysis-reports");
+  const contextResult = cliJson(cli, fixtureRoot, ["context", "packages/contracts/src/index.ts", "--symbol", "OrderContract"]);
+  const context = contextResult.json;
+  assert.equal(context.apiVersion, "repoatlas.agent-context/v1");
+  assert.equal(context.status, "resolved");
+  assert.equal(context.declaration.name, "OrderContract");
+  assert.equal(context.declaration.path, "packages/contracts/src/index.ts");
+  assert.equal(context.owner.packageId, "contracts");
+  assert.ok(context.consumers.includes("apps/client/src/features/orders/domain/order.ts"),
+    `context must identify the actual cross-owner importer: ${JSON.stringify(context.consumers)}`);
+  assert.ok(Array.isArray(context.publicEntries));
+  assert.ok(Array.isArray(context.verification.relatedTests));
+  const missingContext = cliJson(cli, fixtureRoot, ["context", "packages/contracts/src/index.ts", "--symbol", "MissingContract"]);
+  assert.equal(missingContext.json.status, "not-found", "context must report an exact symbol miss instead of silently using the path");
+  record("installed context query resolves a symbol and its managed consumer", {
+    symbol: context.declaration.qualifiedName,
+    owner: context.owner.packageId,
+    consumers: context.consumers,
+    verificationStatus: context.verification.status,
+    unknownSymbolStatus: missingContext.json.status,
+  });
+
+  write(fixtureRoot, "packages/contracts/dist/index.js", "export {};\n");
+  write(fixtureRoot, "apps/client/src/features/orders/domain/order.ts",
+    'import type { OrderContract } from "@example/contracts";\n' +
+    "export const orderId: string = \"ready\";\nvoid (null as unknown as OrderContract);\n");
+  run("git", ["init", "--quiet"], fixtureRoot);
+  run("git", ["add", "-A"], fixtureRoot);
+  run("git", ["-c", "user.name=RepoAtlas Acceptance", "-c", "user.email=repoatlas@example.invalid",
+    "commit", "--quiet", "-m", "base"], fixtureRoot);
+  const baseRevision = run("git", ["rev-parse", "HEAD"], fixtureRoot).stdout.trim();
+  const emptySince = cliJson(cli, fixtureRoot, ["check", "--since", baseRevision]).json;
+  assert.equal(emptySince.apiVersion, "repoatlas.analysis-skip/v1");
+  assert.equal(emptySince.status, "not-run");
+  assert.equal(emptySince.reason, "no-changed-paths");
+  assert.equal(Object.hasOwn(emptySince, "execution"), false, "empty --since must skip analysis providers");
+  write(fixtureRoot, "apps/client/src/features/orders/domain/order.ts",
+    'import type { OrderContract } from "@example/contracts";\n' +
+    "export const orderId: string = \"changed\";\nvoid (null as unknown as OrderContract);\n");
+  const changedSince = cliJson(cli, fixtureRoot, ["check", "--since", baseRevision], [0, 1, 2]).json;
+  assert.equal(changedSince.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(changedSince.scope.mode, "affected");
+  assert.equal(changedSince.scope.requested.baseRevision, baseRevision);
+  assert.deepEqual(changedSince.scope.requested.paths, ["apps/client/src/features/orders/domain/order.ts"]);
+  assert.ok(changedSince.scope.selectedWorkspaceIds.includes("client"));
+  assert.ok(!changedSince.scope.selectedWorkspaceIds.includes("api"),
+    `known client-only change should leave the API workspace outside its scope: ${JSON.stringify(changedSince.scope)}`);
+  record("installed --since skips empty diffs and resolves changed paths against a commit", {
+    emptyStatus: emptySince.status,
+    baseRevision,
+    changedPaths: changedSince.scope.requested.paths,
+    selectedWorkspaceIds: changedSince.scope.selectedWorkspaceIds,
+    fallbackReasons: changedSince.scope.fallbackReasons,
+  });
+
+  write(fixtureRoot, "apps/client/src/features/orders/domain/order.ts",
+    'import type { OrderContract } from "@example/contracts";\n' +
+    "export const orderId: string = \"ready\";\nvoid (null as unknown as OrderContract);\n");
+  const beforeReviewResult = cliJson(cli, fixtureRoot, ["check"], [0, 1]);
+  assert.deepEqual(beforeReviewResult.json.errors, [], "comparison baseline must have complete provider evidence");
+  assert.equal(beforeReviewResult.json.graph.apiVersion, "repoatlas.workspace-graph/v1");
+  assert.equal(beforeReviewResult.json.graph.adapterVersion, 1);
+  assert.deepEqual(beforeReviewResult.json.graph.errors, []);
+  assert.deepEqual(beforeReviewResult.json.graph.unknown, [], "comparison baseline must have complete dependency evidence");
+  const beforeReportPath = jsonFile(reportDirectory, "before.json", beforeReviewResult.json);
+  const changedReviewConfig = structuredClone(configForFixture());
+  changedReviewConfig.tooling.rules["DEPS-003"] = false;
+  jsonFile(fixtureRoot, ".repoatlas/config.yaml", changedReviewConfig);
+  write(fixtureRoot, "services/api/src/index.ts",
+    'import type { OrderContract } from "@example/contracts";\n' +
+    "export const serverReady: boolean = true;\nexport const currentContract: OrderContract = { id: \"ready\" };\n");
+  const afterResult = cliJson(cli, fixtureRoot, ["check"], [0, 1, 2]);
+  assert.equal(afterResult.json.apiVersion, "repoatlas.analysis/v2");
+  assert.deepEqual(afterResult.json.errors, [], "comparison result must have complete provider evidence");
+  const afterReportPath = jsonFile(reportDirectory, "after.json", afterResult.json);
+  const review = cliJson(cli, fixtureRoot, ["review", beforeReportPath, afterReportPath]).json;
+  assert.equal(review.apiVersion, "repoatlas.analysis-comparison/v1");
+  assert.ok(review.policyChanges.changed.some((change) => change.before.ruleId === "DEPS-003" && change.after.ruleId === "DEPS-003"),
+    `review must expose a policy change even when findings are absent: ${JSON.stringify(review.policyChanges)}`);
+  assert.ok(review.dependencies.introduced.some((edge) => edge.path === "services/api/src/index.ts"),
+    `review must identify the newly observed consumer edge: ${JSON.stringify(review.dependencies)}`);
+  assert.ok(Array.isArray(review.verification.changed));
+  assert.ok(Array.isArray(review.limitations));
+  record("installed review compares analysis reports and exposes policy and dependency changes", {
+    policyChanges: review.policyChanges.changed.length,
+    dependenciesAdded: review.dependencies.introduced.length,
+    verificationChanges: review.verification.changed.length,
+    limitations: review.limitations.length,
   });
 
   const withoutRevision = api.readAnalysisReviewReport(report, { expectedConfigFingerprint: report.configuration.fingerprint });

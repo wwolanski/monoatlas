@@ -13,7 +13,8 @@ const source = path.join(repository, "packages/analyzer/src");
 const destination = path.join(repository, "docs/plans/single-repository-model/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization",
   "inspectTestingSystem", "discoverTestingSystem", "runTestingSystem", "verifyTestingEvidence", "importTestingEvidence"]);
-const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision"]);
+const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision",
+  "getAgentContext", "compareAnalysisReports"]);
 const diagnosticNames = new Set(["checkerCertainties", "createDiagnostic", "diagnosticSeverities", "diagnosticsSummary", "formatDiagnostic"]);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 

@@ -191,6 +191,10 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
       declaredInPublicTypes: declarationApiVersions(publicDeclarations),
       runtime: {
         analysis: "repoatlas.analysis/v2",
+        agentContext: "repoatlas.agent-context/v1",
+        analysisComparison: "repoatlas.analysis-comparison/v1",
+        analysisSkip: "repoatlas.analysis-skip/v1",
+        analysisPolicy: "repoatlas.analysis-policy/v1",
         execution: "repoatlas.execution/v2",
         ruleInspectionV3: "repoatlas.rule-inspection/v3",
         cliRuleInspectionV4: "repoatlas.rule-inspection/v4",
