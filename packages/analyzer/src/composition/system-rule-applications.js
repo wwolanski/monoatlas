@@ -3,11 +3,10 @@ import { composeRuleApplications } from "#src/domain/rules/rule-applications.js"
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
-const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
-
 /** One control-aware system application model is shared by Node execution and browser inspection. */
 export function composeSystemRuleApplications(model) {
   if (!model?.system) return [];
+  const definitions = Object.values(lintMessageRegistry).flatMap(Object.values);
   const groups = new Map();
   for (const source of systemRuleApplicationSources(model)) {
     const key = source.scope === "feature" ? `application:${source.owner}` : `package:${source.target.owner}`;
@@ -20,7 +19,7 @@ export function composeSystemRuleApplications(model) {
       ? model.applications.find((entry) => entry.id === id)
       : model.packages.find((entry) => entry.id === id);
     const rules = normalizeRuleControls({ ...model.tooling.rules, ...(kind === "application" ? owner?.rules ?? {} : {}) });
-    return composeRuleApplications({ definitions: definitions(), sources, rules }).applications.map((application) => ({
+    return composeRuleApplications({ definitions, sources, rules }).applications.map((application) => ({
       ...application,
       id: `system:${application.id}`,
       repositoryOwner: owner?.owner ?? { kind, ...(kind === "application" ? { applicationId: id } : { packageId: id }) },

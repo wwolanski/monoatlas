@@ -1,4 +1,5 @@
 import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
 
 /** A globally ignored directory excludes descendants as well as exact matches. */
 export function isIgnoredPath(relative, ignores = []) {
@@ -15,12 +16,10 @@ const pathExecutors = new Set([
   "client-test-layout", "client-test-required-files", "client-test-tooling",
   "repository-symlink", "library-dependencies", "server-architecture",
 ]);
-const eslintIntegrations = new Set(["custom-eslint-rule", "eslint-plugin", "core-rule"]);
-
 /** A global ignore does not establish exclusion from a TypeScript project. */
 export function ignoredPathRuleIds(definitions) {
   return definitions.filter((definition) => definition.executors.length > 0 &&
-    definition.executors.every((executor) => eslintIntegrations.has(executor.integration) ||
+    definition.executors.every((executor) => lintToolForRuleExecutor(executor) !== null ||
       executor.provider === "knip" || executor.integration === "native" && pathExecutors.has(executor.rule)))
     .map((definition) => definition.code);
 }

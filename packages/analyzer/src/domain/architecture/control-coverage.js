@@ -1,3 +1,5 @@
+import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
+
 /**
  * Project declared rules, runtime configuration and execution evidence without
  * treating a policy binding or a successful provider command as a path check.
@@ -15,6 +17,24 @@ export function getControlCoverage({
   const key = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
   const available = availableExecutors === null ? null : new Set(availableExecutors.map(key));
   const unknown = new Set(unknownExecutors.map(key));
+  const diagnosticsByRule = new Map();
+  for (const diagnostic of diagnostics) {
+    const ruleDiagnostics = diagnosticsByRule.get(diagnostic.ruleId) ?? [];
+    ruleDiagnostics.push(diagnostic);
+    diagnosticsByRule.set(diagnostic.ruleId, ruleDiagnostics);
+  }
+  const recordsByExecutor = new Map();
+  const failedCommandRecordsByTool = new Map();
+  for (const record of execution?.records ?? []) {
+    const executorKey = key(record.executor);
+    const executorRecords = recordsByExecutor.get(executorKey) ?? [];
+    executorRecords.push(record);
+    recordsByExecutor.set(executorKey, executorRecords);
+    if (record.status === "failed" && record.executor.integration === "command" &&
+        !failedCommandRecordsByTool.has(record.executor.provider)) {
+      failedCommandRecordsByTool.set(record.executor.provider, record);
+    }
+  }
   const items = [...new Set(rules)].sort().map((ruleId) => {
     const definition = byId.get(ruleId);
     const applications = ruleApplications?.applications.filter((application) => application.ruleId === ruleId &&
@@ -29,17 +49,15 @@ export function getControlCoverage({
       exceptions: control?.exceptions ?? [],
       excepted: exceptedRules.includes(ruleId) ? true : controls === null ? null : false,
     };
-    const findings = diagnostics.filter((diagnostic) => diagnostic.ruleId === ruleId &&
+    const findings = (diagnosticsByRule.get(ruleId) ?? []).filter((diagnostic) =>
       (path === null || diagnostic.location?.file === path || diagnostic.location?.file?.startsWith(`${path}/`) || diagnostic.evidence?.owner === path));
     const executors = (definition?.executors ?? []).map((executor) => {
       const availability = available === null || unknown.has(key(executor)) ? "unknown" : available.has(key(executor)) ? "available" : "unavailable";
       const provider = providerStates[key(executor)] ?? {};
-      const records = execution?.records.filter((record) => key(record.executor) === key(executor) &&
-        (record.ruleId === undefined || record.ruleId === ruleId)) ?? [];
-      const failed = records.find((record) => record.status === "failed") ??
-        (["custom-eslint-rule", "eslint-plugin", "core-rule"].includes(executor.integration)
-          ? execution?.records.find((record) => record.executor.provider === "eslint" &&
-            record.executor.integration === "command" && record.status === "failed") : null);
+      const records = (recordsByExecutor.get(key(executor)) ?? []).filter((record) =>
+        record.ruleId === undefined || record.ruleId === ruleId);
+      const failedCommand = failedCommandRecordsByTool.get(lintToolForRuleExecutor(executor));
+      const failed = records.find((record) => record.status === "failed") ?? failedCommand;
       const observed = records.filter((record) => record.status === "completed" &&
         // A filtered definition list cannot establish that an old executor
         // checked this requirement. Positive evidence must name its public ID.

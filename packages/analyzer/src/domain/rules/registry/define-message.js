@@ -1,4 +1,5 @@
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
+import { LINT_RULE_EXECUTOR_INTEGRATIONS } from "#src/domain/architecture/lint-executor.js";
 
 export const CHECKER_CERTAINTIES = Object.freeze([
   "deterministic",
@@ -10,9 +11,7 @@ export const CHECKER_CERTAINTIES = Object.freeze([
 ]);
 
 export const EXECUTOR_INTEGRATIONS = Object.freeze([
-  "core-rule",
-  "eslint-plugin",
-  "custom-eslint-rule",
+  ...LINT_RULE_EXECUTOR_INTEGRATIONS,
   "repository-check",
   "cli",
   "library",
