@@ -11,8 +11,8 @@ import {
 } from "#src/infrastructure/repository/port-adapter/relations.js";
 
 /** Collect static, versioned ports-and-adapters facts for a repository observation. */
-export function collectPortAdapterFacts({ root, settings, references, files, sources } = {}) {
-  return collectFacts({ root, settings, references, files, sources });
+export function collectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier } = {}) {
+  return collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier });
 }
 
 /** Project qualified server ownership into the common port recognizer's boundaries. */
@@ -34,13 +34,13 @@ export function serverPortAdapterReferences(boundaryContexts = []) {
 }
 
 /** Collect port and adapter facts for explicitly owned server module boundaries. */
-export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [] } = {}) {
+export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier } = {}) {
   const references = serverPortAdapterReferences(boundaryContexts);
   const nodes = references[0].nodes;
   const ownerByIdentity = new Map(boundaryContexts.map(({ applicationId, unitId, workspaceId }) => [
     serverOwnerIdentity(applicationId, unitId, workspaceId), { kind: "business-unit", applicationId, unitId, workspaceId },
   ]));
-  const graph = collectFacts({ root, settings, references, files, sources });
+  const graph = collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier });
   graph.boundaries = boundaryContexts.flatMap((context) => {
     const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
     const repositoryOwner = ownerByIdentity.get(owner);
@@ -67,8 +67,8 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
   return graph;
 }
 
-function collectFacts({ root, settings, references, files, sources } = {}) {
-  const collector = new PortAdapterFactCollector({ root, settings, references, files, sources });
+function collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier } = {}) {
+  const collector = new PortAdapterFactCollector({ root, settings, references, files, sources, resolveTypeSpecifier });
   if (collector.files.length === 0) {
     collector.addUnknown(pathRoot(root, settings), null, "no-source-files-provided");
   } else {

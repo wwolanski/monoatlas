@@ -304,7 +304,7 @@ describe("cs2 ports-and-adapters regressions", () => {
     expect(point("createStringIndexedAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#StringIndexedAdminPort")] });
     expect(point("createStringIndexedDataAdapter")).toMatchObject({ status: "invalid", ports: [] });
     expect(point("createNumericIndexedAdapter")).toMatchObject({ status: "unknown" });
-    expect(point("createGenericIndexedAdapter")).toMatchObject({ status: "unknown" });
+    expect(point("createGenericIndexedAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#GenericIndexedAdminPort")] });
     expect(point("createTemplateIndexedAdapter")).toMatchObject({ status: "unknown" });
     expect(point("createComputedStringAdapter")).toMatchObject({ status: "declared", ports: [expect.stringContaining("#ComputedStringAdminPort")] });
     expect(point("createNumericLiteralAdapter")).toMatchObject({ status: "unknown" });

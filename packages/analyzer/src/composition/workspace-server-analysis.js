@@ -16,6 +16,8 @@ import { createExecutionRecord } from "#src/application/analysis/execution-evide
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 function selectedApplications(applications, analysisScope) {
@@ -115,6 +117,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     throw new TypeError("Server analysis requires a repository root and resolved inventory files.");
   }
   const repositoryRoot = path.resolve(root);
+  const workspaceResolver = createWorkspaceResolver({ root: repositoryRoot, config, inventory, projects,
+    resolverContext: resolverContext ?? createResolverContext() });
   const model = config?.model ?? config;
   const tooling = config?.tooling ?? model?.tooling ?? {};
   const testingDeclaration = config?.testingSystem ?? model?.testingSystem;
@@ -238,7 +242,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         settings: { ...tooling, root: repositoryRoot, resolverContext } });
       if (boundaryContexts.length > 0) {
         portsAndAdapters = collectServerPortAdapterFacts({ root: repositoryRoot,
-          settings: { ...tooling, root: repositoryRoot, resolverContext }, files, boundaryContexts });
+          settings: { ...tooling, root: repositoryRoot, resolverContext }, files, boundaryContexts,
+          resolveTypeSpecifier: workspaceResolver.resolve });
         portGraphs.push(portsAndAdapters);
       }
       const relevantGraph = { ...graph,

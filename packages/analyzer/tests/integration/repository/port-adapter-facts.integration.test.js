@@ -244,6 +244,154 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.filter((relation) => relation.kind === "implementation")).toHaveLength(4);
   });
 
+  it("recognizes awaited async adapter factories returning a Promise of one port", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderPort { load(id: string): Promise<string> }
+    `);
+    const application = write(root, `${base}/application/place-order.ts`, `
+      import type { OrderPort } from "./ports/order-port.js";
+      export function placeOrder(port: OrderPort) { return port.load("one"); }
+    `);
+    const adapter = write(root, `${base}/infrastructure/adapters/async-order.ts`, `
+      import type { OrderPort } from "../../application/ports/order-port.js";
+      export async function createAsyncOrderAdapter(): Promise<OrderPort> {
+        return { load: async () => "one" };
+      }
+    `);
+    const composition = write(root, `${base}/composition/orders.ts`, `
+      import { placeOrder } from "../application/place-order.js";
+      import { createAsyncOrderAdapter } from "../infrastructure/adapters/async-order.js";
+      export async function runOrders() {
+        return placeOrder(await createAsyncOrderAdapter());
+      }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [port, application, adapter, composition],
+    });
+
+    const point = graph.adapterPoints.find((entry) => entry.name === "createAsyncOrderAdapter");
+    expect(point).toMatchObject({ status: "declared", ports: [expect.stringContaining("#OrderPort")] });
+    expect(new Set(point.ports)).toHaveProperty("size", 1);
+    expect(graph.relations.filter((relation) => relation.kind === "implementation" && relation.source === point.symbolId))
+      .toHaveLength(1);
+    expect(graph.relations).toContainEqual(expect.objectContaining({
+      kind: "composition",
+      target: expect.stringContaining("#placeOrder"),
+      provenance: `passes-adapter:${point.symbolId}`,
+    }));
+    expect(graph.unknown).toEqual([]);
+  });
+
+  it("resolves indexed fields on generic types when the selected field is statically known", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const ports = write(root, `${base}/application/ports/order-port.ts`, `
+      import type { T } from "./external-callable.js";
+      interface Box<Value> { metadata: { source: string }; value: Value }
+      type Alias<Value> = Box<Value>;
+      export interface OrderPort {
+        metadata: Alias<() => void>["metadata"];
+        load(): string;
+      }
+      export interface CallablePort {
+        operation: Alias<() => void>["value"];
+      }
+      interface IndexedBox<Value> { [key: string]: Value }
+      export interface CallableIndexPort {
+        operation: IndexedBox<() => void>["operation"];
+      }
+      export interface ImportedCallablePort {
+        operation: Alias<T>["value"];
+      }
+      export interface DynamicPort {
+        operation: Alias<unknown>["value"];
+      }
+      export interface ShadowedGenericPort<T> {
+        operation: Alias<T>["value"];
+      }
+      export interface RecursiveCandidate<T> {
+        operation: RecursiveCandidate<T>["value"];
+        value: T;
+      }
+    `);
+    const importedCallable = write(root, `${base}/application/ports/external-callable.ts`, `export type T = () => void;`);
+    const application = write(root, `${base}/application/orders.ts`, `
+      import type { CallableIndexPort, CallablePort, DynamicPort, ImportedCallablePort, OrderPort, RecursiveCandidate, ShadowedGenericPort } from "./ports/order-port.js";
+      export function loadOrder(port: OrderPort) { return port.load(); }
+      export function callOperation(port: CallablePort) { return port.operation(); }
+      export function callIndexedOperation(port: CallableIndexPort) { return port.operation(); }
+      export function callImportedOperation(port: ImportedCallablePort) { return port.operation(); }
+      export function invokeDynamic(port: DynamicPort) { return port.operation(); }
+      export function invokeGeneric<Value>(port: ShadowedGenericPort<Value>) { return port.operation(); }
+      export function invokeRecursive<Value>(port: RecursiveCandidate<Value>) { return port.operation(); }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [ports, importedCallable, application],
+    });
+
+    expect(graph.symbols.some((symbol) => symbol.name === "OrderPort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.symbols.some((symbol) => symbol.name === "CallablePort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.symbols.some((symbol) => symbol.name === "CallableIndexPort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.symbols.some((symbol) => symbol.name === "ImportedCallablePort" && symbol.responsibilities.includes("outbound-port"))).toBe(true);
+    expect(graph.symbols.some((symbol) => symbol.name === "ShadowedGenericPort")).toBe(false);
+    expect(graph.symbols.some((symbol) => symbol.name === "RecursiveCandidate")).toBe(false);
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: "unresolved-application-port-use", reasonDetail: "unresolved-indexed-port-operation" }),
+    ]));
+  });
+
+  it("resolves indexed fields from workspace package types but keeps unresolved external types unknown", () => {
+    const root = repository();
+    const packageRoot = path.join(root, "packages/library-domain");
+    fs.mkdirSync(path.join(packageRoot, "types"), { recursive: true });
+    fs.writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({
+      name: "@workspace/library-domain",
+      exports: { ".": { types: "./types/index.d.ts", import: "./types/index.js" } },
+    }));
+    fs.writeFileSync(path.join(packageRoot, "types/index.d.ts"), `
+      export type SourceBaseline = { trustedOrigin: "catalog" | "cache" };
+    `);
+    fs.mkdirSync(path.join(root, "node_modules/@workspace"), { recursive: true });
+    fs.symlinkSync("../../packages/library-domain", path.join(root, "node_modules/@workspace/library-domain"), "dir");
+    const base = "src/features/orders";
+    const ports = write(root, `${base}/application/ports/evidence.ts`, `
+      import type { SourceBaseline } from "@workspace/library-domain";
+      import type { ExternalEvidence } from "remote-schema";
+      export type SourceEvidence = { origin: SourceBaseline["trustedOrigin"] };
+      export type RemoteEvidence = { value: ExternalEvidence["value"] };
+    `);
+    const application = write(root, `${base}/application/evidence.ts`, `
+      import type { RemoteEvidence, SourceEvidence } from "./ports/evidence.js";
+      export function useSourceEvidence(value: SourceEvidence) { return value.origin; }
+      export function useRemoteEvidence(value: RemoteEvidence) { return value.value; }
+    `);
+
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [ports, application],
+      resolveTypeSpecifier: ({ specifier }) => specifier === "@workspace/library-domain"
+        ? { status: "resolved", toWorkspaceId: "library-domain", sourceTarget: "packages/library-domain/types/index.d.ts" }
+        : { status: "unresolved", reason: "Dependency is not installed for this importer." },
+    });
+
+    expect(graph.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ reason: "unresolved-application-port-use", reasonDetail: "unresolved-indexed-port-operation" }),
+    ]));
+    expect(graph.unknown).toHaveLength(1);
+  });
+
   it("distinguishes a missing declaration, resolved helper, foreign port, and unresolved type", () => {
     const root = repository();
     const orderPort = write(root, "src/features/orders/application/ports/order-port.ts", `export interface OrderPort { load(): string }`);

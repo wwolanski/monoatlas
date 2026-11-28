@@ -144,10 +144,11 @@ function declarationName(declaration) {
 }
 
 export class PortAdapterFactCollector {
-  constructor({ root, settings, references, files, sources }) {
+  constructor({ root, settings, references, files, sources, resolveTypeSpecifier }) {
     this.root = path.resolve(root ?? settings?.root ?? process.cwd());
     this.settings = settings ?? {};
     this.references = references;
+    this.resolveTypeSpecifier = resolveTypeSpecifier;
     this.files = [...new Set((files ?? []).map((file) => absolutePath(this.root, file)))];
     this.loader = createSourceLoader({ root: this.root, sources });
     this.symbols = new Map();
@@ -206,6 +207,17 @@ export class PortAdapterFactCollector {
       const alias = this.settings?.alias;
       const local = specifier.startsWith(".") || specifier.startsWith("#") || path.isAbsolute(specifier) ||
         isConfiguredAliasSpecifier(specifier, alias);
+      if (!local && this.resolveTypeSpecifier) {
+        const importer = slash(path.relative(this.root, importerPath));
+        const workspaceType = this.resolveTypeSpecifier({ path: importer, specifier, kind: "type", form: "import", host: "node" });
+        if (workspaceType?.status === "resolved" && workspaceType.toWorkspaceId) {
+          const target = workspaceType.sourceTarget ?? workspaceType.target;
+          if (typeof target === "string") return { file: path.resolve(this.root, target) };
+        }
+        if (["blocked", "unknown", "unresolved"].includes(workspaceType?.status) && workspaceType.reason) {
+          return { file: null, reason: workspaceType.reason };
+        }
+      }
       return { file: null, reason: local ? "unresolved-local-module" : "external-module" };
     }
     if (!resolution.target) return { file: null, reason: "unresolved-or-ambiguous-module" };
@@ -266,8 +278,8 @@ export class PortAdapterFactCollector {
     return { isPort: true, owner: boundary.owner, expected: boundary.owner === expectedOwner };
   }
 
-  resolveTypeOrigin(module, typeName) {
-    if (ts.isTypeReferenceNode(typeName) && typeName.typeArguments?.length) {
+  resolveTypeOrigin(module, typeName, { allowTypeArguments = false } = {}) {
+    if (!allowTypeArguments && ts.isTypeReferenceNode(typeName) && typeName.typeArguments?.length) {
       return { status: "unknown", reason: "unsupported-indexed-access-target" };
     }
     const nameNode = ts.isTypeReferenceNode(typeName) ? typeName.typeName : typeName;
@@ -287,27 +299,43 @@ export class PortAdapterFactCollector {
     return { status: "unknown", reason: `unresolved-type:${name}` };
   }
 
-  indexedAccessOperation(file, indexedAccess, seen = new Set()) {
+  indexedAccessOperation(file, indexedAccess, seen = new Set(), substitutions = new Map(), seenParameters = new Set()) {
     if (!ts.isIndexedAccessTypeNode(indexedAccess) || !ts.isLiteralTypeNode(indexedAccess.indexType) ||
         !ts.isStringLiteral(indexedAccess.indexType.literal)) return null;
-    return this.indexedAccessObjectMember(file, indexedAccess.objectType, indexedAccess.indexType.literal.text, seen);
+    return this.indexedAccessObjectMember(file, indexedAccess.objectType, indexedAccess.indexType.literal.text, seen, substitutions, seenParameters);
   }
 
-  indexedAccessObjectMember(file, objectType, selectedName, seen) {
-    if (ts.isTypeLiteralNode(objectType)) return this.indexedAccessMember(file, objectType, selectedName, seen);
+  indexedAccessObjectMember(file, objectType, selectedName, seen, substitutions = new Map(), seenParameters = new Set()) {
+    if (ts.isTypeLiteralNode(objectType)) return this.indexedAccessMember(file, objectType, selectedName, seen, substitutions, seenParameters);
     if (ts.isIntersectionTypeNode(objectType)) {
-      const statuses = objectType.types.map((part) => this.indexedAccessObjectMember(file, part, selectedName, seen));
+      const statuses = objectType.types.map((part) => this.indexedAccessObjectMember(file, part, selectedName, seen, substitutions, seenParameters));
       return statuses.some((status) => status === true) ? true : statuses.every((status) => status === false) ? false : null;
     }
     if (!ts.isTypeReferenceNode(objectType)) return null;
+    if (ts.isIdentifier(objectType.typeName)) {
+      const parameter = lexicalTypeParameter(objectType, objectType.typeName.text);
+      if (parameter) {
+        const substitution = substitutions.get(parameter);
+        if (!substitution || seenParameters.has(parameter)) return null;
+        const nextParameters = new Set(seenParameters).add(parameter);
+        return this.indexedAccessObjectMember(substitution.file, substitution.type, selectedName, seen, substitutions, nextParameters);
+      }
+    }
     const module = this.loadFile(file);
     if (!module) return null;
-    const origin = this.resolveTypeOrigin(module, objectType);
+    const origin = this.resolveTypeOrigin(module, objectType, { allowTypeArguments: true });
     if (origin.status !== "resolved") return null;
-    return this.indexedAccessDeclarationMember(origin.file, origin.declaration, selectedName, seen);
+    const resolvedSubstitutions = new Map(substitutions);
+    for (const [index, parameter] of (origin.declaration.typeParameters ?? []).entries()) {
+      const argument = objectType.typeArguments?.[index];
+      if (ts.isIdentifier(parameter.name) && argument) {
+        resolvedSubstitutions.set(parameter, { file: module.file, type: argument });
+      }
+    }
+    return this.indexedAccessDeclarationMember(origin.file, origin.declaration, selectedName, seen, resolvedSubstitutions, seenParameters);
   }
 
-  indexedAccessDeclarationMember(file, declaration, selectedName, seen) {
+  indexedAccessDeclarationMember(file, declaration, selectedName, seen, substitutions, seenParameters) {
     if (!declaration) return null;
     const marker = `indexed:${file}#${declaration?.name?.text ?? declaration?.pos}[${selectedName}]`;
     if (seen.has(marker)) return null;
@@ -315,17 +343,17 @@ export class PortAdapterFactCollector {
     if (ts.isTypeAliasDeclaration(declaration)) {
       const type = declaration.type;
       if (ts.isTypeLiteralNode(type) || ts.isTypeReferenceNode(type) || ts.isIntersectionTypeNode(type)) {
-        return this.indexedAccessObjectMember(file, type, selectedName, next);
+        return this.indexedAccessObjectMember(file, type, selectedName, next, substitutions, seenParameters);
       }
       return null;
     }
     if (ts.isInterfaceDeclaration(declaration) || ts.isTypeLiteralNode(declaration)) {
-      return this.indexedAccessMember(file, declaration, selectedName, next);
+      return this.indexedAccessMember(file, declaration, selectedName, next, substitutions, seenParameters);
     }
     return null;
   }
 
-  indexedAccessMember(file, objectType, selectedName, seen) {
+  indexedAccessMember(file, objectType, selectedName, seen, substitutions, seenParameters) {
     let unresolvedMemberName = false;
     let member;
     for (const entry of objectType.members) {
@@ -360,7 +388,7 @@ export class PortAdapterFactCollector {
       if (unsupported) return null;
       if (!matching.length) return null;
       const statuses = matching.map((signature) => signature.type
-        ? this.callableTypeStatus(file, signature.type, seen)
+        ? this.callableTypeStatus(file, signature.type, seen, substitutions, seenParameters)
         : null);
       return statuses.every((status) => status === true) ? true
         : statuses.every((status) => status === false) ? false
@@ -368,15 +396,15 @@ export class PortAdapterFactCollector {
     }
     if (ts.isMethodSignature(member) || ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member)) return true;
     if (!ts.isPropertySignature(member) || !member.type) return null;
-    return this.callableTypeStatus(file, member.type, seen);
+    return this.callableTypeStatus(file, member.type, seen, substitutions, seenParameters);
   }
 
-  callableTypeStatus(file, type, seen = new Set()) {
+  callableTypeStatus(file, type, seen = new Set(), substitutions = new Map(), seenParameters = new Set()) {
     if (ts.isFunctionTypeNode(type)) return true;
-    if (ts.isParenthesizedTypeNode(type)) return this.callableTypeStatus(file, type.type, seen);
-    if (ts.isIndexedAccessTypeNode(type)) return this.indexedAccessOperation(file, type, seen);
+    if (ts.isParenthesizedTypeNode(type)) return this.callableTypeStatus(file, type.type, seen, substitutions, seenParameters);
+    if (ts.isIndexedAccessTypeNode(type)) return this.indexedAccessOperation(file, type, seen, substitutions, seenParameters);
     if (ts.isUnionTypeNode(type)) {
-      const members = type.types.map((member) => this.callableTypeStatus(file, member, seen));
+      const members = type.types.map((member) => this.callableTypeStatus(file, member, seen, substitutions, seenParameters));
       if (members.every((status) => status === false)) return false;
       return null;
     }
@@ -391,6 +419,15 @@ export class PortAdapterFactCollector {
         ts.isLiteralTypeNode(type) || ts.isArrayTypeNode(type) || ts.isTupleTypeNode(type)) return false;
       return null;
     }
+    if (ts.isIdentifier(type.typeName)) {
+      const parameter = lexicalTypeParameter(type, type.typeName.text);
+      if (parameter) {
+        const substitution = substitutions.get(parameter);
+        if (!substitution || seenParameters.has(parameter)) return null;
+        const nextParameters = new Set(seenParameters).add(parameter);
+        return this.callableTypeStatus(substitution.file, substitution.type, seen, substitutions, nextParameters);
+      }
+    }
     const module = this.loadFile(file);
     if (!module) return null;
     const origin = this.resolveTypeOrigin(module, type);
@@ -399,7 +436,7 @@ export class PortAdapterFactCollector {
     if (seen.has(marker)) return null;
     const next = new Set(seen).add(marker);
     const declaration = origin.declaration;
-    if (ts.isTypeAliasDeclaration(declaration)) return this.callableTypeStatus(origin.file, declaration.type, next);
+    if (ts.isTypeAliasDeclaration(declaration)) return this.callableTypeStatus(origin.file, declaration.type, next, substitutions, seenParameters);
     if (ts.isInterfaceDeclaration(declaration)) {
       if (declaration.members.some((member) => ts.isCallSignatureDeclaration(member) || ts.isConstructSignatureDeclaration(member))) return true;
       return declaration.heritageClauses?.length ? null : false;

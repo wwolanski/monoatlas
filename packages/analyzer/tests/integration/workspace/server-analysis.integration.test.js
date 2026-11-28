@@ -29,9 +29,12 @@ vi.mock("#src/domain/architecture/server-boundary-contract.js", () => ({
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } }]),
   evaluateServerArchitecture: vi.fn(() => state.evaluation),
 }));
-vi.mock("#src/domain/architecture/server-architecture.js", () => ({ serverPortBoundaryContexts: vi.fn(() => [
-  { applicationId: "api", unitId: "orders", workspaceId: "api", boundaries: [] },
-]) }));
+vi.mock("#src/domain/architecture/server-architecture.js", async (importOriginal) => ({
+  ...await importOriginal(),
+  serverPortBoundaryContexts: vi.fn(() => [
+    { applicationId: "api", unitId: "orders", workspaceId: "api", boundaries: [] },
+  ]),
+}));
 vi.mock("#src/infrastructure/repository/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
 vi.mock("#src/infrastructure/repository/port-adapter-facts.js", async (importOriginal) => ({
   ...await importOriginal(), collectServerPortAdapterFacts: vi.fn(() => state.portGraph),
