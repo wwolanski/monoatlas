@@ -1,10 +1,11 @@
 import path from "node:path";
 import { commandCatalog, commandUsage } from "#cli/command-catalog.js";
+import { readChangedRepositoryPaths } from "#cli/git-changed-paths.js";
 
 const ownedFlags = new Set(Object.values(commandCatalog).flatMap(({ options }) => Object.keys(options)));
 const analysisCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);
 const analysisValueFlags = new Set([
-  "--owner", "--affected", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache",
+  "--owner", "--affected", "--since", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache",
 ]);
 const positiveIntegerFlags = new Set(["--workers", "--memory-budget", "--worker-memory", "--timeout"]);
 
@@ -21,7 +22,7 @@ function knownCommand(command, helpContext) {
   return command;
 }
 
-export function parseArguments(argv) {
+export function parseArguments(argv, { root = process.cwd() } = {}) {
   const args = argv.length ? [...argv] : ["--help"];
   const explicitCommand = args[0] && !args[0].startsWith("-");
   const command = explicitCommand ? knownCommand(args.shift()) : "check";
@@ -43,8 +44,10 @@ export function parseArguments(argv) {
   const forwarded = [];
   const owners = [];
   const affectedPaths = [];
+  const baseRevisions = [];
   const execution = {};
   let cacheDirectory;
+  let gitBase;
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--" && definition.passthrough) {
@@ -91,6 +94,7 @@ export function parseArguments(argv) {
         execution[property] = Number(value);
       } else if (flag === "--owner") owners.push(value);
       else if (flag === "--affected") affectedPaths.push(value);
+      else if (flag === "--since") baseRevisions.push(value);
       else if (flag === "--analysis-cache") {
         if (cacheDirectory !== undefined) throw argumentError(command, `${flag} may only be specified once`);
         cacheDirectory = path.resolve(process.cwd(), value);
@@ -101,10 +105,23 @@ export function parseArguments(argv) {
   if (format !== undefined && !["text", "json"].includes(format)) {
     throw argumentError(command, '--format must be either "text" or "json"');
   }
+  if (baseRevisions.length > 1) throw argumentError(command, "--since may only be specified once");
+  if (baseRevisions.length && (owners.length || affectedPaths.length)) {
+    throw argumentError(command, "--since is mutually exclusive with --owner and --affected");
+  }
   if (owners.length && affectedPaths.length) {
     throw argumentError(command, "--owner and --affected are mutually exclusive");
   }
-  const scope = owners.length ? { mode: "selected", owners } : affectedPaths.length ? { mode: "affected", paths: affectedPaths } : undefined;
+  let scope = owners.length ? { mode: "selected", owners } : affectedPaths.length ? { mode: "affected", paths: affectedPaths } : undefined;
+  if (baseRevisions.length) {
+    try {
+      const diff = readChangedRepositoryPaths({ root, revision: baseRevisions[0] });
+      scope = { mode: "affected", paths: diff.paths };
+      gitBase = diff.baseRevision;
+    } catch (error) {
+      throw argumentError(command, error.message);
+    }
+  }
   return {
     command,
     format,
@@ -113,5 +130,6 @@ export function parseArguments(argv) {
     scope,
     execution: Object.keys(execution).length ? execution : undefined,
     cacheDirectory,
+    ...(gitBase ? { gitBase } : {}),
   };
 }

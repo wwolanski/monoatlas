@@ -22,7 +22,7 @@ const roots = [];
 const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
 const commands = [
   "check", "lint", "repo", "typecheck", "dead-code", "rules", "inspect-rule", "tests",
-  "inspect", "options", "plan", "validate-plan", "init", "sync", "seed", "reference", "decisions",
+  "inspect", "context", "review", "options", "plan", "validate-plan", "init", "sync", "seed", "reference", "decisions",
 ];
 const helpTargets = [...commands, "help"];
 

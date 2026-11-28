@@ -53,6 +53,9 @@ describe("analysis CLI options", () => {
       ["check", "--workers", "2", "--workers=3"],
       ["check", "--analysis-cache", "a", "--analysis-cache=b"],
       ["check", "--owner", "client", "--affected", "apps/client/a.ts"],
+      ["check", "--owner", "client", "--since", "HEAD"],
+      ["check", "--affected", "apps/client/a.ts", "--since", "HEAD"],
+      ["check", "--since", "HEAD", "--since", "HEAD"],
     ]) expect(() => parseArguments(argv)).toThrow();
   });
 
@@ -61,7 +64,7 @@ describe("analysis CLI options", () => {
     const output = [];
     await runRepoAtlas({ argv: ["check", "--help"], write: (line) => output.push(line) });
     const help = output.join("\n");
-    for (const flag of ["--detailed", "--owner", "--affected", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"]) {
+    for (const flag of ["--detailed", "--owner", "--affected", "--since", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"]) {
       expect(help).toContain(flag);
     }
   });

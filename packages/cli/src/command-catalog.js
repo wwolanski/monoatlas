@@ -15,6 +15,7 @@ const eslintOptions = {
 const analysisOptions = {
   "--owner": { value: "ID", description: "Analyze a selected managed workspace; repeat for additional owners (mutually exclusive with --affected)." },
   "--affected": { value: "PATH", description: "Analyze workspaces affected by a changed repository path; repeat for additional paths (mutually exclusive with --owner)." },
+  "--since": { value: "REF", description: "Select affected workspaces from changes between a Git commit and the working tree, including untracked files. Use alone as the scope selector." },
   "--workers": { value: "N", description: "Maximum analysis concurrency (positive integer)." },
   "--memory-budget": { value: "MB", description: "Total analysis memory budget in megabytes (positive integer)." },
   "--worker-memory": { value: "MB", description: "Memory budget per worker in megabytes (positive integer)." },
@@ -145,6 +146,25 @@ export const commandCatalog = {
       "A seed recipe owns its declared feature names and example owners. Explicit --feature must match the recipe's single default feature; rename owners in the seed design API together with their architecture and selections.",
       "--design preserves application identity/root, feature instances, local choices and selected optional fragments; source, feature and test paths are derived. Combine it only with --dry-run and --format.",
       "Use repoatlas decisions --format text to discover decision IDs, choices and extension requirements."],
+  },
+  context: {
+    group: "Explore architecture",
+    summary: "Locate a declaration, its architectural owner, consumers and verification targets.",
+    arguments: [{ name: "[path]", description: "Path inside the repository, relative to the current directory. Supply a path, a symbol, or both." }],
+    options: { "--symbol": { value: "NAME", description: "Find an exact declaration name. Supply its path to disambiguate." }, "--format": textFormat },
+    examples: ["repoatlas context --symbol OrderStore", "repoatlas context server/src/modules/orders/application/ports/store.ts --symbol OrderStore --format json"],
+    notes: ["Reads local source and architecture declarations. Use the reported file and line to follow a relation in code.",
+      "Static test associations and suggested commands identify what to verify. Run the relevant suite or gate to obtain execution evidence."],
+  },
+  review: {
+    group: "Check code",
+    summary: "Compare findings, rule controls and dependencies in two saved analysis reports.",
+    arguments: [{ name: "<before.json>", description: "Analysis report captured at the base revision." },
+      { name: "<after.json>", description: "Analysis report captured after the change." }],
+    options: { "--format": textFormat },
+    examples: ["repoatlas review before.json after.json", "repoatlas review before.json after.json --format json"],
+    notes: ["Capture both reports with the same analysis command and scope, for example repoatlas repo --format json.",
+      "Reads the two JSON files relative to the current directory. Review coverage and policy changes when interpreting a finding that disappeared."],
   },
   inspect: {
     group: "Explore architecture",

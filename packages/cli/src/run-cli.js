@@ -6,6 +6,8 @@ import { resolveRepositoryRoot } from "@repoatlas/analyzer/workspace";
 import { runArchitectureCommand } from "#cli/commands/architecture.js";
 import { runApplyCommand } from "#cli/commands/apply.js";
 import { runInspectCommand } from "#cli/commands/inspect.js";
+import { runContextCommand } from "#cli/commands/context.js";
+import { runReviewCommand } from "#cli/commands/review.js";
 import { runPlanCommand } from "#cli/commands/plan.js";
 import { runConfigCommand } from "#cli/commands/config.js";
 import { runRulesCommand } from "#cli/commands/rules.js";
@@ -30,9 +32,10 @@ export async function runRepoAtlas({
     detailed,
     forwarded,
     scope,
+    gitBase,
     execution,
     cacheDirectory,
-  } = parseArguments(argv);
+  } = parseArguments(argv, { root });
 
   if (command === "help") {
     printHelp(write, helpCommand);
@@ -40,6 +43,9 @@ export async function runRepoAtlas({
   }
 
   const repositoryRoot = resolveRepositoryRoot(root);
+
+  if (command === "context") return runContextCommand({ root, forwarded, format: requestedFormat, write });
+  if (command === "review") return runReviewCommand({ root, forwarded, format: requestedFormat, write });
 
   if (command === "config") {
     return runConfigCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat ?? "json", write });
@@ -134,6 +140,14 @@ export async function runRepoAtlas({
     });
   }
 
+  if (gitBase && scope.paths.length === 0) {
+    const skipped = { apiVersion: "repoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
+      baseRevision: gitBase, paths: [], ok: true, diagnostics: [], errors: [] };
+    const format = requestedFormat ?? readRepositoryConfig(repositoryRoot).parsed?.tooling?.tools?.output?.format;
+    write(format === "json" ? JSON.stringify(skipped) : `No changed paths since ${gitBase}. Analysis skipped.`);
+    return skipped;
+  }
+
   if (command === "check" && requestedFormat !== "json") {
     let progressFormat = requestedFormat;
     if (!progressFormat) {
@@ -168,7 +182,7 @@ export async function runRepoAtlas({
       root: repositoryRoot,
       command,
       eslintArgs: forwarded,
-      ...(scope ? { scope } : {}),
+      ...(scope ? { scope: gitBase ? { ...scope, baseRevision: gitBase } : scope } : {}),
       ...(execution ? { execution } : {}),
       ...(cacheDirectory ? { cacheDirectory } : {}),
       ...(signal || abortController ? { signal: signal ?? abortController.signal } : {}),
@@ -198,9 +212,11 @@ export async function runRepoAtlas({
     if (showDetails) write(`Repository root: ${result.root}`);
     outputDiagnostics({ diagnostics: result.diagnostics, summary: result.summary, format, write });
     for (const error of result.errors) write(`ERROR ${error.stage}${error.field ? ` ${error.field}` : ""}\n${error.message}${error.hint ? `\nHint: ${error.hint}` : ""}`);
-    if (!showDetails) return result;
-    outputExecutionSummary({ records: result.execution.records, write });
-    for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
+    if (!showDetails && !scope) return result;
+    if (showDetails) {
+      outputExecutionSummary({ records: result.execution.records, write });
+      for (const limitation of result.limitations) write(typeof limitation === "string" ? limitation : limitation.message);
+    }
     const analysisScope = result.scope;
     if (!analysisScope || analysisScope.mode === "full" && analysisScope.requested == null) {
       write("Analysis scope: full (scope omitted)");
@@ -211,6 +227,12 @@ export async function runRepoAtlas({
     for (const reason of analysisScope?.fallbackReasons ?? []) {
       write(`Scope fallback: ${typeof reason === "string" ? reason : reason.message ?? JSON.stringify(reason)}`);
     }
+    const fallbackFacts = analysisScope?.fallbackFacts ?? [];
+    for (const fact of fallbackFacts.slice(0, 8)) {
+      write(`  ${[fact.path, fact.specifier, fact.reason].filter(Boolean).join(" — ")}`);
+    }
+    if (fallbackFacts.length > 8) write(`  … ${fallbackFacts.length - 8} more fallback facts in --format json`);
+    if (!showDetails) return result;
     const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
     write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
   }
