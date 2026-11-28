@@ -589,19 +589,18 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
     writeText(projectRoot, `apps/${id}/src/main.ts`, `import { value } from '@${id}/value.js'; import 'genuine-missing-dependency'; export { value };\n`);
     writeText(projectRoot, `apps/${id}/src/value.ts`, "export const value = 1;\n");
   }
-  writeJson(projectRoot, "apps/broken/node_modules/typescript/package.json", { name: "typescript", version: "7.0.0", main: "index.cjs" });
-  writeText(projectRoot, "apps/broken/node_modules/typescript/index.cjs", "module.exports = {};\n");
+  writeText(projectRoot, "apps/broken/tsconfig.json", "not-json\n");
   writeJson(projectRoot, ".repoatlas/config.yaml", projectConfig);
   const projectResult = await analyzeRepository({ root: projectRoot, command: "repo" });
   assert.equal(projectResult.graph.edges.find(({ path: file, specifier }) => file === "apps/good/src/main.ts" && specifier === "@good/value.js")?.status, "resolved",
-    "the installed analyzer retains valid project aliases beside an unavailable compiler");
+    "the installed analyzer retains valid project aliases beside an invalid project configuration");
   assert.equal(projectResult.graph.edges.find(({ path: file, specifier }) => file === "apps/broken/src/main.ts" && specifier === "@broken/value.js")?.status, "unknown");
   assert.ok(projectResult.errors.some(({ project }) => project === "apps/broken/tsconfig.json"));
   assert.ok(projectResult.diagnostics.some(({ ruleId, location }) => ruleId === "DEPS-003" && location?.file === "apps/good/src/main.ts"),
     "a real dependency problem in the healthy owner remains a violation");
   assert.deepEqual(projectResult.diagnostics.filter(({ ruleId, location }) => ruleId === "DEPS-003" && location?.file === "apps/broken/src/main.ts"), [],
-    "an unavailable compiler does not invent missing-dependency evidence");
-  gate("installed analyzer isolates an unavailable compiler and retains valid project evidence", {
+    "an invalid project configuration does not invent missing-dependency evidence");
+  gate("installed analyzer isolates an invalid project configuration and retains valid project evidence", {
     healthyAlias: "resolved", unavailableOwner: "unknown", healthyMissingDependency: "DEPS-003",
   });
 

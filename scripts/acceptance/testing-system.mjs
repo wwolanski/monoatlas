@@ -161,7 +161,8 @@ async function main() {
   const cliPackage = pack("cli");
   packageArtifacts.push(analyzer, cliPackage);
   run(npmManager.executable, [...npmManager.args, "install", "--no-audit", "--no-fund", ...(npmOffline ? ["--offline"] : []),
-    analyzer.filename, cliPackage.filename, "vitest@4.1.12", "@vitest/coverage-v8@4.1.12", "@playwright/test@1.64.1"], consumer,
+    analyzer.filename, cliPackage.filename, "@typescript/native@npm:typescript@7.0.2",
+    "vitest@4.1.12", "@vitest/coverage-v8@4.1.12", "@playwright/test@1.64.1"], consumer,
   [0], { timeout: 600_000 });
 
   const installedAnalyzer = path.join(consumer, "node_modules/@repoatlas/analyzer/package.json");
