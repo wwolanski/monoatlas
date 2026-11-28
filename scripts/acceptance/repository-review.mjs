@@ -112,7 +112,7 @@ function createAnalysisWorkspace(root, config) {
     const manifest = { name, version: "1.0.0", private: true, type: "module" };
     if (relative === "packages/contracts") manifest.exports = { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } };
     jsonFile(root, `${relative}/package.json`, manifest);
-    jsonFile(root, `${relative}/tsconfig.json`, { compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"] });
+    jsonFile(root, `${relative}/tsconfig.json`, { compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src"] });
   }
   write(root, "apps/client/src/features/orders/domain/order.ts",
     'import type { OrderContract } from "@example/contracts";\nimport { runtimeContract } from "@example/contracts";\nexport const orderId: string = \'ready\';\n' +
@@ -227,6 +227,15 @@ try {
     `context must identify the actual cross-owner importer: ${JSON.stringify(context.consumers)}`);
   assert.ok(Array.isArray(context.publicEntries));
   assert.ok(Array.isArray(context.verification.relatedTests));
+  const component = "apps/client/src/features/orders/ui/components/order-card.tsx";
+  write(fixtureRoot, component, "export function OrderCard() { return null; }\n");
+  const policyReport = cliJson(cli, fixtureRoot, ["context", "--symbol", "OrderCard"], [0]).json;
+  assert.ok(policyReport.verification.applicableRules.some((rule) => rule.ruleId === "BOUNDARY-006" &&
+    rule.importSource.sourceType === "feature-ui" && rule.applicability === "applicable"));
+  assert.ok(!policyReport.verification.applicableRules.some((rule) => rule.ruleId === "BOUNDARY-022"));
+  const policyText = run(process.execPath, [cli, "context", component], fixtureRoot).stdout;
+  assert.match(policyText, /BOUNDARY-006 \(violation severity: error\)/);
+  assert.doesNotMatch(policyText, /BOUNDARY-022|\(unknown, error\)/);
   const missingContext = cliJson(cli, fixtureRoot, ["context", "packages/contracts/src/index.ts", "--symbol", "MissingContract"]);
   assert.equal(missingContext.json.status, "not-found", "context must report an exact symbol miss instead of silently using the path");
   record("installed context query resolves a symbol and its managed consumer", {

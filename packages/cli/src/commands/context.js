@@ -45,11 +45,22 @@ function contextText(report) {
   section(lines, "Architecture choices", (report.boundary?.context?.decisions ?? []).map((decision) =>
     `${decision.id} = ${decision.value}`));
   const policy = report.verification.applicableRules.map((rule) => {
-    const control = rule.excepted ? "excepted" : rule.enabled === false ? "disabled" : rule.severity;
-    const status = [rule.applicability === "applicable" ? null : rule.applicability, control].filter(Boolean).join(", ");
-    return `${rule.ruleId}${status ? ` (${status})` : ""}  ${rule.summary ?? ""}`.trim();
+    const control = rule.excepted ? "exception for this path" : rule.enabled === false ? "disabled" :
+      rule.severity ? `violation severity: ${rule.severity}` : "";
+    const summary = rule.importSource?.policies.map(({ description }) => description).join(" ") || rule.summary;
+    return `${rule.ruleId}${control ? ` (${control})` : ""}  ${summary ?? ""}`.trim();
   });
   section(lines, "Policy for this path", [...new Set(policy)]);
+  const unresolved = report.verification.unresolvedRules;
+  if (unresolved.length) {
+    lines.push("", "Rules with unconfirmed scope");
+    const reasons = Map.groupBy(unresolved, (rule) => rule.reason);
+    for (const [reason, rules] of reasons) {
+      const ids = [...new Set(rules.map((rule) => rule.ruleId))];
+      const more = ids.length > 5 ? ` (+${ids.length - 5} more in --format json)` : "";
+      lines.push(`  ${ids.slice(0, 5).join(", ")}${more} — ${reason}`);
+    }
+  }
   const graph = report.portsAndAdapters;
   const symbols = new Map(graph.symbols.map((item) => [item.id, item]));
   section(lines, "Observed architectural relations", graph.relations.map((edge) => {

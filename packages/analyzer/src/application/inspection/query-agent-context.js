@@ -79,16 +79,30 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
     .filter((candidate) => candidate === "." || path === candidate || path?.startsWith(`${candidate}/`))
     .map((candidate) => candidate.length));
   const scopedRuleIds = Array.isArray(inspection?.context?.rules) ? new Set(inspection.context.rules) : null;
-  const applicableRules = [...(inspection?.ruleApplications ?? [])]
+  const rules = [...(inspection?.ruleApplications ?? [])]
     .filter(({ ruleId }) => !scopedRuleIds || scopedRuleIds.has(ruleId)).sort((left, right) =>
     targetSpecificity(right) - targetSpecificity(left)).map((application) => ({
     ruleId: application.ruleId,
     summary: application.summary,
     applicability: application.applicability,
+    ...(application.importSource ? { importSource: application.importSource } : {}),
+    ...(application.applicability === "unknown" ? {
+      unresolvedInputs: application.unresolvedInputs ?? [],
+      reason: application.origins?.length && application.origins.every((origin) => origin.kind === "registry")
+        ? "Only a catalog entry is available. RepoAtlas cannot confirm that the rule applies here."
+        : "RepoAtlas could not resolve the conditions that determine whether the rule applies here.",
+    } : {}),
     enabled: application.controls?.enabled ?? null,
     severity: application.controls?.severity ?? null,
     excepted: inspection?.coverage?.rules?.find((entry) => entry.ruleId === application.ruleId)?.configuration?.excepted ?? null,
   }));
+  const applicableRules = rules.filter((rule) => rule.applicability === "applicable");
+  const unresolvedRules = rules.filter((rule) => rule.applicability === "unknown");
+  const visibleRules = scopedRuleIds && new Set(scopedRuleIds);
+  const inScope = new Set([...applicableRules, ...unresolvedRules].map((rule) => rule.ruleId));
+  for (const rule of rules) if (!inScope.has(rule.ruleId)) visibleRules?.delete(rule.ruleId);
+  const policy = compactPolicy(inspection?.context);
+  if (policy && visibleRules) policy.rules = policy.rules.filter((id) => visibleRules.has(id));
   const limitations = sourceLimitations.slice(0, 6).map((entry) => typeof entry === "string" ? entry :
     { path: entry.path ?? entry.file ?? null, reason: entry.message ?? entry.reason ?? entry.code ?? "unresolved-import" });
   if (!sourceLimitations.some((entry) => entry?.code === "static-import-evidence")) {
@@ -106,7 +120,7 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
       path: inspection?.boundaryPath ?? inspection?.path ?? null,
       module: inspection?.module ?? node?.module ?? null,
       role: inspection?.role ?? node?.role ?? null,
-      context: compactPolicy(inspection?.context),
+      context: policy,
     },
     publicEntries: declaredEntries,
     portsAndAdapters: {
@@ -129,8 +143,9 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
     relatedModules: relatedModules.slice(0, 20),
     impact,
     verification: {
-      coverage: compactCoverage(inspection?.coverage, scopedRuleIds),
+      coverage: compactCoverage(inspection?.coverage, visibleRules),
       applicableRules,
+      unresolvedRules,
       relatedTests: unique(tests.map((entry) => typeof entry === "string" ? entry : entry.path)),
       testing,
       status: "not-run",

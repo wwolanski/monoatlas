@@ -81,4 +81,22 @@ describe("queryAgentContext", () => {
     expect(result.verification.applicableRules.map(({ ruleId }) => ruleId)).toEqual(["BOUNDARY-040"]);
     expect(result.verification.coverage.rules.map(({ ruleId }) => ruleId)).toEqual(["BOUNDARY-040"]);
   });
+
+  it("separates unresolved activation and keeps an excepted rule distinct from a finding", () => {
+    const report = queryAgentContext({ target: "src/card.tsx", inspection: {
+      context: { rules: ["applicable", "unresolved", "other-layer"] },
+      ruleApplications: [
+        { ruleId: "applicable", applicability: "applicable", controls: { enabled: true, severity: "error" } },
+        { ruleId: "unresolved", applicability: "unknown", origins: [{ kind: "registry" }],
+          unresolvedInputs: [{ path: "architecture" }] },
+        { ruleId: "other-layer", applicability: "out-of-scope" },
+      ],
+      coverage: { rules: [{ ruleId: "applicable", configuration: { excepted: true } }] },
+    } });
+    expect(report.verification.applicableRules).toEqual([expect.objectContaining({ ruleId: "applicable", excepted: true })]);
+    expect(report.verification.unresolvedRules).toEqual([expect.objectContaining({ ruleId: "unresolved",
+      unresolvedInputs: [{ path: "architecture" }], reason: expect.stringContaining("Only a catalog entry") })]);
+    expect(report.boundary.context.rules).toEqual(["applicable", "unresolved"]);
+    expect(report.verification.status).toBe("not-run");
+  });
 });
