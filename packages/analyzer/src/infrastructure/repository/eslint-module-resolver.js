@@ -1,12 +1,12 @@
 import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 /** Follow both RepoAtlas's canonical paths and the configured ESLint resolvers. */
-export function resolveEslintModule(context, specifier) {
+export function resolveEslintModule(context, specifier, settings = context.settings?.repoatlas ?? {}) {
   const filename = context.physicalFilename ?? context.filename;
   const resolution = resolveModuleSpecifier({
     importerPath: filename,
     specifier,
-    settings: context.settings?.repoatlas ?? {},
+    settings,
     cwd: context.cwd ?? process.cwd(),
   });
   if (resolution?.target) return resolution.target;

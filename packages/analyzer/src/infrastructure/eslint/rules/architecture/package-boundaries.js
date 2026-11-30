@@ -10,11 +10,16 @@ import {
 import { architectureMessages } from "#src/domain/rules/registry/index.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 function inspect(context, check) {
-  const settings = context.settings?.repoatlas ?? {};
-  if (!settings.paths?.packages || settings.packagePolicy?.enabled === false) return {};
+  const configuredSettings = context.settings?.repoatlas;
+  if (!configuredSettings?.paths?.packages || configuredSettings.packagePolicy?.enabled === false) return {};
+  const settings = configuredSettings.resolverContext ? configuredSettings : {
+    ...configuredSettings,
+    resolverContext: createResolverContext(),
+  };
   const cwd = context.cwd ?? process.cwd();
   const filename = context.physicalFilename ?? context.filename;
   const sourcePackage = packageForFile(filename, settings, cwd);
@@ -23,7 +28,7 @@ function inspect(context, check) {
   const visit = (node) => {
     const specifier = staticModuleSpecifier(node);
     if (specifier === null) return;
-    const target = resolveEslintModule(context, specifier);
+    const target = resolveEslintModule(context, specifier, settings);
     const targetPackage = packageForSpecifier(specifier, settings, cwd) ?? (
       target ? packageForFile(target, settings, cwd) : null
     );
