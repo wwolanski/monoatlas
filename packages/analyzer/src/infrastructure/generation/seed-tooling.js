@@ -103,6 +103,6 @@ export function createSeedTooling(design, sourceEntries) {
     ".repoatlas/sync-state.json": json(state),
     ".repoatlas/package.json": json({ private: true, type: "module" }),
     ".repoatlas/index.js": "// Keep repository-owned rules and checks here when the repository needs them.\nexport default {\n  name: \"repository-custom-rules\",\n  rules: {},\n  checks: [],\n};\n",
-    ".repoatlas/README.md": "# Repository-specific RepoAtlas extension\n\nThis directory contains configuration and optional repository-owned checks.\nBefore editing, run `repoatlas context <file>` or `repoatlas context --symbol NAME` for ownership, boundaries and related tests. Use the reported symbols in CodeGraph to trace calls.\nThe generated extension is intentionally empty; add rules only when the\nrepository has a concrete policy that the shared checks cannot express.\n",
+    ".repoatlas/README.md": "# Repository-specific RepoAtlas extension\n\nThis directory contains configuration and optional repository-owned checks.\n`repoatlas check` runs the enabled checks. The repository root's `.repoatlas/AGENTS.md`\ndescribes additional commands for exploring the repository, rules and reports.\nThe generated extension is empty and can host rules for repository-specific policy.\n",
   };
 }

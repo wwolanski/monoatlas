@@ -18,8 +18,8 @@ const SCAFFOLD_FILES = {
 This directory belongs to this repository. It is never part of the shared
 \`repoatlas\` package.
 
-See [the repository workflow](AGENTS.md) for command discovery, architecture
-inspection and verification.
+\`repoatlas check\` runs the enabled repository checks. Other commands are
+listed in the [CLI reference](AGENTS.md).
 
 Connect the shared package:
 

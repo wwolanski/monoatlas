@@ -149,7 +149,7 @@ describe("repository custom-rules scaffold", () => {
       .toContain("npm install --save-dev @repoatlas/cli");
     const agentGuide = path.join(first.directory, "AGENTS.md");
     const generatedGuide = fs.readFileSync(agentGuide, "utf8");
-    expect(generatedGuide).toContain("npm exec --no -- repoatlas --help");
+    expect(generatedGuide).toContain("npm exec --no -- repoatlas check");
     expect(generatedGuide).toContain("check --since HEAD");
     expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
       .not.toContain('from "@repoatlas/analyzer/extension"');

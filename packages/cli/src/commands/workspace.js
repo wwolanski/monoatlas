@@ -125,7 +125,8 @@ function runInit({ repositoryRoot, forwarded, format, write }) {
     installScripts: !forwarded.includes("--no-install-scripts"),
   });
   write(describeInitialization(scaffold, repositoryRoot));
-  write("Agent instructions: .repoatlas/AGENTS.md");
+  write("Repository checks: repoatlas check");
+  write("CLI reference: .repoatlas/AGENTS.md");
   return { ok: true, command: "init", diagnostics: [], errors: [] };
 }
 

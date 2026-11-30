@@ -347,7 +347,7 @@ export function composeRepositorySeed({ config, owners }) {
     "RepoAtlas command discovery, architecture inspection and verification workflow."));
   projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
     "Deterministic root workspace manifest composed from the declared owners."));
-  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\nSee the [RepoAtlas workflow](.repoatlas/AGENTS.md) for checking and planning changes.\n",
+  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`repoatlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.repoatlas/AGENTS.md).\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
   projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
     "Union of generated ignore entries from the rendered workspaces."));

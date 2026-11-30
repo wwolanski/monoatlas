@@ -93,7 +93,7 @@ describe("seedWorkspace", () => {
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
-    expect(fs.readFileSync(path.join(root, ".repoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- repoatlas --help");
+    expect(fs.readFileSync(path.join(root, ".repoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- repoatlas check");
     expect(created.files).toContain("client/src/assets/.gitkeep");
     expect(created.files).toContain("client/src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);

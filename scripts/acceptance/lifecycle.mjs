@@ -122,12 +122,14 @@ function checkProjectGuide() {
   const guide = path.join(temporaryRoot, ".repoatlas", "AGENTS.md");
   const contents = fs.readFileSync(guide, "utf8");
   assert.match(contents, /^# Working with RepoAtlas/m);
-  assert.match(contents, /npm exec --no -- repoatlas --help/);
-  assert.match(contents, /help explore/);
+  assert.match(contents, /npm exec --no -- repoatlas check[\s\S]*## Other commands/);
+  assert.match(contents, /## Other commands[\s\S]*`context PATH`/);
   assert.match(contents, /check --since HEAD/);
   const init = () => run(process.execPath, [cliPath, "init", "--no-install-scripts"], temporaryRoot);
   fs.rmSync(guide);
-  init();
+  const initialization = init();
+  assert.match(initialization, /Repository checks: repoatlas check/);
+  assert.match(initialization, /CLI reference: \.repoatlas\/AGENTS\.md/);
   assert.equal(fs.readFileSync(guide, "utf8"), contents);
   const authoredGuide = "# Local repository instructions\n\nPreserve the consumer's own instructions.\n";
   fs.writeFileSync(guide, authoredGuide);

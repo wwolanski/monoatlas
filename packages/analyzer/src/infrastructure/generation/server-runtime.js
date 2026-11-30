@@ -591,7 +591,7 @@ function readme(design, packageName) {
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
     `- Tests: \`npm test --workspace ${packageName}\`\n\n` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
-    `See the [RepoAtlas workflow](${guidePath}) for checking and planning changes.\n\n` +
+    `\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
     `${registration}\n\n` +
     `The technical health route is \`GET /health\`. Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
 }
