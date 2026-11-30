@@ -49,7 +49,7 @@ const pathArgument = [{ name: "<path>", description: "Repository path, relative 
 export const commandCatalog = {
   check: {
     group: "verify",
-    summary: "Run all enabled quality checks.",
+    summary: "Run enabled architecture, structure and code quality checks.",
     arguments: [],
     passthrough: true,
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
@@ -156,8 +156,8 @@ export const commandCatalog = {
     arguments: pathArgument,
     options: { "--symbol": { value: "NAME", description: "Find an exact declaration name. Supply its path to disambiguate." }, "--format": textFormat },
     examples: ["repoatlas context --symbol OrderStore", "repoatlas context server/src/modules/orders/application/ports/store.ts --symbol OrderStore --format json"],
-    notes: ["Reads local source and architecture declarations. Use the reported file and line to follow a relation in code.",
-      "Static test associations and suggested commands identify what to verify. Run the relevant suite or gate to obtain execution evidence."],
+    notes: ["Reads local source and architecture declarations. Reported file and line locations point to relations in code.",
+      "Static test associations link to related suites and gates. Test execution evidence is available through repoatlas tests run."],
   },
   review: {
     group: "verify",
@@ -299,11 +299,11 @@ export const commandCatalog = {
     notes: ["Reads JSON data from disk."],
   },
   help: {
-    summary: "Show help for a task, a command or a command topic.",
-    arguments: [{ name: "[topic]", description: "Task, command or output options. Omit for the main menu." }],
+    summary: "Show help for a command group, a command or a command topic.",
+    arguments: [{ name: "[topic]", description: "Command group, command or output options. Omit for the main menu." }],
     usage: "[topic ...]",
     options: {},
-    examples: ["repoatlas help verify", "repoatlas help tests run", "repoatlas inspect --help"],
+    examples: ["repoatlas check --help", "repoatlas help tests run", "repoatlas inspect --help"],
     notes: ["Help works without repository configuration."],
   },
 };

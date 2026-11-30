@@ -60,6 +60,10 @@ function installCli() {
 }
 
 function checkCliDiscoveryAndOutput() {
+  const help = run(process.execPath, [cliPath, "--help"], temporaryRoot);
+  assert.match(help, /Usage:\n {2}repoatlas check \[options\]/);
+  assert.match(help, /More commands:\n[\s\S]*repoatlas help explore/);
+
   const discovery = readJsonOutput(["rules"], { full: false });
   assert.equal(discovery.apiVersion, "repoatlas.rule-discovery/v3");
   assert.equal(discovery.pagination.offset, 0);

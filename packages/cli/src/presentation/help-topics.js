@@ -1,11 +1,11 @@
 import { testingExamples } from "#cli/commands/testing-examples.js";
 
 export const helpGroups = {
-  explore: "Find code, owners and architecture decisions.",
-  policy: "Search rules and inspect their requirements and controls.",
-  verify: "Check changes, run tests and review saved reports.",
-  change: "Plan, preview and apply architecture changes.",
-  setup: "Adopt RepoAtlas or generate a new project.",
+  verify: "Checks, tests and reports.",
+  explore: "Code ownership and architecture (context, inspect, options).",
+  policy: "Rule catalog and requirements (rules, inspect-rule).",
+  change: "Architecture change planning and application.",
+  setup: "Repository configuration and project generation.",
 };
 
 export const testingTopics = {

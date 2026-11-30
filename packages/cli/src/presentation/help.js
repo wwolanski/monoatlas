@@ -25,11 +25,10 @@ function menu(path, entries) {
 
 function rootHelp() {
   return [
-    "RepoAtlas — repository quality and architecture",
-    block("Usage", ["repoatlas <command> [arguments] [options]"]),
-    `Tasks:\n${rows(Object.entries(helpGroups).map(([name, description]) => [`repoatlas help ${name}`, description]))}`,
-    ["Command help: repoatlas <command> --help", outputHint,
-      "Read .repoatlas/AGENTS.md for the repository workflow."].join("\n"),
+    "RepoAtlas — repository structure, architecture and code quality",
+    `Usage:\n${rows([["repoatlas check [options]", commandCatalog.check.summary]])}\n  repoatlas <command> [arguments] [options]`,
+    `More commands:\n${rows(Object.entries(helpGroups).map(([name, description]) => [`repoatlas help ${name}`, description]))}`,
+    ["Command help: repoatlas <command> --help", outputHint].join("\n"),
   ];
 }
 

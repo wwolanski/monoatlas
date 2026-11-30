@@ -1,9 +1,9 @@
 /*
  * @scenario-id repoatlas-cli-help
  * @targets package:cli
- * @scenario groups help by task and lets users drill down
+ * @scenario leads with check and lists additional command groups
  * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
- * @expect The CLI satisfies this scenario: groups help by task and lets users drill down
+ * @expect Top-level help shows check first and keeps command group help available.
  */
 
 import fs from "node:fs";
@@ -64,11 +64,15 @@ afterEach(() => {
 });
 
 describe("CLI help", () => {
-  it("groups help by task and lets users drill down", async () => {
+  it("leads with check and lists additional command groups", async () => {
     const help = await helpText(["--help"]);
     expect(await helpText([])).toBe(help);
     expect(await helpText(["-h"])).toBe(help);
     expect(await helpText(["help"])).toBe(help);
+    expect(help).toMatch(/Usage:\n {2}repoatlas check \[options\] +Run enabled architecture, structure and code quality checks\./);
+    expect(help.indexOf("repoatlas check")).toBeLessThan(help.indexOf("More commands:"));
+    expect(help).toContain("context, inspect, options");
+    expect(help).toContain("rules, inspect-rule");
 
     for (const [group, commands] of Object.entries(taskCommands)) {
       expect(help).toContain(`repoatlas help ${group}`);
@@ -76,11 +80,10 @@ describe("CLI help", () => {
       for (const command of commands) {
         expect(menu).toContain(`repoatlas help ${group} ${command}`);
         expect(await helpText(["help", group, command])).toBe(await helpText([command, "--help"]));
-        expect(help).not.toContain(`repoatlas ${command} `);
       }
     }
     expect(help).not.toContain(".repoatlas/config.yaml");
-    expect(help).toContain(".repoatlas/AGENTS.md");
+    expect(help).not.toContain(".repoatlas/AGENTS.md");
     expect(help).toContain("repoatlas help output");
     expect(help.trim().split("\n").length).toBeLessThanOrEqual(15);
   });
