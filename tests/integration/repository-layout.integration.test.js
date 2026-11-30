@@ -6,13 +6,21 @@
  * @expect The repository produces this verified result: keeps registry contract tests complete under their package owner
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 import { describe, expect, it } from "vitest";
-import { ESLint } from "eslint";
+
+import oxlintConfig from "../../.oxlintrc.json" with { type: "json" };
 import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
 import { getArchitectureIssues } from "../../scripts/check-architecture.mjs";
 
+const require = createRequire(import.meta.url);
+const oxlintBinary = path.join(path.dirname(require.resolve("oxlint/package.json")), "bin", "oxlint");
 const root = process.cwd();
 const workspaces = ["packages/analyzer", "packages/cli", "apps/web"];
 
@@ -48,13 +56,67 @@ describe("repository structure", () => {
     expect(getArchitectureIssues(root)).toEqual([]);
   });
 
-  it("runs the domain dependency requirement against the analyzer through its configured package aliases", async () => {
-    const eslint = new ESLint({ cwd: root });
-    const filePath = "packages/analyzer/src/domain/architecture/boundary-probe.js";
-    const [allowed] = await eslint.lintText('import "#src/domain/architecture/reference.js";', { filePath });
-    expect(allowed.messages).toEqual([]);
-    const [forbidden] = await eslint.lintText('import "#src/infrastructure/workspace/safe-write.js";', { filePath });
-    expect(forbidden.messages).toEqual([expect.objectContaining({ ruleId: "local/boundary-002", messageId: "BOUNDARY-002", severity: 2 })]);
+  it("enforces analyzer layer boundaries through package aliases and checks each workspace language", () => {
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-"));
+    const configuration = {
+      ...oxlintConfig,
+      jsPlugins: oxlintConfig.jsPlugins.map((specifier) => pathToFileURL(path.resolve(root, specifier)).href),
+      settings: { repoatlas: { ...oxlintConfig.settings.repoatlas, root: fixtureRoot } },
+    };
+    const validFile = "packages/analyzer/src/domain/valid.js";
+    const boundaryFile = "packages/analyzer/src/domain/invalid.js";
+    const coreFile = "scripts/unused-argument.js";
+    const commonJsFile = "scripts/legacy.cjs";
+    const browserFile = "apps/web/src/app/globals.js";
+    const reactFile = "apps/web/src/app/views.tsx";
+    const typeScriptFile = "apps/web/src/app/model.ts";
+    const ignoredFile = "packages/analyzer/tests/fixtures/broken.js";
+    try {
+      for (const [file, contents] of Object.entries({
+        ".oxlintrc.json": JSON.stringify(configuration),
+        "packages/analyzer/package.json": JSON.stringify({ name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
+        "packages/analyzer/src/domain/model.js": "export const model = 42;",
+        "packages/analyzer/src/infrastructure/internal.js": "export const internal = 42;",
+        [validFile]: 'import "#src/domain/model.js";\nexport function load(require) { return require("#src/infrastructure/internal.js"); }',
+        [boundaryFile]: 'import "#src/infrastructure/internal.js";',
+        [coreFile]: "export function read(_unused) { return 1; }",
+        [commonJsFile]: "module.exports = function pick(value, value) { return value + 012; };",
+        [browserFile]: "export const title = document.title; export const pid = process.pid;",
+        [reactFile]: "export const Views = () => [<span />];",
+        [typeScriptFile]: "export type Model = any;",
+        [ignoredFile]: "const;",
+      })) {
+        const filename = path.join(fixtureRoot, file);
+        fs.mkdirSync(path.dirname(filename), { recursive: true });
+        fs.writeFileSync(filename, contents);
+      }
+
+      const result = spawnSync(process.execPath, [oxlintBinary, "--format=json", "--threads=1"], { cwd: fixtureRoot, encoding: "utf8" });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(1);
+      const { diagnostics, number_of_files: files } = JSON.parse(result.stdout);
+      const checks = diagnostics.map(({ code, filename }) => [filename.replaceAll("\\", "/"), code]);
+
+      expect(files).toBe(9);
+      expect(checks).toEqual(expect.arrayContaining([
+        [boundaryFile, "repoatlas(boundary-002)"],
+        [coreFile, "eslint(no-unused-vars)"],
+        [commonJsFile, "repoatlas(no-dupe-args)"],
+        [commonJsFile, "repoatlas(no-octal)"],
+        [browserFile, "eslint(no-undef)"],
+        [reactFile, "react(jsx-key)"],
+        [typeScriptFile, "typescript(no-explicit-any)"],
+      ]));
+      expect(diagnostics).toContainEqual(expect.objectContaining({
+        code: "repoatlas(boundary-002)",
+        message: expect.stringContaining("BOUNDARY-002:"),
+      }));
+      expect(checks.filter(([file]) => [validFile, ignoredFile].includes(file))).toEqual([]);
+      expect(diagnostics.filter(({ filename }) => filename.replaceAll("\\", "/") === browserFile))
+        .toEqual([expect.objectContaining({ message: expect.stringContaining("process") })]);
+    } finally {
+      fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    }
   });
 
   it("publishes explicit existing entrypoints without exposing tests", () => {

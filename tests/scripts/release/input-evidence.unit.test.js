@@ -59,6 +59,12 @@ describe("release input evidence", () => {
     expect(untrackedSource).not.toBe(fingerprint);
     fingerprint = untrackedSource;
 
+    write(root, ".oxlintrc.json", '{ "rules": {} }\n');
+    const oxlintConfig = inputEvidence(root);
+    expect(oxlintConfig.files).toContainEqual(expect.objectContaining({ path: ".oxlintrc.json" }));
+    expect(oxlintConfig.inputFingerprint).not.toBe(fingerprint);
+    fingerprint = oxlintConfig.inputFingerprint;
+
     fs.rmSync(path.join(root, "packages/analyzer/src/index.js"));
     expect(inputEvidence(root).inputFingerprint).not.toBe(fingerprint);
   });

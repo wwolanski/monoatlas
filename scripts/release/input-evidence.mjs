@@ -12,7 +12,7 @@ export function inputEvidence(root) {
   };
   const names = git(["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
     "packages", "apps", "scripts", "tests", ".github", ".repoatlas", "README.md", "package.json", "package-lock.json",
-    "*.config.js", "tsconfig*.json", "knip.config.js", "eslint.config.js",
+    "*.config.js", ".oxlintrc.json", "tsconfig*.json",
     "docs/plans", ":(glob)docs/*.md"]);
   const files = [...new Set(names.split("\0").filter((name) => name &&
     name !== "docs/plans/monorepo-1.0.0/implementation/r11-readiness.json"))].sort().map((name) => {
