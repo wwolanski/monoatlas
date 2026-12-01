@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectServerEffectFacts } from "@/infrastructure/eslint/server-effect-facts.js";
+import { collectServerEffectFacts, runServerEffectsOxlint } from "@/infrastructure/eslint/server-effect-facts.js";
 
 const roots = [];
 
@@ -34,6 +34,17 @@ afterEach(() => {
 });
 
 describe("collectServerEffectFacts", () => {
+  it("executes compatible server fact visitors through Oxlint", () => {
+    const root = repository();
+    write(root, "src/server.ts", `import { readFile } from "node:fs/promises";\nexport const load = () => readFile("data.json");`);
+
+    const { results } = runServerEffectsOxlint({ root, files: ["src/server.ts"] });
+    expect([...results.keys()]).toEqual(["src/server.ts"]);
+    expect(results.get("src/server.ts").effects.filter(({ fact }) => fact.source === "node")).toEqual([
+      expect.objectContaining({ line: 2, fact: { api: "readFile", kind: "storage", source: "node" } }),
+    ]);
+  });
+
   it("collects syntax-only Node I/O and environment facts through TS aliases and skips shadowed globals", () => {
     const root = repository();
     write(root, "src/application/place-order.ts", `
@@ -71,6 +82,34 @@ describe("collectServerEffectFacts", () => {
       expect.objectContaining({ stage: "server-architecture", field: "src/missing.ts", message: expect.stringContaining("Could not read source file:") }),
     ]));
   });
+
+  it("keeps Oxlint facts for valid files while reporting parser errors per file", () => {
+    const root = repository();
+    write(root, "src/valid.ts", 'import { readFile } from "node:fs/promises";\nreadFile("data.json");');
+    write(root, "src/broken.ts", "export const value: = 1;");
+
+    const { results, errors } = runServerEffectsOxlint({
+      root,
+      files: ["src/valid.ts", "src/broken.ts"],
+    });
+
+    expect(results.has("src/valid.ts")).toBe(true);
+    expect(errors).toEqual([
+      expect.objectContaining({ field: "src/broken.ts", message: expect.stringContaining("Could not parse source:") }),
+    ]);
+  });
+
+  it("batches long exact file lists without losing scanner coverage", () => {
+    const root = repository();
+    const directory = `${"nested-"}${"x".repeat(88)}`;
+    const files = Array.from({ length: 900 }, (_, index) => `${directory}/server-${index}.ts`);
+    for (const file of files) write(root, file, "export {};\n");
+
+    const { results, errors } = runServerEffectsOxlint({ root, files });
+
+    expect(errors).toEqual([]);
+    expect(results.size).toBe(files.length);
+  }, 30_000);
 
   it("collects package dependency facts by imported symbol and does not spread sibling barrel exports", () => {
     const root = repository();
