@@ -93,19 +93,26 @@ export async function planOwnerLint({ eslint, files, registry, ruleControls, con
   const registered = new Map(collectRuleDefinitions(registry).flatMap(({ definition }) =>
     definition.executors.map((executor) => [executor.rule, executor])));
   const projectForFile = createOxlintProjectLookup();
+  const effectiveConfigs = new WeakMap();
   const oxlint = new Map();
   const eslintFallback = new Map();
   const invalidFiles = [];
   for (const file of new Set(files)) {
     const config = await eslint.calculateConfigForFile(file);
     if (!config) continue;
-    const active = Object.entries(config.rules ?? {}).filter(([, setting]) => setting[0] !== 0);
     const { reason: fileReason, invalid } = fileFallback(config, file);
     if (invalid) {
       invalidFiles.push(invalid);
       continue;
     }
-    const bridge = oxlintBridgeSettings(config);
+    if (!effectiveConfigs.has(config)) {
+      effectiveConfigs.set(config, {
+        active: Object.entries(config.rules ?? {}).filter(([, setting]) => setting[0] !== 0),
+        bridge: oxlintBridgeSettings(config),
+        globals: nativeGlobals(config.languageOptions.globals),
+      });
+    }
+    const { active, bridge, globals } = effectiveConfigs.get(config);
     if (fileReason) {
       eslintFallback.set(file, { wholeFile: true, reasons: [{ ids: active.map(([id]) => id), reason: fileReason }] });
       continue;
@@ -122,7 +129,7 @@ export async function planOwnerLint({ eslint, files, registry, ruleControls, con
     const reasons = routes.filter(({ reason }) => reason).map(({ id, reason }) => ({ ids: [id], reason }));
     if (reasons.length) eslintFallback.set(file, { wholeFile: !rules.length, reasons });
     if (rules.length || !reasons.length) {
-      oxlint.set(file, { rules, globals: nativeGlobals(config.languageOptions.globals), settings: bridge.settings,
+      oxlint.set(file, { rules, globals, settings: bridge.settings,
         languageOptions: bridge.languageOptions, ruleControls: controlsByFile?.get(file) ?? ruleControls });
     }
   }

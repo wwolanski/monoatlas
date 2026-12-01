@@ -60,23 +60,45 @@ function packageAnalysisContext({ root, config, pkg }) {
   return { root: path.resolve(root), typescript: object(tooling.typescript), owner: ownerFor(pkg) };
 }
 
-function projectForFile({ root, packageRoot, pkg, projects, file }) {
+function packageProjectIndex({ root, packageRoot, pkg, projects }) {
+  const projectByFile = new Map();
   for (const project of projects) {
     const projectRoot = path.resolve(root, project.path);
     const belongsToPackage = project.owner?.packageId === pkg.id || project.workspaceId === pkg.workspaceId;
     if (!belongsToPackage || !inside(packageRoot, projectRoot)) continue;
     const projectFiles = project.fileNames ?? project.files ?? [];
-    if (projectFiles.some((entry) => path.resolve(root, entry) === file)) return project;
+    for (const entry of projectFiles) {
+      const file = path.resolve(root, entry);
+      if (!projectByFile.has(file)) projectByFile.set(file, project);
+    }
   }
-  return null;
+  return projectByFile;
 }
 
-function packageRuntimeScopes(root, pkg, files, inventory) {
+function packageFactsByPath(inventory) {
+  const factsByPath = new Map();
+  for (const fact of inventory?.files ?? []) {
+    if (!factsByPath.has(fact.path)) factsByPath.set(fact.path, fact);
+  }
+  return factsByPath;
+}
+
+function packageRuntimeIndexes(pkg, factsByPath) {
+  const entriesByPath = new Map();
+  for (const entry of Object.values(pkg.contract?.entries ?? {})) {
+    const filename = path.posix.join(pkg.root, entry.source);
+    if (!entriesByPath.has(filename)) entriesByPath.set(filename, []);
+    entriesByPath.get(filename).push(entry);
+  }
+  return { factsByPath, entriesByPath };
+}
+
+function packageRuntimeScopes(root, pkg, files, { factsByPath, entriesByPath }) {
   const groups = new Map();
   for (const file of files) {
     const filename = relative(root, file);
-    const fact = inventory.files.find((entry) => entry.path === filename);
-    const entries = Object.values(pkg.contract?.entries ?? {}).filter((entry) => path.posix.join(pkg.root, entry.source) === filename);
+    const fact = factsByPath.get(filename);
+    const entries = entriesByPath.get(filename) ?? [];
     const capabilities = fact?.toolingConfig ? ["node"] : entries.length ? [...new Set(entries.flatMap((entry) => entry.capabilities))] : pkg.capabilities;
     const key = [...capabilities].sort().join(":");
     if (!groups.has(key)) groups.set(key, { files: [], capabilities });
@@ -207,6 +229,7 @@ export async function runWorkspacePackageAnalysis({
   const eslintSelected = selectWorkspaceTools(command, eslintArgs).has("eslint");
   const selectionFlags = workspaceCommandFlags(eslintArgs);
   const rejectedArguments = unsupportedArguments(eslintArgs);
+  let factsByPath;
 
   const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
   try {
@@ -274,6 +297,7 @@ export async function runWorkspacePackageAnalysis({
 
     const packageRoot = path.resolve(repositoryRoot, pkg.root);
     const manifest = packageContext.typescript.manifest;
+    let projectByFile;
     const eligible = [];
     const membershipErrors = [];
     for (const file of files) {
@@ -286,7 +310,8 @@ export async function runWorkspacePackageAnalysis({
         membershipErrors.push(membershipIssue({ root: repositoryRoot, file, owner, reason: "outside the declared typescript.manifest" }));
         continue;
       }
-      const project = projectForFile({ root: repositoryRoot, packageRoot, pkg, projects, file });
+      projectByFile ??= packageProjectIndex({ root: repositoryRoot, packageRoot, pkg, projects });
+      const project = projectByFile.get(file);
       if (!project) {
         membershipErrors.push(membershipIssue({ root: repositoryRoot, file, owner, reason: "outside every explicit package-owned TypeScript project" }));
         continue;
@@ -297,16 +322,19 @@ export async function runWorkspacePackageAnalysis({
     execution.push(...membershipErrors.map(({ execution: entry }) => entry));
 
     const groups = new Map();
+    projectByFile ??= new Map();
     const untypedFiles = eligible.filter((file) => !TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
     if (untypedFiles.length) groups.set(null, untypedFiles);
     for (const file of eligible.filter((entry) => TYPESCRIPT_EXTENSIONS.has(path.extname(entry).toLowerCase()))) {
-      const project = projectForFile({ root: repositoryRoot, packageRoot, pkg, projects, file });
+      const project = projectByFile.get(file);
       if (!groups.has(project)) groups.set(project, []);
       groups.get(project).push(file);
     }
     const lintMessages = [];
     const observedFiles = [];
     let hasUnknownRules = false;
+    if (groups.size) factsByPath ??= packageFactsByPath(inventory);
+    const runtimeIndexes = groups.size ? packageRuntimeIndexes(pkg, factsByPath) : null;
     for (const [project, groupFiles] of groups) {
       try {
         const lint = await lintSession.lint({ packageId: pkg.id, extensionPath,
@@ -314,7 +342,7 @@ export async function runWorkspacePackageAnalysis({
           eslintOnly: selectionFlags.eslintOnly,
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
-          packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });
+          packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, runtimeIndexes) });
         const result = addLintResult({ root: repositoryRoot, owner, files: groupFiles, lint, diagnostics, execution });
         lintMessages.push(...result.messages);
         observedFiles.push(...result.observedPaths);

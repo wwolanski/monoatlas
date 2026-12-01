@@ -9,9 +9,7 @@ function configuredProject(config, root) {
   return path.resolve(base, project);
 }
 
-function nearestStandardTsconfig(file, root) {
-  let directory = path.dirname(file);
-  const boundary = path.resolve(root);
+function nearestStandardTsconfig(directory, boundary) {
   while (directory === boundary || directory.startsWith(`${boundary}${path.sep}`)) {
     const candidate = path.join(directory, "tsconfig.json");
     if (fs.existsSync(candidate)) return candidate;
@@ -38,6 +36,7 @@ function parsedProject(project) {
 /** Prove project membership once for a lint plan without caching between plans. */
 export function createOxlintProjectLookup() {
   const parsedProjects = new Map();
+  const nearestProjects = new Map();
 
   function parseProject(project) {
     if (parsedProjects.has(project)) return parsedProjects.get(project);
@@ -59,9 +58,15 @@ export function createOxlintProjectLookup() {
       return { project: null, reason: { code: "project-selection-not-standard", kind: "capability",
         message: "Oxlint project discovery cannot be proven equivalent to ESLint for this parser project setting." } };
     }
-    if (typeAware && nearestStandardTsconfig(resolvedFile, root) !== project) {
-      return { project: null, reason: { code: "oxlint-selects-a-different-tsconfig", kind: "capability",
-        message: "Oxlint discovers a different tsconfig.json than ESLint selected." } };
+    if (typeAware) {
+      const directory = path.dirname(resolvedFile);
+      const boundary = path.resolve(root);
+      const key = `${boundary}\0${directory}`;
+      if (!nearestProjects.has(key)) nearestProjects.set(key, nearestStandardTsconfig(directory, boundary));
+      if (nearestProjects.get(key) !== project) {
+        return { project: null, reason: { code: "oxlint-selects-a-different-tsconfig", kind: "capability",
+          message: "Oxlint discovers a different tsconfig.json than ESLint selected." } };
+      }
     }
     const parsed = parseProject(project);
     if (!parsed) {
