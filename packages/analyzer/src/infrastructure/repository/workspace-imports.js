@@ -44,6 +44,15 @@ function viteGlobFact(node, sourceFile) {
   return { ...fact, globPatterns: patterns };
 }
 
+function reviewedDynamicLoadIndex(config) {
+  const entries = config?.tooling?.reviewedDynamicLoads;
+  if (!Array.isArray(entries)) return new Map();
+  return new Map(entries.flatMap((entry) => entry && typeof entry.path === "string" && Number.isInteger(entry.line) &&
+    Number.isInteger(entry.column) && typeof entry.code === "string" && typeof entry.reason === "string"
+    ? [[JSON.stringify([entry.path, entry.line, entry.column]), { code: entry.code, reason: entry.reason }]]
+    : []));
+}
+
 function importsInFile(source, filename, scriptKind) {
   const sourceFile = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true, scriptKind);
   const imports = [];
@@ -89,10 +98,12 @@ function importsInFile(source, filename, scriptKind) {
   const add = (node, expression, form, kind = "value", reason, inlineTypes = false) => {
     const location = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
     const specifier = expression ? literalText(expression) : null;
+    const unknown = reason ?? (specifier === null ? "Computed module specifier is outside static recognition." : null);
     imports.push({ specifier, form, kind: typeDeclaration.test(filename) ? "type" : kind,
       line: location.line + 1, column: location.character + 1,
       ...(inlineTypes ? { inlineTypes: true } : {}),
-      ...(reason || specifier === null ? { unknown: reason ?? "Computed module specifier is outside static recognition." } : {}) });
+      ...(unknown ? { unknown } : {}),
+      ...(unknown && ts.isCallExpression(node) ? { code: node.getText(sourceFile) } : {}) });
   };
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) add(node, node.moduleSpecifier, "import", typeOnlyBindings(node.importClause) ? "type" : "value", undefined,
@@ -108,8 +119,11 @@ function importsInFile(source, filename, scriptKind) {
       else if (node.expression.kind === ts.SyntaxKind.ImportKeyword) add(node, node.arguments[0], "dynamic-import");
       else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
         add(node, node.arguments[0], "require", "value", unsafeRequireBinding ? "The require identifier is locally bound; no global CJS resolution is inferred." : undefined);
-      } else if (ts.isIdentifier(node.expression) && requireAliases.has(node.expression.text)) add(node, node.arguments[0], "require", "value", "Aliased require calls are outside static recognition.");
-      else if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "require") add(node, node.arguments[0], "require", "value", "Member loader calls such as module.require are outside static recognition.");
+      } else if (ts.isIdentifier(node.expression) && requireAliases.has(node.expression.text)) {
+        add(node, node.arguments[0], "require", "value", "Aliased require calls are outside static recognition.");
+      } else if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "require") {
+        add(node, node.arguments[0], "require", "value", "Member loader calls such as module.require are outside static recognition.");
+      }
     }
     ts.forEachChild(node, visit);
   };
@@ -157,6 +171,7 @@ const importFactsRecognizerDigest = createHash("sha256").update([
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
 export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory }) {
   const resolver = createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
+  const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
   const cache = createImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
     recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version });
   const edges = [];
@@ -191,7 +206,12 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
         : resolver.resolve({ ...file, ...fact, kind: runtime === "value" ? "value" : fact.kind, host });
       const typeResolution = !projectFailure && fact.kind === "type" && runtime === "value" ? resolver.resolve({ ...file, ...fact, host }) : null;
       if (config && resolution.sourceTarget && !resolution.sourceTarget.startsWith("..")) resolution.toOwner = resolveRepositoryOwner(config.model, resolution.sourceTarget).owner ?? resolution.toOwner;
-      edges.push({ ...fact, ...resolution, runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
+      const { code, ...edgeFact } = fact;
+      const dynamicLoad = code !== undefined && ["dynamic-import", "require"].includes(fact.form) && resolution.status === "unknown";
+      const review = dynamicLoad && !projectFailure ? dynamicLoadReviews.get(JSON.stringify([file.path, fact.line, fact.column])) : undefined;
+      const reviewMatchesCall = Boolean(review && review.code === code);
+      edges.push({ ...edgeFact, ...resolution, ...(dynamicLoad ? { code } : {}), ...(!reviewMatchesCall ? {} : { dynamicLoadReview: { reason: review.reason } }),
+        runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
         path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
         testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });
     }

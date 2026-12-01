@@ -1,6 +1,5 @@
-import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
-import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -40,7 +39,7 @@ export function createSeedTooling(design, sourceEntries) {
   const repositoryPath = (value) => !value || root === "." || value === root || value.startsWith(root + "/")
     ? value : `${root}/${value.replace(/^\.\//, "")}`;
   const ownerTsconfig = root === "." ? "tsconfig.json" : `${root}/tsconfig.json`;
-  const tooling = Object.fromEntries(repositoryToolingFields.map((field) => [field, toolingProjection[field]]));
+  const tooling = projectRepositoryTooling(toolingProjection);
   tooling.paths = { ...tooling.paths,
     ...Object.fromEntries(["source", "features", "packages", "tests"]
       .map((key) => [key, repositoryPath(design.paths[key])])) };

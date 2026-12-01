@@ -93,6 +93,21 @@ export interface RepositorySystemConfig {
   readonly authentication: { readonly applications: Readonly<Record<string, { readonly active: boolean }>>;
     readonly routes: Readonly<Record<string, { readonly access: "public" | "authenticated" | "role-based" }>> };
 }
+export interface ReviewedDynamicLoad {
+  /** Exact canonical repository-relative JavaScript or TypeScript source file path. */
+  readonly path: string;
+  /** One-based source line where this dynamic loader call begins. */
+  readonly line: number;
+  /** One-based source column where this dynamic loader call begins. */
+  readonly column: number;
+  /** Exact source text of the dynamic import or require call. */
+  readonly code: string;
+  readonly reason: string;
+}
+export interface RepositoryToolingConfig extends Readonly<Record<string, unknown>> {
+  /** Explicit review decisions for matching computed dynamic loader calls. */
+  readonly reviewedDynamicLoads?: readonly ReviewedDynamicLoad[];
+}
 export interface RepositoryModelConfig {
   readonly catalogVersion: 1;
   readonly workspaces: Readonly<Record<string, RepositoryWorkspace>>;
@@ -102,7 +117,7 @@ export interface RepositoryModelConfig {
   readonly testingSystem?: TestingSystemDeclaration;
   readonly unmanaged: Readonly<Record<string, { readonly workspaceId: string; readonly reason: string }>>;
   /** Explicit repository-relative executor inputs; they do not assign architecture owners. */
-  readonly tooling: Readonly<Record<string, unknown>>;
+  readonly tooling: RepositoryToolingConfig;
   readonly system?: RepositorySystemConfig;
   readonly externalPackages?: Readonly<Record<string, ExternalPackageContract>>;
 }

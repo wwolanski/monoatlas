@@ -103,6 +103,32 @@ describe("public analyzeRepository API", () => {
     }
   });
 
+  it("retains reviewed dynamic loads as unknown coverage while unreviewed loads fail the check", async () => {
+    const root = createRoot();
+    linkConsumerTypeScript(root);
+    const config = explicitFixtureConfig({
+      applications: {},
+      typescript: { projects: [], lintProject: null },
+      tools: { eslint: { enabled: false }, typecheck: { enabled: false, projects: [] }, knip: { enabled: false } },
+    });
+    const reviewed = { path: "loader.js", line: 1, column: 36, code: "import(specifier)", reason: "The loader receives a runtime extension URL." };
+    config.tooling.reviewedDynamicLoads = [reviewed];
+    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    const loader = path.join(root, reviewed.path);
+    fs.writeFileSync(loader, "export const load = (specifier) => import(specifier);\n");
+
+    const accepted = await analyzeRepository({ root, command: "check" });
+    const reviewedFact = expect.objectContaining({ path: reviewed.path, status: "unknown", dynamicLoadReview: { reason: reviewed.reason } });
+    expect(accepted).toMatchObject({ ok: true, status: "partial", errors: [], diagnostics: [], unknown: [reviewedFact] });
+    expect(accepted.graph.unknown).toEqual([reviewedFact]);
+
+    fs.appendFileSync(loader, "const secondLoad = import(specifier);\n");
+    const rejected = await analyzeRepository({ root, command: "check" });
+    expect(rejected).toMatchObject({ ok: false, status: "unknown", errors: [], diagnostics: [], unknown: [reviewedFact, expect.objectContaining({ code: "import(specifier)", line: 2 })] });
+    expect(rejected.unknown[1]).not.toHaveProperty("dynamicLoadReview");
+  });
+
   it("returns structured configuration errors for invalid configuration", async () => {
     const root = createRoot();
     writeConfig(root, "tools:\n  output:\n    format: yaml\n");

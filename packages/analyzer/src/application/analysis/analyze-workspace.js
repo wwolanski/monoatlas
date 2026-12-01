@@ -419,7 +419,11 @@ export async function analyzeWorkspace(operations, context) {
     `${a.location?.file ?? ""}:${String(a.location?.line ?? 0).padStart(8, "0")}:${a.ruleId}`.localeCompare(`${b.location?.file ?? ""}:${String(b.location?.line ?? 0).padStart(8, "0")}:${b.ruleId}`));
   result.summary = diagnosticsSummary(result.diagnostics);
   result.providerSummary = result.summary;
-  result.ok = result.summary.errors === 0 && result.errors.length === 0 && result.unknown.length === 0;
+  const hasUnreviewedUnknowns = result.unknown.some((fact) => !fact.dynamicLoadReview);
+  if (result.unknown.some((fact) => fact.dynamicLoadReview)) {
+    result.limitations.push("Reviewed dynamic module loads retain unknown coverage. See /graph/unknown for the load sites and review reasons.");
+  }
+  result.ok = result.summary.errors === 0 && result.errors.length === 0 && !hasUnreviewedUnknowns;
   result.coverage = { apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false,
     repositoryExecutors: result.execution.records.filter((record) => record.owner?.kind === "repository" || record.owner === "repository"),
     owners: result.workspace.nodes.filter((node) => node.managed).map((node) => {
@@ -432,7 +436,7 @@ export async function analyzeWorkspace(operations, context) {
     }),
     excluded: result.workspace.excluded,
     description: "Coverage describes selected executors and observed files per owner; it is not a repository-wide architecture pass." };
-  result.status = result.errors.length || result.summary.errors ? "error" : result.unknown.length ? "unknown" : !result.scope.full || result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";
+  result.status = result.errors.length || result.summary.errors ? "error" : hasUnreviewedUnknowns ? "unknown" : !result.scope.full || result.limitations.length || result.execution.records.some((record) => record.status !== "completed" || record.scope.coverage === "unknown") ? "partial" : "observed";
   });
   return fingerprint();
 }

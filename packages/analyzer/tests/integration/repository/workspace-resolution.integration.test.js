@@ -35,6 +35,7 @@ function fixture(manager = "npm") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-resolution-")); roots.push(root);
   const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }],
     packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/nested/contracts", name: "@shop/contracts", capabilities: ["node", "browser"] }], unmanaged: [] });
+  config.tooling.reviewedDynamicLoads ??= [];
   config.model = resolveRepositoryModel(config);
   write(root, "package.json", { name: "root", private: true, type: "module", packageManager: `${manager}@1.0.0`, workspaces: ["services/*", "packages/**"] });
   if (manager === "pnpm") write(root, "pnpm-workspace.yaml", "packages:\n  - services/*\n  - packages/**\n");
@@ -177,6 +178,7 @@ describe("R2 workspace discovery", () => {
 
   it("rejects executor paths that escape the declared repository", () => {
     const config = repositoryModelConfig();
+    config.tooling.reviewedDynamicLoads ??= [];
     config.tooling.typescript.projects = ["../outside/tsconfig.json"];
     config.tooling.tools.knip.directory = "/outside";
     expect(() => resolveRepositoryModel(config)).toThrow(/Executor inputs must be normalized paths inside this repository/);
@@ -456,6 +458,19 @@ describe("R2 shared workspace resolver", () => {
     expect(resolver().resolve({ path: "services/api/tests/consumer.test.ts", specifier: "./helper.d.js", host: "node", testOnly: true }))
       .toMatchObject({ status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping") });
   });
+  it("resolves package-import declaration targets for type imports only", () => {
+    const { root, resolver } = fixture();
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
+    manifest.imports = { "#src/*": "./src/*" };
+    write(root, "services/api/package.json", manifest);
+    write(root, "services/api/src/consumer.d.ts", 'import type { Model } from "#src/domain/model.js";\nexport type { Model };\n');
+    write(root, "services/api/src/domain/model.d.ts", "export interface Model { id: string }\n");
+
+    expect(resolver().resolve({ path: "services/api/src/consumer.d.ts", specifier: "#src/domain/model.js", kind: "type", host: "node" }))
+      .toMatchObject({ status: "resolved", target: "services/api/src/domain/model.d.ts", sourceTarget: "services/api/src/domain/model.d.ts", via: "package-import" });
+    expect(resolver().resolve({ path: "services/api/src/consumer.d.ts", specifier: "#src/domain/model.js", kind: "value", host: "node" }))
+      .toMatchObject({ status: "unresolved" });
+  });
   it("preserves test runner context through package-import aliases", () => {
     const { root, resolver } = fixture();
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));
@@ -622,12 +637,15 @@ describe("R2 shared workspace resolver", () => {
   });
   it("extracts value/type/reexports/CJS while retaining computed and shadowed unknowns", () => {
     const { root, config, inventory } = fixture();
-    write(root, "services/api/src/main.ts", "import type { A } from '@shop/contracts/features/order';\nexport { order } from '@shop/contracts/features/order';\nconst x = import(name);\nfunction wrapper(require: Function) { return require('other'); }\ntype T = import('@shop/contracts/features/order').T;\n");
+    write(root, "services/api/src/main.ts", "import type { A } from '@shop/contracts/features/order';\nexport { order } from '@shop/contracts/features/order';\nconst x = import(name);\nconst y = import('@shop/contracts/features/order');\nfunction wrapper(require: Function) { return require('other'); }\ntype T = import('@shop/contracts/features/order').T;\n");
     write(root, "services/api/src/load.cts", "const value = require('@shop/contracts/features/order');\n");
     const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
     expect(graph.errors).toEqual([]);
     expect(graph.edges.filter((item) => item.kind === "type")).toHaveLength(2);
     expect(graph.edges).toEqual(expect.arrayContaining([expect.objectContaining({ form: "re-export", status: "resolved" }), expect.objectContaining({ form: "require", status: "resolved" })]));
+    const knownDynamicImport = graph.edges.find((item) => item.form === "dynamic-import" && item.specifier === "@shop/contracts/features/order");
+    expect(knownDynamicImport).toMatchObject({ status: "resolved" });
+    expect(knownDynamicImport).not.toHaveProperty("code");
     expect(graph.unknown).toEqual(expect.arrayContaining([
       expect.objectContaining({ specifier: null }),
       expect.objectContaining({ specifier: "other" }),
@@ -750,8 +768,43 @@ describe("R2 shared workspace resolver", () => {
     write(root, "services/api/src/main.ts", "import 'missing';\n");
     write(root, "services/api/src/broken.ts", "const = ;\n");
     const graph = observeWorkspaceImports({ root, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    expect(graph.edges.find(({ specifier }) => specifier === "missing")).not.toHaveProperty("code");
     expect(graph.errors[0]).toMatchObject({ code: "parse-error" });
     expect(graph.prerequisites[0]).toMatchObject({ code: "unresolved", specifier: "missing" });
+  });
+  it("reviews only unknown dynamic loads with an exact file and call match", () => {
+    const { root, config, inventory } = fixture();
+    const filename = "services/api/src/main.ts";
+    const matchedCall = "import(loadModule())";
+    const unmatchedCall = "require(loadLegacyModule())";
+    const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    write(root, filename, `${matchedCall};\n${matchedCall};\n${unmatchedCall};\nimport "missing-package";\n`);
+    config.tooling = { ...(config.tooling ?? {}), reviewedDynamicLoads: [
+      { path: filename, line: 1, column: 1, code: matchedCall, reason: "The loader is selected by a validated plugin registry." },
+      { path: filename, line: 1, column: 2, code: "require(loadDifferentModule())", reason: "This call has a different expression." },
+      { path: "services/api/src/other.ts", line: 1, column: 1, code: unmatchedCall, reason: "This entry has a different file." },
+    ] };
+
+    const graph = observe();
+    const matched = graph.edges.find(({ code }) => code === matchedCall);
+    const secondMatchedTextCall = graph.edges.find(({ code, line }) => code === matchedCall && line === 2);
+    const unmatched = graph.edges.find(({ code }) => code === unmatchedCall);
+    const missing = graph.edges.find(({ specifier }) => specifier === "missing-package");
+    expect(matched).toMatchObject({ status: "unknown", path: filename, line: 1, column: 1, code: matchedCall,
+      dynamicLoadReview: { reason: "The loader is selected by a validated plugin registry." } });
+    expect(secondMatchedTextCall).toMatchObject({ status: "unknown", path: filename, code: matchedCall, line: 2 });
+    expect(secondMatchedTextCall).not.toHaveProperty("dynamicLoadReview");
+    expect(unmatched).toMatchObject({ status: "unknown", path: filename, code: unmatchedCall });
+    expect(unmatched).not.toHaveProperty("dynamicLoadReview");
+    expect(missing).toMatchObject({ status: "unresolved", specifier: "missing-package" });
+    expect(missing).not.toHaveProperty("code");
+    expect(graph.unknown).toContainEqual(expect.objectContaining({ code: matchedCall, dynamicLoadReview: { reason: "The loader is selected by a validated plugin registry." } }));
+
+    const newCall = "import(loadNewModule())";
+    write(root, filename, `${newCall};\n`);
+    const refreshed = observe().unknown.find(({ path: file, code }) => file === filename && code === newCall);
+    expect(refreshed).toMatchObject({ status: "unknown", code: newCall });
+    expect(refreshed).not.toHaveProperty("dynamicLoadReview");
   });
   it("retains member loader calls and shadowed destructured require as unknown", () => {
     const { root, inventory } = fixture();

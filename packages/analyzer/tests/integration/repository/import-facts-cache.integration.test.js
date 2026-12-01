@@ -25,7 +25,7 @@ afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursiv
 
 const input = { relativePath: "src/main.ts", scriptKind: 3, source: "import './target.js';\n" };
 const facts = [{ specifier: "./target.js", form: "import", kind: "value", line: 1, column: 1 }];
-const unknownFacts = [{ specifier: null, form: "dynamic-import", kind: "value", line: 1, column: 1,
+const unknownFacts = [{ specifier: null, form: "dynamic-import", kind: "value", line: 1, column: 1, code: "import(getModuleName())",
   unknown: "Computed module specifier is outside static recognition." }];
 const options = (root, cacheDirectory) => ({ root, cacheDirectory, recognizerDigest: "recognizer-a", typescriptVersion: "5.9.3" });
 
@@ -48,10 +48,11 @@ describe("opt-in parsed import facts cache", () => {
     const root = makeDirectory("repoatlas-cache-repository-");
     const cacheDirectory = path.join(makeDirectory("repoatlas-cache-external-"), "facts");
     const first = createImportFactsCache(options(root, cacheDirectory));
-    const { key } = first.get({ ...input, source: "import(getModuleName());\n" });
+    const dynamicInput = { ...input, source: "import(getModuleName());\n" };
+    const { key } = first.get(dynamicInput);
     first.set(key, unknownFacts);
 
-    expect(createImportFactsCache(options(root, cacheDirectory)).get({ ...input, source: "import(getModuleName());\n" }).facts)
+    expect(createImportFactsCache(options(root, cacheDirectory)).get(dynamicInput).facts)
       .toEqual(unknownFacts);
   });
 

@@ -1,13 +1,12 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
-import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
-import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
-import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
-import { createSystemClientRuntime } from "#src/infrastructure/generation/system-client-runtime.js";
-import { createSystemServerRuntime } from "#src/infrastructure/generation/system-server-runtime.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
-import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
+import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { createSystemClientRuntime } from "#src/infrastructure/generation/system-client-runtime.js";
+import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
+import { createSystemServerRuntime } from "#src/infrastructure/generation/system-server-runtime.js";
+import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path, content) => ({ kind: "file", path, content });
@@ -91,7 +90,7 @@ function repositoryConfig(design, serverArchitecture) {
       core: { workspaceId: "core", name: "@example/core", capabilities: ["browser", "node"], policy: packagePolicy(["src/index.ts"], []),
         contract: { kind: "pure", distribution: "publishable", entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "runtime" } } } },
     },
-    unmanaged: {}, tooling: { ...Object.fromEntries(repositoryToolingFields.map((key) => [key, materialized[key]])),
+    unmanaged: {}, tooling: { ...projectRepositoryTooling(materialized),
       paths: { source: "apps/client/src", features: "apps/client/src/features", tests: "apps/client/tests", packages: "packages", tsconfig: "apps/client/tsconfig.json" } },
     system: systemDeclaration(design),
   });

@@ -8,8 +8,9 @@ import {
 
 const copy = (value) => structuredClone(value);
 const manifestPath = (root) => root === "." ? "package.json" : `${root}/package.json`;
-const toolingFields = Object.keys(repositoryModelConfigSchema.properties.tooling.properties);
 const materializedDefaults = materializeRepositoryConfig();
+const toolingFields = Object.keys(repositoryModelConfigSchema.properties.tooling.properties)
+  .filter((field) => Object.hasOwn(materializedDefaults.tooling, field));
 const toolingDefaults = Object.fromEntries(toolingFields.map((field) => [field, copy(materializedDefaults.tooling[field])]));
 const packagePolicy = {
   enabled: true,

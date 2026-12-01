@@ -1,5 +1,5 @@
-import repositoryCatalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
 import clientTestingCatalog from "#src/domain/architecture/client-testing-catalog.json" with { type: "json" };
+import repositoryCatalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
 
 const objectSchema = (defaults, properties) => ({
   type: "object", additionalProperties: false, required: Object.keys(defaults), properties,
@@ -15,6 +15,17 @@ const ruleControlSchema = {
       options: { type: "object" }, exceptions: { type: "array", items: { type: "string", minLength: 1 } },
     } },
   ],
+};
+
+const reviewedDynamicLoadSchema = {
+  type: "object", additionalProperties: false, required: ["path", "line", "column", "code", "reason"],
+  properties: {
+    path: { type: "string", minLength: 1 },
+    line: { type: "integer", minimum: 1 },
+    column: { type: "integer", minimum: 1 },
+    code: { type: "string", minLength: 1 },
+    reason: { type: "string", minLength: 1 },
+  },
 };
 
 const toolingPaths = {
@@ -125,6 +136,7 @@ const typeLocalitySchema = objectSchema(repositoryCatalog.defaults.typeLocality,
 export const repositoryConfigFields = {
     paths: toolingPaths,
     alias: { type: "string", minLength: 1 }, ignores: stringArray,
+    reviewedDynamicLoads: { type: "array", items: reviewedDynamicLoadSchema },
     typescript: typescriptSchema, typeLocality: typeLocalitySchema, packagePolicy: packagePolicySchema,
     testing: testingSchema, tools: toolsSchema,
     rulePolicy: { const: "registry" },

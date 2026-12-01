@@ -1,9 +1,8 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
-import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
-import { repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
+import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
-import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const generatedEntry = (path, content) => ({
@@ -85,7 +84,7 @@ function serverConfig(design, architecture) {
     },
     packages: {},
     unmanaged: {},
-    tooling: Object.fromEntries(repositoryToolingFields.map((field) => [field, materialized[field]])),
+    tooling: projectRepositoryTooling(materialized),
   });
   config.testingSystem = generatedTestingSystem(config, [generatedTestSuite({
     id: `${design.applicationId}-integration`, owner: `application:${design.applicationId}`, kind: "integration",

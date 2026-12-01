@@ -1,6 +1,6 @@
 import { repositoryConfigFields, clientTestingSchema } from "#src/domain/architecture/repository-config-schema.js";
-import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
 import catalog from "#src/domain/architecture/repository-model-catalog.json" with { type: "json" };
+import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
 import { serverArchitectureSchema } from "#src/domain/architecture/server-architecture.js";
 import { repositorySystemSchema } from "#src/domain/architecture/system-model-schema.js";
 import { testingSystemConfigSchema } from "#src/domain/architecture/testing-system.js";
@@ -11,7 +11,12 @@ const id = { type: "string", pattern: "^[a-z][a-z0-9-]*$", not: { enum: ["__prot
 const record = (entry) => ({ type: "object", propertyNames: id, additionalProperties: entry });
 const rules = repositoryConfigFields.rules;
 export const repositoryToolingFields = ["paths", "alias", "ignores", "typescript", "typeLocality", "testing", "tools", "rulePolicy", "rules"];
-const tooling = object(Object.fromEntries(repositoryToolingFields.map((key) => [key, repositoryConfigFields[key]])));
+export const optionalRepositoryToolingFields = ["reviewedDynamicLoads"];
+const allRepositoryToolingFields = [...repositoryToolingFields, ...optionalRepositoryToolingFields];
+const tooling = {
+  type: "object", additionalProperties: false, required: repositoryToolingFields,
+  properties: Object.fromEntries(allRepositoryToolingFields.map((key) => [key, repositoryConfigFields[key]])),
+};
 // Tool paths describe executor inputs, never architecture ownership.
 const policy = repositoryConfigFields.packagePolicy.properties.packages.additionalProperties;
 const capabilities = { type: "array", minItems: 1, uniqueItems: true, items: { enum: ["browser", "node", "tooling"] } };

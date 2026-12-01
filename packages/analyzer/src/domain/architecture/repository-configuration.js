@@ -1,10 +1,18 @@
-import catalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
 import { normalizeApplications, resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { normalizePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import catalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
+import { optionalRepositoryToolingFields, repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
 
 export const repositoryConfigurationCatalog = catalog;
 const clone = (value) => structuredClone(value);
+
+/** Project declared tooling fields without inventing absent optional declarations. */
+export function projectRepositoryTooling(input = {}) {
+  return Object.fromEntries([...repositoryToolingFields, ...optionalRepositoryToolingFields]
+    .filter((field) => Object.hasOwn(input, field))
+    .map((field) => [field, clone(input[field])]));
+}
 
 /** Private projection used by generators that still need application-local tooling values. */
 export function materializeRepositoryTooling(input = {}, { featureNames = [] } = {}) {
@@ -62,8 +70,7 @@ export function materializeRepositoryConfig(input = {}) {
     throw new TypeError(`repository configuration proposal catalogVersion must be ${catalog.version}.`);
   }
   const toolingProjection = materializeRepositoryTooling(input.tooling ?? {});
-  const tooling = Object.fromEntries(["paths", "alias", "ignores", "typescript", "typeLocality", "testing", "tools", "rulePolicy", "rules"]
-    .map((field) => [field, structuredClone(toolingProjection[field])]));
+  const tooling = projectRepositoryTooling(toolingProjection);
   return {
     catalogVersion: catalog.version,
     workspaces: structuredClone(input.workspaces ?? {}),

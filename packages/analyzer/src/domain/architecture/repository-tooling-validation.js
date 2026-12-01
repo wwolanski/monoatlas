@@ -11,7 +11,7 @@ function normalizePath(value) {
 /** Shared semantic constraints after the complete declaration schema succeeds. */
 export function validateRepositoryToolingValues(config) {
   const issues = [];
-  const issue = (field, message) => issues.push({ field, code: "invalid-value", message,
+  const issue = (field, message, code = "invalid-value") => issues.push({ field, code, message,
     hint: "Correct this explicit declaration; reading configuration never supplies missing choices." });
   const relative = (field, value, { pattern = false } = {}) => {
     const source = value.trim().replaceAll("\\", "/");
@@ -27,6 +27,27 @@ export function validateRepositoryToolingValues(config) {
   };
   const patterns = (prefix, values) => values.forEach((value, index) => relative(`${prefix}.${index}`, value, { pattern: true }));
   const tooling = config.tooling;
+  const reviewedDynamicLoads = new Set();
+  const sourceExtensions = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/u;
+  const forbiddenPathCharacters = ["?", "*", "[", "]", "{", "}", "\u0000"];
+  for (const [index, entry] of (tooling.reviewedDynamicLoads ?? []).entries()) {
+    const field = `tooling.reviewedDynamicLoads.${index}`;
+    const { path, line, column, code, reason } = entry;
+    const segments = path.split("/");
+    const canonicalPath = path === path.trim() && !path.includes("\\") && !path.includes(":") &&
+      !forbiddenPathCharacters.some((character) => path.includes(character)) && !path.startsWith("/") && !/^[A-Za-z]:/u.test(path) &&
+      segments.every((segment) => segment && segment !== "." && segment !== "..") && sourceExtensions.test(path);
+    if (!canonicalPath) {
+      issue(`${field}.path`, "Use an exact canonical repository-relative JavaScript or TypeScript source file path without globs or traversal.", "invalid-path");
+    }
+    if (!code.trim()) issue(`${field}.code`, "Include the exact nonempty source text of the dynamic loader call.");
+    if (!reason.trim()) issue(`${field}.reason`, "Explain why this exact dynamic loader call is reviewed.");
+    const identity = JSON.stringify([path, line, column]);
+    if (reviewedDynamicLoads.has(identity)) {
+      issue(`${field}.line`, "Reviewed dynamic loader declarations must be unique for each exact path and callsite.", "duplicate-reviewed-load");
+    }
+    reviewedDynamicLoads.add(identity);
+  }
   patterns("tooling.ignores", tooling.ignores);
   patterns("tooling.typescript.manifest", tooling.typescript.manifest);
   patterns("tooling.typescript.defaultProjectFiles", tooling.typescript.defaultProjectFiles);

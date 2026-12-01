@@ -215,7 +215,8 @@ function testImportFindings(system, model, testFiles, graph, root, controlsForOw
             !edge.toWorkspaceId && !edge.toOwner) continue;
         if (edge.status === "unknown" || edge.status === "unresolved" || !edge.sourceTarget) {
           unknown.push({ ruleIds: ["TEST-001"], path: edge.path,
-            reason: "The test import target is unresolved; private-access ownership cannot be established.", specifier: edge.specifier });
+            reason: "The test import target is unresolved; private-access ownership cannot be established.", specifier: edge.specifier,
+            ...(edge.dynamicLoadReview ? { line: edge.line, column: edge.column, dynamicLoadReview: edge.dynamicLoadReview } : {}) });
           continue;
         }
         const isPrivateBusinessUnit = edge.toOwner?.kind === "business-unit" && edge.public !== true;

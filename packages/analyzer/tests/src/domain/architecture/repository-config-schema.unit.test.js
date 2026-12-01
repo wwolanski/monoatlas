@@ -92,6 +92,64 @@ describe("repository configuration JSON schema", () => {
     expect(valid(renamedUi)).toBe(false);
   });
 
+  it("round-trips optional reviewed dynamic loader declarations without adding a default", () => {
+    const config = explicitFixtureConfig();
+    expect(config.tooling).not.toHaveProperty("reviewedDynamicLoads");
+    expect(valid(config), JSON.stringify(validate.errors)).toBe(true);
+
+    const reviewedDynamicLoads = [{
+      path: "packages/cli/src/commands/plugin.js",
+      line: 8,
+      column: 3,
+      code: 'await import(pluginPath)',
+      reason: "The plugin path is selected from the reviewed CLI plugin registry.",
+    }];
+    const proposed = materializeRepositoryConfig({
+      ...config,
+      tooling: { ...config.tooling, reviewedDynamicLoads },
+    });
+    expect(proposed.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
+    expect(valid(proposed), JSON.stringify(validate.errors)).toBe(true);
+
+    const resolved = resolveRepositoryConfig(proposed, "/repository");
+    expect(resolved.model.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
+    expect(materializeRepositoryConfig({ ...proposed, tooling: resolved.model.tooling }).tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
+  });
+
+  it("rejects malformed or duplicate reviewed dynamic loader declarations", () => {
+    const base = explicitFixtureConfig();
+    const invalidEntries = [
+      { path: "packages/cli/src/*.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
+      { path: "../outside.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
+      { path: "packages/cli/src/plugin.txt", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
+      { path: "packages/cli/src/plugin.js", line: 1, column: 1, code: " ", reason: "reviewed" },
+      { path: "packages/cli/src/plugin.js", line: 1, column: 1, code: "await import(pluginPath)", reason: " " },
+    ];
+    for (const entry of invalidEntries) {
+      const config = structuredClone(base);
+      config.tooling.reviewedDynamicLoads = [entry];
+      expect(() => resolveRepositoryConfig(config, "/repository")).toThrow();
+    }
+
+    const duplicate = structuredClone(base);
+    duplicate.tooling.reviewedDynamicLoads = [
+      { path: "packages/cli/src/plugin.js", line: 2, column: 4, code: "await import(pluginPath)", reason: "first review" },
+      { path: "packages/cli/src/plugin.js", line: 2, column: 4, code: "await import(pluginPath)", reason: "second review" },
+    ];
+    let duplicateError;
+    try {
+      resolveRepositoryConfig(duplicate, "/repository");
+    } catch (error) {
+      duplicateError = error;
+    }
+    expect(duplicateError).toBeInstanceOf(Error);
+    expect(duplicateError.issues).toContainEqual(expect.objectContaining({ code: "duplicate-reviewed-load" }));
+
+    const invalidShape = structuredClone(base);
+    invalidShape.tooling.reviewedDynamicLoads = [{ path: "a.js", code: "import(x)" }];
+    expect(valid(invalidShape)).toBe(false);
+  });
+
   it("matches resolver nullability and ESLint memory limits", () => {
     const nullable = materializeRepositoryConfig({ tooling: {
       paths: { ...materializeRepositoryConfig().tooling.paths, tsconfig: null },
