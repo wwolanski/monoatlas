@@ -71,14 +71,20 @@ function entryForTarget(node, edge, graph) {
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-function graphWalk({ root, workspaceId, owner, host, graph, nodes, predicate, stopAt, ruleId }) {
-  const edgesBySource = new Map();
-  for (const edge of graph.edges) {
-    if (edge.host !== host || edge.testOnly === true) continue;
-    const source = edge.path;
-    if (!edgesBySource.has(source)) edgesBySource.set(source, []);
-    edgesBySource.get(source).push(edge);
+function runtimeEdgesByHost(edges) {
+  const byHost = new Map();
+  for (const edge of edges) {
+    if (!object(edge) || edge.testOnly === true || edge.runtime !== "value") continue;
+    if (!byHost.has(edge.host)) byHost.set(edge.host, new Map());
+    const bySource = byHost.get(edge.host);
+    if (!bySource.has(edge.path)) bySource.set(edge.path, []);
+    bySource.get(edge.path).push(edge);
   }
+  return byHost;
+}
+
+function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, testOnlyPaths, stopAt, ruleId }) {
+  const edgesBySource = edgesByHost.get(host);
   const queue = [{ path: root, chain: [] }];
   const visited = new Set();
   const findings = [];
@@ -87,8 +93,7 @@ function graphWalk({ root, workspaceId, owner, host, graph, nodes, predicate, st
     const current = queue.shift();
     if (visited.has(current.path)) continue;
     visited.add(current.path);
-    for (const edge of edgesBySource.get(current.path) ?? []) {
-      if (!predicate(edge)) continue;
+    for (const edge of edgesBySource?.get(current.path) ?? []) {
       const step = { path: edge.path, specifier: edge.specifier, target: edge.target, conditions: edge.conditions ?? [] };
       const chain = [...current.chain, step];
       if (["unknown", "unresolved", "blocked", "missing-artifact"].includes(edge.status) || edge.runtime === "unknown") {
@@ -124,7 +129,6 @@ function graphWalk({ root, workspaceId, owner, host, graph, nodes, predicate, st
         continue;
       }
       const targetPath = edge.sourceTarget ?? edge.target;
-      const testOnlyPaths = new Set(graph.packageContractFacts?.testOnlyPaths ?? []);
       const boundaryRule = ruleId === RULES.productionTooling && testOnlyPaths.has(targetPath)
         ? "BOUNDARY-010" : targetNode && stopAt(edge, targetNode);
       if (boundaryRule) {
@@ -152,6 +156,8 @@ export function evaluatePackageContractGraph(graph) {
   const unknown = [...(graph.packageContractFacts?.unknown ?? [])];
   const facts = entryFacts(graph);
   const factByOwnerEntry = new Map(facts.map((fact) => [`${fact.workspaceId}\0${fact.key}\0${fact.host}`, fact]));
+  const traversal = { graph, nodes, edgesByHost: runtimeEdgesByHost(graph.edges),
+    testOnlyPaths: new Set(graph.packageContractFacts?.testOnlyPaths ?? []) };
 
   const browserRoots = graph.packageContractFacts?.browserRoots ?? [];
   const seenBrowserRoots = new Set();
@@ -159,7 +165,7 @@ export function evaluatePackageContractGraph(graph) {
     const key = `${root.workspaceId}\0${root.path}`;
     if (seenBrowserRoots.has(key)) continue;
     seenBrowserRoots.add(key);
-    const result = graphWalk({ root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: "browser", graph, nodes, predicate: (edge) => edge.runtime === "value",
+    const result = graphWalk({ ...traversal, root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: "browser",
       ruleId: RULES.browserNode,
       stopAt: (edge, target) => {
         const entry = target && entryForTarget(target, edge, graph)?.[1];
@@ -171,7 +177,7 @@ export function evaluatePackageContractGraph(graph) {
   }
 
   for (const root of graph.packageContractFacts?.productionRoots ?? []) {
-    const result = graphWalk({ root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: root.host, graph, nodes, predicate: (edge) => edge.runtime === "value",
+    const result = graphWalk({ ...traversal, root: root.path, workspaceId: root.workspaceId, owner: root.owner, host: root.host,
       ruleId: RULES.productionTooling,
       stopAt: (edge, target) => {
         const kind = target && entryForTarget(target, edge, graph)?.[1]?.kind;
@@ -203,7 +209,7 @@ export function evaluatePackageContractGraph(graph) {
         if (!text(root)) continue;
         const graphHost = fact.resolverHost ?? (host === "tooling" ? "node" : host);
         if (host === "browser" && entry.kind === "runtime") {
-          const result = graphWalk({ root, workspaceId: node.id, owner: node.owner, host: graphHost, graph, nodes, predicate: (edge) => edge.runtime === "value",
+          const result = graphWalk({ ...traversal, root, workspaceId: node.id, owner: node.owner, host: graphHost,
             ruleId: RULES.browserNode,
             stopAt: (edge, target) => {
               if (!target) {
@@ -219,7 +225,7 @@ export function evaluatePackageContractGraph(graph) {
           unknown.push(...result.unknown);
         }
         if (entry.kind === "runtime") {
-          const result = graphWalk({ root, workspaceId: node.id, owner: node.owner, host: graphHost, graph, nodes, predicate: (edge) => edge.runtime === "value",
+          const result = graphWalk({ ...traversal, root, workspaceId: node.id, owner: node.owner, host: graphHost,
             ruleId: RULES.productionTooling,
             stopAt: (edge, target) => {
               const kind = target && entryForTarget(target, edge, graph)?.[1]?.kind;
