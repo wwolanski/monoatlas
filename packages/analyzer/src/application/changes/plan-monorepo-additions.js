@@ -1,6 +1,6 @@
-import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
 import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
+import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
 const configPath = ".repoatlas/config.yaml";
 const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;

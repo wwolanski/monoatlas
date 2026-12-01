@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+
 import {
   isClientNativeCheckSelected,
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
-} from "@/application/analysis/command-selection.js";
-import { stageExecutorState } from "@/application/analysis/stages.js";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+} from "#src/application/analysis/command-selection.js";
+import { stageExecutorState } from "#src/application/analysis/stages.js";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const config = (() => {
   const authored = explicitFixtureConfig({ tools: {

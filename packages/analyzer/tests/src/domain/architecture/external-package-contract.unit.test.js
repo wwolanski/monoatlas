@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+
+import { evaluatePackageContractGraph } from "#src/domain/architecture/package-contract-graph.js";
+import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { getRepositoryModelReference, resolveRepositoryModel, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 import { collectRuleDefinitions, lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { evaluatePackageContractGraph } from "@/domain/architecture/package-contract-graph.js";
-import { checkWorkspaceGraph } from "@/infrastructure/repository/checks/workspace-graph.js";
+
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const declaration = (capabilities = ["browser", "node"], kind = "runtime") => ({ version: "1.2.3", entries: {

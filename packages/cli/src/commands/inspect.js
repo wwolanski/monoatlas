@@ -1,9 +1,10 @@
-import { writeJson } from "#cli/presentation/write-json.js";
 import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
-import { discoveryOverview } from "#cli/presentation/discovery-overview.js";
+
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
+import { discoveryOverview } from "#cli/presentation/discovery-overview.js";
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
+import { writeJson } from "#cli/presentation/write-json.js";
 
 function inspectionText(inspection) {
   const lines = [

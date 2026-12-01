@@ -9,15 +9,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
+
 import {
   drainRuleObservations,
   ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
-} from "@/infrastructure/eslint/execution-observation.js";
-import { coreBoundaryRules } from "@/infrastructure/eslint/rules/architecture/core-boundaries.js";
-import { packageRoleContext, packageRoleContexts } from "@/infrastructure/repository/package-context.js";
+} from "#src/infrastructure/eslint/execution-observation.js";
+import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
+import { packageRoleContext, packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-core-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -13,9 +13,10 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+import { createConfig } from "../../support/create-config.js";
 
 function packagePolicy(allowedDependencies) {
   return {

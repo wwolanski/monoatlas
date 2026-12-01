@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { runRepoAtlas } from "@cli/run-cli.js";
+
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
+
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 import { expectSeedProviderOutcome } from "../support/seed-provider-outcome.js";
-import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 function temporaryRoot() {

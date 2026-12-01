@@ -6,13 +6,15 @@
  * @expect The CLI satisfies this scenario: plans, validates, previews and applies explicit API file assignments through the CLI
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];

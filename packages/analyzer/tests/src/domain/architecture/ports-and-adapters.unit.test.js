@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   createReferenceArchitecture,
   getArchitectureSeedPlan,
@@ -8,7 +9,8 @@ import {
   validateExplicitArchitecture,
 } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const reference = (architecture = {}, featureName = "orders") => createReferenceArchitecture({ architecture, featureName });
 const ports = (model) => model.nodes.find(({ nodeId }) => nodeId === "feature.ports-dir");

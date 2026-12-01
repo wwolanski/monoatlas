@@ -1,11 +1,11 @@
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { describe, expect, it } from "vitest";
 
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
 import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
+import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
 
 const sourceToOutputExtension = new Map([[".ts", ".js"], [".tsx", ".js"], [".mts", ".mjs"], [".cts", ".cjs"]]);
 const outputToSourceExtensions = new Map([[".js", [".ts", ".tsx"]], [".mjs", [".mts"]], [".cjs", [".cts"]]]);

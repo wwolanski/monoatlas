@@ -1,8 +1,8 @@
-import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
-import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/domain/architecture/import-boundary-policies.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { importBoundaryPolicyCatalog, matchesImportPolicySource } from "#src/domain/architecture/import-boundary-policies.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
+import { classifyUiModelFile } from "#src/domain/architecture/ui-model-contract.js";
 
 const codeFile = /\.(?:[cm]?[jt]s|[jt]sx|css)$/;
 const signature = (context) => JSON.stringify(context);

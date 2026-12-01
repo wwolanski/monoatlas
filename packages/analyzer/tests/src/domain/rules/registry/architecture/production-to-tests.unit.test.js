@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { productionToTests } from "@/domain/rules/registry/architecture/production-to-tests.js";
+import { productionToTests } from "#src/domain/rules/registry/architecture/production-to-tests.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-010 productionToTests", () => {

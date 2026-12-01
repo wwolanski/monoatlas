@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 
-import { analyzeWorkspace } from "@/application/analysis/analyze-workspace.js";
-import {
-  stageExecutorState,
-} from "@/application/analysis/stages.js";
+
+import { analyzeWorkspace } from "#src/application/analysis/analyze-workspace.js";
 import {
   createExecutionRecord,
   repositoryScope,
-} from "@/application/analysis/execution-evidence.js";
+} from "#src/application/analysis/execution-evidence.js";
+import {
+  stageExecutorState,
+} from "#src/application/analysis/stages.js";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const configFor = (overrides = {}) => {
   const authoredInput = { ...overrides };

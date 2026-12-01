@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import vitest from "@vitest/eslint-plugin";
+import { describe, expect, it } from "vitest";
 
-import { hasBuiltinEslintExecutor } from "@/infrastructure/eslint/base-eslint-config.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { inspectRule } from "@/domain/rules/registry/inspect-rule.js";
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { hasBuiltinEslintExecutor } from "#src/infrastructure/eslint/base-eslint-config.js";
 
 describe("Vitest rule registry", () => {
   it("publishes actionable RepoAtlas requirements for every recommended plugin rule", () => {

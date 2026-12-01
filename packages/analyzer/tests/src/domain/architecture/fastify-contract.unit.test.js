@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFastifyArchitecture, fastifyRuleApplications, fastifyRuleIds } from "@/domain/architecture/fastify-contract.js";
+
+import { evaluateFastifyArchitecture, fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 
 const root = "services/api";
 const source = `${root}/src`;

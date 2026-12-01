@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+
 import {
   createSeedDesign,
   createSeedProject,
   getArchitectureImportProjection,
   resolveArchitectureImportModel,
-} from "@/public/architecture.js";
+} from "#src/public/architecture.js";
 
 function model(options = {}) {
   const project = createSeedProject(createSeedDesign({

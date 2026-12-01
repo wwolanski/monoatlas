@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import { DEPENDENCY_RELATIONSHIPS_MAP, ORIGINS_MAP } from "@boundaries/elements";
+import { describe, expect, it } from "vitest";
 
 import {
   createControlledBoundariesRule,
-} from "@/infrastructure/eslint/controlled-boundaries.js";
+} from "#src/infrastructure/eslint/controlled-boundaries.js";
 
 describe("controlled boundaries no-op fast path", () => {
   it("keeps the upstream dependency markers used by the policy adapter", () => {

@@ -1,13 +1,10 @@
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
-import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { normalizeRuleArchitectureMapping } from "#src/domain/rules/registry/define-message.js";
-import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
 import { getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
-
-export { getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl } from "#src/domain/architecture/policy-projection.js";
-export { comparePolicyEffects } from "#src/domain/architecture/policy-comparison.js";
+import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
+import { describePolicyEffect, resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
+import { normalizeRuleArchitectureMapping } from "#src/domain/rules/registry/define-message.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 export function resolveArchitecturePolicyModel(options) {
   return resolvePolicyModel(architectureDecisionCatalog, options);

@@ -3,11 +3,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
-import { loadConfig } from "@/infrastructure/configuration/load-config.js";
-import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
-import { resolveRepositoryRoot } from "@/infrastructure/repository/repository-root.js";
+
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
+import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 const roots = [];
 

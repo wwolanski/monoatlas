@@ -1,8 +1,8 @@
 import { stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, globalStateDependencyConflicts } from "#src/domain/architecture/state-engine-contract.js";
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
-import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 const engineIds = [
   "state-001", "state-002", "state-003", "state-004", "state-005",

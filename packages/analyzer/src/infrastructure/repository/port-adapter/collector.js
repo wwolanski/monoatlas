@@ -3,12 +3,12 @@ import path from "node:path";
 import ts from "typescript";
 
 import { normalizeRepositoryTarget } from "#src/infrastructure/repository/inspect-path.js";
-import { createSourceLoader, sourceLocation } from "#src/infrastructure/repository/port-adapter/ast.js";
-import { moduleRecords, resolveExport } from "#src/infrastructure/repository/port-adapter/modules.js";
 import {
   isConfiguredAliasSpecifier,
   resolveModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { createSourceLoader, sourceLocation } from "#src/infrastructure/repository/port-adapter/ast.js";
+import { moduleRecords, resolveExport } from "#src/infrastructure/repository/port-adapter/modules.js";
 
 const PORT_NODE = "feature.ports-dir";
 const BUILTIN_TYPES = new Set([

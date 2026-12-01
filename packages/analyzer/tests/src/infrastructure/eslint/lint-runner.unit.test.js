@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { runLint, resolveEslintBin } from "@/infrastructure/eslint/lint-runner.js";
-import { defineMessage, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { runLint, resolveEslintBin } from "#src/infrastructure/eslint/lint-runner.js";
 
 const lintMessage = { ruleId: "local/public-entrypoint-only", message: "BOUNDARY-007: Private import", severity: 1, line: 3, column: 8 };
 const eslintResult = (messages = [], status = 0) => ({ status, stdout: JSON.stringify([{ filePath: "/repo/src/app/main.ts", messages }]), stderr: "" });

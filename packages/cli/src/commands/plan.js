@@ -1,10 +1,12 @@
-import { writeJson } from "#cli/presentation/write-json.js";
-import { resolveReportPath } from "#cli/presentation/command-output.js";
 import fs from "node:fs";
+import path from "node:path";
+
+import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
+import { resolveReportPath } from "#cli/presentation/command-output.js";
 import { comparisonText } from "#cli/presentation/decision-preview.js";
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
-import path from "node:path";
-import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { writeJson } from "#cli/presentation/write-json.js";
 
 function planText(plan) {
   const execution = plan.status === "reviewable"

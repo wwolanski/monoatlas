@@ -1,6 +1,6 @@
-import { assertPolicyModel } from "#src/domain/architecture/policy-model.js";
 import { getCorePolicyEffectTargetRootIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
+import { assertPolicyModel } from "#src/domain/architecture/policy-model.js";
 
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));

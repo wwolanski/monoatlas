@@ -13,9 +13,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
+import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 const architecture = {

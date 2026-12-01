@@ -9,14 +9,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
+
+import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
+import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
+import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
+import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
-import { runLint } from "@/infrastructure/eslint/lint-runner.js";
-import { lintOwnerFiles } from "@/infrastructure/eslint/oxlint-runner.js";
-import { runWorkspaceClientLint } from "@/infrastructure/eslint/workspace-client-lint.js";
-import { runWorkspaceEslint } from "@/infrastructure/eslint/workspace-lint.js";
-import { excludeSuppressedEslintEvidence } from "@/infrastructure/eslint/result-integrity.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

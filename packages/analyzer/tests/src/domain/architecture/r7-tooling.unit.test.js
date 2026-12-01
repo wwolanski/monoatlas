@@ -1,8 +1,10 @@
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
+
 import { repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const validate = new Ajv({ allErrors: true, strict: false }).compile(repositoryConfigSchema);
 

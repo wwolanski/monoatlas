@@ -1,9 +1,11 @@
-import { writeJson } from "#cli/presentation/write-json.js";
-import { relativeReportPath } from "#cli/presentation/command-output.js";
 import fs from "node:fs";
 import path from "node:path";
+
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { recoverRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
+import { relativeReportPath } from "#cli/presentation/command-output.js";
+import { writeJson } from "#cli/presentation/write-json.js";
 function readPlan(root, target) {
   try {
     return JSON.parse(fs.readFileSync(path.resolve(root, target), "utf8"));

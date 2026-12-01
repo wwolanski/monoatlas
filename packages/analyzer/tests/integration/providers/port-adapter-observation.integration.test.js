@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { observePortAdapterRelations } from "../../../src/infrastructure/repository/port-adapter-observation.js";
 import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

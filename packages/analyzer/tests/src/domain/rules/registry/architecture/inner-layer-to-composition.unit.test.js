@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { innerLayerToComposition } from "@/domain/rules/registry/architecture/inner-layer-to-composition.js";
+import { innerLayerToComposition } from "#src/domain/rules/registry/architecture/inner-layer-to-composition.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-013 innerLayerToComposition", () => {

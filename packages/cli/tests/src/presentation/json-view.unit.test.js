@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { jsonView, outputBytes } from "#cli/presentation/json-view.js";
 
 const view = (value, options = {}) => JSON.parse(jsonView(value, options, "report"));

@@ -8,13 +8,15 @@
 
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
-import { hasBuiltinEslintExecutor } from "@/infrastructure/eslint/base-eslint-config.js";
+
+import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { hasBuiltinEslintExecutor } from "#src/infrastructure/eslint/base-eslint-config.js";
 import {
   builtinEslintExecutorAvailability,
   shippedEslintIntegrations,
-} from "@/infrastructure/eslint/integration-descriptors.js";
-import { collectRuleDefinitions, lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { repositoryControlCoverage } from "@/composition/control-coverage.js";
+} from "#src/infrastructure/eslint/integration-descriptors.js";
 
 const integrations = new Set(["core-rule", "eslint-plugin", "custom-eslint-rule"]);
 const key = ({ provider, integration, rule }) => `${provider}:${integration}:${rule}`;

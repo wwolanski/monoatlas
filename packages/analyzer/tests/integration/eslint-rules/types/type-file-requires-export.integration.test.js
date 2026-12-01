@@ -10,7 +10,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import typeFileRequiresExport from "@/infrastructure/eslint/rules/types/type-file-requires-export.js";
+import typeFileRequiresExport from "#src/infrastructure/eslint/rules/types/type-file-requires-export.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

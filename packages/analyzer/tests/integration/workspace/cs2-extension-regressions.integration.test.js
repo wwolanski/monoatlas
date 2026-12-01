@@ -6,16 +6,18 @@
  * @expect The analyzer reports the verified result: recognizes only a neutral empty literal without importing candidate code
  */
 
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { EventEmitter } from "node:events";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn }));
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
 import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";

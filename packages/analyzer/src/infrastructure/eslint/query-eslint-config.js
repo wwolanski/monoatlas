@@ -64,5 +64,3 @@ export function createQueryEslintConfigs({ files, typedFiles } = {}) {
 
   return configs;
 }
-
-export { queryEslintPlugin };

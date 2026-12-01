@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import process from "node:process";
 
 process.on("message", async ({ type, id, context = {} } = {}) => {

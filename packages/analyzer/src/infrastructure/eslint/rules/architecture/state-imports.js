@@ -1,7 +1,7 @@
+import { propertyName, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { propertyName, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 
 function bindingPath(pattern, name, path = []) {
   if (pattern.type === "Identifier") return pattern.name === name ? path : null;

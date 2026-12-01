@@ -1,5 +1,5 @@
-import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 
 const ANALYSIS_API_VERSION = "repoatlas.analysis/v2";
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

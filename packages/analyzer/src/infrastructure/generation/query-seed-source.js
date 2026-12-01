@@ -1,7 +1,7 @@
-import { renderSeedImportBlock as importBlock } from "#src/infrastructure/generation/seed-import-order.js";
-import { createQuerySeedTooling } from "#src/infrastructure/generation/query-seed-tooling.js";
-import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import { resolveQueryExamplePaths } from "#src/domain/architecture/query-example.js";
+import { createQuerySeedTooling } from "#src/infrastructure/generation/query-seed-tooling.js";
+import { renderSeedImportBlock as importBlock } from "#src/infrastructure/generation/seed-import-order.js";
+import { exampleFilename, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 
 const quote = JSON.stringify;
 

@@ -1,8 +1,8 @@
+import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import {
   xstateActorProviderSource, xstateActorTypesSource, xstateBindingSource, xstateCompositionProviderSource,
   xstateContextSource, xstateEffectSource, xstateMachineSource, xstatePanelSource, xstateTypesSource,
 } from "#src/infrastructure/generation/xstate-runtime-source.js";
-import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 
 /** Render pure workflow logic, injected effects and feature-scoped React actors. */
 export function createXstateSeedSource(design, references, sourceEntries, integrations, selectedExamples = [], startersEnabled = design.selection.starters !== false) {

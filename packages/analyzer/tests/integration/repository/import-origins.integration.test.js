@@ -9,9 +9,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createImportOrigins } from "@/infrastructure/repository/import-origins.js";
-import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
+
+import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const roots = [];
 afterEach(() => {

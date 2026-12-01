@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+
+import ts from "typescript";
 import { parseDocument, stringify } from "yaml";
-import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
+
 import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
-import ts from "typescript";
 
 const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
 const REPOATLAS_ESLINT_TSCONFIG = ".repoatlas/tsconfig.eslint.json";

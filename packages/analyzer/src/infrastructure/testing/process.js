@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
-import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import fs from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
+import path from "node:path";
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const TERM_GRACE_MS = 200;
@@ -20,20 +21,20 @@ export function resolvePackage(root, name) {
     while (directory !== path.dirname(directory)) {
       const candidate = path.join(directory, "package.json");
       try {
-        const data = JSON.parse(require("node:fs").readFileSync(candidate, "utf8"));
+        const data = JSON.parse(readFileSync(candidate, "utf8"));
         if (data.name === name) { manifest = candidate; break; }
       } catch { /* keep walking package parents */ }
       directory = path.dirname(directory);
     }
   }
   if (!manifest) throw new Error(`Could not resolve the installed ${name} package from ${root}.`);
-  const value = JSON.parse(require("node:fs").readFileSync(manifest, "utf8"));
+  const value = JSON.parse(readFileSync(manifest, "utf8"));
   return { name, version: value.version, manifest, require };
 }
 
 export function packageBinary(root, packageName, binaryName) {
   const pkg = resolvePackage(root, packageName);
-  const manifest = JSON.parse(pkg.require("node:fs").readFileSync(pkg.manifest, "utf8"));
+  const manifest = JSON.parse(readFileSync(pkg.manifest, "utf8"));
   const binary = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.[binaryName];
   if (!binary) throw new Error(`The installed ${packageName} package does not expose ${binaryName}.`);
   return { ...pkg, executable: process.execPath, args: [path.resolve(path.dirname(pkg.manifest), binary)] };

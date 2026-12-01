@@ -6,15 +6,17 @@
  * @expect The analyzer reports the verified result: restores exact user source and config after an interrupted extraction and recovers idempotently
  */
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
 import { planRepositoryChange, recoverRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

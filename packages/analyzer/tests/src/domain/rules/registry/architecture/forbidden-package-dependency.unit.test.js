@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { forbiddenPackageDependency } from "@/domain/rules/registry/architecture/forbidden-package-dependency.js";
+import { forbiddenPackageDependency } from "#src/domain/rules/registry/architecture/forbidden-package-dependency.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-018 forbiddenPackageDependency", () => {

@@ -1,6 +1,6 @@
 import { evaluateStateSelector } from "#src/domain/architecture/state-policy-contract.js";
-import { propertyName, stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { selectorRuntimeDependencies as runtimeDefinition, selectorExternalEffects as effectDefinition, selectorInputMutation as mutationDefinition } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import { propertyName, stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
 const mutators = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);

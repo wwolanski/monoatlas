@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 
 describe("architectureMessages", () => {
   it("exports unique active successors for architecture requirements", () => {

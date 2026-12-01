@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureConfigSchema, architectureDecisionCatalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "@/public/architecture.js";
-import { resolveArchitecturePath } from "@/domain/architecture/node-inspection.js";
-import { validateArchitectureCatalog } from "@/domain/architecture/validate-catalog.js";
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
+import { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
+import { architectureConfigSchema, architectureDecisionCatalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "#src/public/architecture.js";
 
 describe("UI state action organization", () => {
   it.each(["react", "zustand", "custom"].flatMap((engine) => ["colocated", "directory"].flatMap((selectors) =>

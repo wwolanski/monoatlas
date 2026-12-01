@@ -1,21 +1,21 @@
-import { resolveRepositoryModel, resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
+import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
+import { resolveRuleApplications } from "#src/composition/rule-applications.js";
+import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
 import { importRuleScopesForPath } from "#src/domain/architecture/import-model.js";
-import { resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "#src/composition/policy-effects.js";
-import { resolveRuleApplications } from "#src/composition/rule-applications.js";
-import { inspectPackageContract, resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
-import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { inspectPackageContract, resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { inspectPackageContext } from "#src/domain/architecture/package-inspection.js";
+import { getArchitecturePolicyInspection } from "#src/domain/architecture/policy-projection.js";
+import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { resolveRepositoryModel, resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
-import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
-
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
-import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
 

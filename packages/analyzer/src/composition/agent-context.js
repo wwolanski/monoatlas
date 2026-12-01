@@ -1,18 +1,18 @@
 import { queryAgentContext } from "#src/application/inspection/query-agent-context.js";
+import { inspectRepositoryPath } from "#src/composition/inspection.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { observeAgentContextSources } from "#src/infrastructure/repository/agent-context-observation.js";
 import { observeInspectionTarget } from "#src/infrastructure/repository/path-inspection.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
-import { inspectRepositoryPath } from "#src/composition/inspection.js";
-import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
-import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
-import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
-import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
 import { collectServerPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
-import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
+import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
+import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 
 const inside = (parent, child) => child === parent || child.startsWith(`${parent}/`);
 

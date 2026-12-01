@@ -6,13 +6,15 @@
  * @expect The analyzer reports the verified result: reports independent public severities through the real ESLint API
  */
 
+import vitest from "@vitest/eslint-plugin";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { createVitestEslintConfigs } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+
 import { createConfig } from "../../support/create-config.js";
-import { createVitestEslintConfigs, vitestEslintPlugin } from "@/infrastructure/eslint/vitest-eslint-config.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
 
 const paths = {
   source: "client/src",
@@ -99,7 +101,7 @@ describe("createVitestEslintConfigs", () => {
       files: ["client/tests/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"],
       ignores: ["client/tests/e2e/**", "**/node_modules/**", "**/dist/**"],
     });
-    expect(configs[0].plugins.vitest).not.toBe(vitestEslintPlugin);
+    expect(configs[0].plugins.vitest).not.toBe(vitest);
     expect(configs[0].plugins.vitest.rules["valid-title"].meta.messages["VITEST-027::emptyTitle"]).toBe("{{repoatlasMessage}}");
     expect(configs[0].languageOptions).toBeUndefined();
   });

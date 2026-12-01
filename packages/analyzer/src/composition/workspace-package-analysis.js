@@ -1,17 +1,18 @@
 import path from "node:path";
+
 import { minimatch } from "minimatch";
 
-import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
-import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import {
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
   workspaceCommandFlags,
 } from "#src/application/analysis/command-selection.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
+import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { createWorkspaceClientLintSession } from "#src/infrastructure/eslint/workspace-client-lint.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);

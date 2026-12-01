@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { architectureDecisionCatalog, createReferenceArchitecture, getArchitectureOptions, getArchitecturePolicyInspection, getPolicyEffectMetadata, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 
 const styleEffects = (reference) => getPolicyEffectMetadata([reference]).effects

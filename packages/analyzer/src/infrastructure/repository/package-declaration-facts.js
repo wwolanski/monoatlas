@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import path from "node:path";
 import { isBuiltin } from "node:module";
+import path from "node:path";
+
 import ts from "typescript";
 
 const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];

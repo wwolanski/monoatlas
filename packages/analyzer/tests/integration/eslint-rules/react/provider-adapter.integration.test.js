@@ -6,11 +6,11 @@
  * @expect The analyzer reports the verified result: keeps provider routes and registered React IDs in exact agreement
  */
 
-import { describe, expect, it } from "vitest";
 import { Linter } from "eslint";
+import { describe, expect, it } from "vitest";
 
-import { reactMessages } from "@/domain/rules/registry/react/index.js";
-import { createReactProviderAdapter, reactProviderMappings } from "@/infrastructure/eslint/react-provider-adapter.js";
+import { reactMessages } from "#src/domain/rules/registry/react/index.js";
+import { createReactProviderAdapter, reactProviderMappings } from "#src/infrastructure/eslint/react-provider-adapter.js";
 
 function lint(code, {
   ruleControls = {},

@@ -1,8 +1,8 @@
 import { compareArchitectureChange, recordPortTransitionObservation } from "#src/application/changes/change-comparison.js";
-import { planApiMigration } from "#src/application/changes/plan-api-migration.js";
-import { authorApplicationExternalPackageContracts, planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
 import { recordContractTransitionObservation } from "#src/application/changes/contract-transition.js";
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
+import { planApiMigration } from "#src/application/changes/plan-api-migration.js";
+import { authorApplicationExternalPackageContracts, planLibraryIntegration } from "#src/application/changes/plan-library-integration.js";
 import { createClientAnalysisContext } from "#src/domain/configuration/repository-config.js";
 import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
 

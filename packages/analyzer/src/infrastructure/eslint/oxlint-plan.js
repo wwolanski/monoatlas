@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-import { collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { oxlintConsistentTypeImportsRoute } from "#src/infrastructure/eslint/oxlint-consistent-type-imports.js";
 import { dependsOnSharedLiveness, isExternalPluginRule, oxlintRule, ruleImplementation } from "#src/infrastructure/eslint/oxlint-rules.js";
 import { isJsonData, oxlintBridgeSettings } from "#src/infrastructure/eslint/oxlint-settings.js";

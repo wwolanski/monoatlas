@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { readRepositoryConfig } from "@repoatlas/analyzer/config";
-import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
+
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
+import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
 import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 

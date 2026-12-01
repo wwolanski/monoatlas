@@ -1,15 +1,16 @@
-import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
-import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
-import { lintMessageRegistry, mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
-import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
-import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
-import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/domain/architecture/analysis-scope.js";
 import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
+import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/domain/architecture/analysis-scope.js";
+import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { repositorySystemInputPaths } from "#src/domain/architecture/system-model.js";
+import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
+import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
+import { mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
 function analysisPolicy(configModel) {

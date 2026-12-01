@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { analyzeWorkspace } from "@/application/analysis/analyze-workspace.js";
+
+import { analyzeWorkspace } from "#src/application/analysis/analyze-workspace.js";
 
 describe("workspace ESLint argument contract", () => {
   it.each(["check", "repo", "typecheck", "dead-code"])("rejects autofix outside lint in the public analysis flow: %s", async (command) => {

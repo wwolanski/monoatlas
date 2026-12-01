@@ -6,10 +6,10 @@
  * @expect The CLI satisfies this scenario: lists recipe IDs, versions, and initial examples in JSON and help
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";

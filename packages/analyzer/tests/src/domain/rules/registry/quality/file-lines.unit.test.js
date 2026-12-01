@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { fileLines } from "@/domain/rules/registry/quality/file-lines.js";
+import { fileLines } from "#src/domain/rules/registry/quality/file-lines.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUALITY-001 fileLines", () => {

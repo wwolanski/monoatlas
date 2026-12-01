@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { unnecessaryTypeExport } from "@/domain/rules/registry/types/unnecessary-type-export.js";
+import { unnecessaryTypeExport } from "#src/domain/rules/registry/types/unnecessary-type-export.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-003 unnecessaryTypeExport", () => {

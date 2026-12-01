@@ -1,4 +1,5 @@
 import tseslint from "typescript-eslint";
+
 import { misusedPromiseMessages } from "#src/domain/rules/registry/typescript/no-misused-promises.js";
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
 import { createVitestTypedContextRules } from "#src/infrastructure/eslint/vitest-typed-context.js";

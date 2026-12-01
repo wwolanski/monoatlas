@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
-import { analyzeWorkspace } from "../../../src/application/analysis/analyze-workspace.js";
-import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
 import { analyzeRepository as analyzePublicRepository } from "@repoatlas/analyzer";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+import { analyzeWorkspace } from "../../../src/application/analysis/analyze-workspace.js";
 
 function setup({ scope, command = "check", apps, servers, packages, graphChanges = {} } = {}) {
   const declaredApps = apps ?? [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   createServerArchitecture,
   getRepositoryModelReference,
@@ -6,6 +7,7 @@ import {
   resolveRepositoryModel,
   validateRepositoryModelConfig,
 } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const fastify = (overrides = {}) => ({

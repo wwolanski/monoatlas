@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { crossModuleDeepImport } from "@/domain/rules/registry/architecture/cross-module-deep-import.js";
+import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-007 crossModuleDeepImport", () => {

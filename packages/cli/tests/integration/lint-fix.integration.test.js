@@ -9,10 +9,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+import { defineMessage } from "@repoatlas/analyzer/extension";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { defineMessage } from "@repoatlas/analyzer/extension";
+import { runRepoAtlas } from "#cli/run-cli.js";
+
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

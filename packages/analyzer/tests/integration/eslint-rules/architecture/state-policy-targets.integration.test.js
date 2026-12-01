@@ -9,15 +9,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
-import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
-import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import stable from "@/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
-import atomic from "@/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import atomic from "#src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
+import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
+import stable from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-policy-targets-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

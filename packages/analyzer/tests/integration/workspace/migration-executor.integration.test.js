@@ -6,17 +6,19 @@
  * @expect The analyzer reports the verified result: reanalyzes imports and observes their new targets after apply in the same process
  */
 
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
+
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { canonicalJson } from "@/domain/architecture/canonical-json.js";
-import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 
 const roots = [];
 const api = "client/src/features/orders/infrastructure/api";

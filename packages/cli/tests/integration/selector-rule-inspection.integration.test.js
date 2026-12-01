@@ -12,8 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { explicitFixtureConfig } from "../../../analyzer/tests/support/explicit-fixture-config.js";
+import { runRepoAtlas } from "#cli/run-cli.js";
+
+import { explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

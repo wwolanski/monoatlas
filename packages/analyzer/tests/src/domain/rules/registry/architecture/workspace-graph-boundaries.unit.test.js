@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("workspace graph package and application boundary rules", () => {
   it("retains BOUNDARY-017/018 executor identities and declares graph evidence", () => {

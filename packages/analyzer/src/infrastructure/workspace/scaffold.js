@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
+import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
+import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
-import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
-import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
-import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
-import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 export const CUSTOM_RULES_DIR = ".repoatlas";
 

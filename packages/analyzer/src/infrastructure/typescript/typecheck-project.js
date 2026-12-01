@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { CONSUMER_TYPESCRIPT_VERSION } from "#src/domain/architecture/consumer-typescript.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";

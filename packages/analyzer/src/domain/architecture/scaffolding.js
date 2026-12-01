@@ -1,9 +1,8 @@
 import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
-import { getSeedExclusionReason } from "#src/domain/architecture/seed-selection.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
-
 import { normalizeSeedRuntime } from "#src/domain/architecture/seed-runtime.js";
+import { getSeedExclusionReason } from "#src/domain/architecture/seed-selection.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 

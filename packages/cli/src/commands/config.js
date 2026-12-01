@@ -1,8 +1,9 @@
-import { writeJson } from "#cli/presentation/write-json.js";
 import {
   readRepositoryConfig,
   resolveRepositoryConfig,
 } from "@repoatlas/analyzer/config";
+
+import { writeJson } from "#cli/presentation/write-json.js";
 
 const apiVersion = "repoatlas.config-proposal/v1";
 

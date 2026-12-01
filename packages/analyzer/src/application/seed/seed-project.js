@@ -1,12 +1,12 @@
-import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { applicationCatalog, normalizeApplications, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
-import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
-import { getSeedExampleAvailability, selectActiveSeedSelection } from "#src/domain/architecture/seed-selection.js";
-import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
-import { normalizeSeedRuntime } from "#src/domain/architecture/seed-runtime.js";
+import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
 import { normalizeSeedSelection, mapping, featureName } from "#src/domain/architecture/scaffolding.js";
+import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { normalizeSeedRuntime } from "#src/domain/architecture/seed-runtime.js";
+import { getSeedExampleAvailability, selectActiveSeedSelection } from "#src/domain/architecture/seed-selection.js";
 
 /**
  * @typedef {object} SeedOperations

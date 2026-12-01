@@ -1,4 +1,5 @@
 import fs from "node:fs";
+
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint } from "#src/infrastructure/repository/change-observation.js";
 

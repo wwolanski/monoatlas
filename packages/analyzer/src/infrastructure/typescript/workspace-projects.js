@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import typescript from "typescript";
+
 import { declaredTypeScriptProjects } from "#src/infrastructure/typescript/consumer-compiler.js";
 
 const relative = (root, file) => path.relative(root, file).split(path.sep).join("/");

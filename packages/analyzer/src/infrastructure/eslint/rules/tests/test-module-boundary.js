@@ -1,3 +1,6 @@
+import { testsMessages } from "#src/domain/rules/registry/tests/index.js";
+import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
+import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   featureForFile,
@@ -5,10 +8,7 @@ import {
   isFeatureEntrypoint,
   staticModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { testsMessages } from "#src/domain/rules/registry/index.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
-import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
-import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
 
 const crossModuleMessage = testsMessages.crossModulePrivateImport.message;
 

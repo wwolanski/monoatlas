@@ -9,11 +9,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
+
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+
 import { createConfig } from "../../support/create-config.js";
-import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-config-"));
 fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repoatlas-state-config-fixture", private: true, type: "module" }));

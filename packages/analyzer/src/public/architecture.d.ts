@@ -1,73 +1,30 @@
+import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type {
   PortAdapterGraph,
-  ArchitectureRequirement,
   PolicyEffectCatalog,
   PolicyEffectInstance,
   PolicyEffectMetadata,
   ArchitecturePolicyModel,
-  PolicyModelBoundary,
-  ResolvedPolicyEffect,
-  PolicyEffectEvaluation,
-  PolicyEffectProjectionSupport,
-  PolicyEffectContext,
-  PolicyEffectContextInput,
-  PolicyEffectLocation,
   ArchitecturePolicyProjection,
   ArchitecturePolicyInspection,
   ArchitectureControlExplanation,
   PolicyEffectComparison,
-  PolicyEffectComparisonEntry,
   RuleArchitectureMetadata,
-  ArchitectureLayer,
-  ArchitectureScope,
-  ArchitectureRecordScope,
-  ArchitectureRecordSource,
   ArchitectureNodeKind,
-  ArchitectureNodePresence,
-  ArchitectureFileRequirement,
-  ArchitectureCoverage,
-  ArchitectureContentKind,
-  ArchitectureSeedSelection,
-  ArchitectureStatePolicy,
-  SemanticIdentity,
-  ArchitectureNodeContribution,
-  ArchitectureFlowDefinition,
-  ArchitectureDecisionOption,
-  ArchitectureDecisionDefinition,
-  ArchitectureExtensionDefinition,
-  ArchitectureModuleDefinition,
-  ArchitectureBlueprintDefinition,
-  ArchitecturePolicyCheckDefinition,
-  ArchitecturePolicyDefinition,
-  ArchitectureConfigurationCategory,
   ArchitectureDecisionCatalog,
-  ArchitecturePresetDefinition,
-  ArchitecturePresetSelection,
   ArchitecturePresetRecord,
   ArchitectureSelections,
-  ArchitectureFeatureSelections,
-  ArchitectureLayerPaths,
-  DecisionArchitectureInput,
   ArchitectureInput,
-  ExplicitArchitectureFeature,
   ExplicitArchitecture,
   ExplicitArchitectureIssue,
   ExplicitArchitectureOptions,
-  NormalizedDecisionArchitecture,
   NormalizedArchitecture,
   ArchitectureDecisionRecord,
-  ArchitectureExtensionRecord,
-  ArchitectureOrigin,
   ArchitectureReferenceNode,
-  DecisionArchitectureReferenceNode,
-  ArchitectureModuleRecord,
   ArchitecturePolicyBinding,
   ArchitectureFlow,
   ArchitectureNodeInspection,
-  ArchitectureOptionReason,
-  ArchitectureChoiceOption,
   ArchitectureOptions,
-  ControlStatus,
   ControlExecutor,
   ExecutionEvidence,
   ControlCoverage,
@@ -77,50 +34,32 @@ import type {
   ImportBoundaryEndpoint,
   ImportBoundaryPolicy,
   ImportBoundaryCatalog,
-  ArchitectureImportContext,
-  ArchitectureImportExplicitPortPolicy,
-  ArchitectureImportPortAdapterPolicy,
   ArchitectureImportModel,
-  ArchitectureImportStatus,
-  ArchitectureImportTarget,
   ArchitectureImportProjection,
-  ArchitectureSeedEntry,
   ArchitectureSeedPlan,
   SeedSelection,
-  SeedPaths,
   SeedRuntime,
   SeedRuntimeAdapter,
   SeedDesign,
-  SeedProjectEntry,
   SeedProject,
   SeedDesignOptions,
   SeedPresetMetadata,
-  ArchitectureChangeScope,
-  ApplicationChangeScope,
   ArchitectureContractChangeRequest,
-  AddFeatureApplicationScope,
-  ArchitectureChangeRequest,
-  ConfigurePortsAndAdaptersChangeRequest,
   ArchitectureChangeObservation,
-  ArchitectureValueChange,
-  ArchitectureBoundaryShape,
-  ArchitecturePortTransitionPreview,
   ArchitectureChangeComparison as ArchitectureChangeModelComparison,
   ReferenceArchitecturePaths,
   ReferenceArchitectureOptions,
   ArchitectureJsonSchema,
   ClientTestingOptions,
-  ApplicationDeclaration,
   Applications,
   ResolvedClientApplication,
   ClientTestingPlan,
   PackageTestingOptions,
-  LibraryIntegrationPackage,
-  LibraryIntegrationDefinition,
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+import type { PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/domain/architecture/testing-system.js";
 export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingFinding, TestingSystemIssue } from "#src/domain/architecture/testing-system.js";
@@ -185,15 +124,15 @@ export interface AddPackageChangeRequest {
   readonly workspaceId: string;
   readonly name: string;
   readonly root: string;
-  readonly blueprint: import("#src/domain/architecture/repository-model.js").PackageContract["kind"];
+  readonly blueprint: PackageContract["kind"];
   readonly distribution: "source" | "publishable";
   readonly examples: boolean;
   readonly consumers: readonly string[];
 }
 export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples">): {
-  readonly capabilities: readonly import("#src/domain/architecture/repository-model.js").PackageCapability[];
-  readonly contract: import("#src/domain/architecture/repository-model.js").PackageContract;
-  readonly policy: import("#src/domain/architecture/repository-model.js").RepositoryPackage["policy"];
+  readonly capabilities: readonly PackageCapability[];
+  readonly contract: PackageContract;
+  readonly policy: RepositoryPackage["policy"];
   readonly files: readonly { readonly path: string; readonly contents: string }[];
 };
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
@@ -212,8 +151,6 @@ export interface RepositorySeedProject {
   readonly fingerprint: string;
 }
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
-import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
-import type { RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
 export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/domain/architecture/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */
@@ -232,7 +169,7 @@ export function resolveRuleApplications(input?: {
   readonly rules?: Readonly<Record<string, unknown>>;
   readonly registry?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }): RuleApplicationModel;
-export function compareRuleApplications(before: RuleApplicationModel, after: RuleApplicationModel): import("#src/domain/rules/rule-applications.js").RuleApplicationComparison;
+export function compareRuleApplications(before: RuleApplicationModel, after: RuleApplicationModel): RuleApplicationComparison;
 export type {
   PolicyEffectKind,
   PolicyEffectPurpose,

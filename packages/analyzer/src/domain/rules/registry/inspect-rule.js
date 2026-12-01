@@ -1,4 +1,5 @@
 import Ajv2020 from "ajv/dist/2020.js";
+
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };

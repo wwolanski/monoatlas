@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
-import { assertRuleContext, RULE_ENTRY_KINDS, RULE_SUBJECTS } from "@/domain/rules/registry/rule-contract.js";
-import { inspectRule, validateRuleConfiguration, validateRuleData, validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
+
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { inspectRule, validateRuleConfiguration, validateRuleData, validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js";
+import { assertRuleContext, RULE_ENTRY_KINDS, RULE_SUBJECTS } from "#src/domain/rules/registry/rule-contract.js";
 
 describe("stable rule contract", () => {
   const rule = (extra = {}) => defineMessage({ code: "PURITY-901", summary: "Input {{name}} stays unchanged.", reason: "Preserve {{name}}.", fix: "Create a copy.", subject: "input-write", ...extra });

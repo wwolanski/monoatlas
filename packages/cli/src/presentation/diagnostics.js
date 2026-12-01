@@ -1,4 +1,5 @@
 import { diagnosticsSummary, formatDiagnostic } from "@repoatlas/analyzer/core";
+
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
 import { executionOutcomeCounts } from "#cli/presentation/execution.js";
 import { writeJson } from "#cli/presentation/write-json.js";

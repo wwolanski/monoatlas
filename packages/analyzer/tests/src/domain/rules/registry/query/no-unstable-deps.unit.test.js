@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noUnstableDeps } from "@/domain/rules/registry/query/no-unstable-deps.js";
+import { noUnstableDeps } from "#src/domain/rules/registry/query/no-unstable-deps.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-004 stable hook dependencies", () => {

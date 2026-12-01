@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+
 import { compareRepositoryDesigns, createRepositoryDesign, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
+import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
 import { compareAnalysisReports } from "../../../../src/domain/architecture/analysis-comparison.js";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 function report(overrides = {}) {
   return {

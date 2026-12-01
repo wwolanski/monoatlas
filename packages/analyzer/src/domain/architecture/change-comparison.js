@@ -1,12 +1,12 @@
-import { getArchitectureChangeCapability, validateArchitectureChangeCapability } from "#src/domain/architecture/change-capabilities.js";
-import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveApplicationPaths, resolveClientApplication } from "#src/domain/architecture/applications.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { getArchitectureChangeCapability, validateArchitectureChangeCapability } from "#src/domain/architecture/change-capabilities.js";
 import { normalizeClientTesting, resolveClientTesting } from "#src/domain/architecture/client-testing.js";
+import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
+import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
-import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 
 function mapping(value, field, keys) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${field} must be a mapping.`);

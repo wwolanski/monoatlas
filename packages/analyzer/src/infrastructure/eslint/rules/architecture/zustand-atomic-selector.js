@@ -1,4 +1,5 @@
 import granularSelectors from "eslint-plugin-granular-selectors";
+
 import { isGranularPluginReport, zustandContext } from "#src/infrastructure/eslint/rules/architecture/zustand-context.js";
 
 const granularRule = granularSelectors.rules["granular-selectors"];

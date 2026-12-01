@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
+import { repositoryModelCatalog } from "#src/domain/architecture/repository-model.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { readPackageManifest, scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
 import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { repositoryModelCatalog } from "#src/domain/architecture/repository-model.js";
 
 function gitWorktreePaths(root) {
   const git = spawnSync("git", ["--no-optional-locks", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {

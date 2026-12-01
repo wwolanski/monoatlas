@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseArguments } from "#cli/arguments.js";
-import { runRepoAtlas } from "@cli/run-cli.js";
+import { runRepoAtlas } from "#cli/run-cli.js";
 
 describe("analysis CLI options", () => {
   it("collects repeated owner and affected paths without forwarding analysis controls", () => {

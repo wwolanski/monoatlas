@@ -1,6 +1,7 @@
+import { minimatch } from "minimatch";
+
 import { normalizePath } from "#src/domain/configuration/paths.js";
 
-import { minimatch } from "minimatch";
 
 const CONTROL_KEYS = new Set([
   "enabled",

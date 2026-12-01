@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { runtimeConstruct } from "@/domain/rules/registry/types/runtime-construct.js";
+import { runtimeConstruct } from "#src/domain/rules/registry/types/runtime-construct.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-002 runtimeConstruct", () => {

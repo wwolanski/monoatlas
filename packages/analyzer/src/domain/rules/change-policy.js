@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { collectRuleDefinitions, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 
 // Static change planning cannot execute extensions to discover their registry.
 // Validate built-ins fully and leave syntactically public custom IDs to the

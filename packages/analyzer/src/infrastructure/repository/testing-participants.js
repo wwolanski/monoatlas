@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+
 import { minimatch } from "minimatch";
+import ts from "typescript";
 
 const slash = (value) => value.split(path.sep).join("/");
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);

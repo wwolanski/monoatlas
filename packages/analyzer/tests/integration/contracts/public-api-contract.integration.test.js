@@ -6,20 +6,22 @@
  * @expect The analyzer reports the verified result: preserves every M0 binding at its planned public destination
  */
 
-import { createConfig } from "@repoatlas/analyzer/eslint";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
-  validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
 import { comparePolicyEffects, createReferenceArchitecture, createSeedDesign, createSeedProject,
   explainArchitectureControl, getArchitecturePolicyInspection, getArchitecturePolicyProjection,
   getRuleArchitectureMetadata, resolveArchitecturePolicyModel, previewArchitectureDecision,
   reconcileArchitectureDecision, resolveRuleApplications, compareRuleApplications } from "@repoatlas/analyzer/architecture";
+import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
+  validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
+import { createConfig } from "@repoatlas/analyzer/eslint";
 import { loadWorkspaceCustomization, planRepositoryChange, recoverRepositoryChangePlan, saveRepositoryChangePlan,
   seedWorkspace, syncWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 

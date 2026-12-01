@@ -18,10 +18,11 @@ import {
   evaluateImportBoundaryPolicies,
   importBoundaryPolicyCatalog,
   validateImportBoundaryCatalog,
-} from "@/domain/architecture/import-boundary-policies.js";
-import { createImportBoundaryPolicies } from "@/infrastructure/eslint/import-boundary-policies.js";
+} from "#src/domain/architecture/import-boundary-policies.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
+
 import { createConfig } from "../../support/create-config.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

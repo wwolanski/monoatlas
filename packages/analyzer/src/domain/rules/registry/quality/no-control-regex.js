@@ -1,5 +1,5 @@
-import { defineMessage, withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { defineMessage, withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 const definition = defineMessage({
   code: "QUALITY-002",

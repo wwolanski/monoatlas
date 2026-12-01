@@ -6,20 +6,22 @@
  * @expect The analyzer reports the verified result: explains the supported ESLint projection when a server application is selected
  */
 
-import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
-import { createConfig as createPublicConfig } from "@repoatlas/analyzer/eslint";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 
-import passThroughRule from "@/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
-import { createConfig } from "../../support/create-config.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import passThroughRule from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
 import { createServerArchitecture, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { createConfig as createPublicConfig } from "@repoatlas/analyzer/eslint";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+import { createConfig } from "../../support/create-config.js";
 
 describe("config paths", () => {
   it("explains the supported ESLint projection when a server application is selected", () => {

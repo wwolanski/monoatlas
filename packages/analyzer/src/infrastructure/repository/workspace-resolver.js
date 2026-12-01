@@ -1,15 +1,17 @@
 import fs from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
+
 import semver from "semver";
 import ts from "typescript";
-import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
-import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
-import { typeScriptProjectMembership } from "#src/infrastructure/repository/typescript-project-membership.js";
-import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
+
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { typeDeclarationPackageName } from "#src/domain/architecture/type-declaration-package.js";
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { resolvePackageTarget } from "#src/infrastructure/repository/package-target.js";
+import { typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
+import { typeScriptProjectMembership } from "#src/infrastructure/repository/typescript-project-membership.js";
+import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/repository/workspace-inventory.js";
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
@@ -44,10 +46,16 @@ function installedTypeProvider(root, importer, importerManifest, importedPackage
   };
 }
 
-function sourceCandidates(filename, host, form = "import") {
+function sourceCandidates(filename, host, form = "import", kind = "value") {
   const extension = path.extname(filename);
   const alternatives = { ".js": [".ts", ".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
-  if (extension) return [filename, ...(alternatives[extension] ?? []).map((ext) => filename.slice(0, -extension.length) + ext)];
+  if (extension) {
+    const stem = filename.slice(0, -extension.length);
+    const candidates = [filename, ...(alternatives[extension] ?? []).map((ext) => `${stem}${ext}`)];
+    const declarations = { ".js": ".d.ts", ".mjs": ".d.mts", ".cjs": ".d.cts" };
+    if (kind === "type" && declarations[extension]) candidates.push(`${stem}${declarations[extension]}`);
+    return candidates;
+  }
   if (form === "require") return [filename, ...[".js", ".json", ".node"].map((ext) => filename + ext), ...[".js", ".json", ".node"].map((ext) => path.join(filename, `index${ext}`))];
   if (host === "node") return [filename];
   return [filename, ...sourceExtensions.map((ext) => filename + ext), ...sourceExtensions.map((ext) => path.join(filename, `index${ext}`))];
@@ -306,7 +314,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       publicEntry = entries.some((entry) => sourceCandidates(path.resolve(root, targetNode.root, entry), "browser").includes(target));
     }
     const candidates = assetQuery ? [target].filter(fileExists) : sourceCandidates(target, via === "package-export" ? "node" : host,
-      via === "package-export" ? "import" : via === "package-main" ? "require" : form).filter(fileExists);
+      via === "package-export" ? "import" : via === "package-main" ? "require" : form, kind).filter(fileExists);
     const direct = candidates[0];
     const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership) : [];
     const sourceTarget = assetQuery ? null : mapped.length === 1 ? mapped[0] : direct;

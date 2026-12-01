@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noRestDestructuring } from "@/domain/rules/registry/query/no-rest-destructuring.js";
+import { noRestDestructuring } from "#src/domain/rules/registry/query/no-rest-destructuring.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-002 tracked query properties", () => {

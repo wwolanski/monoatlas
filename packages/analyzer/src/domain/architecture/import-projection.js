@@ -1,8 +1,8 @@
-import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
-import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
-import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
 import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
+import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
+import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
 import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
+import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
 
 const unique = (values) => [...new Set(values)];
 const limitations = [

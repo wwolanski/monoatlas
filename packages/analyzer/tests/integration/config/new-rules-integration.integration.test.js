@@ -11,8 +11,9 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
+
+import { createConfig } from "../../support/create-config.js";
 
 const sharedRoot = fixturePath("shared", "eslint-project");
 const referenceRoot = fixturePath("eslint-rules", "reference-policies");

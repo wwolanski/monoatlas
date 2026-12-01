@@ -12,7 +12,9 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, it } from "vitest";
+
 import { runWorkspaceProviderPool } from "../../../src/infrastructure/repository/provider-pool.js";
 
 const compositionWorker = new URL("../../../src/composition/workspace-provider-worker.js", import.meta.url);

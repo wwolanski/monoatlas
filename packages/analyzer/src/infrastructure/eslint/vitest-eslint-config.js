@@ -1,13 +1,14 @@
-import vitest from "@vitest/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
+import vitest from "@vitest/eslint-plugin";
+
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
-import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
 import { withObservedVitestAssertions } from "#src/infrastructure/eslint/vitest-assertion-flow.js";
+import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 function vitestPluginWithObservedAssertions() {
   return {
@@ -146,5 +147,3 @@ export function createTestingSystemVitestEslintConfig({ files = [], ruleControls
   };
   return applyRuleControls([config], ruleControls, lintMessageRegistry, root)[0];
 }
-
-export { vitest as vitestEslintPlugin };

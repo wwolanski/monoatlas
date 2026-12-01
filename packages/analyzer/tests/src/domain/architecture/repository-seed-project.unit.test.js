@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
-import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
-import { createSystemSeedDesign, createSystemSeedProject } from "#src/composition/system-seed.js";
-import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
+import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
+import { createSystemSeedProject } from "#src/composition/system-seed.js";
+import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
+import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 function workspace(config, id, root) {

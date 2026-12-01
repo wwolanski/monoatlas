@@ -1,7 +1,5 @@
-import { normalizeServerSeedDesign, createServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
-
-export { createServerSeedDesign };
+import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const technicalReason = (path) => ({

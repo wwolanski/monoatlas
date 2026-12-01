@@ -9,10 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
+
 import { libraryIntegrationCatalog, materializeArchitecture, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
 import { generatedBrowserPackageContracts } from "../../../src/domain/architecture/generated-external-packages.js";
 
 const roots = [];

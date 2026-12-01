@@ -1,5 +1,5 @@
-import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 import { LINT_RULE_EXECUTOR_INTEGRATIONS } from "#src/domain/architecture/lint-executor.js";
+import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 
 export const CHECKER_CERTAINTIES = Object.freeze([
   "deterministic",

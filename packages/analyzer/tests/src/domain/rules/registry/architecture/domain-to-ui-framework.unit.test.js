@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { domainToUiFramework } from "@/domain/rules/registry/architecture/domain-to-ui-framework.js";
+import { domainToUiFramework } from "#src/domain/rules/registry/architecture/domain-to-ui-framework.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-011 domainToUiFramework", () => {

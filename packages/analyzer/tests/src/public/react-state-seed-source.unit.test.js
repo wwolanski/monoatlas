@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject } from "@/public/architecture.js";
+import { createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 
 function generated({ selector = "colocated", examples = false, engine = "react", excluded = [] } = {}) {
   const featureNames = ["orders"];

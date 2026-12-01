@@ -10,17 +10,20 @@ import fs from "node:fs";
 import { isBuiltin } from "node:module";
 import os from "node:os";
 import path from "node:path";
+
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { resolveWorkspaceAnalysisScope } from "../../../src/domain/architecture/analysis-scope.js";
+import { evaluateWorkspaceGraphResult } from "../../../src/domain/architecture/workspace-graph.js";
+import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
+import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
 import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
 import { createWorkspaceResolver } from "../../../src/infrastructure/repository/workspace-resolver.js";
-import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
-import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
-import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
-import { evaluateWorkspaceGraphResult } from "../../../src/domain/architecture/workspace-graph.js";
-import { resolveWorkspaceAnalysisScope } from "../../../src/domain/architecture/analysis-scope.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

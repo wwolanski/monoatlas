@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { previewArchitectureDecision, reconcileArchitectureDecision } from "@repoatlas/analyzer/architecture";
 
 describe("decision preview", () => {

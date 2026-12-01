@@ -1,22 +1,22 @@
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
+import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
+import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
 import { productionDependency } from "#src/domain/rules/registry/project/production-dependency.js";
 import { publishedTypesDependency } from "#src/domain/rules/registry/project/published-types-dependency.js";
-import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
-import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
-import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
 import { reactPlatformRules } from "#src/domain/rules/registry/project/react-platform.js";
-import { unresolvedImports } from "#src/domain/rules/registry/project/unresolved-imports.js";
-import { sourceDirectory } from "#src/domain/rules/registry/project/source-directory.js";
 import { referenceStructureRules } from "#src/domain/rules/registry/project/reference-structure.js";
+import { sourceDirectory } from "#src/domain/rules/registry/project/source-directory.js";
+import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
 import { unlistedDependencies } from "#src/domain/rules/registry/project/unlisted-dependencies.js";
+import { unresolvedImports } from "#src/domain/rules/registry/project/unresolved-imports.js";
 import { unusedDependencies } from "#src/domain/rules/registry/project/unused-dependencies.js";
 import { unusedDevDependencies } from "#src/domain/rules/registry/project/unused-dev-dependencies.js";
 import { unusedEnumMembers } from "#src/domain/rules/registry/project/unused-enum-members.js";
 import { unusedExports } from "#src/domain/rules/registry/project/unused-exports.js";
 import { unusedFiles } from "#src/domain/rules/registry/project/unused-files.js";
 import { unusedTypes } from "#src/domain/rules/registry/project/unused-types.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
-import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const knipInputs = [
   {

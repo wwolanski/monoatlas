@@ -1,7 +1,5 @@
-import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
-import { fastifyMessages } from "#src/domain/rules/registry/architecture/fastify.js";
-import { systemMessages } from "#src/domain/rules/registry/architecture/system.js";
-import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
+import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import {
   domainStateFramework,
   domainApplicationStore,
@@ -15,45 +13,47 @@ import {
   coreDirectIo,
   applicationDirectIo,
 } from "#src/domain/rules/registry/architecture/boundary-successors.js";
-import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
-import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
-import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
-import { stylePolicyMessages } from "#src/domain/rules/registry/architecture/style-policy.js";
-import { applicationToInfrastructure } from "#src/domain/rules/registry/architecture/application-to-infrastructure.js";
+import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
+import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
+import { domainToInfrastructureFramework } from "#src/domain/rules/registry/architecture/domain-to-infrastructure-framework.js";
+import { domainToInfrastructure } from "#src/domain/rules/registry/architecture/domain-to-infrastructure.js";
+import { domainToUiFramework } from "#src/domain/rules/registry/architecture/domain-to-ui-framework.js";
+import { domainToUi } from "#src/domain/rules/registry/architecture/domain-to-ui.js";
 import { explicitPortDependencies } from "#src/domain/rules/registry/architecture/explicit-port-dependencies.js";
+import { fastifyMessages } from "#src/domain/rules/registry/architecture/fastify.js";
+import { forbiddenPackageDependency } from "#src/domain/rules/registry/architecture/forbidden-package-dependency.js";
+import { infrastructureToUi } from "#src/domain/rules/registry/architecture/infrastructure-to-ui.js";
+import { innerLayerToComposition } from "#src/domain/rules/registry/architecture/inner-layer-to-composition.js";
+import { internalReExport } from "#src/domain/rules/registry/architecture/internal-re-export.js";
+import { browserPackageBoundary, productionToolingPackageBoundary, publicContractTypeBoundary } from "#src/domain/rules/registry/architecture/package-contract-boundaries.js";
+import { passThrough } from "#src/domain/rules/registry/architecture/pass-through.js";
 import {
   portApplicationDependencies,
   technicalApplicationDependencies,
   adapterPrivacy,
   adapterPortDeclaration,
 } from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
-import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
-import { crossModuleDeepImport } from "#src/domain/rules/registry/architecture/cross-module-deep-import.js";
-import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
-import { domainToInfrastructure } from "#src/domain/rules/registry/architecture/domain-to-infrastructure.js";
-import { domainToInfrastructureFramework } from "#src/domain/rules/registry/architecture/domain-to-infrastructure-framework.js";
-import { domainToUi } from "#src/domain/rules/registry/architecture/domain-to-ui.js";
-import { domainToUiFramework } from "#src/domain/rules/registry/architecture/domain-to-ui-framework.js";
-import { infrastructureToUi } from "#src/domain/rules/registry/architecture/infrastructure-to-ui.js";
-import { innerLayerToComposition } from "#src/domain/rules/registry/architecture/inner-layer-to-composition.js";
-import { internalReExport } from "#src/domain/rules/registry/architecture/internal-re-export.js";
-import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
-import { forbiddenPackageDependency } from "#src/domain/rules/registry/architecture/forbidden-package-dependency.js";
-import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/domain/rules/registry/architecture/workspace-graph-boundaries.js";
-import { browserPackageBoundary, productionToolingPackageBoundary, publicContractTypeBoundary } from "#src/domain/rules/registry/architecture/package-contract-boundaries.js";
-import { passThrough } from "#src/domain/rules/registry/architecture/pass-through.js";
 import { privateInfrastructure } from "#src/domain/rules/registry/architecture/private-infrastructure.js";
+import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
 import { productionToTests } from "#src/domain/rules/registry/architecture/production-to-tests.js";
 import { publicApiExportAlias } from "#src/domain/rules/registry/architecture/public-api-export-alias.js";
 import { publicApiWildcardExport } from "#src/domain/rules/registry/architecture/public-api-wildcard-export.js";
 import { publicInfrastructureExport } from "#src/domain/rules/registry/architecture/public-infrastructure-export.js";
 import { selfPublicEntrypointImport } from "#src/domain/rules/registry/architecture/self-public-entrypoint-import.js";
+import { serverBoundaryMessages } from "#src/domain/rules/registry/architecture/server-boundaries.js";
 import { sharedToApp } from "#src/domain/rules/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-to-feature.js";
+import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import { stylePolicyMessages } from "#src/domain/rules/registry/architecture/style-policy.js";
+import { systemMessages } from "#src/domain/rules/registry/architecture/system.js";
+import { uiHookPlacement } from "#src/domain/rules/registry/architecture/ui-hook-placement.js";
+import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
+import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/domain/rules/registry/architecture/ui-model-purity.js";
 import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-to-infrastructure.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/domain/rules/registry/architecture/workspace-graph-boundaries.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
-import { serverBoundaryMessages } from "#src/domain/rules/registry/architecture/server-boundaries.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 const architectureInputs = [
   {

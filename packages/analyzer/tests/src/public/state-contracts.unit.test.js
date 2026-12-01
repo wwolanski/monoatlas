@@ -13,7 +13,7 @@ import {
   materializeArchitecture,
   normalizeArchitecture,
   validateArchitectureCatalog,
-} from "@/public/architecture.js";
+} from "#src/public/architecture.js";
 
 const defaultPaths = { source: "src", features: "src/features", packages: null, tests: null };
 

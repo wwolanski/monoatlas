@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
-import { systemMessages } from "@/domain/rules/registry/architecture/system.js";
+import { systemMessages } from "#src/domain/rules/registry/architecture/system.js";
+import { validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("system contract rule registry", () => {
   it("registers separate public contracts for canonical imports, consumer versions, artifact drift, environment and auth intent", () => {

@@ -1,6 +1,7 @@
-import { createConfig as createRawConfig } from "@repoatlas/analyzer/eslint";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { authoredFixtureConfig, explicitFixtureConfig } from "./explicit-fixture-config.js";
+import { createConfig as createRawConfig } from "@repoatlas/analyzer/eslint";
+
+import { authoredFixtureConfig, explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 
 /** Build ESLint config from a complete authored fixture document. */
 export function createConfig(options = {}) {

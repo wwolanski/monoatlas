@@ -1,17 +1,17 @@
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
+import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
+import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
+import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
+import {
+  staticModuleSpecifier,
+} from "#src/infrastructure/repository/module-specifier-resolver.js";
 import {
   packageExportAllows,
   packageForFile,
   packageForSpecifier,
   packageLayerForFile,
 } from "#src/infrastructure/repository/package-context.js";
-import {
-  staticModuleSpecifier,
-} from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { architectureMessages } from "#src/domain/rules/registry/index.js";
-import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
-import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 
 function inspect(context, check) {
   const configuredSettings = context.settings?.repoatlas;

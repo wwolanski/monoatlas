@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { privatePackageImport } from "@/domain/rules/registry/architecture/private-package-import.js";
+import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-017 privatePackageImport", () => {

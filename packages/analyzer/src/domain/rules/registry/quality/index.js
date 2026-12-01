@@ -1,6 +1,6 @@
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { fileLines } from "#src/domain/rules/registry/quality/file-lines.js";
 import { noControlRegex } from "#src/domain/rules/registry/quality/no-control-regex.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 export const qualityMessages = {
   fileLines: withConfigurationInputs(fileLines, [

@@ -6,18 +6,20 @@
  * @expect The analyzer reports the verified result: previews without writes or extension execution and preserves inherited YAML on apply
  */
 
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createHash } from "node:crypto";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
+
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
-import { canonicalJson } from "@/domain/architecture/canonical-json.js";
-import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];

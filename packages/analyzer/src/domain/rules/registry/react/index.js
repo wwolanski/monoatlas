@@ -1,5 +1,5 @@
-import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 const sharedExecutor = "repoatlas-react-hooks";
 const subjects = {

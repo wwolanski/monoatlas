@@ -1,12 +1,14 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
-import ts from "typescript";
+
 import { Minimatch } from "minimatch";
-import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
+import ts from "typescript";
+
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { collectPackageContractFacts } from "#src/infrastructure/repository/package-contract-facts.js";
 import { createImportFactsCache } from "#src/infrastructure/repository/import-facts-cache.js";
+import { collectPackageContractFacts } from "#src/infrastructure/repository/package-contract-facts.js";
+import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 
 const typeDeclaration = /\.d\.[cm]?ts$/;
 const literalText = (node) => ts.isStringLiteralLike(node) ? node.text : null;

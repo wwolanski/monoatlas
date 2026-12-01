@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { internalReExport } from "@/domain/rules/registry/architecture/internal-re-export.js";
+import { internalReExport } from "#src/domain/rules/registry/architecture/internal-re-export.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("API-005 internalReExport", () => {

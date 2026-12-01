@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { createRequire } from "node:module";
+import path from "node:path";
 import { compileFunction } from "node:vm";
 
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";

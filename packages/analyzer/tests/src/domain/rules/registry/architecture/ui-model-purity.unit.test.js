@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
+
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("UI model policy successors", () => {

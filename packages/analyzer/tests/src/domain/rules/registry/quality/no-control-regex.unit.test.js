@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noControlRegex } from "@/domain/rules/registry/quality/no-control-regex.js";
+import { noControlRegex } from "#src/domain/rules/registry/quality/no-control-regex.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUALITY-002 noControlRegex", () => {

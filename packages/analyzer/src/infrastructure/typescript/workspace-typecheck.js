@@ -5,9 +5,9 @@ import {
   absoluteWorkspaceNodeRoot, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/infrastructure/repository/workspace-tool-support.js";
-import { buildWorkspaceProjectGraph, workspaceReferenceOutputsExist } from "#src/infrastructure/typescript/workspace-projects.js";
-import { runWorkspaceTypecheckProject } from "#src/infrastructure/typescript/typecheck-project.js";
 import { resolveConsumerTypeScript } from "#src/infrastructure/typescript/consumer-compiler.js";
+import { runWorkspaceTypecheckProject } from "#src/infrastructure/typescript/typecheck-project.js";
+import { buildWorkspaceProjectGraph, workspaceReferenceOutputsExist } from "#src/infrastructure/typescript/workspace-projects.js";
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
@@ -101,12 +101,15 @@ function typecheckContext({ root, config, inventory, selectedWorkspaceIds = null
   }
   for (const ownerNode of inventory.nodes.filter((node) => node.managed !== false)) {
     if (selectedWorkspaceIds && !selectedWorkspaceIds.has(ownerNode.id)) continue;
+    const ignored = new Set((inventory.excluded ?? [])
+      .filter((file) => file.workspaceId === ownerNode.id && file.reason === "configured-ignore")
+      .map((file) => path.resolve(root, file.path)));
     const sourceTs = Array.isArray(inventory.files)
-      ? [...inventory.files, ...(inventory.excluded ?? []).filter((file) => file.reason === "configured-ignore")]
-        .filter((file) => file.workspaceId === ownerNode.id && TS_EXTENSIONS.has(path.extname(file.path).toLowerCase())).map((file) => path.resolve(root, file.path))
+      ? inventory.files.filter((file) => file.workspaceId === ownerNode.id && TS_EXTENSIONS.has(path.extname(file.path).toLowerCase()))
+        .map((file) => path.resolve(root, file.path))
       : walkWorkspaceSourceFiles(absoluteWorkspaceNodeRoot(root, ownerNode), SOURCE_EXTENSIONS, SKIP_DIRECTORIES)
         .filter((file) => TS_EXTENSIONS.has(path.extname(file).toLowerCase()) && workspaceOwnerForPath(root, inventory, file)?.id === ownerNode.id);
-    const outside = sourceTs.filter((file) => !covered.has(file));
+    const outside = sourceTs.filter((file) => !ignored.has(file) && !covered.has(file));
     if (outside.length) {
       const owner = normalizeWorkspaceOwner(ownerNode);
       const message = `TypeScript files are outside configured projects for owner ${ownerNode.id}: ${outside.map((file) => relativeWorkspacePath(root, file)).join(", ")}.`;

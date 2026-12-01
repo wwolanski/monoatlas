@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { queryAgentContext } from "#src/application/inspection/query-agent-context.js";
 
 const declarations = [

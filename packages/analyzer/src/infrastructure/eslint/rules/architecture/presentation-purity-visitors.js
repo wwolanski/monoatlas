@@ -1,5 +1,5 @@
-import { propertyName, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { createBrowserEffectOrigin } from "#src/infrastructure/eslint/rules/architecture/browser-effect-origin.js";
+import { propertyName, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 
 const inputMutators = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
 const storageNames = new Set(["localStorage", "sessionStorage", "indexedDB"]);

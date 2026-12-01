@@ -1,10 +1,10 @@
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
-import { inspectEslintRule } from "@/infrastructure/eslint/provider-rule-inspection.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { inspectEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 
 const executor = "example/shared-selector-check";
 const sharedDefinition = (code, messageIds) => defineMessage({

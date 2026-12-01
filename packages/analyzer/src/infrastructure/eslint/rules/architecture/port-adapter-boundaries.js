@@ -1,15 +1,16 @@
 import path from "node:path";
+
 import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
-import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
 import {
   isRelativeSpecifier,
   resolveModuleSpecifier,
   staticModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
 
 const requirements = Object.freeze({
   "port-application-dependencies": { ruleId: "BOUNDARY-040", sourceRoles: ["application"] },

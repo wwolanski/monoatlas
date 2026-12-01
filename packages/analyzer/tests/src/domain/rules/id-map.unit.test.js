@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { RULE_SUBJECTS } from "@/domain/rules/registry/rule-contract.js";
-import { systemRuleIds } from "@/domain/architecture/system-rule-applications.js";
+import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { RULE_SUBJECTS } from "#src/domain/rules/registry/rule-contract.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../../..", import.meta.url));
 const mapRoot = path.join(repositoryRoot, "docs/archive/vision/implementation/atomic-rule-model");

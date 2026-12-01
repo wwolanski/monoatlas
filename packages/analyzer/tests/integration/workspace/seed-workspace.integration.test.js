@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { seedWorkspace } from "@/composition/seed-workspace.js";
-import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
+import { seedWorkspace } from "#src/composition/seed-workspace.js";
+import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
 

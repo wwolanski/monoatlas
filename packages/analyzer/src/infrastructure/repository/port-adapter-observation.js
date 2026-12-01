@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
 import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
-import { observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
 
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas", "build"]);

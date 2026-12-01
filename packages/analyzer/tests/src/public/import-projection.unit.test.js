@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+
 import {
   createReferenceArchitecture, createSeedDesign, createSeedProject,
   getArchitectureImportProjection, resolveArchitectureImportModel,
-} from "@/public/architecture.js";
+} from "#src/public/architecture.js";
 
 function projectModel(options = {}) {
   const project = createSeedProject(createSeedDesign({

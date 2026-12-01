@@ -1,9 +1,9 @@
-import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
-import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
-import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
+import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
+import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 
 const equal = (left, right) => canonicalJson(left) === canonicalJson(right);
 

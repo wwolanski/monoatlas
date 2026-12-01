@@ -1,6 +1,6 @@
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;

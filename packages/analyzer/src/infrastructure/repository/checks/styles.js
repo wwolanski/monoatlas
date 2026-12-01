@@ -1,12 +1,13 @@
 import fs from "node:fs";
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
+
 import { createStylePolicyModel, evaluateStyleFile, evaluateStyleImports, STYLE_RULE_IDS, STYLE_BOUNDARY_RULE_IDS } from "#src/domain/architecture/style-policy.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { observeStyleInventory, resolveStyleImport, isStylesheet } from "#src/infrastructure/repository/style-inventory.js";
 import { parseStyleFacts, parseStyleScriptImports, parseStyleHtmlImports } from "#src/infrastructure/repository/style-facts.js";
+import { observeStyleInventory, resolveStyleImport, isStylesheet } from "#src/infrastructure/repository/style-inventory.js";
 
 const ruleIds = [...STYLE_RULE_IDS, ...STYLE_BOUNDARY_RULE_IDS];
 const definitions = new Map(Object.values(architectureMessages).map((definition) => [definition.code, definition]));

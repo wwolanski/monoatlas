@@ -1,13 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import Ajv from "ajv";
-import { parse } from "yaml";
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
 import { repositoryConfigSchema, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const validate = new Ajv({ allErrors: true, strict: false }).compile(repositoryConfigSchema);
 const roots = [];

@@ -1,45 +1,47 @@
-import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
-import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
-import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
 import path from "node:path";
 
 import js from "@eslint/js";
+import vitestEslintPlugin from "@vitest/eslint-plugin";
 import boundaries from "eslint-plugin-boundaries";
-import globals from "globals";
+import { importX } from "eslint-plugin-import-x";
 import react from "eslint-plugin-react";
 import reactRefresh from "eslint-plugin-react-refresh";
-import { createReactProviderAdapter, reactProviderRecommendedRules } from "#src/infrastructure/eslint/react-provider-adapter.js";
-import { createRepoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
-import { importX } from "eslint-plugin-import-x";
+import globals from "globals";
 import tseslint from "typescript-eslint";
-import { createVitestEslintConfigs, vitestEslintPlugin } from "#src/infrastructure/eslint/vitest-eslint-config.js";
-import { identifyImportBoundaryPolicy } from "#src/infrastructure/eslint/import-boundary-policies.js";
 
-import { packageLayerBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/package-boundaries.js";
-import { libraryBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
-import relativeImportExtensionRule from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
-import noRelativeInternalImportsRule from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
-import { localArchitectureRules } from "#src/infrastructure/eslint/local-architecture-plugin.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+
 import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js";
+import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { corePresentationDependencyPatterns, legacyPresentationDependencyPatterns, domainInfrastructureDependencyPatterns } from "#src/domain/architecture/core-boundary-contract.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
-import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
-import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import {
   explicitExtensionOptions,
   noRelativeInternalImportsConfig,
   publicEntrypointOptions,
 } from "#src/infrastructure/eslint/eslint-rule-options.js";
-import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
-import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
-import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
+import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
+import { identifyImportBoundaryPolicy } from "#src/infrastructure/eslint/import-boundary-policies.js";
+import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";
+import { localArchitectureRules } from "#src/infrastructure/eslint/local-architecture-plugin.js";
+import { createRepoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
+import { createReactProviderAdapter, reactProviderRecommendedRules } from "#src/infrastructure/eslint/react-provider-adapter.js";
+import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
+import { libraryBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import { packageLayerBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/package-boundaries.js";
+import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { uiModelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import noRelativeInternalImportsRule from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import relativeImportExtensionRule from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { adaptTypeScriptRuleConfig } from "#src/infrastructure/eslint/typescript-rule-adapter.js";
+import { createVitestEslintConfigs } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;
 

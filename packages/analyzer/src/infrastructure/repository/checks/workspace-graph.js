@@ -1,6 +1,7 @@
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { evaluateWorkspaceGraphResult } from "#src/domain/architecture/workspace-graph.js";
-import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 

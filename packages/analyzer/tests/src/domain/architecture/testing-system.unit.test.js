@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import {
   evaluateTestingSystemFile,
   getTestingCapabilities,
@@ -13,7 +14,6 @@ import {
   testingSystemConfigSchema,
   validateTestingSystemConfig,
 } from "#src/domain/architecture/testing-system.js";
-import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 
 const model = {
   apiVersion: "repoatlas.repository-model/v1",

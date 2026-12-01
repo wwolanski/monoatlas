@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { genericTypesFileName } from "@/domain/rules/registry/types/generic-types-file-name.js";
+import { genericTypesFileName } from "#src/domain/rules/registry/types/generic-types-file-name.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-006 genericTypesFileName", () => {

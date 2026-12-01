@@ -1,10 +1,8 @@
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
-import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
-import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
-
-export { compareRuleApplications } from "#src/domain/rules/rule-applications.js";
+import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
+import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 
 /** The architecture/rules join is browser safe and shared by analysis and inspection. */
 export function resolveRuleApplications({ references = [], packageRoles = [], rules = {}, registry = lintMessageRegistry } = {}) {

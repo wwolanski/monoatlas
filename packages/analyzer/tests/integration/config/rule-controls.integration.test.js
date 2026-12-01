@@ -11,12 +11,13 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "../../support/create-config.js";
 import {
   getRuleControl,
   normalizeRuleControls,
-} from "@/domain/rules/rule-controls.js";
+} from "#src/domain/rules/rule-controls.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
+
+import { createConfig } from "../../support/create-config.js";
 
 const root = fixturePath("shared", "eslint-project");
 

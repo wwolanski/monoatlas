@@ -9,9 +9,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { evaluatePackageContractGraph } from "@/domain/architecture/package-contract-graph.js";
-import { collectPublicDeclarationFacts } from "@/infrastructure/repository/package-declaration-facts.js";
+
+import { evaluatePackageContractGraph } from "#src/domain/architecture/package-contract-graph.js";
+import { collectPublicDeclarationFacts } from "#src/infrastructure/repository/package-declaration-facts.js";
 
 const roots = [];
 const entryPath = "packages/contracts/dist/index.d.ts";

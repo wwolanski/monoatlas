@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { privateInfrastructure } from "@/domain/rules/registry/architecture/private-infrastructure.js";
+import { privateInfrastructure } from "#src/domain/rules/registry/architecture/private-infrastructure.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-008 privateInfrastructure", () => {

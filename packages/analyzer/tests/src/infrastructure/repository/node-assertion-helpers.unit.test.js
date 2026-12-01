@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { analyzeTestQuality } from "@/infrastructure/repository/testing-quality.js";
+import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 
 function diagnostics(source) {
   return analyzeTestQuality({ source, runner: "node-test", file: "tests/example.unit.test.js" }).diagnostics;

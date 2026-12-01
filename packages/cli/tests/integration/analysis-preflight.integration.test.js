@@ -6,18 +6,21 @@
  * @expect The CLI satisfies this scenario: preserves multiple structured resolver issues in JSON preflight output
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { configurationFailure } from "@cli/presentation/diagnostics.js";
+
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
-import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
-import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { configurationFailure } from "#cli/presentation/diagnostics.js";
+import { runRepoAtlas } from "#cli/run-cli.js";
+
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const commands = ["check", "lint", "repo", "typecheck", "dead-code"];
 const roots = [];

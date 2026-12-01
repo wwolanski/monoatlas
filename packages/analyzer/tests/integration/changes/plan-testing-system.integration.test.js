@@ -5,17 +5,19 @@
  * @flow The planner resolves physical ownership and target placement, then the journal applies the reviewed move.
  * @expect Dry-run preserves inputs, apply moves only the classified file, and stale plans are rejected.
  */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
+import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
-import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

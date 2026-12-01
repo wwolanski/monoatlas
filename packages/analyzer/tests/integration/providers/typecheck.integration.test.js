@@ -12,8 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { resolveTypeScriptBin, runTypecheck } from "#src/infrastructure/typescript/typecheck.js";
+
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
-import { resolveTypeScriptBin, runTypecheck } from "@/infrastructure/typescript/typecheck.js";
 
 const temporaryRoots = [];
 

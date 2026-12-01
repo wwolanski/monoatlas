@@ -311,7 +311,7 @@ export interface ArchitecturePolicyModel {
   readonly nodes: readonly { readonly path: string; readonly kind: ArchitectureNodeKind }[];
 }
 
-export interface PolicyProjectionEvaluation extends PolicyEffectEvaluation {}
+export type PolicyProjectionEvaluation = PolicyEffectEvaluation;
 
 export interface ArchitecturePolicyProjection {
   readonly apiVersion: "repoatlas.policy-projection/v1";

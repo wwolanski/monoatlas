@@ -1,7 +1,7 @@
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
 import { libraryIntegrationCatalog, validateLibraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
-import { validateStateContracts } from "#src/domain/architecture/state-contracts.js";
 import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
+import { validateStateContracts } from "#src/domain/architecture/state-contracts.js";
 
 const LAYERS = ["domain", "application", "infrastructure", "ui", "composition"];
 function validateSeedSelection(node, field, fail, independent = false) {

@@ -10,16 +10,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { parse, stringify } from "yaml";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parse, stringify } from "yaml";
 
-import { loadConfig } from "@/infrastructure/configuration/load-config.js";
-import { seedWorkspace } from "@/composition/seed-workspace.js";
-import { repositoryConfigurationCatalog } from "@/domain/architecture/repository-configuration.js";
-import { createServerArchitecture } from "@/domain/architecture/server-architecture.js";
-import { ensureCustomRulesScaffold } from "@/infrastructure/workspace/scaffold.js";
-import { syncWorkspace } from "@/infrastructure/workspace/sync-workspace.js";
+import { seedWorkspace } from "#src/composition/seed-workspace.js";
+import { repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
+import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
+import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
 
 const roots = [];
 afterEach(() => {

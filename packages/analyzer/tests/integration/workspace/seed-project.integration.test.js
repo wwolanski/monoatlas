@@ -6,16 +6,18 @@
  * @expect The analyzer reports the verified result: checks TypeScript module extensions added to a generated feature
  */
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@repoatlas/analyzer/workspace";
-import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { loadConfig } from "@repoatlas/analyzer/config";
+
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
+import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
+import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { loadConfig } from "@repoatlas/analyzer/config";
+import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 function repository() {

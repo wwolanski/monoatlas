@@ -7,7 +7,9 @@
  */
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
+
 import { describe, expect, it, vi } from "vitest";
+
 import { createTestingMeasurement } from "#src/infrastructure/testing-evidence/measurement.js";
 
 describe("testing measurement", () => {

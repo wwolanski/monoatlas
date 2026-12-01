@@ -10,19 +10,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { parse, stringify } from "yaml";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+import { parse, stringify } from "yaml";
 
-import { createConfig } from "../../support/create-config.js";
-import { loadConfig } from "@/infrastructure/configuration/load-config.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
+import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
 import {
   CUSTOM_RULES_DIR,
   ensureCustomRulesScaffold,
-} from "@/infrastructure/workspace/scaffold.js";
-import { loadWorkspaceCustomization } from "@/infrastructure/extensions/load-extension.js";
-import { detectRepositoryLayout } from "@/infrastructure/configuration/repository-layout.js";
+} from "#src/infrastructure/workspace/scaffold.js";
+
+import { createConfig } from "../../support/create-config.js";
 
 const temporaryRoots = [];
 

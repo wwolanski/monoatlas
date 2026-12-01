@@ -1,6 +1,7 @@
 import path from "node:path";
-import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
+
 import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 
 const hookName = (name) => typeof name === "string" && /^use[A-Z0-9]/.test(name);
 

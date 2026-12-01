@@ -1,7 +1,7 @@
 import { systemRuleApplicationSources } from "#src/domain/architecture/system-rule-applications.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 /** One control-aware system application model is shared by Node execution and browser inspection. */
 export function composeSystemRuleApplications(model) {

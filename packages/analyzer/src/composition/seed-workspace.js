@@ -1,7 +1,7 @@
 import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
+import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 import { createServerSeedProject } from "#src/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/composition/system-seed.js";
-import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 import { seedWorkspace as seed } from "#src/infrastructure/workspace/seed-workspace.js";
 
 export function seedWorkspace(root = process.cwd(), options = {}) {

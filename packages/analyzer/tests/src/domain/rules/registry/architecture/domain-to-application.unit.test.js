@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { domainToApplication } from "@/domain/rules/registry/architecture/domain-to-application.js";
+import { domainToApplication } from "#src/domain/rules/registry/architecture/domain-to-application.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-001 domainToApplication", () => {

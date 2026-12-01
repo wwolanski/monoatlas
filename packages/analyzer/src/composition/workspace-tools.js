@@ -1,14 +1,14 @@
 import path from "node:path";
 
+import { selectWorkspaceTools, workspaceCommandFlags } from "#src/application/analysis/command-selection.js";
+import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
+import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js";
 import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
-import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/infrastructure/repository/workspace-tool-support.js";
-import { prepareWorkspaceTypecheck, runWorkspaceTypecheck } from "#src/infrastructure/typescript/workspace-typecheck.js";
-import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
-import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
 import { measureAnalysisStage } from "#src/infrastructure/repository/analysis-measurement.js";
-import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
-import { selectWorkspaceTools, workspaceCommandFlags } from "#src/application/analysis/command-selection.js";
+import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/infrastructure/repository/workspace-tool-support.js";
+import { discoverWorkspaceLintProject, discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
+import { prepareWorkspaceTypecheck, runWorkspaceTypecheck } from "#src/infrastructure/typescript/workspace-typecheck.js";
 
 export const WORKSPACE_TOOL_PARTS = Object.freeze([
   { id: "packages", errorId: "tools-packages", resultOrder: 2 },

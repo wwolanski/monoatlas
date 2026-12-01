@@ -1,7 +1,7 @@
 import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
-import { assertPolicyModel, policyPathIsValid } from "#src/domain/architecture/policy-model.js";
-import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
 import { evaluatePolicyEffect, getPolicyEffectContext } from "#src/domain/architecture/policy-contract.js";
+import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
+import { assertPolicyModel, policyPathIsValid } from "#src/domain/architecture/policy-model.js";
 import { isStylePolicyEffect } from "#src/domain/architecture/style-policy-projection.js";
 
 const within = (path, parent) => parent === "." || path === parent || path.startsWith(`${parent}/`);

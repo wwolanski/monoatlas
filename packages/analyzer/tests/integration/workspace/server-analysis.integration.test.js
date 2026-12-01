@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ effectFacts: null, evaluation: null, portGraph: null }));
@@ -40,8 +41,8 @@ vi.mock("#src/infrastructure/repository/port-adapter-facts.js", async (importOri
   ...await importOriginal(), collectServerPortAdapterFacts: vi.fn(() => state.portGraph),
 }));
 
-import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
 import { collectServerEffectFacts } from "../../../src/infrastructure/eslint/server-effect-facts.js";
 
 function input({ rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {

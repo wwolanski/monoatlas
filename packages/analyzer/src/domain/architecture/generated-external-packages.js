@@ -1,7 +1,7 @@
-import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
-import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
+import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const GENERATED_BROWSER_ENTRIES = {
   react: [".", "./jsx-runtime"],

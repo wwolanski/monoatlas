@@ -1,6 +1,6 @@
-import { isPresentationModel, modelPlacementTarget } from "#src/domain/architecture/ui-model-contract.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { isPresentationModel, modelPlacementTarget } from "#src/domain/architecture/ui-model-contract.js";
 
 const within = (path, boundary) => Boolean(boundary && (path === boundary.path || path?.startsWith(`${boundary.path}/`)));
 const condition = (id, description) => ({ id, description });

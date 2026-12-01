@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { exhaustiveDeps } from "@/domain/rules/registry/query/exhaustive-deps.js";
+import { exhaustiveDeps } from "#src/domain/rules/registry/query/exhaustive-deps.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-001 exhaustive query dependencies", () => {

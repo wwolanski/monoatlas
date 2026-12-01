@@ -9,15 +9,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
+
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
+import modelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
+import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { createReferenceArchitecture, resolveArchitecturePath, resolveArchitectureImportModel, getArchitectureImportProjection,
   resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@repoatlas/analyzer/architecture";
-import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import modelPlacement from "@/infrastructure/eslint/rules/architecture/ui-model-placement.js";
-import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

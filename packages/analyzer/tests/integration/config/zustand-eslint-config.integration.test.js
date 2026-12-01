@@ -9,10 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterAll, describe, expect, it } from "vitest";
+
+import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/infrastructure/eslint/zustand-eslint-config.js";
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { createZustandEslintConfigs, granularSelectorsPlugin } from "@/infrastructure/eslint/zustand-eslint-config.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));

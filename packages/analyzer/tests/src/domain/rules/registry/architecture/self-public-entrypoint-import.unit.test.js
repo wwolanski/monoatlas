@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { selfPublicEntrypointImport } from "@/domain/rules/registry/architecture/self-public-entrypoint-import.js";
+import { selfPublicEntrypointImport } from "#src/domain/rules/registry/architecture/self-public-entrypoint-import.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-016 selfPublicEntrypointImport", () => {

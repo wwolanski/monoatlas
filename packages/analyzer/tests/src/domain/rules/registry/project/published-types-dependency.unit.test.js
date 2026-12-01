@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("DEPS-016 published declaration dependencies", () => {
   it("requires each external public type dependency in a consumer-installed manifest section", () => {

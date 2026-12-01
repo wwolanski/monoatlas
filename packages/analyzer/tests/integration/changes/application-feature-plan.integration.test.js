@@ -6,18 +6,21 @@
  * @expect The analyzer reports the verified result: rejects unknown repository change kinds without invoking a second planner model
  */
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+
+import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { createRepositoryDesign, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
-import { generatedBrowserPackageContracts } from "@/domain/architecture/generated-external-packages.js";
-import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import ts from "typescript";
+
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 function emptyLiteralExtension(source) {

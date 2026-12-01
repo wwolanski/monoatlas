@@ -1,5 +1,5 @@
-import { parse } from "yaml";
 import ts from "typescript";
+import { parse } from "yaml";
 
 export const SYNC_STATE_FILE = "sync-state.json";
 

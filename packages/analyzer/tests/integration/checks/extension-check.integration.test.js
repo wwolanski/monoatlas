@@ -14,12 +14,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import {
   runExtensionCheck,
   validateExtensionChecks,
-} from "@/infrastructure/extensions/extension-check.js";
+} from "#src/infrastructure/extensions/extension-check.js";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+
 
 function createDirectRunnerFixture({ ruleControl, runBody, defaultSeverity = "error" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-extension-check-"));

@@ -9,8 +9,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, expect, it, vi } from "vitest";
-import { loadConfig } from "@/infrastructure/configuration/load-config.js";
+
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 
 const roots = [];
 
@@ -37,8 +39,8 @@ it("generates exact required files only within selected parents and the checker 
       return { ...reference, nodes: [...reference.nodes, requiredFile(app), requiredFile(domain)] };
     } };
   });
-  const { seedWorkspace } = await import("@/composition/seed-workspace.js");
-  const { checkReferenceStructure } = await import("@/infrastructure/repository/checks/reference-structure.js");
+  const { seedWorkspace } = await import("#src/composition/seed-workspace.js");
+  const { checkReferenceStructure } = await import("#src/infrastructure/repository/checks/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client", root: "client" } };

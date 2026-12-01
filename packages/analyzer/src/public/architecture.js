@@ -13,9 +13,12 @@ export { getArchitectureOptions } from "#src/domain/architecture/decision-option
 export { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 export { previewArchitectureDecision } from "#src/composition/decision-preview.js";
 export { reconcileArchitectureDecision } from "#src/domain/architecture/decision-preview.js";
-export { resolveRuleApplications, compareRuleApplications } from "#src/composition/rule-applications.js";
+export { resolveRuleApplications } from "#src/composition/rule-applications.js";
+export { compareRuleApplications } from "#src/domain/rules/rule-applications.js";
 export { getPolicyEffectMetadata, getRuleArchitectureMetadata, validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
-export { resolveArchitecturePolicyModel, getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl, comparePolicyEffects } from "#src/composition/policy-effects.js";
+export { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
+export { getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl } from "#src/domain/architecture/policy-projection.js";
+export { comparePolicyEffects } from "#src/domain/architecture/policy-comparison.js";
 export { validatePolicyEffectDefinitions, validatePolicyEffectInstances } from "#src/domain/architecture/policy-effect-definitions.js";
 export { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 export { getArchitectureSeedPlan } from "#src/composition/architecture.js";
@@ -35,7 +38,8 @@ export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner,
 export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
 export { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 export { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
-export { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
+export { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
 export { default as systemIntegrationCatalog } from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 export { createRepositorySeedProject } from "#src/composition/repository-seed.js";

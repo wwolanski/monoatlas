@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { collectPublicDeclarationFacts } from "#src/infrastructure/repository/package-declaration-facts.js";
 
 /** Resolve declared entries per host; source mapping never substitutes for built artifacts. */

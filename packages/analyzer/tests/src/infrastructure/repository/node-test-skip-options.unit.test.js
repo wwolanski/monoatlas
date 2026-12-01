@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { analyzeTestQuality } from "@/infrastructure/repository/testing-quality.js";
+import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 
 function codes(source) {
   return analyzeTestQuality({

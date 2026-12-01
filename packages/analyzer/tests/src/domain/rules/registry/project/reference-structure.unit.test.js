@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { referenceStructureRules } from "@/domain/rules/registry/project/reference-structure.js";
+import { referenceStructureRules } from "#src/domain/rules/registry/project/reference-structure.js";
 
 describe("atomic reference structure rules", () => {
   it.each([

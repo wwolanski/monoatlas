@@ -9,11 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+
 import { ESLint } from "eslint";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { createXstateEslintConfigs } from "#src/infrastructure/eslint/xstate-eslint-config.js";
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
-import { createXstateEslintConfigs } from "@/infrastructure/eslint/xstate-eslint-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-xstate-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));

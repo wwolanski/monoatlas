@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { publicApiWildcardExport } from "@/domain/rules/registry/architecture/public-api-wildcard-export.js";
+import { publicApiWildcardExport } from "#src/domain/rules/registry/architecture/public-api-wildcard-export.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("API-003 publicApiWildcardExport", () => {

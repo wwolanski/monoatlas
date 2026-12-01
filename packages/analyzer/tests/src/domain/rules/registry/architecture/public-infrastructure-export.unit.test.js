@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { publicInfrastructureExport } from "@/domain/rules/registry/architecture/public-infrastructure-export.js";
+import { publicInfrastructureExport } from "#src/domain/rules/registry/architecture/public-infrastructure-export.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("API-001 publicInfrastructureExport", () => {

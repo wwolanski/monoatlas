@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inspectRule, lintMessageRegistry, validateRuleRegistry } from "@/domain/rules/registry/index.js";
+
+import { inspectRule, validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("DEPS-015 productionDependency", () => {
   it("registers an inspectable fixed workspace contract with graph evidence", () => {

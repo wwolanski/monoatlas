@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { uiToInfrastructure } from "@/domain/rules/registry/architecture/ui-to-infrastructure.js";
+import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-to-infrastructure.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-006 uiToInfrastructure", () => {

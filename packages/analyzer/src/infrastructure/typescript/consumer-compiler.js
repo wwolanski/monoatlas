@@ -1,8 +1,10 @@
-import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+
 import ts from "typescript";
+
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER, CONSUMER_TYPESCRIPT_VERSION } from "#src/domain/architecture/consumer-typescript.js";
 
 const install = `Install the exact native compiler in the consumer's dependency root, for example: npm install --save-dev --save-exact ${CONSUMER_TYPESCRIPT_PACKAGE}@${CONSUMER_TYPESCRIPT_SPECIFIER}. Include optional dependencies for this platform.`;

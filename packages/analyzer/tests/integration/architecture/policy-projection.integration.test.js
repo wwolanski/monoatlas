@@ -7,14 +7,16 @@
  */
 
 import { spawnSync } from "node:child_process";
+
 import { describe, expect, it } from "vitest";
+
+import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
 import {
   createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
   getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,
   comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata, architectureDecisionCatalog, getNodeInspection,
 } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { resolvePolicyModel } from "@/domain/architecture/policy-model.js";
 
 const reference = (decisions = {}, options = {}) => createReferenceArchitecture({
   featureName: "orders", architecture: { decisions, ...options },

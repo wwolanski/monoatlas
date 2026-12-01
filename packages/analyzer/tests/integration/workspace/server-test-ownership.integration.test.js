@@ -9,10 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { createServerArchitecture, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
 
 const scratchRoots = [];
 const serverRoot = "services/api";

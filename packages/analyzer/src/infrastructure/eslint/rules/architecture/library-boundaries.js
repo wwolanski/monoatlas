@@ -1,9 +1,10 @@
 import path from "node:path";
-import { featureForFile, staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
-import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
+
 import { resolveLibraryIntegrationNode } from "#src/domain/architecture/library-integrations.js";
 import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
+import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
+import { featureForFile, staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 function inside(parent, candidate) {
   const relative = path.relative(parent, candidate);

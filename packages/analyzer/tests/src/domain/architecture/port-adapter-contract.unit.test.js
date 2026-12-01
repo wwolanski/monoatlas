@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+
 import {
   evaluatePortAdapterEffect,
   getPortAdapterPolicyProjection,
   hasPortAdapterPolicyEvaluator,
-} from "@/domain/architecture/port-adapter-contract.js";
+} from "#src/domain/architecture/port-adapter-contract.js";
 
 const reference = {
   profile: "feature-layered",

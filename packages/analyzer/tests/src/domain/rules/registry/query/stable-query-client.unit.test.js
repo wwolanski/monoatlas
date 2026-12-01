@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { stableQueryClient } from "@/domain/rules/registry/query/stable-query-client.js";
+import { stableQueryClient } from "#src/domain/rules/registry/query/stable-query-client.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-003 stable QueryClient lifetime", () => {

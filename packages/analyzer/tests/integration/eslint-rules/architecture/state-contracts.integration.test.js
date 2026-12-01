@@ -9,13 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
+
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
-import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
-import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-contracts-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

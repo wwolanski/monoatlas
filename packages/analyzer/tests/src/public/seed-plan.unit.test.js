@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, getArchitectureSeedPlan, getSeedExclusionReason, architectureDecisionCatalog, validateArchitectureCatalog } from "@/public/architecture.js";
+import { createReferenceArchitecture, getArchitectureSeedPlan, getSeedExclusionReason, architectureDecisionCatalog, validateArchitectureCatalog } from "#src/public/architecture.js";
 
 describe("architecture seed projection", () => {
   it("keeps the contract and examples independent from optional starter generation", () => {

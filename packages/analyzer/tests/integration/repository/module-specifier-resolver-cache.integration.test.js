@@ -12,14 +12,14 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
 import {
   featureForFile,
   firstExistingFeatureEntrypoint,
   getModuleSpecifierResolverCacheStats,
   hasExistingFeatureEntrypoint,
   resolveModuleSpecifier,
-} from "@/infrastructure/repository/module-specifier-resolver.js";
+} from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const temporaryRoots = [];
 

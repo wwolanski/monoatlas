@@ -1,5 +1,4 @@
 import { createFileFactsCache, fileFactsCacheSchema } from "#src/infrastructure/repository/file-facts-cache.js";
-export { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
 
 function validFact(fact) {
   if (!fact || typeof fact !== "object" || Array.isArray(fact)) return false;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { validateRuleConfiguration } from "@/domain/rules/registry/inspect-rule.js";
-import { queryMessages } from "@/domain/rules/registry/query/index.js";
+import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { queryMessages } from "#src/domain/rules/registry/query/index.js";
 
 describe("queryMessages", () => {
   it("registers the recommended TanStack Query checks with repair guidance", () => {

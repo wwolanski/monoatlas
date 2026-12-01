@@ -1,12 +1,12 @@
-import { normalizePath } from "#src/domain/configuration/paths.js";
+import { normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
+import { normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
-import { normalizeClientTesting, resolveClientTesting, normalizePackageTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
-import { normalizeApplications, resolveClientApplication, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
-import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
-import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
-import { DEFAULT_TESTING_CONFIG, deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { ConfigurationContractError } from "#src/domain/configuration/explicit-config.js";
+import { DEFAULT_PACKAGE_POLICY, normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
+import { normalizePath } from "#src/domain/configuration/paths.js";
+import { DEFAULT_TESTING_CONFIG, deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 
 export const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
 export const CONFIG_DIRECTORY = ".repoatlas/config";

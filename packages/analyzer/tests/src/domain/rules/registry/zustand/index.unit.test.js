@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { zustandMessages } from "@/domain/rules/registry/zustand/index.js";
+import { zustandMessages } from "#src/domain/rules/registry/zustand/index.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("Zustand subscription messages", () => {

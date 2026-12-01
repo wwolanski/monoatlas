@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { jsonView, outputBytes } from "#cli/presentation/json-view.js";
+
 import { analysisOverview } from "#cli/presentation/diagnostics.js";
 import { discoveryOverview } from "#cli/presentation/discovery-overview.js";
+import { jsonView, outputBytes } from "#cli/presentation/json-view.js";
 
 export function resolveReportPath(root, filename) {
   const absolute = path.resolve(root, filename);

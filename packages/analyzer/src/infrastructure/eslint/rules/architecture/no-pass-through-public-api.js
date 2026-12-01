@@ -3,9 +3,9 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 import { moduleRootForPublicApi } from "#src/infrastructure/repository/module-public-api.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { architectureMessages } from "#src/domain/rules/registry/index.js";
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
 const MAX_CACHE_ENTRIES = 100_000;

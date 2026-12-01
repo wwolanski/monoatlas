@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkReferenceStructure } from "@/infrastructure/repository/checks/reference-structure.js";
+import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
 
 const roots = [];
 const paths = { source: "src", features: "src/features", packages: null, tests: null };

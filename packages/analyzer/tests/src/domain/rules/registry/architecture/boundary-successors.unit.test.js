@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   domainStateFramework,
   domainApplicationStore,
@@ -7,7 +8,7 @@ import {
   uiTransport,
   selectedIntegration,
   integrationRole,
-} from "@/domain/rules/registry/architecture/boundary-successors.js";
+} from "#src/domain/rules/registry/architecture/boundary-successors.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("architecture boundary successors", () => {

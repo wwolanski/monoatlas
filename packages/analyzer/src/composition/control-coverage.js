@@ -1,13 +1,14 @@
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { ignoredPathRuleIds } from "#src/domain/configuration/ignored-path.js";
-import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
-import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
-import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 import { analysisStages, availableStageExecutors, stageExecutorState } from "#src/application/analysis/stages.js";
 import { testingOperationExecutors } from "#src/application/testing/operations.js";
+import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { ignoredPathRuleIds } from "#src/domain/configuration/ignored-path.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { builtinEslintExecutorAvailability } from "#src/infrastructure/eslint/integration-descriptors.js";
+import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 
 const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
 

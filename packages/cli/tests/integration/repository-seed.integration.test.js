@@ -12,8 +12,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
 import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

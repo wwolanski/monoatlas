@@ -6,16 +6,16 @@
  * @expect The analyzer reports the verified result: separates comprehensive, production and strict runs while retaining root/workspace findings
  */
 
-import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { KNIP_NO_TSCONFIG, runKnip, resolveKnipRuntime } from "@/infrastructure/knip/knip.js";
-import { runWorkspaceKnip } from "@/infrastructure/knip/workspace-knip.js";
-import { collectFastifyKnipEntries } from "@/infrastructure/repository/fastify-knip-facts.js";
+import { KNIP_NO_TSCONFIG, runKnip, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
+import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
+import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
 
 const roots = [];
 

@@ -1,5 +1,6 @@
-import { writeJson } from "#cli/presentation/write-json.js";
 import { getAgentContext } from "@repoatlas/analyzer";
+
+import { writeJson } from "#cli/presentation/write-json.js";
 
 function queryArguments(forwarded) {
   let target;

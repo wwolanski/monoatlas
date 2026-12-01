@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { xstateMessages } from "@/domain/rules/registry/xstate/index.js";
+
+import { xstateMessages } from "#src/domain/rules/registry/xstate/index.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 const expected = [

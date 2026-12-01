@@ -1,15 +1,15 @@
-import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
 import {
   planRepositoryChange as plan,
   saveRepositoryChangePlan as save,
   validateRepositoryChangePlan as validate,
 } from "#src/application/changes/plan-repository-change.js";
 import { getArchitectureSeedPlan } from "#src/composition/architecture.js";
-import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
-import { createServerSeedProject } from "#src/composition/server-seed.js";
+import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
 import { observeMonorepoChange } from "#src/composition/monorepo-change-observation.js";
 import { planningCatalogFingerprint } from "#src/composition/planning-catalog.js";
+import { createServerSeedProject } from "#src/composition/server-seed.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
+import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
 
 /**
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {

@@ -1,5 +1,6 @@
 import { describe, it } from "vitest";
-import { uiModelPlacement } from "@/domain/rules/registry/architecture/ui-model-placement.js";
+
+import { uiModelPlacement } from "#src/domain/rules/registry/architecture/ui-model-placement.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("PLACEMENT-002 presentation model placement", () => {

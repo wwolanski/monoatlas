@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { evaluatePackageContractGraph, packageContractRuleIds } from "@/domain/architecture/package-contract-graph.js";
-import { recognizedContractTypeProviders } from "@/domain/architecture/package-contract.js";
+
+import { evaluatePackageContractGraph, packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
+import { recognizedContractTypeProviders } from "#src/domain/architecture/package-contract.js";
 
 const packages = [
   { id: "browser", root: "packages/browser", owner: { kind: "package", packageId: "browser" }, managed: true,

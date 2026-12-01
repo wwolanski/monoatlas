@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import ts from "typescript";
 
 import { PortAdapterFactCollector } from "#src/infrastructure/repository/port-adapter/collector.js";

@@ -1,12 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { isMap, parseDocument, stringify } from "yaml";
+
+import { expandOperations } from "#src/application/changes/change-execution-policy.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
+import { patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
-import { expandOperations } from "#src/application/changes/change-execution-policy.js";
-import { patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 
 const outsideConfigurationScope = "Configuration update would change fields outside the selected plan scope. Recompute the plan.";
 

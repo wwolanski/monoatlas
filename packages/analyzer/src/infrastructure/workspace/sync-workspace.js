@@ -2,16 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { isMap, isScalar, isSeq, parseDocument } from "yaml";
-import ts from "typescript";
 import { minimatch } from "minimatch";
+import ts from "typescript";
+import { isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { configurationFileForPath, loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/infrastructure/workspace/safe-write.js";
-import { getScaffoldFiles } from "#src/infrastructure/workspace/scaffold.js";
 import {
   createScaffoldState,
   getValue,
@@ -20,6 +19,7 @@ import {
   setValue,
   SYNC_STATE_FILE,
 } from "#src/infrastructure/workspace/scaffold-state.js";
+import { getScaffoldFiles } from "#src/infrastructure/workspace/scaffold.js";
 
 const equal = isDeepStrictEqual;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

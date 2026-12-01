@@ -1,6 +1,8 @@
-import { compareArchitectureContracts } from "../../../src/composition/decision-preview.js";
 import { describe, expect, it } from "vitest";
+
 import { compareArchitectureChange, createReferenceArchitecture, materializeArchitecture } from "@repoatlas/analyzer/architecture";
+
+import { compareArchitectureContracts } from "../../../src/composition/decision-preview.js";
 
 const preset = (name) => ({ presets: { "backend-integration": { preset: name, version: 1 } } });
 const contract = {

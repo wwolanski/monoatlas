@@ -9,13 +9,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
-import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "@/public/architecture.js";
-import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions, resolveArchitecturePath, validateArchitectureCatalog, architectureDecisionCatalog } from "#src/public/architecture.js";
+
 import pilot from "../../fixtures/policy-projection.json" with { type: "json" };
 
 describe("local state decisions and presentation responsibilities", () => {

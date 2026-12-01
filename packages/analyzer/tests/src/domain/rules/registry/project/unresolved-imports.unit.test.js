@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { unresolvedImports } from "@/domain/rules/registry/project/unresolved-imports.js";
+import { unresolvedImports } from "#src/domain/rules/registry/project/unresolved-imports.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEPS-004 unresolvedImports", () => {

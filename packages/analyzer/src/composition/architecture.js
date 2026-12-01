@@ -1,21 +1,21 @@
-import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
-import { createSeedDesign as design, createSeedProject as project } from "#src/application/seed/seed-project.js";
+import { compareArchitectureChange as compare, compareArchitectureTransitions as transitions } from "#src/application/changes/change-comparison.js";
 import { getArchitectureSeedPlan as plan } from "#src/application/seed/seed-plan.js";
 import { createSeedDesignFromPreset as preset } from "#src/application/seed/seed-presets.js";
-import { compareArchitectureChange as compare, compareArchitectureTransitions as transitions } from "#src/application/changes/change-comparison.js";
-import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
-import { createSeedRuntime as runtime } from "#src/infrastructure/generation/seed-runtime.js";
-import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
-import { composeRepositorySeed } from "#src/infrastructure/generation/repository-seed.js";
-import { seedRuntimeAdapters } from "#src/infrastructure/generation/seed-runtime-adapters.js";
-import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { createSeedDesign as design, createSeedProject as project } from "#src/application/seed/seed-project.js";
+import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
+import { applicationCatalog } from "#src/domain/architecture/applications.js";
 import testingCatalog from "#src/domain/architecture/client-testing-catalog.json" with { type: "json" };
 import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
-import templates from "#src/infrastructure/generation/seed-templates.json" with { type: "json" };
-import { applicationCatalog } from "#src/domain/architecture/applications.js";
 import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { composeRepositorySeed } from "#src/infrastructure/generation/repository-seed.js";
+import { seedRuntimeAdapters } from "#src/infrastructure/generation/seed-runtime-adapters.js";
+import { createSeedRuntime as runtime } from "#src/infrastructure/generation/seed-runtime.js";
+import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
+import templates from "#src/infrastructure/generation/seed-templates.json" with { type: "json" };
+import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
 
 export function getSeedCatalogFingerprint() {
   return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 12 });

@@ -6,10 +6,12 @@
  * @expect The CLI satisfies this scenario: previews without filesystem writes and materializes the same project
  */
 
-import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
 import { runRepoAtlas } from "../../src/run-cli.js";
 
 const roots = [];

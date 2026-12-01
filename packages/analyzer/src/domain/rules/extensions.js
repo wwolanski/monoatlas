@@ -1,8 +1,8 @@
+import { normalizePath } from "#src/domain/configuration/paths.js";
 import {
   collectRuleDefinitions,
   validateRuleRegistry,
 } from "#src/domain/rules/registry/inspect-rule.js";
-import { normalizePath } from "#src/domain/configuration/paths.js";
 
 const EXTENSION_KEYS = new Set([
   "name",

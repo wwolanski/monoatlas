@@ -1,14 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
+import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
 import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
   resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { createConfig } from "../../../support/create-config.js";
-import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
+import { createConfig } from "../../../support/create-config.js";
 
 const applications = { storefront: { kind: "react-client", root: "apps/storefront", testing: { coverage: "none" } } };
 const resolve = (value) => resolveRepositoryConfig(explicitFixtureConfig(value), process.cwd());

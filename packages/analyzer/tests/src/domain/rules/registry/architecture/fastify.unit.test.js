@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("Fastify independent public obligations", () => {
   const ids = [...Array.from({ length: 8 }, (_, index) => `HTTP-00${index + 1}`), "SERVER-001", "SERVER-002", "TOOLING-010"];

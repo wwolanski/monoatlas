@@ -1,9 +1,10 @@
-import fs from "node:fs";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 
+import { oxlintFilePattern, oxlintInputBatches } from "#src/infrastructure/eslint/oxlint-input-batches.js";
 import {
   coreIoVisitors,
   processEnvironmentVisitors,
@@ -11,7 +12,6 @@ import {
 import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import { staticModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { oxlintFilePattern, oxlintInputBatches } from "#src/infrastructure/eslint/oxlint-input-batches.js";
 
 const slash = (value) => value.replaceAll(path.sep, "/");
 const require = createRequire(import.meta.url);

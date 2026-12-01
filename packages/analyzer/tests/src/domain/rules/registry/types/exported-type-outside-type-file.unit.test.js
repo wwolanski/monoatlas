@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { exportedTypeOutsideTypeFile } from "@/domain/rules/registry/types/exported-type-outside-type-file.js";
+import { exportedTypeOutsideTypeFile } from "#src/domain/rules/registry/types/exported-type-outside-type-file.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-001 exportedTypeOutsideTypeFile", () => {

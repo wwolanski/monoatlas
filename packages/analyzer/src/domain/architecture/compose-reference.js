@@ -1,10 +1,10 @@
 import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
 import { architectureDecisionCatalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
-import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
-import { resolveArchitectureEffects } from "#src/domain/architecture/resolve-effects.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { evaluatePortAdapterEffect, hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
+import { resolveArchitectureEffects } from "#src/domain/architecture/resolve-effects.js";
 import { applyStateContracts } from "#src/domain/architecture/state-contracts.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 
 export function composeReferenceArchitecture({ architecture, source, features, packages, tests, featureName }) {
   const feature = `${features}/${featureName}`;

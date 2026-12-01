@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { missingTypeExport } from "@/domain/rules/registry/types/missing-type-export.js";
+import { missingTypeExport } from "#src/domain/rules/registry/types/missing-type-export.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-007 missingTypeExport", () => {

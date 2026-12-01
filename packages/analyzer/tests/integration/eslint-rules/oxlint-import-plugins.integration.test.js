@@ -9,13 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+
 import boundaries from "eslint-plugin-boundaries";
 import { importX } from "eslint-plugin-import-x";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { applyRuleControls } from "@/infrastructure/eslint/eslint-rule-controls.js";
-import { lintOwnerFiles } from "@/infrastructure/eslint/oxlint-runner.js";
-import { createRepoAtlasImportResolver } from "@/infrastructure/eslint/oxlint-import-resolver.js";
+import { afterAll, describe, expect, it } from "vitest";
+
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
+import { createRepoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
+import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-imports-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

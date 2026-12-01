@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { applicationToUi } from "@/domain/rules/registry/architecture/application-to-ui.js";
+import { applicationToUi } from "#src/domain/rules/registry/architecture/application-to-ui.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-005 applicationToUi", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { deduplicateDiagnostics } from "@/domain/diagnostics/deduplicate.js";
+import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 
 const finding = (ruleId, file, evidence) => ({ ruleId, location: { file }, evidence });
 

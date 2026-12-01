@@ -1,14 +1,14 @@
 import { PortAdapterFactCollector } from "#src/infrastructure/repository/port-adapter/collector.js";
 import {
-  collectAdapterPoints,
-  collectInfrastructureImplementations,
-  collectPortDeclarations,
-} from "#src/infrastructure/repository/port-adapter/roles.js";
-import {
   collectApplicationUses,
   collectCompositionRelations,
   collectUiBindings,
 } from "#src/infrastructure/repository/port-adapter/relations.js";
+import {
+  collectAdapterPoints,
+  collectInfrastructureImplementations,
+  collectPortDeclarations,
+} from "#src/infrastructure/repository/port-adapter/roles.js";
 
 /** Collect static, versioned ports-and-adapters facts for a repository observation. */
 export function collectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier } = {}) {

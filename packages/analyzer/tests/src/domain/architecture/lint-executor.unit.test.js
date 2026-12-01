@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { getControlCoverage } from "@/domain/architecture/control-coverage.js";
-import { lintToolForRuleExecutor } from "@/domain/architecture/lint-executor.js";
-import { EXECUTOR_INTEGRATIONS } from "@/domain/rules/registry/define-message.js";
+
+import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
+import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
+import { EXECUTOR_INTEGRATIONS } from "#src/domain/rules/registry/define-message.js";
 
 const lintIntegrations = ["core-rule", "eslint-plugin", "custom-eslint-rule"];
 

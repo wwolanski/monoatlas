@@ -1,9 +1,9 @@
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
 import { normalizePackagePolicy, resolvePackageLayers } from "#src/domain/configuration/package-policy.js";
 import { readPackageManifest, scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const INVENTORY_CACHE_LIMIT = 64;
 

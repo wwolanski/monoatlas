@@ -1,10 +1,11 @@
-import { writeJson } from "#cli/presentation/write-json.js";
-import { relativeReportPath } from "#cli/presentation/command-output.js";
 import {
   ensureCustomRulesScaffold,
   proposeWorkspaceAdoption,
   syncWorkspace,
 } from "@repoatlas/analyzer/workspace";
+
+import { relativeReportPath } from "#cli/presentation/command-output.js";
+import { writeJson } from "#cli/presentation/write-json.js";
 
 function describeInitialization(scaffold, repositoryRoot) {
   if (

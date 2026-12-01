@@ -1,8 +1,8 @@
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { eligibleMonorepoPlan } from "#src/application/changes/monorepo-execution-policy.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const issue = (code, message) => ({ code, message });

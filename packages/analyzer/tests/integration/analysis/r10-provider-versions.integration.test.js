@@ -17,6 +17,7 @@ const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawnSync }));
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
 import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";

@@ -5,15 +5,16 @@
  * @flow Analyzer runtime sources and owner inputs → command and prerequisite paths → stable evidence fingerprint.
  * @expect Runtime changes, bridge helpers, and dirty inputs in any declared owner make prior evidence stale.
  */
-import { copyFile, mkdir, mkdtemp, rm, stat, symlink, utimes, rename, writeFile } from "node:fs/promises";
 import { createHash, createHmac } from "node:crypto";
+import { copyFile, mkdir, mkdtemp, rm, stat, symlink, utimes, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { createTestInputFingerprintSession, fingerprintTestInputs, fingerprintTestInputsCheckpoint, fingerprintTestInputsMany } from "#src/infrastructure/testing-evidence/fingerprint.js";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
+import { createTestInputFingerprintSession, fingerprintTestInputs, fingerprintTestInputsCheckpoint, fingerprintTestInputsMany } from "#src/infrastructure/testing-evidence/fingerprint.js";
 
 const temporaryDirectories = [];
 async function temporaryDirectory() {

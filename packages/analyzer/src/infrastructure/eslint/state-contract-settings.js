@@ -1,10 +1,11 @@
 import path from "node:path";
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
+
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { featureForFile } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 function referenceCache(settings, cwd) {
   const contexts = settings.resolverContext?.cache("state-contract-references", () => new WeakMap());

@@ -6,15 +6,18 @@
  * @expect The analyzer reports the verified result: imports %s without analysis tools or consumer code
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const require = createRequire(import.meta.url);
 const roots = [];

@@ -6,19 +6,22 @@
  * @expect The analyzer reports the verified result: rejects invalid package name %s before rendering source
  */
 
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, parseDocument, stringify } from "yaml";
+
+import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
-import { makeSteps } from "../../../src/infrastructure/workspace/change-execution.js";
-import { resolvePackageRoles } from "@/domain/architecture/package-contract.js";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { makeSteps } from "../../../src/infrastructure/workspace/change-execution.js";
 
 const roots = [];
 const blueprintMatrix = ["pure", "contracts", "browser", "node", "tooling"]

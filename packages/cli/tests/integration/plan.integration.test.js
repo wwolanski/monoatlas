@@ -6,15 +6,17 @@
  * @expect The CLI satisfies this scenario: renders monorepo scope, tasks and verification commands without feature-only fields
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+
 import { createServerSeedDesign } from "@repoatlas/analyzer/architecture";
-import { runRepoAtlas } from "@cli/run-cli.js";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));

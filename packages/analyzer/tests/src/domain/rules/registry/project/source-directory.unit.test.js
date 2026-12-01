@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sourceDirectory } from "@/domain/rules/registry/project/source-directory.js";
+import { sourceDirectory } from "#src/domain/rules/registry/project/source-directory.js";
 
 describe("STRUCTURE-001 source directory", () => {
   it("publishes deterministic native-provider metadata", () => {

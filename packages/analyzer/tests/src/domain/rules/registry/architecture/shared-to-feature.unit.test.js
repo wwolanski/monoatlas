@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { sharedToFeature } from "@/domain/rules/registry/architecture/shared-to-feature.js";
+import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-to-feature.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-019 sharedToFeature", () => {

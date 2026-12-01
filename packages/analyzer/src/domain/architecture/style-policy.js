@@ -1,6 +1,6 @@
-import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
-import { resolveArchitectureImportModel } from "#src/domain/architecture/import-model.js";
 import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
+import { resolveArchitectureImportModel } from "#src/domain/architecture/import-model.js";
+import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 
 export const STYLE_RULE_IDS = Object.freeze(["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006"]);
 export const STYLE_BOUNDARY_RULE_IDS = Object.freeze(["BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009",

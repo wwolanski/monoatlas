@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
 import { testingSystemConfigSchema, validateTestingSystemConfig } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { describe, expect, it, vi } from "vitest";
+
 import { parseTestingArguments, runTestingCommand } from "#cli/commands/testing.js";
 import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 

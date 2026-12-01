@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
+
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 
 describe("CSS ownership rule registry", () => {
   it("publishes each stylesheet obligation as an independent architecture rule", () => {

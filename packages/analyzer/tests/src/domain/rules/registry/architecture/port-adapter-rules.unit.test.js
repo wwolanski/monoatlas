@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+
 import {
   portApplicationDependencies,
   technicalApplicationDependencies,
   adapterPrivacy,
   adapterPortDeclaration,
-} from "@/domain/rules/registry/architecture/port-adapter-rules.js";
+} from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 const rules = [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { infiniteQueryPropertyOrder } from "@/domain/rules/registry/query/infinite-query-property-order.js";
+import { infiniteQueryPropertyOrder } from "#src/domain/rules/registry/query/infinite-query-property-order.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-005 infinite query option order", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { validateRuleData } from "@/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { resolveRuleApplications } from "@/composition/rule-applications.js";
-import { createReferenceArchitecture } from "@/domain/architecture/reference.js";
+import { resolveRuleApplications } from "#src/composition/rule-applications.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { validateRuleData } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 const definitions = Object.values(lintMessageRegistry).flatMap((category) =>
   Object.values(category),

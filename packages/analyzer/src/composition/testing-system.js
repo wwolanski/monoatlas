@@ -2,23 +2,23 @@ import { createHash, randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 
-import { createTestingUseCases } from "#src/application/testing/use-cases.js";
-import { testingOperations } from "#src/application/testing/operations.js";
 import { projectTestingEvidenceFindings } from "#src/application/testing/finding-controls.js";
+import { testingOperations } from "#src/application/testing/operations.js";
+import { createTestingUseCases } from "#src/application/testing/use-cases.js";
+import { runWorkspaceTestingAnalysis } from "#src/composition/workspace-testing-analysis.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { resolveTestingSystem, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
-import { runWorkspaceTestingAnalysis } from "#src/composition/workspace-testing-analysis.js";
+import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
+import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
+import { discoverTestSuite, runTestSuite } from "#src/infrastructure/testing/runner-adapters.js";
 import { fingerprintTestInputs, fingerprintTestInputsCheckpoint } from "#src/infrastructure/testing-evidence/fingerprint.js";
 import { createTestingMeasurement } from "#src/infrastructure/testing-evidence/measurement.js";
 import { createFileTestEvidenceStore } from "#src/infrastructure/testing-evidence/store.js";
-import { discoverTestSuite, runTestSuite } from "#src/infrastructure/testing/index.js";
-import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 async function compose(options, measurement) {
   const measure = (phase, operation, metadata) => measurement.measure(phase, async () => {

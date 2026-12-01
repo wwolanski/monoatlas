@@ -1,10 +1,10 @@
-import { crossModulePrivateImport } from "#src/domain/rules/registry/tests/cross-module-private-import.js";
-import { clientTestRules } from "#src/domain/rules/registry/tests/client-testing.js";
-import { testOnlyPublicExport } from "#src/domain/rules/registry/tests/test-only-public-export.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
-import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { clientTestRules } from "#src/domain/rules/registry/tests/client-testing.js";
+import { crossModulePrivateImport } from "#src/domain/rules/registry/tests/cross-module-private-import.js";
 import { runnerQualityMessages } from "#src/domain/rules/registry/tests/runner-quality.js";
+import { testOnlyPublicExport } from "#src/domain/rules/registry/tests/test-only-public-export.js";
+import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
 
 const testInputs = [
   { path: "testingSystem", role: "test-contract", description: "Declared test owners, subjects and suites used by the shared test scope resolver." },

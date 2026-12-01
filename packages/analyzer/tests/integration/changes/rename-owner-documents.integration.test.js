@@ -8,7 +8,9 @@
 
 import assert from "node:assert/strict";
 import path from "node:path";
+
 import { test } from "vitest";
+
 import { planOwnerDocumentChanges } from "../../../src/application/changes/rename-owner-documents.js";
 
 function contextFor(files, workspaces) {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { architectureMessages } from "@/domain/rules/registry/architecture/index.js";
+
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 
 describe("UI hook placement registry entry", () => {
   it("publishes PLACEMENT-001 with its registered executor and actionable guidance", () => {

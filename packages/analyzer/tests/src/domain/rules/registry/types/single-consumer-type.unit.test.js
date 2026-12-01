@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { singleConsumerType } from "@/domain/rules/registry/types/single-consumer-type.js";
+import { singleConsumerType } from "#src/domain/rules/registry/types/single-consumer-type.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPE-004 singleConsumerType", () => {

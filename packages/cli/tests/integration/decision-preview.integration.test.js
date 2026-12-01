@@ -6,14 +6,17 @@
  * @expect The CLI satisfies this scenario: returns a complete JSON candidate and text summary without writes or extension execution
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { explicitFixtureConfig } from "../../../analyzer/tests/support/explicit-fixture-config.js";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
+
+import { explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

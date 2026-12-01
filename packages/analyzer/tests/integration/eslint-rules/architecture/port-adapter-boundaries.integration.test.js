@@ -9,12 +9,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import { portAdapterBoundaryRules } from "@/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
-import { applyRuleControls } from "@/infrastructure/eslint/eslint-rule-controls.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
+import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-adapters-rules-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

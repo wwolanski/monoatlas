@@ -1,3 +1,4 @@
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 import { exhaustiveDeps } from "#src/domain/rules/registry/query/exhaustive-deps.js";
 import { infiniteQueryPropertyOrder } from "#src/domain/rules/registry/query/infinite-query-property-order.js";
 import { mutationPropertyOrder } from "#src/domain/rules/registry/query/mutation-property-order.js";
@@ -5,7 +6,6 @@ import { noRestDestructuring } from "#src/domain/rules/registry/query/no-rest-de
 import { noUnstableDeps } from "#src/domain/rules/registry/query/no-unstable-deps.js";
 import { noVoidQueryFn } from "#src/domain/rules/registry/query/no-void-query-fn.js";
 import { stableQueryClient } from "#src/domain/rules/registry/query/stable-query-client.js";
-import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const queryInputs = [
   { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the supported server cache library for the owning feature; TanStack Query rules are available only when this integration is selected." },

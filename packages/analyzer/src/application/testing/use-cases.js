@@ -1,5 +1,5 @@
-import { aggregateTestRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+import { aggregateTestRuns, evaluateBehaviorRequirements, evaluateTestCoverage, evaluateTestDiscovery, evaluateTestExecution, evaluateTestingGate, latestTestRunGroup, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
 
 const STATUS_CODE = Object.freeze({ passed: 0, observed: 0, "not-required": 0, failed: 1, "configuration-error": 2, "execution-error": 2, insufficient: 3, stale: 3, partial: 3, "not-declared": 3 });

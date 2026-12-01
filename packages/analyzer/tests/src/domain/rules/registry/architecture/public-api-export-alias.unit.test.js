@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { publicApiExportAlias } from "@/domain/rules/registry/architecture/public-api-export-alias.js";
+import { publicApiExportAlias } from "#src/domain/rules/registry/architecture/public-api-export-alias.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("API-004 publicApiExportAlias", () => {

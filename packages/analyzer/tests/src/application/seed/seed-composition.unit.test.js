@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
 import semver from "semver";
+import { describe, expect, it } from "vitest";
 
-import { getArchitectureSeedPlan as getApplicationSeedPlan } from "@/application/seed/seed-plan.js";
-import { createSeedProject as createApplicationSeedProject } from "@/application/seed/seed-project.js";
-import { createSeedTooling } from "@/infrastructure/generation/seed-tooling.js";
-import { createSeedRuntime } from "@/infrastructure/generation/seed-runtime.js";
-import { composeRepositorySeed } from "@/infrastructure/generation/repository-seed.js";
-import { seedRuntimeAdapters } from "@/infrastructure/generation/seed-runtime-adapters.js";
+import { getArchitectureSeedPlan as getApplicationSeedPlan } from "#src/application/seed/seed-plan.js";
+import { createSeedProject as createApplicationSeedProject } from "#src/application/seed/seed-project.js";
+import { composeRepositorySeed } from "#src/infrastructure/generation/repository-seed.js";
+import { seedRuntimeAdapters } from "#src/infrastructure/generation/seed-runtime-adapters.js";
+import { createSeedRuntime } from "#src/infrastructure/generation/seed-runtime.js";
+import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
 import {
   createReferenceArchitecture,
   createSeedDesign,

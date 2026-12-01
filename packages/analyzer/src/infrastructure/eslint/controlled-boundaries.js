@@ -1,8 +1,10 @@
-import path from "node:path";
 import { createRequire } from "node:module";
+import path from "node:path";
+
 import boundaries from "eslint-plugin-boundaries";
-import { getImportBoundaryPolicyRuleId } from "#src/infrastructure/eslint/import-boundary-policies.js";
+
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { getImportBoundaryPolicyRuleId } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 
 const require = createRequire(import.meta.url);

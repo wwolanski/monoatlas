@@ -1,6 +1,7 @@
 import path from "node:path";
+
 import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";

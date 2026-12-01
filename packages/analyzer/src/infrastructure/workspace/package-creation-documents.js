@@ -1,5 +1,5 @@
-import ts from "typescript";
 import { minimatch } from "minimatch";
+import ts from "typescript";
 import { parseDocument } from "yaml";
 
 function identifierName(node) {

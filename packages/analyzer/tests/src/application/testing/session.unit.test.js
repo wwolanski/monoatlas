@@ -7,7 +7,9 @@
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
 import { createTestingUseCases } from "#src/application/testing/use-cases.js";
 
 function fixture({ fallback = false, optimized = true } = {}) {

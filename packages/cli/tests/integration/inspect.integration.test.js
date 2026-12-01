@@ -6,15 +6,18 @@
  * @expect The CLI satisfies this scenario: explains effective UI effects and disabled controls without executing extensions
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { inspectRepositoryPath } from "@repoatlas/analyzer";
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { explicitFixtureConfig } from "../../../analyzer/tests/support/explicit-fixture-config.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
+
+import { explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));

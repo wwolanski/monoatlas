@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { libraryIntegrationCatalog, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 
 const nodeSettings = (nodes) => nodes.map(({ nodeId, path, role, module, kind, open, allowFiles }) =>
   ({ nodeId, path, role, module: module ?? null, kind, open, allowFiles }));

@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeTypeLocality } from "@/infrastructure/repository/type-locality.mjs";
+import { analyzeTypeLocality } from "#src/infrastructure/repository/type-locality.mjs";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

@@ -12,8 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 

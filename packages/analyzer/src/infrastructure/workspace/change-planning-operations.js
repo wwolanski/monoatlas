@@ -1,17 +1,17 @@
-import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import fs from "node:fs";
 import path from "node:path";
 
-import { contentFingerprint, observeArchitectureChange, observeChangePath, dependencyLiterals } from "#src/infrastructure/repository/change-observation.js";
-import { planMigrationReferences } from "#src/infrastructure/repository/migration-references.js";
-import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
+import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
+import { contentFingerprint, observeArchitectureChange, observeChangePath, dependencyLiterals } from "#src/infrastructure/repository/change-observation.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
-import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
-import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
-import { addNpmWorkspaceTarget, addPnpmWorkspaceTarget, addTypeScriptReference } from "#src/infrastructure/workspace/package-creation-documents.js";
+import { planMigrationReferences } from "#src/infrastructure/repository/migration-references.js";
 import { planMonorepoMigrationReferences } from "#src/infrastructure/repository/monorepo-migration-references.js";
+import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
+import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
+import { addNpmWorkspaceTarget, addPnpmWorkspaceTarget, addTypeScriptReference } from "#src/infrastructure/workspace/package-creation-documents.js";
+import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
 
 const inside = (parent, target) => parent === target || target.startsWith(`${parent}/`);
 

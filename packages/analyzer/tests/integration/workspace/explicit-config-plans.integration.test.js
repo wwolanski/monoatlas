@@ -9,12 +9,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
+
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { planRepositoryChange, seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };

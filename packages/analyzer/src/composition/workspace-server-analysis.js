@@ -1,24 +1,25 @@
 import path from "node:path";
 
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
+import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
+import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
 import { serverRuleApplications, evaluateServerArchitecture } from "#src/domain/architecture/server-boundary-contract.js";
-import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
 import { collectServerEffectFacts } from "#src/infrastructure/eslint/server-effect-facts.js";
 import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
 import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
 import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src/infrastructure/repository/port-adapter-facts.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
-import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
-import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
-import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
-import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
+import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 function selectedApplications(applications, analysisScope) {

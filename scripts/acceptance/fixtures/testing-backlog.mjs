@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 /** Installed-consumer proofs for testing-system discovery and provider inspection backlog fixes. */
 export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, write, writeJson, require, scratch }) {
-  const assert = require("node:assert/strict");
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const { pathToFileURL } = require("node:url");
   const records = [];
   const gate = (id, detail = {}) => records.push({ id, status: "passed", ...detail });
   const command = async (executable, args, statuses = [0], cwd) => {

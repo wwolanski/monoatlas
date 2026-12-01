@@ -10,12 +10,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { expect, it } from "vitest";
 import tseslint from "typescript-eslint";
+import { expect, it } from "vitest";
 
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { lintOwnerFiles } from "@/infrastructure/eslint/oxlint-runner.js";
-import { oxlintTypeAwareRule } from "@/infrastructure/eslint/oxlint-type-aware.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { oxlintTypeAwareRule } from "#src/infrastructure/eslint/oxlint-type-aware.js";
 
 it("preserves typed lint fixes and suggestions after native Oxlint detection", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-typed-remediation-"));

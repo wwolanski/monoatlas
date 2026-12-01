@@ -9,11 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveStateFile } from "@/infrastructure/eslint/state-contract-settings.js";
-import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
-import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js";
-import { resolvePolicyEffectMetadata } from "@/domain/architecture/policy-effect-metadata.js";
+
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { resolveStateFile } from "#src/infrastructure/eslint/state-contract-settings.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

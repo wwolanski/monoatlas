@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateFastifyArchitecture } from "@/domain/architecture/fastify-contract.js";
-import { collectFastifyFacts } from "@/infrastructure/repository/fastify-facts.js";
+import { evaluateFastifyArchitecture } from "#src/domain/architecture/fastify-contract.js";
+import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
 
 const roots = [];
 

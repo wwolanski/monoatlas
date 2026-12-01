@@ -12,14 +12,15 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runLint } from "@/infrastructure/eslint/lint-runner.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+import evidenceFormatter from "#src/infrastructure/eslint/evidence-formatter.js";
 import {
   beginRuleObservation,
   drainRuleObservations,
   ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
-} from "@/infrastructure/eslint/execution-observation.js";
-import evidenceFormatter from "@/infrastructure/eslint/evidence-formatter.js";
+} from "#src/infrastructure/eslint/execution-observation.js";
+import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const executor = { provider: "repoatlas", integration: "eslint-plugin", rule: "repoatlas-boundaries/dependencies" };
 

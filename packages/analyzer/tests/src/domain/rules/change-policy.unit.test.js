@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { comparePolicyControls } from "@/domain/rules/change-policy.js";
+import { comparePolicyControls } from "#src/domain/rules/change-policy.js";
 
 const config = {
   rules: {},

@@ -1,7 +1,10 @@
 import fs from "node:fs";
+
 import { describe, expect, it, vi } from "vitest";
+
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 describe("configuration interpretation", () => {
   it("resolves explicit values independently of repository state and CWD", () => {

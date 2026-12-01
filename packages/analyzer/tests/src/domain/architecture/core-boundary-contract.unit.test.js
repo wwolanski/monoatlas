@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
-import { resolvePolicyEffectMetadata } from "@/domain/architecture/policy-effect-metadata.js";
+
 import {
   classifyCoreDependency,
   corePresentationDependencyPatterns,
@@ -10,7 +9,9 @@ import {
   evaluatePackageCoreBoundary,
   getCorePolicyEffectTargetRootIds,
   packageCoreBoundaryRuleIds,
-} from "@/domain/architecture/core-boundary-contract.js";
+} from "#src/domain/architecture/core-boundary-contract.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
+import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
 
 const reference = createReferenceArchitecture({ featureName: "orders" });
 const effects = resolvePolicyEffectMetadata(catalog, [reference]).effects;

@@ -7,14 +7,16 @@
  */
 
 import { spawnSync } from "node:child_process";
+
 import { describe, expect, it } from "vitest";
+
+import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
 import {
   architectureDecisionCatalog as catalog, createReferenceArchitecture,
   getPolicyEffectMetadata, getRuleArchitectureMetadata, validateArchitectureCatalog,
   validatePolicyEffectDefinitions, validatePolicyEffectInstances, validatePolicyEffectRegistry,
 } from "@repoatlas/analyzer/architecture";
 import { inspectRule, lintMessageRegistry, validateRuleConfiguration } from "@repoatlas/analyzer/registry";
-import { combinePolicyEffectConstraints } from "@/domain/architecture/policy-effect-overlap.js";
 
 const copy = () => structuredClone(catalog);
 const effect = (metadata, owner = "orders", id = "ui-local-state") =>

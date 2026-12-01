@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { projectTestingEvidenceFindings } from "#src/application/testing/finding-controls.js";
 
 const system = { owners: [{ owner: "repository", root: "." }, { owner: "application:client", root: "apps/client" }],

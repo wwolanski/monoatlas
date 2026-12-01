@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
 import { ESLint } from "eslint";
 import importX from "eslint-plugin-import-x";
-import { createOxlintImportXPlugin } from "@/infrastructure/eslint/oxlint-import-x-plugin.js";
+import { describe, expect, it, vi } from "vitest";
+
 import {
   createRepoAtlasImportResolver,
   serializeOxlintImportResolver,
-} from "@/infrastructure/eslint/oxlint-import-resolver.js";
+} from "#src/infrastructure/eslint/oxlint-import-resolver.js";
+import { createOxlintImportXPlugin } from "#src/infrastructure/eslint/oxlint-import-x-plugin.js";
 
 describe("Oxlint import rule context", () => {
   it.each([undefined, { project: "/repo/tsconfig.json" }])("shares only import settings for resolver options %j", (options) => {

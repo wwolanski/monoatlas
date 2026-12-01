@@ -6,16 +6,17 @@
  * @expect Top-level help shows check first and keeps command group help available.
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "@cli/run-cli.js";
 import { parseArguments } from "#cli/arguments.js";
+import { runRepoAtlas } from "#cli/run-cli.js";
+
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

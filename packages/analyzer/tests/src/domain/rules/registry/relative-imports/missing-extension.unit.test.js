@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { missingExtension } from "@/domain/rules/registry/relative-imports/missing-extension.js";
+import { missingExtension } from "#src/domain/rules/registry/relative-imports/missing-extension.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("IMPORT-001 missingExtension", () => {

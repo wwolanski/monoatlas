@@ -1,5 +1,7 @@
 import path from "node:path";
+
 import ts from "typescript";
+
 import { typeScriptProjectMembership } from "#src/infrastructure/repository/typescript-project-membership.js";
 
 const noProjects = Object.freeze([]);

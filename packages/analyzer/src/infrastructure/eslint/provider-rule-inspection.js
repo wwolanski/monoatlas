@@ -1,19 +1,20 @@
 import fs from "node:fs";
-import path from "node:path";
 import { createRequire } from "node:module";
+import path from "node:path";
 
+import query from "@tanstack/eslint-plugin-query";
+import vitestEslintPlugin from "@vitest/eslint-plugin";
 import { Linter } from "eslint";
 import boundaries from "eslint-plugin-boundaries";
+import granularSelectors from "eslint-plugin-granular-selectors";
 import { importX } from "eslint-plugin-import-x";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
-import query from "@tanstack/eslint-plugin-query";
-import granularSelectors from "eslint-plugin-granular-selectors";
-import { vitestEslintPlugin } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 const INSPECTION_API_VERSION = "repoatlas.provider-rule-inspection/v1";
 const require = createRequire(import.meta.url);

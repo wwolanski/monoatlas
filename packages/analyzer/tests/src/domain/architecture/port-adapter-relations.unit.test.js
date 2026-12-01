@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { createReferenceArchitecture, createSeedDesign, createSeedProject, getDeclaredPortAdapterRelations } from "@repoatlas/analyzer/architecture";
 
 describe("declared port and adapter relations", () => {

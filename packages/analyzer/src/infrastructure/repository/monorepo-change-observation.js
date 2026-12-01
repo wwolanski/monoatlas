@@ -1,10 +1,10 @@
 import path from "node:path";
 
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
-import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { observeChangePath } from "#src/infrastructure/repository/change-observation.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
+import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
 
 const sourceExtension = /\.(?:[cm]?[jt]sx?)$/i;
 const lockfiles = ["bun.lock", "bun.lockb", "npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"];

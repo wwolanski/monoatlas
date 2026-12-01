@@ -1,5 +1,5 @@
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 import { lintToolForRuleExecutor } from "#src/domain/architecture/lint-executor.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 
 /** A globally ignored directory excludes descendants as well as exact matches. */
 export function isIgnoredPath(relative, ignores = []) {

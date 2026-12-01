@@ -3,11 +3,11 @@ import path from "node:path";
 
 import semver from "semver";
 
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { libraryIntegrationManifestScopes } from "#src/infrastructure/repository/library-integration-manifests.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 const RULE_IDS = ["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"];
 

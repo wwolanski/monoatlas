@@ -9,8 +9,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { runRepoAtlas } from "@cli/run-cli.js";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
 
 const roots = [];
 function temporaryRoot() {

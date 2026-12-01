@@ -1,9 +1,11 @@
 import { analyzeWorkspace } from "#src/application/analysis/analyze-workspace.js";
-import { discoverWorkspaceInventory, workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
-import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
-import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/import-facts-cache.js";
-import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
-import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
+import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
+import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
+import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
+import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
+import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
+import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
+import { runWorkspaceTestingProvider } from "#src/composition/workspace-testing-analysis.js";
 import {
   combineWorkspaceToolOutputs,
   runWorkspaceTools,
@@ -11,16 +13,14 @@ import {
   workspaceTypecheckPlan,
   WORKSPACE_TOOL_PARTS,
 } from "#src/composition/workspace-tools.js";
-import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
-import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
-import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
-import { runWorkspaceTestingProvider } from "#src/composition/workspace-testing-analysis.js";
-import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
-import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
-import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
-import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
+import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
+import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
+import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
+import { discoverWorkspaceInventory, workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
+import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 
 const workerURL = new URL("./workspace-provider-worker.js", import.meta.url);
 const MIN_FILES_FOR_SECOND_PACKAGE_BATCH = 512;

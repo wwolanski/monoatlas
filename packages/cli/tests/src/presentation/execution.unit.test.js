@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "@cli/presentation/execution.js";
+
+import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
 
 function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" },
   executor = { provider: "repoatlas", integration: "native", rule: "workspace-graph" },

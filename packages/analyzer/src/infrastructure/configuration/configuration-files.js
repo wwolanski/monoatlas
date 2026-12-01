@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual as equal } from "node:util";
+
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
+
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 
 const includeTag = "!include";

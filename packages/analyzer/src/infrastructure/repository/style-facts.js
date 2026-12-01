@@ -1,7 +1,7 @@
+import { parse as parseHtml } from "parse5";
 import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
 import valueParser from "postcss-value-parser";
-import { parse as parseHtml } from "parse5";
 import ts from "typescript";
 
 const stylesheetSpecifier = (value) => /(?:\.css|\.scss|\.sass|\.less|\.styl)(?:[?#].*)?$/i.test(value);

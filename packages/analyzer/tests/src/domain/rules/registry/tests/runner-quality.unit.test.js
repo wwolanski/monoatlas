@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { runnerQualityMessages } from "@/domain/rules/registry/tests/runner-quality.js";
-import { analyzeTestQuality } from "@/infrastructure/repository/testing-quality.js";
+import { runnerQualityMessages } from "#src/domain/rules/registry/tests/runner-quality.js";
+import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 
 const codes = (source, runner, config = {}) => analyzeTestQuality({
   source,

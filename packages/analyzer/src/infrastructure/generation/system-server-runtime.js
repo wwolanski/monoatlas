@@ -1,6 +1,6 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
-import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
+import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 import {
   renderCreateNoteCommandTypesSource,
   renderCreateNoteUseCaseSource,

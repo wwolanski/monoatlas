@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import {
   formatRuleInspection,
   inspectRule,
@@ -9,9 +10,8 @@ import {
   validateRuleConfiguration,
   validateRuleRegistry,
   validateRuleData,
-} from "@/domain/rules/registry/inspect-rule.js";
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+} from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("rule inspection API", () => {
   it("returns a versioned full control schema for an option-bearing rule", () => {

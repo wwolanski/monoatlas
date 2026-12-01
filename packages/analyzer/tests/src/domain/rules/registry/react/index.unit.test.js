@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
 import reactHooks from "eslint-plugin-react-hooks";
+import { describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { inspectRule } from "@/domain/rules/registry/inspect-rule.js";
-import { reactProviderMappings } from "@/infrastructure/eslint/react-provider-adapter.js";
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { reactProviderMappings } from "#src/infrastructure/eslint/react-provider-adapter.js";
 
 describe("atomic React hook rules", () => {
   const splitRuleIds = [

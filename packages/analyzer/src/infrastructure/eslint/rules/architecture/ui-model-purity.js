@@ -3,10 +3,10 @@ import {
   isPresentationModel,
   modelRuntimeDependencyForbidden,
 } from "#src/domain/architecture/ui-model-contract.js";
+import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 import { presentationPurityVisitors } from "#src/infrastructure/eslint/rules/architecture/presentation-purity-visitors.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
-import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 
 const messages = Object.freeze({
   mutation: "This presentation transformation mutates its input. Return a derived value without changing the caller's snapshot.",

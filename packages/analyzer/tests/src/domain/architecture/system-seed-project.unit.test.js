@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan,
   validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 

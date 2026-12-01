@@ -6,15 +6,15 @@
  * @expect The CLI satisfies this scenario: projects multiple feature-local presets, selections, and custom roots
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));

@@ -3,13 +3,13 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
-import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
-import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/testing-assertion-helpers.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
-import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/testing-assertion-helpers.js";
+import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 const FILES_PER_VITEST_LINT_BATCH = 96;

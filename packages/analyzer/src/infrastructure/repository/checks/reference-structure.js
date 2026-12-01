@@ -1,17 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
-
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
-
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 const RULE_IDS = ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"];

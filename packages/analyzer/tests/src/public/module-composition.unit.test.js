@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import {
   architectureDecisionCatalog,
   createReferenceArchitecture,
   normalizeArchitecture,
   setArchitectureExtension,
   validateArchitectureCatalog,
-} from "@/public/architecture.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+} from "#src/public/architecture.js";
 
 const featureName = "orders";
 

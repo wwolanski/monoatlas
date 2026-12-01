@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
-import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
+import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
 import { checkWorkspaceGraph } from "../../../../src/infrastructure/repository/checks/workspace-graph.js";
 
 function setup() {

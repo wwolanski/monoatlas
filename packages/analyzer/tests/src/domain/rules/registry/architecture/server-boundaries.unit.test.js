@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("independent server boundary requirements", () => {
   it.each(Array.from({ length: 10 }, (_, index) => `BOUNDARY-${index + 47}`.replace(/-(\d\d)$/, "-0$1")))("registers %s with explicit activation and native executor", (code) => {

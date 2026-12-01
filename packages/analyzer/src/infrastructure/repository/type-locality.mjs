@@ -3,14 +3,14 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { typesMessages } from "#src/domain/rules/registry/types/index.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { evaluateTypeLocality, sharedTypeSignatureMembers } from "#src/domain/rules/type-locality.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
 import { publicEntrypointsForSettings } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { typesMessages } from "#src/domain/rules/registry/index.js";
-import { portContractSymbols } from "#src/infrastructure/repository/type-locality-ports.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { isConsumerTypeCompanion, localTypeSignatureMembers, typeDeclarationKey } from "#src/infrastructure/repository/type-locality-ownership.js";
+import { portContractSymbols } from "#src/infrastructure/repository/type-locality-ports.js";
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
 const DEFAULT_IGNORED_PREFIXES = [];

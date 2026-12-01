@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { doubleAssertion } from "@/domain/rules/registry/typescript/double-assertion.js";
+import { doubleAssertion } from "#src/domain/rules/registry/typescript/double-assertion.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPESCRIPT-003 doubleAssertion", () => {

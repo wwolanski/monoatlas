@@ -11,13 +11,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
-
 import { afterEach, describe, expect, it } from "vitest";
 
+import libraryIntegrationCatalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
 import { analyzeRepository } from "@repoatlas/analyzer";
-import libraryIntegrationCatalog from "@/domain/architecture/library-integration-catalog.json" with { type: "json" };
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
 const roots = [];
 

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import {
   createReferenceArchitecture,
   getNodeInspection,
   resolveArchitecturePath,
 } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 
 const reactRules = Object.values(lintMessageRegistry.react).map(({ code }) => code);
 

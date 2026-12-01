@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { createSeedDesign, createSeedProject, getArchitectureSeedPlan } from "@/public/architecture.js";
+import { describe, expect, it } from "vitest";
+
+import { createSeedDesign, createSeedProject, getArchitectureSeedPlan } from "#src/public/architecture.js";
 
 function generated({ explicitPorts = false, backendIntegration = false, httpClient = "shared", featureNames = ["orders"], layout = "flat", selected = true, starters = true, root = "client" } = {}) {
   return createSeedProject(createSeedDesign({

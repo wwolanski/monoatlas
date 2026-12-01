@@ -10,16 +10,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import queryEslintPlugin from "@tanstack/eslint-plugin-query";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { lintDiagnostics } from "@/infrastructure/eslint/lint-diagnostics.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import {
   createQueryEslintConfigs,
-  queryEslintPlugin,
-} from "@/infrastructure/eslint/query-eslint-config.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
+} from "#src/infrastructure/eslint/query-eslint-config.js";
 
 const roots = [];
 

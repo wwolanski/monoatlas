@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { passThrough } from "@/domain/rules/registry/architecture/pass-through.js";
+import { passThrough } from "#src/domain/rules/registry/architecture/pass-through.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("API-002 passThrough", () => {

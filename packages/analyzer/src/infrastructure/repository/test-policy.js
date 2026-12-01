@@ -1,9 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { resolveTestingFileOwner } from "#src/domain/architecture/testing-system.js";
-
 import { TEST_CODE_EXTENSIONS, DEFAULT_TESTING_CONFIG } from "#src/domain/configuration/testing-policy.js";
 
 const DEFAULT_TEST_FILE_PATTERNS = DEFAULT_TESTING_CONFIG.filePatterns;

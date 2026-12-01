@@ -9,10 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { runRepoAtlas } from "@cli/run-cli.js";
+
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { runRepoAtlas } from "#cli/run-cli.js";
+
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 import { expectSeedProviderOutcome } from "../support/seed-provider-outcome.js";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { qualityMessages } from "@/domain/rules/registry/quality/index.js";
+import { qualityMessages } from "#src/domain/rules/registry/quality/index.js";
 
 describe("qualityMessages", () => {
   it("exports exactly the category rules", () => {

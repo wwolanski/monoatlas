@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { stateAccessRules, stateRequirementMessages } from "@/domain/rules/registry/architecture/state-requirements.js";
+
+import { stateAccessRules, stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 const successors = [
   "BOUNDARY-026", "STATE-001", "STATE-002", "STATE-003", "STATE-004", "STATE-005",

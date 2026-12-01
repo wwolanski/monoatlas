@@ -9,10 +9,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
+
+import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-hook-placement-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

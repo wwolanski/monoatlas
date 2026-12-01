@@ -1,6 +1,9 @@
 import path from "node:path";
 
-import { architectureMessages } from "#src/domain/rules/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
+import { evaluateResolvedFeatureImportPolicy } from "#src/infrastructure/eslint/feature-import-policy.js";
+import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
+import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS,
   featureForFile,
@@ -10,9 +13,6 @@ import {
   staticModuleSpecifier,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
-import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
-import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
-import { evaluateResolvedFeatureImportPolicy } from "#src/infrastructure/eslint/feature-import-policy.js";
 
 const noSelfMessage = architectureMessages.selfPublicEntrypointImport.message;
 

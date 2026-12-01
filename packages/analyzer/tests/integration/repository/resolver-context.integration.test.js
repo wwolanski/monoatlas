@@ -12,12 +12,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createResolverContext } from "@/infrastructure/repository/resolver-context.js";
-import { isDesignatedPublicApi } from "@/infrastructure/repository/module-public-api.js";
+import { isDesignatedPublicApi } from "#src/infrastructure/repository/module-public-api.js";
 import {
   packageForFile,
   packageForSpecifier,
-} from "@/infrastructure/repository/package-context.js";
+} from "#src/infrastructure/repository/package-context.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const temporaryRoots = [];
 

@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { unlistedDependencies } from "@/domain/rules/registry/project/unlisted-dependencies.js";
+import { unlistedDependencies } from "#src/domain/rules/registry/project/unlisted-dependencies.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEPS-003 unlistedDependencies", () => {

@@ -1,14 +1,14 @@
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
-import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
+import { planApplicationArchitectureChange } from "#src/application/changes/plan-application-architecture-change.js";
+import { planApplicationFeature } from "#src/application/changes/plan-application-feature.js";
 import { planFeatureOperations } from "#src/application/changes/plan-feature-operations.js";
 import { planMonorepoAddition } from "#src/application/changes/plan-monorepo-additions.js";
 import { planMonorepoContract } from "#src/application/changes/plan-monorepo-contract.js";
 import { planMonorepoMigration } from "#src/application/changes/plan-monorepo-migration.js";
 import { planMonorepoTesting } from "#src/application/changes/plan-monorepo-testing.js";
+import { planPackageCreation } from "#src/application/changes/plan-package-creation.js";
 import { planTestingSystemChange } from "#src/application/changes/plan-testing-system.js";
-import { planApplicationFeature } from "#src/application/changes/plan-application-feature.js";
-import { planApplicationArchitectureChange } from "#src/application/changes/plan-application-architecture-change.js";
+import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 const apiVersion = "repoatlas.change-plan/v3";

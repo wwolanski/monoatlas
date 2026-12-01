@@ -1,7 +1,7 @@
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { missingExtension } from "#src/domain/rules/registry/relative-imports/missing-extension.js";
 import { noRelativeInternalImports } from "#src/domain/rules/registry/relative-imports/no-relative-internal-imports.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
-import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const relativeMessages = {
   missingExtension: withConfigurationInputs(missingExtension, [

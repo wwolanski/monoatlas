@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { explicitPortDependencies } from "@/domain/rules/registry/architecture/explicit-port-dependencies.js";
+
+import { explicitPortDependencies } from "#src/domain/rules/registry/architecture/explicit-port-dependencies.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-039 explicit port dependencies", () => {

@@ -1,11 +1,11 @@
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { exportedTypeOutsideTypeFile } from "#src/domain/rules/registry/types/exported-type-outside-type-file.js";
 import { genericTypesFileName } from "#src/domain/rules/registry/types/generic-types-file-name.js";
 import { missingTypeExport } from "#src/domain/rules/registry/types/missing-type-export.js";
 import { runtimeConstruct } from "#src/domain/rules/registry/types/runtime-construct.js";
 import { singleConsumerType } from "#src/domain/rules/registry/types/single-consumer-type.js";
 import { unnecessaryTypeExport } from "#src/domain/rules/registry/types/unnecessary-type-export.js";
-import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
-import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 
 const typeScopeInputs = [
   {

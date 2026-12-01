@@ -1,5 +1,5 @@
-import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 function rule(code, name, summary, reason, fix, messageIds) {
   return defineMessage({

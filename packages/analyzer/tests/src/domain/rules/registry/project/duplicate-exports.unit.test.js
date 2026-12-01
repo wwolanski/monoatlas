@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { duplicateExports } from "@/domain/rules/registry/project/duplicate-exports.js";
+import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEAD-005 duplicateExports", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
-import { resolveArchitecturePolicyModel } from "@/composition/policy-effects.js";
 
 function references() {
   const architecture = { extensions: { "backend-integration": false }, features: {

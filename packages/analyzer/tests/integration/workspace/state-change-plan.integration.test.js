@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
-import { previewArchitectureDecision } from "@repoatlas/analyzer/architecture";
+
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
+import { previewArchitectureDecision } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 function fixture(options = {}) {

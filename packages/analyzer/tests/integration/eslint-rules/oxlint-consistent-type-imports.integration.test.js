@@ -9,11 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+
 import tseslint from "typescript-eslint";
-import { lintOwnerFiles } from "@/infrastructure/eslint/oxlint-runner.js";
-import { oxlintConsistentTypeImportsRoute, oxlintConsistentTypeImportsRule } from "@/infrastructure/eslint/oxlint-consistent-type-imports.js";
-import { createOxlintProjectLookup } from "@/infrastructure/eslint/oxlint-tsconfig.js";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { oxlintConsistentTypeImportsRoute, oxlintConsistentTypeImportsRule } from "#src/infrastructure/eslint/oxlint-consistent-type-imports.js";
+import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { createOxlintProjectLookup } from "#src/infrastructure/eslint/oxlint-tsconfig.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

@@ -1,6 +1,6 @@
 import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
-import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
 import { resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
+import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
 
 const layerIds = ["domain", "application", "infrastructure", "ui", "composition"];
 const decisionIds = Object.keys(catalog.decisions);

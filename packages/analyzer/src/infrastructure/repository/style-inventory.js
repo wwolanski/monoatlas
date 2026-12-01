@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
+
+import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
-import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 export const isStylesheet = (file) => /\.(?:css|scss|sass|less|styl)$/i.test(file);
 const isScript = (file) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && !file.endsWith(".d.ts");

@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { typeCheck } from "@/domain/rules/registry/project/typecheck.js";
+import { typeCheck } from "#src/domain/rules/registry/project/typecheck.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPECHECK-001 typeCheck", () => {

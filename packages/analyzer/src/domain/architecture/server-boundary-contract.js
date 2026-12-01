@@ -1,7 +1,7 @@
 import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-contract.js";
+import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
-import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 
 // Fixed meanings are owned by registry. This catalog owns server activation and paths.
 const roleRules = {

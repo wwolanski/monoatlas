@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { circularDependencies } from "@/domain/rules/registry/project/circular-dependencies.js";
+import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEPS-005 circularDependencies", () => {

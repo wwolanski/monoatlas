@@ -1,13 +1,15 @@
 import path from "node:path";
+
 import { minimatch } from "minimatch";
 
-import { analysisStages } from "#src/application/analysis/stages.js";
 import {
   isClientNativeCheckSelected,
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { analysisStages } from "#src/application/analysis/stages.js";
+import { runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
 import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
@@ -22,7 +24,6 @@ import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 import { checkTestOnlyPublicExports } from "#src/infrastructure/repository/checks/test-only-public-exports.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
-import { runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);

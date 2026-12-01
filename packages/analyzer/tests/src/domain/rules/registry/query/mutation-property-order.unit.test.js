@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { mutationPropertyOrder } from "@/domain/rules/registry/query/mutation-property-order.js";
+import { mutationPropertyOrder } from "#src/domain/rules/registry/query/mutation-property-order.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-007 mutation option order", () => {

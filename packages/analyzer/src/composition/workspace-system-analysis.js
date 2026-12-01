@@ -1,10 +1,11 @@
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { evaluateSystemContracts } from "#src/domain/architecture/system-contract-evaluator.js";
-import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
-import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
-import { isRuleEnabled, isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
-import { lintMessageRegistry, collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
+import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
+import { evaluateSystemContracts } from "#src/domain/architecture/system-contract-evaluator.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { isRuleEnabled, isRuleExcepted } from "#src/infrastructure/repository/rule-controls.js";
 import { collectRepositorySystemFacts } from "#src/infrastructure/repository/system-facts.js";
 
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));

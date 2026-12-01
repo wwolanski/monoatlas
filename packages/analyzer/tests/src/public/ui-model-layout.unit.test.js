@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, getArchitectureSeedPlan } from "@/public/architecture.js";
+import { createReferenceArchitecture, getArchitectureSeedPlan } from "#src/public/architecture.js";
 
 const mapperPath = "features/orders/ui/model/mappers";
 const formatterPath = "features/orders/ui/model/formatters";

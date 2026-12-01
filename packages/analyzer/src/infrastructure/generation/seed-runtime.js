@@ -1,12 +1,13 @@
-import catalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { resolveClientApplication } from "#src/domain/architecture/applications.js";
+import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import catalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
+import { createGlobalStateSeedSource } from "#src/infrastructure/generation/global-state-seed-source.js";
+import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
 import { createReactSeedSource } from "#src/infrastructure/generation/react-seed-source.js";
 import { createReactStateSeedSource } from "#src/infrastructure/generation/react-state-seed-source.js";
-import { createGlobalStateSeedSource } from "#src/infrastructure/generation/global-state-seed-source.js";
-import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
-import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
 import { starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
-import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
@@ -307,4 +308,3 @@ Review uncovered risks; coverage and lint do not prove behavioral correctness.
     ...runtimeTooling.files,
   }, toolingMetadata: runtimeTooling.fileMetadata };
 }
-import { resolveClientApplication } from "#src/domain/architecture/applications.js";

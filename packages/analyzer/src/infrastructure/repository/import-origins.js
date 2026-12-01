@@ -1,5 +1,7 @@
 import fs from "node:fs";
+
 import ts from "typescript";
+
 import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 function bindingNames(name) {

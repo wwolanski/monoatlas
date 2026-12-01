@@ -6,16 +6,18 @@
  * @expect The analyzer reports the verified result: builds the required React base and reports its unsupported static facts without errors
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+
 import { afterEach, describe, expect, it } from "vitest";
+
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
 import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
   normalizeArchitecture, seedRuntimeCatalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@repoatlas/analyzer/workspace";
 import { loadConfig } from "@repoatlas/analyzer/config";
+import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@repoatlas/analyzer/workspace";
 
 const roots = [];
 function repository() {

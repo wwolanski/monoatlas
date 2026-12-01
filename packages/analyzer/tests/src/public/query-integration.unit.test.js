@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, getArchitectureOptions, normalizeArchitecture, setArchitectureExtension } from "@/public/architecture.js";
+import { createReferenceArchitecture, getArchitectureOptions, normalizeArchitecture, setArchitectureExtension } from "#src/public/architecture.js";
 
 const enabled = { "backend-integration": true, "server-cache": true };
 const query = { "server-cache-library": "tanstack-query" };

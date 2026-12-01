@@ -1,5 +1,5 @@
-import { normalizeDecisionArchitecture } from "#src/domain/architecture/decisions.js";
 import { composeReferenceArchitecture } from "#src/domain/architecture/compose-reference.js";
+import { normalizeDecisionArchitecture } from "#src/domain/architecture/decisions.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
 
 // Browser-safe contract shared by the reference explorer, seed and checks.

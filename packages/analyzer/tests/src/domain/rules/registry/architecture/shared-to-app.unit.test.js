@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { sharedToApp } from "@/domain/rules/registry/architecture/shared-to-app.js";
+import { sharedToApp } from "#src/domain/rules/registry/architecture/shared-to-app.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("BOUNDARY-020 sharedToApp", () => {

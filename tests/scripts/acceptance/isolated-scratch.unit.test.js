@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { assertIsolatedTemporaryRoot } from "../../../scripts/acceptance/isolated-scratch.mjs";
 
 const roots = [];
@@ -53,8 +53,8 @@ describe("acceptance scratch isolation", () => {
   it("has no filesystem effects when imported", async () => {
     const directory = temporaryRoot();
     const before = fs.readdirSync(directory);
-    const moduleUrl = new URL("../../../scripts/acceptance/isolated-scratch.mjs?import-check", import.meta.url);
-    const imported = await import(moduleUrl.href);
+    vi.resetModules();
+    const imported = await import("../../../scripts/acceptance/isolated-scratch.mjs");
     expect(imported.assertIsolatedTemporaryRoot).toBeTypeOf("function");
     expect(fs.readdirSync(directory)).toEqual(before);
   });

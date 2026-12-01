@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { unusedExports } from "@/domain/rules/registry/project/unused-exports.js";
+import { unusedExports } from "#src/domain/rules/registry/project/unused-exports.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEAD-002 unusedExports", () => {

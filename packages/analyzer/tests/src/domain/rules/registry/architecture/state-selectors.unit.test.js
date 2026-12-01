@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "@/domain/rules/registry/architecture/state-selectors.js";
-import { inspectRule, lintMessageRegistry } from "@/domain/rules/registry/index.js";
+
+import { selectorRuntimeDependencies, selectorExternalEffects, selectorInputMutation } from "#src/domain/rules/registry/architecture/state-selectors.js";
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("atomic selector requirements", () => {
   it.each([

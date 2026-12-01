@@ -1,6 +1,6 @@
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
+import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 
 export const policyPathIsValid = (path) => path === "." || typeof path === "string" && path.length > 0 &&
   !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.includes("\\") &&

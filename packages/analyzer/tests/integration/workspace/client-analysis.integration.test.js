@@ -6,16 +6,18 @@
  * @expect The analyzer reports the verified result: builds a private context from the selected canonical application
  */
 
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { EventEmitter } from "node:events";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn }));
 
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { projectWorkspaceClientConfig, runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
 import { createConfig } from "../../../src/infrastructure/eslint/create-config.js";

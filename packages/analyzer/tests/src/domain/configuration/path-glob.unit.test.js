@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
 import { minimatch } from "minimatch";
-import { matchesPathGlob } from "../../../../src/domain/configuration/path-glob.js";
+import { describe, expect, it } from "vitest";
+
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+
 import { isIgnoredPath } from "../../../../src/domain/configuration/ignored-path.js";
 
 const paths = ["", ".", "src", "src/", "src/index.ts", "src/.hidden.ts", "src/.cache/a.ts",

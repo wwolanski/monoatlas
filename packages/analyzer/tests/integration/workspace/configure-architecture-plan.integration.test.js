@@ -6,14 +6,16 @@
  * @expect The analyzer reports the verified result: creates a missing global stylesheet with valid CSS and parents, while dry-run leaves the workspace untouched
  */
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+
 import postcss from "postcss";
+import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
+
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { materializeArchitecture, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";

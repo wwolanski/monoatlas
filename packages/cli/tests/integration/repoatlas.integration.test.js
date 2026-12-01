@@ -8,14 +8,15 @@
 
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
+import { loadConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "@cli/run-cli.js";
-import { loadConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { runRepoAtlas } from "#cli/run-cli.js";
+
 import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 

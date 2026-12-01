@@ -9,12 +9,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { analyzeRepository } from "@repoatlas/analyzer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@repoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
+import { runRepoAtlas } from "#cli/run-cli.js";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { runRepoAtlas } from "@cli/run-cli.js";
+vi.mock("@repoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
 
 let root;
 const api = { kind: "application", applicationId: "api", workspaceId: "api" };

@@ -1,7 +1,7 @@
 import { evaluateStateDependency, evaluateStateWrite, evaluateStateSelectorUse } from "#src/domain/architecture/state-policy-contract.js";
-import { propertyName, stateContext, unwrap } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateAccessRules as definitions } from "#src/domain/rules/registry/architecture/state-requirements.js";
 import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
+import { propertyName, stateContext, unwrap } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
 const messages = {

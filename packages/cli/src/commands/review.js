@@ -1,7 +1,9 @@
-import { writeJson } from "#cli/presentation/write-json.js";
 import fs from "node:fs";
 import path from "node:path";
+
 import { compareAnalysisReports } from "@repoatlas/analyzer";
+
+import { writeJson } from "#cli/presentation/write-json.js";
 
 const apiVersion = "repoatlas.analysis-comparison/v1";
 

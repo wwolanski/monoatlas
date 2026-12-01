@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readFile, readlink, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
+
 import { testingRuntimeInputs } from "#src/infrastructure/testing/runtime-inputs.js";
 
 const execFileAsync = promisify(execFile);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { resolveWorkspaceAnalysisScope } from "@/domain/architecture/analysis-scope.js";
+
+import { resolveWorkspaceAnalysisScope } from "#src/domain/architecture/analysis-scope.js";
 
 const owner = (kind, id) => ({ kind, workspaceId: id, ...(kind === "application" ? { applicationId: id } : { packageId: id }) });
 const nodes = [

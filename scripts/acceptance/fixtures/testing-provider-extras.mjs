@@ -1,9 +1,10 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
 /** Exercise server ESLint reporting through the installed analyzer's public API. */
 export async function verifyTestingProviderExtras({ consumer, arch, run, write, writeJson, require, scratch }) {
-  const assert = require("node:assert/strict");
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const { pathToFileURL } = require("node:url");
   const { analyzeRepository } = await import(pathToFileURL(require.resolve("@repoatlas/analyzer")).href);
   const root = path.join(scratch, "testing-provider-extras");
   fs.mkdirSync(root, { recursive: true });

@@ -1,7 +1,7 @@
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
-import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
 const apiVersion = "repoatlas.change-plan/v3";
 const packageCreationApiVersion = "repoatlas.package-creation/v1";

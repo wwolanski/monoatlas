@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { testsMessages } from "@/domain/rules/registry/tests/index.js";
+import { testsMessages } from "#src/domain/rules/registry/tests/index.js";
 
 describe("testsMessages", () => {
   it("exports exactly the category rules", () => {

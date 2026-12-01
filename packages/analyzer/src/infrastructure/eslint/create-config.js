@@ -1,21 +1,18 @@
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { createExtensionRuleConfig } from "#src/infrastructure/eslint/extension-config.js";
-import {
-  lintMessageRegistry,
-  mergeRuleRegistries,
-  validateRuleConfiguration,
-} from "#src/domain/rules/registry/index.js";
-import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
-import { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
-import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
-import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
-import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-config.js";
-import { defineRepoExtension } from "#src/domain/rules/extensions.js";
-import { normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
-import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
+import { normalizePackagePolicy } from "#src/domain/configuration/package-policy.js";
+import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
+import { defineRepoExtension } from "#src/domain/rules/extensions.js";
+import { mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
+import { createBaseEslintConfig } from "#src/infrastructure/eslint/base-eslint-config.js";
+import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
+import { createExtensionRuleConfig } from "#src/infrastructure/eslint/extension-config.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),

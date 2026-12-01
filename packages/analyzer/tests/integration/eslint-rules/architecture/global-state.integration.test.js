@@ -9,16 +9,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
-import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
-import library from "@/infrastructure/eslint/rules/architecture/library-boundaries.js";
-import selected from "@/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import { repositoryLibraryIntegrations } from "@/infrastructure/repository/library-integration-observation.js";
+import library from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
+import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -1,8 +1,9 @@
 import path from "node:path";
-import { stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
-import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
+
 import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 import { sharedRulePass } from "#src/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
+import { stateContext, unwrap, variableFor } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
+import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
 const functions = new Set(["FunctionDeclaration", "FunctionExpression", "ArrowFunctionExpression"]);
 const hookName = (name) => /^use[A-Z0-9]/.test(name ?? "");

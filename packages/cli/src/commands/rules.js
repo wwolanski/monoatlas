@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
+import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
 import {
   collectRuleDefinitions,
   formatRuleInspection,
@@ -9,8 +11,7 @@ import {
   mergeRuleRegistries,
 } from "@repoatlas/analyzer/registry";
 import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
-import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
-import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
+
 import { writeJson } from "#cli/presentation/write-json.js";
 
 const DEFAULT_LIMIT = 20;

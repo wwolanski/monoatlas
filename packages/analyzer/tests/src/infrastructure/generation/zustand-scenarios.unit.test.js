@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-import { zustandPanelSource } from "@/infrastructure/generation/zustand-runtime-source.js";
+import { zustandPanelSource } from "#src/infrastructure/generation/zustand-runtime-source.js";
 
 function panel(spec, exampleSet, binding = "hooks") {
   const bindingPath = binding === "hooks" ? "@/features/orders/ui/hooks/use-state.js" : null;

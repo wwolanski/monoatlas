@@ -1,11 +1,12 @@
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
+
 import ts from "typescript";
 
 import {
   publicEntrypointsForSettings,
 } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const MAX_CACHE_ENTRIES = 100_000;
 

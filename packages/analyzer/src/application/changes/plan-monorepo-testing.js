@@ -1,6 +1,6 @@
-import { clientTestingCatalog, normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
-import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
 import { assertChangeFields, createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
+import { planClientTesting } from "#src/application/changes/plan-client-testing.js";
+import { clientTestingCatalog, normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { createClientAnalysisContext } from "#src/domain/configuration/repository-config.js";
 
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;

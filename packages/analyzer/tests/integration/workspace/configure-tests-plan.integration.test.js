@@ -9,11 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
+
+import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
 import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
-import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 
 const roots = [];
 function fixture() {

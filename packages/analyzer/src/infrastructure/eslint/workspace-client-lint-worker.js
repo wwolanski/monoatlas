@@ -6,12 +6,13 @@ import { pathToFileURL } from "node:url";
 import { clearCaches as clearDirectParserCaches } from "@typescript-eslint/parser";
 import tseslint from "typescript-eslint";
 
+import { mergeRuleRegistries } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { createConfigSession } from "#src/infrastructure/eslint/create-config.js";
 import { drainRuleObservations } from "#src/infrastructure/eslint/execution-observation.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/infrastructure/eslint/oxlint-runner.js";
-import { lintMessageRegistry, mergeRuleRegistries } from "#src/domain/rules/registry/index.js";
-import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 import { loadWorkspaceCustomization, workspaceCustomizationEntry } from "#src/infrastructure/extensions/load-extension.js";
 
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;

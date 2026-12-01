@@ -1,7 +1,7 @@
 import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
-import { extensionRequirements, validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
-import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/domain/architecture/presets.js";
 import { assertFeatureName } from "#src/domain/architecture/feature-name.js";
+import { normalizeArchitecturePresets, resolveArchitecturePresets } from "#src/domain/architecture/presets.js";
+import { extensionRequirements, validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
 
 const { extensionOrder } = validateArchitectureCatalog(catalog);
 

@@ -2,8 +2,8 @@ import path from "node:path";
 
 import tseslint from "typescript-eslint";
 
-import noRelativeInternalImports from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import noRelativeInternalImports from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
 
 const NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID = "IMPORT-002";
 const NO_RELATIVE_INTERNAL_IMPORTS_OPTION_KEYS = new Set([

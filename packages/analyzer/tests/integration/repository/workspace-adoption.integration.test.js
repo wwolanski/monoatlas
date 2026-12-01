@@ -6,13 +6,14 @@
  * @expect The analyzer reports the verified result: proposes custom roots and leaves package names and dependencies as hints only
  */
 
-import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, expect, it } from "vitest";
 
-import { proposeWorkspaceAdoption } from "@/composition/workspace-adoption.js";
+import { proposeWorkspaceAdoption } from "#src/composition/workspace-adoption.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

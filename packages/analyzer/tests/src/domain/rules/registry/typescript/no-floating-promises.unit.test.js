@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { noFloatingPromises } from "@/domain/rules/registry/typescript/no-floating-promises.js";
+import { noFloatingPromises } from "#src/domain/rules/registry/typescript/no-floating-promises.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TYPESCRIPT-001 noFloatingPromises", () => {

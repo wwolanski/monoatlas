@@ -1,5 +1,5 @@
-import { recognizedContractTypeProviders } from "#src/domain/architecture/package-contract.js";
 import { resolveExternalPackageContract } from "#src/domain/architecture/external-package-contract.js";
+import { recognizedContractTypeProviders } from "#src/domain/architecture/package-contract.js";
 
 const RULES = Object.freeze({
   browserNode: "BOUNDARY-045",

@@ -1,10 +1,12 @@
-import fs from "node:fs";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+
 import { Minimatch } from "minimatch";
-import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
+import ts from "typescript";
+
 import { testingSystemCatalog } from "#src/domain/architecture/testing-system.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createFileFactsCache } from "#src/infrastructure/repository/file-facts-cache.js";
 
 const JS_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);

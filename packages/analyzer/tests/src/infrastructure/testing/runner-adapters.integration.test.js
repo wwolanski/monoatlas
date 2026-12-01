@@ -9,12 +9,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+
 import { test } from "vitest";
 
-import { evaluateTestExecution } from "#src/domain/architecture/test-evidence.js";
 import { createTestingUseCases } from "#src/application/testing/use-cases.js";
-import { discoverTestSuite, runTestSuite } from "#src/infrastructure/testing/index.js";
+import { evaluateTestExecution } from "#src/domain/architecture/test-evidence.js";
 import { runProcess } from "#src/infrastructure/testing/process.js";
+import { discoverTestSuite, runTestSuite } from "#src/infrastructure/testing/runner-adapters.js";
 
 const root = process.cwd();
 

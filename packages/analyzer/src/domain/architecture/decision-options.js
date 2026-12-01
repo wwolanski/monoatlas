@@ -1,6 +1,6 @@
 import { architectureDecisionCatalog as catalog, resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
-import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 
 const API_VERSION = "repoatlas.architecture-options/v1";
 

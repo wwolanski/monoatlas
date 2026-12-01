@@ -1,5 +1,5 @@
-import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 import { getRepositoryModelReference } from "#src/composition/repository-model.js";
+import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 
 /** Project declared graph facts through the same repository resolver used by inspection. */
 export function getRepositoryDesignGraphs(config) {

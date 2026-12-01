@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+
 import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 
 describe("explicitly disabled application Vitest testing", () => {

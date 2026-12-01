@@ -5,7 +5,7 @@ import {
   evaluatePackageCoreBoundary,
   packageCoreBoundaryRuleIds,
 } from "#src/domain/architecture/core-boundary-contract.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { coreIoVisitors } from "#src/infrastructure/eslint/rules/architecture/core-io-visitors.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";

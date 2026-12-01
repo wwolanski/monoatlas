@@ -9,13 +9,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { createConfig } from "@repoatlas/analyzer/eslint";
+
+import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
 import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
-import { validateRepositoryLayout } from "@/infrastructure/configuration/validate-layout.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
-import { validateRuleConfiguration } from "@/domain/rules/registry/inspect-rule.js";
-import { authoredFixtureConfig, explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+import { createConfig } from "@repoatlas/analyzer/eslint";
+
+import { authoredFixtureConfig, explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 const root = () => {

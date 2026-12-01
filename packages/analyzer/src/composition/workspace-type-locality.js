@@ -1,8 +1,8 @@
 import path from "node:path";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { typesMessages } from "#src/domain/rules/registry/types/index.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { typesMessages } from "#src/domain/rules/registry/index.js";
 import { analyzeTypeLocality } from "#src/infrastructure/repository/type-locality.mjs";
 
 export const TYPE_LOCALITY_RULE_IDS = ["TYPE-001", "TYPE-003", "TYPE-004"];

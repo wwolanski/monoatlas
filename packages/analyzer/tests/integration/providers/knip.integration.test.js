@@ -12,10 +12,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
 
-import { normalizeKnipReport, runKnip } from "@/infrastructure/knip/knip.js";
+import { normalizeKnipReport, runKnip } from "#src/infrastructure/knip/knip.js";
+import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+
 
 const temporaryRoots = [];
 

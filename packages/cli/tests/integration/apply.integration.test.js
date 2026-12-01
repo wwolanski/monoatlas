@@ -6,14 +6,16 @@
  * @expect The CLI satisfies this scenario: previews through the public CLI without mutating the repository
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+
 import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];

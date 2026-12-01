@@ -1,7 +1,7 @@
 import { describe, it } from "vitest";
 
-import { clientTestRules } from "@/domain/rules/registry/tests/client-testing.js";
-import { testingSystemMessages } from "@/domain/rules/registry/tests/testing-system.js";
+import { clientTestRules } from "#src/domain/rules/registry/tests/client-testing.js";
+import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("atomic client testing registry rules", () => {

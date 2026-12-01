@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkStyles } from "@/infrastructure/repository/checks/styles.js";
+import { checkStyles } from "#src/infrastructure/repository/checks/styles.js";
 
 const roots = [];
 const paths = { source: "src", features: "src/features", packages: null, tests: null };

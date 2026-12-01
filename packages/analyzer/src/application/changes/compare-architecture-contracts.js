@@ -1,7 +1,7 @@
-import { compareConfigurationChanges } from "#src/domain/architecture/decision-preview.js";
-import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
-import { collectLibraryIntegrationDependencies } from "#src/domain/architecture/library-integrations.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { compareConfigurationChanges } from "#src/domain/architecture/decision-preview.js";
+import { collectLibraryIntegrationDependencies } from "#src/domain/architecture/library-integrations.js";
+import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
 
 function compareRecords(before, after) {
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();

@@ -1,6 +1,6 @@
 import { importedApi, machineCall, setupCall, unwrap } from "#src/infrastructure/eslint/rules/xstate/ast.js";
-import { machineTree } from "#src/infrastructure/eslint/rules/xstate/machine.js";
 import { initialState, transitionTarget, uniqueStateId, validStateConfig, synchronousGuard, implementationGuards, v5Config, noEventlessLoop } from "#src/infrastructure/eslint/rules/xstate/checks.js";
+import { machineTree } from "#src/infrastructure/eslint/rules/xstate/machine.js";
 
 const definitions = {
   "initial-state": [initialState, {

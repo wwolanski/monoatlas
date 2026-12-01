@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defineMessage, withConfigurationInputs } from "@/domain/rules/registry/define-message.js";
+import { defineMessage, withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 describe("defineMessage", () => {
   it("provides safe metadata defaults without changing the message shape", () => {

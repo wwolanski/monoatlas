@@ -1,8 +1,8 @@
 import semver from "semver";
 
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
+import { libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
 const sourceFile = /\.[cm]?[jt]sx?$/i;

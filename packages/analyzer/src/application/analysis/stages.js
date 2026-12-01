@@ -1,6 +1,6 @@
+import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/application/analysis/command-selection.js";
 import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
-import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/application/analysis/command-selection.js";
 
 const executor = (provider, integration, rule, ruleId) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) });
 const native = (rule, ruleId) => executor("repoatlas", "native", rule, ruleId);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { evaluateTestingFacts, evaluateTestingSystemFile } from "#src/domain/architecture/testing-system.js";
-import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
 import { assertRuleContext } from "#src/domain/rules/registry/rule-contract.js";
+import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
 
 const system = {
   apiVersion: "repoatlas.testing-system/v1",

@@ -9,9 +9,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
-import { computeAnalyzerSourceFingerprint } from "../../../src/infrastructure/repository/analyzer-runtime.js";
+
 import { describeAnalysisToolchain } from "../../../src/composition/analysis-toolchain.js";
+import { computeAnalyzerSourceFingerprint } from "../../../src/infrastructure/repository/analyzer-runtime.js";
 
 const platformPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
 const executableName = process.platform === "win32" ? "tsc.exe" : "tsc";

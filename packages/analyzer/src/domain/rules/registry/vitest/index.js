@@ -1,5 +1,5 @@
-import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 const vitestInputs = [
   { path: "testing.client.runner", role: "runner-selection", description: "Selects Vitest as the client test runner whose ESLint rules are enabled." },

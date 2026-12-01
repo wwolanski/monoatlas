@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noRelativeInternalImports } from "@/domain/rules/registry/relative-imports/no-relative-internal-imports.js";
+import { noRelativeInternalImports } from "#src/domain/rules/registry/relative-imports/no-relative-internal-imports.js";
 
 describe("IMPORT-002 no relative internal imports", () => {
   it("publishes deterministic custom ESLint metadata", () => {

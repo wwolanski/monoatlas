@@ -1,5 +1,5 @@
-import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 const input = (path, role, description) => ({ path, role, description });
 const descriptions = {

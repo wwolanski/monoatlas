@@ -1,14 +1,15 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { escape, minimatch } from "minimatch";
 
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { isIgnoredPath } from "#src/infrastructure/repository/ignored-path.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
-import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
+import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolStatusRecord, walkWorkspaceSourceFiles,

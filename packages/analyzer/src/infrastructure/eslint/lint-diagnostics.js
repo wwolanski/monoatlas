@@ -1,9 +1,9 @@
 import path from "node:path";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { validateRuleData } from "#src/domain/rules/registry/inspect-rule.js";
-import { collectRuleDefinitions } from "#src/domain/rules/registry/index.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 
 function location(root, file, message) {

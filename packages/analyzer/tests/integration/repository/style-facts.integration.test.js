@@ -7,7 +7,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports } from "@/infrastructure/repository/style-facts.js";
+
+import { parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports } from "#src/infrastructure/repository/style-facts.js";
 
 describe("CSS style fact parsing", () => {
   it("finds CSS imports, composes sources, selectors and global effects with locations", () => {

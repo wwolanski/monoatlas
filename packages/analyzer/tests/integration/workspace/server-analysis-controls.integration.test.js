@@ -9,11 +9,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createServerArchitecture, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
 
 const rules = ["BOUNDARY-047", "BOUNDARY-048", "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051",
   "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056"];

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { materializeRepositoryConfig } from "#src/domain/architecture/repository-configuration.js";
 import { resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
 

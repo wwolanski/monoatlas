@@ -14,8 +14,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { analyzeRepository } from "@repoatlas/analyzer";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 

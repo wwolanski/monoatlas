@@ -6,11 +6,13 @@
  * @expect The analyzer reports the verified result: reuses compiler state but invokes TypeScript on every run and replays current errors and controls
  */
 
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+
 import { afterEach, expect, it, vi } from "vitest";
+
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
 

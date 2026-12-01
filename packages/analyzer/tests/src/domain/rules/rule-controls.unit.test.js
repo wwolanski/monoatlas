@@ -2,8 +2,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { isRuleEnabled, isRuleExcepted } from "@/domain/rules/rule-controls.js";
-import { repositoryRelativeRulePath } from "@/infrastructure/repository/rule-controls.js";
+import { isRuleEnabled, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
+import { repositoryRelativeRulePath } from "#src/infrastructure/repository/rule-controls.js";
 import {
   isRuleEnabled as isExtensionRuleEnabled,
   isRuleExcepted as isExtensionRuleExcepted,

@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { relativeImportMessages } from "#src/domain/rules/registry/index.js";
+import { relativeImportMessages } from "#src/domain/rules/registry/relative-imports/index.js";
 import {
   DEFAULT_EXTENSION_MAP,
   hasSpecifierExtension,

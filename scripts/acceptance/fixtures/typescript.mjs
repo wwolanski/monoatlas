@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "../../../packages/analyzer/src/domain/architecture/consumer-typescript.js";
+import repositoryManifest from "../../../package.json" with { type: "json" };
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const compilerPackage = path.join(repository, "node_modules", CONSUMER_TYPESCRIPT_PACKAGE);
-export const nativeTypeScriptDevDependencies = { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
+const compilerPackageName = "@typescript/native";
+const compilerPackage = path.join(repository, "node_modules", compilerPackageName);
+export const nativeTypeScriptDevDependencies = { [compilerPackageName]: repositoryManifest.devDependencies[compilerPackageName] };
 
 /** Link the repository's pinned native TypeScript into an isolated consumer fixture. */
 export function linkConsumerTypeScript(root) {

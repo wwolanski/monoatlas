@@ -7,10 +7,12 @@
  */
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
+
 import { expect, it } from "vitest";
+
 import { resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
 
 it("locates the CLI when Knip exports its public entry and hides package.json", () => {

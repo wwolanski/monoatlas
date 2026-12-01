@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { diffTestingInputs } from "#src/domain/architecture/testing-input-diff.js";
 import { TEST_BRIDGE_API_VERSION, createRunReport, failedPreflight, fingerprintInputs,
   matchesSuiteFile, normalizeOutcome, normalizedShard, prepareInvocation, testRunScope } from "#src/infrastructure/testing/contract.js";
-import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/infrastructure/testing/process.js";
-import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/infrastructure/testing/lifecycle.js";
 import { normalizeIstanbulCoverage, normalizeV8Coverage } from "#src/infrastructure/testing/coverage.js";
+import { startSuiteLifecycle, stopSuiteLifecycle } from "#src/infrastructure/testing/lifecycle.js";
+import { packageBinary, resolvePackage, runProcess, temporaryDirectory } from "#src/infrastructure/testing/process.js";
 import { testingRuntimeInputs } from "#src/infrastructure/testing/runtime-inputs.js";
 
 const processError = (run, phase) => run.error ? [{ code: "TEST_RUNNER_PROCESS", message: run.error, phase }]

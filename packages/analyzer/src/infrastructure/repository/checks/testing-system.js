@@ -3,15 +3,16 @@ import path from "node:path";
 
 import { Minimatch } from "minimatch";
 
-import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
-import { evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { evaluateTestingParticipants } from "#src/domain/architecture/testing-participants.js";
+import { evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
+import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
-import { collectRuleDefinitions, lintMessageRegistry } from "#src/domain/rules/registry/index.js";
+import { moduleRootForPublicApi } from "#src/infrastructure/repository/module-public-api.js";
+import { inspectTestingParticipants } from "#src/infrastructure/repository/testing-participants.js";
 import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 import { collectTestingInventory, testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
-import { inspectTestingParticipants } from "#src/infrastructure/repository/testing-participants.js";
-import { moduleRootForPublicApi } from "#src/infrastructure/repository/module-public-api.js";
 
 const STATIC_RULES = ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)];
 const QUALITY_RULES = ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"];

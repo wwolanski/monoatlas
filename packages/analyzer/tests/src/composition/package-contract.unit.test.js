@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+import Ajv from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
-import Ajv from "ajv";
+
 import { inspectRepositoryPath } from "@repoatlas/analyzer";
 import { inspectRepositoryModelPath, resolveRepositoryModel, repositoryModelConfigSchema, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];

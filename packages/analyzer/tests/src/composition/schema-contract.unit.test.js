@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
+import { resolveRuleApplications } from "#src/composition/rule-applications.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { previewArchitectureDecision } from "@repoatlas/analyzer/architecture";
-import { resolveRuleApplications } from "@/composition/rule-applications.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../..", import.meta.url));
 const schemaPath = path.join(repositoryRoot, "docs/archive/vision/implementation/atomic-rule-model/m1-contract.schema.json");

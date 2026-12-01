@@ -1,15 +1,17 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+
 import { minimatch } from "minimatch";
 import semver from "semver";
-import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
-import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
-import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
-import { matchesPathGlob } from "#src/domain/configuration/path-glob.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/domain/configuration/repository-config.js";
+import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
+import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 import { matchesWorkspace, resolveWorkspacePatterns } from "#src/infrastructure/repository/workspace-patterns.js";
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);

@@ -3,22 +3,22 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { analysisStages } from "#src/application/analysis/stages.js";
-
-import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
-import { lintMessageRegistry, validateRuleConfiguration } from "#src/domain/rules/registry/index.js";
-import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
 import {
   createExecutionRecord,
   repositoryScope,
 } from "#src/application/analysis/execution-evidence.js";
+import { analysisStages } from "#src/application/analysis/stages.js";
+import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
+import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/infrastructure/eslint/execution-observation.js";
+import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
 import {
   validateExtensionChecks,
 } from "#src/infrastructure/extensions/extension-check.js";
-import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
-import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
+import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 
 export function resolveEslintBin() {
   const require = createRequire(import.meta.url);

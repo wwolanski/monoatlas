@@ -9,11 +9,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, describe, expect, it } from "vitest";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { contentFingerprint, observeChangePath } from "../../../src/infrastructure/repository/change-observation.js";
 import { observeMonorepoChange } from "../../../src/composition/monorepo-change-observation.js";
+import { contentFingerprint, observeChangePath } from "../../../src/infrastructure/repository/change-observation.js";
 import { planMonorepoMigrationReferences } from "../../../src/infrastructure/repository/monorepo-migration-references.js";
 
 const roots = [];

@@ -1,6 +1,6 @@
-import catalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
-import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
 import decisions from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
+import skeleton from "#src/domain/architecture/decision-skeleton.json" with { type: "json" };
+import catalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
 import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 
 export const libraryIntegrationCatalog = catalog;

@@ -1,9 +1,9 @@
-import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
-import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/domain/architecture/state-policy-contract.js";
 import { evaluateCorePolicyEffect, getCorePolicyEffectProjection, hasCorePolicyEvaluator } from "#src/domain/architecture/core-boundary-contract.js";
-import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/domain/architecture/style-policy-projection.js";
 import { evaluateExplicitPortDependencyEffect, getExplicitPortPolicyProjection, hasExplicitPortPolicyEvaluator } from "#src/domain/architecture/explicit-port-contract.js";
 import { evaluatePortAdapterEffect, getPortAdapterPolicyProjection, hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
+import { evaluateStatePolicyEffect, hasStatePolicyEvaluator } from "#src/domain/architecture/state-policy-contract.js";
+import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyEffect, isStylePolicyEffectId } from "#src/domain/architecture/style-policy-projection.js";
+import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
 
 export function evaluatePolicyEffect(effect, input) {
   if (isStylePolicyEffect(effect)) return evaluateStylePolicyProjection(effect, input);

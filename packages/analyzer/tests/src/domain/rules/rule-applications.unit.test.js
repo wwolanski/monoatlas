@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
-import { composeRuleApplications, compareRuleApplications } from "@/domain/rules/rule-applications.js";
-import { resolveRuleApplications } from "@/composition/rule-applications.js";
-import { createReferenceArchitecture } from "@/domain/architecture/reference.js";
-import { inspectRule, mergeRuleRegistries, validateRuleRegistry } from "@/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+
+import { resolveRuleApplications } from "#src/composition/rule-applications.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { inspectRule, mergeRuleRegistries, validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { composeRuleApplications, compareRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { defineRepoExtension } from "@repoatlas/analyzer/extension";
 
 const definition = defineMessage({ code: "PURITY-002", family: "PURITY", subject: "input-write", summary: "A transformation does not mutate its input.",

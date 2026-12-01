@@ -1,4 +1,4 @@
-import { relativeImportMessages } from "#src/domain/rules/registry/index.js";
+import { relativeImportMessages } from "#src/domain/rules/registry/relative-imports/index.js";
 import {
   featureForFile,
   isRelativeSpecifier,

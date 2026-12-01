@@ -1,10 +1,10 @@
+import { typesMessages } from "#src/domain/rules/registry/types/index.js";
 import {
   isDedicatedTypeFile,
   isTypeDeclaration,
   isTypeScriptImplementationFile,
 } from "#src/infrastructure/eslint/rules/types/type-file-utils.js";
 import { declaredScaffoldNode } from "#src/infrastructure/repository/scaffold-observation.js";
-import { typesMessages } from "#src/domain/rules/registry/index.js";
 
 function hasTypeOnlyReExport(statement) {
   if (statement.type === "ExportAllDeclaration")

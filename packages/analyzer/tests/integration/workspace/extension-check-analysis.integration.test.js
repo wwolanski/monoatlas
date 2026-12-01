@@ -7,8 +7,9 @@
  */
 
 import { describe, expect, it } from "vitest";
+
+import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
 import { defineMessage } from "@repoatlas/analyzer/extension";
-import { runWorkspaceExtensionChecks } from "@/composition/workspace-extension-checks.js";
 
 const definition = defineMessage({
   code: "CUSTOM-WARN-001",

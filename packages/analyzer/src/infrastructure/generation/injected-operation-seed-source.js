@@ -1,6 +1,6 @@
+import { resolveInjectedOperationExamplePaths } from "#src/domain/architecture/injected-operation-example.js";
 import { exampleNodeId, exampleSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template.js";
-import { resolveInjectedOperationExamplePaths } from "#src/domain/architecture/injected-operation-example.js";
 
 const EXAMPLE_ID = "injected-operation";
 

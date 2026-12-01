@@ -13,10 +13,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { loadConfig } from "@/infrastructure/configuration/load-config.js";
-import { readConfigurationFiles, patchConfigurationFiles } from "@/infrastructure/configuration/configuration-files.js";
+import { readConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
+import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const temporaryRoots = [];
 

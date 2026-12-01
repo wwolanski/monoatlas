@@ -1,8 +1,8 @@
+import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import {
   zustandBindingSource, zustandContextSource, zustandModelSource, zustandPanelSource,
   zustandProviderSource, zustandSelectorsSource, zustandTypesSource, zustandUiActionsSource,
 } from "#src/infrastructure/generation/zustand-runtime-source.js";
-import { exampleFilePath, exampleNodeId, exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 
 const SPECS = Object.freeze({
   zustand: {

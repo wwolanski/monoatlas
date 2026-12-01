@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 
 describe("ports and adapters graph text", () => {

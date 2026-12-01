@@ -9,12 +9,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
-import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules as modelPurityRules } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
+
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-local-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -1,15 +1,16 @@
-import { writeJson } from "#cli/presentation/write-json.js";
-import { relativeReportPath } from "#cli/presentation/command-output.js";
-import path from "node:path";
 import fs from "node:fs";
+import path from "node:path";
 
 import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, createSystemSeedDesign, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
 import { architectureConfigSchema } from "@repoatlas/analyzer/architecture";
 import { validateArchitectureCatalog } from "@repoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+
+import { relativeReportPath } from "#cli/presentation/command-output.js";
+import { writeJson } from "#cli/presentation/write-json.js";
 
 validateArchitectureCatalog(architectureDecisionCatalog, {
   ruleIds: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map((rule) => rule.code)),

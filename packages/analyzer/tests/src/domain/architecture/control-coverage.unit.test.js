@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { getControlCoverage } from "@repoatlas/analyzer/architecture";
 
 const executor = { provider: "repoatlas", integration: "native", rule: "reference-structure" };

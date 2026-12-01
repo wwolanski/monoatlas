@@ -1,15 +1,14 @@
-import { getArchitectureChangeCapability, architectureTransitionRequests } from "#src/domain/architecture/change-capabilities.js";
 import { recordContractTransitionObservation } from "#src/application/changes/contract-transition.js";
+import { resolveApplicationPaths } from "#src/domain/architecture/applications.js";
+import { getArchitectureChangeCapability, architectureTransitionRequests } from "#src/domain/architecture/change-capabilities.js";
+import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/domain/architecture/change-comparison.js";
 import { compareConfigurationChanges } from "#src/domain/architecture/decision-preview.js";
 import { architectureDecisionCatalog as catalog } from "#src/domain/architecture/decisions.js";
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
-import { resolveApplicationPaths } from "#src/domain/architecture/applications.js";
-import { selectActiveSeedSelection } from "#src/domain/architecture/seed-selection.js";
 import { libraryIntegrationCatalog } from "#src/domain/architecture/library-integrations.js";
 import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
-
-import { proposeArchitectureContract, integrationPrerequisiteExtensions, differences, recordChanges, structure } from "#src/domain/architecture/change-comparison.js";
+import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
+import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
+import { selectActiveSeedSelection } from "#src/domain/architecture/seed-selection.js";
 
 const within = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 

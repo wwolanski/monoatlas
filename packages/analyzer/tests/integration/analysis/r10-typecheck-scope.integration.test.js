@@ -1,15 +1,17 @@
 /*
  * @scenario-id repoatlas-analyzer-analysis-r10-typecheck-scope
  * @targets package:analyzer
- * @scenario does not use observer ignores to hide TypeScript files outside their own project contract
+ * @scenario excludes ignored TypeScript files from uncovered scope but preserves explicit project membership
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
- * @expect The analyzer reports the verified result: does not use observer ignores to hide TypeScript files outside their own project contract
+ * @expect Ignored files do not create uncovered scope, while files explicitly selected by a project are typechecked.
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { afterEach, expect, it } from "vitest";
+
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
 
@@ -32,11 +34,25 @@ function fixture() {
   return { root, inventory, config };
 }
 
-it("does not use observer ignores to hide TypeScript files outside their own project contract", () => {
+it("does not report configured-ignore TypeScript files outside explicit projects", () => {
   const { root, inventory, config } = fixture();
   const result = runWorkspaceTypecheck(root, config, inventory, 30_000);
-  expect(result.errors).toEqual(expect.arrayContaining([expect.objectContaining({ stage: "typecheck", message: expect.stringContaining("pkg/extra.ts") })]));
-  expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({ status: "unknown", scope: expect.objectContaining({ paths: ["pkg/extra.ts"] }) })]));
+  expect(result.errors).toEqual([]);
+  expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({ status: "completed", scope: expect.objectContaining({ paths: ["pkg/src/index.ts"] }) })]));
+  expect(result.records).not.toEqual(expect.arrayContaining([expect.objectContaining({ status: "unknown", scope: expect.objectContaining({ paths: ["pkg/extra.ts"] }) })]));
+});
+
+it("still typechecks ignored files explicitly selected by a configured project", () => {
+  const { root, inventory, config } = fixture();
+  fs.writeFileSync(path.join(root, "pkg/tsconfig.json"), JSON.stringify({ compilerOptions: { skipLibCheck: true }, files: ["src/index.ts", "extra.ts"] }));
+  fs.writeFileSync(path.join(root, "pkg/extra.ts"), "const checked: string = 42;\nexport { checked };\n");
+
+  const result = runWorkspaceTypecheck(root, config, inventory, 30_000);
+
+  expect(result.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: "TYPECHECK-001",
+    location: expect.objectContaining({ file: "pkg/extra.ts" }), evidence: expect.objectContaining({ code: 2322 }) })]));
+  expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({ status: "completed",
+    scope: expect.objectContaining({ paths: ["pkg/extra.ts", "pkg/src/index.ts"] }) })]));
 });
 
 it("keeps an omitted TypeScript project explicitly not-selected", () => {

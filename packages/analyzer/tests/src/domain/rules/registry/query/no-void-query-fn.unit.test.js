@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { noVoidQueryFn } from "@/domain/rules/registry/query/no-void-query-fn.js";
+import { noVoidQueryFn } from "#src/domain/rules/registry/query/no-void-query-fn.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("QUERY-006 defined query data", () => {

@@ -1,6 +1,6 @@
 import catalog from "#src/domain/architecture/decision-catalog.json" with { type: "json" };
-import runtimes from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import runtimes from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
 /** The same example requirements govern the designer and the exported seed. */
 export function getSeedExampleAvailability(id, reference) {

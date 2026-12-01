@@ -12,13 +12,14 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { ruleApplicationReferences } from "@/infrastructure/repository/rule-application-context.js";
+import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
+import { analyzeRepository } from "@repoatlas/analyzer";
+import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { loadConfig } from "@repoatlas/analyzer/config";
+import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

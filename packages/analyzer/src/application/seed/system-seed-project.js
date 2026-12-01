@@ -1,5 +1,5 @@
-import { normalizeSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { normalizeSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 

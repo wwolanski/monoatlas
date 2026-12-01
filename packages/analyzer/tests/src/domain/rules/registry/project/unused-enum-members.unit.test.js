@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { unusedEnumMembers } from "@/domain/rules/registry/project/unused-enum-members.js";
+import { unusedEnumMembers } from "#src/domain/rules/registry/project/unused-enum-members.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("DEAD-004 unusedEnumMembers", () => {

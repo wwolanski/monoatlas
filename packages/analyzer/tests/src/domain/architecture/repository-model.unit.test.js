@@ -1,5 +1,6 @@
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
+
 import {
   createRepositoryDesign,
   getRepositoryModelReference,
@@ -10,6 +11,7 @@ import {
   resolveRepositoryOwner,
   validateRepositoryModelConfig,
 } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const invalid = (config, code, field) => {

@@ -1,10 +1,10 @@
 import { inspectRepositoryPath as inspect } from "#src/application/inspection/inspect-repository-path.js";
-import { observeInspectionTarget, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
-import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
-import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
 import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
+import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
 import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
+import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
+import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
+import { observeInspectionTarget, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
 
 function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }) {
   return repositoryControlCoverage({

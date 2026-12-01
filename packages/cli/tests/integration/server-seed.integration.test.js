@@ -6,13 +6,14 @@
  * @expect The CLI satisfies this scenario: previews the minimal server profile without writing or installing
  */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it } from "vitest";
+
 import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
+import { afterEach, expect, it } from "vitest";
 
 const roots = [];
 const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));

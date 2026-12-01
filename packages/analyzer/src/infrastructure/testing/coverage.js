@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import v8ToIstanbul from "v8-to-istanbul";
+
 import { minimatch } from "minimatch";
+import v8ToIstanbul from "v8-to-istanbul";
 
 const count = (values) => {
   const all = values.flat(Infinity);

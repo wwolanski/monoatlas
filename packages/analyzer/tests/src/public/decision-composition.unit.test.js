@@ -1,14 +1,14 @@
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import {
   architectureConfigSchema,
   architectureDecisionCatalog,
   createReferenceArchitecture,
   materializeArchitecture,
   normalizeArchitecture,
-} from "@/public/architecture.js";
-import { lintMessageRegistry } from "@/domain/rules/registry/message-registry.js";
+} from "#src/public/architecture.js";
 
 const base = () => normalizeArchitecture({ version: 2 });
 

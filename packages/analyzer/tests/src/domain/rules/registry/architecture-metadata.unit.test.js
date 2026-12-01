@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { lintMessageRegistry, inspectRule } from "@/domain/rules/registry/index.js";
-import { defineMessage } from "@/domain/rules/registry/define-message.js";
-import { withProjectionLimitation } from "@/domain/rules/registry/architecture-metadata.js";
-import { getRuleArchitectureMetadata } from "@/composition/policy-effects.js";
-import { architectureDecisionCatalog } from "@/domain/architecture/decisions.js";
+import { getRuleArchitectureMetadata } from "#src/composition/policy-effects.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
+import { defineMessage } from "#src/domain/rules/registry/define-message.js";
+import { inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 const inspection = (id) => inspectRule(lintMessageRegistry, id);
 const inventoryRuleIds = Object.values(lintMessageRegistry).flatMap((category) => Object.values(category).map(({ code }) => code));

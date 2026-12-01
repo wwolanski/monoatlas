@@ -1,13 +1,13 @@
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
+import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { validateExternalPackageContracts } from "#src/domain/architecture/external-package-contract.js";
+import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import catalog from "#src/domain/architecture/repository-model-catalog.json" with { type: "json" };
 import { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
-import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { validateRepositoryToolingValues } from "#src/domain/architecture/repository-tooling-validation.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
-import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
-import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
-import { validateExternalPackageContracts } from "#src/domain/architecture/external-package-contract.js";
 import { validateServerArchitecture, resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
-import { validateRepositoryToolingValues } from "#src/domain/architecture/repository-tooling-validation.js";
 import { validateTestingSystemConfig } from "#src/domain/architecture/testing-system.js";
 
 export const repositoryModelCatalog = catalog;

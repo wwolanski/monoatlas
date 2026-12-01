@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { resolveStateFile } from "#src/infrastructure/eslint/state-contract-settings.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 

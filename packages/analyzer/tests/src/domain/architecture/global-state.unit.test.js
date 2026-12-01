@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { createReferenceArchitecture, normalizeArchitecture } from "@/domain/architecture/reference.js";
-import { resolveLibraryIntegrations } from "@/domain/architecture/library-integrations.js";
-import { getArchitectureOptions } from "@/domain/architecture/decision-options.js";
-import { getSeedExclusionReason } from "@/domain/architecture/seed-selection.js";
-import { architectureConfigSchema } from "@/domain/architecture/schema.js";
-import { repositoryLibraryIntegrations } from "@/infrastructure/repository/library-integration-observation.js";
+
+import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
+import { resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
+import { architectureConfigSchema } from "#src/domain/architecture/schema.js";
+import { getSeedExclusionReason } from "#src/domain/architecture/seed-selection.js";
+import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 
 const paths = { source: "client", features: "client/features", packages: null, tests: null };
 const reference = (decisions = {}, featureName = "orders") => createReferenceArchitecture({

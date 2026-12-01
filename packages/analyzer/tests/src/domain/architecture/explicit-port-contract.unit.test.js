@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+
 import {
   evaluateExplicitPortDependencyEffect,
   getExplicitPortPolicyProjection,
-} from "@/domain/architecture/explicit-port-contract.js";
+} from "#src/domain/architecture/explicit-port-contract.js";
 
 const effect = (applicability = "applicable") => ({
   definitionId: "explicit-port-dependencies",

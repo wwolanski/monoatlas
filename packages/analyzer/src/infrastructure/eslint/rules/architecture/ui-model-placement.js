@@ -1,4 +1,5 @@
 import path from "node:path";
+
 import { classifyUiModelFile, isPresentationModel } from "#src/domain/architecture/ui-model-contract.js";
 import { evaluateUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";

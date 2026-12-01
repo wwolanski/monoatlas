@@ -9,18 +9,20 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
+
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
+import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
+import { selectorRuntimeDependencies } from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
+import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
+import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelExternalEffects, uiModelInputMutation } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "@/domain/architecture/ui-policy-contract.js";
-import hookPlacement from "@/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import { localStateRules } from "@/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { uiModelExternalEffects, uiModelInputMutation } from "@/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { engineRules } from "@/infrastructure/eslint/rules/architecture/state-engine.js";
-import { accessRules } from "@/infrastructure/eslint/rules/architecture/state-access.js";
-import { selectorRuntimeDependencies } from "@/infrastructure/eslint/rules/architecture/state-selectors.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

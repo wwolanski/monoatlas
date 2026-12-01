@@ -1,11 +1,12 @@
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import fs from "node:fs";
 import path from "node:path";
+
 import ts from "typescript";
 
 import { contentFingerprint, dependencyLiterals, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
-import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { preserveMigrationImportOrder } from "#src/infrastructure/repository/migration-import-order.js";
+import { moduleSpecifierCandidates, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const runtimeExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 

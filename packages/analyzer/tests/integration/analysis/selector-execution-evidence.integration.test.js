@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { describe, expect, it } from "vitest";
+
+import { createExecutionEvidence, createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
 import { analyzeRepository } from "@repoatlas/analyzer";
 import { getControlCoverage } from "@repoatlas/analyzer/architecture";
-import { createExecutionEvidence, createExecutionRecord } from "@/application/analysis/execution-evidence.js";
-import { repositoryControlCoverage } from "@/composition/control-coverage.js";
-import { explicitFixtureConfig } from "../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const ruleIds = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
 const executor = { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/shared-selector-check" };

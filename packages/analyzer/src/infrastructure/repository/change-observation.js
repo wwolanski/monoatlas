@@ -1,15 +1,17 @@
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+
 import ts from "typescript";
+
+import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
 import { publicEntrypointsForSettings, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
-import { isStylesheet, observeStyleInventory, resolveStyleImport } from "#src/infrastructure/repository/style-inventory.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { parseStyleFacts, parseStyleHtmlImports, parseStyleScriptImports } from "#src/infrastructure/repository/style-facts.js";
+import { isStylesheet, observeStyleInventory, resolveStyleImport } from "#src/infrastructure/repository/style-inventory.js";
 
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);

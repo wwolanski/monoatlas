@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+
+import { evaluateStateDependency, evaluateStatePolicyEffect, evaluateStateSelector, evaluateStateSubscription, evaluateStateWrite } from "#src/domain/architecture/state-policy-contract.js";
 import {
   createReferenceArchitecture,
   getArchitecturePolicyProjection,
   resolveArchitecturePolicyModel,
 } from "@repoatlas/analyzer/architecture";
-import { evaluateStateDependency, evaluateStatePolicyEffect, evaluateStateSelector, evaluateStateSubscription, evaluateStateWrite } from "@/domain/architecture/state-policy-contract.js";
 
 const featureReference = (featureName, decisions = {}) => createReferenceArchitecture({
   featureName,

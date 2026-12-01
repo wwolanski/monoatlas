@@ -6,7 +6,7 @@ import {
   classifyTestFile,
   effectiveTestRoots,
   testFilePatterns,
-} from "@/infrastructure/repository/test-policy.js";
+} from "#src/infrastructure/repository/test-policy.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 const root = fixturePath("eslint-rules", "reference-policies");

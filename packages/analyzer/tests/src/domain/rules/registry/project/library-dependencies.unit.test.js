@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { libraryDependencyRules } from "@/domain/rules/registry/project/library-dependencies.js";
+import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("atomic library dependency registry rules", () => {

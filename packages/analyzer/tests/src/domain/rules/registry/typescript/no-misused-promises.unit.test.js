@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { misusedPromiseMessages } from "@/domain/rules/registry/typescript/no-misused-promises.js";
+import { misusedPromiseMessages } from "#src/domain/rules/registry/typescript/no-misused-promises.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("split noMisusedPromises registry requirements", () => {

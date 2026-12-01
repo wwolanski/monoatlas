@@ -1,6 +1,6 @@
 import { describe, it } from "vitest";
 
-import { testsMessages } from "@/domain/rules/registry/tests/index.js";
+import { testsMessages } from "#src/domain/rules/registry/tests/index.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("TEST-002 testOnlyPublicExport", () => {

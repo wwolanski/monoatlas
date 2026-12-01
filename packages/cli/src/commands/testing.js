@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { formatDiagnostic } from "@repoatlas/analyzer/core";
+
 import { createTestingExampleConfiguration, testingExamples } from "#cli/commands/testing-examples.js";
 import { testingInspectionOverview } from "#cli/presentation/discovery-overview.js";
 import { writeJson } from "#cli/presentation/write-json.js";
@@ -17,7 +18,6 @@ const operationOptions = {
   schema: [],
   example: ["profile"],
 };
-const testingApiSpecifier = "@repoatlas/analyzer/testing";
 
 const operationExitCode = (result = {}) => {
   if ([0, 1, 2, 3].includes(result.exitCode)) return result.exitCode;
@@ -240,7 +240,7 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
   }
 
   try {
-    const testingApi = api ?? await import(testingApiSpecifier);
+    const testingApi = api ?? await import("@repoatlas/analyzer/testing");
     const apiName = { inspect: "inspectTestingSystem", discover: "discoverTestingSystem", run: "runTestingSystem",
       verify: "verifyTestingEvidence", import: "importTestingEvidence" }[operation];
     const invoke = testingApi[apiName] ?? testingApi[operation];

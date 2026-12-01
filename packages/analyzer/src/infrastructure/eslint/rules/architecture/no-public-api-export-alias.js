@@ -1,4 +1,4 @@
-import { architectureMessages } from "#src/domain/rules/registry/index.js";
+import { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 import { moduleRootForPublicApi } from "#src/infrastructure/repository/module-public-api.js";
 
 function nodeName(node) {

@@ -1,14 +1,17 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parse } from "yaml";
+
 import { afterEach, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
+import { createScaffoldConfig } from "#src/infrastructure/generation/discovered-tooling.js";
+import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
 import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
-import { createClientTestingSeed } from "@/infrastructure/generation/client-testing-seed.js";
-import { createScaffoldConfig } from "@/infrastructure/generation/discovered-tooling.js";
-import { checkClientTesting } from "@/infrastructure/repository/checks/client-testing.js";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { explicitFixtureConfig } from "../../../support/explicit-fixture-config.js";
+
+import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
 const paths = { source: "client/src", features: "client/src/features", tests: "client/tests", packages: "packages" };
 const resolve = (input) => resolveRepositoryConfig(explicitFixtureConfig(input), process.cwd());

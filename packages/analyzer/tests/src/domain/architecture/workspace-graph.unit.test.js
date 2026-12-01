@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateWorkspaceGraph } from "@/domain/architecture/workspace-graph.js";
+
+import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph.js";
 
 const nodes = [
   { id: "$root", root: ".", manifestPath: "package.json", manifest: { name: "repo", dependencies: {} }, owner: { kind: "repository" }, managed: true },
