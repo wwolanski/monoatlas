@@ -16,6 +16,7 @@ const profiles = {
 const requiredStages = ["fingerprint-before", "discovery", "projects", "toolchain", "observe", "evaluate", "tools",
   "clients", "servers", "system", "fingerprint-after", "toolchain-after", "aggregation", "serialize-and-fingerprint",
   "tools:typecheck", "tools:eslint", "tools:packages", "tools:knip"];
+const pooledStages = new Set(["tools", "tools:typecheck", "tools:packages", "clients"]);
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const time = process.platform === "linux" && fs.existsSync("/usr/bin/time") ? "/usr/bin/time" : null;
@@ -89,7 +90,7 @@ function validatePerformance(result, expectedProjects, profile, mode, sample) {
     assert.ok(Number.isFinite(stage.durationMs) && stage.durationMs >= 0,
       `${profile}/${mode}/${sample} invalid ${stage.name} duration`);
     for (const metric of ["cpuUserMicros", "cpuSystemMicros", "maxRssKiB"]) {
-      if (metric !== "maxRssKiB" && stage[metric] === null && ["tools", "tools:typecheck"].includes(stage.name)) continue;
+      if (metric !== "maxRssKiB" && stage[metric] === null && pooledStages.has(stage.name)) continue;
       assert.ok(Number.isFinite(stage[metric]) && stage[metric] >= 0,
         `${profile}/${mode}/${sample} invalid ${stage.name} ${metric}`);
     }

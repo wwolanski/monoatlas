@@ -23,6 +23,7 @@ import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extensio
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 const workerURL = new URL("./workspace-provider-worker.js", import.meta.url);
+const MIN_FILES_FOR_SECOND_PACKAGE_BATCH = 512;
 
 function pooledStage(name, responses) {
   const stages = responses.map(({ performance }) => performance).filter((stage) => stage?.startedAtMs !== undefined);
@@ -56,6 +57,14 @@ function ownerJobs(task, owners, count, fileCounts, analysisScope) {
     remainingWeight -= weight;
     return { ...task, weight, context: { ...task.context, ownerWorkspaceIds } };
   });
+}
+
+function selectedFileCount(owners, fileCounts, analysisScope) {
+  const selected = analysisScope && !analysisScope.full ? new Set(analysisScope.selectedWorkspaceIds) : null;
+  return owners.reduce((count, owner) => {
+    const workspaceId = owner.workspaceId ?? owner.owner?.workspaceId;
+    return selected && !selected.has(workspaceId) ? count : count + (fileCounts.get(workspaceId) ?? 0);
+  }, 0);
 }
 
 function ownerResponse(task, response) {
@@ -101,12 +110,19 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   const capacity = workspaceProviderCapacity(execution);
   let clientJobs = clients ? [clients] : [];
   let packageJobs = [toolTasks.get("packages")];
-  if (context.command === "check" && capacity > 2) {
+  if (context.command === "check" && capacity > 1) {
     const fileCounts = new Map();
     for (const { workspaceId } of inventory.files) fileCounts.set(workspaceId, (fileCounts.get(workspaceId) ?? 0) + 1);
-    clientJobs = ownerJobs(clients, config.model.applications.filter(({ profile }) => profile?.id === "react-client"),
-      capacity, fileCounts, analysisScope);
-    packageJobs = ownerJobs(packageJobs[0], config.model.packages, Math.ceil(capacity / 2), fileCounts, analysisScope);
+    const { applications, packages } = config.model;
+    if (capacity > 2) {
+      clientJobs = ownerJobs(clients, applications.filter(({ profile }) => profile?.id === "react-client"),
+        capacity, fileCounts, analysisScope);
+    }
+    const packageFiles = selectedFileCount(packages, fileCounts, analysisScope);
+    const applicationFiles = selectedFileCount(applications, fileCounts, analysisScope);
+    const packageDominated = packageFiles >= MIN_FILES_FOR_SECOND_PACKAGE_BATCH && packageFiles > applicationFiles;
+    const packageBatches = packageDominated ? capacity : Math.ceil(capacity / 2);
+    packageJobs = ownerJobs(packageJobs[0], packages, packageBatches, fileCounts, analysisScope);
   }
   const bySize = (a, b) => (b.weight ?? 0) - (a.weight ?? 0);
   const [firstClient, ...remainingClients] = clientJobs.toSorted(bySize);
