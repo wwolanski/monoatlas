@@ -15,14 +15,25 @@ function toolConfig(config) {
   return config?.tooling ?? config ?? {};
 }
 
-function ownerNodeForPath(root, inventory, absolutePath) {
-  const owner = [...inventory.nodes]
-    .filter((node) => isInside(path.resolve(root, node.root ?? "."), absolutePath))
-    .sort((a, b) => path.resolve(root, b.root ?? ".").length - path.resolve(root, a.root ?? ".").length)[0] ?? null;
-  return owner?.managed === false ? null : owner;
+function workspaceOwnerLookup(root, inventory) {
+  const ownersByDirectory = new Map();
+  for (const node of inventory.nodes) {
+    const directory = path.resolve(root, node.root ?? ".");
+    if (!ownersByDirectory.has(directory)) ownersByDirectory.set(directory, node);
+  }
+  return (absolutePath) => {
+    let directory = absolutePath;
+    for (;;) {
+      const owner = ownersByDirectory.get(directory);
+      if (owner && isInside(directory, absolutePath)) return owner.managed === false ? null : owner;
+      const parent = path.dirname(directory);
+      if (parent === directory) return null;
+      directory = parent;
+    }
+  };
 }
 
-function readWorkspaceTsProject(root, inventory, configPath, observedPaths) {
+function readWorkspaceTsProject(root, ownerForPath, configPath, observedPaths) {
   const absoluteConfig = path.resolve(root, configPath);
   if (!isInside(path.resolve(root), absoluteConfig)) throw new Error(`TypeScript project path escapes the repository root: ${configPath}.`);
   if (!fs.existsSync(absoluteConfig)) throw new Error(`TypeScript project "${relative(root, absoluteConfig)}" does not exist.`);
@@ -37,17 +48,17 @@ function readWorkspaceTsProject(root, inventory, configPath, observedPaths) {
   if (configErrors.length) throw new Error(typescript.formatDiagnostics(configErrors, {
     getCanonicalFileName: (file) => relative(root, file), getCurrentDirectory: () => root, getNewLine: () => "\n",
   }));
-  const ownerNode = ownerNodeForPath(root, inventory, absoluteConfig);
+  const ownerNode = ownerForPath(absoluteConfig);
   if (!ownerNode) throw new Error(`TypeScript project "${relative(root, absoluteConfig)}" belongs to an unmanaged owner or no declared owner.`);
   for (const file of parsed.fileNames) {
     if (!isInside(path.resolve(root), path.resolve(file))) throw new Error(`TypeScript project "${relative(root, absoluteConfig)}" includes a file outside the repository root: ${file}.`);
-    const fileOwner = ownerNodeForPath(root, inventory, path.resolve(file));
+    const fileOwner = ownerForPath(path.resolve(file));
     if (!fileOwner || fileOwner.id !== ownerNode.id) throw new Error(`TypeScript project "${relative(root, absoluteConfig)}" includes a file owned by another or unmanaged workspace: ${relative(root, path.resolve(file))}.`);
   }
   const references = (parsed.projectReferences ?? []).map((reference) => typescript.resolveProjectReferencePath(reference));
   for (const referencePath of references) {
     if (!isInside(path.resolve(root), referencePath)) throw new Error(`TypeScript project reference escapes the repository root: ${referencePath}.`);
-    const referenceOwner = ownerNodeForPath(root, inventory, referencePath);
+    const referenceOwner = ownerForPath(referencePath);
     if (!referenceOwner) throw new Error(`TypeScript project reference "${relative(root, referencePath)}" belongs to an unmanaged workspace or no declared owner.`);
   }
   return { id: relative(root, absoluteConfig), configPath: absoluteConfig, parsed, typescript,
@@ -55,6 +66,7 @@ function readWorkspaceTsProject(root, inventory, configPath, observedPaths) {
 }
 
 export function buildWorkspaceProjectGraph(root, inventory, configuredProjects, { allowPartial = false } = {}) {
+  const ownerForPath = workspaceOwnerLookup(root, inventory);
   const projects = new Map();
   const edges = [];
   const active = new Set();
@@ -70,7 +82,7 @@ export function buildWorkspaceProjectGraph(root, inventory, configuredProjects, 
     active.add(id);
     try {
       observedPaths.add(absolute);
-      const project = readWorkspaceTsProject(root, inventory, absolute, observedPaths);
+      const project = readWorkspaceTsProject(root, ownerForPath, absolute, observedPaths);
       if (!project.ownerNode) throw new Error(`TypeScript project "${id}" is outside a declared owner.`);
       projects.set(id, project);
       for (const reference of project.references) {
@@ -79,7 +91,7 @@ export function buildWorkspaceProjectGraph(root, inventory, configuredProjects, 
       return true;
     } catch (error) {
       if (!allowPartial) throw error;
-      const node = ownerNodeForPath(root, inventory, absolute);
+      const node = ownerForPath(absolute);
       projects.delete(id);
       failed.set(id, { stage: "typecheck", kind: "project-graph", project: id,
         ...(node ? { workspaceId: node.workspaceId ?? node.id, owner: structuredClone(node.owner ?? { kind: "repository" }) } : {}),
