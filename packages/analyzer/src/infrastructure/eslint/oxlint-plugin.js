@@ -21,8 +21,8 @@ const pluginFactories = {
   "react-refresh": async () => (await import("eslint-plugin-react-refresh")).default,
   "repoatlas-react-hooks": async (options) =>
     (await import("#src/infrastructure/eslint/react-provider-adapter.js")).createReactProviderAdapter(options),
-  "import-x": async () =>
-    (await import("#src/infrastructure/eslint/oxlint-import-x-plugin.js")).createOxlintImportXPlugin(),
+  "import-x": async ({ settings }) =>
+    (await import("#src/infrastructure/eslint/oxlint-import-x-plugin.js")).createOxlintImportXPlugin(settings),
   "repoatlas-boundaries": async ({ root, ruleControls, settings }) => {
     const registry = Object.entries(settings.boundaryMessages ?? {}).map(([code, message]) => ({ code, message }));
     return (await import("#src/infrastructure/eslint/controlled-boundaries.js"))

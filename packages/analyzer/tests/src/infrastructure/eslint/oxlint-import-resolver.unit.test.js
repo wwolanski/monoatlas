@@ -1,9 +1,38 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ESLint } from "eslint";
+import importX from "eslint-plugin-import-x";
+import { createOxlintImportXPlugin } from "@/infrastructure/eslint/oxlint-import-x-plugin.js";
 import {
   createRepoAtlasImportResolver,
   serializeOxlintImportResolver,
 } from "@/infrastructure/eslint/oxlint-import-resolver.js";
+
+describe("Oxlint import rule context", () => {
+  it.each([undefined, { project: "/repo/tsconfig.json" }])("shares only import settings for resolver options %j", (options) => {
+    const importSettings = { "import-x/core-modules": ["virtual"], "import/core-modules": ["legacy-virtual"] };
+    const settings = {
+      ...importSettings,
+      repoatlas: { oxlintImportResolver: options, architecture: { root: "/repo" } },
+      "boundaries/elements": [{ type: "feature" }],
+    };
+    const unresolved = vi.spyOn(importX.rules["no-unresolved"], "create").mockReturnValue({});
+    const order = vi.spyOn(importX.rules.order, "create").mockReturnValue({});
+    try {
+      const { rules } = createOxlintImportXPlugin(settings);
+      rules["no-unresolved"].create({ settings, filename: "/repo/src/first.js" });
+      rules.order.create({ settings, filename: "/repo/src/second.js" });
+      const scopedSettings = unresolved.mock.calls[0][0].settings;
+      expect(order.mock.calls[0][0].settings).toBe(scopedSettings);
+      expect(scopedSettings).toEqual({
+        ...importSettings,
+        ...(options && { "import-x/resolver-next": [expect.objectContaining({ interfaceVersion: 3, resolve: expect.any(Function) })] }),
+      });
+    } finally {
+      unresolved.mockRestore();
+      order.mockRestore();
+    }
+  });
+});
 
 describe("Oxlint import resolver serialization", () => {
   it("serializes only the live RepoAtlas TypeScript resolver instance", () => {
