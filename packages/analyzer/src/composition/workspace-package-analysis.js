@@ -208,6 +208,7 @@ export async function runWorkspacePackageAnalysis({
   root,
   config,
   inventory,
+  ownerWorkspaceIds,
   projects = [],
   command = "check",
   eslintArgs = [],
@@ -221,7 +222,9 @@ export async function runWorkspacePackageAnalysis({
   const repositoryRoot = path.resolve(root);
   const tooling = object(config?.tooling ?? config?.model?.tooling);
   const model = config?.model ?? config;
-  const packages = Array.isArray(model?.packages) ? model.packages : [];
+  const batchOwners = ownerWorkspaceIds && new Set(ownerWorkspaceIds);
+  const packages = (Array.isArray(model?.packages) ? model.packages : []).filter((pkg) =>
+    !batchOwners || batchOwners.has(pkg.workspaceId ?? pkg.owner?.workspaceId));
   const diagnostics = [];
   const errors = [];
   const execution = [];

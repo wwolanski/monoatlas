@@ -15,7 +15,7 @@ import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-an
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
 import { runWorkspaceTestingProvider } from "#src/composition/workspace-testing-analysis.js";
-import { runWorkspaceProviderPool } from "#src/infrastructure/repository/provider-pool.js";
+import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
 import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
 import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
@@ -32,6 +32,58 @@ function pooledStage(name, responses) {
     maxRssKiB: Math.max(0, ...stages.map((stage) => stage.maxRssKiB ?? 0)) };
 }
 
+function ownerJobs(task, owners, count, fileCounts, analysisScope) {
+  if (!task) return [];
+  const selected = analysisScope && !analysisScope.full ? new Set(analysisScope.selectedWorkspaceIds) : null;
+  const ownerIds = owners.map((owner) => owner.workspaceId ?? owner.owner?.workspaceId)
+    .filter((id) => !selected || selected.has(id));
+  const batches = Math.min(ownerIds.length, count);
+  if (batches < 2) return [task];
+
+  const weights = ownerIds.map((id) => Math.max(1, fileCounts.get(id) ?? 0));
+  let remainingWeight = weights.reduce((sum, size) => sum + size, 0);
+  let start = 0;
+  // Keep contiguous batches so diagnostics can be read back in owner order.
+  return Array.from({ length: batches }, (_, index) => {
+    const remaining = batches - index;
+    const target = remainingWeight / remaining;
+    const last = ownerIds.length - remaining + 1;
+    let end = start + 1;
+    let weight = weights[start];
+    while (end < last && (remaining === 1 || weight + weights[end] / 2 < target)) weight += weights[end++];
+    const ownerWorkspaceIds = ownerIds.slice(start, end);
+    start = end;
+    remainingWeight -= weight;
+    return { ...task, weight, context: { ...task.context, ownerWorkspaceIds } };
+  });
+}
+
+function ownerResponse(task, response) {
+  const ids = task.context.ownerWorkspaceIds;
+  if (!response.error || !ids) return response;
+  return { ...response, error: { ...response.error, message: `${response.error.message} Workspaces: ${ids.join(", ")}.` } };
+}
+
+function batchStages(name, responses) {
+  return [pooledStage(name, responses), ...responses.flatMap(({ performance }, index) =>
+    performance ? [{ ...performance, name: `${name}:${index + 1}` }] : [])];
+}
+
+function clientResults(responses) {
+  if (responses.length < 2) return responses;
+  const completed = responses.flatMap(({ output }) => output ? [output] : []);
+  const [performance, ...stages] = batchStages("clients", responses);
+  return [{
+    id: "clients", performance,
+    output: {
+      diagnostics: completed.flatMap(({ diagnostics }) => diagnostics),
+      errors: completed.flatMap(({ errors }) => errors),
+      execution: completed.flatMap(({ execution }) => execution),
+      performance: { stages },
+    },
+  }, ...responses.flatMap(({ id, error }) => error ? [{ id, error }] : [])];
+}
+
 async function runPlannedProviders({ tasks, execution, signal }) {
   const tools = tasks.find(({ id }) => id === "tools");
   if (!tools || tools.context.eslintArgs.includes("--fix") || !["check", "typecheck"].includes(tools.context.command)) {
@@ -45,14 +97,30 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   const toolContext = { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath };
   const toolTasks = new Map(WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) =>
     [toolPart, { id: "tools", context: { ...toolContext, toolPart } }]));
-  // Give the longest owner analyses priority so server work can overlap their tail.
-  const queue = [providers.get("clients"), toolTasks.get("packages"), providers.get("servers"),
-    providers.get("testing-static"), toolTasks.get("lint"), toolTasks.get("knip"), ...typecheckJobs,
+  const clients = providers.get("clients");
+  const capacity = workspaceProviderCapacity(execution);
+  let clientJobs = clients ? [clients] : [];
+  let packageJobs = [toolTasks.get("packages")];
+  if (context.command === "check" && capacity > 2) {
+    const fileCounts = new Map();
+    for (const { workspaceId } of inventory.files) fileCounts.set(workspaceId, (fileCounts.get(workspaceId) ?? 0) + 1);
+    clientJobs = ownerJobs(clients, config.model.applications.filter(({ profile }) => profile?.id === "react-client"),
+      capacity, fileCounts, analysisScope);
+    packageJobs = ownerJobs(packageJobs[0], config.model.packages, Math.ceil(capacity / 2), fileCounts, analysisScope);
+  }
+  const bySize = (a, b) => (b.weight ?? 0) - (a.weight ?? 0);
+  const [firstClient, ...remainingClients] = clientJobs.toSorted(bySize);
+  const [firstPackage, ...remainingPackages] = packageJobs.toSorted(bySize);
+  const [nextOwner, ...remainingOwners] = [...remainingClients, ...remainingPackages].sort(bySize);
+  // Give the longest owner analyses priority so server and testing work can overlap their tail.
+  const queue = [firstClient, firstPackage, providers.get("servers"), nextOwner,
+    providers.get("testing-static"), ...remainingOwners, toolTasks.get("lint"), toolTasks.get("knip"), ...typecheckJobs,
     providers.get("system")].filter(Boolean);
   const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal, workerURL });
-  const responseByTask = new Map(queue.map((task, index) => [task, responses[index]]));
+  const responseByTask = new Map(queue.map((task, index) => [task, ownerResponse(task, responses[index])]));
   const projectResults = typecheckJobs.map((task) => responseByTask.get(task));
-  const toolResults = [...toolTasks.values()].map((task) => responseByTask.get(task));
+  const packageResults = packageJobs.map((task) => responseByTask.get(task));
+  const toolResults = [];
   const completedTools = [];
   if (plan) {
     const output = workspaceTypecheckOutput(plan, projectResults);
@@ -62,12 +130,24 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   }
   const failedTools = [];
   for (const { id, errorId } of [...WORKSPACE_TOOL_PARTS].sort((left, right) => left.resultOrder - right.resultOrder)) {
-    const response = responseByTask.get(toolTasks.get(id));
-    if (response.error) failedTools.push({ ...response, id: errorId });
-    else completedTools.push(response.output);
+    const partResults = id === "packages" ? packageResults : [responseByTask.get(toolTasks.get(id))];
+    for (const response of partResults) {
+      toolResults.push(response);
+      if (response.error) failedTools.push({ ...response, id: errorId });
+      else completedTools.push(response.output);
+    }
   }
-  const combined = { id: "tools", output: combineWorkspaceToolOutputs(completedTools), performance: pooledStage("tools", [...toolResults, ...projectResults]) };
-  return tasks.flatMap((task) => task.id === "tools" ? [combined, ...failedTools] : [responseByTask.get(task)]);
+  const output = combineWorkspaceToolOutputs(completedTools);
+  if (packageResults.length > 1) {
+    output.performance.stages = output.performance.stages.filter(({ name }) => name !== "tools:packages");
+    output.performance.stages.push(...batchStages("tools:packages", packageResults));
+  }
+  const combined = { id: "tools", output, performance: pooledStage("tools", [...toolResults, ...projectResults]) };
+  return tasks.flatMap((task) => {
+    if (task === tools) return [combined, ...failedTools];
+    if (task === clients) return clientResults(clientJobs.map((job) => responseByTask.get(job)));
+    return [responseByTask.get(task)];
+  });
 }
 
 export function analyzeRepositoryWorkspace(context) {

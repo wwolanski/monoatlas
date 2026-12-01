@@ -62,7 +62,7 @@ export function combineWorkspaceToolOutputs(parts) {
 }
 
 /** Compose the repository tool adapters for a workspace analysis command. */
-export async function runWorkspaceTools({ root, config, inventory, graph, projects = null, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, command = "check", eslintArgs = [], resolverContext, analysisScope, toolchain, extensionPath, toolPart = "all", write = () => {}, writeOutput = () => {} } = {}) {
+export async function runWorkspaceTools({ root, config, inventory, graph, projects = null, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, command = "check", eslintArgs = [], resolverContext, analysisScope, toolchain, extensionPath, toolPart = "all", ownerWorkspaceIds, write = () => {}, writeOutput = () => {} } = {}) {
   void graph; void resolverContext; void write; void writeOutput;
   if (typeof root !== "string" || !Array.isArray(inventory?.nodes)) throw new TypeError("Workspace tools require a root and resolved inventory nodes.");
   const absoluteRoot = path.resolve(root);
@@ -123,7 +123,7 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
     }
   }
   if (runs("packages")) {
-    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, projects: discovered.projects,
+    const packageResult = await measure("packages", () => runWorkspacePackageAnalysis({ root: absoluteRoot, config: packageConfig, inventory: scopedInventory, ownerWorkspaceIds, projects: discovered.projects,
       command, eslintArgs, timeoutMs: effectiveTimeoutMs, toolchain, extensionPath }));
     diagnostics.push(...packageResult.diagnostics); errors.push(...packageResult.errors);
     execution.push(...packageResult.execution); limitations.push(...packageResult.limitations);

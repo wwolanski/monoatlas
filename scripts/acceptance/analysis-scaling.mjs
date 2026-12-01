@@ -235,12 +235,15 @@ try {
   const serial = await analyze({ scope: { mode: "selected", owners: workspaceIds }, execution: { concurrency: 1 } });
   assertNoProviderErrors(serial, "serial baseline");
   assertReportContract(serial, workspaceIds, [], { full: true });
-  const parallel = await analyze({ scope: { mode: "selected", owners: workspaceIds }, execution: { concurrency: 4 } });
+  const parallel = await analyze({ scope: { mode: "selected", owners: workspaceIds },
+    execution: { concurrency: 4, memoryBudgetMb: 4096 } });
   assertNoProviderErrors(parallel, "parallel baseline");
   assertReportContract(parallel, workspaceIds, [], { full: true });
   assert.equal(reportOf(parallel).evidenceFingerprint, reportOf(serial).evidenceFingerprint,
     "execution concurrency must not affect the evidence fingerprint");
   assert.deepEqual(canonicalPayload(parallel), canonicalPayload(serial), "serial and parallel canonical results must match");
+  assert.deepEqual(parallel.performance.stages.filter(({ name }) => name.startsWith("tools:packages:")).map(({ name }) => name),
+    ["tools:packages:1", "tools:packages:2"], "parallel analysis should execute two package owner batches");
   record("serial and parallel canonical result parity", { concurrency: [1, 4], evidenceFingerprint: reportOf(serial).evidenceFingerprint });
 
   const selected = await analyze({ scope: { mode: "selected", owners: ["domain"] }, execution: { concurrency: 2 } });

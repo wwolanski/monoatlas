@@ -223,6 +223,7 @@ export async function runWorkspaceClientAnalysis({
   config,
   inventory,
   analysisScope,
+  ownerWorkspaceIds,
   command = "check",
   eslintArgs = [],
   resolverContext = createResolverContext(),
@@ -240,6 +241,7 @@ export async function runWorkspaceClientAnalysis({
   const repositoryRoot = path.resolve(root);
   const model = config?.model ?? config;
   const applications = selectedApplications(Array.isArray(model?.applications) ? model.applications : [], analysisScope);
+  const batchOwners = ownerWorkspaceIds && new Set(ownerWorkspaceIds);
   const diagnostics = [];
   const errors = [];
   const execution = [];
@@ -249,6 +251,7 @@ export async function runWorkspaceClientAnalysis({
   const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout });
   try {
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
+    if (batchOwners && !batchOwners.has(application.workspaceId ?? application.owner?.workspaceId)) continue;
     const ownerRoot = path.resolve(repositoryRoot, application.root);
     const owner = application.owner ?? { kind: "application", applicationId: application.id, workspaceId: application.workspaceId };
     let clientConfig;
@@ -345,7 +348,6 @@ export async function runWorkspaceClientAnalysis({
       const eslintExecutor = analysisStages.find((stage) => stage.id === "lint").executors
         .find(({ provider, integration, rule }) => provider === "eslint" && integration === "command" && rule === "eslint");
       const rejected = unsupportedEslintArgs(eslintArgs);
-      const appProjects = ownedProjects({ root: repositoryRoot, ownerRoot, application, projects });
       const projectForFile = new Map();
       for (const project of appProjects) {
         for (const file of projectFileNames(project)) {

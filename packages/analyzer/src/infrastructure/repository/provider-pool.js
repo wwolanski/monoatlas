@@ -49,7 +49,7 @@ export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution
   suppliedTasks = undefined;
   if (!prepared.length) return [];
 
-  const limit = Math.min(settings.concurrency, Math.floor(settings.memoryBudgetMb / settings.workerMemoryMb));
+  const limit = admittedWorkerCount(settings);
   const results = new Array(prepared.length);
 
   return new Promise((resolve) => {
@@ -107,6 +107,14 @@ export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution
     if (aborted) onAbort();
     else pump();
   });
+}
+
+function admittedWorkerCount({ concurrency, memoryBudgetMb, workerMemoryMb }) {
+  return Math.min(concurrency, Math.floor(memoryBudgetMb / workerMemoryMb));
+}
+
+export function workspaceProviderCapacity(execution = {}) {
+  return admittedWorkerCount(executionSettings(execution));
 }
 
 function executionSettings(execution) {
