@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { KNIP_NO_TSCONFIG, runKnip, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
+import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipReport, runKnip, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
 import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
 import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
 
@@ -86,7 +86,7 @@ function fixture(root, { knipConfig = ".repoatlas/knip.json" } = {}) {
   write(root, "packages/shared/dist/generated.js", "export const generated = true;\n");
   writeJson(root, knipConfig, {
     workspaces: {
-      ".": { entry: ["tools/check.mjs"], project: ["tools/**/*.mjs"] },
+      ".": { project: ["tools/**/*.mjs"] },
       "apps/*": {
         entry: ["src/index.js!", "src/plugins/*.js", "tests/run.js"],
         project: ["src/**/*.js!", "tests/**/*.js"],
@@ -109,13 +109,14 @@ function inventory() {
   };
 }
 
-function run(root, { analysis, config = ".repoatlas/knip.json" } = {}) {
+function run(root, { analysis, config = ".repoatlas/knip.json", treatConfigHintsAsErrors = false } = {}) {
   const tooling = {
     tools: {
       knip: {
         enabled: true,
         config,
         project: "auto",
+        treatConfigHintsAsErrors,
         ...(analysis === undefined ? {} : { analysis }),
       },
     },
@@ -210,6 +211,51 @@ describe("R7 Knip matrix", () => {
       ruleId: "DEAD-001",
       location: expect.objectContaining({ file: "apps/client/src/plugins/autoloaded.js" }),
     }));
+  });
+
+  it("fails the repository check when Knip reports stale configuration hints", () => {
+    const root = makeRoot();
+    fixture(root);
+    const config = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+    config.ignoreDependencies = ["unused-no-such-package"];
+    writeJson(root, ".repoatlas/knip.json", config);
+
+    const result = run(root, { treatConfigHintsAsErrors: true });
+
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatchObject({ stage: "knip" });
+    expect(result.errors[0].message).toContain("Configuration hints");
+    expect(result.records[0]).toMatchObject({
+      status: "failed",
+      error: { kind: "configuration" },
+    });
+  });
+
+  it("keeps enabled unmapped Knip provider categories distinct from RepoAtlas rules", () => {
+    const report = {
+      issues: [{ file: "apps/client/package.json",
+        optionalPeerDependencies: [{ name: "optional-runtime" }],
+        binaries: [{ name: "repoatlas-tool" }],
+        nsExports: [{ name: "legacyNamespace" }],
+        nsTypes: [{ name: "LegacyTypes" }],
+        namespaceMembers: [{ name: "Namespace.member" }],
+        catalog: [{ name: "catalog-unused" }],
+        catalogReferences: [{ name: "catalog-reference" }],
+        unlisted: [{ name: "native-unlisted" }],
+        cycles: [[{ name: "native-cycle" }]],
+      }],
+    };
+
+    const defaultResult = normalizeKnipReport(report);
+    expect(defaultResult.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["DEPS-003", "DEPS-005"]);
+
+    const strictResult = normalizeKnipReport(report, { includeUnmappedIssues: true });
+    expect(strictResult.diagnostics.filter(({ ruleId }) => ruleId.startsWith("knip/")).map(({ ruleId }) => ruleId))
+      .toEqual(KNIP_UNMAPPED_ISSUE_TYPES.map((issueType) => `knip/${issueType}`));
+    expect(strictResult.diagnostics.filter(({ ruleId }) => ruleId.startsWith("knip/")).every(({ severity }) => severity === "error"))
+      .toBe(true);
+    expect(strictResult.diagnostics.map(({ ruleId }) => ruleId)).toContain("DEPS-003");
+    expect(strictResult.diagnostics.map(({ ruleId }) => ruleId)).toContain("DEPS-005");
   });
 
   it("replaces Vitest plugin default entries when an entry override is declared", () => {

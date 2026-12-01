@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { KNIP_NO_TSCONFIG, normalizeKnipAnalysis, normalizeKnipReport, parseKnipJson, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
+import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipAnalysis, normalizeKnipReport, parseKnipJson, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
 import {
   invokeWorkspaceTool, workspaceOwnerForPath, workspaceToolConfig, workspaceToolErrorMessage,
   workspaceToolRequireFrom, workspaceToolStatusRecord,
@@ -43,8 +43,12 @@ export function runWorkspaceKnip(root, config, inventory, timeoutMs, invoke = in
     const { bin, version } = resolveKnipRuntime(require);
     const ruleControls = tooling.rules ?? {};
     // Native v2 workspace graph owns DEPS-003/005; Knip must not duplicate them.
-    const issueTypes = ["files", "exports", "types", "enumMembers", "duplicates", "dependencies", "devDependencies", "unresolved"];
+    const issueTypes = ["files", "exports", "types", "enumMembers", "duplicates", "dependencies", "devDependencies", "unresolved",
+      ...(options.includeUnmappedIssues === true ? KNIP_UNMAPPED_ISSUE_TYPES : [])];
     const args = [bin, "--reporter", "json", "--no-progress", "--include", issueTypes.join(","), "--config", absoluteConfig];
+    if (options.treatConfigHintsAsErrors === true) {
+      args.push("--reporter", "symbols", "--treat-config-hints-as-errors");
+    }
     if (analysis.strict) args.push("--strict");
     else if (analysis.production) args.push("--production");
     if (options.directory) args.push("--directory", options.directory);
@@ -58,8 +62,19 @@ export function runWorkspaceKnip(root, config, inventory, timeoutMs, invoke = in
     }
     if (result.signal || ![0, 1].includes(result.status)) throw new Error((result.stderr || result.stdout || `Knip terminated (${result.signal ?? result.status}).`).trim());
     const report = parseKnipJson(result.stdout ?? "");
-    const normalized = normalizeKnipReport(report, { root, ruleControls, ignores: tooling.ignores ?? [], version });
+    const normalized = normalizeKnipReport(report, { root, ruleControls, ignores: tooling.ignores ?? [], version,
+      includeUnmappedIssues: options.includeUnmappedIssues === true });
     const reportedOwners = new Set((report.issues ?? []).map((entry) => entry.file && workspaceOwnerForPath(root, inventory, path.resolve(root, entry.file))).filter(Boolean).map((node) => node.id));
+    if (result.stderr?.includes("Configuration hints")) {
+      const message = result.stderr.trim();
+      return {
+        diagnostics: normalized.diagnostics,
+        errors: [{ stage: "knip", message }],
+        records: [workspaceToolStatusRecord({ executor, owner, status: "failed", kind: "repository",
+          description: "Knip found stale configuration hints.", error: { kind: "configuration", message } })],
+        reportedOwners: [...reportedOwners].sort(),
+      };
+    }
     const records = [workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "repository", coverage: "unknown", paths: [], description: `Knip ${version} completed in ${analysis.mode} mode using ${knipConfig}; JSON provides issue locations but does not prove complete per-owner project coverage.` })];
     return { diagnostics: normalized.diagnostics, errors: [], records, reportedOwners: [...reportedOwners].sort() };
   } catch (error) {

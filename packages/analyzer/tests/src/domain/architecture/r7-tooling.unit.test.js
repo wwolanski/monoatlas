@@ -58,3 +58,18 @@ describe("explicit Knip analysis mode", () => {
     expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
   });
 });
+
+describe("Knip configuration hint policy", () => {
+  it("defaults to disabled and preserves an explicit failure policy", () => {
+    const config = explicitFixtureConfig();
+    const resolved = resolveRepositoryConfig(config, process.cwd());
+    expect(resolved.tooling.tools.knip).not.toHaveProperty("treatConfigHintsAsErrors");
+
+    config.tooling.tools.knip.treatConfigHintsAsErrors = true;
+    expect(validate(config), JSON.stringify(validate.errors)).toBe(true);
+    expect(resolveRepositoryConfig(config, process.cwd()).tooling.tools.knip.treatConfigHintsAsErrors).toBe(true);
+
+    config.tooling.tools.knip.treatConfigHintsAsErrors = "yes";
+    expect(validate(config)).toBe(false);
+  });
+});

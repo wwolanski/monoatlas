@@ -82,6 +82,10 @@ export const KNIP_ISSUE_RULES = Object.freeze({
   },
 });
 
+export const KNIP_UNMAPPED_ISSUE_TYPES = Object.freeze([
+  "optionalPeerDependencies", "binaries", "nsExports", "nsTypes", "namespaceMembers", "catalog", "catalogReferences",
+]);
+
 export function resolveKnipRuntime(require = createRequire(import.meta.url)) {
   const entry = require.resolve("knip");
   const packageRoot = path.resolve(path.dirname(entry), "..");
@@ -229,6 +233,7 @@ export function normalizeKnipReport(
     ignores = [],
     version = "unknown",
     scaffoldSettings = null,
+    includeUnmappedIssues = false,
   } = {},
 ) {
   const diagnostics = [];
@@ -304,6 +309,31 @@ export function normalizeKnipReport(
             },
           }),
         );
+      }
+    }
+    if (includeUnmappedIssues) {
+      for (const issueType of KNIP_UNMAPPED_ISSUE_TYPES) {
+        const values = entry[issueType];
+        if (!Array.isArray(values)) continue;
+        const file = entry.file ? normalizeKnipFile(root, entry.file) : null;
+        if (isIgnoredKnipFile(file, ignores)) continue;
+        for (const item of flattenItems(values)) {
+          const locationItem = Array.isArray(item) ? item[0] : item;
+          const name = itemName(item, issueType);
+          diagnostics.push(createDiagnostic({
+            ruleId: `knip/${issueType}`,
+            capability: `knip.${issueType}`,
+            provider: { id: "knip", rule: issueType, version },
+            severity: "error",
+            certainty: "static-approximation",
+            ...(file ? { location: { file,
+              ...(locationItem?.line ? { line: locationItem.line } : {}),
+              ...(locationItem?.col ? { column: locationItem.col } : {}) } } : {}),
+            message: `Knip reported ${issueType}: ${name}. Review the provider finding and update the project or its Knip configuration.`,
+            evidence: { issueType, item },
+            fix: { available: false, automatic: false },
+          }));
+        }
       }
     }
   }
