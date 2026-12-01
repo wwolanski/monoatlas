@@ -141,10 +141,40 @@ suites:
     requiredCapabilities: *discovery-and-results
     files:
       include: [ packages/cli/tests/**/*.integration.test.js ]
-      exclude: *exclude-fixtures
+      exclude:
+        - "**/fixtures/**"
+        - packages/cli/tests/integration/analysis-signal.integration.test.js
+        - packages/cli/tests/integration/check-execution-list.integration.test.js
     timeoutMs: 1800000
     environment: node
     participants: []
+    variants: *packages-project
+    prerequisites: []
+    coverage: *cli-coverage
+  - id: cli-mocked-analyzer-integration
+    owner: package:cli
+    kind: integration
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include:
+        - packages/cli/tests/integration/analysis-signal.integration.test.js
+        - packages/cli/tests/integration/check-execution-list.integration.test.js
+      exclude: []
+    timeoutMs: 1800000
+    environment: node
+    participants:
+      - owner: package:analyzer
+        kind: mock
+        resource: null
+        deployment: null
+        lifecycle: { start: null, readiness: null, cleanup: null }
     variants: *packages-project
     prerequisites: []
     coverage: *cli-coverage
@@ -236,6 +266,8 @@ gates:
       - suite: cli-unit
         variants: [ default ]
       - suite: cli-integration
+        variants: [ default ]
+      - suite: cli-mocked-analyzer-integration
         variants: [ default ]
       - suite: repository-unit
         variants: [ default ]
