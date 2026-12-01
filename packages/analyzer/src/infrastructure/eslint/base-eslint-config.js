@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 import js from "@eslint/js";
@@ -70,6 +71,22 @@ function nestedGlob(root, suffix) {
 
 function compact(values) {
   return values.filter(Boolean);
+}
+
+function packageImportPathGroups({ repositoryRoot, packages, packagePolicy }) {
+  if (!packagePolicy?.enabled || !packages) return [];
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(repositoryRoot, packages, "package.json"), "utf8"));
+  } catch {
+    return [];
+  }
+  const imports = manifest?.imports;
+  if (!imports || typeof imports !== "object" || Array.isArray(imports)) return [];
+  return Object.keys(imports).filter((specifier) => specifier.startsWith("#")).map((specifier) => ({
+    pattern: specifier.replaceAll("*", "**"),
+    group: "internal",
+  }));
 }
 
 const featureElementTypes = [
@@ -147,6 +164,11 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       )
     : [];
   const aliasPath = (suffix) => `${alias}/${suffix}`;
+  const packageImportGroups = packageImportPathGroups({
+    repositoryRoot,
+    packages,
+    packagePolicy: effectiveConfig.packagePolicy,
+  });
   const sourceModuleFiles = nestedGlob(
     source,
     "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
@@ -402,6 +424,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
             "type",
           ],
           pathGroups: [
+            ...packageImportGroups,
             {
               pattern: aliasPath("platform/**"),
               group: "internal",

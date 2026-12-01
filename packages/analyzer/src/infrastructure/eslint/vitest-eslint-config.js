@@ -6,14 +6,47 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
+import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } from "#src/infrastructure/eslint/testing-assertion-helpers.js";
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
 import { withObservedVitestAssertions } from "#src/infrastructure/eslint/vitest-assertion-flow.js";
 import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
-function vitestPluginWithObservedAssertions() {
+function withVerifiedVitestAssertionHelpers(rule, { root, cache }) {
+  return {
+    ...rule,
+    create(context, ...options) {
+      const file = context.physicalFilename ?? context.filename;
+      const sourceCode = context.sourceCode ?? context.getSourceCode();
+      const assertFunctionNames = findVerifiedVitestAssertionHelpers({ root, file, source: sourceCode.text, cache });
+      if (assertFunctionNames.length === 0) return rule.create(context, ...options);
+      // Vitest wraps each option in a case-insensitive regexp that also matches member prefixes.
+      const verifiedPatterns = assertFunctionNames.map((name) => `(?-i:${RegExp.escape(name)})$`);
+
+      const proxy = Object.create(context);
+      Object.defineProperty(proxy, "options", {
+        configurable: true,
+        get() {
+          const configured = context.options ?? [];
+          const defaults = rule.meta?.defaultOptions?.[0] ?? { assertFunctionNames: ["expect", "assert"] };
+          const first = { ...defaults, ...(configured[0] ?? {}) };
+          first.assertFunctionNames = [...(first.assertFunctionNames ?? []), ...verifiedPatterns];
+          return [first, ...configured.slice(1)];
+        },
+      });
+      return rule.create(proxy, ...options);
+    },
+  };
+}
+
+function vitestPluginWithObservedAssertions(root = process.cwd()) {
+  const helperCache = createVitestAssertionHelperCache();
   return {
     ...vitest,
-    rules: { ...vitest.rules, "valid-expect": withObservedVitestAssertions(vitest.rules["valid-expect"]) },
+    rules: {
+      ...vitest.rules,
+      "expect-expect": withVerifiedVitestAssertionHelpers(vitest.rules["expect-expect"], { root, cache: helperCache }),
+      "valid-expect": withObservedVitestAssertions(vitest.rules["valid-expect"]),
+    },
   };
 }
 
@@ -70,7 +103,7 @@ function plansFromTestingSystem(system) {
 }
 
 export function createMappedVitestPlugin({ ruleControls = {}, root = process.cwd() } = {}) {
-  const upstreamPlugin = vitestPluginWithObservedAssertions();
+  const upstreamPlugin = vitestPluginWithObservedAssertions(root);
   const adapter = createUpstreamRuleAdapter({
     plugin: upstreamPlugin,
     namespace: "vitest",

@@ -7,11 +7,12 @@
  */
 
 import path from "node:path";
+
 import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import relativeImportExtension from "@/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import relativeImportExtension from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;
@@ -57,6 +58,11 @@ const tsExtensionRuleTester = (project) => new RuleTester({
     sourceType: "module",
   },
 });
+const packageImportFile = path.resolve("packages/analyzer/src/domain/architecture/consumer-typescript.js");
+const packageImportSettings = { repoatlas: {
+  root: process.cwd(),
+  paths: { source: "packages/analyzer/src", features: null, packages: "packages/analyzer", tests: null },
+} };
 
 const domainFile = fixture("src", "features", "canvas", "domain", "canvasTypes.ts");
 const componentFile = fixture("src", "features", "canvas", "components", "Toolbar.tsx");
@@ -85,6 +91,13 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
       code: 'import { canvasFrame } from "@/features/canvas/domain/canvasFrame.js"',
       filename: componentFile,
       settings,
+      options: [extensionOptions],
+    },
+    {
+      name: "accepts a Node package import with the emitted runtime suffix",
+      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/domain/architecture/consumer-typescript.js"',
+      filename: packageImportFile,
+      settings: packageImportSettings,
       options: [extensionOptions],
     },
     {
@@ -155,6 +168,14 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
       errors: [error],
     },
     {
+      name: "rejects a Node package import without a suffix",
+      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/domain/architecture/consumer-typescript"',
+      filename: packageImportFile,
+      settings: packageImportSettings,
+      options: [extensionOptions],
+      errors: [error],
+    },
+    {
       name: "rejects a resolvable source with the wrong runtime suffix",
       code: 'import { canvasFrame } from "./canvasFrame.ts"',
       filename: domainFile,
@@ -189,6 +210,14 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
     {
       name: "rejects a literal dynamic import without a suffix",
       code: 'await import("../domain/canvasFrame")',
+      filename: componentFile,
+      settings,
+      options: [extensionOptions],
+      errors: [error],
+    },
+    {
+      name: "rejects an unresolved import with a trailing dot",
+      code: 'import value from "../domain/missing-module."',
       filename: componentFile,
       settings,
       options: [extensionOptions],

@@ -132,6 +132,45 @@ describe("config paths", () => {
     });
   });
 
+  it("orders Node package imports as internal imports without changing client groups", () => {
+    const repositoryRoot = process.cwd();
+    const packagePath = "packages/analyzer";
+    const authored = createAuthoredPackageConfig();
+    authored.workspaces.legacy = { root: packagePath, manifest: `${packagePath}/package.json` };
+    const packageConfig = createConfig({
+      config: authored,
+      packageId: "legacy",
+      root: repositoryRoot,
+      packageRuntime: [{ files: [`${packagePath}/src/main.js`], capabilities: ["node"] }],
+    });
+    const packageLinter = new Linter({ cwd: repositoryRoot });
+    const filename = path.resolve(repositoryRoot, packagePath, "src/main.js");
+    const correctlyGrouped = [
+      'import path from "node:path";',
+      '',
+      'import external from "external-package";',
+      '',
+      'import internal from "#src/internal.js";',
+      '',
+      'import relative from "./relative.js";',
+    ].join("\n");
+
+    expect(packageLinter.verify(correctlyGrouped, packageConfig, { filename })
+      .filter(({ ruleId }) => ruleId === "import-x/order")).toEqual([]);
+
+    const missingGroupLine = correctlyGrouped.replace(
+      'import external from "external-package";\n\nimport internal',
+      'import external from "external-package";\nimport internal',
+    );
+    expect(packageLinter.verify(missingGroupLine, packageConfig, { filename })
+      .filter(({ ruleId }) => ruleId === "import-x/order")).toHaveLength(1);
+
+    const clientConfig = createConfig({ config: explicitFixtureConfig(), root: repositoryRoot });
+    const clientOrderConfig = clientConfig.find((entry) => entry.rules?.["import-x/order"]);
+    expect(clientOrderConfig.rules["import-x/order"][1].pathGroups)
+      .not.toContainEqual({ pattern: "#**", group: "internal", position: "after" });
+  });
+
   it("scopes IMPORT-002 to paths.source and uses the configured alias", () => {
     const config = createConfig({
       config: {

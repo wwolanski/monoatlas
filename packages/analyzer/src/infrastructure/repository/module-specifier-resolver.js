@@ -222,12 +222,6 @@ export function stripSpecifierQueryAndHash(value) {
   return suffixStart === -1 ? value : value.slice(0, suffixStart);
 }
 
-export function hasSpecifierExtension(value) {
-  const cleanSpecifier = stripSpecifierQueryAndHash(value);
-  const extension = path.posix.extname(cleanSpecifier);
-  return extension !== "" && extension !== ".";
-}
-
 function normalizeAlias(alias) {
   if (typeof alias !== "string") return "";
   return alias.trim().replace(/\/+$/, "");
