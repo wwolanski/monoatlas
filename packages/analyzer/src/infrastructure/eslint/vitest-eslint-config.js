@@ -68,7 +68,7 @@ function plansFromTestingSystem(system) {
   });
 }
 
-function createMappedVitestPlugin({ ruleControls = {}, root = process.cwd() } = {}) {
+export function createMappedVitestPlugin({ ruleControls = {}, root = process.cwd() } = {}) {
   const upstreamPlugin = vitestPluginWithObservedAssertions();
   const adapter = createUpstreamRuleAdapter({
     plugin: upstreamPlugin,

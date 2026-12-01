@@ -50,12 +50,15 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
         return createDiagnostic({
           ruleId,
           capability: definition?.capability ?? `eslint.${message.ruleId ?? "parsing"}`,
-          provider: { ...(definition?.provider ? { id: definition.provider } : eslintProviderIdentity(message.ruleId)), rule: message.ruleId ?? "parsing" },
+          provider: message.oxlintRule ? { id: "oxlint", rule: message.oxlintRule }
+            : { ...(definition?.provider ? { id: definition.provider } : eslintProviderIdentity(message.ruleId)), rule: message.ruleId ?? "parsing" },
           severity: configured ?? (message.severity === 2 ? "error" : "warning"),
           certainty: definition?.certainty ?? "deterministic",
           location: location(root, file.filePath, message),
           message: message.message,
-          evidence: { fatal, ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}), ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
+          evidence: { fatal, ...(message.engine ? { engine: message.engine } : {}),
+            ...(message.messageId ? { messageId: message.messageId } : {}), ...(providerMessageId ? { providerMessageId } : {}),
+            ...(message.fix ? { fix: message.fix } : {}), ...(message.suggestions ? { suggestions: message.suggestions } : {}) },
           fix: { available: Boolean(message.fix || message.suggestions?.length), automatic: Boolean(message.fix) },
         });
       });

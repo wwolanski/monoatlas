@@ -31,7 +31,8 @@ function allowedTypeScriptExtension(context, specifier, target) {
   if (!TYPESCRIPT_SOURCE_EXTENSIONS.has(extension) ||
       path.extname(target).toLowerCase() !== extension) return false;
   const services = context.sourceCode?.parserServices ?? context.parserServices;
-  return services?.program?.getCompilerOptions?.().allowImportingTsExtensions === true;
+  const compilerOptions = services?.program?.getCompilerOptions?.() ?? context.repoatlasCompilerOptions;
+  return compilerOptions?.allowImportingTsExtensions === true;
 }
 
 export default {

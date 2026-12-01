@@ -22,7 +22,7 @@ export function selectWorkspaceTools(command, eslintArgs = []) {
 }
 
 export function isRepositoryNativeCheckSelected(command, eslintArgs = []) {
-  return ["check", "repo", "lint"].includes(command) && !workspaceCommandFlags(eslintArgs).eslintOnly;
+  return ["check", "repo", "lint"].includes(command) && !workspaceCommandFlags(eslintArgs).eslintOnly && !eslintArgs.includes("--fix");
 }
 
 export function isClientNativeCheckSelected(command, eslintArgs = []) {

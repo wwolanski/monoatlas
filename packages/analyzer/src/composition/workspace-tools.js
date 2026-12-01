@@ -116,9 +116,10 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
         ...discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) })),
         ...(lintProject.files.length ? [{ id: tooling.typescript.lintProject, files: lintProject.files.map((file) => relativeWorkspacePath(absoluteRoot, file)) }] : []),
       ];
-      const result = measure("eslint", () => runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling, projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix") }));
+      const result = measure("eslint", () => runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling,
+        projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") }));
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
-      limitations.push("Generic ESLint covers repository and server owners only; React-client owners use the client analyzer and package owners use the package policy projection. This executor emits only registry-mapped IDs, does not load consumer .repoatlas extensions, and does not apply owner-specific architecture rules.");
+      limitations.push("Generic lint covers repository and server owners using the core rule profile, without loading consumer .repoatlas extensions. React-client and package owners use their own rule profiles.");
     }
   }
   if (runs("packages")) {

@@ -34,7 +34,7 @@ function xstateMappings() {
     },
   };
 }
-function mappedXstatePlugin({ ruleControls = {}, root = process.cwd() } = {}) {
+export function createMappedXstatePlugin({ ruleControls = {}, root = process.cwd() } = {}) {
   const adapter = createUpstreamRuleAdapter({
     plugin: xstatePlugin,
     namespace: "repoatlas-xstate",
@@ -47,7 +47,7 @@ function mappedXstatePlugin({ ruleControls = {}, root = process.cwd() } = {}) {
 
 export function createXstateEslintConfigs({ files = [], ruleControls = {}, root = process.cwd() } = {}) {
   if (files.length === 0) return [];
-  const plugin = mappedXstatePlugin({ ruleControls, root });
+  const plugin = createMappedXstatePlugin({ ruleControls, root });
   return [{
     name: "repoatlas/xstate/usage",
     files,

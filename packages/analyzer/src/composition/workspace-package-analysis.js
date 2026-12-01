@@ -311,6 +311,7 @@ export async function runWorkspacePackageAnalysis({
       try {
         const lint = await lintSession.lint({ packageId: pkg.id, extensionPath,
           fix: eslintArgs.includes("--fix"),
+          eslintOnly: selectionFlags.eslintOnly,
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, inventory) });

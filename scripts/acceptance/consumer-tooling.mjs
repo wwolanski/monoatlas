@@ -100,17 +100,77 @@ try {
   fs.writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest, null, 2)}\n`);
   const domain = "client/src/features/orders/domain";
 
-  // Native ESLint fixes must work through the executable installed from npm pack.
+  const hybridFile = `${domain}/check-engines.mjs`;
+  const typedFile = `${domain}/check-typed-engine.ts`;
+  write(hybridFile, [
+    "/* eslint-disable no-debugger, no-control-regex */",
+    "debugger;",
+    "const unused = 1;",
+    "export const pattern = /[\\x00]/;",
+  ].join("\n"));
+  write(typedFile, "export function pending(): void { Promise.resolve(1); }\n");
+  const originalConfig = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8");
+  const originalExtension = fs.readFileSync(path.join(consumer, ".repoatlas/index.js"), "utf8");
+  const extensionModule = ".repoatlas/rules/debugger.js";
+  write(extensionModule, `export default {
+    meta: { schema: [], messages: { debugger: "Remove the debugger statement." } },
+    create(context) { return { DebuggerStatement(node) { context.report({ node, messageId: "debugger" }); } }; },
+  };\n`);
+  write(".repoatlas/index.js", `
+    import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+    import rule from "./rules/debugger.js";
+    const definition = defineMessage({ code: "CUSTOM-001", summary: "Source must not contain debugger statements.",
+      reason: "Debugging statements interrupt client execution.", fix: "Remove the debugger statement.",
+      configuration: { architecture: { status: "unmapped", effects: [], reason: "This is a repository syntax rule." },
+        inputs: [{ path: ${JSON.stringify(hybridFile)}, role: "checker-facts", description: "Debugger statement syntax." }] },
+      provider: "repoatlas-custom", executors: [{
+        provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/debugger",
+        file: ${JSON.stringify(extensionModule)},
+      }] });
+    export default defineRepoExtension({ name: "test-oxlint-module", registry: { custom: { definition } },
+      rules: { debugger: { ruleId: "CUSTOM-001", rule, files: [${JSON.stringify(hybridFile)}],
+        oxlintModule: ${JSON.stringify(extensionModule)} } } });\n`);
+  try {
+    saveConfig((config) => {
+      config.tooling.tools.typecheck.enabled = false;
+      config.tooling.tools.knip.enabled = false;
+    });
+    const checked = JSON.parse(run(process.execPath, [cli, "check", "--owner", "client", "--format", "json", "--full"], consumer, 1));
+    assert.deepEqual(checked.errors, []);
+    assert.equal(diagnosticsAt(checked, hybridFile, "no-debugger")[0]?.provider.id, "oxlint");
+    assert.equal(diagnosticsAt(checked, hybridFile, "QUALITY-002")[0]?.evidence.engine, "oxlint");
+    assert.equal(diagnosticsAt(checked, hybridFile, "no-unused-vars")[0]?.evidence.engine, "oxlint");
+    assert.equal(diagnosticsAt(checked, hybridFile, "CUSTOM-001")[0]?.evidence.engine, "oxlint");
+    const [promiseDiagnostic] = diagnosticsAt(checked, typedFile, "TYPESCRIPT-001");
+    assert.equal(promiseDiagnostic?.evidence.messageId, "floatingVoid");
+    assert.ok(promiseDiagnostic.evidence.suggestions?.length, "typed lint must preserve ESLint suggestions after native detection");
+    assert.ok(checked.execution.records.some(({ executor, status, scope }) =>
+      executor.provider === "oxlint" && status === "completed" && scope.paths.includes(hybridFile)));
+    assert.ok(checked.execution.records.some(({ executor, status, scope }) =>
+      executor.provider === "oxlint" && status === "completed" && scope.paths.includes(typedFile)));
+  } finally {
+    fs.rmSync(path.join(consumer, hybridFile));
+    fs.rmSync(path.join(consumer, typedFile));
+    fs.rmSync(path.join(consumer, extensionModule));
+    write(".repoatlas/index.js", originalExtension);
+    write(".repoatlas/config.yaml", originalConfig);
+  }
+
+  // Both repair paths must work through the executable installed from npm pack.
   const autofixPath = `${domain}/autofix.mjs`;
   const autofixSource = "export function enabled(value) { if (!!value) return true; return false; }\n";
   write(autofixPath, autofixSource);
   lint(cli, 1);
   assert.equal(fs.readFileSync(path.join(consumer, autofixPath), "utf8"), autofixSource,
     "ordinary lint must leave sources unchanged");
-  const fixed = lint(cli, 0, ["--fix"]);
+  const fixed = JSON.parse(run(process.execPath, [cli, "lint", "--fix", "--format", "json", "--full"], consumer));
+  assert.deepEqual(fixed.errors, []);
   assert.equal(fs.readFileSync(path.join(consumer, autofixPath), "utf8"), autofixSource.replace("!!value", "value"));
+  assert.ok(fixed.execution.records.some(({ executor, scope }) =>
+    executor.provider === "oxlint" && scope.paths.includes(autofixPath)));
   assert.equal(fixed.freshness.status, "current", "autofix must report against the written sources");
-  assert.equal(lint(cli, 0, ["--fix"]).evidenceFingerprint, fixed.evidenceFingerprint,
+  assert.equal(JSON.parse(run(process.execPath, [cli, "lint", "--fix", "--format", "json", "--full"], consumer)).evidenceFingerprint,
+    fixed.evidenceFingerprint,
     "a second autofix must be idempotent");
 
   // QUALITY-002 exercises a real regex through the packed ESLint integration.

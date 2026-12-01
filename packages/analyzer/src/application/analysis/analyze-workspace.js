@@ -275,7 +275,7 @@ export async function analyzeWorkspace(operations, context) {
     if (result.errors.length) return fingerprint();
     // Mutations precede the reporting pass: imports, native checks and freshness
     // must all describe the written sources, with a new resolver context.
-    const fixContext = { ...context, eslintArgs: ["--eslint-only", "--fix"], inventory: result.workspace,
+    const fixContext = { ...context, inventory: result.workspace,
       graph, projects: discovered.projects, toolchain: executionToolchain, timeoutMs: context.execution?.timeoutMs };
     const fixErrors = [];
     for (const [id, run] of [["tools", operations.runTools], ["clients", operations.runClients]]) {

@@ -11,7 +11,7 @@ function readPayload(body) {
   try {
     const payload = JSON.parse(body);
     if (!Array.isArray(payload.results) || !Array.isArray(payload.execution)) throw new TypeError("Invalid ESLint worker payload.");
-    return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: [] };
+    return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: payload.errors ?? [] };
   } catch (error) {
     return failedResult(`Could not read ESLint results: ${error.message}`);
   }
@@ -19,12 +19,14 @@ function readPayload(body) {
 
 const failedResult = (message) => ({ results: [], execution: [], errors: [message] });
 
-function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject, fix = false }) {
+function runChild({ root, config, files, timeoutMs, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+  fix = false, eslintOnly = false }) {
   if (!files.length) return { results: [], execution: [], errors: [] };
   const result = spawnSync(process.execPath, [WORKER], {
     cwd: root,
     encoding: "utf8",
-    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject, fix }),
+    input: JSON.stringify({ root, config, files, clientRuntime, packageRuntime, applicationId, packageId, typescriptProject,
+      fix, eslintOnly, timeoutMs }),
     timeout: timeoutMs,
     maxBuffer: 32 * 1024 * 1024,
     env: workerEnvironment(),
@@ -115,7 +117,7 @@ export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120
       state.child.once("message", onMessage);
       state.child.once("error", onError);
       state.child.once("close", onClose);
-      try { state.child.send({ ...input, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
+      try { state.child.send({ ...input, timeoutMs: duration, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
       catch (error) { void finish(error.message); }
     });
     return lintResult(child, root);

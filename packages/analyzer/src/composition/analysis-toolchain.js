@@ -10,7 +10,8 @@ const packageTools = [
     runtimePackages: [
       "@boundaries/elements", "@eslint/js", "@tanstack/eslint-plugin-query", "@typescript-eslint/parser", "@vitest/eslint-plugin",
       "eslint", "eslint-import-resolver-typescript", "eslint-plugin-boundaries", "eslint-plugin-granular-selectors", "eslint-plugin-import-x",
-      "eslint-plugin-react", "eslint-plugin-react-hooks", "eslint-plugin-react-refresh", "globals", "minimatch", "typescript", "typescript-eslint",
+      "eslint-plugin-react", "eslint-plugin-react-hooks", "eslint-plugin-react-refresh", "globals", "minimatch",
+      "oxlint", "oxlint-tsgolint", "typescript", "typescript-eslint",
     ],
   },
   {

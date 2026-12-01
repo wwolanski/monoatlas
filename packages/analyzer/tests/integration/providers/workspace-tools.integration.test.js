@@ -138,17 +138,17 @@ describe("workspace tools", () => {
     assert.ok(result.execution.some(({ owner, status, scope }) => owner.applicationId === "server" && status === "failed" && scope.coverage === "unknown"));
   });
 
-  it("runs ESLint with explicit per-owner file evidence and node globals for a server", async () => {
+  it("runs Oxlint with explicit per-owner file evidence and node globals for a server", async () => {
     const root = makeRoot();
     const file = "apps/server/src/main.js";
     write(root, file, "debugger;\nmodule.exports = [process.version, window.location];\n");
     const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "lint", config: { tooling: { ignores: [], tools: { eslint: { enabled: true } }, typescript: { projects: [] } } } });
     for (const ruleId of ["no-debugger", "no-undef"]) {
       assert.ok(result.diagnostics.some(({ ruleId: actual, provider, location }) => actual === ruleId &&
-        provider.id === "eslint" && provider.rule === ruleId && location.file === file), JSON.stringify(result.diagnostics));
+        provider.id === "oxlint" && provider.rule === `eslint/${ruleId}` && location.file === file), JSON.stringify(result.diagnostics));
     }
     assert.deepEqual(result.errors, []);
-    const record = result.execution.find(({ owner }) => owner.applicationId === "server");
+    const record = result.execution.find(({ owner, executor }) => owner.applicationId === "server" && executor.provider === "oxlint");
     assert.deepEqual(record.scope.paths, [file]);
     assert.equal(record.scope.coverage, "observed");
     assert.equal(record.status, "completed");

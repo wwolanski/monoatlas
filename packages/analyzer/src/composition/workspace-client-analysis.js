@@ -414,6 +414,7 @@ export async function runWorkspaceClientAnalysis({
         for (const [project, files] of groups) {
           const lint = await lintSession.lint({ applicationId: application.id,
             fix: eslintArgs.includes("--fix"),
+            eslintOnly: eslintArgs.includes("--eslint-only"),
             extensionPath, typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
             files, timeoutMs: timeout });
           diagnostics.push(...lint.diagnostics);

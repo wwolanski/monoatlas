@@ -2,6 +2,7 @@ import {
   collectRuleDefinitions,
   validateRuleRegistry,
 } from "#src/domain/rules/registry/inspect-rule.js";
+import { normalizePath } from "#src/domain/configuration/paths.js";
 
 const EXTENSION_KEYS = new Set([
   "name",
@@ -78,6 +79,18 @@ function normalizeRuleDescriptor(ruleName, descriptor) {
   if (!Array.isArray(options)) {
     throw extensionError(`rules.${ruleName}.options must be an array`);
   }
+  let oxlintModule;
+  if (descriptor.oxlintModule !== undefined) {
+    const authored = descriptor.oxlintModule;
+    if (typeof authored !== "string" || authored !== authored.trim() || authored.includes("\\") ||
+        !/\.[cm]?js$/u.test(authored) || /^(?:\/|[A-Za-z]:)/u.test(authored)) {
+      throw extensionError(`rules.${ruleName}.oxlintModule must name a repository-relative JavaScript module`);
+    }
+    oxlintModule = normalizePath(authored);
+    if (oxlintModule.startsWith("../") || oxlintModule === ".repoatlas/index.js") {
+      throw extensionError(`rules.${ruleName}.oxlintModule must point to a standalone rule module in the repository`);
+    }
+  }
 
   return Object.freeze({
     ruleId: ruleId.trim(),
@@ -85,6 +98,7 @@ function normalizeRuleDescriptor(ruleName, descriptor) {
     files: normalizeFiles(descriptor.files, ruleName),
     severity,
     options: [...options],
+    ...(oxlintModule ? { oxlintModule } : {}),
   });
 }
 

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { ESLint } from "eslint";
 import { Minimatch } from "minimatch";
 
 import { getRuleControl, isRuleEnabled, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
@@ -10,6 +9,7 @@ import { createVitestAssertionHelperCache, findVerifiedVitestAssertionHelpers } 
 import { vitestMessages } from "#src/domain/rules/registry/vitest/index.js";
 import { createVitestEslintConfigs, createTestingSystemVitestEslintConfig } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 import { testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 const FILES_PER_VITEST_LINT_BATCH = 96;
@@ -65,14 +65,14 @@ function abortIfRequested(signal) {
   throw error;
 }
 
-function vitestExecutions(files, rules) {
+function vitestExecutions(files, rules, owner) {
   return files.flatMap((filename) => Object.values(vitestMessages).flatMap((definition) => {
     const control = getRuleControl(rules, definition.code);
     if (!control.enabled || isRuleExcepted(rules, definition.code, filename)) return [];
     return definition.executors.filter((executor) => executor.provider === "@vitest/eslint-plugin")
       .map((executor) => ({ executor: { provider: executor.provider, integration: executor.integration, rule: executor.rule },
-        ruleId: definition.code, status: "completed", scope: { kind: "file", paths: [filename], coverage: "observed",
-          description: `Vitest's registered ESLint rule analyzed ${filename}.` } }));
+        ruleId: definition.code, owner, status: "completed", scope: { kind: "file", paths: [filename], coverage: "observed",
+          description: `Vitest's registered lint rule analyzed ${filename}.` } }));
   }));
 }
 
@@ -127,21 +127,30 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
         // ESLint reports unreadable files through its normal file result.
       }
       const assertFunctionNames = findVerifiedVitestAssertionHelpers({ root, file: filename, source, cache: helperCache });
-      return createTestingSystemVitestEslintConfig({ files: [filename], ruleControls: rules, root, assertFunctionNames });
+      return { filename, ruleControls: rules,
+        config: createTestingSystemVitestEslintConfig({ files: [filename], ruleControls: rules, root, assertFunctionNames }) };
     });
     ownerPlans.push({ ownerId, rules, files, configEntries });
   }
 
-  const lintFiles = ownerPlans.flatMap(({ ownerId, files, configEntries }) =>
-    files.map((filename, index) => ({ ownerId, filename, config: configEntries[index] })))
+  const lintFiles = ownerPlans.flatMap(({ ownerId, configEntries }) =>
+    configEntries.map((entry) => ({ ownerId, ...entry })))
     .filter(({ config }) => config);
   const resultsByOwner = new Map(ownerPlans.map(({ ownerId }) => [ownerId, new Map()]));
   for (let start = 0; start < lintFiles.length; start += FILES_PER_VITEST_LINT_BATCH) {
     abortIfRequested(signal);
     const batch = lintFiles.slice(start, start + FILES_PER_VITEST_LINT_BATCH);
-    const eslint = new ESLint({ cwd: root, overrideConfigFile: true,
-      overrideConfig: batch.map(({ config }) => config), allowInlineConfig: false });
-    const results = await eslint.lintFiles(batch.map(({ filename }) => path.resolve(root, filename)));
+    const { results, execution, errors } = await lintOwnerFiles({
+      root, files: batch.map(({ filename }) => filename), config: batch.map(({ config }) => config),
+      registry: lintMessageRegistry, signal,
+      controlsByFile: new Map(batch.map(({ filename, ruleControls }) => [path.resolve(root, filename), ruleControls])),
+    });
+    if (errors.length) throw new Error(errors.join("\n"));
+    const ownerByFilename = new Map(batch.map(({ filename, ownerId }) => [filename, ownerId]));
+    for (const record of execution) {
+      const byOwner = Map.groupBy(record.scope.paths, (filename) => ownerByFilename.get(filename));
+      for (const [owner, paths] of byOwner) records.push({ ...record, owner, scope: { ...record.scope, paths } });
+    }
     abortIfRequested(signal);
     const parsed = results.flatMap((result) => result.messages.filter((message) => message.fatal));
     if (parsed.length) {
@@ -159,15 +168,15 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
     const results = files.map((filename) => resultsByOwner.get(ownerId).get(path.resolve(root, filename))).filter(Boolean);
     diagnostics.push(...lintDiagnostics(results, { kind: "eslint", root, registry: lintMessageRegistry, ruleControls: rules })
       .filter((diagnostic) => isRuleEnabled(rules, diagnostic.ruleId, diagnostic.location?.file)));
-    records.push(...vitestExecutions(files, rules));
+    records.push(...vitestExecutions(files, rules, ownerId));
     observedByOwner.push({ owner: ownerId, status: "observed", files,
       suites: [...new Set(files.flatMap((filename) => suiteIdsByFile.get(filename) ?? []))].sort() });
   }
   const limitations = filesByOwner.size ? [
     "Vitest runner configuration is not loaded by static analysis; registered rule options come from RepoAtlas controls, and runner-config-dependent title policies remain bounded.",
   ] : legacyFilesByOwner.size
-    ? ["Vitest files matching an existing explicit client/package ESLint scope are delegated to that single owner ESLint pass."]
-    : ["No recognized Vitest files required a testing-system ESLint pass."];
+    ? ["Vitest files matching an existing explicit client/package lint scope are delegated to that single owner pass."]
+    : ["No recognized Vitest files required a testing-system lint pass."];
   const legacyOwners = [...legacyFilesByOwner].map(([owner, files]) => ({ owner, status: "delegated", files: [...new Set(files)].sort(),
     suites: [...new Set(files.flatMap((filename) => suiteIdsByFile.get(filename) ?? []))].sort() }));
   return { diagnostics, records, limitations,

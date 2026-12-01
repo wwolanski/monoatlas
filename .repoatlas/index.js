@@ -40,6 +40,7 @@ export default defineRepoExtension({
     "web-feature-isolation": {
       ruleId: "WEB-001",
       rule: webFeatureIsolation,
+      oxlintModule: ".repoatlas/rules/web-feature-isolation.js",
       files: ["apps/web/src/features/**/*.{js,jsx,ts,tsx}"],
     },
   },

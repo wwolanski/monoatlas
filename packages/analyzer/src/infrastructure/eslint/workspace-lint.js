@@ -1,6 +1,6 @@
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { minimatch } from "minimatch";
+import { fileURLToPath } from "node:url";
+import { escape, minimatch } from "minimatch";
 
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
@@ -11,62 +11,24 @@ import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integ
 import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
-  workspaceOwnerForPath, workspaceToolRequireFrom, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
+  workspaceOwnerForPath, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
 } from "#src/infrastructure/repository/workspace-tool-support.js";
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SKIP_DIRECTORIES = new Set([".git", ".repoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
-const WORKER_SOURCE = String.raw`
-import { readFileSync } from "node:fs";
-const [eslintUrl, jsUrl, tseslintUrl, globalsUrl, controlsUrl, registryUrl, ruleControlsUrl] = process.argv.slice(1);
-const [eslintModule, jsModule, tseslintModule, globalsModule] = await Promise.all([
-  import(eslintUrl), import(jsUrl), import(tseslintUrl), import(globalsUrl),
-]);
-const ESLint = eslintModule.ESLint ?? eslintModule.default?.ESLint;
-const js = jsModule.default ?? jsModule;
-const tseslint = tseslintModule.default ?? tseslintModule;
-const globals = globalsModule.default ?? globalsModule;
-const [{ applyRuleControls }, { lintMessageRegistry }, { normalizeRuleControls }] = await Promise.all([
-  import(controlsUrl), import(registryUrl), import(ruleControlsUrl),
-]);
-const { files, patterns, typed, ignored, environment, fix, ruleControls } = JSON.parse(readFileSync(0, "utf8"));
-const projectFiles = new Set(typed);
-const tsFiles = files.map((file, index) => projectFiles.has(file) ? patterns[index] : null).filter(Boolean);
-const tsCompatibilityRules = Object.fromEntries(Object.entries(tseslint.configs.eslintRecommended.rules).filter(([, value]) => value === "off"));
-const overrideConfig = [
-  js.configs.recommended,
-  ...(tsFiles.length ? [{
-    files: tsFiles,
-    languageOptions: { parser: tseslint.parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } },
-    rules: { ...tsCompatibilityRules, "no-unused-vars": "off", "no-debugger": "error", "no-constant-condition": "error" },
-  }] : []),
-  ...(patterns.length ? [{ files: patterns, languageOptions: { globals: environment === "client" ? globals.browser : globals.node } }] : []),
-  ...(ignored.length ? [{ ignores: ignored }] : []),
-];
-const controlledConfig = applyRuleControls(overrideConfig, normalizeRuleControls(ruleControls), lintMessageRegistry, process.cwd());
-const eslint = new ESLint({ cwd: process.cwd(), overrideConfigFile: true, overrideConfig: controlledConfig, fix, errorOnUnmatchedPattern: false, allowInlineConfig: false });
-const results = await eslint.lintFiles(files);
-if (fix) await ESLint.outputFixes(results);
-process.stdout.write(JSON.stringify(results.map((result) => ({
-  filePath: result.filePath,
-  ignored: result.messages.some(({ ruleId, message }) => ruleId === null && /file (?:was )?ignored/i.test(message)),
-  messages: result.messages.map(({ ruleId, messageId, severity, message, line, column, endLine, endColumn, fatal }) => ({
-    ruleId, messageId, severity, message, line, column, endLine, endColumn, fatal,
-  })),
-  suppressedMessages: result.suppressedMessages,
-}))));
-`;
+const WORKER = fileURLToPath(new URL("./workspace-lint-worker.js", import.meta.url));
 
-function executeEslintScope({ root, owner, node, files, projectFiles, modules, ignored, environment, timeoutMs, ruleControls, fix }) {
+function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs, ruleControls, fix, eslintOnly }) {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
     const definitions = Object.values(lintMessageRegistry).flatMap((section) => Object.values(section)).filter((entry) => entry && typeof entry.code === "string");
     const builtinRuleControls = Object.fromEntries(Object.entries(ruleControls).filter(([id]) => definitions.some((definition) => definition.code === id)));
-    const typed = files.filter((file) => projectFiles.has(file));
-    const input = JSON.stringify({ files, patterns: files.map((file) => relativeWorkspacePath(root, file)), typed, ignored, environment, fix,
-      ruleControls: builtinRuleControls });
-    const result = invokeWorkspaceTool(process.execPath, ["--input-type=module", "-e", WORKER_SOURCE, ...modules], { root, timeoutMs, input });
+    const asPattern = (file) => escape(relativeWorkspacePath(root, file));
+    const typedPatterns = files.filter((file) => projectFiles.has(file)).map(asPattern);
+    const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly,
+      timeoutMs, ruleControls: builtinRuleControls });
+    const result = invokeWorkspaceTool(process.execPath, [WORKER], { root, timeoutMs, input });
     if (result.timedOut) {
       const message = (result.stderr || result.stdout || `ESLint timed out for owner ${node.id}.`).trim();
       return { diagnostics: [], errors: [{ stage: "eslint", message, owner }], record: workspaceToolStatusRecord({ executor, owner, status: "timed-out", kind: "paths",
@@ -74,7 +36,17 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
         error: { kind: "timeout", message, stdout: result.stdout ?? "", stderr: result.stderr ?? "" } }) };
     }
     if (result.signal || result.status !== 0) throw new Error((result.stderr || result.stdout || `ESLint terminated (${result.signal ?? result.status}).`).trim());
-    const payload = JSON.parse(result.stdout ?? "[]");
+    const { results: payload, execution, errors } = JSON.parse(result.stdout);
+    if (errors.length) {
+      const message = errors.join("\n");
+      return {
+        diagnostics: [], errors: errors.map((error) => ({ stage: "eslint", message: error, owner })),
+        execution: execution.map((record) => ({ ...record, owner })),
+        record: workspaceToolStatusRecord({ executor, owner, status: "failed", kind: "paths",
+          paths: files.map((file) => relativeWorkspacePath(root, file)), description: "Lint did not cover all requested files.",
+          error: { kind: "execution", message } }),
+      };
+    }
     const suppressions = eslintSuppressionErrors(payload, root);
     if (suppressions.length) throw new Error(suppressions.join("\n"));
     const ignoredFiles = payload.filter((file) => file.ignored).map((file) => path.resolve(file.filePath));
@@ -110,14 +82,16 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
         diagnostics.push(createDiagnostic({
           ruleId: message.ruleId ?? "eslint/parsing-error",
           capability: `eslint.${message.ruleId ?? "parsing"}`,
-          provider: { ...eslintProviderIdentity(message.ruleId), rule: message.ruleId ?? "parsing" },
+          provider: message.oxlintRule ? { id: "oxlint", rule: message.oxlintRule }
+            : { ...eslintProviderIdentity(message.ruleId), rule: message.ruleId ?? "parsing" },
           severity: message.severity === 2 ? "error" : "warning",
           certainty: "deterministic",
           message: message.message,
           location: { file: filePath, ...Object.fromEntries(["line", "column", "endLine", "endColumn"]
             .filter((key) => Number.isInteger(message[key]) && message[key] > 0)
             .map((key) => [key, message[key]])) },
-          evidence: { fatal: false, ...(message.messageId ? { messageId: message.messageId } : {}) },
+          evidence: { fatal: false, ...(message.messageId ? { messageId: message.messageId } : {}),
+            ...(message.engine ? { engine: message.engine } : {}) },
           fix: { available: false, automatic: false },
         }));
         continue;
@@ -127,15 +101,17 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
       diagnostics.push(createDiagnostic({ ruleId: definition.code, capability: definition.capability ?? `eslint.${executorRule}`,
         provider: { id: definition.provider ?? "eslint", rule: message.ruleId }, severity: getRuleControl(ruleControls, definition.code).severity ?? (message.severity === 2 ? "error" : "warning"), certainty: definition.certainty ?? "deterministic",
         message: message.message, location: { file: filePath, ...(message.line ? { line: message.line } : {}), ...(message.column ? { column: message.column } : {}) },
-        evidence: { messageId: message.messageId ?? null }, fix: { available: false, automatic: false } }));
+        evidence: { messageId: message.messageId ?? null, ...(message.engine ? { engine: message.engine } : {}) },
+        fix: { available: false, automatic: false } }));
     }
     if (unsupported.length) {
       const message = `ESLint returned unregistered diagnostics:\n${unsupported.join("\n")}`;
       return { diagnostics, errors: [{ stage: "eslint", message, owner }], record: workspaceToolStatusRecord({ executor, owner, status: "failed", kind: "paths",
         paths: observedFiles.map((file) => relativeWorkspacePath(root, file)), description: "ESLint returned findings without an unambiguous registry mapping; owner coverage is incomplete.", error: { kind: "execution", message } }) };
     }
-    return { diagnostics, errors: [], record: workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "paths",
-      paths: observedFiles.map((file) => relativeWorkspacePath(root, file)), description: `Explicit ${environment} owner file list returned results from ESLint.` }) };
+    return { diagnostics, errors: [], execution: execution.map((record) => ({ ...record, owner })),
+      record: workspaceToolStatusRecord({ executor, owner, status: "completed", kind: "paths",
+        paths: observedFiles.map((file) => relativeWorkspacePath(root, file)), description: `Lint completed for the explicit ${environment} owner file list.` }) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { diagnostics: [], errors: [{ stage: "eslint", message, owner }], record: workspaceToolStatusRecord({ executor, owner, status: "failed", kind: "paths",
@@ -143,18 +119,19 @@ function executeEslintScope({ root, owner, node, files, projectFiles, modules, i
   }
 }
 
-function executeEslintScopes({ root, scopes, projectFiles, modules, ignored, timeoutMs, ruleControls, fix }) {
+function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly }) {
+  const options = { root, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly };
   if (fix || scopes.length < 2) {
-    return scopes.map((scope) => executeEslintScope({ root, ...scope, projectFiles, modules, ignored, timeoutMs, ruleControls, fix }));
+    return scopes.map((scope) => executeEslintScope({ ...options, ...scope }));
   }
 
   const environment = scopes[0].environment;
   const files = scopes.flatMap((scope) => scope.files);
-  const batch = executeEslintScope({ root, ...scopes[0], files, projectFiles, modules, ignored, timeoutMs, ruleControls, fix: false });
+  const batch = executeEslintScope({ ...options, ...scopes[0], files });
   // A batch-level integrity or execution failure is retried per scope so each
   // owner keeps independent coverage and error attribution.
   if (batch.errors.length) {
-    return scopes.map((scope) => executeEslintScope({ root, ...scope, projectFiles, modules, ignored, timeoutMs, ruleControls, fix: false }));
+    return scopes.map((scope) => executeEslintScope({ ...options, ...scope }));
   }
 
   const scopeByFile = new Map();
@@ -167,12 +144,16 @@ function executeEslintScopes({ root, scopes, projectFiles, modules, ignored, tim
   return scopes.map((scope) => ({
     diagnostics: diagnosticsByScope.get(scope),
     errors: [],
+    execution: batch.execution.flatMap((record) => {
+      const paths = record.scope.paths.filter((file) => scopeByFile.get(file) === scope);
+      return paths.length ? [{ ...record, owner: scope.owner, scope: { ...record.scope, paths } }] : [];
+    }),
     record: workspaceToolStatusRecord({ executor: { provider: "eslint", integration: "command", rule: "eslint" }, owner: scope.owner, status: "completed", kind: "paths",
-      paths: scope.files.map((file) => relativeWorkspacePath(root, file)), description: `Explicit ${environment} owner file list returned results from ESLint.` }),
+      paths: scope.files.map((file) => relativeWorkspacePath(root, file)), description: `Lint completed for the explicit ${environment} owner file list.` }),
   }));
 }
 
-export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs, fix = false }) {
+export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs, fix = false, eslintOnly = false }) {
   const projectFiles = new Set(projects.flatMap((node) => node.files).map((file) => path.resolve(root, file)));
   const manifestPatterns = Array.isArray(tooling.typescript?.manifest) ? tooling.typescript.manifest : [];
   const owners = inventory.nodes.filter((node) => node.managed !== false && node.owner?.kind !== "package" && node.profile?.id !== "react-client" &&
@@ -182,10 +163,6 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
   const diagnostics = [];
   const errors = [];
   const unownedTs = [];
-  const require = workspaceToolRequireFrom(import.meta.url);
-  const modules = ["eslint", "@eslint/js", "typescript-eslint", "globals"].map((name) => pathToFileURL(require.resolve(name)).href);
-  modules.push(...["./eslint-rule-controls.js", "../../domain/rules/registry/index.js", "../../domain/rules/rule-controls.js"]
-    .map((module) => new URL(module, import.meta.url).href));
   const fileRowsByPath = new Map((inventory.files ?? []).map((entry) => [path.resolve(root, entry.path), entry]));
   const scopesByEnvironment = new Map();
   const orderedScopes = [];
@@ -227,8 +204,8 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
     }
   }
   const resultsByScope = new Map();
-  const execute = (scopes) => executeEslintScopes({ root, scopes, projectFiles, modules,
-    ignored: tooling.ignores ?? [], timeoutMs, ruleControls: tooling.rules ?? {}, fix });
+  const execute = (scopes) => executeEslintScopes({ root, scopes, projectFiles,
+    ignored: tooling.ignores ?? [], timeoutMs, ruleControls: tooling.rules ?? {}, fix, eslintOnly });
   if (!fix) for (const scopes of scopesByEnvironment.values()) {
     for (const [index, result] of execute(scopes).entries()) resultsByScope.set(scopes[index], result);
   }
@@ -237,7 +214,7 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
     const result = fix ? execute([scope])[0] : resultsByScope.get(scope);
     diagnostics.push(...result.diagnostics);
     errors.push(...result.errors);
-    records.push(result.record);
+    records.push(result.record, ...(result.execution ?? []));
   }
   for (const { file, node } of unownedTs) {
     const owner = normalizeWorkspaceOwner(node);
