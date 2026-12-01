@@ -1,10 +1,18 @@
+/*
+ * @scenario-id repoatlas-self-architecture
+ * @targets repository
+ * @scenario applies the repository's declared source boundaries
+ * @flow Write workspace manifests and source fixtures → collect architectural findings → compare allowed and rejected cases.
+ * @expect The owner matrix, layer directions, public facades and browser dependency closure are enforced.
+ */
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
-import { getArchitectureIssues } from "../../scripts/check-architecture.mjs";
+import { collectArchitectureFindings } from "../../.repoatlas/rules/architecture/observe.js";
 
 const roots = [];
 const analyzerSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/analyzer/src");
@@ -58,7 +66,8 @@ function repository(files, directories = [], additionalAnalyzerExports = {}, add
     fs.writeFileSync(path.join(root, name), source);
   }
   for (const directory of directories) fs.mkdirSync(path.join(root, directory), { recursive: true });
-  return getArchitectureIssues(root);
+  return [...collectArchitectureFindings(root).values()]
+    .flatMap((issues) => issues.map(({ file, message }) => `${file}: ${message}`));
 }
 
 describe("architecture enforcement", () => {
@@ -70,17 +79,12 @@ describe("architecture enforcement", () => {
     })).toEqual([]);
   });
 
-  it("allows app imports from a TypeScript feature index and rejects feature-to-feature imports", () => {
+  it("allows app imports from a TypeScript feature index and rejects self-entrypoint imports", () => {
     expect(repository({
       "apps/web/src/app/main.ts": 'import { feature } from "@web/features/orders/index.tsx";',
       "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
       "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
     })).toEqual([]);
-    expect(repository({
-      "apps/web/src/features/cart/ui/view.ts": 'import "@web/features/orders/index.tsx";',
-      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
-      "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
-    }).join("\n")).toContain("WEB-001: Features cannot depend on feature orders");
     expect(repository({
       "apps/web/src/features/orders/ui/view.ts": 'import "@web/features/orders/index.tsx";',
       "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',

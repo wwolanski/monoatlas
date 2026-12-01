@@ -21,12 +21,10 @@
     "baseline:monorepo:r0": "node scripts/baselines/monorepo-r0.mjs",
     "baseline:monorepo:r0:registry": "node scripts/baselines/monorepo-r0-release.mjs",
     "baseline:monorepo:r0:corpus": "node scripts/baselines/monorepo-r0-corpus.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs",
-    "check:web": "node packages/cli/bin/repoatlas.js check",
-    "check:dead-code": "knip --config knip.config.js --treat-config-hints-as-errors",
+    "check:repoatlas": "node packages/cli/bin/repoatlas.js check",
+    "check:web": "npm run check:repoatlas -- --owner web",
     "benchmark:policy-projection": "node scripts/policy-projection-benchmark.mjs",
-    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:js && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:architecture && npm run check:web && npm run check:dead-code && npm run build:web && npm run test:web && npm run test:acceptance:lifecycle",
-    "check:js": "oxlint",
+    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:repoatlas && npm run build:web && npm run test:web && npm run test:acceptance:lifecycle",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:policy-projection-consumer": "node scripts/acceptance/policy-projection-consumer.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
@@ -79,6 +77,7 @@
     "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "devDependencies": {
+    "@repoatlas/analyzer": "2.0.0",
     "@types/node": "^22.20.5",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/coverage-v8": "4.1.12",
@@ -86,7 +85,6 @@
     "globals": "^15.9.0",
     "jsdom": "26.1.0",
     "knip": "^6.20.0",
-    "oxlint": "1.96.0",
     "typescript": "5.9.3",
     "vitest": "4.1.12"
   },

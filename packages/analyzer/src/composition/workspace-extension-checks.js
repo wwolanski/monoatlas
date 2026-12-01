@@ -1,9 +1,9 @@
+import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { runExtensionCheck } from "#src/infrastructure/extensions/extension-check.js";
-import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 
 /** Run declared repository checks with registry-backed diagnostics and explicit evidence. */
 export async function runWorkspaceExtensionChecks({ root, config, extension, command, eslintArgs = [] } = {}) {
@@ -13,6 +13,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
   const diagnostics = [];
   const errors = [];
   const execution = [];
+  const observations = new Map();
   const record = (fields) => execution.push({ ...createExecutionRecord(fields), owner: { kind: "repository" } });
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
   for (const check of checks) {
@@ -30,7 +31,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
       record({ executor, ruleId: check.ruleId, status: "disabled", scope });
       continue;
     }
-    const result = await runExtensionCheck(check, { root, ruleControls: config.tooling.rules });
+    const result = await runExtensionCheck(check, { root, ruleControls: config.tooling.rules, observations });
     if (result.error) {
       errors.push({ stage: "extension-check", code: "provider-error", message: result.output });
       record({ executor, ruleId: check.ruleId, status: "failed", scope,

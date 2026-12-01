@@ -3,7 +3,7 @@ analyzer:
   name: "@repoatlas/analyzer"
   capabilities: [ browser, node, tooling ]
   policy:
-    enabled: false
+    enabled: true
     layout: layered
     layers: &package-layers
       domain: src/domain
@@ -11,8 +11,8 @@ analyzer:
       infrastructure: src/infrastructure
       ui: src/ui
       composition: src/composition
-    sourceEntrypoints: [ src/public/index.js ]
-    allowedDependencies: null
+    sourceEntrypoints: [ src/public/index.js, src/public/architecture.d.ts, src/public/testing.d.ts ]
+    allowedDependencies: []
     enforcePublicImports: true
     typeLocality: false
 cli:
@@ -20,10 +20,10 @@ cli:
   name: "@repoatlas/cli"
   capabilities: [ node, tooling ]
   policy:
-    enabled: false
+    enabled: true
     layout: layered
     layers: *package-layers
     sourceEntrypoints: [ src/run-cli.js ]
-    allowedDependencies: null
+    allowedDependencies: [ "@repoatlas/analyzer" ]
     enforcePublicImports: true
     typeLocality: false

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
+import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
@@ -256,8 +257,80 @@ function checkModuleExtensions() {
   console.log("PASS .mjs, .cjs, .mts, and .cts import extension checks reject missing and accept emitted extensions");
 }
 
+function checkSelfArchitectureExtension() {
+  const root = path.join(scratch, "self-architecture-consumer");
+  const write = (file, content) => {
+    const target = path.join(root, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, typeof content === "string" ? content : JSON.stringify(content));
+  };
+  const command = (args, status = 0) =>
+    JSON.parse(run(process.execPath, [cliPath, ...args, "--format", "json", "--full"], root, status));
+  const config = repositoryModelConfig({
+    apps: [],
+    servers: [],
+    packages: [
+      { id: "analyzer", workspaceId: "analyzer", root: "packages/analyzer", name: "fixture-analyzer", capabilities: ["node"] },
+      { id: "cli", workspaceId: "cli", root: "packages/cli", name: "fixture-cli", capabilities: ["node"] },
+    ],
+    unmanaged: [{ id: "web", workspaceId: "web", root: "apps/web", reason: "The fixture only exercises analyzer source." }],
+  });
+  for (const name of ["eslint", "typecheck", "knip"]) config.tooling.tools[name].enabled = false;
+  config.tooling.tools.typecheck.projects = [];
+  config.tooling.typescript.projects = [];
+  config.tooling.typescript.lintProject = null;
+  write("package.json", {
+    name: "self-architecture-consumer", private: true, type: "module", workspaces: ["packages/*", "apps/*"],
+    devDependencies: { "@repoatlas/analyzer": "2.0.0", typescript: "*" },
+  });
+  write("packages/analyzer/package.json", {
+    name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" },
+    exports: { "./architecture": "./src/public/architecture.js", "./registry": "./src/public/registry.js" },
+  });
+  write("packages/cli/package.json", { name: "fixture-cli", type: "module" });
+  write("apps/web/package.json", { name: "fixture-web", private: true });
+  write(".repoatlas/config.yaml", config);
+  fs.cpSync(path.join(repositoryRoot, ".repoatlas/rules/architecture"), path.join(root, ".repoatlas/rules/architecture"), { recursive: true });
+  write(".repoatlas/index.js", [
+    'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
+    'import { architectureChecks, architectureRegistry } from "./rules/architecture/checks.js";',
+    "export default defineRepoExtension({ registry: { architecture: architectureRegistry }, checks: architectureChecks });",
+  ].join("\n"));
+  fs.symlinkSync(path.join(toolsRoot, "node_modules"), path.join(root, "node_modules"), "junction");
+  fs.mkdirSync(path.join(toolsRoot, "node_modules/@typescript"), { recursive: true });
+  fs.symlinkSync(path.join(repositoryRoot, "node_modules/@typescript/native"), path.join(toolsRoot, "node_modules/@typescript/native"), "junction");
+
+  const model = "packages/analyzer/src/domain/architecture/model.js";
+  write(model, "export const model = {};");
+  write("packages/analyzer/src/domain/diagnostics/report.js", "export const report = {};");
+  write("packages/analyzer/src/public/architecture.js", 'export { model } from "#src/domain/architecture/model.js";');
+  write("packages/analyzer/src/public/registry.js", 'export { model } from "#src/domain/architecture/model.js";');
+  const result = command(["check"]);
+  const rules = result.execution.records.filter(({ ruleId }) => ruleId?.startsWith("SELF-"));
+  assert.ok(rules.length > 1 && rules.every(({ status }) => status === "completed"));
+  assert.deepEqual(result.errors, []);
+  const inspection = command(["inspect-rule", "--workspace", "SELF-001"]);
+  assert.equal(inspection.rule.id, "SELF-001");
+
+  write(model, 'import "#src/domain/diagnostics/report.js"; export const model = {};');
+  const violation = command(["check"], 1);
+  assert.deepEqual(violation.errors, []);
+  assert.deepEqual(violation.diagnostics.map(({ ruleId }) => ruleId), ["SELF-001"]);
+  assert.match(violation.diagnostics[0].message, /domain owner architecture cannot depend on domain owner diagnostics/);
+
+  config.tooling.rules["SELF-001"] = { enabled: true, severity: null, options: {}, exceptions: [model] };
+  write(".repoatlas/config.yaml", config);
+  assert.deepEqual(command(["check"]).diagnostics, []);
+
+  config.tooling.rules["SELF-001"] = false;
+  write(".repoatlas/config.yaml", config);
+  assert.ok(command(["check"]).execution.records.some(({ ruleId, status }) => ruleId === "SELF-001" && status === "disabled"));
+  console.log("PASS installed check enforces the self-architecture owner matrix and honors rule controls");
+}
+
 try {
   installCli();
+  checkSelfArchitectureExtension();
   fs.mkdirSync(temporaryRoot);
   run("git", ["init", "--quiet"], temporaryRoot);
   checkCliDiscoveryAndOutput();

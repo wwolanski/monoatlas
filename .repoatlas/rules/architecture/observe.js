@@ -1,42 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire, isBuiltin } from "node:module";
-import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { analyzerLayerOwners } from "./architecture/analyzer-layers.mjs";
+import { analyzerLayerOwners, analyzerOwnerDependencies } from "./analyzer-layers.js";
 
-const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
-const codePattern = /\.(?:[cm]?js|tsx?)$/;
+const codePattern = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
-const layeredOwners = analyzerLayerOwners;
-// Same-layer module dependencies are explicit; cross-layer direction is checked below.
-const layeredOwnerDependencies = {
-  domain: {
-    architecture: [],
-    configuration: ["architecture", "rules"],
-    rules: ["architecture", "configuration"],
-    diagnostics: [],
-  },
-  application: {
-    analysis: [],
-    inspection: [],
-    seed: [],
-    changes: [],
-    testing: [],
-  },
-  infrastructure: {
-    repository: ["configuration"],
-    configuration: ["repository"],
-    eslint: ["repository", "configuration", "extensions"],
-    typescript: ["repository"],
-    knip: ["repository"],
-    generation: [],
-    workspace: ["configuration", "generation", "repository"],
-    extensions: ["repository", "configuration"],
-    testing: [],
-    "testing-evidence": ["testing"],
-  },
+const allowedLayers = {
+  domain: ["domain"],
+  application: ["domain", "application"],
+  infrastructure: ["domain", "application", "infrastructure"],
+  composition: ["domain", "application", "infrastructure", "composition"],
+  public: ["domain", "application", "infrastructure", "composition"],
 };
 const executorPackages = new Set(["eslint", "knip", "typescript", "typescript-eslint", "yaml", "execa", "cross-spawn", "oxlint", "biome"]);
 
@@ -87,7 +63,10 @@ function parseSource(file) {
       imports.push({ specifier: node.moduleSpecifier.text, typeOnly: Boolean(node.isTypeOnly || node.importClause?.isTypeOnly || namedTypesOnly) });
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
       imports.push({ specifier: node.argument.literal.text, typeOnly: true });
-    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === "require") && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) {
+    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference) &&
+               node.moduleReference.expression && ts.isStringLiteral(node.moduleReference.expression)) {
+      imports.push({ specifier: node.moduleReference.expression.text, typeOnly: node.isTypeOnly });
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || node.expression.getText(source) === "require") && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
       imports.push({ specifier: node.arguments[0].text, typeOnly: false });
     }
     ts.forEachChild(node, visit);
@@ -124,7 +103,7 @@ function layeredLocation(file) {
   const relative = analyzerSourcePath(file);
   if (!relative) return null;
   const [layer, ownerName] = relative.split("/");
-  if (!Object.hasOwn(layeredOwners, layer)) return null;
+  if (!Object.hasOwn(analyzerLayerOwners, layer)) return null;
   if (layer === "composition") return { layer, owner: layer };
   if (layer === "public") return { layer, owner: ownerName ?? layer };
   return { layer, owner: ownerName ?? null };
@@ -155,7 +134,7 @@ function publicExportTargets(manifest, report) {
     if (typeof value === "string") {
       const normalized = path.posix.normalize(value);
       if (!value.startsWith("./src/public/") || !normalized.startsWith("src/public/")) {
-        report("packages/analyzer/package.json", `Export ${exportPath} points outside src/public (${value}). Analyzer exports must target public facades.`);
+        report("analyzer-export-target", "packages/analyzer/package.json", `Export ${exportPath} points outside src/public (${value}). Analyzer exports must target public facades.`);
         return;
       }
       targets.add(normalized.slice("src/".length));
@@ -174,7 +153,7 @@ function validatePackageExports(manifests, report) {
         const normalized = path.posix.normalize(target.replace(/^\.\//, ""));
         if (normalized === "tests" || normalized.startsWith("tests/")) {
           const manifestPath = ownerName === "web" ? "apps/web/package.json" : `packages/${ownerName}/package.json`;
-          report(manifestPath, `Export ${exportPath} exposes package test files. Keep tests out of the public package API.`);
+          report("test-exports", manifestPath, `Export ${exportPath} exposes package test files. Keep tests out of the public package API.`);
         }
       } else if (Array.isArray(target)) {
         target.forEach((entry, index) => visit(entry, `${exportPath} (${index})`));
@@ -209,21 +188,21 @@ function validateLayeredLayout(root, manifests, report) {
   for (const directory of sourceDirectories(analyzerSrc)) {
     const relative = path.relative(analyzerSrc, directory).split(path.sep).join("/");
     const [layer, ownerName] = relative.split("/");
-    if (!Object.hasOwn(layeredOwners, layer)) {
-      report(`packages/analyzer/src/${relative}/`, `Analyzer source directory ${layer} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
+    if (!Object.hasOwn(analyzerLayerOwners, layer)) {
+      report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Analyzer source directory ${layer} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
       continue;
     }
     if (layer === "composition") {
-      if (ownerName) report(`packages/analyzer/src/${relative}/`, `Composition has no undeclared sub-owners. Declare the owner in the layered architecture inventory before adding this directory.`);
+      if (ownerName) report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Composition has no undeclared sub-owners. Declare the owner in the layered architecture inventory before adding this directory.`);
       continue;
     }
     if (layer === "public") {
       const ownerPath = relative.split("/").slice(1).join("/");
-      if (ownerPath && !declaredPublicDirectories.has(ownerPath)) report(`packages/analyzer/src/${relative}/`, `Public owner ${ownerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
+      if (ownerPath && !declaredPublicDirectories.has(ownerPath)) report("exported-public-placement", `packages/analyzer/src/${relative}/`, `Public owner ${ownerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
       continue;
     }
-    if (ownerName && !layeredOwners[layer].includes(ownerName)) {
-      report(`packages/analyzer/src/${relative}/`, `Analyzer ${layer} owner ${ownerName ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
+    if (ownerName && !analyzerLayerOwners[layer].includes(ownerName)) {
+      report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Analyzer ${layer} owner ${ownerName ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
     }
   }
 
@@ -231,17 +210,17 @@ function validateLayeredLayout(root, manifests, report) {
     const file = path.relative(root, absoluteFile).split(path.sep).join("/");
     const sourcePath = analyzerSourcePath(file);
     if (sourcePath && !sourcePath.includes("/")) {
-      report(file, `Analyzer source file ${sourcePath} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
+      report("analyzer-owner-placement", file, `Analyzer source file ${sourcePath} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
     }
     const location = layeredLocation(file);
     if (!location) continue;
     if (location.layer === "public") {
       const relativeOwnerPath = analyzerSourcePath(file).split("/").slice(1, -1).join("/");
-      if (relativeOwnerPath && !declaredPublicDirectories.has(relativeOwnerPath)) report(file, `Public owner ${relativeOwnerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
+      if (relativeOwnerPath && !declaredPublicDirectories.has(relativeOwnerPath)) report("exported-public-placement", file, `Public owner ${relativeOwnerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
       const publicTarget = analyzerSourcePath(file);
-      if (!declaredPublicTargets.has(publicTarget)) report(file, `Public module ${publicTarget} is not a declared package export target. Add it to package.json exports.`);
-    } else if (location.layer !== "composition" && (!location.owner || !layeredOwners[location.layer].includes(location.owner))) {
-      report(file, `Analyzer ${location.layer} owner ${location.owner ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
+      if (!declaredPublicTargets.has(publicTarget)) report("exported-public-placement", file, `Public module ${publicTarget} is not a declared package export target. Add it to package.json exports.`);
+    } else if (location.layer !== "composition" && (!location.owner || !analyzerLayerOwners[location.layer].includes(location.owner))) {
+      report("analyzer-owner-placement", file, `Analyzer ${location.layer} owner ${location.owner ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
     }
   }
 }
@@ -327,12 +306,24 @@ function webLocation(file) {
 }
 
 function isFeatureEntrypoint(layer) {
-  return /^index\.(?:[cm]?js|tsx?)$/.test(layer);
+  return /^index\.(?:[cm]?[jt]s|[jt]sx)$/.test(layer);
+}
+
+function resolveSourcePath(local, files) {
+  const candidates = [
+    local,
+    local.replace(/\.jsx?$/, ".ts"),
+    local.replace(/\.jsx?$/, ".d.ts"),
+    local.replace(/\.jsx?$/, ".tsx"),
+    local.replace(/\.([cm])js$/, ".$1ts"),
+    local.replace(/\.([cm])js$/, ".d.$1ts"),
+  ];
+  return candidates.find((candidate) => files.has(candidate));
 }
 
 /** Validate the real source graph, including public package entrypoints and browser safety. */
-export function getArchitectureIssues(root = repositoryRoot) {
-  const issues = [];
+export function collectArchitectureFindings(root) {
+  const issues = new Map();
   const files = sourceRoots.flatMap((directory) => sourceFiles(path.join(root, directory)))
     .map((file) => path.relative(root, file).split(path.sep).join("/"));
   const fileSet = new Set(files);
@@ -341,14 +332,17 @@ export function getArchitectureIssues(root = repositoryRoot) {
     JSON.parse(fs.readFileSync(path.join(root, name === "web" ? "apps/web/package.json" : `packages/${name}/package.json`), "utf8")),
   ]));
   const graph = new Map();
-  const report = (file, message) => issues.push(`${file}: ${message}`);
+  const report = (name, file, message) => {
+    if (!issues.has(name)) issues.set(name, []);
+    issues.get(name).push({ file, message });
+  };
   validatePackageExports(manifests, report);
   validateLayeredLayout(root, manifests, report);
   for (const file of files) {
     graph.set(file, []);
     const fromLayered = layeredLocation(file);
     if (fromLayered?.layer === "public" && !isThinPublicFacade(path.join(root, file), sourceCache)) {
-      report(file, "Public modules must be thin re-export facades. Move implementation into a layer or composition module and re-export it here.");
+      report("thin-facades", file, "Public modules must be thin re-export facades. Move implementation into a layer or composition module and re-export it here.");
     }
     for (const { specifier, typeOnly } of importsOf(path.join(root, file), sourceCache)) {
       const edges = resolveImportEdges(file, specifier, manifests);
@@ -357,71 +351,62 @@ export function getArchitectureIssues(root = repositoryRoot) {
         if (fromLayered && ["domain", "application"].includes(fromLayered.layer) &&
             (isBuiltin(dependency) || isToolExecutor(dependency))) {
           const boundary = fromLayered.layer === "domain" ? "Domain" : "Application";
-          report(file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${dependency}. Keep execution in infrastructure and pass a small operation inward.`);
+          report("inner-runtime-dependencies", file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${dependency}. Keep execution in infrastructure and pass a small operation inward.`);
         }
         if (fromLayered?.layer === "infrastructure" && fromLayered.owner === "repository" && isLintExecutor(dependency)) {
-          report(file, `Repository observation modules cannot depend directly on lint executors such as ${dependency}. Keep tool execution in its adapter and pass observed facts inward.`);
+          report("repository-lint-dependencies", file, `Repository observation modules cannot depend directly on lint executors such as ${dependency}. Keep tool execution in its adapter and pass observed facts inward.`);
         }
-        if (owner(file) === "web" && isBuiltin(dependency)) report(file, "Browser code cannot import Node runtime modules.");
+        if (owner(file) === "web" && isBuiltin(dependency)) report("web-node-dependencies", file, "Browser code cannot import Node runtime modules.");
         if (dependency.startsWith("@repoatlas/")) {
           const target = dependency.split("/")[1];
-          if (!packageExportAllows(manifests[target], dependency)) report(file, `Import ${dependency} is not a declared public package export.`);
-          if (owner(file) === "analyzer") report(file, "Analyzer modules cannot depend on application packages or import their own package facade.");
+          if (!packageExportAllows(manifests[target], dependency)) report("declared-package-exports", file, `Import ${dependency} is not a declared public package export.`);
+          if (owner(file) === "analyzer") report("analyzer-package-dependencies", file, "Analyzer modules cannot depend on application packages or import their own package facade.");
           if (owner(file) === "web" && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(dependency)) {
-            report(file, "Browser code may consume the architecture and registry data APIs. Keep Node analysis in the analyzer runtime.");
+            report("web-analyzer-exports", file, "Browser code may consume the architecture and registry data APIs. Keep Node analysis in the analyzer runtime.");
           }
         }
       }
       for (const { local } of edges ?? []) {
         if (local === null) continue;
-        const targetPath = [local, ...[".ts", ".d.ts", ".tsx"].map((extension) => local.replace(/\.js$/, extension))]
-          .find((candidate) => fileSet.has(candidate));
+        const targetPath = resolveSourcePath(local, fileSet);
         const target = targetPath ?? local;
         const toLayered = layeredLocation(target);
-        if (specifier.startsWith(".")) report(file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
+        if (specifier.startsWith(".")) report("canonical-source-imports", file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
         if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/web\/tests|tests)(?:\/|$)/.test(local)) {
-          report(file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
+          report("production-test-imports", file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
         }
-        if (owner(file) !== owner(local)) report(file, `Import ${specifier} crosses a package boundary. Use the target package's declared export.`);
-        if (codePattern.test(local) && !fileSet.has(target)) report(file, `Import ${specifier} does not resolve to a source file.`);
+        if (owner(file) !== owner(local)) report("cross-workspace-imports", file, `Import ${specifier} crosses a package boundary. Use the target package's declared export.`);
+        if (codePattern.test(local) && !fileSet.has(target)) report("local-source-resolution", file, `Import ${specifier} does not resolve to a source file.`);
         if (fileSet.has(target) && !typeOnly) graph.get(file).push(target);
         if (owner(file) === "web") {
           const from = webLocation(file);
           const to = webLocation(target);
-          if (file.includes("/shared/") && !target.startsWith("apps/web/src/shared/")) report(file, "Shared code must remain independent of app and features.");
-          if (from && target.startsWith("apps/web/src/app/")) report(file, "Features must receive application composition through their public contract; they cannot import app.");
-          if (to && from && from.feature !== to.feature) report(file, `WEB-001: Features cannot depend on feature ${to.feature}. Move the composition into app and pass the required contract into each feature.`);
-          if (to && !from && !isFeatureEntrypoint(to.layer)) report(file, `Consume feature ${to.feature} through its index public API.`);
-          if (from && to?.feature === from.feature && !isFeatureEntrypoint(from.layer) && isFeatureEntrypoint(to.layer)) report(file, "Feature internals must import their owner directly instead of their own public API.");
-          if (from && to?.feature === from.feature && webLayers[from.layer] && !webLayers[from.layer].includes(to.layer)) report(file, `Layer ${from.layer} cannot depend on ${to.layer}. Put composition in app and pass dependencies inward.`);
+          if (file.includes("/shared/") && !target.startsWith("apps/web/src/shared/")) report("web-shared-dependencies", file, "Shared code must remain independent of app and features.");
+          if (from && target.startsWith("apps/web/src/app/")) report("web-feature-app-dependencies", file, "Features must receive application composition through their public contract; they cannot import app.");
+          if (to && !from && !isFeatureEntrypoint(to.layer)) report("web-feature-entrypoints", file, `Consume feature ${to.feature} through its index public API.`);
+          if (from && to?.feature === from.feature && !isFeatureEntrypoint(from.layer) && isFeatureEntrypoint(to.layer)) report("web-self-entrypoints", file, "Feature internals must import their owner directly instead of their own public API.");
+          if (from && to?.feature === from.feature && webLayers[from.layer] && !webLayers[from.layer].includes(to.layer)) report("web-layer-directions", file, `Layer ${from.layer} cannot depend on ${to.layer}. Put composition in app and pass dependencies inward.`);
         }
         if (fromLayered && toLayered) {
           if (fromLayered.layer === "public" && toLayered.layer === "public") {
-            report(file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
+            report("facade-to-facade", file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
           } else if (fromLayered.layer !== "public" && toLayered.layer === "public") {
-            report(file, "Analyzer internals cannot import public facades. Import the owning layer or composition module directly.");
+            report("internal-facade-imports", file, "Analyzer internals cannot import public facades. Import the owning layer or composition module directly.");
           }
-          const allowedLayers = {
-            domain: ["domain"],
-            application: ["domain", "application"],
-            infrastructure: ["domain", "application", "infrastructure"],
-            composition: ["domain", "application", "infrastructure", "composition"],
-            public: ["domain", "application", "infrastructure", "composition"],
-          };
           if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
-            report(file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
+            report("analyzer-layer-directions", file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
           }
           if (fromLayered.layer === toLayered.layer && fromLayered.owner !== toLayered.owner &&
-              layeredOwnerDependencies[fromLayered.layer] &&
-              !layeredOwnerDependencies[fromLayered.layer][fromLayered.owner]?.includes(toLayered.owner)) {
-            report(file, `Analyzer ${fromLayered.layer} owner ${fromLayered.owner} cannot depend on ${fromLayered.layer} owner ${toLayered.owner}. Keep module responsibilities within the declared owner dependency matrix.`);
+              analyzerOwnerDependencies[fromLayered.layer] &&
+              !analyzerOwnerDependencies[fromLayered.layer][fromLayered.owner]?.includes(toLayered.owner)) {
+            report("analyzer-owner-dependencies", file, `Analyzer ${fromLayered.layer} owner ${fromLayered.owner} cannot depend on ${fromLayered.layer} owner ${toLayered.owner}. Keep module responsibilities within the declared owner dependency matrix.`);
           }
         } else if (local.startsWith("packages/analyzer/src/") && (!fromLayered || !toLayered)) {
-          report(file, `Analyzer imports must stay inside declared layers and owners (${file} → ${targetPath ?? local}). Place the module under its architectural owner.`);
+          report("analyzer-owner-placement", file, `Analyzer imports must stay inside declared layers and owners (${file} → ${targetPath ?? local}). Place the module under its architectural owner.`);
         }
       }
       if (edges === null && specifier.startsWith("#")) {
-        report(file, `Internal import alias ${specifier} is not declared by its owning package. Use a declared source or test alias.`);
+        report("declared-import-aliases", file, `Internal import alias ${specifier} is not declared by its owning package. Use a declared source or test alias.`);
       }
     }
   }
@@ -438,19 +423,19 @@ export function getArchitectureIssues(root = repositoryRoot) {
       const edges = resolveImportEdges(file, specifier, manifests, { conditions: ["browser", "import", "default"] });
       for (const edge of edges ?? [{ specifier, local: null }]) {
         if (edge.local !== null) {
-          const target = edge.local;
+          const target = resolveSourcePath(edge.local, fileSet) ?? edge.local;
           if (fileSet.has(target) || file.includes("node_modules/") || target.includes("node_modules/")) {
             if (fs.existsSync(path.join(root, target))) checkBrowser(target);
-            else report(file, `Browser dependency does not resolve: ${specifier}.`);
+            else report("browser-dependency-resolution", file, `Browser dependency does not resolve: ${specifier}.`);
           }
           continue;
         }
         if (isBuiltin(edge.specifier)) {
-          report(file, "This module is reachable from a browser export and cannot import Node runtime modules.");
+          report("browser-export-dependencies", file, "This module is reachable from a browser export and cannot import Node runtime modules.");
           continue;
         }
         if (!browserPureDependencies.has(edge.specifier)) {
-          report(file, `Browser data exports must remain independent of runtime packages such as ${edge.specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
+          report("browser-export-dependencies", file, `Browser data exports must remain independent of runtime packages such as ${edge.specifier}. Keep adapters in the runtime and pass their inputs to pure local transformations.`);
           continue;
         }
         try {
@@ -464,22 +449,28 @@ export function getArchitectureIssues(root = repositoryRoot) {
           const resolved = path.resolve(path.dirname(manifestPath), entry);
           const target = path.relative(root, resolved).split(path.sep).join("/");
           if (fs.existsSync(path.join(root, target))) checkBrowser(target);
-          else report(file, `Browser dependency does not resolve: ${edge.specifier}.`);
+          else report("browser-dependency-resolution", file, `Browser dependency does not resolve: ${edge.specifier}.`);
         } catch (error) {
-          report(file, `Declared pure browser dependency ${edge.specifier} is unavailable: ${error.code}.`);
+          report("browser-dependency-resolution", file, `Declared pure browser dependency ${edge.specifier} is unavailable: ${error.code}.`);
         }
       }
     }
   };
   for (const subpath of ["./architecture", "./registry"]) {
-    const entry = manifests.analyzer.exports[subpath];
-    checkBrowser(`packages/analyzer/${(typeof entry === "string" ? entry : entry.browser).replace(/^\.\//, "")}`);
+    const entry = manifests.analyzer.exports?.[subpath];
+    const browserEntry = typeof entry === "string" ? entry : entry?.browser;
+    const target = typeof browserEntry === "string" ? path.posix.join("packages/analyzer", browserEntry) : null;
+    if (!target?.startsWith("packages/analyzer/src/public/") || !fileSet.has(target)) {
+      report("browser-dependency-resolution", "packages/analyzer/package.json", `Browser export ${subpath} needs a readable source entry.`);
+      continue;
+    }
+    checkBrowser(target);
   }
   const visited = new Set();
   const active = [];
   const visit = (file) => {
     if (active.includes(file)) {
-      report(file, `Runtime import cycle: ${[...active.slice(active.indexOf(file)), file].join(" -> ")}. Extract the shared contract or inject the dependency.`);
+      report("runtime-cycles", file, `Runtime import cycle: ${[...active.slice(active.indexOf(file)), file].join(" -> ")}. Extract the shared contract or inject the dependency.`);
       return;
     }
     if (visited.has(file)) return;
@@ -489,13 +480,5 @@ export function getArchitectureIssues(root = repositoryRoot) {
     visited.add(file);
   };
   for (const file of files) visit(file);
-  return [...new Set(issues)].sort();
-}
-
-if (path.resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
-  const issues = getArchitectureIssues();
-  if (issues.length) {
-    console.error(issues.join("\n"));
-    process.exitCode = 1;
-  } else console.log("Architecture boundaries: packages, feature layers, browser exports and runtime import graph are valid.");
+  return issues;
 }

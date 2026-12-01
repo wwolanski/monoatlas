@@ -11,22 +11,24 @@ ignores:
   - "**/node_modules/**"
   - "**/test-results/**"
   - "**/playwright-report/**"
-  - packages/**
-  - tests/**
-  - scripts/**
+  - ".tmp-test-adapter-*/**"
+  - packages/analyzer/tests/fixtures/**
+  - scripts/acceptance/fixtures/*.ts
   - docs/archive/**
   - tmp/**
-  - "*.config.js"
-  - apps/web/*.config.ts
-  - .repoatlas/**
 typescript:
   manifest:
     - apps/web/src/**/*.ts
     - apps/web/src/**/*.tsx
     - apps/web/tests/**/*.ts
     - apps/web/tests/**/*.tsx
+    - apps/web/*.config.ts
+    - packages/analyzer/src/**/*.d.ts
   defaultProjectFiles: []
-  projects: &web-typescript-projects [ apps/web/tsconfig.json, apps/web/tsconfig.tools.json ]
+  projects: &typescript-projects
+    - apps/web/tsconfig.json
+    - apps/web/tsconfig.tools.json
+    - packages/analyzer/tsconfig.json
   lintProject: .repoatlas/tsconfig.eslint.json
 typeLocality:
   ignoredPrefixes: []
@@ -43,9 +45,24 @@ tools:
   eslint: { enabled: true, maxOldSpaceSizeMb: 1536 }
   typecheck:
     enabled: true
-    projects: *web-typescript-projects
-  knip: { enabled: false, config: knip.config.js, directory: null, project: auto }
+    projects: *typescript-projects
+  knip:
+    enabled: true
+    config: knip.config.js
+    directory: null
+    project: auto
+    treatConfigHintsAsErrors: true
+    includeUnmappedIssues: true
   output:
     format: text
 rulePolicy: registry
-rules: {}
+rules:
+  DEAD-001: &knip-gate { enabled: true, severity: error, options: {}, exceptions: [] }
+  DEAD-002: *knip-gate
+  DEAD-003: *knip-gate
+  DEAD-004: *knip-gate
+  DEAD-005: *knip-gate
+  DEPS-001: *knip-gate
+  DEPS-002: *knip-gate
+  DEPS-004: *knip-gate
+reviewedDynamicLoads: !include config/reviewed-dynamic-loads.yaml

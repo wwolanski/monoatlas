@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { analyzerLayerOwners } from "../architecture/analyzer-layers.mjs";
+import { analyzerLayerOwners } from "../../.repoatlas/rules/architecture/analyzer-layers.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");

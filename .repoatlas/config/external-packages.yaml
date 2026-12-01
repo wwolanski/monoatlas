@@ -10,6 +10,10 @@ lucide-react:
   version: 1.59.0
   entries:
     .: *browser-runtime
+minimatch:
+  version: 10.2.6
+  entries:
+    .: { capabilities: [ browser, node ], kind: runtime }
 motion:
   version: 14.4.0
   entries:

@@ -6,21 +6,18 @@
  * @expect The repository produces this verified result: keeps registry contract tests complete under their package owner
  */
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import oxlintConfig from "../../.oxlintrc.json" with { type: "json" };
-import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
-import { getArchitectureIssues } from "../../scripts/check-architecture.mjs";
+import { loadConfig } from "@repoatlas/analyzer/config";
+import { createConfig, ESLint } from "@repoatlas/analyzer/eslint";
 
-const require = createRequire(import.meta.url);
-const oxlintBinary = path.join(path.dirname(require.resolve("oxlint/package.json")), "bin", "oxlint");
+import extension from "../../.repoatlas/index.js";
+import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
+
 const root = process.cwd();
 const workspaces = ["packages/analyzer", "packages/cli", "apps/web"];
 
@@ -52,68 +49,73 @@ describe("repository structure", () => {
       .some((entry) => entry.isFile() && /\.(?:test|spec)\.[jt]sx?$/.test(entry.name))).toBe(false);
   });
 
-  it("enforces package imports, feature directions, browser safety and acyclic runtime dependencies", () => {
-    expect(getArchitectureIssues(root)).toEqual([]);
-  });
-
-  it("enforces analyzer layer boundaries through package aliases and checks each workspace language", () => {
-    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-"));
-    const configuration = {
-      ...oxlintConfig,
-      jsPlugins: oxlintConfig.jsPlugins.map((specifier) => pathToFileURL(path.resolve(root, specifier)).href),
-      settings: { repoatlas: { ...oxlintConfig.settings.repoatlas, root: fixtureRoot } },
-    };
+  it("enforces analyzer layer boundaries through package aliases", async () => {
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-layout-"));
     const validFile = "packages/analyzer/src/domain/valid.js";
     const boundaryFile = "packages/analyzer/src/domain/invalid.js";
-    const coreFile = "scripts/unused-argument.js";
-    const commonJsFile = "scripts/legacy.cjs";
-    const browserFile = "apps/web/src/app/globals.js";
-    const reactFile = "apps/web/src/app/views.tsx";
-    const typeScriptFile = "apps/web/src/app/model.ts";
-    const ignoredFile = "packages/analyzer/tests/fixtures/broken.js";
     try {
       for (const [file, contents] of Object.entries({
-        ".oxlintrc.json": JSON.stringify(configuration),
-        "packages/analyzer/package.json": JSON.stringify({ name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
+        "packages/analyzer/package.json": JSON.stringify({ name: "@repoatlas/analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
         "packages/analyzer/src/domain/model.js": "export const model = 42;",
         "packages/analyzer/src/infrastructure/internal.js": "export const internal = 42;",
         [validFile]: 'import "#src/domain/model.js";\nexport function load(require) { return require("#src/infrastructure/internal.js"); }',
         [boundaryFile]: 'import "#src/infrastructure/internal.js";',
-        [coreFile]: "export function read(_unused) { return 1; }",
-        [commonJsFile]: "module.exports = function pick(value, value) { return value + 012; };",
-        [browserFile]: "export const title = document.title; export const pid = process.pid;",
-        [reactFile]: "export const Views = () => [<span />];",
-        [typeScriptFile]: "export type Model = any;",
-        [ignoredFile]: "const;",
       })) {
         const filename = path.join(fixtureRoot, file);
         fs.mkdirSync(path.dirname(filename), { recursive: true });
         fs.writeFileSync(filename, contents);
       }
 
-      const result = spawnSync(process.execPath, [oxlintBinary, "--format=json", "--threads=1"], { cwd: fixtureRoot, encoding: "utf8" });
-      expect(result.error).toBeUndefined();
-      expect(result.status, result.stderr).toBe(1);
-      const { diagnostics, number_of_files: files } = JSON.parse(result.stdout);
-      const checks = diagnostics.map(({ code, filename }) => [filename.replaceAll("\\", "/"), code]);
-
-      expect(files).toBe(9);
-      expect(checks).toEqual(expect.arrayContaining([
-        [boundaryFile, "repoatlas(boundary-002)"],
-        [coreFile, "eslint(no-unused-vars)"],
-        [commonJsFile, "repoatlas(no-dupe-args)"],
-        [commonJsFile, "repoatlas(no-octal)"],
-        [browserFile, "eslint(no-undef)"],
-        [reactFile, "react(jsx-key)"],
-        [typeScriptFile, "typescript(no-explicit-any)"],
-      ]));
-      expect(diagnostics).toContainEqual(expect.objectContaining({
-        code: "repoatlas(boundary-002)",
-        message: expect.stringContaining("BOUNDARY-002:"),
+      const eslint = new ESLint({ cwd: fixtureRoot, overrideConfigFile: true,
+        overrideConfig: createConfig({ config: { ...loadConfig(root), root: fixtureRoot }, packageId: "analyzer", clientRuntime: false }),
+      });
+      const [valid, invalid] = await eslint.lintFiles([validFile, boundaryFile]);
+      expect(valid.messages.filter(({ ruleId }) => ruleId === "local/boundary-002")).toEqual([]);
+      expect(invalid.messages).toContainEqual(expect.objectContaining({
+        ruleId: "local/boundary-002", message: expect.stringContaining("BOUNDARY-002:"),
       }));
-      expect(checks.filter(([file]) => [validFile, ignoredFile].includes(file))).toEqual([]);
-      expect(diagnostics.filter(({ filename }) => filename.replaceAll("\\", "/") === browserFile))
-        .toEqual([expect.objectContaining({ message: expect.stringContaining("process") })]);
+    } finally {
+      fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces the repository JavaScript baseline through the analyzer profile", async () => {
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-lint-baseline-"));
+    const filename = "packages/analyzer/src/domain/legacy.cjs";
+    const repositoryFilename = "scripts/unused-argument.js";
+    try {
+      const absolute = path.join(fixtureRoot, filename);
+      fs.mkdirSync(path.dirname(absolute), { recursive: true });
+      fs.writeFileSync(absolute, "module.exports = function pick(value, value) { return value + 012; };\n");
+      const repositoryAbsolute = path.join(fixtureRoot, repositoryFilename);
+      fs.mkdirSync(path.dirname(repositoryAbsolute), { recursive: true });
+      fs.writeFileSync(repositoryAbsolute, "export function read(_unused) { return 1; }\n");
+
+      const eslint = new ESLint({ cwd: fixtureRoot, overrideConfigFile: true,
+        overrideConfig: createConfig({ config: { ...loadConfig(root), root: fixtureRoot }, packageId: "analyzer", clientRuntime: false, extension }),
+      });
+      const results = await eslint.lintFiles([filename, repositoryFilename]);
+      const result = results[0];
+      expect(result.messages.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["no-dupe-args", "no-octal"]));
+      expect(results[1].messages.map(({ ruleId }) => ruleId)).toContain("no-unused-vars");
+    } finally {
+      fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces the browser JSX baseline through the web application profile", async () => {
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-web-lint-baseline-"));
+    const filename = "apps/web/src/app/views.jsx";
+    try {
+      const absolute = path.join(fixtureRoot, filename);
+      fs.mkdirSync(path.dirname(absolute), { recursive: true });
+      fs.writeFileSync(absolute, "export const Views = () => [<span />];\n");
+
+      const eslint = new ESLint({ cwd: fixtureRoot, overrideConfigFile: true,
+        overrideConfig: createConfig({ config: { ...loadConfig(root), root: fixtureRoot }, applicationId: "web", clientRuntime: true, extension }),
+      });
+      const [result] = await eslint.lintFiles([filename]);
+      expect(result.messages.map(({ ruleId }) => ruleId)).toContain("react/jsx-key");
     } finally {
       fs.rmSync(fixtureRoot, { recursive: true, force: true });
     }

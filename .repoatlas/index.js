@@ -1,6 +1,7 @@
 import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
 import globals from "globals";
 
+import { architectureChecks, architectureRegistry } from "./rules/architecture/checks.js";
 import webFeatureIsolation from "./rules/web-feature-isolation.js";
 
 const webFeatureIsolationMessage = defineMessage({
@@ -35,7 +36,7 @@ const webFeatureIsolationMessage = defineMessage({
 
 export default defineRepoExtension({
   name: "repository-custom-rules",
-  registry: { web: { featureIsolation: webFeatureIsolationMessage } },
+  registry: { architecture: architectureRegistry, web: { featureIsolation: webFeatureIsolationMessage } },
   rules: {
     "web-feature-isolation": {
       ruleId: "WEB-001",
@@ -44,9 +45,16 @@ export default defineRepoExtension({
       files: ["apps/web/src/features/**/*.{js,jsx,ts,tsx}"],
     },
   },
-  checks: [],
-  extendConfig: ({ config }) => [...config, {
-    files: ["docs/archive/**/*.mjs"],
-    languageOptions: { globals: globals.node },
-  }],
+  checks: architectureChecks,
+  extendConfig: ({ config }) => [
+    ...config,
+    {
+      files: ["**/*.{js,jsx,mjs,cjs}"],
+      rules: { "no-unused-vars": ["error", { args: "after-used", caughtErrors: "all" }] },
+    },
+    {
+      files: ["docs/archive/**/*.mjs"],
+      languageOptions: { globals: globals.node },
+    },
+  ],
 });
