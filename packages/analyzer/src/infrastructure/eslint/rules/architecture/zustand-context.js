@@ -3,6 +3,7 @@ import { stateContext, variableFor, unwrap } from "#src/infrastructure/eslint/ru
 import { stateImports } from "#src/infrastructure/eslint/rules/architecture/state-imports.js";
 
 const ZUSTAND_PACKAGES = new Set(["zustand", "zustand/react"]);
+const SUBSCRIPTION_APIS = new Set(["create", "useStore"]);
 const SHALLOW_PACKAGES = new Set(["zustand/shallow", "zustand/react/shallow"]);
 
 function memberName(node) {
@@ -35,7 +36,6 @@ function sameVariable(left, right, context) {
 export function zustandContext(context) {
   const state = stateContext(context);
   if (!state) return null;
-  const imports = stateImports(context, state, { contextStores: true });
 
   const sourceCode = context.sourceCode;
   const imported = new Map();
@@ -49,7 +49,10 @@ export function zustandContext(context) {
       for (const specifier of statement.specifiers) {
         const variable = variableFor(specifier.local, context);
         if (!variable) continue;
-        if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") imported.set(variable, specifier.imported.name ?? specifier.imported.value);
+        if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
+          const api = specifier.imported.name ?? specifier.imported.value;
+          if (SUBSCRIPTION_APIS.has(api)) imported.set(variable, api);
+        }
         if (specifier.type === "ImportNamespaceSpecifier") namespaces.set(variable, source);
       }
     }
@@ -67,6 +70,10 @@ export function zustandContext(context) {
     }
   }
 
+  // Both local hook bindings and direct subscriptions need one of these value imports.
+  if (!namespaces.size && !imported.size) return null;
+
+  const imports = stateImports(context, state, { contextStores: true });
   const importedApi = (expression, api) => {
     expression = unwrap(expression);
     if (expression?.type === "Identifier") return imported.get(variableFor(expression, context)) === api;
@@ -76,8 +83,10 @@ export function zustandContext(context) {
   const createdHooks = new Set();
   const selectorWrappers = new Map();
   const declarations = [];
+  const functions = [];
   walk(sourceCode.ast, (node) => {
     if (node.type === "VariableDeclarator" && node.id.type === "Identifier") declarations.push(node);
+    if (node.type === "FunctionDeclaration" && node.id) functions.push(node);
   });
   for (const declaration of declarations) {
     const init = unwrap(declaration.init);
@@ -90,10 +99,8 @@ export function zustandContext(context) {
   }
   const wrapperDefinitions = [
     ...declarations.map((declaration) => ({ id: declaration.id, callable: unwrap(declaration.init) })),
+    ...functions.map((node) => ({ id: node.id, callable: node })),
   ];
-  walk(sourceCode.ast, (node) => {
-    if (node.type === "FunctionDeclaration" && node.id) wrapperDefinitions.push({ id: node.id, callable: node });
-  });
   for (const declaration of wrapperDefinitions) {
     const callable = declaration.callable;
     const returned = functionBodyReturns(callable);
