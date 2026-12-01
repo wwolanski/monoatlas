@@ -22,10 +22,11 @@ describe("Oxlint import rule context", () => {
       rules["no-unresolved"].create({ settings, filename: "/repo/src/first.js" });
       rules.order.create({ settings, filename: "/repo/src/second.js" });
       const scopedSettings = unresolved.mock.calls[0][0].settings;
+      const expectedResolver = expect.objectContaining({ interfaceVersion: 3, resolve: expect.any(Function) });
       expect(order.mock.calls[0][0].settings).toBe(scopedSettings);
       expect(scopedSettings).toEqual({
         ...importSettings,
-        ...(options && { "import-x/resolver-next": [expect.objectContaining({ interfaceVersion: 3, resolve: expect.any(Function) })] }),
+        ...(options && { "import-x/resolver-next": [expectedResolver] }),
       });
     } finally {
       unresolved.mockRestore();
