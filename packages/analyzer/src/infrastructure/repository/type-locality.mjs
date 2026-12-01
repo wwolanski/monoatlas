@@ -90,6 +90,7 @@ function isTypeDeclaration(node) {
 }
 
 function canonicalSymbol(checker, symbol) {
+  if (!symbol || (symbol.flags & ts.SymbolFlags.Alias) === 0) return symbol;
   let current = symbol;
   const visited = new Set();
   while (
@@ -115,17 +116,6 @@ function exportedTargetSymbols(checker, sourceFile) {
       canonicalSymbol(checker, symbol),
     ),
   );
-}
-
-function isInsideImportOrExport(node) {
-  let current = node.parent;
-  while (current) {
-    if (ts.isImportDeclaration(current) || ts.isExportDeclaration(current))
-      return true;
-    if (ts.isSourceFile(current)) return false;
-    current = current.parent;
-  }
-  return false;
 }
 
 function isDeclarationName(node) {
@@ -419,20 +409,20 @@ function analyzeTypeLocalityProject({
     }
   }
 
+  if (!contracts.size) return [];
+
   for (const sourceFile of sourceFiles) {
+    const consumer = path.resolve(sourceFile.fileName);
     function visit(node) {
-      if (
-        ts.isIdentifier(node) &&
-        !isDeclarationName(node) &&
-        !isInsideImportOrExport(node)
-      ) {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+      if (ts.isIdentifier(node) && !isDeclarationName(node)) {
         const symbol = canonicalSymbol(
           checker,
           checker.getSymbolAtLocation(node),
         );
         const contract = symbol ? contracts.get(symbol) : undefined;
-        if (contract && !isWithinNode(node, contract.declaration)) {
-          contract.consumers.add(path.resolve(sourceFile.fileName));
+        if (contract && !contract.consumers.has(consumer) && !isWithinNode(node, contract.declaration)) {
+          contract.consumers.add(consumer);
         }
       }
       ts.forEachChild(node, visit);
