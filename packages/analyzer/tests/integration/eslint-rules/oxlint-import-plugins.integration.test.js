@@ -11,11 +11,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import boundaries from "eslint-plugin-boundaries";
-import { createTypeScriptImportResolver } from "eslint-import-resolver-typescript";
 import { importX } from "eslint-plugin-import-x";
 import { lintMessageRegistry } from "@/domain/rules/registry/index.js";
 import { applyRuleControls } from "@/infrastructure/eslint/eslint-rule-controls.js";
 import { lintOwnerFiles } from "@/infrastructure/eslint/oxlint-runner.js";
+import { createRepoAtlasImportResolver } from "@/infrastructure/eslint/oxlint-import-resolver.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-imports-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -38,7 +38,7 @@ write("src/features/orders/domain/valid.js", "export const valid = {};\n");
 
 const tsconfig = path.join(root, "tsconfig.json");
 const alias = { "@": [path.join(root, "src")] };
-const resolver = createTypeScriptImportResolver({ project: tsconfig, alias });
+const resolver = createRepoAtlasImportResolver({ project: tsconfig, alias });
 const paths = [
   "src/features/orders/domain/unresolved.js",
   "src/features/orders/domain/order.js",
@@ -120,5 +120,8 @@ describe("Oxlint import plugin bridge", () => {
     expect(oxlint.execution).toEqual(expect.arrayContaining([
       expect.objectContaining({ status: "completed", executor: expect.objectContaining({ provider: "oxlint" }) }),
     ]));
+    const fallbackRules = oxlint.execution.flatMap(({ fallback }) => fallback?.rules ?? []);
+    expect(fallbackRules).not.toContain("import-x/no-unresolved");
+    expect(fallbackRules).not.toContain("import-x/order");
   });
 });

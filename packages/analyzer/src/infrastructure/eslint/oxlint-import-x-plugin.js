@@ -7,6 +7,16 @@ import importX from "eslint-plugin-import-x";
  * sidecar. Rebuild that instance from the equivalent plain settings instead.
  */
 export function createOxlintImportXPlugin() {
+  // The bridge shares the settings object across files in this scope.
+  const resolvers = new Map();
+  const resolverFor = (options) => {
+    let resolver = resolvers.get(options);
+    if (!resolver) {
+      resolver = createTypeScriptImportResolver(options);
+      resolvers.set(options, resolver);
+    }
+    return resolver;
+  };
   const withResolverSettings = (rule) => ({
     ...rule,
     create(context) {
@@ -14,7 +24,7 @@ export function createOxlintImportXPlugin() {
       if (!options) return rule.create(context);
       const settings = {
         ...context.settings,
-        "import-x/resolver-next": [createTypeScriptImportResolver(options)],
+        "import-x/resolver-next": [resolverFor(options)],
       };
       const compatibleContext = Object.create(context, {
         settings: { configurable: true, enumerable: true, value: settings },
