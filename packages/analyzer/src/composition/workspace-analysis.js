@@ -14,7 +14,7 @@ import {
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
-import { runWorkspaceTestingAnalysis } from "#src/composition/workspace-testing-analysis.js";
+import { runWorkspaceTestingProvider } from "#src/composition/workspace-testing-analysis.js";
 import { runWorkspaceProviderPool } from "#src/infrastructure/repository/provider-pool.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
 import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
@@ -38,19 +38,21 @@ async function runPlannedProviders({ tasks, execution, signal }) {
     return runWorkspaceProviderPool({ tasks, execution, signal, workerURL });
   }
   const { context } = tools;
-  const otherProviders = tasks.filter(({ id }) => id !== "tools");
+  const providers = new Map(tasks.map((task) => [task.id, task]));
   const plan = workspaceTypecheckPlan(context);
   const typecheckJobs = (plan?.jobs ?? []).map((job) => ({ id: "typecheck-project", context: { root: context.root, job, timeoutMs: context.timeoutMs } }));
   const { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath } = context;
   const toolContext = { root, config, inventory, projects, timeoutMs, command, eslintArgs, analysisScope, toolchain, extensionPath };
-  const toolTasks = WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) => ({ id: "tools", context: { ...toolContext, toolPart } }));
-  // Start package analysis before lint analysis where the admission budget permits it.
-  const queue = [...otherProviders.slice(0, 1), ...toolTasks, ...typecheckJobs, ...otherProviders.slice(1)];
+  const toolTasks = new Map(WORKSPACE_TOOL_PARTS.map(({ id: toolPart }) =>
+    [toolPart, { id: "tools", context: { ...toolContext, toolPart } }]));
+  // Give the longest owner analyses priority so server work can overlap their tail.
+  const queue = [providers.get("clients"), toolTasks.get("packages"), providers.get("servers"),
+    providers.get("testing-static"), toolTasks.get("lint"), toolTasks.get("knip"), ...typecheckJobs,
+    providers.get("system")].filter(Boolean);
   const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal, workerURL });
-  const start = Math.min(otherProviders.length, 1);
-  const toolResults = new Map(WORKSPACE_TOOL_PARTS.map(({ id }, index) => [id, responses[start + index]]));
-  const projectResults = responses.slice(start + WORKSPACE_TOOL_PARTS.length, start + WORKSPACE_TOOL_PARTS.length + typecheckJobs.length);
-  const independentResults = [...responses.slice(0, start), ...responses.slice(start + WORKSPACE_TOOL_PARTS.length + typecheckJobs.length)];
+  const responseByTask = new Map(queue.map((task, index) => [task, responses[index]]));
+  const projectResults = typecheckJobs.map((task) => responseByTask.get(task));
+  const toolResults = [...toolTasks.values()].map((task) => responseByTask.get(task));
   const completedTools = [];
   if (plan) {
     const output = workspaceTypecheckOutput(plan, projectResults);
@@ -60,12 +62,12 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   }
   const failedTools = [];
   for (const { id, errorId } of [...WORKSPACE_TOOL_PARTS].sort((left, right) => left.resultOrder - right.resultOrder)) {
-    const response = toolResults.get(id);
+    const response = responseByTask.get(toolTasks.get(id));
     if (response.error) failedTools.push({ ...response, id: errorId });
     else completedTools.push(response.output);
   }
-  const combined = { id: "tools", output: combineWorkspaceToolOutputs(completedTools), performance: pooledStage("tools", [...toolResults.values(), ...projectResults]) };
-  return tasks.flatMap(({ id }) => id === "tools" ? [combined, ...failedTools] : [independentResults.shift()]);
+  const combined = { id: "tools", output: combineWorkspaceToolOutputs(completedTools), performance: pooledStage("tools", [...toolResults, ...projectResults]) };
+  return tasks.flatMap((task) => task.id === "tools" ? [combined, ...failedTools] : [responseByTask.get(task)]);
 }
 
 export function analyzeRepositoryWorkspace(context) {
@@ -77,7 +79,7 @@ export function analyzeRepositoryWorkspace(context) {
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
     runSystem: runWorkspaceSystemAnalysis, runProviders: runPlannedProviders,
-    runTesting: runWorkspaceTestingAnalysis,
+    runTesting: runWorkspaceTestingProvider,
     runExtensionChecks: runWorkspaceExtensionChecks,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
     validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),

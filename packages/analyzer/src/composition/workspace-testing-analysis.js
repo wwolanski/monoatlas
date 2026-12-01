@@ -10,3 +10,8 @@ export async function runWorkspaceTestingAnalysis({ root, config, inventory, gra
     limitations: [...checked.limitations, ...vitest.limitations],
     capabilities: { ...checked.capabilities, vitestQuality: vitest.capability } };
 }
+
+export async function runWorkspaceTestingProvider(context) {
+  const { inventory, ...output } = await runWorkspaceTestingAnalysis(context);
+  return { ...output, syntaxCache: inventory?.syntaxCache };
+}

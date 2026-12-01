@@ -24,6 +24,10 @@ async function runTask(id, context) {
     return runWorkspaceTypecheckProject({ root: context.root, job: context.job,
       timeoutMs: context.timeoutMs, compiler: context.compiler });
   }
+  if (id === "testing-static") {
+    const { runWorkspaceTestingProvider } = await import("#src/composition/workspace-testing-analysis.js");
+    return runWorkspaceTestingProvider(context);
+  }
 
   let runner;
   switch (id) {

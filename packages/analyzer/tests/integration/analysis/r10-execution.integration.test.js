@@ -222,21 +222,40 @@ describe("R10 workspace analysis execution and scope", () => {
   });
 
   it("keeps evidence fingerprints stable across provider completion order, metrics and graph-cache counters", async () => {
+    const testing = {
+      capabilities: {},
+      diagnostics: [],
+      errors: [],
+      records: [{
+        executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+        owner: "application:storefront", status: "completed",
+        scope: { kind: "paths", paths: ["apps/storefront/tests/save.unit.test.ts"], coverage: "observed" },
+      }],
+      unknown: [],
+    };
     const serialSetup = setup({ scope: { mode: "selected", owners: ["storefront"] } });
+    serialSetup.context.config.testingSystem = {};
+    serialSetup.operations.runTesting = vi.fn(async () => testing);
     const serial = await analyzeWorkspace(serialSetup.operations, serialSetup.context);
     const reorderedSetup = setup({ scope: { mode: "selected", owners: ["storefront"] } });
-    reorderedSetup.context.execution = { maxConcurrency: 3 };
+    reorderedSetup.context.config.testingSystem = {};
+    reorderedSetup.context.execution = { concurrency: 3 };
+    reorderedSetup.operations.runTesting = vi.fn();
     reorderedSetup.operations.observe.mockImplementation(() => ({ ...reorderedSetup.graph, cache: { hits: 18, misses: 2 } }));
     reorderedSetup.operations.runProviders = vi.fn(async ({ tasks }) => {
       const completed = await Promise.all([...tasks].reverse().map(async ({ id }) => {
         await new Promise((resolve) => setTimeout(resolve, id === "tools" ? 5 : 0));
-        return { id, output: { diagnostics: [], errors: [], execution: [] }, performance: { name: id, durationMs: id.length } };
+        const output = id === "testing-static" ? testing : { diagnostics: [], errors: [], execution: [] };
+        return { id, output, performance: { name: id, durationMs: id.length } };
       }));
       return tasks.map(({ id }) => completed.find((entry) => entry.id === id));
     });
     const reordered = await analyzeWorkspace(reorderedSetup.operations, reorderedSetup.context);
 
     expect(reordered.evidenceFingerprint).toBe(serial.evidenceFingerprint);
+    expect(reordered.execution).toEqual(serial.execution);
+    expect(reordered.testing).toEqual(serial.testing);
+    expect(reorderedSetup.operations.runTesting).not.toHaveBeenCalled();
     expect(reordered.performance.stages).not.toEqual(serial.performance.stages);
     expect(reordered.graph.cache).toEqual({ hits: 18, misses: 2 });
   });

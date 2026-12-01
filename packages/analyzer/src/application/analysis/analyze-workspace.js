@@ -119,6 +119,27 @@ function projectTestingRecords(records, scope, inventory) {
   });
 }
 
+function collectStaticTesting(result, { output: testing, error }, errorIndex, cache) {
+  if (error) {
+    const { message } = error;
+    result.errors.splice(errorIndex, 0, { stage: "testing-system", code: "inspection-error", message });
+    result.execution.records.unshift({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+      ruleId: "TEST-008", status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown",
+        description: "Test convention inspection did not complete." }, error: { message } });
+    return;
+  }
+  if (testing.syntaxCache) cache.push(testing.syntaxCache);
+  result.testing = { apiVersion: "repoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
+    limitations: [...(testing.limitations ?? []),
+      "Runner discovery and execution are explicit operations; static analysis does not establish that tests ran.",
+      "Code coverage and behavioral requirement evidence are not produced by static analysis."] };
+  result.diagnostics.unshift(...testing.diagnostics.filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
+  result.unknown.unshift(...testing.unknown.filter((item) => !item.path || diagnosticSelected({ location: { file: item.path } }, result.scope, result.workspace)));
+  result.execution.records.unshift(...projectTestingRecords(testing.records, result.scope, result.workspace));
+  result.errors.splice(errorIndex, 0, ...(testing.errors ?? []).map((issue) => ({ stage: "testing-system", ...issue })));
+  if (!result.scope.full) result.limitations.unshift("Test convention inspection was selected or affected scoped; it does not establish a full repository test gate.");
+}
+
 function systemObservedPaths(model, inventory) {
   if (!model.system) return [];
   const owners = new Set(model.applications.filter(({ profile }) => profile?.id === "react-client").map(({ id }) => `application:${id}`));
@@ -240,27 +261,19 @@ export async function analyzeWorkspace(operations, context) {
     result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
     return fingerprint();
   }
-  if (selected && operations.runTesting && (config.testingSystem ?? config.model?.testingSystem)) {
+  const pooled = (context.execution !== undefined || context.signal !== undefined) && operations.runProviders;
+  const testingContext = selected && operations.runTesting && (config.testingSystem ?? config.model?.testingSystem)
+    ? { root, config, inventory: result.workspace, graph, scope: result.scope, cacheDirectory: context.cacheDirectory }
+    : null;
+  const testingErrorIndex = result.errors.length;
+  if (testingContext && !pooled) {
+    let response;
     try {
-      const testing = await measure("testing-static", () => operations.runTesting({ root, config, inventory: result.workspace, graph,
-        scope: result.scope, command, cacheDirectory: context.cacheDirectory, signal: context.signal }));
-      if (testing.inventory?.syntaxCache) testSyntaxCache.push(testing.inventory.syntaxCache);
-      result.testing = { apiVersion: "repoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
-        limitations: [...(testing.limitations ?? []),
-          "Runner discovery and execution are explicit operations; static analysis does not establish that tests ran.",
-          "Code coverage and behavioral requirement evidence are not produced by static analysis."] };
-      result.diagnostics.push(...testing.diagnostics.filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
-      result.unknown.push(...testing.unknown.filter((item) => !item.path || diagnosticSelected({ location: { file: item.path } }, result.scope, result.workspace)));
-      result.execution.records.push(...projectTestingRecords(testing.records, result.scope, result.workspace));
-      result.errors.push(...(testing.errors ?? []).map((error) => ({ stage: "testing-system", ...error })));
-      if (!result.scope.full) result.limitations.push("Test convention inspection was selected or affected scoped; it does not establish a full repository test gate.");
+      response = { output: await measure("testing-static", () => operations.runTesting({ ...testingContext, signal: context.signal })) };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push({ stage: "testing-system", code: "inspection-error", message });
-      result.execution.records.push({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
-        ruleId: "TEST-008", status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown",
-          description: "Test convention inspection did not complete." }, error: { message } });
+      response = { error: { message: error instanceof Error ? error.message : String(error) } };
     }
+    collectStaticTesting(result, response, testingErrorIndex, testSyntaxCache);
   }
   // Jobs need provider compatibility and content identities. The full package
   // file lists belong to the report and its before/after freshness comparison.
@@ -309,7 +322,6 @@ export async function analyzeWorkspace(operations, context) {
   }
   result.performance.counts = { files: result.workspace.files.length, workspaces: result.workspace.nodes.length,
     edges: graph.edges.length, projects: discovered.projects.length };
-  if (testSyntaxCache.length) result.performance.testSyntaxCache = testSyntaxCache;
   result.performance.inputFingerprint = before;
   const observedPaths = [...(graph.edges ?? []).flatMap((edge) => [edge.target, edge.installedManifest].filter((filename) => filename && !filename.startsWith("node:") && !edge.status.includes("builtin"))),
     ...(graph.packageContractFacts?.observedPaths ?? []),
@@ -348,12 +360,13 @@ export async function analyzeWorkspace(operations, context) {
   const providers = [["tools", operations.runTools], ["clients", operations.runClients], ["servers", operations.runServers], ["system", operations.runSystem]]
     .filter(([, run]) => typeof run === "function");
   let outputs;
-  if ((context.execution !== undefined || context.signal !== undefined) && operations.runProviders) {
+  if (pooled) {
+    const tasks = providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope) }));
+    if (testingContext) tasks.unshift({ id: "testing-static", context: testingContext });
     try {
-      outputs = await operations.runProviders({ execution: context.execution, signal: context.signal,
-        tasks: providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope) })) });
+      outputs = await operations.runProviders({ execution: context.execution, signal: context.signal, tasks });
     } catch (error) {
-      outputs = providers.map(([id]) => ({ id, error: { code: "invalid-execution", message: error.message } }));
+      outputs = tasks.map(({ id }) => ({ id, error: { code: "invalid-execution", message: error.message } }));
     }
   } else {
     outputs = [];
@@ -364,7 +377,9 @@ export async function analyzeWorkspace(operations, context) {
   }
   for (const item of outputs) {
     if (item.performance) result.performance.stages.push(item.performance);
-    if (!item.error) {
+    if (item.id === "testing-static") {
+      collectStaticTesting(result, item, testingErrorIndex, testSyntaxCache);
+    } else if (!item.error) {
       const output = item.output;
       result.performance.stages.push(...(output.performance?.stages ?? []));
       result.diagnostics.push(...output.diagnostics);
@@ -383,6 +398,7 @@ export async function analyzeWorkspace(operations, context) {
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
   }
+  if (testSyntaxCache.length) result.performance.testSyntaxCache = testSyntaxCache;
   for (const issue of deferredSymlinkIssues) {
     const checked = result.diagnostics.some((diagnostic) => diagnostic.ruleId === "STRUCTURE-003" &&
       diagnostic.location?.file === issue.field);
