@@ -9,10 +9,10 @@ import tseslint from "typescript-eslint";
 import { createConfigSession } from "#src/infrastructure/eslint/create-config.js";
 import { drainRuleObservations } from "#src/infrastructure/eslint/execution-observation.js";
 import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { lintOwnerFiles, lintOwnerFilesBatch } from "#src/infrastructure/eslint/oxlint-runner.js";
 import { lintMessageRegistry, mergeRuleRegistries } from "#src/domain/rules/registry/index.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
-import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
+import { loadWorkspaceCustomization, workspaceCustomizationEntry } from "#src/infrastructure/extensions/load-extension.js";
 
 const MAX_RESULT_BYTES = 32 * 1024 * 1024;
 const require = createRequire(import.meta.url);
@@ -31,34 +31,56 @@ async function createRunner({ root, config }) {
   }
   const createOwnerConfig = createConfigSession({ config, extension });
   const registry = mergeRuleRegistries(lintMessageRegistry, extension.registry);
-  const run = async (input, signal) => {
+  const reusable = parser.parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath);
+  const prepare = (input, signal) => {
+    const { applicationId, packageId, typescriptProject, clientRuntime, packageRuntime } = input;
+    const owner = { applicationId, packageId, typescriptProject, clientRuntime, packageRuntime };
+    const { applications, packages } = config.model;
+    const app = applicationId ? applications.find(({ id }) => id === applicationId)
+      : !packageId && applications.length === 1 && packages.length === 0 ? applications[0] : null;
+    const ruleControls = normalizeRuleControls({ ...config.tooling.rules, ...(app?.rules ?? {}) });
+    return { root, files: input.files, config: createOwnerConfig(owner), registry, ruleControls, extensionModules,
+      fix: input.fix === true, eslintOnly: input.eslintOnly === true, runtimeExtension: typeof extension.extendConfig === "function",
+      timeoutMs: input.timeoutMs, signal };
+  };
+  const clear = () => {
+    // Keep loaded tooling, but release per-owner TypeScript programs and watches.
+    parser.clearCaches();
+    if (clearDirectParserCaches !== parser.clearCaches) clearDirectParserCaches();
     drainRuleObservations();
+  };
+  const format = ({ results, execution, errors }, { ruleControls }) => {
     try {
-      const { applicationId, packageId, typescriptProject, clientRuntime, packageRuntime } = input;
-      const owner = { applicationId, packageId, typescriptProject, clientRuntime, packageRuntime };
-      const { applications, packages } = config.model;
-      const app = applicationId ? applications.find(({ id }) => id === applicationId)
-        : !packageId && applications.length === 1 && packages.length === 0 ? applications[0] : null;
-      const ruleControls = normalizeRuleControls({ ...config.tooling.rules, ...(app?.rules ?? {}) });
-      const { results, execution, errors } = await lintOwnerFiles({
-        root, files: input.files, config: createOwnerConfig(owner), registry,
-        ruleControls, extensionModules, fix: input.fix === true, eslintOnly: input.eslintOnly === true,
-        runtimeExtension: typeof extension.extendConfig === "function",
-        timeoutMs: input.timeoutMs, signal,
-      });
       return { results, errors, diagnostics: lintDiagnostics(results, { kind: "eslint", root, registry, ruleControls }),
         execution: [...execution, ...drainRuleObservations()] };
     } finally {
-      // Keep loaded tooling, but release project programs and watches. Different
-      // owners must not accumulate TypeScript programs or reuse stale inputs.
-      parser.clearCaches();
-      if (clearDirectParserCaches !== parser.clearCaches) clearDirectParserCaches();
-      drainRuleObservations();
+      clear();
     }
   };
   // Repository extensions may keep module-level state. Preserve the original
   // process boundary for those jobs, including their transitive imports.
-  return { run, reusable: parser.parseForESLint === tseslint.parser.parseForESLint && !fs.existsSync(entryPath) };
+  return {
+    reusable,
+    async run(input, signal) {
+      try {
+        const request = prepare(input, signal);
+        return format(await lintOwnerFiles(request), request);
+      } catch (error) {
+        clear();
+        throw error;
+      }
+    },
+    async runBatch(inputs, signal) {
+      if (!reusable || inputs.some(({ fix, eslintOnly }) => fix || eslintOnly)) return null;
+      try {
+        const requests = inputs.map((input) => prepare(input, signal));
+        return await lintOwnerFilesBatch(requests, (result, index) => format(result, requests[index]));
+      } catch (error) {
+        clear();
+        throw error;
+      }
+    },
+  };
 }
 
 if (typeof process.send === "function") {
@@ -72,8 +94,13 @@ if (typeof process.send === "function") {
   process.on("message", async (input) => {
     running = true;
     try {
+      if (input.requests && fs.existsSync(workspaceCustomizationEntry(input.root))) {
+        if (process.connected) process.send({ body: "null", reusable: false });
+        return;
+      }
       runner ??= await createRunner(input);
-      const body = JSON.stringify(await runner.run(input, controller.signal));
+      const output = input.requests ? await runner.runBatch(input.requests, controller.signal) : await runner.run(input, controller.signal);
+      const body = JSON.stringify(output);
       if (Buffer.byteLength(body) > MAX_RESULT_BYTES) throw new Error("Lint results exceeded 32 MiB.");
       if (process.connected) process.send({ body, reusable: runner.reusable });
     } catch (error) {

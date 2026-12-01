@@ -225,18 +225,19 @@ export async function runWorkspacePackageAnalysis({
   const batchOwners = ownerWorkspaceIds && new Set(ownerWorkspaceIds);
   const packages = (Array.isArray(model?.packages) ? model.packages : []).filter((pkg) =>
     !batchOwners || batchOwners.has(pkg.workspaceId ?? pkg.owner?.workspaceId));
-  const diagnostics = [];
-  const errors = [];
-  const execution = [];
   const limitations = [];
   const eslintSelected = selectWorkspaceTools(command, eslintArgs).has("eslint");
   const selectionFlags = workspaceCommandFlags(eslintArgs);
   const rejectedArguments = unsupportedArguments(eslintArgs);
+  const fix = eslintArgs.includes("--fix");
   let factsByPath;
 
-  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
-  try {
-  for (const pkg of packages) {
+  const planPackage = (pkg) => {
+    const diagnostics = [];
+    const errors = [];
+    const execution = [];
+    const requests = [];
+    const output = { diagnostics, errors, execution, requests };
     const owner = ownerFor(pkg);
     const files = packageFiles({ root: repositoryRoot, inventory, pkg, owner, ignores: tooling.ignores ?? [] });
     const relativeFiles = files.map((file) => relative(repositoryRoot, file));
@@ -248,43 +249,43 @@ export async function runWorkspacePackageAnalysis({
       execution.push(record({ owner, status: "not-selected", paths: relativeFiles,
         description: `Package ESLint was not selected for command "${command}".`,
         error: { kind: reason, message: `Not selected for ${command}.` } }));
-      continue;
+      return output;
     }
     if (tooling.tools?.eslint?.enabled === false) {
       execution.push(record({ owner, status: "disabled", paths: relativeFiles,
         description: `ESLint is disabled for package ${owner.packageId}.` }));
-      continue;
+      return output;
     }
     if (pkg.policy?.enabled === false) {
       execution.push(record({ owner, status: "disabled", paths: relativeFiles,
         description: `Package policy is disabled for package ${owner.packageId}.` }));
-      continue;
+      return output;
     }
     const compatibilityIssue = providerCompatibilityIssue(toolchain, "eslint");
     if (compatibilityIssue) {
       errors.push({ stage: "eslint", code: "unsupported-provider", message: compatibilityIssue, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "failed", paths: relativeFiles,
         description: "ESLint could not run because the selected provider is unsupported.", error: compatibilityIssue }));
-      continue;
+      return output;
     }
     if (rejectedArguments.length) {
       const message = `Package ESLint does not support forwarded arguments: ${rejectedArguments.join(" ")}.`;
       errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "failed", paths: relativeFiles,
         description: "ESLint arguments could not be applied by the project-specific API runner.", error: message }));
-      continue;
+      return output;
     }
     if (!Array.isArray(inventory?.files)) {
       const message = `Resolved inventory file facts are unavailable for package ${owner.packageId}; ESLint scope is unknown.`;
       errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "unknown", paths: [], description: message, error: message }));
-      continue;
+      return output;
     }
     if (!files.length) {
       const message = `Inventory has no owned source files for package ${owner.packageId}; ESLint scope is unknown.`;
       errors.push({ stage: "eslint", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "unknown", paths: [], description: message, error: message }));
-      continue;
+      return output;
     }
 
     let packageContext;
@@ -295,7 +296,7 @@ export async function runWorkspacePackageAnalysis({
       errors.push({ stage: "package-analysis", message, owner: structuredClone(owner) });
       execution.push(record({ owner, status: "failed", paths: relativeFiles,
         description: "Package settings could not be projected to the private owner analysis context.", error: message }));
-      continue;
+      return output;
     }
 
     const packageRoot = path.resolve(repositoryRoot, pkg.root);
@@ -340,38 +341,73 @@ export async function runWorkspacePackageAnalysis({
     const runtimeIndexes = groups.size ? packageRuntimeIndexes(pkg, factsByPath) : null;
     for (const [project, groupFiles] of groups) {
       try {
-        const lint = await lintSession.lint({ packageId: pkg.id, extensionPath,
-          fix: eslintArgs.includes("--fix"),
-          eslintOnly: selectionFlags.eslintOnly,
+        requests.push({ packageId: pkg.id, extensionPath, fix, eslintOnly: selectionFlags.eslintOnly,
           typescriptProject: project ? relative(repositoryRoot, path.resolve(repositoryRoot, project.path)) : null,
           files: groupFiles, timeoutMs, clientRuntime: false,
           packageRuntime: packageRuntimeScopes(repositoryRoot, pkg, groupFiles, runtimeIndexes) });
-        const result = addLintResult({ root: repositoryRoot, owner, files: groupFiles, lint, diagnostics, execution });
-        lintMessages.push(...result.messages);
-        observedFiles.push(...result.observedPaths);
-        hasUnknownRules ||= result.hasUnknownRules;
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        lintMessages.push(message);
+        lintMessages.push(error instanceof Error ? error.message : String(error));
       }
     }
-    const observedSet = new Set(observedFiles);
-    const missingFiles = eligible.filter((file) => !observedSet.has(path.resolve(file)));
-    if (missingFiles.length) lintMessages.push(`ESLint returned no file results for: ${missingFiles.map((file) => relative(repositoryRoot, file)).join(", ")}.`);
-    if (lintMessages.length) errors.push({ stage: "eslint", message: lintMessages.join("\n"), owner: structuredClone(owner) });
+    const finish = (responses) => {
+      for (const [index, response] of responses.entries()) {
+        try {
+          if (response instanceof Error) throw response;
+          const result = addLintResult({ root: repositoryRoot, owner, files: requests[index].files, lint: response, diagnostics, execution });
+          lintMessages.push(...result.messages);
+          observedFiles.push(...result.observedPaths);
+          hasUnknownRules ||= result.hasUnknownRules;
+        } catch (error) {
+          lintMessages.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+      const observedSet = new Set(observedFiles);
+      const missingFiles = eligible.filter((file) => !observedSet.has(path.resolve(file)));
+      if (missingFiles.length) lintMessages.push(`ESLint returned no file results for: ${missingFiles.map((file) => relative(repositoryRoot, file)).join(", ")}.`);
+      if (lintMessages.length) errors.push({ stage: "eslint", message: lintMessages.join("\n"), owner: structuredClone(owner) });
 
-    const status = lintMessages.length ? "failed" : membershipErrors.length || hasUnknownRules ? "unknown" : "completed";
-    const observedPaths = [...observedSet].map((file) => relative(repositoryRoot, file));
-    const summaryError = [...lintMessages, ...(membershipErrors.length && !lintMessages.length
-      ? ["Some package TypeScript files were excluded because their project membership or manifest scope was unknown."] : [])].join("\n");
-    execution.push(record({ owner, status, paths: observedPaths, coverage: status === "completed" ? "observed" : "unknown",
-      description: `ESLint returned results for ${observedPaths.length} inventory-owned files for package ${owner.packageId}.`,
-      ...(summaryError ? { error: summaryError } : {}) }));
+      const status = lintMessages.length ? "failed" : membershipErrors.length || hasUnknownRules ? "unknown" : "completed";
+      const observedPaths = [...observedSet].map((file) => relative(repositoryRoot, file));
+      const summaryError = [...lintMessages, ...(membershipErrors.length && !lintMessages.length
+        ? ["Some package TypeScript files were excluded because their project membership or manifest scope was unknown."] : [])].join("\n");
+      execution.push(record({ owner, status, paths: observedPaths, coverage: status === "completed" ? "observed" : "unknown",
+        description: `ESLint returned results for ${observedPaths.length} inventory-owned files for package ${owner.packageId}.`,
+        ...(summaryError ? { error: summaryError } : {}) }));
+    };
+    return { ...output, finish };
+  };
+
+  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs });
+  const results = [];
+  try {
+    if (command === "check" && !fix && !selectionFlags.eslintOnly && lintSession.canBatch()) {
+      results.push(...packages.map(planPackage));
+      const lint = await lintSession.lintBatch(results.flatMap(({ requests }) => requests));
+      let offset = 0;
+      for (const { requests, finish } of results) {
+        const end = offset + requests.length;
+        finish?.(lint.slice(offset, end));
+        offset = end;
+      }
+    } else {
+      for (const pkg of packages) {
+        const result = planPackage(pkg);
+        const responses = [];
+        for (const request of result.requests) {
+          try { responses.push(await lintSession.lint(request)); }
+          catch (error) { responses.push(error instanceof Error ? error : new Error(String(error))); }
+        }
+        result.finish?.(responses);
+        results.push(result);
+      }
+    }
+  } finally {
+    await lintSession.close();
   }
-  } finally { await lintSession.close(); }
 
   if (packages.length) {
     limitations.push("Package ESLint executes each declared package policy in its package owner context; rule-level evidence contains only observed rule/file executions. Cross-workspace package API and dependency contracts remain covered by the native workspace graph.");
   }
-  return { diagnostics, errors, execution, limitations };
+  return { diagnostics: results.flatMap(({ diagnostics }) => diagnostics), errors: results.flatMap(({ errors }) => errors),
+    execution: results.flatMap(({ execution }) => execution), limitations };
 }

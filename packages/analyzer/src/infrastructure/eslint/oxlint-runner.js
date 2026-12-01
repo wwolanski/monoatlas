@@ -245,10 +245,9 @@ async function runEslintFallback({ root, planned, completed, verified, eslint, c
   return { results, schedule, execution: fallbackEvidence(root, schedule, results) };
 }
 
-async function lintPass({ root, files, eslint, config, registry, ruleControls, controlsByFile, extensionModules, runtimeExtension,
-  deadline, signal }) {
-  const { oxlint, eslintFallback, invalidFiles } = await planOwnerLint({ eslint, files, registry, ruleControls,
-    controlsByFile, root, extensionModules, runtimeExtension });
+async function lintPass({ root, eslint, config, extensionModules, deadline, signal }, plan, launch = runOxlint) {
+  const { oxlint, eslintFallback } = plan;
+  const invalidFiles = [...plan.invalidFiles];
   const completed = new Map();
   const messages = new Map();
   const verified = new Map();
@@ -263,7 +262,7 @@ async function lintPass({ root, files, eslint, config, registry, ruleControls, c
     signal?.throwIfAborted();
     try {
       if (deadline <= Date.now()) throw new Error("Oxlint exceeded the lint time limit.");
-      const result = await runOxlint({ root, plan: batch, timeoutMs: Math.max(1, deadline - Date.now()), signal, extensionModules });
+      const result = await launch({ root, plan: batch, timeoutMs: Math.max(1, deadline - Date.now()), signal, extensionModules });
       for (const [file, scope] of result.completed) {
         completed.set(file, scope);
         messages.set(file, result.messages.get(file) ?? []);
@@ -300,18 +299,85 @@ async function lintPass({ root, files, eslint, config, registry, ruleControls, c
   return { results, execution, errors };
 }
 
+function lintInput({ root, files, config, fix, eslintOnly, ...options }) {
+  return { ...options, root, config, files: files.map((file) => path.resolve(root, file)),
+    eslint: eslintFor({ root, config, fix: fix && eslintOnly }) };
+}
+
+async function sharedOxlintResults(inputs, plans) {
+  const results = new Map();
+  const lanes = Map.groupBy(plans, ({ oxlint }) =>
+    [...oxlint.values()].some(({ rules }) => rules.some(({ typeAware }) => typeAware)));
+  const { root, deadline, signal } = inputs[0];
+  for (const lane of lanes.values()) {
+    const active = lane.filter(({ oxlint }) => oxlint.size);
+    if (active.length < 2) continue;
+    const ownerByFile = new Map();
+    const combined = new Map();
+    for (const { oxlint } of active) for (const [file, scope] of oxlint) {
+      ownerByFile.set(file, oxlint);
+      combined.set(file, scope);
+    }
+    if (combined.size !== active.reduce((size, { oxlint }) => size + oxlint.size, 0) ||
+        [...oxlintInputBatches(combined, ([file]) => file)].length !== 1) continue;
+    signal?.throwIfAborted();
+    try {
+      const result = await runOxlint({ root, plan: combined, timeoutMs: Math.max(1, deadline - Date.now()), signal });
+      // Re-run individually when a shared invocation cannot attest to every exact file.
+      if (result.completed.size !== combined.size || [...combined.keys()].some((file) => !result.completed.has(file))) continue;
+      const evidence = new Map();
+      for (const record of result.execution) {
+        const owners = new Set(record.scope.paths.map((file) => ownerByFile.get(path.resolve(root, file))));
+        const [owner] = owners;
+        if (owners.size !== 1 || !owner) throw new Error("Cannot attribute shared Oxlint execution evidence.");
+        if (!evidence.has(owner)) evidence.set(owner, []);
+        evidence.get(owner).push(record);
+      }
+      for (const { oxlint } of active) {
+        const select = (items) => new Map([...oxlint.keys()].filter((file) => items.has(file)).map((file) => [file, items.get(file)]));
+        results.set(oxlint, { completed: oxlint, messages: select(result.messages), verifyRules: select(result.verifyRules),
+          rejected: new Map(), invalidFiles: new Map(), execution: evidence.get(oxlint) ?? [] });
+      }
+    } catch {
+      signal?.throwIfAborted();
+      // The standalone invocations retain their own failure attribution and diagnostics.
+    }
+  }
+  return results;
+}
+
+/** Reuse Oxlint for disjoint built-in requests. ESLint fallback still runs in each owner context. */
+export async function lintOwnerFilesBatch(requests, onComplete) {
+  const inputs = [];
+  const plans = [];
+  for (const request of requests) {
+    const input = lintInput({ ...request, deadline: Date.now() + request.timeoutMs });
+    inputs.push(input);
+    plans.push(await planOwnerLint(input));
+  }
+  const shared = await sharedOxlintResults(inputs, plans);
+  const output = [];
+  for (const [index, input] of inputs.entries()) {
+    const plan = plans[index];
+    const result = shared.get(plan.oxlint);
+    const resolvedInput = { ...input, deadline: Date.now() + requests[index].timeoutMs };
+    output.push(onComplete(await lintPass(resolvedInput, plan, result ? () => result : runOxlint), index));
+  }
+  return output;
+}
+
 /** Split effective lint rules for exact owner files and execute each rule once per pass. */
 export async function lintOwnerFiles({ root, files: inputFiles, config, registry, ruleControls = {}, controlsByFile,
   extensionModules = {}, runtimeExtension = false, fix = false, eslintOnly = false, timeoutMs = DEFAULT_TIMEOUT_MS, signal }) {
-  const files = inputFiles.map((file) => path.resolve(root, file));
-  const eslint = eslintFor({ root, config, fix: fix && eslintOnly });
+  const input = lintInput({ root, files: inputFiles, config, registry, ruleControls, controlsByFile,
+    extensionModules, runtimeExtension, fix, eslintOnly, signal });
+  const { files, eslint } = input;
   if (eslintOnly) {
     const results = await eslint.lintFiles(files);
     if (fix) await ESLint.outputFixes(results);
     return { results, execution: [], errors: [] };
   }
-  const deadline = Date.now() + timeoutMs;
-  const lint = () => lintPass({ root, files, eslint, config, registry, ruleControls, controlsByFile, extensionModules, runtimeExtension,
-    deadline, signal });
+  input.deadline = Date.now() + timeoutMs;
+  const lint = async () => lintPass(input, await planOwnerLint(input));
   return fix ? applyLintFixes({ files, lint, signal }) : lint();
 }

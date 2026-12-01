@@ -5,12 +5,13 @@ import { defineRepoExtension } from "#src/domain/rules/extensions.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 
 export async function loadWorkspaceCustomization(root = process.cwd()) {
-  const repositoryRoot = resolveRepositoryRoot(root);
-  const directory = path.join(repositoryRoot, ".repoatlas");
+  const entryPath = workspaceCustomizationEntry(root);
+  const directory = path.dirname(entryPath);
+  const repositoryRoot = path.dirname(directory);
   const scaffold = {
     directory,
     configPath: path.join(directory, "config.yaml"),
-    entryPath: path.join(directory, "index.js"),
+    entryPath,
   };
   if (!fs.existsSync(scaffold.entryPath)) {
     return { ...scaffold, extension: defineRepoExtension({ name: "repository-custom-rules" }) };
@@ -32,8 +33,12 @@ export async function loadWorkspaceCustomization(root = process.cwd()) {
   const extension = loaded.default;
   if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
     throw new TypeError(
-      `${path.relative(repositoryRoot, scaffold.entryPath)} must default-export a RepoAtlas extension object.`,
+      `${path.relative(repositoryRoot, entryPath)} must default-export a RepoAtlas extension object.`,
     );
   }
   return { ...scaffold, extension: defineRepoExtension(extension) };
+}
+
+export function workspaceCustomizationEntry(root) {
+  return path.join(resolveRepositoryRoot(root), ".repoatlas", "index.js");
 }

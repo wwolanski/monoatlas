@@ -98,6 +98,8 @@ describe("workspace ESLint session", () => {
     config.applications.storefront.rules = { "REACT-017": false };
     const actual = await Promise.all(inputs.map((input) => session.lint(input)));
     expect(actual).toEqual(expected);
+    expect(await session.lintBatch(inputs.slice(0, 3))).toEqual(expected.slice(0, 3));
+    expect(await session.lintBatch(inputs)).toEqual(expected);
     expect(children).toHaveLength(1);
     await session.close();
     expect(children[0].exitCode !== null || children[0].signalCode !== null).toBe(true);
@@ -121,6 +123,8 @@ describe("workspace ESLint session", () => {
     expect(added.errors).toEqual([]);
     expect(added.paths).toEqual([second]);
     expect(added.execution.every((entry) => !entry.scope.paths.includes("apps/storefront/src/main.tsx"))).toBe(true);
+    fs.writeFileSync(file, "export const value = ;\n");
+    expect(await session.lintBatch([input, { ...input, files: [second] }])).toEqual([broken, added]);
     expect(children).toHaveLength(1);
   }, 30_000);
 
@@ -161,5 +165,8 @@ describe("workspace ESLint session", () => {
     fs.writeFileSync(file, "export const clean = 1;\n");
     expect(await session.lint(input)).toEqual(initial);
     expect(children).toHaveLength(5);
+    expect(session.canBatch()).toBe(false);
+    expect(await session.lintBatch([input, input])).toEqual([initial, initial]);
+    expect(children).toHaveLength(7);
   }, 30_000);
 });

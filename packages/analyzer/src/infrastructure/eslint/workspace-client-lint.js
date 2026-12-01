@@ -1,17 +1,25 @@
 import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
+import { workspaceCustomizationEntry } from "#src/infrastructure/extensions/load-extension.js";
 
 const WORKER = fileURLToPath(new URL("./workspace-client-lint-worker.js", import.meta.url));
 const workerEnvironment = () => ({ ...process.env, REPOATLAS_RECORD_ESLINT_EVIDENCE: "1" });
+// Bound the effective configs and compiler programs resident in a shared invocation.
+const MAX_BATCH_REQUESTS = 8;
+const MAX_BATCH_FILES = 1024;
+
+function validatePayload(payload) {
+  if (!Array.isArray(payload?.results) || !Array.isArray(payload.execution)) throw new TypeError("Invalid ESLint worker payload.");
+  return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: payload.errors ?? [] };
+}
 
 function readPayload(body) {
   try {
-    const payload = JSON.parse(body);
-    if (!Array.isArray(payload.results) || !Array.isArray(payload.execution)) throw new TypeError("Invalid ESLint worker payload.");
-    return { results: payload.results, diagnostics: payload.diagnostics ?? [], execution: payload.execution, errors: payload.errors ?? [] };
+    return validatePayload(JSON.parse(body));
   } catch (error) {
     return failedResult(`Could not read ESLint results: ${error.message}`);
   }
@@ -79,22 +87,37 @@ async function stopWorker(state) {
   });
 }
 
+function* lintRequestBatches(requests) {
+  let batch = [];
+  let files = 0;
+  for (const request of requests) {
+    if (batch.length && (batch.length >= MAX_BATCH_REQUESTS || files + request.files.length > MAX_BATCH_FILES)) {
+      yield batch;
+      batch = [];
+      files = 0;
+    }
+    batch.push(request);
+    files += request.files.length;
+  }
+  if (batch.length) yield batch;
+}
+
 /** Reuse tooling for one provider run; each request retains its own timeout and owner config. */
 export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120_000 }) {
   const snapshot = structuredClone(config);
   let worker;
   let queue = Promise.resolve();
   let closed = false;
-  const invoke = async (input) => {
-    if (!input.files.length) return lintResult({ results: [], execution: [], errors: [] }, root);
+  const canBatch = () => !fs.existsSync(workspaceCustomizationEntry(root));
+  const durationFor = (value) => Number.isFinite(value) && value > 0 ? value : timeoutMs;
+  const invoke = async (input, duration) => {
     if (!worker || worker.exited) {
       try { worker = startWorker(root); }
-      catch (error) { return lintResult(failedResult(error.message), root); }
+      catch (error) { return { error: error.message }; }
     }
     const state = worker;
     state.stderr = "";
-    const duration = Number.isFinite(input.timeoutMs) && input.timeoutMs > 0 ? input.timeoutMs : timeoutMs;
-    const child = await new Promise((resolve) => {
+    return new Promise((resolve) => {
       let finished = false;
       const finish = async (error, body, reusable) => {
         if (finished) return;
@@ -107,7 +130,7 @@ export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120
           worker = null;
           await stopWorker(state);
         }
-        resolve(error ? failedResult(error) : readPayload(body));
+        resolve({ error, body });
       };
       const onMessage = (message) => void finish(message?.error ?? (typeof message?.body === "string" ? null : "Invalid ESLint worker payload."), message?.body, message?.reusable);
       const onError = (error) => void finish(error.message);
@@ -117,17 +140,49 @@ export function createWorkspaceClientLintSession({ root, config, timeoutMs = 120
       state.child.once("message", onMessage);
       state.child.once("error", onError);
       state.child.once("close", onClose);
-      try { state.child.send({ ...input, timeoutMs: duration, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
+      try { state.child.send({ ...input, root, config: snapshot }, (error) => { if (error) void finish(error.message); }); }
       catch (error) { void finish(error.message); }
     });
-    return lintResult(child, root);
+  };
+  const normalize = ({ clientRuntime = true, packageRuntime = null, ...input }) =>
+    ({ ...input, clientRuntime, packageRuntime, timeoutMs: durationFor(input.timeoutMs) });
+  const runSingle = async (request) => {
+    if (!request.files.length) return lintResult({ results: [], execution: [], errors: [] }, root);
+    const { error, body } = await invoke(request, request.timeoutMs);
+    return lintResult(error ? failedResult(error) : readPayload(body), root);
+  };
+  const runBatch = async (requests) => {
+    const results = [];
+    for (const batch of lintRequestBatches(requests)) {
+      if (batch.length > 1 && canBatch() && batch.every(({ files, fix, eslintOnly, timeoutMs }) =>
+        files.length && !fix && !eslintOnly && timeoutMs === batch[0].timeoutMs)) {
+        const { body } = await invoke({ requests: batch }, batch[0].timeoutMs);
+        try {
+          const parsed = JSON.parse(body);
+          if (Array.isArray(parsed) && parsed.length === batch.length) {
+            results.push(...parsed.map((result) => lintResult(validatePayload(result), root)));
+            continue;
+          }
+        } catch { /* Replay isolated requests on failure or an invalid shared result. */ }
+      }
+      for (const request of batch) results.push(await runSingle(request));
+    }
+    return results;
+  };
+  const enqueue = (run) => {
+    const next = queue.then(run);
+    queue = next.catch(() => {});
+    return next;
   };
   return {
-    lint({ clientRuntime = true, packageRuntime = null, ...input }) {
+    canBatch,
+    lint(input) {
       if (closed) return Promise.resolve(lintResult(failedResult("ESLint session is closed."), root));
-      const next = queue.then(() => invoke({ ...input, clientRuntime, packageRuntime }));
-      queue = next.catch(() => {});
-      return next;
+      return enqueue(() => runSingle(normalize(input)));
+    },
+    lintBatch(inputs) {
+      if (closed) return Promise.resolve(inputs.map(() => lintResult(failedResult("ESLint session is closed."), root)));
+      return enqueue(() => runBatch(inputs.map(normalize)));
     },
     async close() {
       closed = true;
