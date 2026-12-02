@@ -7,11 +7,16 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
 
 test("opens and saves a custom tracked rule deviation in the policy dialog", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  const design = createRepositoryDesign(createSystemSeedProject(createSystemSeedDesign()).config);
+  await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
+    name: "testing-system.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(design)),
+  });
   await page.getByLabel("Active owner", { exact: true }).selectOption({ label: "Repository settings" });
   await page.getByRole("tab", { name: "Tests", exact: true }).click();
 

@@ -285,9 +285,9 @@ test("reveals the selected workspace and keeps neighbouring owners available", a
   await expect(page.getByLabel("Workspace root", { exact: true })).toHaveValue("apps/api");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await page.getByRole("button", { name: "Expand all", exact: true }).click();
-  await path("apps/api/src/modules/notes/presentation").click();
+  await path("apps/api/src/modules/inventory").click();
   await page.getByText("Full inspection model", { exact: true }).click();
-  await expect(page.getByLabel("Repository inspection path", { exact: true })).toHaveValue("apps/api/src/modules/notes/presentation");
+  await expect(page.getByLabel("Repository inspection path", { exact: true })).toHaveValue("apps/api/src/modules/inventory");
   await selector.selectOption("packages/core");
   await expect(path("packages/core")).toHaveAttribute("aria-pressed", "true");
   await page.getByText("Workspace location", { exact: true }).click();

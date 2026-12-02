@@ -65,9 +65,9 @@ describe("repository seed view", () => {
     expect(screen.getByText("api")).toBeInTheDocument();
     expect(screen.getByText("contracts-ui")).toBeInTheDocument();
     expect(screen.getByText(/Repository seed is ready with/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Replace design with full-system example" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replace design with POS/WMS full-system example" })).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "React application recipe" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Replace design with full-system example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace design with POS/WMS full-system example" }));
     expect(onLoadSystem).toHaveBeenCalledOnce();
   });
 

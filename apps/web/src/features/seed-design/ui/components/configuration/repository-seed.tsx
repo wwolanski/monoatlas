@@ -73,7 +73,7 @@ export function RepositorySeed({ config, activeClient, seedProject, seedError, a
         {workspaceSeedCounts.map((workspace) => <li key={workspace.workspaceId}><span><strong>{workspace.id}</strong><small>{workspace.kind} · {workspace.root}</small></span><span>{workspace.count} generated entries</span></li>)}
       </ul>}
       {config.system && <p className={layoutStyles["configuration-field-hint"]}>This repository uses a full-system design.</p>}
-      <button type="button" className={layoutStyles["seed-preset-apply"]} onClick={() => { setFeedback(null); onLoadSystem(); }}>Replace design with full-system example</button>
+      <button type="button" className={layoutStyles["seed-preset-apply"]} onClick={() => { setFeedback(null); onLoadSystem(); }}>Replace design with POS/WMS full-system example</button>
     </section>
     {!config.system && clientApplications.length > 0 && <>
       <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["repository-seed-fields"]}`}>

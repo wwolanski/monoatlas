@@ -97,16 +97,17 @@ test("shows directories before files at every displayed level in both workspace 
 test("follows a server rule from its module and switches to the package and repository contracts", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click();
+  await page.getByRole("button", { name: "Replace design", exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const owner = page.getByLabel("Active owner", { exact: true });
   await owner.selectOption("apps/api");
-  await inspector.getByRole("region", { name: "Inspect modules" }).getByRole("button", { name: "notes" }).click();
+  await inspector.getByRole("region", { name: "Inspect modules" }).getByRole("button", { name: "inventory" }).click();
   const checks = inspector.getByRole("tab", { name: /^Checks/ });
   await checks.click();
   await inspector.getByRole("button", { name: "Why BOUNDARY-007 applies", exact: true }).click();
   const explanation = inspector.getByTestId("rule-inspector-content");
-  await expect(explanation).toContainText("apps/api/src/modules/notes");
+  await expect(explanation).toContainText("apps/api/src/modules/inventory");
   await expect(explanation).toContainText("Not run");
   await explanation.getByRole("button", { name: /^Read BOUNDARY-007:/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -125,11 +126,9 @@ test("follows a server rule from its module and switches to the package and repo
   const dialog = page.getByRole("dialog", { name: "Start with this structure" });
   await expect(dialog.getByLabel("Files in workspace")).toHaveValue("apps/api");
   const search = dialog.getByLabel("Filter generated files", { exact: true });
-  await search.fill("in-memory-notes-repository");
-  await expect(dialog.getByRole("radio", { name: "apps/api/src/modules/notes/infrastructure/in-memory-notes-repository.ts" })).toBeChecked();
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('from "../application/notes-repository.types.ts"');
   await dialog.getByLabel("Files in workspace").selectOption("@root");
   await search.fill(".repoatlas/config.yaml");
+  await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
   await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": false');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
   await ports.click();
@@ -145,7 +144,11 @@ test("follows a server rule from its module and switches to the package and repo
   await inspector.getByRole("button", { name: /^Why .* applies$/ }).first().click();
   await expect(inspector.getByTestId("rule-inspector-content")).toContainText("packages/core");
   await page.getByRole("textbox", { name: "Search structure" }).fill(".repoatlas");
-  await page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true }).click();
+  const configPath = page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true });
+  const expandConfig = page.getByRole("button", { name: "Expand .repoatlas", exact: true });
+  if (await expandConfig.count()) await expandConfig.click();
+  await expect(configPath).toBeVisible();
+  await configPath.click();
   await inspector.getByRole("tab", { name: "Overview" }).click();
   await expect(inspector.getByRole("heading", { name: "Configuration layout" })).toBeVisible();
   await inspector.getByText("Full file content", { exact: true }).click();
@@ -156,10 +159,11 @@ test("follows a server rule from its module and switches to the package and repo
   await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
 });
 
-test("keeps a full system seed available while editing the React and API owners", async ({ page }) => {
+test("previews the repository example while editing the client and API owners", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click();
+  await page.getByRole("button", { name: "Replace design", exact: true }).click();
   const owner = page.getByLabel("Active owner", { exact: true });
   await owner.selectOption("apps/client");
   const config = page.getByRole("complementary", { name: "Configuration" });
@@ -168,8 +172,13 @@ test("keeps a full system seed available while editing the React and API owners"
   const preview = page.getByRole("button", { name: "Preview seed", exact: true });
   await preview.click();
   const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-  await dialog.getByLabel("Filter generated files", { exact: true }).fill("application/ports");
-  await expect(dialog.getByRole("radio", { name: "apps/client/src/features/notes/application/ports/notes-api.types.ts" })).toBeChecked();
+  await dialog.getByLabel("Filter generated files", { exact: true }).fill("_reserve-stock.example.ts");
+  await expect(dialog.getByRole("radio", { name: "apps/client/src/features/inventory/domain/examples/_reserve-stock.example.ts", exact: true })).toBeChecked();
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText("reserveStock");
+  await dialog.getByLabel("Files in workspace").selectOption("@root");
+  await dialog.getByLabel("Filter generated files", { exact: true }).fill(".repoatlas/config.yaml");
+  await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": true');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
   await owner.selectOption("apps/api");
@@ -179,7 +188,9 @@ test("keeps a full system seed available while editing the React and API owners"
   await expect(modules.getByRole("button", { name: "billing", exact: true })).toBeVisible();
   await preview.click();
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("build-app.ts");
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('from "../../modules/billing/index.ts"');
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('from "./index.ts"');
+  await dialog.getByLabel("Filter generated files", { exact: true }).fill("apps/api/src/app/assembly/index.ts");
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText("../../modules/billing/index.ts");
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("nothing matches");
   await expect(dialog.getByText("No files match this selection.")).toBeVisible();
 });

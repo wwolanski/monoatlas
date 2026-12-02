@@ -7,7 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -160,8 +160,12 @@ test("edits test scopes and suites through accessible dialogs and exports the de
 
 test("shows client suite placement and independent application testing settings", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  const design = createRepositoryDesign(createSystemSeedProject(createSystemSeedDesign()).config);
+  await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
+    name: "testing-system.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(design)),
+  });
   await page.getByLabel("Active owner", { exact: true }).selectOption("apps/client");
   const configuration = page.getByRole("complementary", { name: "Configuration" });
   await configuration.getByRole("tab", { name: "Tests", exact: true }).click();
