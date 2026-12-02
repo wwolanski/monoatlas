@@ -40,6 +40,7 @@ export interface RunRecord {
   killTimeout?: NodeJS.Timeout;
   cancelled: boolean;
   settling: boolean;
+  statusRevision: number;
   stdout: CapturedOutput;
   stderr: CapturedOutput;
   settled: Promise<void>;
@@ -207,6 +208,7 @@ export class WorkspaceRunManager {
       startedAt: new Date().toISOString(),
       cancelled: false,
       settling: false,
+      statusRevision: 0,
       stdout,
       stderr,
       settled,
@@ -223,6 +225,7 @@ export class WorkspaceRunManager {
     if (run.cancelled || run.settling || run.state === "completed" || run.state === "cancelled") return;
     run.cancelled = true;
     run.cancellationReason = reason;
+    run.statusRevision += 1;
     delete run.stdin;
     if (run.state === "queued") {
       const index = this.queue.indexOf(run);
@@ -267,6 +270,7 @@ export class WorkspaceRunManager {
     run.exitCode = exitCode;
     run.signal = signal;
     run.finishedAt = new Date().toISOString();
+    run.statusRevision += 1;
     if (this.active === run) this.active = undefined;
     run.resolveSettled();
     await this.trimRuns();
@@ -280,6 +284,7 @@ export class WorkspaceRunManager {
     }
     this.active = run;
     run.state = "running";
+    run.statusRevision += 1;
     const child = spawn(process.execPath, [this.cliPath, ...run.args], {
       cwd: this.repositoryRoot,
       env: process.env,
@@ -296,6 +301,7 @@ export class WorkspaceRunManager {
     }
     delete run.stdin;
     const captureStream = (output: CapturedOutput, chunk: Buffer) => {
+      if (chunk.length > 0) run.statusRevision += 1;
       if (capture(output, chunk, this.maxOutputFileBytes)) this.cancel(run, "The command exceeded the local output limit.");
     };
     child.stdout?.on("data", (chunk: Buffer) => captureStream(run.stdout, chunk));

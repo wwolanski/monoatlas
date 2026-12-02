@@ -19,6 +19,41 @@ import { createWorkspaceServer, type WorkspaceServerHandle } from "../../server/
 const temporaryDirectories: string[] = [];
 const handles: WorkspaceServerHandle[] = [];
 
+interface RunStatusSnapshot {
+  state: string;
+  stdout: string;
+  outputTruncated: { stdout: boolean };
+  cancellationReason?: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseRunStatus(value: unknown): RunStatusSnapshot {
+  if (!isRecord(value) || typeof value.state !== "string" || typeof value.stdout !== "string"
+    || !isRecord(value.outputTruncated) || typeof value.outputTruncated.stdout !== "boolean"
+    || (value.cancellationReason !== undefined && typeof value.cancellationReason !== "string")) {
+    throw new Error("The workspace server returned an invalid run status.");
+  }
+  return {
+    state: value.state,
+    stdout: value.stdout,
+    outputTruncated: { stdout: value.outputTruncated.stdout },
+    ...(typeof value.cancellationReason === "string" ? { cancellationReason: value.cancellationReason } : {}),
+  };
+}
+
+async function readStatus(response: Response): Promise<RunStatusSnapshot> {
+  return parseRunStatus(await response.json());
+}
+
+async function submittedRunId(response: Response): Promise<string> {
+  const value: unknown = await response.json();
+  if (!isRecord(value) || typeof value.id !== "string") throw new Error("The workspace server returned an invalid run ID.");
+  return value.id;
+}
+
 async function temporaryDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "repoatlas-web-server-test-"));
   temporaryDirectories.push(directory);
@@ -34,7 +69,7 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
   await writeFile(join(root, "outside.txt"), "outside the static root");
   const cliPath = join(root, "cli.js");
   await writeFile(cliPath, `
-    import { appendFileSync } from "node:fs";
+    import { appendFileSync, existsSync, unlinkSync } from "node:fs";
     const [mode, logFile, label] = process.argv.slice(2);
     if (mode === "record") {
       appendFileSync(logFile, label + "\\n");
@@ -43,6 +78,21 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
       process.stdout.write("started\\n");
       process.on("SIGTERM", () => { process.stdout.write("cancelled\\n"); process.exit(0); });
       setInterval(() => {}, 1000);
+    } else if (mode === "paused-output") {
+      const [changeMarker, finishMarker] = process.argv.slice(3);
+      process.stdout.write("p".repeat(256 * 1024));
+      const timer = setInterval(() => {
+        if (existsSync(changeMarker)) {
+          unlinkSync(changeMarker);
+          process.stdout.write("changed output\\n");
+        }
+        if (existsSync(finishMarker)) {
+          unlinkSync(finishMarker);
+          process.stdout.write("finished output\\n");
+          clearInterval(timer);
+          process.exit(0);
+        }
+      }, 10);
     } else if (mode === "tree") {
       const { spawn } = await import("node:child_process");
       const marker = process.argv[3];
@@ -200,6 +250,95 @@ test("serializes CLI runs and reports nonzero exit results with both output stre
   });
   assert.equal(stderrDownload.headers.get("content-disposition")?.includes(`${String(failed.id)}-stderr.txt`), true);
   assert.equal(await stderrDownload.text(), "details\n");
+});
+
+test("conditional status polling skips unchanged output and returns changed and completed snapshots", async () => {
+  const { origin, token, root } = await startServer();
+  const changeMarker = join(root, "change-output");
+  const finishMarker = join(root, "finish-output");
+  const started = await submittedRunId(await fetch(`${origin}/api/runs`, {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ args: ["paused-output", changeMarker, finishMarker] }),
+  }));
+
+  await waitForOutput(origin, token, started, "stdout", "p".repeat(64));
+  const first: Response = await fetch(`${origin}/api/runs/${started}`, { headers: apiHeaders(origin, token) });
+  assert.equal(first.status, 200);
+  const firstEtagValue = first.headers.get("etag");
+  if (firstEtagValue === null) throw new Error("The initial run status did not include an ETag.");
+  const firstEtag = firstEtagValue;
+  const firstBody = await first.text();
+  const firstBytes = Buffer.byteLength(firstBody);
+  const firstJson: unknown = JSON.parse(firstBody);
+  const firstRun = parseRunStatus(firstJson);
+  assert.equal(firstRun.outputTruncated.stdout, true);
+
+  let unchangedBytes = 0;
+  for (let poll = 0; poll < 5; poll += 1) {
+    const unchangedResponse: Response = await fetch(`${origin}/api/runs/${started}`, {
+      headers: { ...apiHeaders(origin, token), "if-none-match": firstEtag },
+    });
+    assert.equal(unchangedResponse.status, 304);
+    assert.equal(unchangedResponse.headers.get("cache-control"), "no-store");
+    unchangedBytes += Buffer.byteLength(await unchangedResponse.text());
+  }
+  const baselineBytes = firstBytes * 5;
+  assert.equal(unchangedBytes, 0);
+  assert.ok(baselineBytes > 0);
+  assert.equal(baselineBytes - unchangedBytes, baselineBytes);
+  assert.ok(firstBytes > 128 * 1024, `Expected a large status snapshot, got ${firstBytes} bytes.`);
+
+  await writeFile(changeMarker, "change");
+  await waitForOutput(origin, token, started, "stdout", "changed output");
+  const changed = await fetch(`${origin}/api/runs/${started}`, {
+    headers: { ...apiHeaders(origin, token), "if-none-match": firstEtag },
+  });
+  assert.equal(changed.status, 200);
+  const changedEtagValue = changed.headers.get("etag");
+  if (changedEtagValue === null) throw new Error("The changed run status did not include an ETag.");
+  const changedEtag = changedEtagValue;
+  assert.notEqual(changedEtag, firstEtag);
+  const changedRun = await readStatus(changed);
+  assert.match(changedRun.stdout, /changed output/);
+  assert.equal(changedRun.outputTruncated.stdout, true);
+
+  await writeFile(finishMarker, "finish");
+  const completedRun = await waitForRun(origin, token, started);
+  assert.equal(completedRun.state, "completed");
+  const completed = await fetch(`${origin}/api/runs/${started}`, {
+    headers: { ...apiHeaders(origin, token), "if-none-match": changedEtag },
+  });
+  assert.equal(completed.status, 200);
+  assert.notEqual(completed.headers.get("etag"), changedEtag);
+  assert.equal((await readStatus(completed)).state, "completed");
+});
+
+test("conditional status polling reports cancellation after an earlier snapshot", async () => {
+  const { origin, token } = await startServer();
+  const response = await fetch(`${origin}/api/runs`, {
+    method: "POST",
+    headers: { ...apiHeaders(origin, token), "content-type": "application/json" },
+    body: JSON.stringify({ args: ["sleep"] }),
+  });
+  const id = await submittedRunId(response);
+  await waitForOutput(origin, token, id, "stdout", "started");
+  const initial = await fetch(`${origin}/api/runs/${id}`, { headers: apiHeaders(origin, token) });
+  const etagValue = initial.headers.get("etag");
+  if (etagValue === null) throw new Error("The initial run status did not include an ETag.");
+  const etag = etagValue;
+  await initial.arrayBuffer();
+
+  await fetch(`${origin}/api/runs/${id}`, { method: "DELETE", headers: apiHeaders(origin, token) });
+  await waitForRun(origin, token, id);
+  const afterCancel = await fetch(`${origin}/api/runs/${id}`, {
+    headers: { ...apiHeaders(origin, token), "if-none-match": etag },
+  });
+  assert.equal(afterCancel.status, 200);
+  assert.notEqual(afterCancel.headers.get("etag"), etag);
+  const run = await readStatus(afterCancel);
+  assert.equal(run.state, "cancelled");
+  assert.equal(run.cancellationReason, "Cancelled by user.");
 });
 
 test("cancels a running child process and rejects requests without origin and session token", async () => {

@@ -29,13 +29,14 @@ export interface WorkspaceServerHandle {
   address(): { host: string; port: number };
 }
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
+function sendJson(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   const serialized = JSON.stringify(body);
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(serialized),
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
+    ...headers,
   });
   response.end(serialized);
 }
@@ -80,6 +81,14 @@ function isSameOrigin(request: IncomingMessage, authority: string, allowFetchMet
 function runIdFrom(pathname: string): { id: string; output: boolean } | undefined {
   const match = /^\/api\/runs\/([0-9a-f-]{36})(\/output)?$/.exec(pathname);
   return match ? { id: match[1], output: Boolean(match[2]) } : undefined;
+}
+
+function matchesIfNoneMatch(value: string | string[] | undefined, etag: string): boolean {
+  const candidates = Array.isArray(value) ? value : value ? [value] : [];
+  return candidates.flatMap((candidate) => candidate.split(",")).some((candidate) => {
+    const tag = candidate.trim();
+    return tag === "*" || tag.replace(/^W\//, "") === etag;
+  });
 }
 
 function sendRunOutput(response: ServerResponse, run: RunRecord, stream: OutputName): void {
@@ -228,7 +237,13 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       return;
     }
     if (!runRoute.output && request.method === "GET") {
-      sendJson(response, 200, runs.summary(run));
+      const etag = `"${run.id}:${run.statusRevision}"`;
+      if (matchesIfNoneMatch(request.headers["if-none-match"], etag)) {
+        response.writeHead(304, { etag, "cache-control": "no-store" });
+        response.end();
+      } else {
+        sendJson(response, 200, runs.summary(run), { etag });
+      }
       return;
     }
     if (!runRoute.output && request.method === "DELETE") {
