@@ -20,7 +20,7 @@ test("category headings keep their size and expand overflowing descriptions with
   const background = await header.locator(":scope > div").evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(background).not.toBe("rgba(0, 0, 0, 0)");
 
-  for (const name of ["Application", "UI", "Client tests"]) {
+  for (const name of ["Application", "UI", "Tests"]) {
     await shell.getByRole("tab", { name, exact: true }).click();
     const heading = shell.getByRole("tabpanel", { name, exact: true }).locator("header");
     const bounds = (await heading.boundingBox())!;
@@ -75,13 +75,14 @@ for (const width of [1280, 1440, 1920]) {
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
 
     const heightsByInstruction = new Map<string | null, number>();
-    for (const name of ["Project", "Application", "Backend", "State", "UI", "Client tests"]) {
+    for (const name of ["Project", "Application", "Backend", "State", "UI", "Tests"]) {
       await shell.getByRole("tab", { name, exact: true }).click();
       const category = shell.getByRole("tabpanel", { name, exact: true });
       const categoryHeader = (await category.locator("header").boundingBox())!;
       const categoryBounds = (await category.boundingBox())!;
       const firstContent = name === "Project" ? category.getByRole("group", { name: "Application platform" })
-        : category.getByRole("group").first();
+        : name === "Tests" ? category.getByRole("form", { name: "Test scope", exact: true })
+          : category.getByRole("group").first();
       const firstContentBounds = (await firstContent.boundingBox())!;
       expect(Math.abs(firstContentBounds.y - categoryHeader.y - categoryHeader.height - 16)).toBeLessThan(1);
       expect(Math.abs(firstContentBounds.x - categoryBounds.x - 16)).toBeLessThan(1);

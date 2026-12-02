@@ -107,7 +107,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       </div>
       {applicationError && <p className={layoutStyles["configuration-field-error"]} id="application-error" role="alert">{applicationError}</p>}
       <details className={layoutStyles.derivedPaths}><summary><FolderTree size={14} aria-hidden="true" />Generated paths</summary>
-        <dl data-testid="application-derived-paths" className={layoutStyles["application-derived-paths"]}><div><dt>Source</dt><dd><code>{project.design.paths.source}</code></dd></div><div><dt>Features</dt><dd><code>{project.design.paths.features}</code></dd></div><div><dt>Client tests</dt><dd><code>{project.design.paths.tests}</code></dd></div></dl>
+        <dl data-testid="application-derived-paths" className={layoutStyles["application-derived-paths"]}><div><dt>Source</dt><dd><code>{project.design.paths.source}</code></dd></div><div><dt>Features</dt><dd><code>{project.design.paths.features}</code></dd></div><div><dt>Seed tests</dt><dd><code>{project.design.paths.tests}</code></dd></div></dl>
       </details>
     </section>
   </>;

@@ -10,11 +10,14 @@ import { createSeedDesignStore } from "@web/features/seed-design/application/sta
 import { repositoryExplorerProject } from "@web/features/seed-design/application/use-cases/repository-explorer-project.js";
 import { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
+import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
 import { ConfigurationUnitSwitcher } from "@web/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
 import { RepositorySeed } from "@web/features/seed-design/ui/components/configuration/repository-seed.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
+import { ApplicationTestOptions } from "@web/features/seed-design/ui/components/repository/application-test-options.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
 import { RepositoryProject } from "@web/features/seed-design/ui/components/repository/repository-project.js";
+import { RepositoryTests } from "@web/features/seed-design/ui/components/repository/repository-tests.js";
 import { RepositoryWorkspaceControls } from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.js";
 import { OwnerConfiguration, StructureSidebar } from "@web/features/seed-design/ui/components/repository/structure-sidebar.js";
 import { useSeedDesign } from "@web/features/seed-design/ui/hooks/application-state/use-seed-design.js";
@@ -97,6 +100,14 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const [repositoryScope, setRepositoryScope] = useState(false);
   const panelOwner = repositoryScope ? undefined : activeOwner;
   const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
+  const testOwner = !panelOwner ? "repository" : panelOwner.kind === "unmanaged" ? null
+    : panelOwner.kind === "package" ? `package:${panelOwner.id}` as const
+    : panelOwner.kind === "technical" ? `technical:${panelOwner.id}` as const : `application:${panelOwner.id}` as const;
+  const tests = testOwner && <RepositoryTests key={testOwner} reference={repository.reference} config={repository.config} owner={testOwner} onEdit={actions.edit}>
+    {panelApplication && (repository.clientEditable && !repository.config.system && repository.seedProject
+      ? <ConfigurationTests {...state} />
+      : <ApplicationTestOptions config={repository.config} applicationId={panelApplication.id} onEdit={actions.edit} />)}
+  </RepositoryTests>;
   const selectPath = useCallback((path: string): void => {
     setRepositoryScope(false);
     actions.selectPath(path);
@@ -109,7 +120,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     }} onReplaceText={actions.replaceText} onImportText={actions.importText}>{({ scopeControl, saveStatus, repositoryActions, onLoadSystem }) => {
   const sidebar = <StructureSidebar>
     {panelOwner && repository.clientEditable && reference ? <Configuration key={repository.config.applications[panelOwner.id].workspaceId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
-      repositoryWorkspace repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
+      repositoryWorkspace repositoryTests={tests} repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
       selectedFeaturePath={repository.inspection.unitId ? repository.selectedPath : undefined} onSelectFeaturePath={selectPath}
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
@@ -122,7 +133,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
               const unit = panelApplication.units.find((entry) => entry.id === name);
               if (unit) selectPath(unit.path);
             }} />}>
-        {(section) => panelOwner
+        {(section) => section === "tests" ? tests : panelOwner
           ? <RepositoryOwnerEditor key={panelOwner.kind === "node-server" ? panelOwner.root : repository.reference.fingerprint} section={section} config={repository.config} application={panelApplication} owner={panelOwner} inspection={repository.inspection} onSelect={selectPath} onEdit={actions.edit} />
           : section === "seed"
             ? <RepositorySeed activeClient={repository.clientEditable ? state.project : null} config={repository.config} seedProject={repository.seedProject} seedError={repository.seedError} activeApplicationId={repository.activeApplicationId} activeFeatureName={state.activeFeatureName} onLoadSystem={onLoadSystem} onEdit={actions.editClientSeed} />

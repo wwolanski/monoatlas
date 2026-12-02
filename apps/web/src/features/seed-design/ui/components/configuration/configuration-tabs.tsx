@@ -17,22 +17,26 @@ interface ConfigurationPage {
   instruction?: string;
 }
 
-export function ConfigurationTabs({ pages, value, onChange, muted = false, children }: {
+const testsPage: ConfigurationPage = { id: "tests", label: "Tests", description: "Test ownership, placement and suites for the selected scope.", identity: { icon: "check-circle", color: "violet" } };
+
+export function ConfigurationTabs({ pages, includeTests = false, value, onChange, muted = false, children }: {
   pages: ConfigurationPage[];
+  includeTests?: boolean;
   value: string;
   onChange: (id: string) => void;
   muted?: boolean;
   children: (id: string) => ReactNode;
 }): ReactElement {
+  const categories = includeTests ? [...pages, testsPage] : pages;
   return <Tabs.Root className={styles["configuration-categories"]} orientation="vertical" value={value} onValueChange={onChange}>
     <Tabs.List className={styles["configuration-rail"]} data-testid="configuration-rail" aria-label="Configuration categories" inert={muted} data-policy-muted={muted}>
-      {pages.map(({ id, label, identity }) => <Tooltip content={label} side="right" key={id}>
+      {categories.map(({ id, label, identity }) => <Tooltip content={label} side="right" key={id}>
         <Tabs.Trigger value={id} aria-label={label}>
           <SemanticMark className={`${styles["configuration-semantic-mark"]} ${styles["configuration-rail-semantic-mark"]}`} identity={identity} />
         </Tabs.Trigger>
       </Tooltip>)}
     </Tabs.List>
-    {pages.map(({ id, label, description, instruction }) => <Tabs.Content className={styles["configuration-content"]} value={id} key={id}>
+    {categories.map(({ id, label, description, instruction }) => <Tabs.Content className={styles["configuration-content"]} value={id} key={id}>
       <SectionHeading className={styles["configuration-category-heading"]} title={label} description={description} instruction={instruction} data-policy-muted={muted} />
       {id === value && children(id)}
     </Tabs.Content>)}

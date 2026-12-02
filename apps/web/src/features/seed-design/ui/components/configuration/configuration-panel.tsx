@@ -1,6 +1,5 @@
 import { Cross2Icon, ResetIcon } from "@radix-ui/react-icons";
 import { IconButton, Tooltip } from "@radix-ui/themes";
-import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
 import { catalog, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -21,8 +20,6 @@ const pages = Object.entries(catalog.configurationCategories).filter(([id]) => i
   ...definition, id, description: id === "project" ? "Features, workspace identity and generated paths for this React application." : definition.description,
   instruction: extensions.some(([, extension]) => definition.modules.includes(extension.module)) ? "Capability switches apply at their declared scope. Feature choices apply to the selected feature." : undefined,
 }));
-const clientPages = [...pages, { id: "tests", label: clientTestingCatalog.label, description: clientTestingCatalog.description,
-  identity: { icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent } }];
 
 function targetPage(target: ConfigurationProps["configurationTarget"]): string | undefined {
   const module = target && catalog.decisions[target.decisionId]?.module;
@@ -72,12 +69,12 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     </PanelHeading>
     {props.repositoryScopeControl}
     <div className={`${layoutStyles["configuration-overview"]}`}>
-    {(category !== "project" || props.featureNames.length > 1) && <ConfigurationUnitSwitcher kind="feature" names={props.featureNames} active={props.featureName} onChange={props.selectFeatureName} muted={policyPageOpen} disabled={!props.valid} />}
+    {category !== "tests" && (category !== "project" || props.featureNames.length > 1) && <ConfigurationUnitSwitcher kind="feature" names={props.featureNames} active={props.featureName} onChange={props.selectFeatureName} muted={policyPageOpen} disabled={!props.valid} />}
     {props.selectionNotice && <p className={`${layoutStyles["configuration-notice"]}`} role="status" inert={policyPageOpen} data-policy-muted={policyPageOpen}>{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
     {!props.valid && category !== "project" && <button className={`${layoutStyles["configuration-error"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen} onClick={() => setCategory("project")}>Fix the project configuration in Project to export this design.</button>}
-    <ConfigurationTabs value={category} onChange={setCategory} pages={clientPages} muted={policyPageOpen}>{(id) => <>
+    <ConfigurationTabs value={category} onChange={setCategory} pages={pages} includeTests muted={policyPageOpen}>{(id) => <>
       {id === "project" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationProject {...props} /></div>}
-      {id === "tests" ? <ConfigurationTests {...props} /> : <ConfigurationModules {...props} moduleIds={catalog.configurationCategories[id].modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
+      {id === "tests" ? (props.repositoryTests ?? <ConfigurationTests {...props} />) : <ConfigurationModules {...props} moduleIds={catalog.configurationCategories[id].modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
     </>}</ConfigurationTabs>
     </div>
     </fieldset>

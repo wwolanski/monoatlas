@@ -31,13 +31,14 @@ export function OwnerConfiguration({ scopeControl, saveStatus, owner, disabled, 
 }): ReactElement {
   const pages = !owner ? repositoryPages : owner.kind === "react-client" && hasChoices ? [project, decisions]
     : owner.kind === "package" ? [project, dependencies] : [project];
+  const includeTests = owner?.kind !== "unmanaged";
   const [category, setCategory] = useState("project");
   return <div className={styles["configuration-shell"]} data-testid="configuration-shell">
     <PanelHeading className={styles["configuration-panel-heading"]} title="Configuration">{saveStatus}</PanelHeading>
     {scopeControl}
     <fieldset className={styles["configuration-body"]} disabled={disabled}>
-      {unitControl}
-      <ConfigurationTabs pages={pages} value={pages.some(({ id }) => id === category) ? category : "project"} onChange={setCategory}>
+      {category !== "tests" && unitControl}
+      <ConfigurationTabs pages={pages} includeTests={includeTests} value={(includeTests && category === "tests") || pages.some(({ id }) => id === category) ? category : "project"} onChange={setCategory}>
         {children}
       </ConfigurationTabs>
     </fieldset>

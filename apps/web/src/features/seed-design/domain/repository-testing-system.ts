@@ -1,3 +1,5 @@
+import { proposeTestingSystem, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+
 import type { RepositoryModelConfig, TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
 
 type TestingOwnerReference = TestingSystemDeclaration["owners"][number]["owner"];
@@ -31,6 +33,21 @@ export function addRepositoryTestingOwnerScope(
         : { ...gate, scopeOwners: [...gate.scopeOwners, owner] }),
     },
   };
+}
+
+/** Start with explicit scopes. Managing a workspace requires an authored primary suite. */
+export function declareTestingScope(config: RepositoryModelConfig, owner: TestingOwnerReference): RepositoryModelConfig {
+  const proposal = config.testingSystem ?? proposeTestingSystem(resolveRepositoryModel(config));
+  const system = config.testingSystem ?? {
+    ...proposal,
+    owners: proposal.owners.map((entry) => ({ ...entry, management: "unmanaged" as const, reason: unmanagedReason })),
+  };
+  if (owner !== "repository" || system.owners.some((entry) => entry.owner === owner)) {
+    return { ...config, testingSystem: system };
+  }
+  return { ...config, testingSystem: { ...system, owners: [...system.owners, {
+    owner: "repository", sourceRoots: [], testRoot: "tests", management: "managed", reason: null,
+  }] } };
 }
 
 function rebasePath(value: string, previousRoot: string, root: string): string {

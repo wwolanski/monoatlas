@@ -10,7 +10,7 @@ import type { ConfigurationProps } from "@web/features/seed-design/ui/components
 import type { ClientTestingOptions } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
-export function ConfigurationTests({ project, setClientTesting, setClientTestingEnabled, projectionError }: ConfigurationProps): ReactElement {
+export function ConfigurationTests({ project, setClientTesting, setClientTestingEnabled, projectionError }: Pick<ConfigurationProps, "project" | "setClientTesting" | "setClientTestingEnabled" | "projectionError">): ReactElement {
   const application = resolveClientApplication(project.design.applications);
   const enabled = application.testing !== null;
   const testing = enabled ? resolveClientTesting(project.design.paths, application.testing ?? undefined) : null;
@@ -27,9 +27,9 @@ export function ConfigurationTests({ project, setClientTesting, setClientTesting
   return <div className={`${layoutStyles["configuration-tests"]}`}>
     <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["module-config-section"]}`}>
       {applicationError && <p className={layoutStyles["configuration-field-error"]} role="alert">{applicationError}</p>}
-      <div className={`${layoutStyles["module-card"]}`} role="group" aria-label={clientTestingCatalog.label}>
-        <div className={`${layoutStyles["module-card-heading"]}`}><SemanticMark className={layoutStyles["configuration-semantic-mark"]} identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /><h4>{clientTestingCatalog.label}</h4><span className={`${layoutStyles["decision-scope"]}`}>{clientTestingCatalog.scope}</span></div>
-        <p className={`${layoutStyles["module-card-description"]}`}>{clientTestingCatalog.description}</p>
+      <div className={`${layoutStyles["module-card"]}`} role="group" aria-label="React seed tests">
+        <div className={`${layoutStyles["module-card-heading"]}`}><SemanticMark className={layoutStyles["configuration-semantic-mark"]} identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /><h4>React seed tests</h4><span className={`${layoutStyles["decision-scope"]}`}>{clientTestingCatalog.scope}</span></div>
+        <p className={`${layoutStyles["module-card-description"]}`}>Generate Vitest configuration and test files for this React application.</p>
         <p className={layoutStyles["configuration-field-hint"]}>These choices belong to application <code>{application.id}</code> and affect {clientTestingCatalog.affects.join(", ")}.</p>
         <button className={`${layoutStyles["capability-switch"]}`} type="button" role="switch" aria-label="Manage Vitest tests" aria-checked={enabled} onClick={() => setClientTestingEnabled(!enabled)}><span>{enabled ? "On" : "Off"}</span><span className={`${layoutStyles["switch-track"]}`} aria-hidden="true"><span className={`${layoutStyles["switch-thumb"]}`} /></span></button>
         {enabled ? <>
@@ -46,7 +46,7 @@ export function ConfigurationTests({ project, setClientTesting, setClientTesting
         })}
         </> : <p className={layoutStyles["configuration-field-hint"]} role="status">Vitest test management is disabled for this application. RepoAtlas will not generate or manage its Vitest files, dependencies, or commands. Browser journeys remain independently seeded under <code>{e2eRoot}/</code>.</p>}
       </div>
-      <p className={layoutStyles["configuration-field-hint"]}>Browser journeys stay separate under <code>{e2eRoot}/</code>{enabled ? "; they are excluded from Vitest discovery and client coverage." : ". Their Playwright setup is managed independently."} Package tests remain with their owning package and can choose their own environment.</p>
+      <p className={layoutStyles["configuration-field-hint"]}>Browser journeys stay separate under <code>{e2eRoot}/</code>{enabled ? "; they are excluded from Vitest discovery and client coverage." : ". Their Playwright setup is managed independently."}</p>
     </section>
     {testing && <section className={`${layoutStyles["configuration-section"]}`}>
       <h3 className={layoutStyles["configuration-section-label"]}>RUN COMMANDS</h3>
