@@ -1,15 +1,19 @@
-function writesDuringCommand(command, forwarded) {
-  const dryRun = forwarded.includes("--dry-run");
-  switch (command) {
-    case "seed": return !dryRun && !forwarded.includes("--list-presets");
-    case "sync":
-    case "apply":
-    case "recover-plan": return !dryRun;
-    case "lint": return forwarded.includes("--fix");
-    case "plan": return forwarded.some((argument) => argument === "--save" || argument.startsWith("--save="));
-    case "tests": return ["discover", "run", "import"].includes(forwarded[0]);
-    default: return false;
+import { commandCatalog } from "#cli/command-catalog.js";
+
+function conditionMatches(condition, forwarded) {
+  const present = forwarded.some((argument) => argument === condition.flag || argument.startsWith(`${condition.flag}=`));
+  return present === condition.present;
+}
+
+export function writesDuringCommand(command, forwarded) {
+  const mutation = commandCatalog[command]?.mutation;
+  if (!mutation || mutation.effect === "read") return false;
+  if (mutation.effect === "operation") {
+    const operation = mutation.operations[forwarded[0]];
+    return operation?.effect === "write" || operation?.effect === "execute";
   }
+  if (mutation.effect === "write" || mutation.effect === "execute") return true;
+  return mutation.writeWhen.every((condition) => conditionMatches(condition, forwarded));
 }
 
 export function validateOutputOptions({ command, output, format, forwarded }) {

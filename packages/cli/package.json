@@ -4,7 +4,12 @@
   "description": "Command-line interface for RepoAtlas Analyzer.",
   "type": "module",
   "exports": {
-    ".": "./src/run-cli.js"
+    ".": "./src/run-cli.js",
+    "./operations": {
+      "types": "./src/browser-operations.d.ts",
+      "import": "./src/browser-operations.js",
+      "default": "./src/browser-operations.js"
+    }
   },
   "imports": {
     "#cli/*": "./src/*"

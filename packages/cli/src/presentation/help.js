@@ -1,5 +1,5 @@
 import { commandCatalog, commandNotes, commandUsage, presentationOptions } from "#cli/command-catalog.js";
-import { helpGroups, testingTopics } from "#cli/presentation/help-topics.js";
+import { helpGroups, outputTopic, testingTopics } from "#cli/presentation/help-topics.js";
 import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 
 const helpOption = ["-h, --help", "Show help for this topic."];
@@ -45,34 +45,12 @@ function groupHelp(group) {
 
 function outputHelp() {
   return [
-    "RepoAtlas — select, page and save command output",
-    block("Usage", [
-      "repoatlas <command> [arguments] --output FILE",
-      "repoatlas <command> [arguments] --full",
-      "repoatlas <command> [arguments] --select POINTER [--offset N] [--limit N]",
-      "repoatlas report <file> [--select POINTER] [--offset N] [--limit N]",
-    ]),
+    `RepoAtlas — ${outputTopic.summary}`,
+    block("Usage", outputTopic.usage),
     `Options:\n${optionRows(presentationOptions)}`,
-    block("Examples", [
-      "repoatlas check --since HEAD --output /tmp/check.json",
-      "repoatlas report /tmp/check.json --select /diagnostics --limit 10",
-      "repoatlas report /tmp/check.json --select /diagnostics --offset 10 --limit 10",
-    ]),
-    block("Notes", [
-      "Large responses use a bounded preview by default, including with --format json. Use --full for the entire response in the selected format.",
-      "Choose one of --output, --full or selection/paging. Use JSON format with --output, --select or paging.",
-      "Use --output to capture the complete JSON at an unused path. Capture reports outside the repository when comparing revisions.",
-      "For commands that write files or execute tests, capture with --output and browse with repoatlas report. Choose a path separate from files the plan or test runner creates.",
-      "With init, file output and selection/paging require --proposal. With plan --save, use distinct paths for the plan and report.",
-    ]),
-    block("Selection and paging", [
-      "Use --select and paging on read-only commands, dry runs or saved reports.",
-      "Escape ~ as ~0 and / as ~1 within a pointer segment. For example, /a~1b selects the key a/b.",
-      "Pages use repoatlas.output-page/v1. The selected collection keeps its type under value. Oversized entries show their child pointer.",
-      "Use nextOffset for the next page. A null nextOffset marks the final page.",
-      "Object keys follow JSON source order, with integer-index keys ordered numerically first. Offset and limit slice long strings in UTF-16 code units.",
-      "The default offset is 0 and page size is 12, up to 50. The rules command has separate search and paging options.",
-    ]),
+    block("Examples", outputTopic.examples),
+    block("Notes", outputTopic.notes),
+    block("Selection and paging", outputTopic.selectionNotes),
   ];
 }
 

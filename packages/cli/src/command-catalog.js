@@ -62,6 +62,7 @@ export const commandCatalog = {
     summary: "Run ESLint, type-locality and repository extension lint checks.",
     arguments: [],
     passthrough: true,
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--fix", present: true }] },
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
       "--fix": { description: "Write native ESLint autofixes, then analyze the updated files." } },
     examples: ["repoatlas lint", "repoatlas lint --fix", "repoatlas lint --eslint-only --fix"],
@@ -96,6 +97,7 @@ export const commandCatalog = {
   init: {
     group: "setup",
     summary: "Propose read-only adoption or create missing .repoatlas files.",
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--proposal", present: false }] },
     arguments: [],
     options: {
       "--proposal": { description: "Inspect existing workspaces and propose adoption without writing files." },
@@ -119,6 +121,7 @@ export const commandCatalog = {
   sync: {
     group: "setup",
     summary: "Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces.",
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--dry-run", present: false }] },
     arguments: [],
     options: { "--dry-run": { description: "Preview changes without writing files." }, "--format": textFormat },
     examples: ["repoatlas sync --dry-run", "repoatlas sync"],
@@ -127,6 +130,9 @@ export const commandCatalog = {
   seed: {
     group: "setup",
     summary: "Create a runnable React, Node server or full-system project in the current directory.",
+    mutation: { effect: "conditional", writeWhen: [
+      { flag: "--dry-run", present: false }, { flag: "--list-presets", present: false },
+    ] },
     arguments: [],
     options: { "--dry-run": { description: "Preview the generated project without writing files." },
       "--seed-preset": { value: "ID[@VERSION]", description: "Expand a versioned project recipe, such as warehouse-management@1; this is separate from feature-local --preset." },
@@ -154,6 +160,10 @@ export const commandCatalog = {
     summary: "Locate a declaration, its architectural owner, consumers and verification targets.",
     usage: "<path> [--symbol NAME] [options] | --symbol NAME [options]",
     arguments: pathArgument,
+    argumentForms: [
+      { id: "path", summary: "Look up a repository path", usage: "<path> [--symbol NAME] [options]", requiredArguments: [0] },
+      { id: "symbol", summary: "Look up a declaration by name", usage: "--symbol NAME [options]", requiredOptions: ["--symbol"] },
+    ],
     options: { "--symbol": { value: "NAME", description: "Find an exact declaration name. Supply its path to disambiguate." }, "--format": textFormat },
     examples: ["repoatlas context --symbol OrderStore", "repoatlas context server/src/modules/orders/application/ports/store.ts --symbol OrderStore --format json"],
     notes: ["Reads local source and architecture declarations. Reported file and line locations point to relations in code.",
@@ -193,6 +203,7 @@ export const commandCatalog = {
   plan: {
     group: "change",
     summary: "Plan a repository or feature architecture change from a JSON request.",
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--save", present: true }] },
     arguments: [{ name: "<request.json>", description: "JSON object identifying a supported change kind and its inputs." }],
     options: { "--format": jsonFormat, "--save": { value: "PLAN.json", description: "Explicitly save the computed plan to a new file; parent directory must exist." } },
     examples: ["repoatlas plan change-request.json --format text", "repoatlas plan change-request.json --save change-plan.json"],
@@ -212,6 +223,7 @@ export const commandCatalog = {
   apply: {
     group: "change",
     summary: "Apply an eligible current architecture change plan.",
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--dry-run", present: false }] },
     arguments: [{ name: "<plan.json>", description: "Saved repoatlas.change-plan/v3 JSON document." }],
     options: { "--dry-run": { description: "Check applicability and preview changes without writing files." }, "--format": jsonFormat },
     examples: ["repoatlas apply change-plan.json --dry-run", "repoatlas apply change-plan.json"],
@@ -222,6 +234,7 @@ export const commandCatalog = {
   "recover-plan": {
     group: "change",
     summary: "Recover repository files from an interrupted plan application.",
+    mutation: { effect: "conditional", writeWhen: [{ flag: "--dry-run", present: false }] },
     arguments: [{ name: "<plan.json>", description: "Saved plan used by repoatlas apply." }],
     options: { "--dry-run": { description: "Preview recovery without writing files." }, "--format": jsonFormat },
     examples: ["repoatlas recover-plan change-plan.json --dry-run", "repoatlas recover-plan change-plan.json"],
@@ -264,6 +277,11 @@ export const commandCatalog = {
     summary: "Show a registered RepoAtlas rule's configuration API and guidance.",
     usage: "<ID> [options] | --workspace ID [options] | --provider-rule ID [options]",
     arguments: [{ name: "<ID>", description: "Built-in RepoAtlas rule ID, e.g. BOUNDARY-016. Use repoatlas rules to find IDs." }],
+    argumentForms: [
+      { id: "builtin", summary: "Inspect a built-in RepoAtlas rule", usage: "<ID> [options]", requiredArguments: [0] },
+      { id: "workspace", summary: "Inspect a rule declared by the repository", usage: "--workspace ID [options]", requiredOptions: ["--workspace"] },
+      { id: "provider", summary: "Inspect an upstream ESLint rule", usage: "--provider-rule ID [options]", requiredOptions: ["--provider-rule"] },
+    ],
     options: {
       "--workspace": { value: "ID", description: "Load .repoatlas/index.js and inspect a rule in the workspace registry." },
       "--provider-rule": { value: "ID", description: "Inspect an upstream ESLint provider rule, e.g. @typescript-eslint/unbound-method." },
@@ -276,6 +294,11 @@ export const commandCatalog = {
   tests: {
     group: "verify",
     summary: "Inspect the testing contract, run suites and verify evidence.",
+    mutation: { effect: "operation", operations: {
+      inspect: { effect: "read" }, discover: { effect: "execute", mayWrite: true },
+      run: { effect: "execute", mayWrite: true }, verify: { effect: "read" },
+      import: { effect: "write" }, schema: { effect: "read" }, example: { effect: "read" },
+    } },
     arguments: [{ name: "<operation>", description: "A testing operation." }],
     passthrough: true,
     options: {
@@ -300,7 +323,7 @@ export const commandCatalog = {
   },
   help: {
     summary: "Show help for a command group, a command or a command topic.",
-    arguments: [{ name: "[topic]", description: "Command group, command or output options. Omit for the main menu." }],
+    arguments: [{ name: "[topic ...]", description: "Command group, command or output options. Omit for the main menu." }],
     usage: "[topic ...]",
     options: {},
     examples: ["repoatlas check --help", "repoatlas help tests run", "repoatlas inspect --help"],

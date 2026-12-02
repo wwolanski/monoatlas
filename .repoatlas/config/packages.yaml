@@ -23,7 +23,7 @@ cli:
     enabled: true
     layout: layered
     layers: *package-layers
-    sourceEntrypoints: [ src/run-cli.js ]
+    sourceEntrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
     allowedDependencies: [ "@repoatlas/analyzer" ]
     enforcePublicImports: true
     typeLocality: false
