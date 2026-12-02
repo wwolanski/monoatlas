@@ -1,6 +1,6 @@
 {
   "apiVersion": "repoatlas.projection-baseline/v1",
-  "catalogFingerprint": "b35992be5d336cfa04f222aaa6a6c47e1edff4e2ec88b28931b4d17849dcac05",
+  "catalogFingerprint": "0c3a8a1bde7fadd4051d9e9c0cb132dbf411da7fb425838431b68c186c1f2b0e",
   "seedEntryFields": [
     "path",
     "kind",
@@ -16,22 +16,22 @@
   ],
   "seeds": {
     "lightweight-injected-operation": {
-      "designSha256": "sha256:1e8134073a71a964cd761123ceaaa6fbae201134cf60704be40add4257e4c109",
-      "referencesSha256": "sha256:d547c9fe68de2a88963e0098e41af2e6dd4c434e91a362d8712cc0453622fba0",
+      "designSha256": "sha256:0eebed85a7e63a651974b54eb72f7d0f56613c6add9fb0e8bde82d291cbf3da9",
+      "referencesSha256": "sha256:22cf7c48a5b1081f14c99e5997bd29c31222bf03f98f6871264bf31cce371411",
       "references": [
         {
           "feature": "orders",
           "nodes": 40
         }
       ],
-      "fingerprint": "281aa11eb75dbe362eec41207b3913d11cd1032abbdd59adb0e6181a051f6361",
-      "projectionSha256": "sha256:d24e4468da873fa6524b41c53abb34c51a30c8983c643d72d768566490515576",
+      "fingerprint": "2ff41ecac50c6ecc98768b360e7dc40c016c387be26ddd66e4b5cb1c9490714a",
+      "projectionSha256": "sha256:c4b48f523c5d9de9020a3258ca36ff7841ae1a050f1d0a33ba442c01488b3c05",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:806798eae715df65a03bdc71804b68f57a43266b41c9209880c37232c07f788f"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:c75b74b601be887d7db7b5cb2cc81e388bda42c71186e98021ad03cdb93fb43f"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -72,36 +72,36 @@
         ["client/src/shared/ui/components","directory","repository.shared-ui-components","repository","ui","structural","optional",null,null,null,"sha256:598171101425ba984660ebc883715dcc5fe7e2027b91105503cdb204d5bb20cf"],
         ["client/src/shared/ui/hooks","directory","repository.shared-ui-hooks","repository","ui","structural","optional",null,null,null,"sha256:b991c7717151929d27e21024dd4834f4c44382615e6e882ca858d79f1150a624"],
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:f3ed2133114a3b0dc5100cc2aa14746597075d7598aef7978b177b461a93f0e2"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:0f95f207270aa76a84f6b96c8c8f4897ca8c1c40034dfcae284d1c86935bf7d3"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:d17c9e1681024303c380b14e6a0736c06ba3a301c0acfe3e394986a0f5d1bc29"],
         ["client/src/features/orders/composition/_injected-operation.example.ts","file","feature.example.injected-operation.composition","orders","composition","example","optional",null,"81ac0b48bac757b4546d57259cb5817363830b2c82e6c388a91c61d3fad5ebc6","sha256:81ac0b48bac757b4546d57259cb5817363830b2c82e6c388a91c61d3fad5ebc6","sha256:0ed62c24b23704eccb287ce5c5aa590a24934de102ca514a527858509b818b0e"],
         ["client/src/features/orders/infrastructure/storage","directory","feature.storage-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:246ca408195fa6afd689c676ee52d70654426614b3161554cc39275a4fa63e2f"],
         ["client/src/features/orders/ui/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:f4e48896c7f6ad4cce497962b6b472ce1f725978d72e5958853c38b7d2a8c367"],
         ["client/src/shared/ui/components/.gitkeep","file","repository.shared-ui-components.gitkeep","repository","ui","structural","optional",null,"2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:9cb8d818ec2dead27f5ac37e92d4a3376f93e094beb7889f441db2f57997b4e9"],
         ["client/src/shared/ui/hooks/.gitkeep","file","repository.shared-ui-hooks.gitkeep","repository","ui","structural","optional",null,"2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2fdb8835f80602708655296ecf01a599378701b060e8ec964b20bc736c3a428e"],
         ["client/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"6d74e5752456330aa86ac2b0d428378954d0407cc7b85f4c58a4c4c2ac9ce990","sha256:6d74e5752456330aa86ac2b0d428378954d0407cc7b85f4c58a4c4c2ac9ce990","sha256:2c6ac1773a647c953fd884016f4dd1f6a39bae7b206042b884f34e4e9be78e03"],
-        ["client/src/features/orders/application/use-cases/_injected-operation.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-ts","orders","application","example","optional",null,"205ba49f4575b8d5b98dde54e49780a3ad5b4b0dc44dde533461fa5eeb7ebb3a","sha256:205ba49f4575b8d5b98dde54e49780a3ad5b4b0dc44dde533461fa5eeb7ebb3a","sha256:d62f1e1459cc2f614581411e9343248245d4732890275aee3b7b23430ff847c1"],
-        ["client/src/features/orders/application/use-cases/_injected-operation.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-types-ts","orders","application","example","optional",null,"e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:be3abfe354b46c133f79ec02c5a253700fb716aa445c6fff143b083272b81a39"],
+        ["client/src/features/orders/application/use-cases/_injected-operation.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-ts","orders","application","example","optional",null,"205ba49f4575b8d5b98dde54e49780a3ad5b4b0dc44dde533461fa5eeb7ebb3a","sha256:205ba49f4575b8d5b98dde54e49780a3ad5b4b0dc44dde533461fa5eeb7ebb3a","sha256:29fd6e4cb9e85a8a755f493e4e5361926b5436c23ae073d2c84293bd4bed4d4a"],
+        ["client/src/features/orders/application/use-cases/_injected-operation.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-types-ts","orders","application","example","optional",null,"e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:244d0106d62cbe92db127cb72533d71cf1b9d4214c897746c3dada735d6ac489"],
         ["client/src/features/orders/infrastructure/storage/_in-memory-operation.example.ts","file","feature.example.injected-operation.adapter","orders","infrastructure","example","optional",null,"69c7b0b65e6038b2e025a1271e1b0bca6b02a128cab0026c6d604220e3689d4e","sha256:69c7b0b65e6038b2e025a1271e1b0bca6b02a128cab0026c6d604220e3689d4e","sha256:50b22bc4d2f74757df76acde13d0118c0a54693ca068289b0e8fe6b26ff5b891"],
         ["client/src/features/orders/ui/components/.gitkeep","file","feature.ui-components.gitkeep","orders","ui","structural","optional",null,"235dc0dd00d1d24addd803e61bbe601bada4b90330171168ad2948dfa35e0a4e","sha256:235dc0dd00d1d24addd803e61bbe601bada4b90330171168ad2948dfa35e0a4e","sha256:a9ee360b321767fbedc819021d54a696b960adb5b91c80025abf5245709c78d3"]
       ]
     },
     "ports-and-adapters-injected-operation": {
-      "designSha256": "sha256:8202bfe6788b4f3249ebff4c38842ff4ccdfb6e636372f51ec70b29a481d9a33",
-      "referencesSha256": "sha256:46deede2fe15f9519479858d5dd04c3c8dee395f314c2bc364c923f5a28125eb",
+      "designSha256": "sha256:5400703888f38fb7dc660a02cb651d3a9e516bc10b8f57558b76be5d781ec653",
+      "referencesSha256": "sha256:610701bd94a17e4e580be6bb486016d9ebed29a78a14144a57f5114ced48b08c",
       "references": [
         {
           "feature": "orders",
-          "nodes": 49
+          "nodes": 54
         }
       ],
-      "fingerprint": "2c179c85d8cd1ad00c7e2de8e9cdc130e18d3a0d28b1c698c1bc506a39794718",
-      "projectionSha256": "sha256:1647206b63175626843c8aa151d452d890be792833489d53a17aaeb7a18993c6",
+      "fingerprint": "10c44bd4ff077fe7157f50e1bbc245cf45a2c97b17e8b940e5d9a64a0a4c83d6",
+      "projectionSha256": "sha256:75907074db91082a830c7dbbf6e92eb209adbd397e72346373f0823bd61540d6",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:806798eae715df65a03bdc71804b68f57a43266b41c9209880c37232c07f788f"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:c75b74b601be887d7db7b5cb2cc81e388bda42c71186e98021ad03cdb93fb43f"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -146,7 +146,7 @@
         ["client/src/shared/ui/hooks","directory","repository.shared-ui-hooks","repository","ui","structural","optional",null,null,null,"sha256:b991c7717151929d27e21024dd4834f4c44382615e6e882ca858d79f1150a624"],
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:f3ed2133114a3b0dc5100cc2aa14746597075d7598aef7978b177b461a93f0e2"],
         ["client/src/features/orders/application/ports","directory","feature.ports-dir","orders","application","structural","optional",null,null,null,"sha256:145170ce7d1a6f650113ec01bad4ed36197edf24d00e50f10277f25230a5167f"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:5f3671904f8f78d29fd2c6f550856e69b23f7b2f71cb0d0b11b3643c19b5ab31"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:fe23c2152867982cff3915e7ed255986697d9e2822ab80340338dc41eabe4a8c"],
         ["client/src/features/orders/composition/_injected-operation.example.ts","file","feature.example.injected-operation.composition","orders","composition","example","optional",null,"152d6d7976babc1dc9af6d35a12aa4437f4af2764c7a965314c11580e75fb426","sha256:152d6d7976babc1dc9af6d35a12aa4437f4af2764c7a965314c11580e75fb426","sha256:261168bbcf924890e7cfe555a0d76596f8538075f5553b4a01062dc79ec4a002"],
         ["client/src/features/orders/infrastructure/adapters","directory","feature.adapters-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:f7fa31704a337b3c8beeab7faf7fa986c420a9fb46bc56acead7cf997c332344"],
         ["client/src/features/orders/infrastructure/api","directory","feature.backend-integration.infrastructure.api","orders","infrastructure","structural","required",null,null,null,"sha256:345fad550cc5b2de0739684d05c3e9b16b51f6b7ae244c35f4739a128937db5d"],
@@ -155,7 +155,7 @@
         ["client/src/shared/ui/hooks/.gitkeep","file","repository.shared-ui-hooks.gitkeep","repository","ui","structural","optional",null,"2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2fdb8835f80602708655296ecf01a599378701b060e8ec964b20bc736c3a428e"],
         ["client/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"6d74e5752456330aa86ac2b0d428378954d0407cc7b85f4c58a4c4c2ac9ce990","sha256:6d74e5752456330aa86ac2b0d428378954d0407cc7b85f4c58a4c4c2ac9ce990","sha256:2c6ac1773a647c953fd884016f4dd1f6a39bae7b206042b884f34e4e9be78e03"],
         ["client/src/features/orders/application/ports/_injected-operation.types.example.ts","file","feature.example.injected-operation.port-contract","orders","application","example","optional",null,"e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:e2b900800a5137b64e229c5bb3c56020644fdbff246c8148ffb40d7ce660c0e4","sha256:64b2748aa1b465d3d637a80f6538330c4c87b383dda9e176f2c7ece0429aa7ce"],
-        ["client/src/features/orders/application/use-cases/_injected-operation.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-ts","orders","application","example","optional",null,"2c22b7659728eed2df9aca6de35a6b0c253ed759417ada68b98c796388e6498c","sha256:2c22b7659728eed2df9aca6de35a6b0c253ed759417ada68b98c796388e6498c","sha256:f0ede8446500dd86b6df5927766103e427da2033324d131a97a35ddde8359ce6"],
+        ["client/src/features/orders/application/use-cases/_injected-operation.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-injected-operation-injected-operation-ts","orders","application","example","optional",null,"2c22b7659728eed2df9aca6de35a6b0c253ed759417ada68b98c796388e6498c","sha256:2c22b7659728eed2df9aca6de35a6b0c253ed759417ada68b98c796388e6498c","sha256:9a30c4853692e58fee6ac82f4d04fe60c3ee8525a63e5200aba1e43e353bd9c6"],
         ["client/src/features/orders/infrastructure/adapters/_http-operation.example.ts","file","feature.example.injected-operation.http-adapter","orders","infrastructure","example","optional",null,"a92ba4cf78dea511dbc055febab9d95d15f99e1fab3b4af65467fbd7c5b07a8e","sha256:a92ba4cf78dea511dbc055febab9d95d15f99e1fab3b4af65467fbd7c5b07a8e","sha256:372c99faaa524e7486092984d4976ae4eb4819640c4a6eaaa50c0e404764ce0f"],
         ["client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts","file","feature.example.injected-operation.adapter","orders","infrastructure","example","optional",null,"1ca2a83ed3e158271a8806713e314edd6dbca298c5f8904f45c4efdb58225fe2","sha256:1ca2a83ed3e158271a8806713e314edd6dbca298c5f8904f45c4efdb58225fe2","sha256:c769461d390656f32304c3b0206a0c49f546c3937b7c36b33ffd60ec7cd6460a"],
         ["client/src/features/orders/infrastructure/api/.gitkeep","file","feature.backend-integration.infrastructure.api.gitkeep","orders","infrastructure","structural","optional",null,"d50864ea040f1cb94450e0ec7c66b93826725a8e8868fc33f09c821a84e621b2","sha256:d50864ea040f1cb94450e0ec7c66b93826725a8e8868fc33f09c821a84e621b2","sha256:335e06eb470a698a910f24134b5252ca624c6108fe86b2816ce1402da881076b"],
@@ -163,22 +163,22 @@
       ]
     },
     "react-starters-off": {
-      "designSha256": "sha256:985b1bd1c537d39be02e364e2c2a41ed0a011ddb622f2a15807428eade47112d",
-      "referencesSha256": "sha256:04f1c946d8592fed479f78785d3b3ff00ce0bb2387d65d35c2c2ec0059ec40da",
+      "designSha256": "sha256:fc4dd1b2326b206c0198d221ec4e71f725440191c186fa50c7ccbeab813cc096",
+      "referencesSha256": "sha256:df4b70fb1dab52a38af4c7e1378304d9f5793e62110a2b72d88430b535d45edb",
       "references": [
         {
           "feature": "orders",
           "nodes": 40
         }
       ],
-      "fingerprint": "a754cd4412ffba4e919c0f1cd8412d2da8efc61a694188c1b64bebe50716a2ea",
-      "projectionSha256": "sha256:2f42518a95961afa6d0e0f3c13b8123471fe5b2f82a12de757d3bae67ce03b4b",
+      "fingerprint": "40dfb17b80a254d5fb14cecec94180e674b4d69d765f6791b0c46db950542f43",
+      "projectionSha256": "sha256:eb815f3b9aaad9cc754d9c16ae6826bbd1d1443c63980bf9f3c263a29b436097",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:6fec9247be546b5d64d75bcec0564946ec4c1a1e5794c94f7abfa810778c603b","sha256:806798eae715df65a03bdc71804b68f57a43266b41c9209880c37232c07f788f"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:6bef046371d9b89ca9b569642ec04e65a76bda5f260f6a0f666f52a99e8d60cb","sha256:c75b74b601be887d7db7b5cb2cc81e388bda42c71186e98021ad03cdb93fb43f"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -224,22 +224,22 @@
       ]
     },
     "react-starters-on": {
-      "designSha256": "sha256:165c119258a2735e030c11b1f383040bed9d63fae6165b8a9862629d4eaae42a",
-      "referencesSha256": "sha256:04f1c946d8592fed479f78785d3b3ff00ce0bb2387d65d35c2c2ec0059ec40da",
+      "designSha256": "sha256:348713d6aad5f348c9bf70bb752f142a1e40692bfd0ab926214fa490c158eb5a",
+      "referencesSha256": "sha256:df4b70fb1dab52a38af4c7e1378304d9f5793e62110a2b72d88430b535d45edb",
       "references": [
         {
           "feature": "orders",
           "nodes": 40
         }
       ],
-      "fingerprint": "bf313e826448ac34543b4d6ef07a132244f2b11ecaa192ce7c4fb09f32b0a1b7",
-      "projectionSha256": "sha256:b69121e2806209db2cdd629b979423497a3c7ca4e815cc79f066af2db4328ce0",
+      "fingerprint": "6317f668c3a3769fae7a76218d6ab2ba6570dc33e3ee48f60c26eb280ced6cdf",
+      "projectionSha256": "sha256:f17ed6bcf4294d0ed51282bddb31602a1f615806b0dc051c7d51ecb24b95b56f",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:cb01b5ef9f3a891ac94090d121ea902886f40cb001c9b536ecab81afdc7f9841"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:7060daf0b855d446376ba38febd8fd7392a94c8d28552c15791a6642c2f4818a"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -290,7 +290,7 @@
         ["client/src/shared/ui/hooks","directory","repository.shared-ui-hooks","repository","ui","structural","optional",null,null,null,"sha256:b991c7717151929d27e21024dd4834f4c44382615e6e882ca858d79f1150a624"],
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:f3ed2133114a3b0dc5100cc2aa14746597075d7598aef7978b177b461a93f0e2"],
         ["client/tests/src/features/orders","directory","tooling.client/tests/src/features/orders","repository","directory","structural","optional",[],null,null,"sha256:9ea2adeae95a0e7bcdf8dd9f9afb5ceea709cc3e8cdd6d7979f8a524e31f393e"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:c805f1002227111657c0aee7dd70aab3535b45a72021a904e7845b1976e51fea"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:08111392c42f27ba15a33117bed67fd6d83d7f27c904495fd25d8fc226e847d1"],
         ["client/src/features/orders/composition/create-feature.ts","file","feature.create-feature","orders","composition","starter","optional",null,"a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:ae623873036233431d37781144ffa0b574f3761aff1b28d23bbccba14cc5e777"],
         ["client/src/features/orders/composition/greeting-feature.tsx","file","feature.composition.react-greeting-feature-tsx","orders","composition","starter","optional",null,"1dc5ee76abc867cc6d081979ee04f1c04b8c78f442750b2a662250a5011fcee9","sha256:1dc5ee76abc867cc6d081979ee04f1c04b8c78f442750b2a662250a5011fcee9","sha256:3dd34999777ec47405a0581e105410c9bad59e6e63bd35589acae3de2044321a"],
         ["client/src/features/orders/domain/greeting.ts","file","feature.domain.react-greeting-ts","orders","domain","starter","optional",null,"552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:6d00eafc3cebe54f8f63473c1d07e9532ba9cfd372691de3ea38fc800a50be1d"],
@@ -302,7 +302,7 @@
         ["client/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:c18bd0bedfffd5a222a79774632c3cec7bc8cd819cfae1024614f1e86cff58e5"],
         ["client/tests/src/features/orders/domain","directory","tooling.client/tests/src/features/orders/domain","repository","directory","structural","optional",[],null,null,"sha256:9e92e484d76387a2961c8da191b02b78cadde41c585b1c65c3b604b491be60bf"],
         ["client/tests/src/features/orders/ui","directory","tooling.client/tests/src/features/orders/ui","repository","directory","structural","optional",[],null,null,"sha256:7517d78b353c5b4675b9cb6e4d9e7ff1f09e2aea7a9ac09c417e24aba903678d"],
-        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:3eb993c4d20c8e0684f9bdfd4bf87d0f1471cff708f7a89b768048ea309cc355"],
+        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:d6d517f59c983b41e320c637a98e15d700c9ccd5b897ec5b79a492c7e6dde233"],
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:746d2431dd10b26d66e290451a343e0d580ff07bc096012575bfb8debc49854a"],
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:9e7ae2bd62420058d57bf645e4a77f872f5aac1a092eef9e73901752cabfe83a"],
         ["client/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:f1b2b01890b242b0ebad08f1d28bb3f5209119c871d2b5ad944a6b0cd0fcdc3e"],
@@ -313,22 +313,22 @@
       ]
     },
     "react-state-example": {
-      "designSha256": "sha256:68836ead1d48eeb037d737e75eeff11e8064fd03de1f23bc89644cee709f64b1",
-      "referencesSha256": "sha256:4363542c5fc3759e8e7bcda4322e2b82ea369186399e72db617ed6a01637ca37",
+      "designSha256": "sha256:1822728340ca03a1d02c39228939b619c1b45963ec45a90864a1370f601e0426",
+      "referencesSha256": "sha256:48e36ff800805415427f94c927826884d32c51309776699365c96b9477fb795f",
       "references": [
         {
           "feature": "orders",
           "nodes": 53
         }
       ],
-      "fingerprint": "4e303422a21dd1ee30b7803a00abd1349685e465f8951d6b67ad6962824e856a",
-      "projectionSha256": "sha256:e7f3a1e97fd0c846e3c6fe87826fd1f455c84c271e0a3a3c80f6378e09ed8d3c",
+      "fingerprint": "bdb67c01c6ec466e4aee25e073fa7a7283e183ea7250984842031d8aa35415fa",
+      "projectionSha256": "sha256:1c28b0cc563a60b3a6676e48faffca2b0b1a15e8ae42f58d2670fe95edcb7fd6",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:cb01b5ef9f3a891ac94090d121ea902886f40cb001c9b536ecab81afdc7f9841"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:7060daf0b855d446376ba38febd8fd7392a94c8d28552c15791a6642c2f4818a"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -379,7 +379,7 @@
         ["client/src/shared/ui/hooks","directory","repository.shared-ui-hooks","repository","ui","structural","optional",null,null,null,"sha256:5ba8ca484ac9b49eada4a2be3a4b051f0380c34705f86dcbe787f6c262ef46e0"],
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:37d70bac818b96f7fdfb1f24aa3bb6d60dadb1adfabe9cb8d91ca926de91f47b"],
         ["client/tests/src/features/orders","directory","tooling.client/tests/src/features/orders","repository","directory","structural","optional",[],null,null,"sha256:9ea2adeae95a0e7bcdf8dd9f9afb5ceea709cc3e8cdd6d7979f8a524e31f393e"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:d0f68acfae9df6aef5038628c2363c85583981b8782bb50373a1d0d34746b33a"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:571423ce226c1ab56573f8f39c761f48d3e74c85cdf25aa7b87ac76c7ee24ec6"],
         ["client/src/features/orders/composition/_product-filters-scope.example.tsx","file","feature.composition.example-product-filters-product-filters-scope-tsx","orders","composition","example","optional",null,"91bdbb24eaac507def8f1690711dd6610d8743c2d9dfb0cf468d5f59b5296003","sha256:91bdbb24eaac507def8f1690711dd6610d8743c2d9dfb0cf468d5f59b5296003","sha256:0f080e72c6cb9f33702ee9a5fe0e974d71afe168016ff922865f0db87f2dda40"],
         ["client/src/features/orders/composition/_product-filters.example.tsx","file","feature.ui-state-demo.composition","orders","composition","example","optional",null,"6db0751839b12c5ab16c4612cde799e29c8a72e23c4b8a60f5fcfa750fa488ab","sha256:6db0751839b12c5ab16c4612cde799e29c8a72e23c4b8a60f5fcfa750fa488ab","sha256:b028080832b7a093e5c747ff50a6a2b9a7a133bb8f1bc420ebcf8f2fe5eeb3b9"],
         ["client/src/features/orders/composition/create-feature.ts","file","feature.create-feature","orders","composition","starter","optional",null,"a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:178c702ddd23a33ac5f48e53683e55d04ad0ce43192ce82a16bc347b803fb9d7"],
@@ -396,7 +396,7 @@
         ["client/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:254e9ac7d1016a1553c492f765598e4aded851bf1c3aeb2b6b46672086dfe945"],
         ["client/tests/src/features/orders/domain","directory","tooling.client/tests/src/features/orders/domain","repository","directory","structural","optional",[],null,null,"sha256:9e92e484d76387a2961c8da191b02b78cadde41c585b1c65c3b604b491be60bf"],
         ["client/tests/src/features/orders/ui","directory","tooling.client/tests/src/features/orders/ui","repository","directory","structural","optional",[],null,null,"sha256:7517d78b353c5b4675b9cb6e4d9e7ff1f09e2aea7a9ac09c417e24aba903678d"],
-        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:d27cc785499252ddaa51e036c57475246576221abace77dd5ea21e310e8d03e6"],
+        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:fd16f1a123645d671457d72490ea4dd6d134d13cffcb2079e80c5233c5546c1e"],
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:d8490f2d3f02ff6382eaf8074f84f6ddc699ae8b4285294dd792b644fdb75845"],
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:e91df7413d9a1b8696d1c88be0c4da384ce5b67f72071eee7241d4413ce69d44"],
         ["client/src/features/orders/ui/components/_product-list.example.tsx","file","feature.ui-state-demo.selection-panel","orders","ui","example","optional",null,"9509a8cedc050e0295b3a4fce65c7676a5c819c664a1d3718333ed29e63f92c5","sha256:9509a8cedc050e0295b3a4fce65c7676a5c819c664a1d3718333ed29e63f92c5","sha256:b124388f46d1ae22db087588534b25718f6c8fc18762d9773877288c0de1fe8f"],
@@ -424,8 +424,8 @@
       ]
     },
     "renamed-paths-and-feature-overrides": {
-      "designSha256": "sha256:dd34521039d3c456b6e241e1d4103676a79fd319afde64ebc7a3675ca568c792",
-      "referencesSha256": "sha256:96171f1eebb53013bafb4a8564bf4a228be80c08006deb4c31e8d8f77b8172d5",
+      "designSha256": "sha256:d3e69d92a7423dbbc9cc5ba5d27b03b0ba2f6c4396c0734bf29f49adb0339f93",
+      "referencesSha256": "sha256:d8e84f84160b01cb33d804f994a58feccddbf3f939ed0ce7d9641babe5f0136b",
       "references": [
         {
           "feature": "catalog",
@@ -436,14 +436,14 @@
           "nodes": 45
         }
       ],
-      "fingerprint": "c34b725a5c308abfacc3dfe52b0d2391a3e4a83088ee8d05ab13b8202a82b274",
-      "projectionSha256": "sha256:96bcc1a76196235c3032abda3652b337a1655e2f240091904ace1891fdee4020",
+      "fingerprint": "44a0b453c319a9ee82083c6f891c51b13f8f79727d0abfcd9d34f1a691aec4bf",
+      "projectionSha256": "sha256:e03f866369c3f913ae431b116544cddfd726a5f20a949df06d05b362f1453f64",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:eb9e1c314b8caa63d1770fa7a03bd9cbdeeb1e67b4c8a3b461025e43cf4f079f"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:1465d966d3b5d2ab66dcc6457f58b66e10d349f4777030e22dfdb75123f5dd6c"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:83ab1f13778cf995e464076085491e2caa22a4e20f7a9a2be3f8035980753915"],
         ["modules","directory","repository.packages","repository","packages","structural","optional",null,null,null,"sha256:6808aacaf39af5ed6edfab1d45a13c16411076b1c4c71c72222f4f8520f46b74"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"68ed1d645e6aa234dc3cc48fa05bdabf533d21f4e0c050cf5f58a38d1d0a1717","sha256:68ed1d645e6aa234dc3cc48fa05bdabf533d21f4e0c050cf5f58a38d1d0a1717","sha256:e7f193caa990f6d0c33efb106443f06d310e691a55e49ac64377418393fdcc96"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"c14eaa6e0e87f2950b3ba00ec3ca02f794b2e4de5825ce70f5c3980eb1f756d7","sha256:c14eaa6e0e87f2950b3ba00ec3ca02f794b2e4de5825ce70f5c3980eb1f756d7","sha256:9640a0476041861387e370615a66a5c299ed8e7a571624f2752ca50fccf14cfc"],
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:d557016db253327e59636b2f930ba20dcf8c3bd8939aee543d8b0482a86d30f7"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"1a6406062ab36b2053956f2ccc983e93535afe94f60545e5caa610a7409f7712","sha256:1a6406062ab36b2053956f2ccc983e93535afe94f60545e5caa610a7409f7712","sha256:319c8ffeef0092f43474e57486c5341213e55b77e02624e4bad41cf32f960291"],
         ["web","directory","tooling.web","repository","directory","structural","optional",[],null,null,"sha256:dafd34455addc6fc9e4fdfd29589ba0816a8c69eccb1f7a69bdc9c111c2e570c"],
@@ -519,7 +519,7 @@
         ["web/storefront/src/features/catalog/model/greeting.ts","file","feature.domain.react-greeting-ts","catalog","domain","starter","optional",null,"552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:3695ec32cb3dfdb2e7f7ea8aaeb6abda61f7d1c0152215f9d390bd921bd9b0be"],
         ["web/storefront/src/features/catalog/model/model.ts","file","feature.domain-model","catalog","domain","starter","optional",null,"e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:781b54e3c73d62c17da39e9d5fcad8411084a20a23a48a2c94a5a87b264791ec"],
         ["web/storefront/src/features/catalog/ui/components","directory","feature.ui-components","catalog","ui","structural","optional",null,null,null,"sha256:6212b678c0661b09eafb242fe3057b9997eb4ea3c0516b6b9ef6da183adc342c"],
-        ["web/storefront/src/features/catalog/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","catalog","application","structural","optional",null,null,null,"sha256:1136bde3559a2dd75b3fe242745fa3d1d9215c4d2eddbde40f2dcd88a09cbf30"],
+        ["web/storefront/src/features/catalog/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","catalog","application","structural","optional",null,null,null,"sha256:054f46d5fb5dc54bfd1f81af13f30faeab89fafaa05955bd71268a58e780f3ce"],
         ["web/storefront/src/features/orders/adapters/api","directory","feature.backend-integration.infrastructure.api","orders","infrastructure","structural","required",null,null,null,"sha256:9347041cd7b1e2019fefb05ea8643ae36e7dee2d177a2e19f425c4f4a5d48cad"],
         ["web/storefront/src/features/orders/adapters/storage","directory","feature.storage-dir","orders","infrastructure","structural","optional",null,null,null,"sha256:d695b0ac367eb4f0e1f47ee36779c25c877d2a649613e95ca7a1a30e65171425"],
         ["web/storefront/src/features/orders/assembly/_orders-feature.example.tsx","file","feature.composition.example-tanstack-query-orders-orders-feature-tsx","orders","composition","example","optional",null,"b87bc9a7a08a91b8960adaea0e8949366d9b1de5513a12367879fbd0fa68767e","sha256:b87bc9a7a08a91b8960adaea0e8949366d9b1de5513a12367879fbd0fa68767e","sha256:64acc87881631e0d4a06fd0e740b768f3bbabdb25cd09e42e42a18047ec1931b"],
@@ -531,7 +531,7 @@
         ["web/storefront/src/features/orders/model/greeting.ts","file","feature.domain.react-greeting-ts","orders","domain","starter","optional",null,"552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:552bf7b0d35d9856ba4433ba4418304e30c611d31680d5b43236d4cf37cf4c8a","sha256:b796646113036feeb48c23610be299df775b7a2463823ea6176adaef10b29755"],
         ["web/storefront/src/features/orders/model/model.ts","file","feature.domain-model","orders","domain","starter","optional",null,"e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:e03917ffc8fbb926837633985815c829057229b629f367093b32ae2acfb7e033","sha256:a9b4a151cf254d6d6f30e12e9ebc8fb2a6b34979e02b02c753cc9d94ffb241c9"],
         ["web/storefront/src/features/orders/ui/components","directory","feature.ui-components","orders","ui","structural","optional",null,null,null,"sha256:00d6b5f8b904c54e1de904156ebee4dbcde9b596cf4d425390737991d48816f3"],
-        ["web/storefront/src/features/orders/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:d377476b1065cfc4d2ae302c7caf2039dec02201ab032cc0d81c07d9c2cd4a36"],
+        ["web/storefront/src/features/orders/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:777899df3a458099e567b8ae9715358fd791638223cef5b1d2756e8aac9ac3e0"],
         ["web/storefront/src/shared/ui/components/.gitkeep","file","repository.shared-ui-components.gitkeep","repository","ui","structural","optional",null,"2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:c4fedaeeb1947409d064948ac645b8fc17daaee415de280ac9ddfc431540a793"],
         ["web/storefront/src/shared/ui/hooks/.gitkeep","file","repository.shared-ui-hooks.gitkeep","repository","ui","structural","optional",null,"2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:93e1f87bbbbe5b111fdca80a24f3244953c1bd90002e731d49d7ddb792bf0422"],
         ["web/storefront/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:eeaef5a15e5c15307e8f2b9dc9f7dda12affba22cf62468d17693b5b17619b76"],
@@ -544,7 +544,7 @@
         ["web/storefront/src/features/catalog/adapters/storage/storage.ts","file","feature.storage-file","catalog","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:9d2e1c5f35c80edbc77633cef6a996fd5b3ecfa5f5c1a2830b5787cb8efacf9d"],
         ["web/storefront/src/features/catalog/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","catalog","ui","starter","optional",null,"b4f06f37ec4f756dcf2eddaa483e968347b4e283b02cea1e1dad4a9b503b74c2","sha256:b4f06f37ec4f756dcf2eddaa483e968347b4e283b02cea1e1dad4a9b503b74c2","sha256:e7f7d23d3b0bb786e664fbda1197cb863a0616bc28dd172ff49bf91b83a02994"],
         ["web/storefront/src/features/catalog/ui/components/view-model.ts","file","feature.view-model-colocated","catalog","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:ec3afa6d415193fbf6d04a38ec9dada9beb0d62946c6c9607759a4631094ecbf"],
-        ["web/storefront/src/features/catalog/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","catalog","application","starter","optional",null,"065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:2fd10fff1e87557b5d1b7cfc164c7867a5b3ae038ada6405d519f683c36ac5ae"],
+        ["web/storefront/src/features/catalog/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","catalog","application","starter","optional",null,"065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:065c1fabb0e2206276d49d8d56843a76d6b34556d484811425dfd16c79d53077","sha256:3ae53176542f5d808a12d04ea256f0b49bc9738c8ecea9913b8896d2f5d5471e"],
         ["web/storefront/src/features/catalog/use-cases/use-cases/use-cases.ts","file","feature.use-cases","catalog","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:cfa894d24c7849b85f0706c81a5dfbd5e3f3b3553e982b73d770af66b82f918e"],
         ["web/storefront/src/features/orders/adapters/api/_change-order-status-api.example.ts","file","feature.backend-integration.infrastructure.api.example-tanstack-query-orders-change-order-status-api-ts","orders","infrastructure","example","optional",null,"f379f90ab33173fe85d27457bddd3cbeb5fb6effec951be02cb38eef1c87048e","sha256:f379f90ab33173fe85d27457bddd3cbeb5fb6effec951be02cb38eef1c87048e","sha256:b72b3fe170e8b6dc0e8de107e9f279abeaea65f197a8968aad0dfa0553dbf6a2"],
         ["web/storefront/src/features/orders/adapters/api/_list-orders-api.example.ts","file","feature.backend-integration.infrastructure.api.example-tanstack-query-orders-list-orders-api-ts","orders","infrastructure","example","optional",null,"cfb98811b80180ac6731fabf37c8c8412b5b5e081c28d0b1ce77eaa6e75f6bf3","sha256:cfb98811b80180ac6731fabf37c8c8412b5b5e081c28d0b1ce77eaa6e75f6bf3","sha256:f35f0ca1a103b172167d0ffe44e3125f8cf3a1f3d8ce42b177ae52e3361b8f72"],
@@ -555,10 +555,10 @@
         ["web/storefront/src/features/orders/ui/components/_order-list.example.tsx","file","feature.ui-components.example-tanstack-query-orders-order-list-tsx","orders","ui","example","optional",null,"43ec376ea87e585dc5b9d1334fb71d74336374a4d262f2a8c671edb6153874e4","sha256:43ec376ea87e585dc5b9d1334fb71d74336374a4d262f2a8c671edb6153874e4","sha256:ad7def132ae8aefc263f2e127b03f12dda3c4edb50a533d54eee8e680d3d7802"],
         ["web/storefront/src/features/orders/ui/components/greeting-form.tsx","file","feature.ui-components.react-greeting-form-tsx","orders","ui","starter","optional",null,"c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:c0d624ec04b43b0486bc9b59cf0dee3a4089280166e49932d394e68872b4c8ab","sha256:833c555536e9563bb18554b74fa8cff5d03fda0536a0a7d4b6b839c74474bc30"],
         ["web/storefront/src/features/orders/ui/components/view-model.ts","file","feature.view-model-colocated","orders","ui","starter","optional",null,"0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:0b967b346223b38bb01dad66900964e376a0d5f70dddb4ae7d451099b2b2d5b9","sha256:719125bdf047c4cb26c88617b89490b45f25986dc811d9b3e1078bc94235ecb0"],
-        ["web/storefront/src/features/orders/use-cases/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:e20c163db096ccdee442f183e889f8ba9624952a58899c313d20ad6e265dc5b4"],
-        ["web/storefront/src/features/orders/use-cases/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:82c6b97eec550d8d636f22491e1c637b5581f95670aea431ec91368cf823a7f3"],
-        ["web/storefront/src/features/orders/use-cases/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:039d4c12ce4a4b7393835dbf77350f857f0699efeafaee641942494a81a43a06"],
-        ["web/storefront/src/features/orders/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:f7dfbd19637e781c740921d716c859c883244b931102504f6bd149b9cc0f10db"],
+        ["web/storefront/src/features/orders/use-cases/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:f6293c461dbc8dcdf61f60284cccbd850da861e616c73cdfbffcfac5c9e7be48"],
+        ["web/storefront/src/features/orders/use-cases/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:cf75a4f0919e1444ef4dd03fc9da8cf1f503328a3c53a4eb9a53be79cb4c459b"],
+        ["web/storefront/src/features/orders/use-cases/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:eed668bea14efd8a9a9979ea0dfef1c5351c07704fd03d980fea62e247ce3a4e"],
+        ["web/storefront/src/features/orders/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:bd9a00ec2ede9ba0a791cf7e14de07cc22d558ef40631ecd39ced1986090f8d5"],
         ["web/storefront/src/features/orders/use-cases/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:32747f3f9255fd3efe76e7c7f684fbf651115a9fbe6537c75f43ccf73d15b65d"],
         ["web/storefront/tests/src/features/catalog/model/greeting.unit.test.ts","file","testing.web/storefront/tests/src/features/catalog/model/greeting.unit.test.ts","catalog","tests","starter","optional",[],"c4bd705d6cd738015c78147fbbb14eb80fd4df2e72ad2ed7592bcbb876066b0e","sha256:c4bd705d6cd738015c78147fbbb14eb80fd4df2e72ad2ed7592bcbb876066b0e","sha256:104deb6b5e71fa6b5723e365c971f2efc855db709b89a6c8bb70fccc4791dca3"],
         ["web/storefront/tests/src/features/catalog/ui/components","directory","tooling.web/storefront/tests/src/features/catalog/ui/components","repository","directory","structural","optional",[],null,null,"sha256:a8c9bc9f3dd988f117f7c7c00c4160092d01ca1c10cf7328e6a5a00eb5df721b"],
@@ -572,22 +572,22 @@
       ]
     },
     "zustand-state-examples": {
-      "designSha256": "sha256:5c420148f63a542abfd3fbbe6d1664cbd914b8dc373b4810aef1d92962fc86f4",
-      "referencesSha256": "sha256:0767072051424ca98279678a5bfb22280cf65839d6db1faa6d4444a21593f951",
+      "designSha256": "sha256:ce83deca4e5bd0c45648f3fae7589c757800d7ec3d8b237704f133aa765f7bd8",
+      "referencesSha256": "sha256:ed434f541058912f31eb7ae253772e917741779b0c26e748c6c9172a193d2257",
       "references": [
         {
           "feature": "orders",
           "nodes": 53
         }
       ],
-      "fingerprint": "e22ebd3ef91e778f73d54d572ad549eb360430777d67f0556672d8453bc3bdfe",
-      "projectionSha256": "sha256:59484091235ee32309e19bc7224fcca8261da28136207bc59eca10c7df868e7f",
+      "fingerprint": "a8d1114e3c48d1bf85a016385519098a17367d23e8494d441dc04c2a6ad69939",
+      "projectionSha256": "sha256:455d89b39995f12aa7113d244f438314f530ce9000050b2ac712b8f79b90634f",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:cb01b5ef9f3a891ac94090d121ea902886f40cb001c9b536ecab81afdc7f9841"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:7060daf0b855d446376ba38febd8fd7392a94c8d28552c15791a6642c2f4818a"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -639,7 +639,7 @@
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:37d70bac818b96f7fdfb1f24aa3bb6d60dadb1adfabe9cb8d91ca926de91f47b"],
         ["client/tests/src/features/orders","directory","tooling.client/tests/src/features/orders","repository","directory","structural","optional",[],null,null,"sha256:9ea2adeae95a0e7bcdf8dd9f9afb5ceea709cc3e8cdd6d7979f8a524e31f393e"],
         ["client/src/features/orders/application/state","directory","feature.application-state-root","orders","application","structural","required",null,null,null,"sha256:8f6d666d85f885d8fa926e63bfa1faba95b8aecfb887283e2795d6feb93ee971"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:3af1c927e7fb3c75709dc6e9d067d405ab91b49db9c525e73e3aeeef5e3a31f5"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:747e43780df76a956896b48d1642a2f7acae862b7a6351b576ca187cf06a6cd2"],
         ["client/src/features/orders/composition/_cart-scope.example.tsx","file","feature.composition.example-cart-state-cart-scope-tsx","orders","composition","example","optional",null,"9fb7c51619499ea132dfccb20e8864cad446e01b394b3b4753bfcc8c0efa77a1","sha256:9fb7c51619499ea132dfccb20e8864cad446e01b394b3b4753bfcc8c0efa77a1","sha256:7256b804947ea7f4f5ec4c069d6b29c2e9484e2b81b86175dce3e9190483b640"],
         ["client/src/features/orders/composition/create-feature.ts","file","feature.create-feature","orders","composition","starter","optional",null,"a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:19e326a0f724f012debc406490180bc93b333f6e5e8765f55d43556fb58f85f8"],
         ["client/src/features/orders/composition/greeting-feature.tsx","file","feature.composition.react-greeting-feature-tsx","orders","composition","starter","optional",null,"dfeade597608d1faa0e7f1fab676247533404ad5a69c651d1e9165eae2000e64","sha256:dfeade597608d1faa0e7f1fab676247533404ad5a69c651d1e9165eae2000e64","sha256:8a5dc864fea2af2cddaa60c32f0d105f121784a69a2748fe89c088085c78a194"],
@@ -657,7 +657,7 @@
         ["client/tests/src/features/orders/domain","directory","tooling.client/tests/src/features/orders/domain","repository","directory","structural","optional",[],null,null,"sha256:9e92e484d76387a2961c8da191b02b78cadde41c585b1c65c3b604b491be60bf"],
         ["client/tests/src/features/orders/ui","directory","tooling.client/tests/src/features/orders/ui","repository","directory","structural","optional",[],null,null,"sha256:7517d78b353c5b4675b9cb6e4d9e7ff1f09e2aea7a9ac09c417e24aba903678d"],
         ["client/src/features/orders/application/state/store","directory","feature.client-state.application.state","orders","state","structural","required",null,null,null,"sha256:27f77d1876e55630da0503117722fec0079801cbf431a96dd0acb1d98abe6be8"],
-        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:07b2b6541761f444db24c42d74294ff85b465ee67ea46f76a7bcb59931dfc6d9"],
+        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:1daafdf6efdaf73b9f92fc7981d4b24f159eb37e272e32727b77da72cafdb714"],
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:ebc72e9a18b800d1faf05c32d34c7584a8e352951d81bd77610743b3fb2b6f4a"],
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:e91df7413d9a1b8696d1c88be0c4da384ce5b67f72071eee7241d4413ce69d44"],
         ["client/src/features/orders/ui/components/_shopping-cart.example.tsx","file","feature.ui-components.example-cart-state-shopping-cart-tsx","orders","ui","example","optional",null,"f56f21509b3831385808dd2f42ef4b08793c1ec0c7caba906fa214786ccce632","sha256:f56f21509b3831385808dd2f42ef4b08793c1ec0c7caba906fa214786ccce632","sha256:445f84f2bb586492ae4ddda32502c8a328b7ea346c86c01688027c1f70e2553e"],
@@ -688,22 +688,22 @@
       ]
     },
     "tanstack-query-example": {
-      "designSha256": "sha256:099503606580023759e2248a39ba7f19a609d547d0e4b84b386e40add659dc2a",
-      "referencesSha256": "sha256:821f88e790df5d80216e1ee57dc47cc77e696cfad165e1b7b9ba052e9e126a29",
+      "designSha256": "sha256:9ddb64714c130a3e318016a17d99b4e7b92aa1bb0c26075360b43bab50de05d1",
+      "referencesSha256": "sha256:799fb792eb46e3b14a4bc553f143d0733d0b214ea67cb77b540dcd917fd118b5",
       "references": [
         {
           "feature": "orders",
           "nodes": 44
         }
       ],
-      "fingerprint": "1437b455fee3bcc66beb2b425c6453c933135f0b68f522abf6c023a544e5409b",
-      "projectionSha256": "sha256:6ea42148f1045248bdc1ed7c3b5d1d37a4b8af3c7740ed0a6049156340c05ca6",
+      "fingerprint": "55e4ab877aee25c107e3b575304709290816bb39851b874a32695ed2dd67120a",
+      "projectionSha256": "sha256:b5fc07c7a5d96d3361309dae060c9037a3131e162dcb9d71c41df3e9c5b0017e",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:cb01b5ef9f3a891ac94090d121ea902886f40cb001c9b536ecab81afdc7f9841"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:7060daf0b855d446376ba38febd8fd7392a94c8d28552c15791a6642c2f4818a"],
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:a760410c31fe77ef3820f321ec410f4f03e5b12b09fb9a04edb0ec9839da3026"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
@@ -761,7 +761,7 @@
         ["client/src/shared/ui/hooks","directory","repository.shared-ui-hooks","repository","ui","structural","optional",null,null,null,"sha256:b991c7717151929d27e21024dd4834f4c44382615e6e882ca858d79f1150a624"],
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:f3ed2133114a3b0dc5100cc2aa14746597075d7598aef7978b177b461a93f0e2"],
         ["client/tests/src/features/orders","directory","tooling.client/tests/src/features/orders","repository","directory","structural","optional",[],null,null,"sha256:9ea2adeae95a0e7bcdf8dd9f9afb5ceea709cc3e8cdd6d7979f8a524e31f393e"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:7b8693554b081b36a8009075dd08df912986e016f7e2ff201e9999f0e980f45b"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:59cac41bc2d222a16cab901a0e7cc17786ed13fe46dd415e3dfc56ac47f110ef"],
         ["client/src/features/orders/composition/_orders-feature.example.tsx","file","feature.composition.example-tanstack-query-orders-orders-feature-tsx","orders","composition","example","optional",null,"e9103aa20e9599d5cecac54d08a1cec78d7626b92b5b428418d1ac8489ddd072","sha256:e9103aa20e9599d5cecac54d08a1cec78d7626b92b5b428418d1ac8489ddd072","sha256:be02f3b6fdbd9c0aff43d4530685891df5d5d0d483d3460b0ffc3ebc84164cf1"],
         ["client/src/features/orders/composition/_orders-query-options.example.ts","file","feature.composition.example-tanstack-query-orders-orders-query-options-ts","orders","composition","example","optional",null,"efbee5a1b4554ec80bee203307f1c6e357fe231449d6e28d4e0c838f7159b707","sha256:efbee5a1b4554ec80bee203307f1c6e357fe231449d6e28d4e0c838f7159b707","sha256:ec3c7b7646187f5d9ba7af2f1224b395483426bf792e40ae06324fa46fc801e2"],
         ["client/src/features/orders/composition/create-feature.ts","file","feature.create-feature","orders","composition","starter","optional",null,"a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:34d0a1f99bd9eb561262559d05590b6d88255455ca93c4aa81c62b190b79c650"],
@@ -778,10 +778,10 @@
         ["client/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:c18bd0bedfffd5a222a79774632c3cec7bc8cd819cfae1024614f1e86cff58e5"],
         ["client/tests/src/features/orders/domain","directory","tooling.client/tests/src/features/orders/domain","repository","directory","structural","optional",[],null,null,"sha256:9e92e484d76387a2961c8da191b02b78cadde41c585b1c65c3b604b491be60bf"],
         ["client/tests/src/features/orders/ui","directory","tooling.client/tests/src/features/orders/ui","repository","directory","structural","optional",[],null,null,"sha256:7517d78b353c5b4675b9cb6e4d9e7ff1f09e2aea7a9ac09c417e24aba903678d"],
-        ["client/src/features/orders/application/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"54cb17b4194b47612eed83b389b4c6b9f257d00df0d1cb2c2194207971fdd606","sha256:54cb17b4194b47612eed83b389b4c6b9f257d00df0d1cb2c2194207971fdd606","sha256:7319218bd2a85811cde076bce7181358d7c71a6902635e03a544bd8f67cbca05"],
-        ["client/src/features/orders/application/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"6318ba9ddade8fd6341e47e09802df43017df485176411921cad0f46729fd36e","sha256:6318ba9ddade8fd6341e47e09802df43017df485176411921cad0f46729fd36e","sha256:8409ca4587957732953cb0ac92a0cb230e08916db078bc95c6e4335c98207013"],
-        ["client/src/features/orders/application/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"02a77fc0a8be5910f10ebe0406457a0dfeac66d3230da581eca7cb346f1f2173","sha256:02a77fc0a8be5910f10ebe0406457a0dfeac66d3230da581eca7cb346f1f2173","sha256:248e72c6f5ad18796e46a16602f2d28c654e6deb0f6ad91f291e96514e4d9e2c"],
-        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:23c5de890514f83555d6b880ca68cb7cd19b32aed68ec114cf96d23702af0082"],
+        ["client/src/features/orders/application/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"54cb17b4194b47612eed83b389b4c6b9f257d00df0d1cb2c2194207971fdd606","sha256:54cb17b4194b47612eed83b389b4c6b9f257d00df0d1cb2c2194207971fdd606","sha256:d6892d011df6cff7fff9ec415a9793a9fd50a7722297fea692bd178c5f7f14b9"],
+        ["client/src/features/orders/application/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"6318ba9ddade8fd6341e47e09802df43017df485176411921cad0f46729fd36e","sha256:6318ba9ddade8fd6341e47e09802df43017df485176411921cad0f46729fd36e","sha256:5ff2f63a584f1efaa02e6a7a6bca907ec7c60827d71ced37487aa9ffb2137683"],
+        ["client/src/features/orders/application/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"02a77fc0a8be5910f10ebe0406457a0dfeac66d3230da581eca7cb346f1f2173","sha256:02a77fc0a8be5910f10ebe0406457a0dfeac66d3230da581eca7cb346f1f2173","sha256:6b1fd50aefc1597b55fc45e4faf4b2cecfa0735964176e210164e6af0ebe2974"],
+        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:ef16d243c79bca303d08dc642aecf416790d9c3767d313b236b8da3c784b9b9a"],
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:dd6b5994b76a40181b103b02668d5f23b97bd96bc81963e10d3ad072e2693001"],
         ["client/src/features/orders/infrastructure/api/_change-order-status-api.example.ts","file","feature.backend-integration.infrastructure.api.example-tanstack-query-orders-change-order-status-api-ts","orders","infrastructure","example","optional",null,"f379f90ab33173fe85d27457bddd3cbeb5fb6effec951be02cb38eef1c87048e","sha256:f379f90ab33173fe85d27457bddd3cbeb5fb6effec951be02cb38eef1c87048e","sha256:af80ded032cf928a349206af3827250c28bd726b43362ed759a84b19967cd5ec"],
         ["client/src/features/orders/infrastructure/api/_list-orders-api.example.ts","file","feature.backend-integration.infrastructure.api.example-tanstack-query-orders-list-orders-api-ts","orders","infrastructure","example","optional",null,"cfb98811b80180ac6731fabf37c8c8412b5b5e081c28d0b1ce77eaa6e75f6bf3","sha256:cfb98811b80180ac6731fabf37c8c8412b5b5e081c28d0b1ce77eaa6e75f6bf3","sha256:234400f73e44b6f829792a1def4379c1b3f44991d4f4f0151a3759e09e1af346"],
@@ -800,22 +800,22 @@
       ]
     },
     "xstate-workflow-example": {
-      "designSha256": "sha256:d2fefbd2a15d5898aaac467d026d976939d1478aa38bb0988c188c3f0fe376ba",
-      "referencesSha256": "sha256:b7eb7c67bcca2e353f3919d430cb030babdeaa47801781cd90472786a8f7b948",
+      "designSha256": "sha256:323dc2ceae6989e31b874b4d25d9da3707aa7114959e8a164388c13c4d021da6",
+      "referencesSha256": "sha256:45ee118235d8c78f9dab987169d18498924d0bda46dd74eb63bfcbde4db98b4b",
       "references": [
         {
           "feature": "orders",
           "nodes": 47
         }
       ],
-      "fingerprint": "9d388d11f8c56584dc412d1cf43947b934c8bfcb99a92b04ef6bbdbc3f3efce7",
-      "projectionSha256": "sha256:e98cfe694ef3df66bc9e601a7a4384feab03b0f0dfa105ca381728576823948a",
+      "fingerprint": "2f2ca395845cc59626520a6e72d07d6dd2101066106f588314c06943cea42e33",
+      "projectionSha256": "sha256:77f6758ec0e14d68f826cbbcab907ea96bf5d08e3f97e47034178b385b3063df",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:5ef1dbe9e8c0b4c9fc64975d9bd475b23476e5f3f77e55c803ea4f87f73e0319"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:cede51b2c1cdcf77e0603c5b74e7e59b9e31298611a618bf99fc7cad9c570a81"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:bf914d85852a29d668182dcf7572e4332b2da3c200b6485257a4b0ada88f9823"],
         ["client","directory","tooling.client","repository","directory","structural","optional",[],null,null,"sha256:0264dca981144caac504536ace03fbc92e2971cf4d57c1d2d592a6d1b3203fdc"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:0416cbd256e9c10338643f2d624550a32ce15279b38db8af448b740d39078bc6","sha256:cb01b5ef9f3a891ac94090d121ea902886f40cb001c9b536ecab81afdc7f9841"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:65cf02cf9941014f756583a33ad577675264edeeaf150a7eb7545060d6e1648c","sha256:7060daf0b855d446376ba38febd8fd7392a94c8d28552c15791a6642c2f4818a"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:5decfa5c2b9bb2380d308d38c9757a7db377c36f1dbb39f6e8d2edaebc83421a","sha256:6f7466b7bc0c44e070ef8d2f55ea228499df6bcf5f6868eaaa3c5fe89b8adc38"],
         [".repoatlas/AGENTS.md","file","repository.seed.repository-agent-guide","repository","repository-metadata","base",null,[],"235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:235eb06d9110d446c5412431e01392b0bde6392c36b18add8dabfaa8ec7521d5","sha256:4670119f6ca7d435c6f2e5e0a3d151d9778a192b9bf79ecd30a36c75fd3999cf"],
         [".repoatlas/README.md","file","tooling..repoatlas/README.md","repository","tooling","structural","optional",[],"c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:c110c530033833c05c87835840227c84c108dc13f457a6a10fe82d2334e1a8df","sha256:d4dd19527ad79e0c97a4d33b79529f7569c000eacd9b92f74e0a54d4d1882001"],
@@ -867,7 +867,7 @@
         ["client/src/shared/ui/styles","directory","repository.shared-ui-styles","repository","ui","structural","required",null,null,null,"sha256:f3ed2133114a3b0dc5100cc2aa14746597075d7598aef7978b177b461a93f0e2"],
         ["client/tests/src/features/orders","directory","tooling.client/tests/src/features/orders","repository","directory","structural","optional",[],null,null,"sha256:9ea2adeae95a0e7bcdf8dd9f9afb5ceea709cc3e8cdd6d7979f8a524e31f393e"],
         ["client/src/features/orders/application/state","directory","feature.application-state-root","orders","application","structural","required",null,null,null,"sha256:b50942eece6e4f2a6dd56faf088200b2655e2429e6f8fa054d6a915dba8c9ff9"],
-        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:c805f1002227111657c0aee7dd70aab3535b45a72021a904e7845b1976e51fea"],
+        ["client/src/features/orders/application/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:08111392c42f27ba15a33117bed67fd6d83d7f27c904495fd25d8fc226e847d1"],
         ["client/src/features/orders/composition/_order-fulfillment-runtime.example.tsx","file","feature.composition.example-order-fulfillment-order-fulfillment-runtime-tsx","orders","composition","example","optional",null,"a92f4f5875575a79a1b90f4bf11971d23230cf69c829f0bec928fc5449dcade5","sha256:a92f4f5875575a79a1b90f4bf11971d23230cf69c829f0bec928fc5449dcade5","sha256:24aa69d2cf54d0e4b05ba43a5528ac4ed5b2827ae79b4dd38de8dd63b6775152"],
         ["client/src/features/orders/composition/_order-fulfillment-scope.example.tsx","file","feature.composition.example-order-fulfillment-order-fulfillment-scope-tsx","orders","composition","example","optional",null,"1aea1f4dc737ff83fc56e4c1b12e0bc6201d485852c79da80939dfc9a80c6b29","sha256:1aea1f4dc737ff83fc56e4c1b12e0bc6201d485852c79da80939dfc9a80c6b29","sha256:eed865239254a610b1af321024ef563555e41afeed57a05e5420768e5ccb869a"],
         ["client/src/features/orders/composition/create-feature.ts","file","feature.create-feature","orders","composition","starter","optional",null,"a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:a9d6cbad4e3527b1cf3eb09b04e8affd3d6a342b60eb0339c7db3dd5daa2321d","sha256:2048c6028896a9def682c66bd3dc3813b204c25a19ae24e516b77469be33cd6c"],
@@ -885,7 +885,7 @@
         ["client/tests/src/features/orders/domain","directory","tooling.client/tests/src/features/orders/domain","repository","directory","structural","optional",[],null,null,"sha256:9e92e484d76387a2961c8da191b02b78cadde41c585b1c65c3b604b491be60bf"],
         ["client/tests/src/features/orders/ui","directory","tooling.client/tests/src/features/orders/ui","repository","directory","structural","optional",[],null,null,"sha256:7517d78b353c5b4675b9cb6e4d9e7ff1f09e2aea7a9ac09c417e24aba903678d"],
         ["client/src/features/orders/application/state/workflows","directory","feature.workflow-state","orders","application","structural","required",null,null,null,"sha256:715cb7c8386eeab0b7f343efce06c0e2e99694504f5e8710ddd7aff1f38afca8"],
-        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:3eb993c4d20c8e0684f9bdfd4bf87d0f1471cff708f7a89b768048ea309cc355"],
+        ["client/src/features/orders/application/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:cf95cdee5698af9597ac5bd60787233e6b8f59737bf3d7fb2d3f16ef073783a3","sha256:d6d517f59c983b41e320c637a98e15d700c9ccd5b897ec5b79a492c7e6dde233"],
         ["client/src/features/orders/application/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:746d2431dd10b26d66e290451a343e0d580ff07bc096012575bfb8debc49854a"],
         ["client/src/features/orders/infrastructure/storage/storage.ts","file","feature.storage-file","orders","infrastructure","starter","optional",null,"6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:6a1450a5461d197179a619297713c7a2075c1fd1acb4d30b94cdaa5240f10088","sha256:9e7ae2bd62420058d57bf645e4a77f872f5aac1a092eef9e73901752cabfe83a"],
         ["client/src/features/orders/infrastructure/workflow-effects/_submit-order.example.ts","file","feature.workflow-state.effects.example-order-fulfillment-submit-order-ts","orders","infrastructure","example","optional",null,"26ed50c4439fc8bb2b2f228bc5dc42a08c65d22be0d68d56f364b2e5a8b52ae5","sha256:26ed50c4439fc8bb2b2f228bc5dc42a08c65d22be0d68d56f364b2e5a8b52ae5","sha256:3eeb5cb722e2a28f89f43a7dc40dfb2be5bf35f4b9bb0c131934d67eedc72126"],
@@ -907,22 +907,22 @@
       ]
     },
     "mixed-query-zustand-xstate": {
-      "designSha256": "sha256:d4ceb61cea7c224860d111b19d4d16081e1f8221a65c36864fd99d4a8fd6c865",
-      "referencesSha256": "sha256:c48c440ef8797cc9ae4ae8fa8e33bd4944c4d737ee78490556b2f4873d12727a",
+      "designSha256": "sha256:a12ac75e7b75d2b15bd03ba49fce919198e48a29323c0058a1aa8871b00ffd59",
+      "referencesSha256": "sha256:6cbe134b8668d2b0e1b9fd7315e417430c619e33882e4ac078f5554cc0a36001",
       "references": [
         {
           "feature": "orders",
           "nodes": 63
         }
       ],
-      "fingerprint": "b2d794199a4be2839bc637ef0e35fced471976d517c89deaf9d524537ae44982",
-      "projectionSha256": "sha256:c2ce939e597a29387189e56714791f5dfdf791a9597f39899d9506cd1f6bc1bc",
+      "fingerprint": "da90543d2806525719aa1405516f08bb160ade4ec08d189c874c678ea48d6f08",
+      "projectionSha256": "sha256:8c54b465c72b91ac5806f95fcaf42019251a3380901918f22cc4d451dd87ae10",
       "entries": [
         [".gitignore","file","repository.seed.repository-root-gitignore","repository","repository-metadata","base",null,[],"d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:d49e82802035d808fa142050ad484bd51c63597612d641369fa880bd25835867","sha256:fbb5b9c3bcd85aa1a327d5322f5f32ad56e9e71ea98833416937c3ec2fac6303"],
         [".repoatlas","directory","tooling..repoatlas","repository","directory","structural","optional",[],null,null,"sha256:338a99464259ef52d7f4f780bc4f7aa0652bcc3df6cbfaa5f32b5bf44ff98965"],
         ["README.md","file","repository.seed.repository-root-readme","repository","repository-metadata","base",null,[],"acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:acc57b8d50ad7969cdc7621d6149e14683898d5b3acefc571994012fc54b392b","sha256:319dbd8f026d79f50450765d95cd675fd1b56c578caff36aba49fec16e027a53"],
         ["apps","directory","tooling.apps","repository","directory","structural","optional",[],null,null,"sha256:a3fd02ba303561b26e57baa83cd2071435bec615434e17bfffb1fa05a78f6439"],
-        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"089b2359c7989ffefb1dcf216bb0d9ddcf23547e3c1bcc899c4a3d58a165b02f","sha256:089b2359c7989ffefb1dcf216bb0d9ddcf23547e3c1bcc899c4a3d58a165b02f","sha256:791c20f5e0c8451bba9f74d29ff49faa44b8cf6edbcc271e3eac9f5e79cf30f8"],
+        ["package.json","file","repository.seed.repository-root-manifest","repository","repository-metadata","base",null,[],"f2b12b621ddca461177264e11418456040f7d4500956b860f3d1ddf2de22b619","sha256:f2b12b621ddca461177264e11418456040f7d4500956b860f3d1ddf2de22b619","sha256:9b5e10419f62b0aeea6a53cba14f482652563d90faad46ba5c61986b984ae76f"],
         ["packages","directory","repository.packages","repository","packages","structural","optional",null,null,null,"sha256:edc3959f0f35f35741cc9f0adc0aa5f7bf2c6606ba1c6dd7896fda4a915e5b2a"],
         ["scripts","directory","tooling.scripts","repository","directory","structural","optional",[],null,null,"sha256:bd50d3b281ef817bd187782f452db5cb6ffb9adcc9ef1f199a2004be9fad8ecc"],
         ["tsconfig.json","file","repository.seed.repository-root-typescript-config","repository","repository-metadata","base",null,[],"1b42359c378ff32f95753710fe1af8ebd5f0d005a3a9cb43c797a11c4e4a0de3","sha256:1b42359c378ff32f95753710fe1af8ebd5f0d005a3a9cb43c797a11c4e4a0de3","sha256:f28284235471f78594c57fcd5273850b7f5337ac46cbb69e7d507050cea28adc"],
@@ -1003,7 +1003,7 @@
         ["apps/portal/src/features/orders/ui/providers","directory","feature.ui-providers","orders","ui","structural","optional",null,null,null,"sha256:a26ec56c00fd0f62056d1cc016bbcfa013c3908e7bc61227cc54cff7708b9eee"],
         ["apps/portal/src/features/orders/ui/state","directory","feature.ui-state-root","orders","ui","structural","required",null,null,null,"sha256:0f83476ec8119b86f3e08ef86e23575652e3ba37c7b219314daf4c4c88666b24"],
         ["apps/portal/src/features/orders/use-cases/state","directory","feature.application-state-root","orders","application","structural","required",null,null,null,"sha256:0537402fd90c80d5128a1f2f10c8d612184530f64e61a4fdafc599d98f423eec"],
-        ["apps/portal/src/features/orders/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:610c5fed8d9ec3a63dc9a18cea0341865c0e5542f1e6b56c2d472580234783db"],
+        ["apps/portal/src/features/orders/use-cases/use-cases","directory","feature.use-case-organization.flat.application-use-cases","orders","application","structural","optional",null,null,null,"sha256:1c945ca93ebdd5613c31de2b785d27566ee8eebd7b254618c452772b2455009c"],
         ["apps/portal/src/shared/ui/components/.gitkeep","file","repository.shared-ui-components.gitkeep","repository","ui","structural","optional",null,"2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:2828efdd3155bb5601b8a0e7baa06c2dbf546a46442fc475eaf33899d21846b9","sha256:c509aa0fcf0620d77021eacb8ee0e3a83b9246ebf2a673cfbebca5fc06e5985a"],
         ["apps/portal/src/shared/ui/hooks/.gitkeep","file","repository.shared-ui-hooks.gitkeep","repository","ui","structural","optional",null,"2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:2cbe05a44327119e8c08c20d7a069d50804ce0b3b526e07205e95849fb34df20","sha256:165dbe066e0967b153b88b34a9a50b18f02333d019c10abab7ddf8b7f8dcf9db"],
         ["apps/portal/src/shared/ui/styles/globals.css","file","repository.global-styles","repository","ui","base","required",null,"b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:b343a7dc973a659ebba79094b737039d3b0dd7d4ba2f0c164b58694ddbbf1b96","sha256:f19fd2b1e73b5c8be1ee854f7f81376520a80e9bb281e468c5fb5a9ae882c8ff"],
@@ -1032,10 +1032,10 @@
         ["apps/portal/src/features/orders/ui/state/store","directory","feature.ui-state","orders","ui","structural","required",null,null,null,"sha256:0ca7af2f1981fc186763968fd0f7ea7604becd6bc5ed7f90b18299a1f415ce49"],
         ["apps/portal/src/features/orders/use-cases/state/store","directory","feature.client-state.application.state","orders","state","structural","required",null,null,null,"sha256:2e960ccb07d84cc4636feea617f80389ae4225ffee8b04c14a17f76f2769962f"],
         ["apps/portal/src/features/orders/use-cases/state/workflows","directory","feature.workflow-state","orders","application","structural","required",null,null,null,"sha256:b7ba072b6b3786f65ea1aa364a5146c96b07bea1c6289359c5d345a0a3a4b841"],
-        ["apps/portal/src/features/orders/use-cases/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:2a806816d92f326d9a9d5b50ce45c8cdcb452acb424ef7698ec0da2f166ad54b"],
-        ["apps/portal/src/features/orders/use-cases/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:3f4c14ed2863c89d8d3a2936ae6ca9999534270a3bebe3135e5867b1295b75f4"],
-        ["apps/portal/src/features/orders/use-cases/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:69b591840df2f30c2007828ed5291c29d23574fedc520247eda9c78ef1edb094"],
-        ["apps/portal/src/features/orders/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:b03584f5a3683b9a85dcbf35de97c0d737b0d3a435783c9240a63ff2ec56b0b9"],
+        ["apps/portal/src/features/orders/use-cases/use-cases/_change-order-status.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-change-order-status-ts","orders","application","example","optional",null,"34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:34e04a5311256f3a558c060d082665f6cbd374840348c119ae1e2c36d040d070","sha256:89daaaa71e82308acf1cb7e67dadb56d939cac7f8dd0e858576e70c2ba070c30"],
+        ["apps/portal/src/features/orders/use-cases/use-cases/_list-orders.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-list-orders-ts","orders","application","example","optional",null,"a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:a149276699a2a1fe67a57df2f60943b6a13c8aec03cc2e681962d21ea80a3e46","sha256:8bb0701e63870c2654520b5ee59a0df766246a062dd26e2bf3ad7b13b3251207"],
+        ["apps/portal/src/features/orders/use-cases/use-cases/_orders.types.example.ts","file","feature.use-case-organization.flat.application-use-cases.example-tanstack-query-orders-orders-types-ts","orders","application","example","optional",null,"a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:a5b4bffe3dbc5a9b75b6d3c6ccbaae2960f5aa31ec43c0683b257acf07995b43","sha256:48c74f552b2380a39d607eddce6891e438d290b58ff04fea30e2bece068ba738"],
+        ["apps/portal/src/features/orders/use-cases/use-cases/greet.ts","file","feature.use-case-organization.flat.application-use-cases.react-greet-ts","orders","application","starter","optional",null,"0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:0b40d0c65774de6d1da67ca4ce34e0ae2d5e4e8052ad5e13bd36eeabcff031f0","sha256:191edbf4c8a1b8139c60fed39f3679cbc06d3dc850f8ce9ab3c514a58aaa906b"],
         ["apps/portal/src/features/orders/use-cases/use-cases/use-cases.ts","file","feature.use-cases","orders","application","starter","optional",null,"4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:4ac53df5ac0901d15ac9c5d7b27f847aab77e30b763dc890b85492a8b4198e11","sha256:fb20ee868918b25f16670900f7e027c38e036c173fbb72c942f7bded9b4f0a3c"],
         ["apps/portal/tests/src/features/orders/model/greeting.unit.test.ts","file","testing.apps/portal/tests/src/features/orders/model/greeting.unit.test.ts","orders","tests","starter","optional",[],"d3d4ef8b30c6c4952413ef848e7d7c92e5481c49c338a1c853be7cfea85c1642","sha256:d3d4ef8b30c6c4952413ef848e7d7c92e5481c49c338a1c853be7cfea85c1642","sha256:1613cb6fedbe0df573a82578d7d5cc4392492eba8cf7ce4e3c64bdabf000389a"],
         ["apps/portal/tests/src/features/orders/ui/components","directory","tooling.apps/portal/tests/src/features/orders/ui/components","repository","directory","structural","optional",[],null,null,"sha256:1e312247cece1e8a6795599396c30dba78aec6a43920058cd613b17a51e0f081"],
@@ -1092,10 +1092,10 @@
         "status": "requires-work",
         "fingerprints": {
           "configuration": "sha256:bde725540b93658546b8df9fd31b508f0d5c90be6d6e65a09a53eb6e10db8dc3",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
           "files": "sha256:088f8584e76f3cda4beaf40ea0743955bf79c19b5ae9db5554b40d7beffe01a6"
         },
-        "id": "sha256:63fab6dc17d657b8bda11f2b7794cd5148d93c616aa447416e8d6c85938b2ba4",
+        "id": "sha256:451bec60cc017a4554219ae155a7a29cb1eee5e81da72f246ba93995c059110f",
         "operations": [
           {
             "kind": "update-config",
@@ -1123,7 +1123,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "before"
               },
@@ -1153,7 +1153,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "after"
               },
@@ -1230,7 +1230,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "before"
               },
@@ -1290,7 +1290,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "after"
               },
@@ -1309,14 +1309,14 @@
         ],
         "blockers": [],
         "sections": {
-          "comparisonSha256": "sha256:8e7726512f7d0531466e7f28018bf7ecf0269b30692b36f14d82930320514d34",
+          "comparisonSha256": "sha256:296312851d75a4420872ecb416749b9822076563c264123e417bbbda6c8c100b",
           "targetContractSha256": "sha256:fe0ebe4aa0ef5ec743e432c39ae8929d0724719b3920314ca15565c9aba7ea68",
           "choicesSha256": "sha256:f8c468dfe40221555c6be021a6aa6364155129a8b40edead828cb3591beda78c",
           "boundariesSha256": "sha256:ab18b7a439bbaaa4a31d304402a45dc18f8452d8cd25d573d689c77ea3f16329",
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
           "policiesSha256": "sha256:cdc6188626f2a8cf4f8d1fd855abfc6f09a2ea5a18142587e0045c73930ad752",
           "portTransitionSha256": "sha256:c509d5cebdef2e6a08483b8c34e45a3dcbc09822fa90fa758e81a0ad599cf0a5",
-          "contractTransitionSha256": "sha256:e6c529401d4730276bfe01ddacf0c27bba21a4cc9e7e71224a0501e49700cc79",
+          "contractTransitionSha256": "sha256:25850e53cc77e5f12895ce6f5bbdfa0dd7111f9ce0b7524d808935e2deba8233",
           "impactSha256": "sha256:6ef47f6e456639102f98b8b84751f0550cd37925f33284b236c55e441f7b9546",
           "limitationsSha256": "sha256:3e9c8ab0a6d4d38d0b6f33bfff605cfe3463508c884273ef80de60453fe6e1c0",
           "preconditionsSha256": "sha256:088f8584e76f3cda4beaf40ea0743955bf79c19b5ae9db5554b40d7beffe01a6"
@@ -1350,10 +1350,10 @@
         "status": "requires-work",
         "fingerprints": {
           "configuration": "sha256:aabf2717de240c0e15b142d49551a9733a3dcc0084b0a02a0cc23097cea0c135",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
           "files": "sha256:0cca24c442a5981110bfbceebc19e388c20f82392b103b696898e003e0e8cf08"
         },
-        "id": "sha256:d078b89a5bf12f039337bca92782b20cf4dc774027be1e4511cf47a9754bcc24",
+        "id": "sha256:d5c296d382a1718e5b586f06d5cd97776be326e1271319a92a7104b802b72646",
         "operations": [
           {
             "kind": "update-config",
@@ -1423,7 +1423,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "before"
               },
@@ -1453,7 +1453,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "after"
               },
@@ -1528,7 +1528,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "before"
               },
@@ -1558,7 +1558,7 @@
                 "kind": "directory",
                 "role": "application",
                 "module": "application",
-                "responsibility": null,
+                "responsibility": "write-use-cases",
                 "presence": "optional",
                 "phase": "after"
               },
@@ -1590,14 +1590,14 @@
         ],
         "blockers": [],
         "sections": {
-          "comparisonSha256": "sha256:e7159923af6cc2ef2981aa437c1fc214fd76c5b22efbd2706fbc85b96fc08fec",
+          "comparisonSha256": "sha256:daf61eec6c10659710188e9ba6b00460447b5f335000ae278c9412a9bae26bf0",
           "targetContractSha256": "sha256:ff90d52bc7d4f67d105abbefee9a620b5cab32c5a5f20f1596b30b7a004b16ce",
           "choicesSha256": "sha256:2a8080b646b2cf592d67d1e8627d06d35bdf5e01c8cc8e029aec84d2641f469a",
           "boundariesSha256": "sha256:a0de743b0f2436f9f95505854173f61dae5989a33ee506b5b4be431c0db4b064",
           "moduleBoundariesSha256": "sha256:40e6cf1f6a4360cf3bc45d9519221c24161d226523c2fb606af98828378ea211",
           "policiesSha256": "sha256:cdc6188626f2a8cf4f8d1fd855abfc6f09a2ea5a18142587e0045c73930ad752",
           "portTransitionSha256": "sha256:b0845a4d9c46a63748498f6055e2df9a32b9e4560d0694151147c675a9641b29",
-          "contractTransitionSha256": "sha256:68a0923b1cdde10201b561a5bbdb324c8d108b9326cb34ae38b38d11e854b87f",
+          "contractTransitionSha256": "sha256:9868ec3e2eaaec269c148e87b1ab9c4a765d693fbfdc22cbb734df60cea6cd9f",
           "impactSha256": "sha256:6ef47f6e456639102f98b8b84751f0550cd37925f33284b236c55e441f7b9546",
           "limitationsSha256": "sha256:3e9c8ab0a6d4d38d0b6f33bfff605cfe3463508c884273ef80de60453fe6e1c0",
           "preconditionsSha256": "sha256:0cca24c442a5981110bfbceebc19e388c20f82392b103b696898e003e0e8cf08"
@@ -1628,10 +1628,10 @@
         "status": "reviewable",
         "fingerprints": {
           "configuration": "sha256:bde725540b93658546b8df9fd31b508f0d5c90be6d6e65a09a53eb6e10db8dc3",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
-          "files": "sha256:f41a874e3719bbe08abf84029ce7b182b90c3dbcc36e793316b449e729dca944"
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
+          "files": "sha256:67420835e4c334cfbc028d330458086981643eee02805118ecbab10beecfff4b"
         },
-        "id": "sha256:4cbd52aee68e58e03874c0ae9804c7266c31c740ce9ce1a7eaadb6dec05f3ab7",
+        "id": "sha256:9b792c9798ab4590c43bbbdef9f1dac68096b22a7af9a61c926ac9af539d8dd1",
         "operations": [
           {
             "kind": "update-config",
@@ -1706,7 +1706,7 @@
           "policiesSha256": "sha256:cdc6188626f2a8cf4f8d1fd855abfc6f09a2ea5a18142587e0045c73930ad752",
           "impactSha256": "sha256:2db0f25dc92515892ec43b9d8ba3689ffa31e69449c3feed125eeada22575ee8",
           "limitationsSha256": "sha256:c462c267124d0d9ec66c7aea7dea63ff8f2e02c6217ce69ed4b8e918ac75cf03",
-          "preconditionsSha256": "sha256:f41a874e3719bbe08abf84029ce7b182b90c3dbcc36e793316b449e729dca944"
+          "preconditionsSha256": "sha256:67420835e4c334cfbc028d330458086981643eee02805118ecbab10beecfff4b"
         }
       }
     },
@@ -1737,10 +1737,10 @@
         "status": "manual",
         "fingerprints": {
           "configuration": "sha256:9eb40ef04f73352cf469f8620de9bbff3504bf461109529052641fca8df9592c",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
           "files": "sha256:09b8dc298666b23bc251734b7334701c55042062c37c750dee9a30d508d9a2c6"
         },
-        "id": "sha256:5c6b03fe32c368e170615c630b53c103fdb4ca20e2a6bd8a3aa2148d126cc19a",
+        "id": "sha256:3e9ae08c3e52526bfeb4d0856c7677865af788af85ce88688a22c51dba39e869",
         "operations": [
           {
             "kind": "update-config",
@@ -1833,10 +1833,10 @@
         "status": "requires-work",
         "fingerprints": {
           "configuration": "sha256:bde725540b93658546b8df9fd31b508f0d5c90be6d6e65a09a53eb6e10db8dc3",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
           "files": "sha256:cbe21ed2a8b5b7ee4c73d0ef00682d54d01e76f58d752e85cc08f241b6fece39"
         },
-        "id": "sha256:2652088960fe7797ea55bd2496887501fb3a6e589fa2bba33cf8f56d44cecdce",
+        "id": "sha256:3f133beac17c225fbc3016826e4159fae372c19580ac68e19ffa3d3989fce2a4",
         "operations": [
           {
             "kind": "create-directory",
@@ -2005,10 +2005,10 @@
         "status": "requires-work",
         "fingerprints": {
           "configuration": "sha256:bde725540b93658546b8df9fd31b508f0d5c90be6d6e65a09a53eb6e10db8dc3",
-          "catalog": "sha256:63bf40d03e881e54357710facc198542f487e0cec9f5f1db6f631c5c184088e3",
+          "catalog": "sha256:b27759cb495ed1fdd1a212bd503b635da2211825c21e7e67060274d4287beeed",
           "files": "sha256:2afbd3f653d670de0d6f2c4ab873a01abc406a506a75d1625b9bb9fe462fd510"
         },
-        "id": "sha256:e3119d806adc299b688ba9c7110482aea7826f14314c1bcba06e65244fb33e73",
+        "id": "sha256:35eb895a0606b839ec1674aaadc10ca08ce6d45c9f459732df5651f3abfdf8f3",
         "operations": [
           {
             "kind": "create-directory",

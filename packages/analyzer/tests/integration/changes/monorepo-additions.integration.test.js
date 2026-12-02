@@ -148,13 +148,16 @@ describe("add-module monorepo planning", () => {
     expect(fs.readFileSync(assemblyPath, "utf8")).toBe(assemblyBefore);
   });
 
-  it("includes module starter guidance when starters are enabled", () => {
+  it("includes module boundary directories and a minimal entrypoint when starters are enabled", () => {
     const root = fixture({ server: { units: ["orders"] } });
     const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: true });
 
-    const guide = result.operations.find((entry) => entry.path === "services/api/src/modules/billing/domain/README.md");
-    expect(guide).toMatchObject({ kind: "create-file" });
-    expect(guide.contents).toMatch(/domain/);
+    const index = result.operations.find((entry) => entry.path === "services/api/src/modules/billing/index.ts");
+    expect(index).toMatchObject({ kind: "create-file" });
+    expect(index.contents).toContain("registerModule");
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/application/ports")).toBe(true);
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/infrastructure/adapters")).toBe(true);
+    expect(result.operations.some((entry) => entry.path.includes("/billing/") && entry.path.endsWith("README.md"))).toBe(false);
   });
 
   it("dry-runs and applies the public monorepo plan while persisting the YAML contract", async () => {
