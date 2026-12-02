@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"];
 
@@ -14,6 +15,7 @@ test("compares atomic selector requirements and follows configuration changes", 
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const engine = configuration.getByRole("combobox", { name: "Shared UI state implementation", exact: true });
   if (!(await engine.textContent())?.includes("Zustand")) {
     await engine.click();

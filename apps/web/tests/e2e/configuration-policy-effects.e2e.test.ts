@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 test("opens policy effects beside configuration and reveals checks and limits on demand", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
@@ -172,6 +173,8 @@ test("keeps configuration available and scopes policy effects to the selected fe
 
 test("leaves the policy page when an inspector link targets another configuration decision", async ({ page }) => {
   await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
   const path = "client/src/features/orders/ui/providers/ui-state";

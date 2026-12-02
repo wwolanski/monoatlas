@@ -54,7 +54,12 @@ const testingSystem: TestingSystemDeclaration = {
     maintainer: "team", issue: "RA-1", expiresAt: "2027-01-01T00:00:00Z" }],
 };
 
-const config = { testingSystem } as RepositoryModelConfig;
+const config: RepositoryModelConfig = {
+  catalogVersion: 1,
+  workspaces: { client: { root: "client", manifest: "client/package.json" } },
+  applications: { client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, units: [], architecture: null, testing: null, scaffolding: null, rules: {} } },
+  packages: {}, unmanaged: {}, tooling: {}, testingSystem,
+};
 
 describe("repository testing-system mutations", () => {
   it("adds an explicit unmanaged scope to a new owner and existing gates once", () => {

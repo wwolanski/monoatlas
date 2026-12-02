@@ -126,4 +126,6 @@ test("disables Vitest management while keeping browser journeys independently se
   const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
   const design = createActiveClientSeedDesign(repositoryConfig);
   expect(design.applications.client.testing).toBeNull();
+  expect(repositoryConfig.testingSystem?.suites.map(({ runner }) => runner)).not.toContain("vitest");
+  expect(repositoryConfig.testingSystem?.suites.map(({ runner }) => runner)).toContain("playwright");
 });

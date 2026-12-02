@@ -9,19 +9,13 @@ const blueprint = "feature-layered";
 const baseline = catalog.blueprints[blueprint];
 
 export function createSeedDocument(): SeedDocument {
-  const design = createSeedDesign();
+  const design = createSeedDesign({ featureNames: ["orders"] });
   return {
-    featureNames: ["orders"], activeFeatureName: "orders",
+    featureNames: [...design.featureNames], activeFeatureName: design.featureNames[0],
     configuration: {
       options: {
-        decisions: {
-          ...baseline.decisions,
-          "state-binding": "hooks",
-          "state-selectors": "directory",
-          "ui-state-selectors": "directory",
-          "ui-state-actions": "directory",
-        },
-        extensions: { ...baseline.extensions, "client-state": true, "ui-state": true },
+        decisions: { ...baseline.decisions },
+        extensions: { ...baseline.extensions },
       },
       featureConfigurations: {},
     },

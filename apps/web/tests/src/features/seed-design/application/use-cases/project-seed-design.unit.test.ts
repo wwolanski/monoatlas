@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
 import { architectureFromConfiguration, createSeedDocument, createSeedDocumentFromPreset, projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { editSeedDesign } from "@web/features/seed-design/application/use-cases/edit-seed-design.js";
 import { setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
 
 describe("seed preset architecture editing", () => {
+  it("starts with the same files and contents as the seed generator for the displayed feature", () => {
+    const initial = createSeedDocument();
+    const cliProject = createSeedProject(createSeedDesign({ featureNames: initial.featureNames }));
+    expect(projectSeedDesign(initial).project.fingerprint).toBe(cliProject.fingerprint);
+  });
+
   it("lets a repository capability switch disable preset feature overrides and dependants", () => {
     const document = editSeedDesign(createSeedDocumentFromPreset("warehouse-management", createSeedDocument()),
       { type: "extension", id: "backend-integration", enabled: false });

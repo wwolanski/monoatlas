@@ -1,8 +1,9 @@
 import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
-import { applicationTestingOwnerId, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
+import { applicationTestingOwnerId, updateGeneratedClientTests, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
+import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
 import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@repoatlas/analyzer/architecture";
 
@@ -68,13 +69,6 @@ export function repositoryEditor(config: RepositoryModelConfig, selectedPath: st
     seedProject, seedError };
 }
 
-function rebaseTooling(value: unknown, previousRoot: string, root: string): unknown {
-  if (typeof value === "string") return value === previousRoot ? root : value.startsWith(`${previousRoot}/`) ? root + value.slice(previousRoot.length) : value;
-  if (Array.isArray(value)) return value.map((item: unknown) => rebaseTooling(item, previousRoot, root));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rebaseTooling(item, previousRoot, root)]));
-  return value;
-}
-
 /** Commit only the selected application's authored choices, preserving every other owner and contract. */
 export function commitClientDocument(config: RepositoryModelConfig, applicationId: string, projection: SeedProjection): RepositoryModelConfig {
   const app = config.applications[applicationId];
@@ -87,13 +81,13 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
   delete applications[applicationId];
   applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
     scaffolding: { ...app.scaffolding, ...rendered.scaffolding } };
-  const next: RepositoryModelConfig = { ...config, applications,
-    workspaces: { ...config.workspaces, [app.workspaceId]: { root: client.root, manifest: `${client.root}/package.json` } },
-    tooling: previousRoot === client.root ? config.tooling : rebaseTooling(config.tooling, previousRoot, client.root) as RepositoryModelConfig["tooling"],
+  const next: RepositoryModelConfig = { ...relocateWorkspace(config, app.workspaceId, client.root), applications,
     ...(generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
   };
-  return updateRepositoryTestingOwner(next, {
+  const rebased = updateRepositoryTestingOwner(next, {
     previousOwner: applicationTestingOwnerId(applicationId), owner: applicationTestingOwnerId(nextId),
     previousRoot, root: client.root,
   });
+  return Boolean(app.testing) === Boolean(rendered.testing) && app.testing?.environment === rendered.testing?.environment
+    ? rebased : updateGeneratedClientTests(rebased, generated, applicationTestingOwnerId(nextId));
 }

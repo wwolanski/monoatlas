@@ -60,7 +60,9 @@ export function updateRepositoryTestingOwner(
 
   const ownerReference = (reference: TestingOwnerReference | null): TestingOwnerReference | null =>
     reference === previousOwner ? owner : reference;
-  const rebase = (value: string): string => rebasePath(value, previousRoot, root);
+  const nested = Object.values(config.workspaces).filter((entry) => entry.root !== root && (previousRoot === "." || entry.root.startsWith(previousRoot + "/")));
+  const rebase = (value: string): string => nested.some((entry) => value === entry.root || value.startsWith(entry.root + "/"))
+    ? value : rebasePath(value, previousRoot, root);
 
   return {
     ...config,
@@ -90,4 +92,24 @@ export function updateRepositoryTestingOwner(
       deviations: system.deviations.map((deviation) => ({ ...deviation, path: rebase(deviation.path) })),
     },
   };
+}
+
+/** Reconcile the generated unit suite without replacing other owners or their authored test policy. */
+export function updateGeneratedClientTests(config: RepositoryModelConfig, generated: RepositoryModelConfig, owner: TestingOwnerReference): RepositoryModelConfig {
+  const system = config.testingSystem;
+  const target = generated.testingSystem;
+  if (!system || !target) return config;
+  const next = target.suites.find((suite) => suite.owner === owner && suite.runner === "vitest" && suite.kind === "unit");
+  const existing = system.suites.find((suite) => suite.owner === owner && suite.runner === "vitest" && suite.kind === "unit" &&
+    (suite.id === next?.id || system.gates.some((gate) => gate.id === "generated-primary" && gate.requiredSuites.some(({ suite: id }) => id === suite.id))));
+  const suites = existing
+    ? system.suites.flatMap((suite) => suite !== existing ? [suite] : next ? [{ ...suite, environment: next.environment }] : [])
+    : next ? [...system.suites, next] : system.suites;
+  const generatedGate = target.gates.find((gate) => gate.id === "generated-primary");
+  const gates = system.gates.map((gate) => {
+    if (gate.id !== generatedGate?.id || Boolean(existing) === Boolean(next)) return gate;
+    const addition = next && generatedGate.requiredSuites.find((item) => item.suite === next.id);
+    return { ...gate, requiredSuites: addition ? [...gate.requiredSuites, addition] : gate.requiredSuites.filter((item) => item.suite !== existing?.id) };
+  });
+  return { ...config, testingSystem: { ...system, suites, gates } };
 }

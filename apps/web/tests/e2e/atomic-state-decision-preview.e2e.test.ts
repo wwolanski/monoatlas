@@ -7,6 +7,7 @@
  */
 
 import { expect, test, type Page } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 async function openPolicy(page: Page, decisionId: string) {
   const decision = page.locator(`[data-decision-id="${decisionId}"]`);
@@ -18,6 +19,7 @@ test("compares direct state access and identifies only the requirement it remove
   await page.goto("/structure.html");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const engine = configuration.getByRole("combobox", { name: "Shared UI state implementation", exact: true });
   if (!(await engine.textContent())?.includes("Zustand")) {
     await engine.click();

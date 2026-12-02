@@ -7,6 +7,7 @@
  */
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 async function choose(page: Page, configuration: Locator, label: string, option: string): Promise<void> {
   const control = configuration.getByRole("combobox", { name: label, exact: true });
@@ -22,6 +23,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
   await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   await choose(page, configuration, "Shared UI state implementation", "Zustand v5");
   await choose(page, configuration, "UI state selectors", "Selectors directory");
   const trigger = configuration.getByRole("button", { name: "Policy effects for UI state selectors", exact: true });
@@ -39,6 +41,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   await expect(trigger).toBeFocused();
 
   await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
+  await setSwitchState(page, "Feature UI state", true);
   await choose(page, configuration, "Shared UI state implementation", "React reducer + context");
   await choose(page, configuration, "UI state selectors", "Beside state");
   await trigger.click();
@@ -71,6 +74,7 @@ test("compares a global engine change with every owner and related checks", asyn
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const global = configuration.getByRole("group", { name: "Global state", exact: true });
   await global.getByRole("switch", { name: "Global state", exact: true }).click();
   await choose(page, global, "Global state implementation", "Zustand v5");

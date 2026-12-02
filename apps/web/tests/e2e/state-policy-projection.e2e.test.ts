@@ -7,6 +7,7 @@
  */
 
 import { expect, test, type Locator } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 async function expandEdit(dialog: Locator, edit: Locator) {
   const revision = (await edit.getAttribute("aria-label"))?.match(/^Inspect edit (\d+)$/)?.[1];
@@ -22,24 +23,25 @@ async function expandEdit(dialog: Locator, edit: Locator) {
 test("projects and compares the actual state strategy through the existing policy interface", async ({ page }) => {
   await page.goto("/structure.html");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   const engine = page.locator(`[data-decision-id="ui-state-engine"]`);
   await engine.getByRole("combobox").click();
   await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: "Zustand v5", exact: true }).click();
   const opener = page.getByRole("button", { name: "Contract changes", exact: true });
   await opener.click();
   const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
-  await expect(history).toContainText("1 edit");
-  const edit = history.getByRole("button", { name: "Inspect edit 1", exact: true });
+  await expect(history).toContainText("2 edits");
+  const edit = history.getByRole("button", { name: "Inspect edit 2", exact: true });
   const { details } = await expandEdit(history, edit);
-  const affected = details.getByRole("button", { name: /^Inspect .* change 1$/ });
+  const affected = details.getByRole("button", { name: /^Inspect .* change \d+$/ });
   const affectedCount = await affected.count();
   expect(affectedCount).toBeGreaterThan(1);
   const search = history.getByRole("searchbox", { name: "Search contract changes", exact: true });
   await search.fill("Zustand subscription strategy");
   await expect(edit).toBeVisible();
   await expect(edit.locator(`xpath=ancestor::tr[1]`)).toContainText("Shared UI state implementation");
-  await expect(details.getByRole("table", { name: "Affected contracts for edit 1", exact: true })).toBeVisible();
-  await expect(details.getByRole("button", { name: /^Inspect .* change 1$/ })).toHaveCount(affectedCount);
+  await expect(details.getByRole("table", { name: "Affected contracts for edit 2", exact: true })).toBeVisible();
+  await expect(affected).toHaveCount(affectedCount);
   await search.clear();
   await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);

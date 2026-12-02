@@ -7,11 +7,14 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 import type { Page } from "@playwright/test";
 
 async function inspectStateEngine(page: Page) {
   await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
   const path = "client/src/features/orders/ui/providers/ui-state";
   await page.getByRole("textbox", { name: "Search structure" }).fill(path);

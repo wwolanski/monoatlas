@@ -9,7 +9,9 @@ import {
   updateRepositoryUnits,
 } from "@web/features/seed-design/domain/repository-draft.js";
 
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
+
+import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
@@ -366,5 +368,18 @@ describe("Structure workspace seed design store", () => {
     });
     expect(state.repository.seedProject).toBeNull();
     expect(state.repository.seedError).toContain("unmanaged.misc");
+  });
+});
+
+describe("workspace location edits", () => {
+  it("moves server API sources and tooling paths while retaining public route and package identities", () => {
+    const original = createSystemSeedProject(createSystemSeedDesign()).config;
+    const updated = relocateWorkspace(original, "api", "services/http");
+    expect(updated.workspaces.api).toEqual({ root: "services/http", manifest: "services/http/package.json" });
+    expect(updated.system?.operations["create-note"]).toMatchObject({
+      path: "/api/v1/notes", source: "services/http/src/modules/notes/presentation/http/notes-routes.ts",
+    });
+    expect(updated.tooling.typescript).toMatchObject({ projects: expect.arrayContaining(["services/http/tsconfig.json", "packages/core/tsconfig.json"]) });
+    expect(updated.system?.contracts).toEqual(original.system?.contracts);
   });
 });

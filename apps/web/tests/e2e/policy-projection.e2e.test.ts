@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+import { setSwitchState } from "./helpers.js";
 
 import type { Locator, Page } from "@playwright/test";
 
@@ -71,6 +72,10 @@ async function openRuleExplanation(inspector: Locator, ruleId: string) {
 
 test("keeps the local-state function-role condition under both policies with unchanged folders and STATE-011", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
+  await category(page, "UI");
+  await choose(page, "Presentation model placement", "Model directory");
+  await category(page, "State");
+  await setSwitchState(page, "Feature UI state", true);
   await category(page, "Seed");
   await page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true }).check();
   await category(page, "UI");
@@ -123,6 +128,8 @@ test("keeps the local-state function-role condition under both policies with unc
 
 test("keeps state bindings outside ordinary hook permissions and explains mixed parents with ordinary hooks in ui/hooks", async ({ page }, testInfo) => {
   await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   await category(page, "UI");
   await choose(page, localState, "Components + presentation hooks");
   await showPolicyEffect(page, "UI", "ui-hooks", "Presentation hooks placement", localStateEffect);
@@ -145,7 +152,7 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
   await expect(mixedTooltip).toContainText(localStateEffect);
   await expect(mixedTooltip).toContainText("This folder summarizes different permissions in its child responsibilities.");
   await expect(mixedTooltip).toContainText("Conditional: components");
-  await expect(mixedTooltip).toContainText("Out of scope: components/view-model.ts, hooks/application-state, hooks/ui-state");
+  await expect(mixedTooltip).toContainText("Out of scope: components/view-model.ts, hooks/ui-state, providers/ui-state");
   await expect(mixedTooltip).toContainText("narrower responsibilities with different constraints");
   await page.screenshot({ path: testInfo.outputPath("mixed-parent-and-binding.png"), animations: "disabled" });
 });
@@ -247,6 +254,8 @@ test("clears the projection when switching feature and does not restore it on re
 
 test("compares the reconciled React runtime contract after its dependent choices change", async ({ page }) => {
   await page.goto("/structure.html");
+  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await setSwitchState(page, "Feature UI state", true);
   await category(page, "State");
   await choose(page, "Shared UI state implementation", "Custom external store");
   await choose(page, "UI state binding", "Direct consumption");
@@ -258,7 +267,7 @@ test("compares the reconciled React runtime contract after its dependent choices
   await contractChanges.click();
   const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
   const edits = history.getByRole("button", { name: /^Inspect edit \d+$/ });
-  await expect(edits).toHaveCount(4);
+  await expect(edits).toHaveCount(5);
   const edit = edits.first();
   const editRow = edit.locator(`xpath=ancestor::tr[1]`);
   await expect(editRow).toContainText("Shared UI state implementation");
