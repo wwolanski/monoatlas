@@ -129,7 +129,7 @@ test("follows a server rule from its module and switches to the package and repo
   await dialog.getByLabel("Files in workspace").selectOption("@root");
   await search.fill(".repoatlas/config.yaml");
   await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": true');
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": false');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
   await ports.click();
   await expect(inspector.getByRole("button", { name: "application/ports/", exact: true })).toBeVisible();

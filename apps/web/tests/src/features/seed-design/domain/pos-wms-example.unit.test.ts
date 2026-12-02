@@ -7,6 +7,20 @@ import { updateRepositoryChoice, updateRepositoryUnits } from "@web/features/see
 const seed = (config: ReturnType<typeof createPosWmsExample>) => createRepositorySeedProject(createRepositoryDesign(config));
 
 describe("POS and WMS repository example", () => {
+  it("declares explicit TypeScript projects for each owned workspace", () => {
+    const config = createPosWmsExample();
+    const projects = [
+      "apps/api/tsconfig.json",
+      "apps/client/tsconfig.json",
+      "packages/contracts/tsconfig.json",
+      "packages/core/tsconfig.json",
+    ];
+
+    expect(config.tooling.typescript).toMatchObject({ projects, lintProject: ".repoatlas/tsconfig.eslint.json" });
+    expect(config.tooling.tools).toMatchObject({ typecheck: { enabled: true, projects } });
+    expect(config.tooling.paths).toMatchObject({ tsconfig: "tsconfig.json" });
+  });
+
   it("declares the inventory connection and emits the same HTTP operations, contract and public package dependencies", () => {
     const config = createPosWmsExample();
     const model = resolveRepositoryModel(config);

@@ -9,12 +9,14 @@
 import { createRepositorySeedProject, type RepositoryDesign } from "@repoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
+const legacyDraft = readFileSync(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
 
 interface WorkspaceProcess {
   child: ChildProcess;
@@ -122,6 +124,10 @@ test("previews a seed, lets the user cancel review, then writes only after confi
   const targetRoot = await mkdtemp(join(tmpdir(), "repoatlas-web-seed-acceptance-"));
   const workspace = await startWorkspace(targetRoot);
   try {
+    await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+      key: "repoatlas.structure.draft.v1",
+      value: legacyDraft,
+    });
     await page.goto(`${workspace.origin}/structure`);
     await page.getByRole("tab", { name: "Project", exact: true }).click();
     await page.getByRole("button", { name: "orders", exact: true }).click();
