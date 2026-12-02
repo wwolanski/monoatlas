@@ -1,4 +1,4 @@
-import type { RegistryRow, RuleSeverity } from "@web/features/registry/domain/registry.types.js";
+import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 import type { RegistrySort } from "@web/features/registry/ui/model/registry-catalog.types.js";
 import type { RegistryKind, RegistrySeverity } from "@web/features/registry/ui/model/registry-catalog.types.js";
 
@@ -8,7 +8,12 @@ interface RegistryCategory {
   order: number;
 }
 
-const SEVERITY_RANK: Record<RuleSeverity, number> = { error: 0, warning: 1, info: 2 };
+const SEVERITY_RANK = { error: 0, warning: 1, info: 2 };
+export function ruleTitle(row: RegistryRow): string {
+  if (!row.summary.includes("{{")) return row.summary || row.displayName;
+  return row.displayName.includes("{{") ? row.reason || row.code : row.displayName;
+}
+
 export function categoriesFromRows(rows: readonly RegistryRow[]): RegistryCategory[] {
   return [...new Map(rows.map((row): [string, RegistryCategory] => [row.directory, {
     id: row.directory,
@@ -31,7 +36,7 @@ export function catalogCountLabel(rows: readonly RegistryRow[]): string {
 
 export function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): RegistryRow[] {
   return [...source].sort((a, b) => {
-    if (sortBy === "name") return a.displayName.localeCompare(b.displayName) || a.code.localeCompare(b.code);
+    if (sortBy === "name") return ruleTitle(a).localeCompare(ruleTitle(b)) || a.code.localeCompare(b.code);
     if (sortBy === "severity") {
       const rankA = SEVERITY_RANK[a.configuration.defaults.severity] ?? 3;
       const rankB = SEVERITY_RANK[b.configuration.defaults.severity] ?? 3;

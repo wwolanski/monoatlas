@@ -14,11 +14,11 @@ import { SearchField, CopyButton, EmptyState, FieldSelect, PanelHeading } from "
 import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
-import { CategoryBadge, EntryKindBadge, SeverityBadge } from "@web/features/registry/ui/components/registry-badges.js";
+import { CategoryBadge, EntryKindBadge } from "@web/features/registry/ui/components/registry-badges.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
 import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
 import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry-catalog.js";
-import { catalogCountLabel, categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
+import { catalogCountLabel, categoriesFromRows, categoryCountsFromRows, ruleTitle } from "@web/features/registry/ui/model/registry-catalog.js";
 import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 
@@ -100,21 +100,14 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
   );
 
   const inspector = <RuleInspector row={selectedRow} />;
-  const footer = (
-    <div className={styles["registry-result-count"]}>
-      <Text size="1" color="gray" aria-live="polite">{catalogCountLabel(filteredRows)}{query ? " matching search" : ""}</Text>
-    </div>
-  );
-
   return renderWorkspace({
     styleClassName: styles.registryRoot,
     sidebar,
     toolbar,
     inspector,
-    footer,
     children: (
       <div className={styles["registry-page"]}>
-        <div className={styles["registry-list-heading"]}><WorkspaceHeading title="Rule catalog" icon={<BookOpenCheck />} tone="teal" description={catalogCountLabel(filteredRows)} /></div>
+        <div className={styles["registry-list-heading"]}><WorkspaceHeading title="Rule catalog" icon={<BookOpenCheck />} tone="teal" description={<span role="status">{catalogCountLabel(filteredRows)}{query ? " matching search" : ""}</span>} /></div>
         {activeFilters.length > 0 && <div className={styles.activeFilters} aria-label="Active filters">
           {activeFilters.map(({ label, remove }) => <button key={label} type="button" aria-label={`Remove filter ${label}`} onClick={remove}>{label}<span aria-hidden="true">×</span></button>)}
         </div>}
@@ -123,8 +116,9 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
           {filteredRows.map((row) => (
             <article className={`${styles["registry-card"]} ${effectiveSelectedId === row.id ? styles["is-selected"] : ""}`} role="listitem" key={row.id}>
               <button type="button" className={styles["registry-card-button"]} aria-pressed={effectiveSelectedId === row.id} tabIndex={effectiveSelectedId === row.id ? 0 : -1} onClick={() => setSelectedId(row.id)}>
-                <div className={styles["registry-card-topline"]}><Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><EntryKindBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
-                <div className={styles["registry-card-title"]}><strong>{row.summary || row.displayName}</strong><p>{row.subject}</p></div>
+                <Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code>
+                <strong className={styles["registry-card-title"]}>{ruleTitle(row)}</strong>
+                <span className={styles.rowMeta}><CategoryBadge row={row} /><EntryKindBadge row={row} /></span>
               </button>
             </article>
           ))}

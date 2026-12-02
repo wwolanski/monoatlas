@@ -6,6 +6,7 @@ import { getRegistryRows } from "@web/features/registry/domain/registry-data.js"
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
 import { RuleIcon } from "@web/features/registry/ui/components/rule-icon.js";
 import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
+import { ruleTitle } from "@web/features/registry/ui/model/registry-catalog.js";
 import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
@@ -18,7 +19,7 @@ export function RuleReference({ code, presentation }: { code: string; presentati
   if (!row) return <span className={styles["rule-reference-unavailable"]}>{code} · Description unavailable</span>;
   const color = ruleColor(row);
   const templated = row.summary.includes("{{");
-  const title = templated ? row.displayName : row.summary || row.displayName;
+  const title = ruleTitle(row);
   const trigger = <Dialog.Trigger><button type="button" className={`${styles["rule-reference"]} ${presentation?.layout === "compact" ? styles["rule-reference-compact"] : ""}`}
     data-muted={presentation?.muted || undefined} aria-label={`Read ${code}: ${title}`}>
     <RuleIcon row={row} /><code style={{ color: presentation?.muted ? "var(--gray-10)" : `var(--${color}-11)` }}>{code}</code><span>{title}</span>

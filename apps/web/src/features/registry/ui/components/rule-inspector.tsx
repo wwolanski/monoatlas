@@ -8,6 +8,7 @@ import type { RegistryRow } from "@web/features/registry/domain/registry.types.j
 import { RuleTags } from "@web/features/registry/ui/components/registry-badges.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
 import { RuleIcon } from "@web/features/registry/ui/components/rule-icon.js";
+import { ruleTitle } from "@web/features/registry/ui/model/registry-catalog.js";
 import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 function RuleTab({ value, children }: { value: string; children: ReactNode }): ReactElement {
@@ -112,7 +113,7 @@ export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | 
     <div className={styles["registry-inspector-content"]}>
       {showHeading && <div className={styles["registry-inspector-heading"]}>
         <div className={styles.ruleIdentity}><RuleIcon row={row} /><Code size="2" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code></div>
-        <h2>{row.summary || row.displayName}</h2>
+        <h2>{ruleTitle(row)}</h2>
         <RuleTags row={row} />
       </div>}
       <Tabs.Root defaultValue="overview" className={styles["registry-inspector-tabs"]}>

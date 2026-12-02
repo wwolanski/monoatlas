@@ -1,4 +1,3 @@
-export type RuleSeverity = "error" | "warning" | "info";
 export interface RegistryRow {
   id: string;
   code: string;
