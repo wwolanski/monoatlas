@@ -85,7 +85,7 @@ test.describe("repository structure explorer", () => {
       runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8",
     } } });
     expect(design.paths).toEqual({ source: "apps/storefront/src", features: "apps/storefront/src/features", tests: "apps/storefront/tests", packages: null });
-    await expect(dialog).toContainText("apps/storefront/src/app/main.ts");
+    await expect(dialog.getByRole("radio", { name: "apps/storefront/src/app/main.ts", exact: true })).toHaveCount(1);
     await page.keyboard.press("Escape");
     await configuration.getByRole("button", { name: "Reset configuration" }).click();
     await expect(identity).toHaveValue("client");
@@ -503,7 +503,7 @@ test.describe("repository structure explorer", () => {
     await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog).toContainText("client/src/features/orders/application/read/queries.ts");
+    await expect(dialog.getByRole("radio", { name: "client/src/features/orders/application/read/queries.ts", exact: true })).toHaveCount(1);
     await expect(dialog).not.toContainText("client/src/features/orders/application/use-cases");
     await page.keyboard.press("Escape");
 
@@ -513,7 +513,7 @@ test.describe("repository structure explorer", () => {
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
     await page.getByRole("button", { name: "Preview seed" }).click();
     await expect(dialog).toContainText("client/src/features/orders/application/use-cases");
-    await expect(dialog).not.toContainText("client/src/features/orders/application/use-cases/use-cases.ts");
+    await expect(dialog.getByRole("radio", { name: "client/src/features/orders/application/use-cases/use-cases.ts", exact: true })).toHaveCount(0);
   });
 
   test("shows checks from the selected boundary instead of every related policy", async ({ page }) => {
@@ -604,6 +604,7 @@ test.describe("repository structure explorer", () => {
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"preset": "simple"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"api-operations": "read-write"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"orders"');
+    await dialog.getByText("Run from the terminal", { exact: true }).click();
     const commandText = await dialog.getByTestId("seed-command-preview").innerText();
     expect(commandText).toContain("repoatlas seed --design - --dry-run");
     expect(commandText.match(/"api-operations": "read-write"/g)).toHaveLength(1);
@@ -754,8 +755,10 @@ test.describe("repository structure explorer", () => {
       const names = await ruleButtons.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
       expect(new Set(names).size).toBe(names.length);
       const trigger = inspector.getByRole("button", { name: /^Read STRUCTURE-006:/ });
-      await trigger.hover();
-      await expect(page.getByRole("tooltip")).toContainText("Click for the full explanation");
+      const whyRule = inspector.getByRole("button", { name: "Why STRUCTURE-006 applies" });
+      await expect(whyRule).toBeDisabled();
+      await inspector.getByTestId("rule-inspection-trigger").filter({ has: page.getByRole("button", { name: "Why STRUCTURE-006 applies" }) }).hover();
+      await expect(page.getByRole("tooltip")).toContainText(/reference/i);
       await capturePage(page, testInfo, "rule-tooltip");
       await trigger.focus();
       await page.keyboard.press("Enter");
@@ -833,8 +836,8 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const initialSeedDialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(initialSeedDialog).not.toContainText("client/src/features/orders/infrastructure/api/gateway.ts");
-    await expect(initialSeedDialog).toContainText("client/src/app/main.ts");
+    await expect(initialSeedDialog.getByRole("radio", { name: "client/src/features/orders/infrastructure/api/gateway.ts", exact: true })).toHaveCount(0);
+    await expect(initialSeedDialog.getByRole("radio", { name: "client/src/app/main.ts", exact: true })).toHaveCount(1);
     await page.keyboard.press("Escape");
 
     const featureName = page.getByRole("textbox", { name: "Feature name", exact: true });
@@ -885,10 +888,10 @@ test.describe("repository structure explorer", () => {
     await expect(seedDialog).toContainText('"billing"');
     await expect(seedDialog).toContainText('"backend-integration": true');
     await expect(seedDialog).toContainText('"api-contracts": "dto"');
-    await expect(seedDialog.getByRole("heading", { name: "Your project" })).toBeVisible();
+    await expect(seedDialog.getByRole("heading", { name: "Generated files" })).toBeVisible();
     await expect(seedDialog).toContainText("client/src/features/billing/infrastructure/api");
-    await expect(seedDialog).toContainText("Technical files");
-    await expect(seedDialog).toContainText("client/src/app/main.ts");
+    await expect(seedDialog.getByLabel("Files in workspace")).toHaveValue("client");
+    await expect(seedDialog.getByRole("radio", { name: "client/src/app/main.ts", exact: true })).toHaveCount(1);
     await expect(seedDialog.getByRole("button", { name: "Download design JSON" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(seedDialog).toBeHidden();
@@ -948,16 +951,17 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
+    await dialog.getByText("Run from the terminal", { exact: true }).click();
     const command = await dialog.getByTestId("seed-command-preview").innerText();
     expect(command).toContain("repoatlas seed --design - --dry-run");
     await expect(dialog).toContainText("client/src/features/orders");
     await expect(dialog).toContainText("client/src/features/billing");
-    await expect(dialog).not.toContainText("client/src/features/orders/infrastructure/storage/storage.ts");
+    await expect(dialog.getByRole("radio", { name: "client/src/features/orders/infrastructure/storage/storage.ts", exact: true })).toHaveCount(0);
     await expect(dialog).toContainText("_reserve-stock.example.ts");
-    await expect(dialog.getByText("Technical files", { exact: false })).toBeVisible();
-    await dialog.getByText("Technical files", { exact: false }).click();
-    await dialog.getByText("Preview full file content", { exact: true }).first().click();
-    await expect(dialog.locator(`[data-testid='seed-content-preview'] pre code`).first()).not.toBeEmpty();
+    await dialog.getByLabel("Files in workspace").selectOption("@root");
+    await dialog.getByLabel("Filter generated files", { exact: true }).fill(".repoatlas/config.yaml");
+    await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+    await expect(dialog.getByTestId("seed-content-preview")).toContainText('"catalogVersion"');
 
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
@@ -1041,10 +1045,10 @@ test.describe("repository structure explorer", () => {
     await dialog.getByText("After generating the seed", { exact: true }).click();
     await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm install");
     await expect(dialog).toContainText("npx playwright install chromium");
-    await expect(dialog).toContainText("npm run dev");
+    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run dev --workspace @repoatlas/client");
     await expect(dialog).toContainText("npm test");
     await expect(dialog).toContainText("npm run build");
-    await expect(dialog).toContainText("npm run check");
+    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run check --workspace @repoatlas/client");
     await expect(dialog.getByRole("button", { name: "Open in Operations" })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
@@ -1052,6 +1056,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { document, config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
+    await dialog.getByText("Run from the terminal", { exact: true }).click();
     const command = await dialog.getByTestId("seed-command-preview").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
     expect(JSON.parse(commandDesign)).toEqual(document);

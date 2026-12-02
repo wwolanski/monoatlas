@@ -107,7 +107,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     projectionError: error ?? repository.seedError, sidebar, policyModel, contractEdit, contractTransitions,
     policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: navigation.onConfigureDecision,
     policyProjectionNotice: navigation.policyProjectionNotice, onDismissPolicyProjectionNotice: navigation.onDismissPolicyProjectionNotice,
-    exportAction: <SeedDialog onOpenSeed={onOpenSeed} design={createRepositoryDesign(repository.config)} project={repository.seedProject} disabled={Boolean(error)} /> });
+    exportAction: <SeedDialog selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} design={createRepositoryDesign(repository.config)} project={repository.seedProject} disabled={Boolean(error)} /> });
   }}</RepositoryWorkspaceControls>;
 }
 
