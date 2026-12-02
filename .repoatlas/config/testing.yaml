@@ -2,7 +2,7 @@ apiVersion: repoatlas.testing-system/v1
 convention: owner-mirror/v1
 owners:
   - owner: application:web
-    sourceRoots: [ src ]
+    sourceRoots: [ src, server ]
     testRoot: tests
     management: managed
     reason: null
@@ -53,6 +53,36 @@ suites:
       include: [ "apps/web/src/**/*.{js,mjs,ts,tsx}" ]
       exclude: &exclude-declarations
         - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
+  - id: web-workspace-integration
+    owner: application:web
+    kind: integration
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ "apps/web/tests/integration/**/*.integration.test.ts" ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants:
+      - id: default
+        required: true
+        project: web
+        platform: any
+        shards: [ default ]
+    prerequisites: []
+    coverage:
+      mode: none
+      metrics: []
+      thresholds: {}
+      include: []
+      exclude: []
   - id: analyzer-unit
     owner: package:analyzer
     kind: unit
@@ -236,7 +266,7 @@ suites:
     requiredCapabilities: *discovery-and-results
     files:
       include: [ apps/web/tests/e2e/**/*.e2e.test.ts ]
-      exclude: []
+      exclude: [ apps/web/tests/e2e/operations-workspace.e2e.test.ts ]
     timeoutMs: 1800000
     environment: browser
     participants: []
@@ -253,11 +283,49 @@ suites:
       thresholds: {}
       include: []
       exclude: []
+  - id: web-workspace-e2e
+    owner: application:web
+    kind: e2e
+    runner: playwright
+    runnerVersion: 1.64.1
+    cwd: .
+    config: apps/web/playwright.config.ts
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ apps/web/tests/e2e/operations-workspace.e2e.test.ts ]
+      exclude: []
+    timeoutMs: 1800000
+    environment: browser
+    participants:
+      - owner: application:web
+        kind: real
+        resource: null
+        deployment: null
+        lifecycle: { start: null, readiness: null, cleanup: null }
+    variants:
+      - id: default
+        required: true
+        project: desktop
+        platform: any
+        shards: [ default ]
+    prerequisites:
+      - { argv: [ npm, run, build:web ], cwd: ., timeoutMs: 180000 }
+    coverage:
+      mode: none
+      metrics: []
+      thresholds: {}
+      include: []
+      exclude: []
 gates:
   - id: ci
     scopeOwners: [ application:web, package:analyzer, package:cli, repository ]
     requiredSuites:
       - suite: web-unit
+        variants: [ default ]
+      - suite: web-workspace-integration
         variants: [ default ]
       - suite: analyzer-unit
         variants: [ default ]
@@ -274,6 +342,8 @@ gates:
       - suite: repository-integration
         variants: [ default ]
       - suite: web-e2e
+        variants: [ default ]
+      - suite: web-workspace-e2e
         variants: [ default ]
     requiredCapabilities: *discovery-and-results
     policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false }

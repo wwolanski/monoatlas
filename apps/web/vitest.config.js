@@ -1,13 +1,18 @@
 import { fileURLToPath, URL } from "node:url";
 import { defineProject } from "vitest/config";
+import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
+
+const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
 
 export default defineProject({
   root: fileURLToPath(new URL(".", import.meta.url)),
+  define: { __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog },
   resolve: {
     alias: { "@web/": fileURLToPath(new URL("./src/", import.meta.url)) },
   },
   test: {
     name: "web",
+    maxWorkers: 1,
     environment: "jsdom",
     include: ["tests/**/*.{unit,integration}.test.{ts,tsx}"],
     exclude: ["tests/e2e/**"],

@@ -44,6 +44,7 @@ export default {
     "apps/web": {
       "project": [
         "src/**/*.{ts,tsx,css}",
+        "server/**/*.ts",
         "tests/**/*.{ts,tsx}"
       ],
       "entry": [

@@ -361,8 +361,9 @@ export function collectArchitectureFindings(root) {
           const target = dependency.split("/")[1];
           if (!packageExportAllows(manifests[target], dependency)) report("declared-package-exports", file, `Import ${dependency} is not a declared public package export.`);
           if (owner(file) === "analyzer") report("analyzer-package-dependencies", file, "Analyzer modules cannot depend on application packages or import their own package facade.");
-          if (owner(file) === "web" && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(dependency)) {
-            report("web-analyzer-exports", file, "Browser code may consume the architecture and registry data APIs. Keep Node analysis in the analyzer runtime.");
+          const cliCatalogTypes = typeOnly && dependency === "@repoatlas/cli/operations";
+          if (owner(file) === "web" && !cliCatalogTypes && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(dependency)) {
+            report("web-analyzer-exports", file, "Use the architecture or registry API in browser code. Import CLI operation types with import type and load catalog data at build time.");
           }
         }
       }

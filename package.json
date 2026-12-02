@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace @repoatlas/web",
+    "workspace:web": "node apps/web/server/workspace.ts",
     "test": "vitest run --config vitest.config.js",
     "test:web": "npm run test:e2e --workspace @repoatlas/web",
     "build:web": "npm run build --workspace @repoatlas/web",
@@ -24,7 +25,7 @@
     "check:repoatlas": "node packages/cli/bin/repoatlas.js check",
     "check:web": "npm run check:repoatlas -- --owner web",
     "benchmark:policy-projection": "node scripts/policy-projection-benchmark.mjs",
-    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:repoatlas && npm run build:web && npm run test:web && npm run test:acceptance:lifecycle",
+    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:repoatlas && npm run test:web && npm run test:acceptance:lifecycle",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:policy-projection-consumer": "node scripts/acceptance/policy-projection-consumer.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",

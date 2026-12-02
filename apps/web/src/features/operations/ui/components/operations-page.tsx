@@ -1,0 +1,339 @@
+import { ChevronRightIcon, CodeIcon, DownloadIcon, PlayIcon, StopIcon } from "@radix-ui/react-icons";
+import { AlertDialog, Button, Tooltip } from "@radix-ui/themes";
+import { BookOpen, Compass, FilePenLine, Pencil, ShieldCheck, SlidersHorizontal, SquareTerminal, Workflow } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+
+import { CopyButton, SearchField } from "@web/shared/ui/components/fields.js";
+import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
+import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
+import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
+
+import type { OperationsRunnerPort } from "@web/features/operations/application/use-cases/operations-runner.types.js";
+import { OperationInspector } from "@web/features/operations/ui/components/operation-inspector.js";
+import { OperationOptionsForm } from "@web/features/operations/ui/components/operation-options-form.js";
+import { OperationResultPreview } from "@web/features/operations/ui/components/operation-result-preview.js";
+import styles from "@web/features/operations/ui/components/operations-page.module.css";
+import { useOperationRun } from "@web/features/operations/ui/hooks/use-operation-run.js";
+import { argsPreview, makeOperationItems, toArgs, visibleMutation, visibleOptionEntries } from "@web/features/operations/ui/model/operation-form.js";
+import type { OperationItem } from "@web/features/operations/ui/model/operation-form.types.js";
+import { operationQuery, readOperationQuery } from "@web/features/operations/ui/model/operation-query.js";
+import { browserOperationCatalog } from "@web/features/operations/ui/operation-catalog.js";
+
+import type { BrowserOperationArgument, BrowserOperationTopic } from "@repoatlas/cli/operations";
+import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
+
+const groupIcons = { verify: ShieldCheck, setup: SlidersHorizontal, explore: Compass, change: Workflow, policy: BookOpen, help: BookOpen };
+
+const operationItems = makeOperationItems(browserOperationCatalog);
+
+export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { readSeedPreview: () => string; renderWorkspace: (slots: WorkspaceSlots) => ReactElement; runner: OperationsRunnerPort }): ReactElement {
+  const [initial] = useState(() => readOperationQuery(new URLSearchParams(window.location.search)));
+  const [selection, setSelection] = useState(initial.selection);
+  const [search, setSearch] = useState(initial.search);
+  const [testTopic, setTestTopic] = useState(initial.testTopic);
+  const [helpTopic, setHelpTopic] = useState(initial.helpTopic);
+  const [planTopic, setPlanTopic] = useState(initial.planTopic || Object.keys(browserOperationCatalog.topics.plan)[0] || "");
+  const [positionals, setPositionals] = useState(initial.positionals);
+  const [options, setOptions] = useState(initial.options);
+  const [seedSource, setSeedSource] = useState(readSeedPreview);
+  const [seedEditorOpen, setSeedEditorOpen] = useState(!seedSource);
+  const [seedLoadError, setSeedLoadError] = useState("");
+  const seedLoad = useRef(0);
+  const seedTooLarge = useMemo(() => new Blob([seedSource]).size > 4 * 1024 * 1024, [seedSource]);
+  const usesStdin = selection.command === "seed" && options["--design"] === "-";
+  const seedInput = useMemo((): string | null => {
+    if (!usesStdin || seedTooLarge || seedLoadError || !seedSource.trim()) return null;
+    try {
+      const parsed: unknown = JSON.parse(seedSource);
+      return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? JSON.stringify(parsed) : null;
+    } catch { return null; }
+  }, [usesStdin, seedSource, seedLoadError, seedTooLarge]);
+  const runButton = useRef<HTMLButtonElement>(null);
+  const resultPanel = useRef<HTMLElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const { workspace, loadingWorkspace, run, runError, submitting, downloadError,
+    downloadBusy, fullStdout, hasActiveRun, start, cancel, loadOutput, downloadOutput, clearRun } = useOperationRun(runner);
+
+  const command = browserOperationCatalog.commands[selection.command] ?? browserOperationCatalog.commands.check;
+  const form = command.forms?.find((candidate) => candidate.id === selection.form) ?? command.forms?.[0];
+  const activeTopic: BrowserOperationTopic | undefined = selection.command === "tests" ? browserOperationCatalog.topics.tests[testTopic] : undefined;
+  const formArguments = form?.arguments ?? command.arguments;
+  const argsSchema: BrowserOperationArgument[] = selection.command === "help" || (selection.command === "inspect-rule" && form?.id !== "builtin") ? [] : selection.command === "tests"
+    ? formArguments.slice(1)
+    : formArguments;
+  const filteredItems = operationItems.filter((item) => (search.trim() || item.kind === "command") && `${item.title} ${item.description} ${item.group}`.toLowerCase().includes(search.toLowerCase()));
+  const groups = [...new Set(filteredItems.map((item) => item.group))];
+  const optionEntries = visibleOptionEntries(selection.command, command, activeTopic).filter(([flag]) =>
+    selection.command !== "inspect-rule" || !["--provider-rule", "--workspace"].includes(flag) || form?.requiredOptions?.includes(flag));
+  const argsCommand = { ...command, options: Object.fromEntries(optionEntries) };
+  const args = toArgs(selection.command, argsCommand, form?.id ?? "", positionals, options, testTopic, helpTopic);
+  const preview = argsPreview(args);
+  const terminalCommand = seedInput ? `${preview} <<'REPOATLAS_DESIGN'\n${seedInput}\nREPOATLAS_DESIGN` : preview;
+  const hasRequiredValues = argsSchema.filter((argument) => argument.required).every((argument) => (positionals[argument.name] ?? "").trim());
+  const hasRequiredOptions = (form?.requiredOptions ?? []).every((flag) => String(options[flag] ?? "").trim());
+  const topicMutation = selection.command === "tests" ? activeTopic?.mutation
+    : selection.command === "plan" ? browserOperationCatalog.topics.plan[planTopic]?.mutation : undefined;
+  const requiresReview = visibleMutation(command, options, topicMutation, selection.command === "tests" ? testTopic : undefined);
+  const commandExamples = activeTopic?.examples ?? command.examples;
+  const selectedItem = operationItems.find((item) => item.command === selection.command
+    && ((item.kind === "test-topic" && item.topic === testTopic)
+      || (item.kind === "help-topic" && item.topic === helpTopic)
+      || (item.kind === "plan-topic" && item.topic === planTopic)
+      || (item.kind === "command" && !activeTopic && selection.command !== "plan" && (selection.command !== "help" || !helpTopic))));
+  const item = selectedItem ?? operationItems.find((entry) => entry.id === `command:${selection.command}`) ?? operationItems[0];
+
+  const query = operationQuery({ selection, search, testTopic, helpTopic, planTopic, positionals, options });
+  const setupUrl = new URL(window.location.pathname, window.location.origin);
+  setupUrl.search = query;
+  const draft = new URLSearchParams(window.location.search).get("draft");
+  if (usesStdin && draft) setupUrl.searchParams.set("draft", draft);
+  const setupLink = setupUrl.href;
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (window.location.href !== setupLink) window.history.replaceState(null, "", setupLink);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [setupLink]);
+  useEffect(() => {
+    const restore = (): void => {
+      const next = readOperationQuery(new URLSearchParams(window.location.search));
+      setSelection(next.selection);
+      setSearch(next.search);
+      setPositionals(next.positionals);
+      setOptions(next.options);
+      setTestTopic(next.testTopic);
+      setHelpTopic(next.helpTopic);
+      setPlanTopic(next.planTopic);
+      setSeedSource(readSeedPreview());
+      setSeedLoadError("");
+      seedLoad.current += 1;
+      setConfirming(false);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [readSeedPreview]);
+
+  const selectItem = (next: OperationItem): void => {
+    if (next.command !== selection.command || (next.topic && next.id !== item.id)) {
+      window.history.replaceState(null, "", setupLink);
+      window.history.pushState(null, "", `?command=${encodeURIComponent(next.command)}`);
+    }
+    setSelection({ command: next.command });
+    setPositionals({});
+    setOptions({});
+    if (next.kind === "test-topic" && next.topic) setTestTopic(next.topic);
+    if (next.command === "help") setHelpTopic(next.topic ?? "");
+    if (next.kind === "plan-topic" && next.topic) setPlanTopic(next.topic);
+  };
+
+  const importSeed = async (file: File): Promise<void> => {
+    const request = ++seedLoad.current;
+    setSeedLoadError("");
+    if (file.size > 4 * 1024 * 1024) {
+      setSeedLoadError("Choose a design smaller than 4 MiB.");
+      return;
+    }
+    try {
+      const source = await file.text();
+      if (request === seedLoad.current) { setSeedSource(source); setSeedEditorOpen(false); }
+    } catch {
+      if (request === seedLoad.current) setSeedLoadError(`Could not read ${file.name}. Choose the file again or paste the design.`);
+    }
+  };
+
+  const setOption = (flag: string, value: string | boolean | string[]): void => {
+    setOptions((current) => ({ ...current, [flag]: value }));
+  };
+
+  const execute = async (): Promise<void> => {
+    if (await start(args, usesStdin ? seedInput ?? undefined : undefined)) {
+      setConfirming(false);
+      requestAnimationFrame(() => resultPanel.current?.focus());
+    }
+  };
+  const begin = (): void => { if (requiresReview) setConfirming(true); else void execute(); };
+
+  const downloadPlanExample = (): void => {
+    const topic = browserOperationCatalog.topics.plan[planTopic];
+    const example = topic?.examples[0];
+    if (!example) return;
+    const blob = new Blob([`${JSON.stringify(example, null, 2)}\n`], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${planTopic}-request.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const sidebar = <div className={styles.sidebar}>
+    <div className={styles.sidebarHead}>
+      <h2>Commands</h2>
+      <SearchField label="Search operations" placeholder="Find a command…" value={search} onChange={setSearch} />
+    </div>
+    <nav className={styles.groupList} aria-label="Operation categories" onKeyDown={navigateListButtons}>
+      {groups.map((group) => {
+        const GroupIcon = groupIcons[group as keyof typeof groupIcons] ?? SquareTerminal;
+        const entries = filteredItems.filter((entry) => entry.group === group);
+        return <section className={styles.group} key={group}>
+          <h3 className={styles.groupTitle}><GroupIcon size={15} strokeWidth={1.75} aria-hidden="true" />{group}</h3>
+          <div className={styles.operationList}>
+            {entries.map((entry) => <button type="button" className={styles.operationButton}
+              key={entry.id} aria-pressed={item.id === entry.id || (!search && item.command === entry.command)} aria-label={`Select ${entry.title} operation`}
+              onClick={() => selectItem(entry)}>
+              <span>{entry.title}</span><ChevronRightIcon aria-hidden="true" />
+            </button>)}
+          </div>
+        </section>;
+      })}
+      {groups.length === 0 && <p className={styles.empty}>No operations match this search.</p>}
+    </nav>
+  </div>;
+
+  const toolbar = <div className={styles.toolbar}>
+    <span className={styles.crumb}><CodeIcon aria-hidden="true" />Operations<ChevronRightIcon aria-hidden="true" /><strong>{item.group}</strong></span>
+    <div className={styles.toolbarActions}><CopyButton value={setupLink} label="Copy setup link" hint={usesStdin ? "Copy the command options. A design supplied in this tab stays in this tab." : "Copy this command with its current inputs and options"} /><span className={styles.connection} data-online={Boolean(workspace)} title={workspace?.root}>{workspace?.label ?? (loadingWorkspace ? "Connecting…" : "Terminal preview")}</span></div>
+  </div>;
+
+  const usage = activeTopic?.usage.map((suffix) => `repoatlas tests ${testTopic} ${suffix}`.trim()).join("\n")
+    ?? `repoatlas ${selection.command} ${form?.usage ?? command.usage}`.trim();
+  const inspector = <OperationInspector usage={usage} examples={commandExamples} notes={activeTopic?.notes ?? command.notes} />;
+
+  return renderWorkspace({
+    styleClassName: styles.operationsRoot,
+    sidebar,
+    toolbar,
+    inspector,
+    footer: <div className={styles.footer}><span title={workspace?.root}>{workspace?.root ?? ""}</span><span>{Object.keys(browserOperationCatalog.commands).length} commands available</span></div>,
+    children: <div className={styles.workspace}>
+      <WorkspaceHeading title={item.kind === "plan-topic" ? "plan" : item.title} description={item.description} icon={<SquareTerminal />} tone="blue"
+        action={<Tooltip content={requiresReview ? "Review the destination before allowing file changes." : options["--dry-run"] ? "Preview the changes the CLI would make." : "This command inspects the repository."}>
+          <span tabIndex={0} className={styles.impact} data-write={requiresReview}>{requiresReview ? <Pencil /> : options["--dry-run"] ? <FilePenLine /> : <ShieldCheck />}
+            {requiresReview ? "Can write files" : options["--dry-run"] ? "Dry run" : "Read only"}</span>
+        </Tooltip>} />
+
+      <section className={styles.commandPanel} aria-labelledby="operation-heading">
+        <h2 id="operation-heading" className={styles.sectionTitle}>Command inputs</h2>
+
+        {selection.command === "tests" && <div className={styles.field}>
+          <label className={styles.fieldLabel} htmlFor="tests-operation">Testing operation</label>
+          <select id="tests-operation" className={styles.selectInput} aria-label="Testing operation" value={testTopic}
+            onChange={(event) => setTestTopic(event.target.value)}>
+            {Object.entries(browserOperationCatalog.topics.tests).map(([id, topic]) => <option key={id} value={id}>{id} · {topic.summary}</option>)}
+          </select>
+        </div>}
+
+        {selection.command === "help" && <div className={styles.field}>
+          <label className={styles.fieldLabel} htmlFor="help-topic">Help topic</label>
+          <select id="help-topic" className={styles.selectInput} aria-label="Help topic" value={helpTopic} onChange={(event) => setHelpTopic(event.target.value)}>
+            <option value="">All commands</option>
+            <option value="output">Output formats</option>
+            {browserOperationCatalog.topics.help.groups.map((group) => <option key={group} value={group}>{group} commands</option>)}
+            {[...Object.keys(browserOperationCatalog.commands), ...Object.keys(browserOperationCatalog.topics.tests).map((name) => `tests ${name}`), ...Object.keys(browserOperationCatalog.topics.plan).map((name) => `plan ${name}`)].map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </div>}
+
+        {command.forms && command.forms.length > 0 && <div className={styles.field}>
+          <label className={styles.fieldLabel} htmlFor="operation-form">Command form</label>
+          <select id="operation-form" className={styles.selectInput} aria-label="Command form" value={form?.id}
+            onChange={(event) => { setSelection({ command: selection.command, form: event.target.value }); setPositionals({}); setOptions({}); }}>
+            {command.forms.map((entry) => <option key={entry.id} value={entry.id}>{entry.summary}</option>)}
+          </select>
+        </div>}
+
+        {argsSchema.length > 0 && <div className={styles.fields}>
+          {argsSchema.map((argument) => <label className={styles.field} key={argument.name}>
+            <span className={styles.fieldLabel}>{argument.name.replace(/[<>\[\]]/g, "")} {argument.required && <span className={styles.required}>Required</span>}</span>
+            {argument.repeatable
+              ? <textarea className={styles.textInput} aria-label={`Argument ${argument.name.replace(/[<>\[\]]/g, "")}`} placeholder={argument.description}
+                required={argument.required} value={positionals[argument.name] ?? ""}
+                onChange={(event) => setPositionals((current) => ({ ...current, [argument.name]: event.target.value }))} />
+              : <input className={styles.textInput} aria-label={`Argument ${argument.name.replace(/[<>\[\]]/g, "")}`}
+                placeholder={argument.description} required={argument.required} value={positionals[argument.name] ?? ""}
+                onChange={(event) => setPositionals((current) => ({ ...current, [argument.name]: event.target.value }))} />}
+            <span className={styles.fieldHelp}>{argument.description}</span>
+          </label>)}
+        </div>}
+
+        <OperationOptionsForm key={selection.command + (form?.id ?? "") + testTopic} entries={optionEntries} values={options} requiredOptions={form?.requiredOptions ?? []} onChange={setOption} />
+
+        {usesStdin && <div className={styles.seedInput}>
+          <FileImportField label={seedInput ? "Replace loaded design" : "Choose design JSON"} inputLabel="Choose seed design JSON"
+            hint={seedInput ? "Current design is ready for standard input · JSON up to 4 MiB" : "Drop a repository design or paste it below · JSON up to 4 MiB"}
+            onFile={(file) => void importSeed(file)} />
+          <details open={seedEditorOpen} onToggle={(event) => setSeedEditorOpen(event.currentTarget.open)}><summary>{seedInput ? "View or edit loaded design" : "Paste a repository design"}</summary>
+            <textarea className={styles.textInput} aria-label="Seed design JSON" value={seedSource} spellCheck={false} rows={6}
+              onChange={(event) => { seedLoad.current += 1; setSeedLoadError(""); setSeedSource(event.target.value); }} /></details>
+          {seedLoadError ? <InlineNotice tone="error">{seedLoadError}</InlineNotice> : seedTooLarge ? <InlineNotice tone="error">Choose a design smaller than 4 MiB.</InlineNotice> : seedSource && !seedInput && <InlineNotice tone="error">Enter a valid JSON object.</InlineNotice>}
+        </div>}
+
+        {selection.command === "plan" && <section className={styles.templatePanel}>
+          <label className={styles.fieldLabel} htmlFor="plan-template">Change request template</label>
+          <select id="plan-template" aria-label="Change request type" className={styles.selectInput} value={planTopic} onChange={(event) => setPlanTopic(event.target.value)}>
+            {Object.entries(browserOperationCatalog.topics.plan).map(([id, topic]) => <option value={id} key={id}>{topic.summary}</option>)}
+          </select>
+          <div className={styles.templateActions}><span>Save the example in the repository and enter its path above.</span>
+            <Button size="1" variant="soft" onClick={downloadPlanExample}><DownloadIcon />Download JSON example</Button></div>
+        </section>}
+
+        <div className={styles.preview}>
+          <div className={styles.previewHeading}><strong className={styles.commandLabel}><SquareTerminal size={15} aria-hidden="true" />Command preview</strong><CopyButton value={terminalCommand} label="Copy command" hint={seedInput ? "Copy the command and its complete design JSON" : "Copy a command ready to run in your terminal"} /></div>
+          <pre className={styles.previewCode}><code>{preview}</code></pre>
+        </div>
+
+        <div className={styles.actions}>
+          {workspace && <button ref={runButton} type="button" className={styles.runButton} disabled={loadingWorkspace || hasActiveRun || submitting || !hasRequiredValues || !hasRequiredOptions || (usesStdin && !seedInput)} onClick={begin}>
+            <PlayIcon aria-hidden="true" />{submitting ? "Starting…" : requiresReview ? "Review and run" : "Run operation"}
+          </button>}
+          {workspace && (!hasRequiredValues || !hasRequiredOptions || (usesStdin && !seedInput)) ? <span className={styles.fieldHelp}>Complete the required inputs to run this command.</span> : null}
+          {!workspace && !loadingWorkspace && <details className={styles.connectGuide}>
+        <summary>Connect a local repository</summary>
+        <p>In your RepoAtlas checkout, build the app and start its local server with the path to your repository. Open the address printed in the terminal.</p>
+        <pre><code>{"npm run build:web\nnpm run workspace:web -- --root /path/to/repository"}</code></pre>
+      </details>}
+          {hasActiveRun && <button type="button" className={styles.subtleButton} onClick={() => { void cancel(); }}><StopIcon aria-hidden="true" />Cancel running task</button>}
+        </div>
+      </section>
+
+      {runError && <InlineNotice tone="error">{runError}</InlineNotice>}
+      {run && <section ref={resultPanel} tabIndex={-1} className={styles.runPanel} aria-label="Operation result">
+        <div className={styles.runHeading}><h2>Latest run</h2><span role="status" className={styles.runStatus} data-state={run.state} data-failed={run.state === "completed" && run.exitCode !== 0}>{run.state}{run.state === "completed" && typeof run.exitCode === "number" ? ` · exit ${run.exitCode}` : ""}</span></div>
+        {run.cancellationReason && <p className={styles.fieldHelp}>{run.cancellationReason}</p>}
+        {run.args && <p className={styles.runSummary}>Command: <code>{run.args.join(" ")}</code></p>}
+        <div className={styles.runSummary}>{run.startedAt ? `Started ${new Date(run.startedAt).toLocaleString()}` : ""}{run.finishedAt ? ` · Finished ${new Date(run.finishedAt).toLocaleString()}` : ""}{run.signal ? ` · signal ${run.signal}` : ""}</div>
+        {run.state === "completed" && run.stdout && <OperationResultPreview stdout={fullStdout ?? run.stdout} truncated={run.outputDownloads?.stdout.complete === false || (fullStdout === null && run.outputTruncated.stdout)} />}
+        {run.outputTruncated.stdout && <p className={styles.fieldHelp}>{run.outputDownloads?.stdout.complete === false
+          ? "Output exceeded the local capture limit. Use the CLI output file option to save a larger report."
+          : "Showing the last 128 KiB. Download the full output or open its structured result."}</p>}
+        <div className={styles.stream}>
+          <div className={styles.streamLabel}><span>Standard output</span><Button size="1" variant="ghost" disabled={hasActiveRun || downloadBusy} onClick={() => { void downloadOutput("stdout"); }}><DownloadIcon />{run.outputDownloads?.stdout.complete === false ? "Download captured output" : "Download full output"}</Button></div>
+          {run.stdout ? <details key={run.id} className={styles.rawOutput} open={hasActiveRun || !/^[{[]/.test(run.stdout.trimStart())}>
+            <summary>Raw output</summary><pre className={styles.output}><code>{run.stdout}</code></pre>
+          </details> : <p className={styles.fieldHelp}>No standard output.</p>}
+          {!hasActiveRun && run.outputTruncated.stdout && run.outputDownloads?.stdout.complete !== false && fullStdout === null && <Button size="1" variant="soft" disabled={downloadBusy} onClick={() => { void loadOutput(); }}>Inspect full JSON</Button>}
+        </div>
+        {(run.stderr || run.outputTruncated.stderr) && <div className={styles.stream}>
+          <div className={styles.streamLabel}><span>Errors and diagnostics</span><Button size="1" variant="ghost" disabled={hasActiveRun || downloadBusy} onClick={() => { void downloadOutput("stderr"); }}><DownloadIcon />{run.outputDownloads?.stderr.complete === false ? "Download captured errors" : "Download full errors"}</Button></div>
+          <pre className={styles.output}><code>{run.stderr}</code></pre>
+          {run.outputTruncated.stderr && <p className={styles.fieldHelp}>Showing the last 128 KiB of diagnostic output.</p>}
+        </div>}
+        {downloadError && <InlineNotice tone="error">{downloadError}</InlineNotice>}
+        {!hasActiveRun && <div className={styles.actions}><Button size="1" variant="soft" onClick={() => { clearRun(); runButton.current?.focus(); }}>Clear run</Button></div>}
+      </section>}
+
+      <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
+        <AlertDialog.Content maxWidth="460px" className={styles.confirmDialog}>
+          <AlertDialog.Title>Review before running</AlertDialog.Title>
+          <AlertDialog.Description>This operation can write to the selected repository. Review the command and destination before starting it.</AlertDialog.Description>
+          <p>{workspace?.root}</p><pre className={styles.previewCode}><code>{preview}</code></pre>
+          {runError && <p role="alert">{runError}</p>}
+          <div className={styles.confirmActions}>
+            <AlertDialog.Cancel><Button variant="soft" color="gray">Go back</Button></AlertDialog.Cancel>
+            <Button onClick={() => { void execute(); }} disabled={submitting}><PlayIcon />{submitting ? "Starting…" : "Confirm and run"}</Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+    </div>,
+  });
+}

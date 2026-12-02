@@ -71,6 +71,16 @@ function repository(files, directories = [], additionalAnalyzerExports = {}, add
 }
 
 describe("architecture enforcement", () => {
+  it("allows CLI catalog types in the browser and rejects the Node catalog loader", () => {
+    const issues = repository({
+      "packages/cli/package.json": JSON.stringify({ exports: { ".": "./src/run-cli.js", "./operations": "./src/browser-operations.js" } }),
+      "apps/web/src/app/catalog.ts": 'import type { BrowserOperationCatalog } from "@repoatlas/cli/operations";',
+      "apps/web/src/app/runtime.ts": 'import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";',
+    });
+    expect(issues.filter((issue) => issue.includes("apps/web/src/app/catalog.ts"))).toEqual([]);
+    expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture or registry API in browser code"));
+  });
+
   it("allows app composition through a feature's public entrypoint", () => {
     expect(repository({
       "apps/web/src/app/main.ts": 'import { feature } from "@web/features/orders/index.js";',

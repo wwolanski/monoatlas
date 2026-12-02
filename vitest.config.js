@@ -13,8 +13,7 @@ export default defineConfig({
       outputFile: { json: process.env.REPOATLAS_VITEST_JSON_REPORT },
     } : {}),
     // CLI integration fixtures start their own analyzers and TypeScript workers.
-    // Bound outer concurrency to avoid exhausting resources on high-core hosts.
-    maxWorkers: 4,
+    maxWorkers: 1,
     projects: [
       { extends: true, test: { name: "packages", environment: "node",
         include: ["packages/*/tests/**/*.{unit,integration}.test.js",

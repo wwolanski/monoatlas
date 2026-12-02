@@ -1,15 +1,16 @@
-import { Cross2Icon, FileTextIcon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
-import { Button, Dialog, IconButton } from "@radix-ui/themes";
+import { Cross2Icon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
+import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
+import { BookOpenCheck, FolderTree, PanelRightClose, PanelRightOpen, SquareTerminal } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/app/layout/app-shell.module.css";
+import { workspacePages } from "@web/app/layout/workspace-pages.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
-
 interface PanelDialogProps { title: string; children: ReactNode; icon: ReactNode; }
-interface AppShellProps extends WorkspaceSlots { page: "structure" | "rules"; topbarActions?: ReactNode; }
+interface AppShellProps extends WorkspaceSlots { page: keyof typeof workspacePages; topbarActions?: ReactNode; }
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -24,42 +25,56 @@ function useMediaQuery(query: string): boolean {
 }
 
 function PanelDialog({ title, children, icon }: PanelDialogProps): ReactElement {
+  const designPanel = title === workspacePages.structure.sidebar;
   return <Dialog.Root>
     <Dialog.Trigger><Button variant="soft" color="gray" size="2">{icon}{title}</Button></Dialog.Trigger>
-    <Dialog.Content className={styles.panelDialog} maxWidth="420px">
+    <Dialog.Content className={styles.panelDialog} data-design-panel={designPanel} maxWidth={designPanel ? "540px" : "460px"}>
       <div className={styles.dialogHeading}><Dialog.Title>{title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
       <Dialog.Description className={styles.visuallyHidden}>{title === "Details" ? "Information about the selected item." : "Adjust your workspace view."}</Dialog.Description>
-      {children}
+      <div className={styles.panelBody}>{children}</div>
     </Dialog.Content>
   </Dialog.Root>;
 }
 
 export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName, topbarActions }: AppShellProps): ReactElement {
   const showSidebar = useMediaQuery("(min-width: 860px)");
-  const showInspector = useMediaQuery("(min-width: 1180px)");
-  const sidebarLabel = page === "structure" ? "Configuration" : "Filters";
+  const inspectorFits = useMediaQuery("(min-width: 1180px)");
+  const [inspectorExpanded, setInspectorExpanded] = useState(true);
+  const showInspector = inspectorFits && inspectorExpanded;
+  const inspectorAction = inspectorExpanded ? "Hide inspector" : "Show inspector";
+  const current = workspacePages[page];
   return <div className={[styles.appShell, page === "structure" ? styles.structureLayout : "", styleClassName ?? ""].filter(Boolean).join(" ")}>
+    <a className={styles.skipLink} href="#workspace-main">Skip to workspace</a>
     <header className={styles.appTopbar}>
       <a className={styles.appBrand} href="./structure.html" aria-label="RepoAtlas home"><span className={styles.brandSymbol}><StackIcon /></span><span>RepoAtlas<span className={styles.brandDot}>.</span></span></a>
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">
-        <a href="./structure.html" aria-current={page === "structure" ? "page" : undefined}><StackIcon />Structure</a>
-        <a href="./index.html" aria-current={page === "rules" ? "page" : undefined}><FileTextIcon />Rules</a>
+        <a href={workspacePages.structure.href} aria-current={page === "structure" ? "page" : undefined}><FolderTree aria-hidden="true" />{workspacePages.structure.label}</a>
+        <a href={workspacePages.rules.href} aria-current={page === "rules" ? "page" : undefined}><BookOpenCheck aria-hidden="true" />{workspacePages.rules.label}</a>
+        <a href={workspacePages.operations.href} aria-current={page === "operations" ? "page" : undefined}><SquareTerminal aria-hidden="true" />{workspacePages.operations.label}</a>
       </nav>
-      <div className={styles.topbarEnd}>{topbarActions ?? <><span className={styles.localIndicator} /><span>Architecture workspace</span></>}</div>
+      <div className={styles.topbarEnd}>
+        {topbarActions}
+        {inspectorFits && <Tooltip content={inspectorExpanded ? "Hide the detail panel for a wider workspace" : "Show details for the selected item"}>
+          <IconButton size="2" variant="soft" color="gray" aria-label={inspectorAction}
+            aria-expanded={inspectorExpanded} onClick={() => setInspectorExpanded(!inspectorExpanded)}>
+            {inspectorExpanded ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          </IconButton>
+        </Tooltip>}
+      </div>
     </header>
     <div className={[styles.workspaceGrid, showSidebar ? styles.hasSidebar : "", showInspector ? styles.hasInspector : ""].filter(Boolean).join(" ")}>
-      {showSidebar && <aside className={styles.workspaceSidebar} aria-label={sidebarLabel}>{sidebar}</aside>}
-      <main className={styles.workspaceMain} aria-label={page === "structure" ? "Repository explorer" : "Rule catalog"}>
-        {(!showSidebar || !showInspector) && <div className={styles.mobilePanelControls}>
-          {!showSidebar && <PanelDialog title={sidebarLabel} icon={<MixerHorizontalIcon />}>{sidebar}</PanelDialog>}
-          {!showInspector && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
+      {showSidebar && <aside className={styles.workspaceSidebar} aria-label={current.sidebar}>{sidebar}</aside>}
+      <main id="workspace-main" tabIndex={-1} className={styles.workspaceMain} aria-label={current.main}>
+        {(!showSidebar || !inspectorFits) && <div className={styles.mobilePanelControls}>
+          {!showSidebar && <PanelDialog title={current.sidebar} icon={<MixerHorizontalIcon />}>{sidebar}</PanelDialog>}
+          {!inspectorFits && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
         </div>}
         <div className={styles.workspaceToolbar} data-testid="workspace-toolbar">{toolbar}</div>
         <motion.div layoutScroll className={styles.workspaceContent} data-testid="workspace-content">{children}</motion.div>
         {footer && <footer className={styles.workspaceFooter}>{footer}</footer>}
       </main>
-      {showInspector && <aside className={styles.workspaceInspector} aria-label="Inspector">{inspector}</aside>}
+      {inspectorFits && <aside hidden={!showInspector} className={styles.workspaceInspector} aria-label="Inspector">{inspector}</aside>}
     </div>
   </div>;
 }

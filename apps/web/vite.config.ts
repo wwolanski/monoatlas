@@ -1,7 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
+
+const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
 
 export default defineConfig({
+  define: { __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog },
   root: fileURLToPath(new URL(".", import.meta.url)),
   resolve: {
     alias: {
@@ -20,11 +24,12 @@ export default defineConfig({
       input: {
         rules: fileURLToPath(new URL("./index.html", import.meta.url)),
         structure: fileURLToPath(new URL("./structure.html", import.meta.url)),
+        operations: fileURLToPath(new URL("./operations.html", import.meta.url)),
       },
     },
   },
   server: {
-    open: "/structure.html",
+    open: false,
     port: Number(process.env.REPOATLAS_WEB_PORT ?? 5555),
   },
 });

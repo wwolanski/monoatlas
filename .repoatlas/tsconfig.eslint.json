@@ -3,6 +3,7 @@
   "include": [
     "../apps/web/src/**/*.ts",
     "../apps/web/src/**/*.tsx",
+    "../apps/web/server/**/*.ts",
     "../apps/web/tests/**/*.ts",
     "../apps/web/tests/**/*.tsx"
   ]
