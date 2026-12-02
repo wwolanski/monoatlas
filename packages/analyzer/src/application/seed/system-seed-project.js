@@ -1,4 +1,5 @@
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
 import { normalizeSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
@@ -6,7 +7,7 @@ const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 /** One projection is used by browser preview, CLI dry-run and the workspace writer. */
 export function createSystemSeedProject(input, { createSystemRuntime, createServerArchitecture }) {
   const design = normalizeSystemSeedDesign(input);
-  const architecture = createServerArchitecture({ units: ["notes"], portsAndAdapters: true });
+  const architecture = createServerArchitecture({ units: Object.keys(design.modules ?? { notes: {} }), modules: design.modules });
   const runtime = createSystemRuntime(design, architecture);
   const byPath = new Map();
   for (const entry of runtime.entries) {
@@ -25,6 +26,14 @@ export function createSystemSeedProject(input, { createSystemRuntime, createServ
       if (byPath.get(parent)?.kind === "file") throw new TypeError(`System path is both a file and directory: ${parent}.`);
       if (!byPath.has(parent)) byPath.set(parent, { path: parent, kind: "directory", technical: true,
         reason: { code: "system-seed", message: `Parent directory for ${entry.path}.` } });
+    }
+  }
+  const api = runtime.config.applications.api;
+  const root = runtime.config.workspaces[api.workspaceId].root;
+  for (const id of api.units) {
+    for (const path of Object.values(serverModuleBoundaryPaths(architecture, id, `${root}/${architecture.directories.units}/${id}`))) {
+      if (!byPath.has(path)) byPath.set(path, { kind: "directory", path, technical: true,
+        reason: { code: "system-seed", message: `Declared module boundary for ${id}.` } });
     }
   }
   const entries = [...byPath.values()].sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));

@@ -60,8 +60,19 @@ function units(value) {
   return result.sort(lexical);
 }
 
+export function normalizeSeedModules(modules, unitIds, label) {
+  const declared = units(unitIds);
+  closedRecord(modules, `${label}.modules`, declared, declared);
+  return Object.fromEntries(declared.map((unit) => {
+    const module = modules[unit];
+    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters"], ["portsAndAdapters"]);
+    if (typeof module.portsAndAdapters !== "boolean") throw new TypeError(`${label}.modules.${unit}.portsAndAdapters must be boolean.`);
+    return [unit, { portsAndAdapters: module.portsAndAdapters }];
+  }));
+}
+
 function normalizeOptions(value, label, { requireAll = false } = {}) {
-  closedRecord(value, label, requireAll ? DESIGN_KEYS : OPTION_KEYS,
+  closedRecord(value, label, [...(requireAll ? DESIGN_KEYS : OPTION_KEYS), "modules", "exposeHeadRoutes"],
     requireAll ? DESIGN_KEYS : []);
   if (requireAll && value.apiVersion !== DESIGN_API_VERSION) {
     throw new TypeError(`Expected ${DESIGN_API_VERSION}.`);
@@ -91,6 +102,13 @@ function normalizeOptions(value, label, { requireAll = false } = {}) {
   }
   if (!new Set(["explicit", "autoload"]).has(normalized.registration)) {
     throw new TypeError(`${label}.registration must be "explicit" or "autoload".`);
+  }
+  if (Object.hasOwn(value, "exposeHeadRoutes")) {
+    if (typeof value.exposeHeadRoutes !== "boolean") throw new TypeError(`${label}.exposeHeadRoutes must be boolean.`);
+    normalized.exposeHeadRoutes = value.exposeHeadRoutes;
+  }
+  if (Object.hasOwn(value, "modules")) {
+    normalized.modules = normalizeSeedModules(value.modules, normalized.units, label);
   }
   return normalized;
 }

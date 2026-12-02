@@ -45,3 +45,11 @@ export function generatedBrowserPackageContracts(architecture) {
       }])),
     }]));
 }
+
+/** Reviewed public runtime entries used by the generated Fastify app and its plugins. */
+export function generatedServerPackageContracts(dependencies) {
+  const names = ["fastify", "@fastify/autoload", "@fastify/jwt", "@fastify/cors", "@fastify/rate-limit",
+    "@fastify/helmet", "@fastify/multipart", "@fastify/swagger", "pg"];
+  return Object.fromEntries(names.filter((name) => Object.hasOwn(dependencies, name)).map((name) =>
+    [name, { version: dependencies[name], entries: { ".": { capabilities: ["node"], kind: "runtime" } } }]));
+}

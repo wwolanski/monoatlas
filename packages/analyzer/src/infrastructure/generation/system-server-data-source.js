@@ -68,9 +68,9 @@ export function renderRepositoryPortSource() {
   ]);
 }
 
-export function renderRepositoryPortTypesSource() {
+export function renderRepositoryPortTypesSource({ layerRoot }) {
   return source([
-    "import type { Note } from \"../../domain/note.types.ts\";",
+    `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
     "",
     "export interface CreateNoteRecord {",
     "  tenantId: string;",
@@ -106,12 +106,12 @@ export function renderCreateNoteCommandTypesSource() {
   ]);
 }
 
-export function renderCreateNoteUseCaseSource() {
+export function renderCreateNoteUseCaseSource({ ports }) {
   return source([
     "import { normalizeTitle } from \"@example/core\";",
     "import { assertIdempotencyKey, assertNoteTitle } from \"../../domain/note.ts\";",
     "import type { CreateNoteCommand } from \"./create-note.types.ts\";",
-    "import type { NotesRepository } from \"../ports/notes-repository.types.ts\";",
+    `import type { NotesRepository } from "../${ports}notes-repository.types.ts";`,
     "",
     "export function createCreateNote(repository: NotesRepository) {",
     "  return async function createNote(command: CreateNoteCommand) {",
@@ -130,9 +130,9 @@ export function renderCreateNoteUseCaseSource() {
   ]);
 }
 
-export function renderListNotesUseCaseSource() {
+export function renderListNotesUseCaseSource({ ports }) {
   return source([
-    "import type { NotesRepository } from \"../ports/notes-repository.types.ts\";",
+    `import type { NotesRepository } from "../${ports}notes-repository.types.ts";`,
     "",
     "export function createListNotes(repository: NotesRepository) {",
     "  return (tenantId: string, signal: AbortSignal) => repository.listByTenant(tenantId, signal);",
@@ -156,13 +156,13 @@ export function renderNoteDtoMapperSource() {
   ]);
 }
 
-export function renderMemoryRepositorySource() {
+export function renderMemoryRepositorySource({ layerRoot, ports }) {
   return source([
     "import { randomUUID } from \"node:crypto\";",
     "",
-    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.ts\";",
-    "import type { Note } from \"../../domain/note.types.ts\";",
-    "import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"../../application/ports/notes-repository.types.ts\";",
+    `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
+    `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
+    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository.types.ts";`,
     "",
     "interface MemoryNotesRepositoryOptions {",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
@@ -262,15 +262,15 @@ export function renderMemoryRepositorySource() {
 }
 
 
-export function renderPostgresRepositorySource() {
+export function renderPostgresRepositorySource({ layerRoot, ports }) {
   return source([
     "import { randomUUID } from \"node:crypto\";",
     "import { Client, Pool, Query, type PoolClient, type QueryResult, type QueryResultRow } from \"pg\";",
     "",
-    "import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from \"../../domain/note.ts\";",
-    "import type { Note } from \"../../domain/note.types.ts\";",
-    "import { PersistenceUnavailableError } from \"../../application/ports/notes-repository.ts\";",
-    "import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"../../application/ports/notes-repository.types.ts\";",
+    `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
+    `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
+    `import { PersistenceUnavailableError } from "${layerRoot}/application/${ports}notes-repository.ts";`,
+    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository.types.ts";`,
     "",
     "const SCHEMA_VERSION = 1;",
     "const ABORTED = Symbol(\"request-aborted\");",

@@ -1,17 +1,13 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
+import { generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { generatedEntry, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
+import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-const generatedEntry = (path, content) => ({
-  kind: "file",
-  path,
-  content,
-  technical: true,
-  reason: { code: "server-seed", message: `Generated Node server project file ${path}.` },
-});
 
 function rootManifest(design, packageName) {
   const script = (name) => `npm run ${name} --workspace ${packageName}`;
@@ -50,7 +46,7 @@ function serverManifest(design, packageName) {
   };
 }
 
-function serverConfig(design, architecture) {
+function serverConfig(design, architecture, dependencies) {
   const root = design.root;
   const paths = {
     source: `${root}/src`,
@@ -82,6 +78,7 @@ function serverConfig(design, architecture) {
         rules: {},
       },
     },
+    externalPackages: generatedServerPackageContracts(dependencies),
     packages: {},
     unmanaged: {},
     tooling: projectRepositoryTooling(materialized),
@@ -267,7 +264,7 @@ export default async function registerApplication(app: FastifyInstance): Promise
     `}\n`;
 }
 
-function buildAppSource() {
+function buildAppSource(design) {
   return String.raw`import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
@@ -307,7 +304,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
     throw new TypeError("bodyLimit must be a positive safe integer.");
   }
 
-  const app = Fastify({ bodyLimit, logger: false }).withTypeProvider<JsonSchemaToTsProvider>();
+  const app = Fastify({ bodyLimit, logger: false${design.exposeHeadRoutes === false ? ", exposeHeadRoutes: false" : ""} }).withTypeProvider<JsonSchemaToTsProvider>();
   app.setErrorHandler((error, _request, reply) => {
     const statusCode = errorStatusCode(error) ?? 500;
     const label = errorLabels[statusCode] ?? "Internal Server Error";
@@ -325,7 +322,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 `;
 }
 
-function exampleModuleFiles(workspaceRoot, unit) {
+function exampleModuleFiles(workspaceRoot, unit, { ports, adapters, layerRoot }) {
   const root = `${workspaceRoot}/src/modules/${unit}`;
   return [
     generatedEntry(`${root}/domain/example-record.ts`, String.raw`export interface ExampleRecord {
@@ -334,14 +331,14 @@ function exampleModuleFiles(workspaceRoot, unit) {
 }
 
 `),
-    generatedEntry(`${root}/application/ports/example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.ts";
+    generatedEntry(`${root}/application/${ports}example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
 
 export interface ExampleRepository {
   save(record: ExampleRecord): Promise<ExampleRecord>;
 }
 `),
     generatedEntry(`${root}/application/create-example.ts`, String.raw`import type { ExampleRecord } from "../domain/example-record.ts";
-import type { ExampleRepository } from "./ports/example-repository.ts";
+import type { ExampleRepository } from "./${ports}example-repository.ts";
 
 export function createExampleUseCase(repository: ExampleRepository) {
   return (record: ExampleRecord): Promise<ExampleRecord> => repository.save(record);
@@ -349,8 +346,8 @@ export function createExampleUseCase(repository: ExampleRepository) {
 
 export type CreateExample = ReturnType<typeof createExampleUseCase>;
 `),
-    generatedEntry(`${root}/infrastructure/adapters/in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "../../domain/example-record.ts";
-import type { ExampleRepository } from "../../application/ports/example-repository.ts";
+    generatedEntry(`${root}/infrastructure/${adapters}in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
+import type { ExampleRepository } from "${layerRoot}/application/${ports}example-repository.ts";
 
 export class InMemoryExampleRepository implements ExampleRepository {
   readonly #records = new Map<string, ExampleRecord>();
@@ -430,7 +427,7 @@ export function createExampleRoutePlugin(createExample: CreateExample) {
     generatedEntry(`${root}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
 
 import { createExampleUseCase } from "../application/create-example.ts";
-import { InMemoryExampleRepository } from "../infrastructure/adapters/in-memory-example-repository.ts";
+import { InMemoryExampleRepository } from "../infrastructure/${adapters}in-memory-example-repository.ts";
 import { createExampleRoutePlugin } from "../presentation/http/example-route.ts";
 
 export default async function registerExampleModule(app: FastifyInstance): Promise<void> {
@@ -440,20 +437,6 @@ export default async function registerExampleModule(app: FastifyInstance): Promi
 }
 `),
   ];
-}
-
-function modulePlugin(workspaceRoot, unit, index, withExample) {
-  if (withExample && index === 0) return null;
-  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
-
-export default async function registerModule${index}(app: FastifyInstance): Promise<void> {
-  void app;
-}
-`);
-}
-
-function moduleFacade(workspaceRoot, unit) {
-  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/index.ts`, `export { default } from "./composition/fastify-plugin.ts";\n`);
 }
 
 function testSource(design) {
@@ -599,36 +582,28 @@ function readme(design, packageName) {
 export function createServerRuntime(design, architecture) {
   const root = design.root;
   const packageName = `@repoatlas/${design.applicationId}`;
+  const manifest = serverManifest(design, packageName);
   const entries = [
     generatedEntry("package.json", json(rootManifest(design, packageName))),
-    generatedEntry(".repoatlas/config.yaml", json(serverConfig(design, architecture))),
+    generatedEntry(".repoatlas/config.yaml", json(serverConfig(design, architecture, manifest.dependencies))),
     generatedEntry(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
     generatedEntry(".repoatlas/knip.json", json(knipConfig(design, architecture))),
-    generatedEntry(`${root}/package.json`, json(serverManifest(design, packageName))),
+    generatedEntry(`${root}/package.json`, json(manifest)),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),
     generatedEntry(`${root}/tsconfig.build.json`, json(buildTsconfig())),
     generatedEntry(`${root}/.env.example`, "HOST=127.0.0.1\nPORT=3000\n"),
     generatedEntry(`${root}/.node-version`, `${runtimeCatalog.node.reference}\n`),
     generatedEntry(`${root}/README.md`, readme(design, packageName)),
     generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource()),
-    generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource()),
+    generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource(design)),
     generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design)),
     generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource()),
     generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design)),
   ];
 
   design.units.forEach((unit, index) => {
-    entries.push(moduleFacade(root, unit));
-    const plugin = modulePlugin(root, unit, index, design.example);
-    if (plugin) entries.push(plugin);
-    if (design.starters) {
-      for (const layer of ["domain", "application", "infrastructure", "composition", "presentation"]) {
-        const title = layer[0].toUpperCase() + layer.slice(1);
-        entries.push(generatedEntry(`${root}/src/modules/${unit}/${layer}/README.md`,
-          `# ${unit} ${title}\n\nPlace ${layer} code owned by this module here.\n`));
-      }
-    }
+    entries.push(...serverModuleFiles(root, unit, index, { example: design.example, starters: design.starters }));
   });
-  if (design.example) entries.push(...exampleModuleFiles(root, design.units[0]));
+  if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]].portsAndAdapters)));
   return { entries };
 }

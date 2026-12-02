@@ -2,7 +2,8 @@ function source(lines) {
   return lines.join("\n") + "\n";
 }
 
-export function renderRepositoryContractTestsSource() {
+export function renderRepositoryContractTestsSource(postgres) {
+  const visibility = postgres ? "export " : "";
   return source([
     "import assert from \"node:assert/strict\";",
     "import { randomUUID } from \"node:crypto\";",
@@ -11,14 +12,14 @@ export function renderRepositoryContractTestsSource() {
     "import { IdempotencyConflictError, RequestAbortedError } from \"../../src/modules/notes/index.ts\";",
     "import type { Note, NotesRepository } from \"../../src/modules/notes/index.ts\";",
     "",
-    "export interface RepositoryFactoryOptions {",
+    "interface RepositoryFactoryOptions {",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
     "}",
     "",
     "export type NotesRepositoryFactory = (options?: RepositoryFactoryOptions) => NotesRepository;",
     "",
-    "export function tenant(): string { return `contract-${randomUUID()}`; }",
-    "export function createRecord(tenantId: string, title: string, requestKey: string | null = null, signal: AbortSignal = new AbortController().signal) {",
+    visibility + "function tenant(): string { return `contract-${randomUUID()}`; }",
+    visibility + "function createRecord(tenantId: string, title: string, requestKey: string | null = null, signal: AbortSignal = new AbortController().signal) {",
     "  return { tenantId, title, tag: null, requestKey, signal };",
     "}",
     "",

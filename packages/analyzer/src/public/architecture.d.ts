@@ -69,23 +69,32 @@ export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection
 export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
-export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean }): ServerArchitectureConfig;
+export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): { ports: string; adapters: string };
+export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"] }): ServerArchitectureConfig;
 export type { FastifyArchitectureConfig, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
 export interface ServerSeedOptions {
+  readonly modules?: ServerArchitectureConfig["modules"];
+  readonly exposeHeadRoutes?: boolean;
   readonly applicationId?: string; readonly root?: string; readonly units?: readonly string[];
   readonly starters?: boolean; readonly example?: boolean; readonly registration?: "explicit" | "autoload";
 }
-export interface ServerSeedDesign extends Required<ServerSeedOptions> {
+export interface ServerSeedDesign extends Required<Omit<ServerSeedOptions, "modules" | "exposeHeadRoutes">> {
+  readonly modules?: ServerArchitectureConfig["modules"];
+  readonly exposeHeadRoutes?: boolean;
   readonly apiVersion: "repoatlas.server-seed-design/v1";
 }
 export function createServerSeedDesign(input?: ServerSeedOptions): ServerSeedDesign;
 export type SystemIntegrationId = "auth" | "cors" | "rateLimit" | "headers" | "multipart" | "openapi" | "logger";
 export interface SystemSeedOptions {
+  readonly modules?: ServerArchitectureConfig["modules"];
+  readonly exposeHeadRoutes?: boolean;
   readonly http?: "proxy" | "cors";
   readonly persistence?: "memory" | "postgres";
   readonly integrations?: Partial<Readonly<Record<SystemIntegrationId, boolean>>>;
 }
 export interface SystemSeedDesign {
+  readonly modules?: ServerArchitectureConfig["modules"];
+  readonly exposeHeadRoutes?: boolean;
   readonly apiVersion: "repoatlas.system-seed-design/v1";
   readonly http: "proxy" | "cors";
   readonly persistence: "memory" | "postgres";
@@ -609,3 +618,5 @@ export interface RepositoryDesignGraphs {
   readonly execution: { readonly status: "not-run" };
 }
 export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs;
+
+export const CONSUMER_TYPESCRIPT_VERSION: string;

@@ -1,3 +1,5 @@
+import { systemRuntimePluginIds } from "#src/domain/architecture/system-seed.js";
+
 const object = (properties, extra = {}) => ({
   type: "object",
   additionalProperties: false,
@@ -76,4 +78,10 @@ export const repositorySystemSchema = object({
   artifacts: record(artifactSchema),
   environment: environmentSchema,
   authentication: authenticationSchema,
+});
+
+repositorySystemSchema.properties.scaffolding = object({
+  http: { enum: ["proxy", "cors"] },
+  persistence: { enum: ["memory", "postgres"] },
+  plugins: object(Object.fromEntries(systemRuntimePluginIds.map((id) => [id, { type: "boolean" }]))),
 });

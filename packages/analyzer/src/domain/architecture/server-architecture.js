@@ -1,13 +1,13 @@
 import { fastifyConfigSchema, validateFastifyConfig } from "#src/domain/architecture/fastify-config.js";
 
 /** Explicit server proposal. Readers validate it; they never supply these values. */
-export function createServerArchitecture({ units = [], portsAndAdapters = true } = {}) {
+export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {} } = {}) {
   return { profile: "module-layered", version: 1,
     directories: { source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
       bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins" },
     layers: { domain: "domain", application: "application", infrastructure: "infrastructure",
       composition: "composition", presentation: "presentation" },
-    modules: Object.fromEntries(units.map((id) => [id, { portsAndAdapters }])),
+    modules: Object.fromEntries(units.map((id) => [id, { portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters }])),
     entries: { assembly: "index.ts", application: "application/index.ts" } };
 }
 
@@ -80,14 +80,26 @@ export function resolveServerLocation(app, path) {
     path: directory ? joinServerPath(app.root, directory[1]) : app.root };
 }
 
+/** Directories that own repository contracts and implementations in this module. */
+export function serverModuleBoundaryPaths(architecture, id, modulePath) {
+  const dedicated = architecture.modules[id].portsAndAdapters;
+  return {
+    ports: `${modulePath}/${architecture.layers.application}${dedicated ? "/ports" : ""}`,
+    adapters: `${modulePath}/${architecture.layers.infrastructure}${dedicated ? "/adapters" : ""}`,
+  };
+}
+
 export function serverPortBoundaryContexts(app) {
-  return app.units.filter((unit) => app.architecture.modules[unit.id].portsAndAdapters).map((unit) => ({
-    applicationId: app.id, workspaceId: app.workspaceId, unitId: unit.id,
-    boundaries: [
-      ...Object.entries(app.roles).map(([role, directory]) => ({ role, path: `${unit.path}/${directory}`,
-        nodeId: role === "presentation" ? "module.presentation" : `feature.${role}` })),
-      { nodeId: "feature.ports-dir", path: `${unit.path}/${app.roles.application}/ports`, role: "application" },
-      { nodeId: "feature.adapters-dir", path: `${unit.path}/${app.roles.infrastructure}/adapters`, role: "infrastructure" },
-    ],
-  }));
+  return app.units.filter((unit) => app.architecture.modules[unit.id].portsAndAdapters).map((unit) => {
+    const { ports, adapters } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
+    return {
+      applicationId: app.id, workspaceId: app.workspaceId, unitId: unit.id,
+      boundaries: [
+        ...Object.entries(app.roles).map(([role, directory]) => ({ role, path: `${unit.path}/${directory}`,
+          nodeId: role === "presentation" ? "module.presentation" : `feature.${role}` })),
+        { nodeId: "feature.ports-dir", path: ports, role: "application" },
+        { nodeId: "feature.adapters-dir", path: adapters, role: "infrastructure" },
+      ],
+    };
+  });
 }

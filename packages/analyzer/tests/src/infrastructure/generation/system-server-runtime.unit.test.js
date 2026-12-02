@@ -90,7 +90,7 @@ describe("system server runtime renderer", () => {
     const notesTests = output.files.get("apps/api/tests/integration/notes-api.integration.test.ts");
     const repositoryContract = output.files.get("apps/api/tests/support/notes-repository-contract.ts");
     expect(notesTests).toContain("registerNotesRepositoryContract");
-    expect(repositoryContract).toContain("export interface RepositoryFactoryOptions {");
+    expect(repositoryContract).toContain("interface RepositoryFactoryOptions {");
     expect(repositoryContract).toContain("export type NotesRepositoryFactory = (options?: RepositoryFactoryOptions) => NotesRepository;");
     expect(repositoryContract).toContain("test(`${name}: creates notes and isolates tenant lists`");
     expect(repositoryContract).toContain("assert.equal(created.replayed, false);");

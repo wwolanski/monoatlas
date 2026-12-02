@@ -342,20 +342,26 @@ export function composeRepositorySeed({ config, owners }) {
   const knipPath = config.tooling.tools?.knip?.config || ".repoatlas/knip.json";
   const typescriptPath = config.tooling.paths?.tsconfig || ".repoatlas/tsconfig.json";
   const lintPath = config.tooling.typescript?.lintProject || ".repoatlas/tsconfig.eslint.json";
+  const workspaceTypeConfigs = new Map(owners.flatMap(({ root }) => {
+    const path = root + "/tsconfig.json";
+    const entry = projected.find((item) => item.path === path && item.kind === "file");
+    return entry ? [[path, parseJson(entry.content, path)]] : [];
+  }));
   const toolingTargets = [[knipPath, "Knip config"], [typescriptPath, "TypeScript project"], [lintPath, "ESLint TypeScript project"]];
   for (const [target, label] of toolingTargets) {
     const owner = owners.find((item) => target === item.root || target.startsWith(item.root + "/"));
-    if (owner) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
+    const usesWorkspaceProject = label !== "Knip config" && workspaceTypeConfigs.has(target);
+    if (owner && !usesWorkspaceProject) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
   }
   const rootKnipConfig = aggregateKnip(owners, knipConfigs);
   projected.push(entryFor(knipPath, json(rootKnipConfig), allOwners,
     "repository-root-knip-config", "Merged Knip workspace entries from all rendered owners."));
   const types = aggregateTypes(owners, typeConfigs);
-  const rootTypeConfig = placeTypeProject(types.project, typescriptPath);
-  projected.push(entryFor(typescriptPath, json(rootTypeConfig), allOwners,
+  const rootTypeConfig = workspaceTypeConfigs.get(typescriptPath) ?? placeTypeProject(types.project, typescriptPath);
+  if (!workspaceTypeConfigs.has(typescriptPath)) projected.push(entryFor(typescriptPath, json(rootTypeConfig), allOwners,
     "repository-root-typescript-config", "Deterministic TypeScript project covering all generated owner workspaces."));
-  const rootLintConfig = placeTypeProject(types.lint, lintPath, typescriptPath);
-  if (lintPath !== typescriptPath) projected.push(entryFor(lintPath, json(rootLintConfig), allOwners,
+  const rootLintConfig = workspaceTypeConfigs.get(lintPath) ?? placeTypeProject(types.lint, lintPath, typescriptPath);
+  if (lintPath !== typescriptPath && !workspaceTypeConfigs.has(lintPath)) projected.push(entryFor(lintPath, json(rootLintConfig), allOwners,
     "repository-root-eslint-typescript-config", "Deterministic ESLint TypeScript project covering all generated owner workspaces."));
   const syncState = {
     version: 1,

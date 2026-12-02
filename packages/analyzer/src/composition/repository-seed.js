@@ -1,7 +1,7 @@
 import { createRepositorySeedProject as project } from "#src/application/seed/repository-seed-project.js";
 import { createSeedDesign, createClientSeedProject } from "#src/composition/architecture.js";
 import { createServerSeedProject } from "#src/composition/server-seed.js";
-import { createSystemSeedProject } from "#src/composition/system-seed.js";
+import { renderRepositorySystem } from "#src/composition/system-seed.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
@@ -22,8 +22,8 @@ const operations = {
   createServerArchitecture,
   createServerSeedProject,
   renderPackageBlueprint,
-  createCanonicalSystemSeedProject() {
-    return createSystemSeedProject(createSystemSeedDesign());
+  renderSystemSeed(options, clientArchitecture) {
+    return renderRepositorySystem(createSystemSeedDesign(options), clientArchitecture);
   },
   composeRepositorySeed,
 };

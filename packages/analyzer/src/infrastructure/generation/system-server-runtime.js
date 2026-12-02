@@ -1,6 +1,8 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
+import { serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
+import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
 import {
   renderCreateNoteCommandTypesSource,
   renderCreateNoteUseCaseSource,
@@ -50,7 +52,7 @@ function resolveDesign(design) {
   if (design.http === "cors" && !integrations.cors) {
     throw new TypeError("HTTP CORS mode requires the CORS integration.");
   }
-  return { integrations, persistence: design.persistence, http: design.http };
+  return { integrations, persistence: design.persistence, http: design.http, exposeHeadRoutes: design.exposeHeadRoutes ?? true };
 }
 
 function dependencyContributions(selection) {
@@ -104,7 +106,7 @@ function fastifyTypes(auth) {
   return source(lines);
 }
 
-function notesRoutes(auth) {
+function notesRoutes(auth, ports) {
   const security = auth ? ["      security: [{ bearerAuth: [] }],"] : [];
   return source([
     "import type { FastifyPluginAsync } from \"fastify\";",
@@ -112,7 +114,7 @@ function notesRoutes(auth) {
     "import { createNoteBodySchema, errorSchema, noteResponseSchema, notesResponseSchema } from \"@example/contracts/v1\";",
     "import type { CreateNoteBody, ErrorDto } from \"@example/contracts/v1\";",
     "import { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"../../domain/note.ts\";",
-    "import { PersistenceUnavailableError } from \"../../application/ports/notes-repository.ts\";",
+    `import { PersistenceUnavailableError } from "../../application/${ports}notes-repository.ts";`,
     "import type { CreateNoteCommand } from \"../../application/use-cases/create-note.types.ts\";",
     "import { toNoteDto } from \"../mappers/note-dto-mapper.ts\";",
     "",
@@ -244,18 +246,16 @@ function notesRoutes(auth) {
     "    }",
     "  });",
     "};",
-    "",
-    "export default registerNotesRoutes;",
   ]);
 }
 
-function notesComposition() {
+function notesComposition(ports) {
   return source([
     "import type { FastifyPluginAsync } from \"fastify\";",
     "",
     "import { createCreateNote } from \"../application/use-cases/create-note.ts\";",
     "import { createListNotes } from \"../application/use-cases/list-notes.ts\";",
-    "import type { NotesRepository } from \"../application/ports/notes-repository.types.ts\";",
+    `import type { NotesRepository } from "../application/${ports}notes-repository.types.ts";`,
     "import type { NotesModuleOptions } from \"../notes-module.types.ts\";",
     "import { registerNotesRoutes } from \"../presentation/http/notes-routes.ts\";",
     "",
@@ -270,9 +270,9 @@ function notesComposition() {
   ]);
 }
 
-function notesModuleTypes() {
+function notesModuleTypes(ports) {
   return source([
-    "import type { NotesRepository } from \"./application/ports/notes-repository.types.ts\";",
+    `import type { NotesRepository } from "./application/${ports}notes-repository.types.ts";`,
     "",
     "export interface NotesModuleOptions {",
     "  repository: NotesRepository;",
@@ -280,13 +280,13 @@ function notesModuleTypes() {
   ]);
 }
 
-function notesRepositoryFactory(postgres) {
+function notesRepositoryFactory(postgres, ports, adapters) {
   const imports = [
     "import type { Note } from \"../domain/note.types.ts\";",
-    "import type { NotesRepository } from \"../application/ports/notes-repository.types.ts\";",
-    "import { createMemoryNotesRepository as createMemoryAdapter } from \"../infrastructure/adapters/in-memory-notes-repository.ts\";",
+    `import type { NotesRepository } from "../application/${ports}notes-repository.types.ts";`,
+    `import { createMemoryNotesRepository as createMemoryAdapter } from "../infrastructure/${adapters}in-memory-notes-repository.ts";`,
   ];
-  if (postgres) imports.push("import { createPostgresNotesRepository as createPostgresAdapter } from \"../infrastructure/adapters/postgres-notes-repository.ts\";");
+  if (postgres) imports.push(`import { createPostgresNotesRepository as createPostgresAdapter } from "../infrastructure/${adapters}postgres-notes-repository.ts";`);
   const lines = [
     ...imports,
     "",
@@ -314,14 +314,14 @@ function notesRepositoryFactory(postgres) {
   return source(lines);
 }
 
-function notesModuleFacade(postgres) {
+function notesModuleFacade(postgres, ports) {
   return source([
     "export { default } from \"./composition/fastify-plugin.ts\";",
     "export { default as registerNotesModule } from \"./composition/fastify-plugin.ts\";",
     "export type { NotesModuleOptions } from \"./notes-module.types.ts\";",
-    "export type { CreateNoteRecord, CreateNoteResult, NotesRepository } from \"./application/ports/notes-repository.types.ts\";",
+    `export type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "./application/${ports}notes-repository.types.ts";`,
     "export type { Note } from \"./domain/note.types.ts\";",
-    "export { PersistenceUnavailableError } from \"./application/ports/notes-repository.ts\";",
+    `export { PersistenceUnavailableError } from "./application/${ports}notes-repository.ts";`,
     "export { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"./domain/note.ts\";",
     "export { createMemoryNotesRepository } from \"./composition/repository.ts\";",
     ...(postgres ? ["export { createPostgresNotesRepository } from \"./composition/repository.ts\";"] : []),
@@ -376,13 +376,14 @@ function healthPlugin() {
   ]);
 }
 
-function buildAppSource(selection) {
+function buildAppSource(selection, extraModules) {
   const auth = selection.integrations.auth;
   const integrations = selection.integrations;
   const imports = [
     "import Fastify, { type FastifyInstance, type FastifyServerOptions } from \"fastify\";",
     "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
     "import type { ErrorDto } from \"@example/contracts/v1\";",
+    ...extraModules.map((id, index) => `import registerModule${index} from "../../modules/${id}/index.ts";`),
     "import registerNotesModule from \"../../modules/notes/index.ts\";",
     "import { createMemoryNotesRepository, IdempotencyConflictError, InvalidNoteError, PersistenceUnavailableError, type NotesRepository } from \"../../modules/notes/index.ts\";",
     "import healthPlugin from \"../plugins/health.ts\";",
@@ -585,7 +586,7 @@ function buildAppSource(selection) {
       "    redact: { paths: LOGGER_REDACTIONS, censor: \"[Redacted]\" },",
       "  };",
     ].join("\n") : "  const logger = false;",
-    "  const app = Fastify({ bodyLimit, logger, ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();",
+    `  const app = Fastify({ bodyLimit, logger,${selection.exposeHeadRoutes ? "" : " exposeHeadRoutes: false,"} ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();`,
     ...repositorySetup,
     "  app.decorate(\"notesRepository\", repository);",
     "  app.decorateRequest(\"tenantId\", null);",
@@ -608,6 +609,7 @@ function buildAppSource(selection) {
     "  app.register(healthPlugin, { repository });",
     ...openApiRoute,
     ...notesRegistration,
+    ...extraModules.map((_, index) => `  app.register(registerModule${index});`),
     "  return app;",
     "}",
   ].filter((line) => line !== ""));
@@ -679,34 +681,38 @@ function bootstrapSource() {
 }
 
 /** Render the API application boundary and persistence adapters for the system seed. */
-export function createSystemServerRuntime(design) {
+export function createSystemServerRuntime(design, modules = { notes: { portsAndAdapters: true } }) {
+  const extraModules = Object.keys(modules).filter((id) => id !== "notes");
+  const layout = serverModuleLayout(modules.notes.portsAndAdapters);
+  const { ports, adapters } = layout;
   const selection = resolveDesign(design);
   const dependencies = dependencyContributions(selection);
   const entries = [
+    ...extraModules.flatMap((id, index) => serverModuleFiles(API_ROOT, id, index, { example: false, starters: true })),
     file(`${NOTE_MODULE}/domain/note.ts`, renderDomainNoteSource()),
     file(`${NOTE_MODULE}/domain/note.types.ts`, renderDomainNoteTypesSource()),
-    file(`${NOTE_MODULE}/application/ports/notes-repository.ts`, renderRepositoryPortSource()),
-    file(`${NOTE_MODULE}/application/ports/notes-repository.types.ts`, renderRepositoryPortTypesSource()),
-    file(`${NOTE_MODULE}/application/use-cases/create-note.ts`, renderCreateNoteUseCaseSource()),
+    file(`${NOTE_MODULE}/application/${ports}notes-repository.ts`, renderRepositoryPortSource()),
+    file(`${NOTE_MODULE}/application/${ports}notes-repository.types.ts`, renderRepositoryPortTypesSource(layout)),
+    file(`${NOTE_MODULE}/application/use-cases/create-note.ts`, renderCreateNoteUseCaseSource(layout)),
     file(`${NOTE_MODULE}/application/use-cases/create-note.types.ts`, renderCreateNoteCommandTypesSource()),
-    file(`${NOTE_MODULE}/application/use-cases/list-notes.ts`, renderListNotesUseCaseSource()),
+    file(`${NOTE_MODULE}/application/use-cases/list-notes.ts`, renderListNotesUseCaseSource(layout)),
     file(`${NOTE_MODULE}/presentation/mappers/note-dto-mapper.ts`, renderNoteDtoMapperSource()),
-    file(`${NOTE_MODULE}/presentation/http/notes-routes.ts`, notesRoutes(selection.integrations.auth)),
-    file(`${NOTE_MODULE}/infrastructure/adapters/in-memory-notes-repository.ts`, renderMemoryRepositorySource()),
-    file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition()),
-    file(`${NOTE_MODULE}/notes-module.types.ts`, notesModuleTypes()),
-    file(`${NOTE_MODULE}/composition/repository.ts`, notesRepositoryFactory(selection.persistence === "postgres")),
-    file(`${NOTE_MODULE}/index.ts`, notesModuleFacade(selection.persistence === "postgres")),
+    file(`${NOTE_MODULE}/presentation/http/notes-routes.ts`, notesRoutes(selection.integrations.auth, ports)),
+    file(`${NOTE_MODULE}/infrastructure/${adapters}in-memory-notes-repository.ts`, renderMemoryRepositorySource(layout)),
+    file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition(ports)),
+    file(`${NOTE_MODULE}/notes-module.types.ts`, notesModuleTypes(ports)),
+    file(`${NOTE_MODULE}/composition/repository.ts`, notesRepositoryFactory(selection.persistence === "postgres", ports, adapters)),
+    file(`${NOTE_MODULE}/index.ts`, notesModuleFacade(selection.persistence === "postgres", ports)),
     file(`${API_ROOT}/src/app/assembly/fastify.types.d.ts`, fastifyTypes(selection.integrations.auth)),
     file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin()),
-    file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection)),
+    file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, extraModules)),
     file(`${API_ROOT}/src/app/bootstrap/main.ts`, bootstrapSource()),
-    file(`${API_ROOT}/tests/support/notes-repository-contract.ts`, renderRepositoryContractTestsSource()),
+    file(`${API_ROOT}/tests/support/notes-repository-contract.ts`, renderRepositoryContractTestsSource(selection.persistence === "postgres")),
     file(`${API_ROOT}/tests/integration/notes-api.integration.test.ts`, renderNotesTestsSource(selection)),
   ];
   if (selection.persistence === "postgres") {
     entries.push(
-      file(`${NOTE_MODULE}/infrastructure/adapters/postgres-notes-repository.ts`, renderPostgresRepositorySource()),
+      file(`${NOTE_MODULE}/infrastructure/${adapters}postgres-notes-repository.ts`, renderPostgresRepositorySource(layout)),
       file(`${API_ROOT}/migrations/001-notes.sql`, renderMigrationSqlSource()),
       file(`${API_ROOT}/scripts/migrate.ts`, renderMigrationScriptSource()),
       file(`${API_ROOT}/tests/integration/postgres-repository.integration.test.ts`, renderPostgresContractTestsSource()),

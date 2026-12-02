@@ -57,3 +57,11 @@ export function validateFastifyConfig(architecture, units) {
   }
   return issues;
 }
+
+/** Fastify exposes HEAD for each generated GET unless the seed explicitly disables it. */
+export function fastifySeedRoutes(routes, exposeHeadRoutes = true) {
+  if (!exposeHeadRoutes) return routes;
+  return [...routes, ...routes.filter(({ method }) => method === "GET").map((route) => ({
+    ...route, method: "HEAD", body: false, success: [], errors: [],
+  }))];
+}

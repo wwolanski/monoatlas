@@ -1,4 +1,6 @@
+import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
 import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
@@ -29,7 +31,7 @@ function fastifyArchitecture(design) {
     autoloadEntries: design.registration === "autoload"
       ? ["src/app/plugins/health.ts", ...(design.units.length ? ["src/modules/*/index.ts"] : [])]
       : [],
-    routes,
+    routes: fastifySeedRoutes(routes, design.exposeHeadRoutes),
   };
 }
 
@@ -44,7 +46,7 @@ export function createServerSeedProject(input, operations) {
     throw new TypeError("Server seed project operations require createServerArchitecture and createServerRuntime.");
   }
   const design = normalizeServerSeedDesign(input);
-  const baseArchitecture = operations.createServerArchitecture({ units: design.units, portsAndAdapters: true });
+  const baseArchitecture = operations.createServerArchitecture({ units: design.units, modules: design.modules });
   if (!baseArchitecture || typeof baseArchitecture !== "object" || Array.isArray(baseArchitecture)) {
     throw new TypeError("createServerArchitecture must return a server architecture object.");
   }
@@ -67,6 +69,12 @@ export function createServerSeedProject(input, operations) {
       technical: true,
       contentFingerprint: seedContentFingerprint(entry.content),
     });
+  }
+  if (design.starters) for (const unit of design.units) {
+    const modulePath = `${design.root}/${architecture.directories.units}/${unit}`;
+    for (const path of Object.values(serverModuleBoundaryPaths(architecture, unit, modulePath))) {
+      if (!byPath.has(path)) byPath.set(path, directoryEntry(path));
+    }
   }
   for (const entry of [...byPath.values()]) {
     const segments = entry.path.split("/");

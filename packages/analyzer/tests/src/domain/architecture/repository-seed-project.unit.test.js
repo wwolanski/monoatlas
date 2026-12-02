@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createSeedDesign, createSeedProject } from "#src/composition/architecture.js";
 import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
+import { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/composition/system-seed.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
@@ -111,6 +112,52 @@ describe("repository design seed project", () => {
     expect(() => createRepositorySeedProject(createRepositoryDesign(config))).toThrow(/policy\.sourceEntrypoints.*source layout conflicts/i);
   });
 
+  it("projects independent server module boundaries and the declared Fastify runtime", () => {
+    const source = createServerSeedProject(createServerSeedDesign({ units: ["billing", "jobs"], example: true, registration: "autoload" }));
+    const config = JSON.parse(source.entries.find(({ path }) => path === ".repoatlas/config.yaml").content);
+    config.applications.api.architecture.modules.billing.portsAndAdapters = false;
+    const project = createRepositorySeedProject(createRepositoryDesign(config));
+    const files = new Map(project.entries.map((entry) => [entry.path, entry]));
+    expect(files.has("server/src/modules/jobs/application/ports")).toBe(true);
+    expect(files.has("server/src/modules/billing/application/ports")).toBe(false);
+    expect(files.get("server/src/modules/billing/infrastructure/in-memory-example-repository.ts").content).toContain('from "../application/example-repository.ts"');
+    expect(files.get("server/src/modules/billing/composition/fastify-plugin.ts").content).toContain('from "../infrastructure/in-memory-example-repository.ts"');
+    expect(files.get("server/src/app/assembly/index.ts").content).toContain("@fastify/autoload");
+    expect(JSON.parse(files.get(".repoatlas/config.yaml").content)).toEqual(config);
+  });
+
+  it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
+    const direct = createSystemSeedProject(createSystemSeedDesign({ http: "cors", persistence: "postgres",
+      integrations: { auth: true, openapi: true, rateLimit: true, headers: true, logger: true },
+      modules: { notes: { portsAndAdapters: true }, billing: { portsAndAdapters: false } } }));
+    const config = structuredClone(direct.config);
+    const project = () => createRepositorySeedProject(createRepositoryDesign(config));
+    const original = project();
+    for (const [i, entry] of original.entries.entries()) expect(entry.content).toBe(direct.entries[i].content);
+    const edit = (enabled) => { config.applications.api.architecture.modules.notes.portsAndAdapters = enabled; };
+    edit(false);
+    const edited = project();
+    expect(edited.fingerprint).not.toBe(original.fingerprint);
+    const files = new Map(edited.entries.map((entry) => [entry.path, entry]));
+    expect(files.has("apps/api/src/modules/notes/infrastructure/adapters")).toBe(false);
+    expect(files.get("apps/api/src/modules/notes/infrastructure/postgres-notes-repository.ts").content).toContain('from "../application/notes-repository.ts"');
+    expect(files.get("apps/api/src/app/assembly/build-app.ts").content).toContain('from "../../modules/billing/index.ts"');
+    expect(JSON.parse(files.get("apps/api/package.json").content).dependencies).toHaveProperty("@fastify/rate-limit");
+    edit(true);
+    expect(project().fingerprint).toBe(original.fingerprint);
+
+    config.applications.client.architecture.features.notes.extensions["ports-and-adapters"] = true;
+    config.applications.client.architecture.decisions["http-client"] = "shared";
+    config.applications.api.rules = { "TYPECHECK-001": { enabled: false, severity: "warning", exceptions: [], options: {} } };
+    config.packages.core.policy.typeLocality = true;
+    const clientFiles = new Map(project().entries.map((entry) => [entry.path, entry]));
+    expect(clientFiles.has("apps/client/src/features/notes/application/ports/notes-api.types.ts")).toBe(true);
+    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http.ts").content).toContain('from "../api/notes-request.ts"');
+    expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts").content).toContain('from "../../../../shared/http/client.ts"');
+    expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
+    expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(config);
+  });
+
   it("rejects stale designs, unrenderable ownership, missing package contracts, and custom system contracts", () => {
     const config = repositoryModelConfig({ apps: [], servers: [], packages: [], unmanaged: [] });
     const design = createRepositoryDesign(config);
@@ -140,6 +187,6 @@ describe("repository design seed project", () => {
     const canonical = createRepositorySeedProject(createRepositoryDesign(system));
     expect(canonical.architecture).toEqual({ profile: "full-system", version: 1 });
     system.system.operations["create-note"].path = "/api/v1/notes/new";
-    expect(() => createRepositorySeedProject(createRepositoryDesign(system))).toThrow(/custom system.*not generically renderable/i);
+    expect(() => createRepositorySeedProject(createRepositoryDesign(system))).toThrow(/system\.operations\.create-note\.path.*cannot emit/i);
   });
 });

@@ -35,11 +35,11 @@ export function createSystemPackageRuntime() {
   ]) {
     const root = `packages/${id}`;
     entries.push(file(`${root}/package.json`, json({ name: `@example/${id}`, version: "1.0.0", private: true, type: "module", exports,
-      scripts: { build: "tsc -b", dev: "tsc -b --watch --preserveWatchOutput",
+      scripts: { test: 'node --test "tests/src/**/*.unit.test.ts"', build: "tsc -b", dev: "tsc -b --watch --preserveWatchOutput",
         typecheck: "tsc -b && tsc --noEmit -p tsconfig.tests.json" },
       dependencies, devDependencies: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER } })), file(`${root}/tsconfig.json`, json(tsconfig)),
     file(`${root}/tsconfig.tests.json`, json({ extends: "./tsconfig.json",
-      compilerOptions: { noEmit: true, rootDir: ".", composite: false, declaration: false },
+      compilerOptions: { types: ["node"], noEmit: true, rootDir: ".", composite: false, declaration: false },
       include: ["src/**/*.ts", "tests/**/*.ts"], exclude: ["dist", "node_modules"] })));
   }
   entries.push(file("packages/contracts/src/v1.ts", systemContractSource),

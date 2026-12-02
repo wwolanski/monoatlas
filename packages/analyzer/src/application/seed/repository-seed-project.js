@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
@@ -8,7 +9,7 @@ const same = (left, right) => canonicalJson(left) === canonicalJson(right);
 
 function assertOperations(operations) {
   for (const name of ["createClientSeedProject", "createServerArchitecture", "createServerSeedProject", "renderPackageBlueprint",
-    "createCanonicalSystemSeedProject", "composeRepositorySeed"]) {
+    "renderSystemSeed", "composeRepositorySeed"]) {
     if (typeof operations?.[name] !== "function") throw new TypeError("Repository seed operations require " + name + ".");
   }
 }
@@ -49,21 +50,25 @@ function validateClient(owner, operations) {
 
 function validateServer(owner, operations) {
   const { id, app, root } = owner;
-  const expected = operations.createServerArchitecture({ units: app.units, portsAndAdapters: true });
-  if (!same(app.architecture, expected)) {
-    unsupported("applications." + id + ".architecture", "the server renderer supports only its complete conventional module-layered architecture.",
-      "Use createServerArchitecture({ units, portsAndAdapters: true }); custom server paths and Fastify contracts require a dedicated renderer.");
-  }
-  if (app.scaffolding !== null) unsupported("applications." + id + ".scaffolding", "server scaffolding options are not represented by the server renderer.",
-    "Set scaffolding to null or use the canonical system preset.");
-  if (app.testing !== null && !same(app.testing, { runner: "node-test", environment: "node", files: ["tests/server.test.ts"] })) {
-    unsupported("applications." + id + ".testing", "the renderer emits only tests/server.test.ts.",
-      "Use the exact generated node-test declaration or set testing to null.");
-  }
-  return operations.createServerSeedProject({
-    apiVersion: "repoatlas.server-seed-design/v1", applicationId: id, root, units: app.units,
-    starters: true, example: false, registration: "explicit",
+  const { modules, fastify } = app.architecture;
+  const project = operations.createServerSeedProject({
+    apiVersion: "repoatlas.server-seed-design/v1", applicationId: id, root, units: app.units, modules,
+    starters: true, example: fastify?.routes.some((route) => route.kind === "business") ?? false,
+    exposeHeadRoutes: fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
+    registration: fastify?.registration ?? "explicit",
   });
+  const expected = fastify ? project.architecture : operations.createServerArchitecture({ units: app.units, modules });
+  const field = firstDifference(app.architecture, expected, `applications.${id}.architecture`);
+  if (field) unsupported(field, "this declaration differs from the generated Node server.",
+    "Use the conventional server layout and its declared Fastify entries and routes.");
+  if (app.scaffolding !== null) unsupported("applications." + id + ".scaffolding", "server scaffolding options are not represented by the server renderer.",
+    "Set scaffolding to null or use the system preset.");
+  const generatedTest = "tests/integration/server-runtime.integration.test.ts";
+  if (app.testing !== null && (!app.testing.files.length || !app.testing.files.every((pattern) => matchesPathGlob(generatedTest, pattern)))) {
+    unsupported("applications." + id + ".testing.files", "the generated integration test is tests/integration/server-runtime.integration.test.ts.",
+      "Select this file or the generated tests/**/*.integration.test.ts pattern.");
+  }
+  return project;
 }
 
 function validatePackage(owner, operations) {
@@ -104,18 +109,51 @@ function systemOwners(config) {
   };
 }
 
-function canonicalSystemProject(config, design, operations) {
-  const canonical = operations.createCanonicalSystemSeedProject();
-  if (!same(config, canonical.config)) {
-    unsupported("system configuration", "custom system, Fastify, or entry contracts are not generically renderable.",
-      "Use the exact configuration produced by createSystemSeedProject(createSystemSeedDesign()) or remove the system declaration.");
+function firstDifference(actual, expected, path = "") {
+  if (same(actual, expected)) return null;
+  if (actual && expected && typeof actual === "object" && typeof expected === "object") {
+    for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
+      const field = firstDifference(actual[key], expected[key], path ? path + "." + key : key);
+      if (field) return field;
+    }
   }
+  return path;
+}
+
+function renderSystemProject(config, design, operations) {
+  const api = config.applications.api;
+  const runtime = config.system.scaffolding;
+  const rendered = operations.renderSystemSeed({
+    exposeHeadRoutes: api?.architecture?.fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
+    ...(api?.architecture?.modules ? { modules: api.architecture.modules } : {}),
+    ...(runtime ? { http: runtime.http, persistence: runtime.persistence } : {}),
+    integrations: { ...runtime?.plugins, auth: config.system.authentication.applications.api?.active ?? false,
+      openapi: api?.architecture?.fastify?.routes.some((route) => route.url === "/openapi.json") ?? false },
+  }, config.applications.client?.architecture);
+  // These controls configure analysis of the emitted sources. They do not select runtime templates.
+  const expected = structuredClone(rendered.config);
+  if (!runtime) delete expected.system.scaffolding;
+  if (config.externalPackages) expected.externalPackages = config.externalPackages;
+  else delete expected.externalPackages;
+  expected.tooling.rules = config.tooling.rules;
+  for (const [id, app] of Object.entries(expected.applications)) {
+    if (config.applications[id]) app.rules = config.applications[id].rules;
+  }
+  if (api && same([...api.units].sort(), [...expected.applications.api.units].sort())) expected.applications.api.units = api.units;
+  for (const [id, pkg] of Object.entries(expected.packages)) {
+    if (!config.packages[id]) continue;
+    for (const key of ["enabled", "allowedDependencies", "enforcePublicImports", "typeLocality"]) pkg.policy[key] = config.packages[id].policy[key];
+  }
+  const field = firstDifference(config, expected);
+  if (field) unsupported(field, "the Notes system template cannot emit this declaration.",
+    "Review this field in the architecture contract.");
   const ownersFor = systemOwners(config);
-  const entries = canonical.entries.map((entry) => ({
-    ...entry,
-    repositoryOwners: ownersFor(entry),
-    ...(entry.kind === "file" ? { contentFingerprint: seedContentFingerprint(entry.content) } : {}),
-  }));
+  const entries = rendered.entries.map((entry) => {
+    const repositoryOwners = ownersFor(entry);
+    if (entry.kind !== "file") return { ...entry, repositoryOwners };
+    const content = entry.path === ".repoatlas/config.yaml" && !same(config, rendered.config) ? canonicalJson(config, 2) + "\n" : entry.content;
+    return { ...entry, content, repositoryOwners, contentFingerprint: seedContentFingerprint(content) };
+  });
   return { apiVersion: "repoatlas.seed-project/v1", design: structuredClone(design), config: structuredClone(config),
     architecture: { profile: "full-system", version: 1 }, entries,
     fingerprint: seedDataFingerprint(entries) };
@@ -125,7 +163,7 @@ function canonicalSystemProject(config, design, operations) {
 export function createRepositorySeedProject(input, operations) {
   assertOperations(operations);
   const config = readRepositoryDesign(input);
-  if (config.system !== undefined) return canonicalSystemProject(config, input, operations);
+  if (config.system !== undefined) return renderSystemProject(config, input, operations);
   const technical = Object.entries(config.technical ?? {});
   if (technical.length) {
     const [id, owner] = technical[0];

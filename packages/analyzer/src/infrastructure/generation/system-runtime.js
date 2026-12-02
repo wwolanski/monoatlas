@@ -1,7 +1,10 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
+import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
+import { generatedBrowserPackageContracts, generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
+import { systemRuntimePluginIds } from "#src/domain/architecture/system-seed.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { createSystemClientRuntime } from "#src/infrastructure/generation/system-client-runtime.js";
 import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
@@ -16,6 +19,8 @@ function systemDeclaration(design) {
   const route = "apps/api/src/modules/notes/presentation/http/notes-routes.ts";
   return {
     version: 1,
+    scaffolding: { http: design.http, persistence: design.persistence,
+      plugins: Object.fromEntries(systemRuntimePluginIds.map((id) => [id, design.integrations[id]])) },
     contracts: { "notes-v1": { owner: "contracts", publicEntry: "./v1", version: "1.0.0", schemas: Object.fromEntries(Object.keys(systemSchemas)
       .map((name) => [name, { export: name, source: schemaPath }])) } },
     operations: {
@@ -45,14 +50,18 @@ function packagePolicy(sourceEntrypoints, allowedDependencies) {
   } } } }).packagePolicy.packages["@example/seed"];
 }
 
-function repositoryConfig(design, serverArchitecture) {
+function repositoryConfig(design, serverArchitecture, clientArchitecture, serverDependencies) {
   const packageProjects = [
     "packages/contracts/tsconfig.json", "packages/contracts/tsconfig.tests.json",
     "packages/core/tsconfig.json", "packages/core/tsconfig.tests.json",
   ];
   const typecheckProjects = [...packageProjects, "apps/api/tsconfig.json", "apps/client/tsconfig.json", "tsconfig.tools.json"];
+  const projectPorts = clientArchitecture?.extensions?.["ports-and-adapters"] ?? false;
+  const notesPorts = clientArchitecture?.features?.notes?.extensions?.["ports-and-adapters"] ?? projectPorts;
   const materialized = materializeRepositoryTooling({
-    architecture: { extensions: { "backend-integration": true, "global-styles": false }, decisions: { "http-client": "feature" } },
+    architecture: { extensions: { "backend-integration": true, "global-styles": false, "ports-and-adapters": projectPorts },
+      decisions: { "http-client": clientArchitecture?.decisions?.["http-client"] ?? "feature" },
+      features: { notes: { extensions: { "ports-and-adapters": notesPorts } } } },
     applications: { client: { kind: "react-client", root: "apps/client", testing: null } },
     paths: { packages: "packages", tsconfig: "apps/client/tsconfig.json" },
     typescript: { lintProject: "apps/client/tsconfig.json", projects: typecheckProjects,
@@ -67,20 +76,20 @@ function repositoryConfig(design, serverArchitecture) {
     method, url: "/api/v1/notes", body, query: false, success: [response(success)], errors: [response(400), response(500)] });
   const architecture = { ...serverArchitecture, fastify: { version: 1, registration: "explicit",
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: { notes: "src/modules/notes/index.ts" }, autoloadEntries: [],
-    routes: [{ file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/health", body: false, query: false,
+    modules: Object.fromEntries(Object.keys(serverArchitecture.modules).map((id) => [id, `src/modules/${id}/index.ts`])), autoloadEntries: [],
+    routes: fastifySeedRoutes([{ file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/health", body: false, query: false,
       success: [response(200)], errors: [] },
     { file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/ready", body: false, query: false,
       success: [response(200)], errors: [response(503)] }, route("GET", false, 200), route("POST", true, 201),
     ...(design.integrations.openapi ? [{ file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
-      body: false, query: false, success: [], errors: [] }] : [])] } };
+      body: false, query: false, success: [], errors: [] }] : [])], design.exposeHeadRoutes) } };
   const config = materializeRepositoryConfig({
     workspaces: Object.fromEntries([["client", "apps/client"], ["api", "apps/api"], ["contracts", "packages/contracts"], ["core", "packages/core"]]
       .map(([id, root]) => [id, { root, manifest: `${root}/package.json` }])),
     applications: {
       client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, units: ["notes"],
         architecture: materialized.architecture, testing: null, scaffolding: null, rules: {} },
-      api: { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: ["notes"], architecture,
+      api: { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: Object.keys(serverArchitecture.modules), architecture,
         testing: { runner: "node-test", environment: "node", files: ["tests/**/*.test.ts"] }, scaffolding: null, rules: {} },
     },
     packages: {
@@ -92,6 +101,7 @@ function repositoryConfig(design, serverArchitecture) {
     },
     unmanaged: {}, tooling: { ...projectRepositoryTooling(materialized),
       paths: { source: "apps/client/src", features: "apps/client/src/features", tests: "apps/client/tests", packages: "packages", tsconfig: "apps/client/tsconfig.json" } },
+    externalPackages: { ...generatedBrowserPackageContracts(materialized.architecture), ...generatedServerPackageContracts(serverDependencies) },
     system: systemDeclaration(design),
   });
   const buildPackages = [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }];
@@ -187,20 +197,20 @@ console.log("Generated contract-document.json; expected system.artifacts.contrac
 `;
 }
 
-export function createSystemRuntime(design, serverArchitecture) {
-  const backend = createSystemServerRuntime(design);
-  const config = repositoryConfig(design, serverArchitecture);
+export function createSystemRuntime(design, serverArchitecture, clientArchitecture) {
+  const backend = createSystemServerRuntime(design, serverArchitecture.modules);
+  const config = repositoryConfig(design, serverArchitecture, clientArchitecture, backend.dependencies);
   const apiTs = { compilerOptions: { target: "ES2022", lib: ["ES2023"], module: "NodeNext", moduleResolution: "NodeNext",
     types: ["node"], rootDir: ".", outDir: "dist", noEmit: true, strict: true, exactOptionalPropertyTypes: true,
     noUncheckedIndexedAccess: true, verbatimModuleSyntax: true, skipLibCheck: true, esModuleInterop: true,
     allowImportingTsExtensions: true, rewriteRelativeImportExtensions: true },
     include: ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"], exclude: ["dist", "node_modules"] };
-  const entries = [...createSystemPackageRuntime(), ...createSystemClientRuntime(design), ...backend.entries,
+  const entries = [...createSystemPackageRuntime(), ...createSystemClientRuntime(design, config.applications.client.architecture), ...backend.entries,
     file("package.json", json({ name: "example-system", version: "1.0.0", private: true, type: "module", engines: { node: runtimeCatalog.node.engines },
       workspaces: ["packages/*", "apps/*"], scripts: {
         "build:packages": "npm run build --workspace @example/contracts && npm run build --workspace @example/core",
         build: "npm run build:packages && npm run build --workspace @example/api && npm run build --workspace @example/client",
-        test: "npm run build:packages && npm test --workspace @example/api",
+        test: "npm run build:packages && npm test --workspaces --if-present",
         typecheck: "npm run build:packages && npm run typecheck --workspace @example/contracts && npm run typecheck --workspace @example/core && npm run typecheck --workspace @example/api && npm run typecheck --workspace @example/client && tsc --noEmit -p tsconfig.tools.json",
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
         check: "repoatlas check", "check:contracts": "repoatlas repo" },
@@ -223,7 +233,7 @@ export function createSystemRuntime(design, serverArchitecture) {
     file(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
     file(".repoatlas/knip.json", json({ workspaces: {
       ".": { entry: ["scripts/dev.mjs", "scripts/generate.ts"], project: ["scripts/**/*.{mjs,ts}"] },
-      "apps/api": { entry: ["src/app/bootstrap/main.ts", "tests/integration/notes-api.integration.test.ts",
+      "apps/api": { entry: ["src/app/bootstrap/main.ts", ...Object.values(config.applications.api.architecture.fastify.modules), "tests/integration/notes-api.integration.test.ts",
         ...(design.persistence === "postgres" ? ["tests/integration/postgres-repository.integration.test.ts", "scripts/migrate.ts"] : [])],
         project: ["src/**/*.ts", "tests/**/*.ts", ...(design.persistence === "postgres" ? ["scripts/**/*.ts"] : [])] },
       "apps/client": { entry: ["src/app/main.tsx", "tests/src/**/*.unit.test.ts"], project: ["src/**/*.{ts,tsx}", "tests/src/**/*.unit.test.ts"] },

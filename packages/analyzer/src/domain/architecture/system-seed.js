@@ -1,5 +1,8 @@
+import { normalizeSeedModules } from "#src/domain/architecture/server-seed.js";
+
 const apiVersion = "repoatlas.system-seed-design/v1";
-const systemIntegrationIds = ["auth", "cors", "rateLimit", "headers", "multipart", "openapi", "logger"];
+export const systemRuntimePluginIds = ["cors", "rateLimit", "headers", "multipart", "logger"];
+const systemIntegrationIds = ["auth", ...systemRuntimePluginIds, "openapi"];
 
 function mapping(value, label, allowed, required = []) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -15,7 +18,7 @@ function mapping(value, label, allowed, required = []) {
 
 function normalize(input, complete) {
   const fields = ["http", "persistence", "integrations"];
-  mapping(input, "system seed", complete ? ["apiVersion", ...fields] : fields, complete ? ["apiVersion", ...fields] : []);
+  mapping(input, "system seed", complete ? ["apiVersion", ...fields, "modules", "exposeHeadRoutes"] : [...fields, "modules", "exposeHeadRoutes"], complete ? ["apiVersion", ...fields] : []);
   if (complete && input.apiVersion !== apiVersion) throw new TypeError(`Expected ${apiVersion}.`);
   const http = Object.hasOwn(input, "http") ? input.http : "proxy";
   const persistence = Object.hasOwn(input, "persistence") ? input.persistence : "memory";
@@ -29,7 +32,15 @@ function normalize(input, complete) {
     return [id, enabled];
   }));
   if (http === "cors" && !integrations.cors) throw new TypeError("cors transport requires the explicit cors integration.");
-  return { apiVersion, http, persistence, integrations };
+  const design = { apiVersion, http, persistence, integrations };
+  if (Object.hasOwn(input, "exposeHeadRoutes")) {
+    if (typeof input.exposeHeadRoutes !== "boolean") throw new TypeError("system seed exposeHeadRoutes must be boolean.");
+    design.exposeHeadRoutes = input.exposeHeadRoutes;
+  }
+  if (!Object.hasOwn(input, "modules")) return design;
+  const modules = normalizeSeedModules(input.modules, Object.keys(input.modules ?? {}), "system seed");
+  if (!Object.hasOwn(modules, "notes")) throw new TypeError("The Notes system requires its notes module.");
+  return { ...design, modules };
 }
 
 /** Generator proposals only; configuration readers never call this normalizer. */

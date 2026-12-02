@@ -36,7 +36,7 @@ export { normalizeSeedSelection, normalizeScaffolding } from "#src/domain/archit
 export { getSeedPresets } from "#src/application/seed/seed-presets.js";
 export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
 export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
-export { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+export { createServerArchitecture, serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
 export { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 export { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
@@ -51,3 +51,5 @@ export { renderPackageBlueprint } from "#src/domain/architecture/package-bluepri
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
+
+export { CONSUMER_TYPESCRIPT_VERSION } from "#src/domain/architecture/consumer-typescript.js";
