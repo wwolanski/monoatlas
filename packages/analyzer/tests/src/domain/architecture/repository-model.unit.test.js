@@ -5,6 +5,7 @@ import {
   createRepositoryDesign,
   getRepositoryModelReference,
   inspectRepositoryModelPath,
+  inspectRepositoryModelReference,
   readRepositoryDesign,
   repositoryModelConfigSchema,
   resolveRepositoryModel,
@@ -313,6 +314,30 @@ describe("explicit repository ownership model", () => {
     const inspection = inspectRepositoryModelPath(config, "apps/storefront/src/features/orders/ui/components/order-card.tsx");
     expect(inspection.analysis).toEqual({ status: "not-run" });
     expect(inspection.coverage).toBeNull();
+  });
+
+  it("reuses a resolved reference for path inspections without mutating observed package roles", () => {
+    const config = repositoryModelConfig();
+    config.packages.contracts.policy.layout = "auto";
+    const reference = getRepositoryModelReference(config);
+    const originalPackages = reference.packages;
+    const paths = [
+      "apps/storefront/src/features/orders/ui/components/order-card.tsx",
+      "services/api/src/modules/orders/application",
+      "packages/contracts/src/index.ts",
+      "misc/README.md",
+    ];
+
+    for (const path of paths) {
+      expect(inspectRepositoryModelReference(reference, path)).toEqual(inspectRepositoryModelPath(config, path));
+    }
+
+    const observedDirectories = ["packages/contracts/src", "packages/contracts/tests"];
+    expect(inspectRepositoryModelReference(reference, "packages/contracts/src/index.ts", { directories: observedDirectories }))
+      .toEqual(inspectRepositoryModelPath(config, "packages/contracts/src/index.ts", { directories: observedDirectories }));
+    expect(inspectRepositoryModelReference(reference, "packages/contracts/src/index.ts").package.roles).toEqual({});
+    expect(reference.packages).toBe(originalPackages);
+    expect(reference.packages.find(({ id }) => id === "contracts")).not.toHaveProperty("observedRoles");
   });
 
   it("resolves import requirements from the configured source layer independently of rule controls", () => {

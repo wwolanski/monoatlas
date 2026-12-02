@@ -46,7 +46,7 @@ export { createRepositorySeedProject } from "#src/composition/repository-seed.js
 export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
 export { compareAnalysisReports } from "#src/domain/architecture/analysis-comparison.js";
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
-export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
+export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";

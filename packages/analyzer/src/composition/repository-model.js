@@ -197,10 +197,17 @@ export function getRepositoryModelReference(config) {
 /** Same read-only projection in Node, CLI and the browser; execution is always not-run. */
 export function inspectRepositoryModelPath(config, path, { directories = null, resolveCoverage = null } = {}) {
   const reference = getRepositoryModelReference(config);
-  reference.packages = reference.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) }));
-  const location = resolveRepositoryOwner(reference, path);
-  const pkg = reference.packages.find(({ id }) => id === location.packageId);
-  const app = reference.applications.find(({ id }) => id === location.applicationId);
+  return inspectRepositoryModelReference(reference, path, { directories, resolveCoverage });
+}
+
+/** Inspect one path using an already resolved repository reference. */
+export function inspectRepositoryModelReference(reference, path, { directories = null, resolveCoverage = null } = {}) {
+  const inspectionReference = directories === null ? reference : { ...reference,
+    packages: reference.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
+  const location = resolveRepositoryOwner(inspectionReference, path);
+  const pkg = inspectionReference.packages.find(({ id }) => id === location.packageId);
+  const packageRoles = pkg ? pkg.observedRoles ?? resolvePackageRoles(pkg, directories) : null;
+  const app = inspectionReference.applications.find(({ id }) => id === location.applicationId);
   if (app?.profile.id === "node-server") {
     const ruleApplications = app.ruleApplications.filter((application) => application.target.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
@@ -216,19 +223,19 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
     return { apiVersion: "repoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
       ...location, path, boundaryPath: location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection(node, [], [], [], []) : null,
-      options: serverOptions(app, serverLocation, ruleApplications, reference.tooling),
+      options: serverOptions(app, serverLocation, ruleApplications, inspectionReference.tooling),
       ruleApplications, server: { ...app.server, effects }, analysis: { status: "not-run" }, coverage: null };
   }
   const unitReference = app?.references.find((item) => item.nodes.some((node) => node.owner === location.unitId)) ?? app?.references[0];
   const match = unitReference ? resolveArchitecturePath(unitReference, path, "unknown") : null;
   const node = match?.node ?? null;
-  const packagePolicies = reference.applications.filter(({ profile }) => profile.id === "react-client")
+  const packagePolicies = inspectionReference.applications.filter(({ profile }) => profile.id === "react-client")
     .flatMap(({ references = [] }) => references.flatMap(({ policyBindings = [] }) => policyBindings))
     .filter((policy) => policy.checks.every((check) => check.kind === "review") &&
       policy.origins.length > 0 && policy.origins.every((origin) => origin.kind === "blueprint") &&
       (policy.modules.includes(location.role) || policy.nodeIds?.includes(`feature.${location.role}`)));
   const packageInspection = pkg ? inspectPackageContext({ name: pkg.name, path: pkg.root, role: location.role,
-    boundary: location.role ? (pkg.root === "." ? pkg.observedRoles[location.role] : `${pkg.root}/${pkg.observedRoles[location.role]}`) : pkg.root,
+    boundary: location.role ? (pkg.root === "." ? packageRoles[location.role] : `${pkg.root}/${packageRoles[location.role]}`) : pkg.root,
     enabled: pkg.policy.enabled, enforcePublicImports: pkg.policy.enforcePublicImports,
     allowedDependencies: pkg.policy.allowedDependencies }, packagePolicies) : null;
   const repositoryOrigin = (origin) => origin.kind === "blueprint" || origin.scope === "repository";
@@ -259,8 +266,8 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
     });
   if (packageInspection) packageInspection.context.rules.push(...ruleApplications.map(({ ruleId }) => ruleId)
     .filter((ruleId) => !packageInspection.context.rules.includes(ruleId)));
-  const rules = { ...reference.tooling.rules, ...(app?.rules ?? {}) };
-  const coverage = resolveCoverage?.({ path, ruleApplications, rules, relatedRules, tooling: reference.tooling, architecture: app?.architecture ?? null }) ?? null;
+  const rules = { ...inspectionReference.tooling.rules, ...(app?.rules ?? {}) };
+  const coverage = resolveCoverage?.({ path, ruleApplications, rules, relatedRules, tooling: inspectionReference.tooling, architecture: app?.architecture ?? null }) ?? null;
   let options = node ? getArchitectureOptions(unitReference, node, location.unitId ? { featureName: location.unitId } : {}) : null;
   if (!options && app && !location.unitId && (path === `${app.paths.source}/app/state` || path.startsWith(`${app.paths.source}/app/state/`))) {
     const applicationNode = unitReference.nodes.find((entry) => entry.nodeId === "repository.app");
@@ -272,7 +279,7 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
     context, options, policy,
     portsAndAdapters: location.unitId ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
-      roles: pkg.observedRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed" } } : {}),
+      roles: packageRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed" } } : {}),
     analysis: { status: "not-run" }, coverage };
 }
 

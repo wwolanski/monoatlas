@@ -17,8 +17,10 @@ import { renderSeedTemplate } from "#src/infrastructure/generation/seed-template
 import templates from "#src/infrastructure/generation/seed-templates.json" with { type: "json" };
 import { createSeedTooling } from "#src/infrastructure/generation/seed-tooling.js";
 
+// These inputs are shipped with the renderer and shared by every design it opens.
+let installedCatalogFingerprint;
 export function getSeedCatalogFingerprint() {
-  return seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 12 });
+  return installedCatalogFingerprint ??= seedDataFingerprint({ catalog, skeleton, templates, runtimeCatalog, libraryIntegrationCatalog, testingCatalog, applicationCatalog, toolingVersion: 12 });
 }
 
 export function compareArchitectureTransitions(options) {
