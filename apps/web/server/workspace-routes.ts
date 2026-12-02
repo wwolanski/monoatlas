@@ -9,13 +9,14 @@ const pages = [
 ];
 
 /** Resolve document requests before serving static assets in Vite or the local workspace. */
-export function routeWorkspacePage(request: IncomingMessage, response: ServerResponse, home: "rules" | "operations"): boolean {
+export function routeWorkspacePage(request: IncomingMessage, response: ServerResponse, home: "structure" | "operations"): boolean {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const url = request.url ?? "/";
   const queryStart = url.indexOf("?");
   const path = queryStart < 0 ? url : url.slice(0, queryStart);
   const search = queryStart < 0 ? "" : url.slice(queryStart);
-  const page = path === "/" ? pages.find((entry) => entry.path === workspaceRoutes[home])
+  const homeRoute = home === "structure" && search ? "rules" : home;
+  const page = path === "/" ? pages.find((entry) => entry.path === workspaceRoutes[homeRoute])
     : pages.find((entry) => path === entry.path || path === entry.html || path === entry.path + "/");
   if (!page) return false;
   if (path === page.path) {

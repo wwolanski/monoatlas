@@ -46,6 +46,12 @@ describe("workspace draft persistence", () => {
     expect(storage.getItem("repoatlas.structure.draft.v1")).toBe("{broken");
   });
 
+  it("rejects a project backup whose client document cannot open in the editor", () => {
+    const draft = createWorkspaceDraft(createSeedDesignStore().getState(), "tab-a");
+    const broken = { ...draft, document: { ...draft.document, configuration: { options: {}, featureConfigurations: {} } } };
+    expect(parseWorkspaceDraft(JSON.stringify(broken))).toBeNull();
+  });
+
   it("reports browser quota failures to its caller", () => {
     const storage = memoryStorage();
     storage.setItem = () => { throw new DOMException("Quota exceeded", "QuotaExceededError"); };

@@ -36,8 +36,8 @@ function PanelDialog({ title, children, icon }: PanelDialogProps): ReactElement 
 }
 
 export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName, topbarActions, ContentContainer = "div" }: AppShellProps): ReactElement {
-  const showSidebar = useMediaQuery("(min-width: 860px)");
-  const inspectorFits = useMediaQuery("(min-width: 1180px)");
+  const showSidebar = useMediaQuery("(min-width: 860px)") && sidebar != null;
+  const inspectorFits = useMediaQuery("(min-width: 1180px)") && inspector != null;
   const [inspectorExpanded, setInspectorExpanded] = useState(true);
   const showInspector = inspectorFits && inspectorExpanded;
   const inspectorAction = inspectorExpanded ? "Hide inspector" : "Show inspector";
@@ -65,11 +65,11 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
     <div className={[styles.workspaceGrid, showSidebar ? styles.hasSidebar : "", showInspector ? styles.hasInspector : ""].filter(Boolean).join(" ")}>
       {showSidebar && <aside className={styles.workspaceSidebar} aria-label={current.sidebar}>{sidebar}</aside>}
       <main id="workspace-main" tabIndex={-1} className={styles.workspaceMain} aria-label={current.main}>
-        {(!showSidebar || !inspectorFits) && <div className={styles.mobilePanelControls}>
-          {!showSidebar && <PanelDialog title={current.sidebar} icon={<MixerHorizontalIcon />}>{sidebar}</PanelDialog>}
-          {!inspectorFits && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
+        {((sidebar != null && !showSidebar) || (inspector != null && !inspectorFits)) && <div className={styles.mobilePanelControls}>
+          {sidebar != null && !showSidebar && <PanelDialog title={current.sidebar} icon={<MixerHorizontalIcon />}>{sidebar}</PanelDialog>}
+          {inspector != null && !inspectorFits && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
         </div>}
-        <div className={styles.workspaceToolbar} data-testid="workspace-toolbar">{toolbar}</div>
+        {toolbar != null && <div className={styles.workspaceToolbar} data-testid="workspace-toolbar">{toolbar}</div>}
         <ContentContainer className={styles.workspaceContent} data-testid="workspace-content">{children}</ContentContainer>
         {footer && <footer className={styles.workspaceFooter}>{footer}</footer>}
       </main>

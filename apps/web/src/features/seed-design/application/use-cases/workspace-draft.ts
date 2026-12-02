@@ -1,4 +1,5 @@
 import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
+import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import type { RestoredRepositoryDraft } from "@web/features/seed-design/application/use-cases/repository-workspace.types.js";
 import type { WorkspaceDraft, WorkspaceDraftRead, WorkspaceDraftStorage } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
 import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
@@ -15,6 +16,7 @@ export function parseWorkspaceDraft(serialized: string): WorkspaceDraft | null {
     const configResult = projectRepositoryDraft(JSON.stringify(value.repository.config));
     const baselineResult = projectRepositoryDraft(JSON.stringify(value.repository.baseline));
     if (!configResult.config || !baselineResult.config) return null;
+    projectSeedDesign(value.document);
     return {
       version: 1,
       tabId: value.tabId,
@@ -47,9 +49,9 @@ function isRepositoryDraft(value: unknown): value is RestoredRepositoryDraft {
   return typeof value.text === "string" && nullableString(value.error) && nullableString(value.notice) && typeof value.selectedPath === "string";
 }
 
-export function readWorkspaceDraft(storage: WorkspaceDraftStorage): WorkspaceDraftRead {
+export function readWorkspaceDraft(storage: WorkspaceDraftStorage, key = WORKSPACE_DRAFT_STORAGE_KEY): WorkspaceDraftRead {
   let serialized: string | null;
-  try { serialized = storage.getItem(WORKSPACE_DRAFT_STORAGE_KEY); }
+  try { serialized = storage.getItem(key); }
   catch (error) {
     return { draft: null, issue: "unavailable", message: error instanceof Error ? error.message : String(error), source: null };
   }
@@ -78,10 +80,12 @@ export function createWorkspaceDraft(state: SeedDesignState, tabId: string): Wor
   };
 }
 
-export function saveWorkspaceDraft(storage: WorkspaceDraftStorage, draft: WorkspaceDraft): void {
-  storage.setItem(WORKSPACE_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+export function saveWorkspaceDraft(storage: WorkspaceDraftStorage, draft: WorkspaceDraft, key = WORKSPACE_DRAFT_STORAGE_KEY): string {
+  const source = JSON.stringify(draft);
+  storage.setItem(key, source);
+  return source;
 }
 
-export function removeWorkspaceDraft(storage: WorkspaceDraftStorage): void {
-  storage.removeItem(WORKSPACE_DRAFT_STORAGE_KEY);
+export function removeWorkspaceDraft(storage: WorkspaceDraftStorage, key = WORKSPACE_DRAFT_STORAGE_KEY): void {
+  storage.removeItem(key);
 }

@@ -113,6 +113,11 @@ for (const width of [1280, 1440, 1920]) {
     const panel = sidebar.getByTestId("configuration-policy-panel");
     const content = panel.getByRole("region", { name: "Policy effects for Presentation hooks placement", exact: true });
     const heading = panel.getByRole("heading", { name: "Policy effects", exact: true });
+    await expect.poll(async () => {
+      const panelBounds = (await panel.boundingBox())!;
+      const openSidebarBounds = (await sidebar.boundingBox())!;
+      return Math.abs(panelBounds.x + panelBounds.width - openSidebarBounds.x - openSidebarBounds.width);
+    }).toBeLessThan(1);
     const panelBounds = (await panel.boundingBox())!;
     const openSidebarBounds = (await sidebar.boundingBox())!;
     expect(Math.abs(panelBounds.x - shellBounds.x - shellBounds.width)).toBeLessThan(1);

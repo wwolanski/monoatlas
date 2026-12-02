@@ -8,7 +8,8 @@ import { workspaceOwners, owningWorkspace } from "@web/shared/ui/architecture/mo
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { repositoryExplorerProject } from "@web/features/seed-design/application/use-cases/repository-explorer-project.js";
-import { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
+import { BrowserProjects } from "@web/features/seed-design/composition/browser-projects.js";
+import type { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
 import { ConfigurationUnitSwitcher } from "@web/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
@@ -49,6 +50,7 @@ interface SeedWorkspace {
   featureCount: number;
   projectionError: string | null;
   sidebar: ReactNode;
+  projectControls: ReactNode;
   repositoryActions: ReactNode;
   exportAction: ReactNode;
   policyModel: ArchitecturePolicyModel;
@@ -60,9 +62,9 @@ interface SeedWorkspace {
   policyProjectionNotice: string | null;
   onDismissPolicyProjectionNotice: () => void;
 }
-interface SeedDesignFeatureProps { onOpenSeed?: (design: RepositoryDesign) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
+interface SeedDesignFeatureProps { renderStart?: (content: ReactNode) => ReactNode; onOpenSeed?: (design: RepositoryDesign) => void; children: (workspace: SeedWorkspace) => ReactNode; renderRuleReference?: RenderRuleReference; }
 
-function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persistence }: SeedDesignFeatureProps & { persistence: WorkspaceDraftPersistence }): ReactNode {
+function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persistence, projectControls }: SeedDesignFeatureProps & { persistence: WorkspaceDraftPersistence; projectControls: ReactNode }): ReactNode {
   const state = useSeedDesign();
   const store = useContext(SeedDesignContext);
   if (!store) throw new Error("Structure requires SeedDesignProvider.");
@@ -125,7 +127,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <OwnerConfiguration key={panelOwner ? contextId : "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+      <OwnerConfiguration key={panelOwner?.kind ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
         hasChoices={Boolean(repository.inspection.options)}
         unitControl={panelApplication && panelApplication.units.length > 1 && repository.inspection.unitId &&
           <ConfigurationUnitSwitcher kind={panelApplication.profile.id === "node-server" ? "module" : "feature"} active={repository.inspection.unitId}
@@ -140,7 +142,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
             : <RepositoryProject config={repository.config} owners={owners} onSelect={selectPath} onEdit={actions.edit} />}
       </OwnerConfiguration>}
   </StructureSidebar>;
-  return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: selectPath, repositoryActions,
+  return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: selectPath, projectControls, repositoryActions,
     repositoryInspection: repository.inspection, repositoryReference: repository.reference,
     repositoryConfig: repository.config, repositoryBaseline: repository.baseline, repositoryValid: !error,
     activeFeatureName: state.activeFeatureName, featureCount: repository.reference.applications.reduce((sum, app) => sum + app.units.length, 0),
@@ -151,8 +153,17 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   }}</RepositoryWorkspaceControls>;
 }
 
-export function SeedDesignFeature({ children, renderRuleReference, onOpenSeed }: SeedDesignFeatureProps): ReactElement {
-  const storage = useMemo(() => createBrowserWorkspaceDraftStorage(), []);
-  const { store, persistence } = useWorkspaceDraft(storage, createSeedDesignStore);
-  return <SeedDesignContext value={store}><SeedDesignWorkspace onOpenSeed={onOpenSeed} persistence={persistence} renderRuleReference={renderRuleReference}>{children}</SeedDesignWorkspace></SeedDesignContext>;
+function ProjectEditor({ id, storage, controls, refresh, ...props }: SeedDesignFeatureProps & {
+  id: string;
+  storage: ReturnType<typeof createBrowserWorkspaceDraftStorage>;
+  controls: (flush: () => void) => ReactNode;
+  refresh: () => void;
+}): ReactElement {
+  const { store, persistence, flush } = useWorkspaceDraft(storage, id, refresh, createSeedDesignStore);
+  return <SeedDesignContext value={store}><SeedDesignWorkspace {...props} projectControls={controls(flush)} persistence={persistence} /></SeedDesignContext>;
+}
+
+export function SeedDesignFeature(props: SeedDesignFeatureProps): ReactElement {
+  return <BrowserProjects renderStart={props.renderStart}>{(id, storage, controls, refresh) =>
+    <ProjectEditor key={id} {...props} id={id} storage={storage} controls={controls} refresh={refresh} />}</BrowserProjects>;
 }

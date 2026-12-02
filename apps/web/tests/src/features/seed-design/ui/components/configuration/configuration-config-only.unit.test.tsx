@@ -3,11 +3,14 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
+import { createWorkspaceDraft } from "@web/features/seed-design/application/use-cases/workspace-draft.js";
 import { SeedDesignFeature } from "@web/features/seed-design/composition/seed-design-feature.js";
 
 describe("configuration-only decision navigation", () => {
   it("edits through the configuration picker and returns from policy effects to an editable configuration", async () => {
     const user = userEvent.setup();
+    localStorage.setItem("repoatlas.structure.draft.v1", JSON.stringify(createWorkspaceDraft(createSeedDesignStore().getState(), "configuration-test")));
     render(<Theme><SeedDesignFeature>{({ sidebar }) => sidebar}</SeedDesignFeature></Theme>);
     await user.click(screen.getByRole("tab", { name: /^Application$/ }));
 

@@ -17,8 +17,8 @@ function TreeScrollContainer({ children, ...props }: { children: ReactNode; clas
 }
 
 export function StructurePage(): ReactElement {
-  return <SeedDesignFeature onOpenSeed={openSeedPreview} renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}>{(workspace) => <ArchitectureExplorer {...workspace}
+  return <SeedDesignFeature renderStart={(content) => <AppShell page="structure" sidebar={null} toolbar={null} inspector={null}>{content}</AppShell>} onOpenSeed={openSeedPreview} renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}>{(workspace) => <ArchitectureExplorer {...workspace}
     contractChangesAction={<ContractChangesFeature key={workspace.contextId} model={workspace.policyModel} edit={workspace.contractEdit} transitions={workspace.contractTransitions} />}
     renderRuleReference={(code, presentation) => <RuleReference code={code} presentation={presentation} />}
-    renderWorkspace={(slots) => <AppShell {...slots} page="structure" ContentContainer={TreeScrollContainer} topbarActions={<><RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid} /><TestingEvidence />{workspace.repositoryActions}</>} />} />}</SeedDesignFeature>;
+    renderWorkspace={(slots) => <AppShell {...slots} page="structure" ContentContainer={TreeScrollContainer} topbarActions={<>{workspace.projectControls}<RepositoryReview config={workspace.repositoryConfig} baseline={workspace.repositoryBaseline} disabled={!workspace.repositoryValid} /><TestingEvidence />{workspace.repositoryActions}</>} />} />}</SeedDesignFeature>;
 }

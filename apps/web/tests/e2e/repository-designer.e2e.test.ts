@@ -246,6 +246,7 @@ test("recovers a cross-tab workspace conflict with the other tab's complete draf
 
   await page.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
   await page.getByLabel("Application root", { exact: true }).fill("apps/storefront-v2");
+  await expect(page.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
   await expect(secondTab.getByText("This design changed in another tab.", { exact: true })).toBeVisible();
   await secondTab.getByRole("button", { name: "Use the other tab’s draft", exact: true }).click();
   await secondTab.getByLabel("Active owner", { exact: true }).selectOption("packages/shared");
@@ -261,6 +262,14 @@ test("keeps the workspace usable and offers a backup when browser storage is ina
     Storage.prototype.setItem = () => { throw new DOMException("Storage access denied", "SecurityError"); };
   });
   await page.goto("/structure");
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("textbox", { name: "Project name", exact: true }).fill("Temporary design");
+  await page.getByRole("button", { name: "Create project", exact: true }).click();
+  await page.getByRole("button", { name: /Add application or package/ }).click();
+  await expect(page.getByRole("dialog", { name: "Choose your first workspace" })).toBeVisible();
+  await page.getByLabel("New owner ID").fill("store");
+  await page.getByLabel("First feature").fill("catalog");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByText(/could not be saved in this browser|storage is unavailable/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "Download workspace backup", exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
@@ -272,7 +281,8 @@ test("keeps the workspace usable and offers a backup when browser storage is ina
 test("reveals the selected workspace and keeps neighbouring owners available", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click();
+  await page.getByRole("button", { name: "Replace design", exact: true }).click();
   const selector = page.getByLabel("Active owner", { exact: true });
   await selector.selectOption("apps/api");
   const path = (value: string) => page.getByRole("button", { name: `Inspect ${value}`, exact: true });

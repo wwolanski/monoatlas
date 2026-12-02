@@ -6,7 +6,7 @@ import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
 import { routeWorkspacePage } from "./server/workspace-routes.ts";
 
 const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) => {
-  if (!routeWorkspacePage(request, response, "rules")) next();
+  if (!routeWorkspacePage(request, response, "structure")) next();
 };
 
 const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
