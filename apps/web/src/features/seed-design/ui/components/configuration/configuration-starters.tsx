@@ -1,4 +1,4 @@
-import { getSeedExclusionReason, getSeedExampleAvailability } from "@repoatlas/analyzer/architecture";
+import { getSeedExclusionReason, getSeedExampleAvailability, type SeedDesign } from "@repoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explanation-dialog.js";
@@ -10,19 +10,19 @@ import { explainSeedExample, explainSeedNode } from "@web/features/seed-design/u
 import type { ReactElement } from "react";
 
 
-export function ConfigurationStarters({ reference, selection, toggleExcluded, setStartersIncluded }: ConfigurationProps): ReactElement {
+export function ConfigurationStarters({ reference, selection, toggleExcluded, setStartersIncluded }: Pick<ConfigurationProps, "reference" | "toggleExcluded" | "setStartersIncluded"> & { selection: SeedDesign["selection"] }): ReactElement {
   const areas = reference.nodes.filter((node) => node.seedSelection === "area");
   const files = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter");
   const excludedNodes = reference.nodes.filter((node) => selection.excluded.some((item) => item.nodeId === node.nodeId && item.owner === node.owner));
   return <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["project-selection-section"]} ${layoutStyles["starter-files"]}`}>
       <h3 className={layoutStyles["configuration-section-label"]}>Starter files</h3>
       <div className={`${layoutStyles["starter-choice"]} ${layoutStyles["starter-master-choice"]}`}>
-        <label htmlFor="include-neutral-starters"><strong>Include neutral starter files</strong><small>Add editable templates to the generated project.</small></label>
+        <label htmlFor="include-neutral-starters"><strong>Include neutral starter files</strong><small>Add editable templates to this application.</small></label>
         <input id="include-neutral-starters" type="checkbox" aria-label="Include neutral starter files" checked={selection.starters} onChange={(event) => setStartersIncluded(event.target.checked)} />
       </div>
       {areas.length > 0 && <>
-      <h4 className={layoutStyles["configuration-section-label"]}>Repository structure</h4>
-      <p className={layoutStyles["configuration-field-hint"]}>Choose structural starting areas for the repository. These choices apply to all features.</p>
+      <h4 className={layoutStyles["configuration-section-label"]}>Application structure</h4>
+      <p className={layoutStyles["configuration-field-hint"]}>Choose starting folders shared by this application’s features.</p>
       {areas.map((node) => {
       const blocked = getSeedExclusionReason(node, reference);
       return <div className={`${layoutStyles["starter-choice"]}`} key={node.nodeId}>
@@ -46,7 +46,7 @@ export function ConfigurationStarters({ reference, selection, toggleExcluded, se
   </section>;
 }
 
-export function ConfigurationSeed({ reference, featureName, selection, toggleExample }: ConfigurationProps): ReactElement {
+export function ConfigurationSeed({ reference, featureName, selection, toggleExample }: Pick<ConfigurationProps, "reference" | "featureName" | "toggleExample"> & { selection: SeedDesign["selection"] }): ReactElement {
   return <>
     <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["project-selection-section"]}`}><h3 className={layoutStyles["configuration-section-label"]}>Example content</h3>
       <p className={layoutStyles["configuration-field-hint"]}>Add a worked example to {featureName}. Examples are separate from your architecture choices.</p>

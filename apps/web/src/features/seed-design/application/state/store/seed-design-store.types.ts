@@ -47,7 +47,10 @@ export interface RepositoryEditorState {
   seedError: string | null;
 }
 
+export type ClientSeedEdit = Extract<SeedEdit, { type: "seed-preset" | "example" | "exclude" | "starters" }>;
+
 export interface RepositoryEditorActions {
+  editClientSeed: (applicationId: string, command: ClientSeedEdit) => string | null;
   selectPath: (path: string) => void;
   edit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, selectedPath?: string) => string | null;
   replaceText: (text: string) => void;

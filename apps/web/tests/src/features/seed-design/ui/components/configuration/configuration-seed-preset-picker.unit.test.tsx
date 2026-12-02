@@ -15,9 +15,9 @@ describe("repository seed preset picker", () => {
     actions.setClientTestingEnabled(false);
 
     render(<ConfigurationSeedPresetPicker applySeedPreset={actions.applySeedPreset} />);
-    expect(screen.getByText(/Feature architecture presets remain local to the active feature/)).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Repository seed preset" }), { target: { value: "warehouse-management@1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply seed preset" }));
+    expect(screen.getByText(/replaces the selected application’s feature choices/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "React application recipe" }), { target: { value: "warehouse-management@1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply application recipe" }));
 
     const applied = store.getState();
     expect(applied.document.featureNames).toEqual(["inventory"]);

@@ -98,6 +98,24 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       reset: () => edit({ type: "reset" }),
     };
     const repositoryActions: RepositoryEditorActions = {
+      editClientSeed: (applicationId, command) => {
+        const { repository, projection } = get();
+        if (repository.error || (repository.clientEditable && projection.error)) return repository.error ?? projection.error;
+        try {
+          if (repository.activeApplicationId === applicationId && repository.clientEditable) {
+            edit(command);
+            return get().projection.error;
+          }
+          const target = repositoryClientDocument(repository.config, applicationId);
+          if (!target) return "This application has no editable React seed.";
+          const next = projectSeedDesign(editSeedDesign(target, command));
+          const config = commitClientDocument(repository.config, applicationId, next, repository.baseline);
+          set({ repository: repositoryEditor(config, repository.selectedPath, repository.baseline) });
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
       selectPath: (path) => set((state) => {
         const inspection = inspectRepositoryModelPath(state.repository.config, path);
         if (inspection.applicationId === state.repository.activeApplicationId) {

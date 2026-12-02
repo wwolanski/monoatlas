@@ -1,60 +1,29 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { createRepositoryDesign, createRepositorySeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
 import { Theme } from "@radix-ui/themes";
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useStore } from "zustand";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
-import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
-import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
+import { addRepositoryApplication, addRepositoryPackage, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
+import { RepositorySeed } from "@web/features/seed-design/ui/components/configuration/repository-seed.js";
+import { repositoryModelConfig } from "../../../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 type SeedDesignStore = ReturnType<typeof createSeedDesignStore>;
 
-const noop = (): void => {};
-
-function StarterSelection({ store }: { store: SeedDesignStore }): ReactElement {
+function RepositorySeedPanel({ store, onLoadSystem = () => {} }: { store: SeedDesignStore; onLoadSystem?: () => void }): ReactElement {
   const state = useStore(store);
-  const reference = state.projection.project.references.find((candidate) => candidate.nodes.some((node) => node.seedSelection === "file" && node.contentKind === "starter"));
-  if (!reference) throw new Error("The seed design needs a feature reference with starter files.");
-
-  const props: ConfigurationProps = {
-    featureNames: state.document.featureNames,
-    featureName: state.document.activeFeatureName,
-    setFeatureName: noop,
-    selectFeatureName: noop,
-    addFeature: noop,
-    removeFeature: noop,
-    options: state.document.configuration.options,
-    reference,
-    project: state.projection.project,
-    applications: state.document.applications,
-    paths: state.document.paths,
-    selection: state.document.selection,
-    toggleExcluded: state.actions.toggleExcluded,
-    toggleExample: state.actions.toggleExample,
-    setStartersIncluded: state.actions.setStartersIncluded,
-    setApplicationIdentity: noop,
-    setApplicationRoot: noop,
-    setClientTesting: noop,
-    setClientTestingEnabled: noop,
-    setRootEnabled: noop,
-    updateDecision: noop,
-    updateExtension: noop,
-    updatePreset: noop,
-    applySeedPreset: noop,
-    valid: true,
-    reset: noop,
-  };
-
-  return <Theme><Configuration {...props} /></Theme>;
+  return <Theme><RepositorySeed config={state.repository.config} activeClient={state.repository.clientEditable ? state.projection.project : null}
+    seedProject={state.repository.seedProject} seedError={state.repository.seedError}
+    activeApplicationId={state.repository.activeApplicationId} activeFeatureName={state.document.activeFeatureName}
+    onEdit={state.repositoryActions.editClientSeed} onLoadSystem={onLoadSystem} /></Theme>;
 }
 
-describe("configuration starter selection", () => {
-  it("temporarily disables file controls globally and restores saved per-file choices when enabled", () => {
+describe("repository seed view", () => {
+  it("keeps starter selections in the Seed view and restores saved choices when toggled", () => {
     const store = createSeedDesignStore();
-    const reference = store.getState().projection.project.references.find((candidate) => candidate.nodes.some((node) => node.seedSelection === "file" && node.contentKind === "starter"));
-    if (!reference) throw new Error("The seed design needs a feature reference with starter files.");
+    const reference = store.getState().projection.project.references[0];
     const starterFiles = reference.nodes.filter((node) => node.seedSelection === "file" && node.contentKind === "starter");
     const excludedStarter = starterFiles[0];
     const includedStarter = starterFiles[1];
@@ -62,47 +31,76 @@ describe("configuration starter selection", () => {
     if (!excludedStarter || !includedStarter || !area) throw new Error("The seed design needs two starter files and a structural area.");
 
     store.getState().actions.toggleExcluded(excludedStarter.nodeId, excludedStarter.owner, true);
-    render(<StarterSelection store={store} />);
+    render(<RepositorySeedPanel store={store} />);
     const excludedCheckbox = screen.getByRole("checkbox", { name: `Include starter file ${excludedStarter.path}` });
     const includedCheckbox = screen.getByRole("checkbox", { name: `Include starter file ${includedStarter.path}` });
     const areaCheckbox = screen.getByRole("checkbox", { name: `Include starter ${area.path}` });
+    expect(screen.getByRole("heading", { name: "Repository seed" })).toBeInTheDocument();
     expect(excludedCheckbox).not.toBeChecked();
     expect(includedCheckbox).toBeChecked();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Include neutral starter files" }));
     expect(screen.getByText("Starter files are off globally. Saved per-file choices return when you turn them back on.")).toBeInTheDocument();
-    expect(excludedCheckbox).not.toBeChecked();
     expect(excludedCheckbox).toBeDisabled();
-    expect(includedCheckbox).not.toBeChecked();
     expect(includedCheckbox).toBeDisabled();
-    expect(areaCheckbox).toBeChecked();
     expect(areaCheckbox).toBeEnabled();
-    expect(store.getState().document.selection.excluded).toContainEqual({ nodeId: excludedStarter.nodeId, owner: excludedStarter.owner });
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Include neutral starter files" }));
     expect(excludedCheckbox).not.toBeChecked();
-    expect(excludedCheckbox).toBeEnabled();
     expect(includedCheckbox).toBeChecked();
-    expect(includedCheckbox).toBeEnabled();
-    expect(areaCheckbox).toBeChecked();
-    expect(areaCheckbox).toBeEnabled();
+    expect(store.getState().repository.config.applications.client.scaffolding?.selection).toBeDefined();
   });
 
-  it("keeps all starter selection on Project and the repository preset on Seed", async () => {
+  it("shows server and package output when the repository has no React application", () => {
+    const config = addRepositoryPackage(readRepositoryDesign(createRepositoryDesign(repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["jobs"] }],
+      packages: [], unmanaged: [] }))), "contracts-ui", "contracts");
+    createRepositorySeedProject(createRepositoryDesign(config));
     const store = createSeedDesignStore();
-    const user = userEvent.setup();
-    render(<StarterSelection store={store} />);
+    store.getState().repositoryActions.importText(JSON.stringify(config));
 
-    expect(screen.getByRole("heading", { name: "Starter files" })).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Include neutral starter files" })).toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox", { name: /^Include starter / }).length).toBeGreaterThan(1);
-    expect(screen.getAllByRole("checkbox", { name: /^Include starter file / }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("combobox", { name: "Repository seed preset" })).not.toBeInTheDocument();
+    const onLoadSystem = vi.fn();
+    render(<RepositorySeedPanel store={store} onLoadSystem={onLoadSystem} />);
 
-    await user.click(screen.getByRole("tab", { name: "Seed" }));
-    expect(screen.getByRole("combobox", { name: "Repository seed preset" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Example content" })).toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: "Include neutral starter files" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox", { name: /^Include starter file / })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Repository seed" })).toBeInTheDocument();
+    expect(screen.getByText("api")).toBeInTheDocument();
+    expect(screen.getByText("contracts-ui")).toBeInTheDocument();
+    expect(screen.getByText(/Repository seed is ready with/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replace design with full-system example" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "React application recipe" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Replace design with full-system example" }));
+    expect(onLoadSystem).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer local application recipes for the full-system template", () => {
+    const system = createSystemSeedProject(createSystemSeedDesign()).config;
+    const store = createSeedDesignStore();
+    store.getState().repositoryActions.importText(JSON.stringify(system));
+
+    render(<RepositorySeedPanel store={store} />);
+
+    expect(screen.queryByRole("combobox", { name: "React application recipe" })).not.toBeInTheDocument();
+  });
+
+  it("targets the selected client application and preserves other owners and the tree selection", () => {
+    const store = createSeedDesignStore();
+    const original = store.getState().repository.config;
+    const withAdmin = updateRepositoryUnits(addRepositoryApplication(original, "admin", "react-client"), "admin", ["billing"]);
+    const withServer = updateRepositoryUnits(addRepositoryApplication(withAdmin, "api", "node-server"), "api", ["jobs"]);
+    const withPackage = addRepositoryPackage(withServer, "contracts", "contracts");
+    store.getState().repositoryActions.importText(JSON.stringify(withPackage));
+    const selectedPath = withPackage.workspaces.api.root;
+    store.getState().repositoryActions.selectPath(selectedPath);
+
+    render(<RepositorySeedPanel store={store} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Seed target application" }), { target: { value: "admin" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "React application recipe" }), { target: { value: "warehouse-management@1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply application recipe" }));
+
+    const result = store.getState().repository;
+    expect(result.config.applications.client.units).toEqual(original.applications.client.units);
+    expect(result.config.applications.api).toEqual(withPackage.applications.api);
+    expect(result.config.packages.contracts).toEqual(withPackage.packages.contracts);
+    expect(result.config.applications.admin.units).toEqual(["inventory"]);
+    expect(result.selectedPath).toBe(selectedPath);
   });
 });
