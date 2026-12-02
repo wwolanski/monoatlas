@@ -126,6 +126,12 @@ export function createRepositorySeedProject(input, operations) {
   assertOperations(operations);
   const config = readRepositoryDesign(input);
   if (config.system !== undefined) return canonicalSystemProject(config, input, operations);
+  const technical = Object.entries(config.technical ?? {});
+  if (technical.length) {
+    const [id, owner] = technical[0];
+    unsupported("technical." + id, "the technical workspace " + config.workspaces[owner.workspaceId].root + " has no seed renderer.",
+      "Inspect its declared contract separately or author a seed design containing only supported owners.");
+  }
   const unmanaged = Object.entries(config.unmanaged);
   if (unmanaged.length) {
     const [id, owner] = unmanaged[0];

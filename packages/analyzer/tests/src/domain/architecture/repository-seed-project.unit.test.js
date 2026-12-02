@@ -126,6 +126,11 @@ describe("repository design seed project", () => {
     ] });
     expect(() => createRepositorySeedProject(createRepositoryDesign(unmanaged))).toThrow(/unmanaged\.misc.*no generator/i);
 
+    const technical = repositoryModelConfig({ apps: [], servers: [], packages: [], unmanaged: [] });
+    technical.workspaces.tools = { root: "tools", manifest: null };
+    technical.technical = { tools: { workspaceId: "tools", language: "python", reason: "Repository automation." } };
+    expect(() => createRepositorySeedProject(createRepositoryDesign(technical))).toThrow(/technical.tools.*no seed renderer/i);
+
     const packageWithoutContract = repositoryModelConfig({ apps: [], servers: [], packages: [
       { id: "domain", workspaceId: "domain", root: "packages/domain", name: "@example/domain", capabilities: ["node"] },
     ], unmanaged: [] });

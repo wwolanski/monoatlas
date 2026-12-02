@@ -92,6 +92,8 @@ describe("seed application composition", () => {
         "./client": { capabilities: ["browser"], kind: "runtime" },
       } },
     });
+    expect(entries.some((entry) => entry.path === ".repoatlas/README.md")).toBe(true);
+    expect(entries.some((entry) => entry.path === "client/.repoatlas/README.md")).toBe(false);
     expect(entries.some((entry) => entry.path === ".repoatlas/package.json")).toBe(false);
     expect(entries.some((entry) => ["client/.repoatlas/index.js", "client/.repoatlas/package.json"]
       .includes(entry.path))).toBe(false);

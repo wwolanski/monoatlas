@@ -56,11 +56,9 @@ function makeClientEntries(owner, entries) {
     }
     const path = entry.path;
     if (path === ".repoatlas/config.yaml" || path === ".repoatlas/sync-state.json") continue;
-    // Repository extensions are shared repository metadata. Their no-op
-    // scaffold is identical for every React owner, so leave it at the root;
-    // composeRepositorySeed merges identical entries and combines owners.
+    // The extension and its guide are shared by all owners at the repository root.
     if (path === ".repoatlas/package.json") continue;
-    if (path === ".repoatlas/index.js") {
+    if (path === ".repoatlas/index.js" || path === ".repoatlas/README.md") {
       output.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
       continue;
     }
@@ -397,7 +395,7 @@ export function composeRepositorySeed({ config, owners }) {
       },
     },
   };
-  projected.push(entryFor(".repoatlas/sync-state.json", json(syncState), allOwners, "repository-root-sync-state",
+  projected.push(entryFor(".repoatlas/sync-state.json", canonicalJson(syncState, 2) + "\n", allOwners, "repository-root-sync-state",
     "Initial synchronization baseline for the composed repository tooling metadata."));
 
   for (const entry of projected) assertNormalizedEntryPath(entry);
