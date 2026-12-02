@@ -7,6 +7,7 @@ import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json
 import { systemRuntimePluginIds } from "#src/domain/architecture/system-seed.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { createSystemClientRuntime } from "#src/infrastructure/generation/system-client-runtime.js";
+import { developmentSource } from "#src/infrastructure/generation/system-development.js";
 import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
 import { createSystemServerRuntime } from "#src/infrastructure/generation/system-server-runtime.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
@@ -126,63 +127,6 @@ function repositoryConfig(design, serverArchitecture, clientArchitecture, server
   return config;
 }
 
-function developmentSource() {
-  return `import { spawn } from "node:child_process";
-const children = [];
-let stopping = false;
-let forced;
-function stop(code = 0) {
-  if (stopping) return;
-  stopping = true; process.exitCode = code;
-  for (const child of children) child.kill("SIGTERM");
-  forced = setTimeout(() => { for (const child of children) child.kill("SIGKILL"); }, 5000);
-  forced.unref();
-}
-function start(args, cwd = ".", persistent = true, waitForWatch = false) {
-  const child = spawn(process.execPath, args, { cwd,
-    stdio: waitForWatch ? ["inherit", "pipe", "inherit"] : "inherit", env: process.env });
-  children.push(child);
-  child.once("error", () => stop(1));
-  child.once("exit", (code) => {
-    if (!stopping && (persistent || code !== 0)) stop(code || 1);
-    if (children.every((item) => item.exitCode !== null || item.signalCode !== null)) clearTimeout(forced);
-  });
-  return new Promise((resolve) => {
-    let timer;
-    const done = (value) => { clearTimeout(timer); resolve(value); };
-    if (waitForWatch) {
-      let pending = "";
-      timer = setTimeout(() => { process.stderr.write("Compiler watch startup timed out.\\n"); stop(1); done(false); }, 30000);
-      child.stdout.setEncoding("utf8");
-      child.stdout.on("data", (chunk) => {
-        process.stdout.write(chunk);
-        const lines = (pending + chunk).split(/\\r?\\n/);
-        pending = lines.pop() ?? "";
-        for (const line of lines) {
-          const completed = line.match(/Found (\\d+) errors?\\. Watching for file changes\\./);
-          if (!completed) continue;
-          if (Number(completed[1]) !== 0) { stop(1); done(false); }
-          else done(!stopping);
-        }
-      });
-    }
-    child.once("exit", (code) => done(code === 0 && !stopping));
-    child.once("error", () => done(false));
-  });
-}
-process.once("SIGINT", () => stop());
-process.once("SIGTERM", () => stop());
-// TypeScript is pinned; English, plain completion messages gate each initial watch emit.
-const watchFlags = ["--watch", "--preserveWatchOutput", "--pretty", "false", "--locale", "en"];
-if (await start(["node_modules/@typescript/native/bin/tsc", "-b", "packages/contracts", "packages/core"], ".", false) &&
-    await start(["node_modules/@typescript/native/bin/tsc", "-b", "packages/contracts", "packages/core", ...watchFlags], ".", true, true) &&
-    await start(["../../node_modules/@typescript/native/bin/tsc", "-p", "tsconfig.build.json", ...watchFlags], "apps/api", true, true)) {
-  void start(["--env-file-if-exists=.env", "--watch", "dist/src/app/bootstrap/main.js"], "apps/api");
-  void start(["../../node_modules/vite/bin/vite.js", "--host", "127.0.0.1"], "apps/client");
-}
-`;
-}
-
 function generatorSource() {
   return `import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -242,7 +186,7 @@ export function createSystemRuntime(design, serverArchitecture, clientArchitectu
     } })),
     file("packages/contracts/generated/contract-document.json", json({
       sourceFingerprint: config.system.artifacts["contract-document"].sourceFingerprint, version: "1.0.0", schemas: systemSchemas })),
-    file("scripts/dev.mjs", developmentSource()), file("scripts/generate.ts", generatorSource()),
+    file("scripts/dev.mjs", developmentSource({ packages: ["packages/contracts", "packages/core"], server: "apps/api", client: "apps/client" })), file("scripts/generate.ts", generatorSource()),
     file(".node-version", `${runtimeCatalog.node.reference}\n`),
     file(".gitignore", "node_modules/\n**/dist/\n**/*.tsbuildinfo\n.env\n**/.env\n"),
     file("README.md", `# Notes system\n\nNode ${runtimeCatalog.node.reference}. Run npm install, npm run build, npm test and npm run dev.\n\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](.repoatlas/AGENTS.md).\nClient: http://127.0.0.1:5173. API: http://127.0.0.1:3000; GET /health reports liveness; GET /ready checks dependency/schema readiness.\nDev watches built public workspace exports. npm start runs the emitted API. Stop dev with SIGINT/SIGTERM.\n\nTransport: ${design.http}; credentials are omitted. For CORS set CORS_ORIGIN and VITE_API_URL to the explicit origins.\nIntegrations: ${Object.entries(design.integrations).filter(([, enabled]) => enabled).map(([id]) => id).join(", ") || "none"}.\nAuth uses a JWT with tenant and subject claims; configure JWT_SECRET in the API process and enter a token in the client.\nDo not put secrets in VITE_ variables.\n\nPersistence: ${design.persistence}. PostgreSQL requires DATABASE_URL and the explicit npm run migrate --workspace @example/api deployment task.\nStart/check never migrate; readiness fails for an incompatible schema. npm run test:postgres --workspace @example/api requires a dedicated migrated test database.\nMemory state is local to each application instance. Request context, timeout, idempotency and retry limits are documented in docs/server-behavior.md.\n\nEdit packages/contracts/src/v1.ts for API v1; types, runtime validation and serialization share this schema.\nRun npm run generate explicitly and review the system artifact fingerprint printed by the generator. Check only verifies drift.\nA breaking v1 change requires consumer migration or a new explicit public subpath/endpoint; no implicit version fallback.\n`),

@@ -2,6 +2,7 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { repositorySystemDevelopment } from "#src/infrastructure/generation/system-development.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const json = (value) => JSON.stringify(value, null, 2) + "\n";
@@ -222,6 +223,28 @@ function aggregateTypes(owners, typeConfigs) {
     compilerOptions: { noEmit: true }, include: [...new Set([...lintIncludes, ...project.include])].sort(lexical), exclude: project.exclude } };
 }
 
+function linkSystemPackages(config, owners, projected, manifests) {
+  if (!config.system) return;
+  const versions = new Map([...manifests.values()].map(({ name, version }) => [name, version]));
+  const consumers = Object.values(config.system.consumers);
+  for (const owner of owners.filter(({ kind }) => kind !== "package")) {
+    const required = new Set(owner.packageDependencies);
+    for (const consumer of consumers.filter(({ owner: id }) => id === owner.id)) {
+      const contract = config.system.contracts[consumer.contract];
+      required.add(config.packages[contract.owner].name);
+    }
+    if (!required.size) continue;
+    const manifest = manifests.get(owner.root);
+    manifest.dependencies = { ...manifest.dependencies };
+    for (const name of required) {
+      const version = versions.get(name);
+      if (!version) throw new TypeError(`The generated workspace ${owner.root} requires a versioned package named ${name}.`);
+      manifest.dependencies[name] = version;
+    }
+    projected.find(({ path }) => path === owner.root + "/package.json").content = json(manifest);
+  }
+}
+
 function relativeConfigPath(fromFile, toFile) {
   const from = fromFile.split("/").slice(0, -1);
   const to = toFile.split("/");
@@ -297,6 +320,7 @@ export function composeRepositorySeed({ config, owners }) {
       knipConfigs: [], typeConfigs: [], ignores: [] };
 
     for (const entry of result.entries) {
+      if (config.system && (entry.path === owner.root + "/README.md" || entry.path === ".repoatlas/README.md")) continue;
       if (entry.path === ".gitignore") { entry.content.split(/\r?\n/).filter(Boolean).forEach((line) => ignores.add(line)); continue; }
       if (entry.path.endsWith("/package.json")) manifests.push(parseJson(entry.content, entry.path));
       projected.push(entry);
@@ -310,6 +334,7 @@ export function composeRepositorySeed({ config, owners }) {
   }
   const manifestByRoot = new Map(projected.filter((entry) => entry.path.endsWith("/package.json"))
     .map((entry) => [entry.path.slice(0, -"/package.json".length), parseJson(entry.content, entry.path)]));
+  linkSystemPackages(config, owners, projected, manifestByRoot);
   const namesByWorkspace = new Map();
   for (const owner of owners) {
     const manifest = manifestByRoot.get(owner.root);
@@ -322,6 +347,7 @@ export function composeRepositorySeed({ config, owners }) {
     }
   }
   const hasScript = (name) => owners.some((owner) => Object.hasOwn(manifestByRoot.get(owner.root)?.scripts || {}, name));
+  const development = repositorySystemDevelopment(config, owners, manifestByRoot);
   const rootPackage = { name: "repoatlas-repository", private: true, type: "module", workspaces: workspaceRoots,
     ...(manifests.some((manifest) => manifest.devDependencies?.[CONSUMER_TYPESCRIPT_PACKAGE]) ? {
       overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
@@ -329,17 +355,20 @@ export function composeRepositorySeed({ config, owners }) {
     scripts: {
       ...(hasScript("build") ? { build: "npm run build --workspaces --if-present" } : {}),
       ...(hasScript("test") ? { test: "npm run test --workspaces --if-present" } : {}),
+      ...development?.scripts,
       ...Object.fromEntries(Object.entries(scripts).sort(([a], [b]) => lexical(a, b))),
     },
     ...(engines.length ? { engines: { node: combinedEngine(engines) } } : {}) };
   const allOwners = owners.map(ownerRef);
+  if (development) projected.push(entryFor("scripts/dev.mjs", development.launcher, allOwners, "repository-system-dev",
+    "Build and watch the shared packages and run the connected client and API."));
   projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config, 2) + "\n", allOwners, "repository-design-config",
     "Complete explicit repository ownership configuration supplied by the repository design."));
   projected.push(entryFor(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE, allOwners, "repository-agent-guide",
     "RepoAtlas command discovery, architecture inspection and verification workflow."));
   projected.push(entryFor("package.json", json(rootPackage), allOwners, "repository-root-manifest",
     "Deterministic root workspace manifest composed from the declared owners."));
-  projected.push(entryFor("README.md", "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`repoatlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.repoatlas/AGENTS.md).\n",
+  projected.push(entryFor("README.md", development?.readme ?? "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`repoatlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.repoatlas/AGENTS.md).\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
   projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
     "Union of generated ignore entries from the rendered workspaces."));
@@ -358,6 +387,10 @@ export function composeRepositorySeed({ config, owners }) {
     if (owner && !usesWorkspaceProject) throw new TypeError(`Repository ${label} path ${target} is inside workspace ${owner.root}; choose a repository-level tooling path so the generated aggregate does not overwrite workspace configuration.`);
   }
   const rootKnipConfig = aggregateKnip(owners, knipConfigs);
+  if (development) {
+    const repository = rootKnipConfig.workspaces["."] ??= {};
+    repository.entry = [...(repository.entry ?? []), "scripts/dev.mjs"];
+  }
   projected.push(entryFor(knipPath, json(rootKnipConfig), allOwners,
     "repository-root-knip-config", "Merged Knip workspace entries from all rendered owners."));
   const types = aggregateTypes(owners, typeConfigs);

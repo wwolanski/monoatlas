@@ -100,7 +100,7 @@ export function createSeedDesign(options = {}, operations) {
  * @param {object} input
  * @param {SeedOperations} operations
  */
-export function createSeedProject(input, operations, { compose = true } = {}) {
+export function createSeedProject(input, operations, { compose = true, connectedInventory = false } = {}) {
   const { getSeedCatalogFingerprint, createSeedRuntime, createSeedTooling, composeRepositorySeed } = operations;
   mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
   for (const key of ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]) {
@@ -112,7 +112,7 @@ export function createSeedProject(input, operations, { compose = true } = {}) {
   if (canonicalJson(input.paths) !== canonicalJson(design.paths)) throw new TypeError("Seed paths are a derived application projection. Export the design again instead of editing source, features or tests independently.");
   const source = sourceProjection(design, operations);
   const seedTooling = createSeedTooling(design, source.entries);
-  const runtime = createSeedRuntime(design, source.references, source.entries, seedTooling);
+  const runtime = createSeedRuntime(design, source.references, source.entries, seedTooling, connectedInventory);
   const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));
   const declared = new Map(source.references.flatMap((reference) => reference.nodes).map((node) => [node.path, node]));
   const technicalNode = (name, kind) => ({

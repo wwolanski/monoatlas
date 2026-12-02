@@ -13,9 +13,9 @@ function sourceFor(name, blueprint, examples) {
   const packageName = JSON.stringify(name);
   switch (blueprint) {
     case "pure":
-      return 'export { packageName, formatMoney } from "./money/format-money.js";\nexport { calculateLineTotal } from "./money/line-total.js";\n';
+      return 'export { packageName, formatMoney } from "./money/format-money.js";\nexport { calculateLineTotal } from "./money/line-total.js";\nexport { InsufficientStockError, reserveStock } from "./inventory/reserve-stock.js";\n';
     case "contracts":
-      return 'export { moneyContractVersion } from "./contracts/money.js";\nexport type { Money, MoneyFormatter } from "./contracts/money.js";\nexport type { Product } from "./contracts/product.js";\nexport { checkoutContractVersion } from "./contracts/checkout.js";\nexport type { CheckoutLine, CheckoutRequest } from "./contracts/checkout.js";\n';
+      return 'export { moneyContractVersion } from "./contracts/money.js";\nexport type { Money, MoneyFormatter } from "./contracts/money.js";\nexport type { Product } from "./contracts/product.js";\nexport { checkoutContractVersion } from "./contracts/checkout.js";\nexport type { CheckoutLine, CheckoutRequest } from "./contracts/checkout.js";\nexport { StockAvailabilitySchema, StockReservationRequestSchema, StockReservationResultSchema } from "./contracts/inventory.js";\nexport type { StockAvailability, StockReservationRequest, StockReservationResult } from "./contracts/inventory.js";\n';
     case "browser":
       return `export const packageName = ${packageName};\n\nexport function createMoneyLabel(amount: number, currency = "USD"): string {\n  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);\n}\n`;
     case "node":
@@ -46,6 +46,20 @@ export function formatMoney(amount: number, currency = "USD"): string {
   const total = unitPriceCents * quantity;
   if (!Number.isSafeInteger(total)) throw new RangeError("line total exceeds the safe integer range");
   return total;
+}
+`,
+      contentKind: "example",
+    }, {
+      path: "src/inventory/reserve-stock.ts",
+      contents: `export class InsufficientStockError extends RangeError {
+  constructor() { super("requested stock exceeds availability"); }
+}
+
+export function reserveStock(available: number, requested: number): number {
+  if (!Number.isSafeInteger(available) || available < 0) throw new RangeError("available must be a non-negative safe integer");
+  if (!Number.isSafeInteger(requested) || requested <= 0) throw new RangeError("requested must be a positive safe integer");
+  if (requested > available) throw new InsufficientStockError();
+  return available - requested;
 }
 `,
       contentKind: "example",
@@ -81,6 +95,45 @@ export interface CheckoutRequest {
   readonly lines: readonly CheckoutLine[];
 }
 `, contentKind: "example" },
+      { path: "src/contracts/inventory.ts", contents: `export interface StockAvailability {
+  readonly sku: string;
+  readonly available: number;
+}
+
+export interface StockReservationRequest {
+  readonly sku: string;
+  readonly quantity: number;
+}
+
+export interface StockReservationResult extends StockAvailability {
+  readonly reserved: number;
+}
+
+export const StockAvailabilitySchema = {
+  type: "object",
+  properties: { sku: { type: "string", minLength: 1 }, available: { type: "integer", minimum: 0 } },
+  required: ["sku", "available"],
+  additionalProperties: false,
+} as const;
+
+export const StockReservationRequestSchema = {
+  type: "object",
+  properties: { sku: { type: "string", minLength: 1 }, quantity: { type: "integer", minimum: 1 } },
+  required: ["sku", "quantity"],
+  additionalProperties: false,
+} as const;
+
+export const StockReservationResultSchema = {
+  type: "object",
+  properties: {
+    sku: { type: "string", minLength: 1 },
+    reserved: { type: "integer", minimum: 1 },
+    available: { type: "integer", minimum: 0 },
+  },
+  required: ["sku", "reserved", "available"],
+  additionalProperties: false,
+} as const;
+`, contentKind: "example" },
     ];
     default: return [];
   }
@@ -88,18 +141,26 @@ export interface CheckoutRequest {
 
 function testFor(name, blueprint, distribution, examples) {
   const packageName = JSON.stringify(name);
+  const ownerId = name.split("/").at(-1);
+  const scenario = `/*
+ * @scenario-id ${ownerId}-public-entry
+ * @targets package:${ownerId}
+ * @scenario Consumer imports the package's declared public entry and uses its exported contract.
+ * @flow Import public package entry → verify declared exports and a meaningful behavior.
+ * @expect The workspace exposes the declared public API to a consumer.
+ */\n`;
   if (distribution === "source") {
     const assertion = examples ? {
-      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(entry.calculateLineTotal(1250, 2)).toBe(2500);\n",
+      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(entry.calculateLineTotal(1250, 2)).toBe(2500);\n  expect(entry.reserveStock(24, 4)).toBe(20);\n",
       contracts: "  expect(entry.moneyContractVersion).toBe(1);\n  expect(entry.checkoutContractVersion).toBe(1);\n",
       browser: "  expect(entry.createMoneyLabel(12, \"USD\")).toMatch(/12\\.00/);\n",
       node: "  expect(entry.createMoneyFormatter(\"USD\").format(12)).toMatch(/12\\.00/);\n",
       tooling: "  expect(entry.normalizePackageName(\" Money Tool \")).toBe(\"money-tool\");\n",
     }[blueprint] : "  expect(Object.keys(entry)).toEqual([]);\n";
-    return `import { expect, test } from "vitest";\nimport * as entry from ${packageName};\n\ntest("${name} exposes its source public entry", () => {\n${assertion}});\n`;
+    return `${scenario}import { expect, test } from "vitest";\nimport * as entry from ${packageName};\n\ntest("${name} exposes its source public entry", () => {\n${assertion}});\n`;
   }
   const assertions = {
-    pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n  assert.equal(entry.calculateLineTotal(1250, 2), 2500);\n",
+    pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n  assert.equal(entry.calculateLineTotal(1250, 2), 2500);\n  assert.equal(entry.reserveStock(24, 4), 20);\n",
     contracts: "  assert.equal(entry.moneyContractVersion, 1);\n  assert.equal(entry.checkoutContractVersion, 1);\n",
     browser: "  assert.match(entry.createMoneyLabel(12, \"USD\"), /12\\.00/);\n",
     node: "  assert.match(entry.createMoneyFormatter(\"USD\").format(12), /12\\.00/);\n",
@@ -107,7 +168,7 @@ function testFor(name, blueprint, distribution, examples) {
   };
   const moduleLoad = `  return import(${packageName});`;
   const exportAssertion = examples ? assertions[blueprint] : "  assert.deepEqual(Object.keys(entry), []);\n";
-  return `import assert from "node:assert/strict";\nimport { test } from "node:test";\n\nasync function loadPublicEntry() {\n${moduleLoad}\n}\n\ntest("${name} exposes its declared public entry", async () => {\n  const entry = await loadPublicEntry();\n${exportAssertion}});\n`;
+  return `${scenario}import assert from "node:assert/strict";\nimport { test } from "node:test";\n\nasync function loadPublicEntry() {\n${moduleLoad}\n}\n\ntest("${name} exposes its declared public entry", async () => {\n  const entry = await loadPublicEntry();\n${exportAssertion}});\n`;
 }
 
 /** Render an explicit package contract and portable starter files without filesystem access. */
@@ -162,7 +223,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
     { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n`, contentKind: "structural" },
     { path: "src/index.ts", contents: sourceFor(name, blueprint, examples), contentKind: "base" },
     ...(examplesEnabled ? exampleFiles(blueprint, name) : []),
-    { path: "tests/public-entry.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
+    { path: "tests/src/public-entry.unit.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
     { path: "README.md", contents: readme, contentKind: "starter" },
   ];
   return {

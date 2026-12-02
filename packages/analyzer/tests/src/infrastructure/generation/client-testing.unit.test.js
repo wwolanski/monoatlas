@@ -130,6 +130,64 @@ describe("application and package testing contracts", () => {
     expect(generated.plan.commands).not.toHaveProperty("coverage");
   });
 
+  it("generates an owner-mirrored stock reservation unit test for the selected example", () => {
+    const generated = createClientTestingSeed({
+      paths,
+      applications: { client: { kind: "react-client", root: "client" } },
+    }, [], { coverage: "none" }, {
+      examples: [{ id: "inventory-reservation", owner: "inventory" }],
+      sourceEntries: [{ nodeId: "feature.example.inventory-reservation.reserve-stock", owner: "inventory",
+        path: "client/src/features/inventory/domain/examples/reserve-stock.ts" }],
+    });
+    const testPath = "client/tests/src/features/inventory/domain/examples/_inventory-reservation.example.unit.test.ts";
+    expect(generated.files[testPath]).toContain('@targets application:client');
+    expect(generated.files[testPath]).toContain('reserveStock(24, 3)).toBe(21)');
+    expect(generated.files[testPath]).toContain('reserveStock(24, 25)).toThrow("requested stock exceeds availability")');
+    expect(generated.owners[testPath]).toBe("inventory");
+  });
+
+  it("generates a component test for the integrated inventory example", () => {
+    const generated = createClientTestingSeed({
+      paths,
+      architecture: { features: { inventory: { extensions: { "backend-integration": true } } } },
+      applications: { client: { kind: "react-client", root: "client" } },
+    }, [], { coverage: "none" }, {
+      connectedInventory: true,
+      examples: [{ id: "inventory-reservation", owner: "inventory" }],
+      sourceEntries: [
+        { nodeId: "feature.example.inventory-reservation.reserve-stock", owner: "inventory",
+          path: "client/src/features/inventory/domain/examples/reserve-stock.ts" },
+        { nodeId: "feature.example.inventory-reservation.composition", owner: "inventory",
+          path: "client/src/features/inventory/composition/_create-stock-reservation.example.tsx" },
+      ],
+    });
+    const testPath = "client/tests/src/features/inventory/composition/_stock-reservation.example.unit.test.tsx";
+    expect(generated.files[testPath]).toContain('mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ sku: "SKU-001", available: 24 }) } as Response)');
+    expect(generated.files[testPath]).toContain('method: "POST"');
+    expect(generated.files[testPath]).toContain('JSON.stringify({ sku: "SKU-001", quantity: 4 })');
+    expect(generated.owners[testPath]).toBe("inventory");
+  });
+
+  it("keeps the selected inventory example testable without API integration", () => {
+    const generated = createClientTestingSeed({
+      paths,
+      architecture: { features: { inventory: { extensions: { "backend-integration": false } } } },
+      applications: { client: { kind: "react-client", root: "client" } },
+    }, [], { coverage: "none" }, {
+      examples: [{ id: "inventory-reservation", owner: "inventory" }],
+      sourceEntries: [
+        { nodeId: "feature.example.inventory-reservation.reserve-stock", owner: "inventory",
+          path: "client/src/features/inventory/domain/examples/reserve-stock.ts" },
+        { nodeId: "feature.example.inventory-reservation.composition", owner: "inventory",
+          path: "client/src/features/inventory/composition/_create-stock-reservation.example.tsx" },
+      ],
+    });
+    const testPath = "client/tests/src/features/inventory/composition/_stock-reservation.example.unit.test.tsx";
+    expect(generated.files[testPath]).toContain('@scenario-id inventory-stock-client-memory');
+    expect(generated.files[testPath]).toContain('1 units reserved. 23 remain.');
+    expect(generated.files[testPath]).not.toContain('fetchMock');
+  });
+
   it.each([
     ["authored flat test path", (config) => { config.paths = { tests: "client/src/tests" }; }],
     ["null flat test path", (config) => { config.paths = { tests: null }; }],

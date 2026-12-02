@@ -249,7 +249,7 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   for (const file of renderedDomain.files) write(root, `packages/domain/${file.path}`, file.contents);
   write(root, "packages/domain/src/math.ts", "export const sum = (left: number, right: number): number => left + right;\n");
   write(root, "packages/domain/src/index.ts", "export { sum } from \"./math.js\";\n");
-  const domainContractTest = path.join(root, "packages/domain/tests/public-entry.test.mjs");
+  const domainContractTest = path.join(root, "packages/domain/tests/src/public-entry.unit.test.mjs");
   fs.writeFileSync(domainContractTest, fs.readFileSync(domainContractTest, "utf8").replace("Object.keys(entry), []", "Object.keys(entry), [\"sum\"]"));
   write(root, "packages/domain/tests/extraction.test.mjs", "import assert from \"node:assert/strict\";\nimport test from \"node:test\";\n\nimport { sum } from \"@example/domain\";\n\ntest(\"domain package public behavior\", () => assert.equal(sum(19, 23), 42));\n");
   const seedInstall = run(npm, ["install", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : [])], root);
@@ -281,7 +281,7 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   // The planner leaves a generated local forwarding shim for review; completing
   // the package wiring replaces it with the consumer's actual public entrypoint.
   fs.rmSync(path.join(root, "packages/domain/src/packages/math.ts"), { force: true });
-  const mathContractTest = path.join(root, "packages/math/tests/public-entry.test.mjs");
+  const mathContractTest = path.join(root, "packages/math/tests/src/public-entry.unit.test.mjs");
   fs.writeFileSync(mathContractTest, fs.readFileSync(mathContractTest, "utf8").replace("Object.keys(entry), []", "Object.keys(entry), [\"sum\"]"));
 
   const install = run(npm, ["install", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : [])], root);

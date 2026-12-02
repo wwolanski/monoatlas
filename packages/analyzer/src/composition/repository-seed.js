@@ -5,10 +5,13 @@ import { renderRepositorySystem } from "#src/composition/system-seed.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+import { createInventoryReservationE2EEntries, createInventoryReservationTestEntry } from "#src/infrastructure/generation/inventory-reservation-test-source.js";
+import { createInventoryClientEntries } from "#src/infrastructure/generation/repository-inventory-client.js";
+import { createInventoryServerEntries } from "#src/infrastructure/generation/repository-inventory-server.js";
 import { composeRepositorySeed } from "#src/infrastructure/generation/repository-seed.js";
 
 const operations = {
-  createClientSeedProject({ id, root, units, architecture, testing, scaffolding }) {
+  createClientSeedProject({ id, root, units, architecture, testing, scaffolding, connectedInventory }) {
     const design = createSeedDesign({
       runtime: scaffolding?.runtime || "react-vite",
       architecture,
@@ -17,11 +20,15 @@ const operations = {
       paths: { packages: null },
       ...(scaffolding ? { selection: scaffolding.selection } : {}),
     });
-    return createClientSeedProject(design);
+    return createClientSeedProject(design, connectedInventory);
   },
   createServerArchitecture,
   createServerSeedProject,
   renderPackageBlueprint,
+  createInventoryServerEntries,
+  createInventoryReservationTestEntry,
+  createInventoryReservationE2EEntries,
+  createInventoryClientEntries,
   renderSystemSeed(options, clientArchitecture) {
     return renderRepositorySystem(createSystemSeedDesign(options), clientArchitecture);
   },

@@ -8,7 +8,7 @@ import { createGlobalStateSeedSource } from "#src/infrastructure/generation/glob
 import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
 import { createReactSeedSource } from "#src/infrastructure/generation/react-seed-source.js";
 import { createReactStateSeedSource } from "#src/infrastructure/generation/react-state-seed-source.js";
-import { starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
+import { exampleSourceMetadata, starterSourceMetadata } from "#src/infrastructure/generation/seed-source-metadata.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const urlPath = (value) => value.split("/").map(encodeURIComponent).join("/");
@@ -66,7 +66,7 @@ function mergeRuntimeTooling(contributions) {
 }
 
 /** Browser-safe adapter: rendering never installs dependencies or executes commands. */
-export function createSeedRuntime(design, references, sourceEntries, tooling, seedRuntimeAdapters) {
+export function createSeedRuntime(design, references, sourceEntries, tooling, seedRuntimeAdapters, connectedInventory = false) {
   const startersEnabled = design.selection.starters !== false;
   const integrations = references.flatMap((reference) => resolveLibraryIntegrations(reference));
   const dependencies = collectLibraryIntegrationDependencies(references);
@@ -138,11 +138,15 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
   const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
   const clientApplication = resolveClientApplication(design.applications);
   const clientTesting = clientApplication.testing;
-  const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, { startersEnabled });
+  const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, {
+    startersEnabled,
+    examples: design.selection.examples,
+    sourceEntries: allSourceEntries, connectedInventory,
+  });
   const testEntries = Object.entries(testing?.owners ?? {}).map(([name, owner]) => ({
     path: name, nodeId: `testing.${name}`, owner, module: "tests", role: "tests", kind: "file", technical: false,
-    content: testing.files[name], ...starterSourceMetadata(), open: false, allowFiles: false,
-    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"], provenance: [],
+    content: testing.files[name], provenance: [], ...(testing.testExamples[name] ? exampleSourceMetadata(testing.testExamples[name], owner) : starterSourceMetadata()), open: false, allowFiles: false,
+    templateId: "seed.testing.vitest", templateVersion: 1, rules: ["TEST-001", "TEST-005", "TEST-008", "STRUCTURE-003"],
     description: "Optional behavioral test starter owned by the mirrored feature.",
   }));
   for (const entry of testEntries) delete testing.files[entry.path];

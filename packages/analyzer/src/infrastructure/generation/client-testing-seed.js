@@ -1,14 +1,17 @@
+import { resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
 
 const json = JSON.stringify;
 
 /** Generated examples are replaceable code, never required filenames. */
-export function createClientTestingSeed(design, subjects, client = {}, { startersEnabled = true } = {}) {
+export function createClientTestingSeed(design, subjects, client = {}, { startersEnabled = true, examples = [], sourceEntries = [], connectedInventory = false } = {}) {
   const plan = resolveClientTesting(design.paths, client);
+  const applicationId = design.applications ? resolveClientApplication(design.applications).id : "client";
   const mirror = (name) => `${plan.mirrorRoot}/${name.slice(design.paths.source.length + 1)}`;
   const alias = (name) => `@/${name.slice(design.paths.source.length + 1).replace(/\.tsx?$/, ".js")}`;
   const owners = {};
+  const testExamples = {};
   const files = {
     "vitest.config.js": `import { URL, fileURLToPath } from "node:url";
 
@@ -92,5 +95,109 @@ test("validates input, greets the user and recovers after an error", async () =>
 });
 `;
   }
-  return { plan, files, owners };
+  for (const example of examples) {
+    if (example.id !== "inventory-reservation") continue;
+    const source = sourceEntries.find((entry) => entry.nodeId === "feature.example.inventory-reservation.reserve-stock" &&
+      entry.owner === example.owner);
+    const composition = sourceEntries.find((entry) => entry.nodeId === "feature.example.inventory-reservation.composition" &&
+      entry.owner === example.owner) ?? (connectedInventory ? {
+      path: `${design.paths.source}/features/${example.owner}/composition/stock-reservation.tsx`,
+    } : null);
+    if (!source) throw new TypeError(`Inventory reservation tests cannot resolve the selected domain example for ${example.owner}.`);
+    const path = `${plan.mirrorRoot}/features/${example.owner}/domain/examples/_inventory-reservation.example.unit.test.ts`;
+    owners[path] = example.owner;
+    testExamples[path] = example;
+    files[path] = `/*
+ * @scenario-id inventory-stock-reservation
+ * @targets application:${applicationId}
+ * @scenario Rezerwacja zmniejsza stan magazynowy i odrzuca niedostępne sztuki.
+ * @flow Stan początkowy → rezerwacja → pozostały stan.
+ * @expect Stan zmniejsza się o żądaną ilość, a nadmiarowa rezerwacja kończy się błędem.
+ */
+import { expect, test } from "vitest";
+
+import { reserveStock } from ${json(alias(source.path))};
+
+test("reserves stock available for an item", () => {
+  expect(reserveStock(24, 3)).toBe(21);
+});
+
+test("rejects a reservation larger than the available stock", () => {
+  expect(() => reserveStock(24, 25)).toThrow("requested stock exceeds availability");
+});
+
+test("rejects a non-positive quantity", () => {
+  expect(() => reserveStock(24, 0)).toThrow("requested must be a positive integer");
+});
+`;
+    if (composition) {
+      const componentPath = `${plan.mirrorRoot}/features/${example.owner}/composition/_stock-reservation.example.unit.test.tsx`;
+      owners[componentPath] = example.owner;
+      testExamples[componentPath] = example;
+      files[componentPath] = connectedInventory ? `/*
+ * @scenario-id inventory-stock-client-api
+ * @targets application:${applicationId}
+ * @scenario Inventory UI pobiera stan i rezerwuje sztuki przez kontrakt API.
+ * @flow GET dostępności → POST rezerwacji → odpowiedź API → odświeżony stan widoku.
+ * @expect UI wysyła żądanie z ilością i renderuje stan zwrócony przez serwer.
+ */
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, test, vi } from "vitest";
+
+import { StockReservationScreen } from ${json(alias(composition.path))};
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+test("loads availability and posts the requested quantity", async () => {
+  fetchMock
+    .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ sku: "SKU-001", available: 24 }) } as Response)
+    .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ sku: "SKU-001", reserved: 4, available: 20 }) } as Response);
+  const user = userEvent.setup();
+  render(<StockReservationScreen />);
+
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("SKU-001: 24 available"));
+  await user.clear(screen.getByRole("spinbutton", { name: "Quantity to reserve" }));
+  await user.type(screen.getByRole("spinbutton", { name: "Quantity to reserve" }), "4");
+  await user.click(screen.getByRole("button", { name: "Reserve stock" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("SKU-001: 20 available. 4 units reserved. 20 remain."));
+  expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/v1/inventory/SKU-001/availability", expect.objectContaining({
+    headers: expect.any(Headers),
+  }));
+  expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/v1/inventory/reservations", expect.objectContaining({
+    method: "POST",
+    headers: expect.any(Headers),
+    body: JSON.stringify({ sku: "SKU-001", quantity: 4 }),
+  }));
+  expect(fetchMock.mock.calls[1][1]?.headers).toBeInstanceOf(Headers);
+  expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get("content-type")).toBe("application/json");
+});
+` : `/*
+ * @scenario-id inventory-stock-client-memory
+ * @targets application:${applicationId}
+ * @scenario Inventory UI zmniejsza stan po poprawnej rezerwacji.
+ * @flow Stan początkowy → wpisanie ilości → rezerwacja → pozostały stan.
+ * @expect Widok pokazuje rezerwację i nową liczbę dostępnych sztuk.
+ */
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+
+import { StockReservationScreen } from ${json(alias(composition.path))};
+
+test("reduces local availability after a reservation", async () => {
+  const user = userEvent.setup();
+  render(<StockReservationScreen />);
+  await user.click(screen.getByRole("button", { name: "Reserve stock" }));
+  expect(screen.getByRole("status")).toHaveTextContent("1 units reserved. 23 remain.");
+});
+`;
+    }
+  }
+  return { plan, files, owners, testExamples };
 }

@@ -33,7 +33,7 @@ const operations = {
   getArchitectureSeedPlan,
   createSeedTooling,
   composeRepositorySeed,
-  createSeedRuntime: (design, references, entries, tooling) => runtime(design, references, entries, tooling, seedRuntimeAdapters),
+  createSeedRuntime: (design, references, entries, tooling, connectedInventory) => runtime(design, references, entries, tooling, seedRuntimeAdapters, connectedInventory),
 };
 
 export function getArchitectureSeedPlan(reference, options) {
@@ -49,8 +49,8 @@ export function createSeedProject(input) {
 }
 
 /** Render owner-local client files for the repository seed composer. */
-export function createClientSeedProject(input) {
-  return project(input, operations, { compose: false });
+export function createClientSeedProject(input, connectedInventory) {
+  return project(input, operations, { compose: false, connectedInventory });
 }
 
 export function createSeedDesignFromPreset(id, overrides) {

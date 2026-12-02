@@ -42,6 +42,7 @@ export { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js"
 export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
 export { default as systemIntegrationCatalog } from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+export { configureInventoryReservationExample } from "#src/domain/architecture/inventory-reservation-system.js";
 export { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
 export { compareAnalysisReports } from "#src/domain/architecture/analysis-comparison.js";
@@ -49,6 +50,7 @@ export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js
 export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
+export { generatedTestSuite as createGeneratedTestingSuite } from "#src/infrastructure/generation/testing-system-seed.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
 

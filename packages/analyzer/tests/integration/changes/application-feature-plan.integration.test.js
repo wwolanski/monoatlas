@@ -63,7 +63,7 @@ function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "app
     exclude: ["node_modules/**", "dist/**"],
   };
   for (const app of apps) write(root, `${app.root}/tsconfig.json`, `${JSON.stringify(appProject, null, 2)}\n`);
-  const packageTestPath = "packages/shared/tests/public-entry.test.mjs";
+  const packageTestPath = "packages/shared/tests/src/public-entry.unit.test.mjs";
   if (packages.length && fs.existsSync(path.join(root, packageTestPath))) {
     const contents = fs.readFileSync(path.join(root, packageTestPath), "utf8");
     write(root, packageTestPath, contents.replace(/;\n(import \* as entry)/, ";\n\n$1"));

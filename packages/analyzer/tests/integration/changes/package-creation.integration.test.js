@@ -128,7 +128,7 @@ describe("package blueprint matrix", () => {
     for (const file of rendered.files) write(packageRoot, file.path, file.contents);
     fs.symlinkSync(path.resolve("node_modules"), path.join(packageRoot, "node_modules"), "dir");
 
-    const testFile = path.join(packageRoot, "tests/public-entry.test.mjs");
+    const testFile = path.join(packageRoot, "tests/src/public-entry.unit.test.mjs");
     if (distribution === "source") {
       const indexPath = path.join(packageRoot, "src/index.ts");
       const originalSource = fs.readFileSync(indexPath, "utf8");
@@ -163,15 +163,15 @@ describe("add-package change planning", () => {
       targetContract: { packages: { money: { contract: { kind: blueprint, distribution: "publishable" }, scaffolding: { examples: true } } } },
     });
     const exampleFiles = blueprint === "pure"
-      ? ["packages/money/src/money/format-money.ts", "packages/money/src/money/line-total.ts"]
+      ? ["packages/money/src/money/format-money.ts", "packages/money/src/money/line-total.ts", "packages/money/src/inventory/reserve-stock.ts"]
       : blueprint === "contracts"
-        ? ["packages/money/src/contracts/checkout.ts", "packages/money/src/contracts/money.ts", "packages/money/src/contracts/product.ts"]
+        ? ["packages/money/src/contracts/checkout.ts", "packages/money/src/contracts/money.ts", "packages/money/src/contracts/product.ts", "packages/money/src/contracts/inventory.ts"]
         : [];
     expect(planned.packageCreation.generatedFiles.map((entry) => entry.path).sort((a, b) => a.localeCompare(b))).toEqual([
       "packages/money/package.json",
       "packages/money/README.md",
       "packages/money/src/index.ts",
-      "packages/money/tests/public-entry.test.mjs",
+      "packages/money/tests/src/public-entry.unit.test.mjs",
       "packages/money/tsconfig.json",
       ...exampleFiles,
     ].sort((a, b) => a.localeCompare(b)));

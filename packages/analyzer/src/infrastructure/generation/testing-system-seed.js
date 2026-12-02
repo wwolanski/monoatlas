@@ -5,18 +5,18 @@ const commonCapabilities = ["inventory", "imports", "quality", "discovery", "res
 
 /** Create the explicit primary suite shape used by generated JavaScript/TypeScript projects. */
 export function generatedTestSuite({ id, owner, kind, runner, runnerVersion, cwd, files, environment, config = null,
-  sourceRoots = ["src"], prerequisites = [], environmentVariables }) {
-  const browser = runner === "playwright";
+  sourceRoots = ["src"], prerequisites = [], environmentVariables, coverage = true }) {
+  const reportsCoverage = runner !== "playwright" && coverage;
   const atRepositoryRoot = (value) => cwd === "." ? value : `${cwd}/${value}`;
   return { id, owner, kind, runner, runnerVersion, cwd, config: config ? atRepositoryRoot(config) : null,
     bridgeVersion: runner === "external" ? "repoatlas.test-bridge/v1" : null, command: null,
     retryPolicy: { retries: 0 },
-    requiredCapabilities: browser ? commonCapabilities : [...commonCapabilities, "coverage"],
+    requiredCapabilities: reportsCoverage ? [...commonCapabilities, "coverage"] : commonCapabilities,
     files: { include: files.map(atRepositoryRoot), exclude: [] }, timeoutMs: 120_000, environment,
     participants: [], variants: [{ ...variant }], prerequisites: prerequisites.map((item) => ({ ...item, argv: [...item.argv] })),
     ...(environmentVariables ? { environmentVariables: structuredClone(environmentVariables) } : {}),
-    coverage: { mode: browser ? "none" : "report", metrics: browser ? [] : ["lines", "branches", "functions", "statements"],
-      thresholds: {}, include: browser ? [] : sourceRoots.map((sourceRoot) => `${atRepositoryRoot(sourceRoot)}/**/*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`), exclude: [] } };
+    coverage: { mode: reportsCoverage ? "report" : "none", metrics: reportsCoverage ? ["lines", "branches", "functions", "statements"] : [],
+      thresholds: {}, include: reportsCoverage ? sourceRoots.map((sourceRoot) => `${atRepositoryRoot(sourceRoot)}/**/*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`) : [], exclude: [] } };
 }
 
 /** Publish the seed's explicit owner mirror and gate every generated primary suite. */

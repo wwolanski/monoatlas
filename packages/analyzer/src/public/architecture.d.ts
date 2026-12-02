@@ -60,6 +60,7 @@ import type {
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
 import type { PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/domain/architecture/testing-system.js";
@@ -125,6 +126,21 @@ export function createServerSeedProject(input: ServerSeedDesign): {
     readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
 };
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
+export function createGeneratedTestingSuite(input: {
+  readonly id: string;
+  readonly owner: TestingSystemDeclaration["suites"][number]["owner"];
+  readonly kind: TestingSystemDeclaration["suites"][number]["kind"];
+  readonly runner: TestingSystemDeclaration["suites"][number]["runner"];
+  readonly runnerVersion: string;
+  readonly cwd: string;
+  readonly files: readonly string[];
+  readonly environment: TestingSystemDeclaration["suites"][number]["environment"];
+  readonly config?: string | null;
+  readonly sourceRoots?: readonly string[];
+  readonly prerequisites?: readonly { readonly argv: readonly string[]; readonly cwd: string; readonly timeoutMs: number }[];
+  readonly environmentVariables?: TestingSystemDeclaration["suites"][number]["environmentVariables"];
+  readonly coverage?: boolean;
+}): TestingSystemDeclaration["suites"][number];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
 export function getRepositoryModelReference(config: unknown): RepositoryModelReference;
@@ -624,3 +640,5 @@ export interface RepositoryDesignGraphs {
 export function getRepositoryDesignGraphs(config: RepositoryModelConfig): RepositoryDesignGraphs;
 
 export const CONSUMER_TYPESCRIPT_VERSION: string;
+
+export function configureInventoryReservationExample(config: RepositoryModelConfig): RepositoryModelConfig;
