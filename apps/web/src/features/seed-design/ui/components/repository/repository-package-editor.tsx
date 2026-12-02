@@ -1,11 +1,10 @@
 import { renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
-import { Braces, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 
 import { repositoryPackageKinds } from "@web/features/seed-design/domain/repository-draft.js";
-import { JsonContractEditor } from "@web/features/seed-design/ui/components/repository/json-contract-editor.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
 import type { PackageCapability, PackageContract, RepositoryPackage } from "@repoatlas/analyzer/architecture";
@@ -64,6 +63,5 @@ export function RepositoryPackageEditor({ value, onSave }: RepositoryPackageEdit
       {dirty && <button className={styles.save} type="submit">Save package policy</button>}
       {error && <p role="alert">{error}</p>}
     </form>
-    <JsonContractEditor label="Package contract JSON" value={value} onSave={(candidate) => onSave(candidate as RepositoryPackage)} icon={<Braces size={15} />} />
   </section>;
 }

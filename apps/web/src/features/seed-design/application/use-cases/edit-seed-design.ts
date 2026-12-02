@@ -1,13 +1,11 @@
 import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 
 import { architectureFromConfiguration, createSeedDocument, createSeedDocumentFromPreset } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
+import { featureNameError } from "@web/features/seed-design/domain/feature-name.js";
 import { setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
 import { reconcileSeedSelections } from "@web/features/seed-design/domain/seed-selection-reconciliation.js";
-
-const reservedNames = new Set(["__proto__", "constructor", "prototype", "repository", "feature-template"]);
-const validName = (name: string): boolean => /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(name) && !reservedNames.has(name);
 
 function configure(document: SeedDocument, configuration: SeedConfiguration): SeedDocument {
   const reconciled = reconcileSeedSelections(architectureFromConfiguration(configuration), document.featureNames,
@@ -26,7 +24,7 @@ export function editSeedDesign(document: SeedDocument, edit: SeedEdit): SeedDocu
     case "select-feature": return document.featureNames.includes(edit.name) ? { ...document, activeFeatureName: edit.name } : document;
     case "add-feature": {
       const name = edit.name.trim();
-      return validName(name) && !document.featureNames.includes(name)
+      return !featureNameError(name, document.featureNames)
         ? { ...document, featureNames: [...document.featureNames, name], activeFeatureName: name } : document;
     }
     case "remove-feature": {

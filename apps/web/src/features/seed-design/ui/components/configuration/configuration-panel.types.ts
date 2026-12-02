@@ -7,7 +7,6 @@ export interface ConfigurationProps {
   repositoryWorkspace?: boolean;
   repositorySaveStatus?: ReactNode;
   repositoryScopeControl?: ReactNode;
-  applicationContract?: ReactNode;
   repositoryInvalid?: boolean;
   renderRuleReference?: RenderRuleReference;
   policyModel?: ArchitecturePolicyModel;

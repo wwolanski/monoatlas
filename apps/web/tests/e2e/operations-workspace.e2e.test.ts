@@ -124,8 +124,10 @@ test("previews a seed, lets the user cancel review, then writes only after confi
   try {
     await page.goto(`${workspace.origin}/structure.html`);
     await page.getByRole("textbox", { name: "Feature name", exact: true }).fill("dispatch");
-    const designHref = await page.getByLabel("Export design JSON", { exact: true }).getAttribute("href");
-    const exported = JSON.parse(decodeURIComponent(designHref!.slice(designHref!.indexOf(",") + 1))) as RepositoryDesign;
+    const designDownload = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Export design JSON", exact: true }).click();
+    const exported = JSON.parse(await readFile(await (await designDownload).path(), "utf8")) as RepositoryDesign;
+    expect(exported.config.applications.client.units).toEqual(["dispatch"]);
     const expected = createRepositorySeedProject(exported);
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
     const rows = page.locator("[data-tree-path]:enabled").filter({ visible: true });

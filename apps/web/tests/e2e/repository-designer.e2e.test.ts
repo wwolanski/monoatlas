@@ -296,6 +296,8 @@ test("reveals the selected workspace and keeps neighbouring owners available", a
 
 test("creates a server and changes a package distribution through the owner panels", async ({ page }) => {
   await page.goto("/structure.html");
+  const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
+  await expect(sidebar.getByText("Application contract", { exact: true })).toHaveCount(0);
   const owner = page.getByLabel("Active owner", { exact: true });
   const create = page.getByRole("button", { name: "Add application or package", exact: true });
   const dialog = page.getByRole("dialog", { name: "Add application or package" });
@@ -305,9 +307,16 @@ test("creates a server and changes a package distribution through the owner pane
   await dialog.getByLabel("First module (optional)").fill("orders");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(owner).toHaveValue("apps/billing");
+  await expect(sidebar.getByText("Advanced settings", { exact: true })).toHaveCount(0);
+  await expect(sidebar.locator("textarea")).toHaveCount(0);
   const modules = page.getByRole("region", { name: "Modules", exact: true });
   await modules.getByRole("button", { name: "orders", exact: true }).click();
   await expect(page.getByRole("button", { name: "Inspect apps/billing/src/modules/orders", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const { config } = await visibleDesignExport(page);
+  const rules = { "TYPECHECK-001": { enabled: true, severity: "warning", options: {}, exceptions: [] } };
+  const editor = await openRepositoryConfiguration(page);
+  await editor.fill(JSON.stringify({ ...config, applications: { ...config.applications, billing: { ...config.applications.billing, rules } } }));
+  await page.getByRole("button", { name: "Done", exact: true }).click();
   await modules.getByRole("switch", { name: "Ports and adapters" }).uncheck();
   expect((await visibleDesignExport(page)).config.applications.billing.architecture).toMatchObject({ modules: { orders: { portsAndAdapters: false } } });
   await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeEnabled();
@@ -320,9 +329,11 @@ test("creates a server and changes a package distribution through the owner pane
   await dialog.getByLabel("New owner ID").fill("api-types");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(owner).toHaveValue("packages/api-types");
+  await expect(sidebar.locator("textarea")).toHaveCount(0);
   await page.getByRole("combobox", { name: "Distribution" }).selectOption("source");
   await page.getByRole("button", { name: "Save package policy" }).click();
   const design = await visibleDesignExport(page);
+  expect(design.config.applications.billing.rules).toEqual(rules);
   expect(design.config.packages["api-types"].contract).toMatchObject({ kind: "contracts", distribution: "source" });
   const manifest = createRepositorySeedProject(design).entries.find((entry) => entry.path === "packages/api-types/package.json");
   expect(JSON.parse(manifest?.content ?? "null") as unknown).toMatchObject({ private: true, exports: { ".": { import: "./src/index.ts" } } });

@@ -1,12 +1,12 @@
-import { useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactElement } from "react";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-interface JsonContractEditorProps { icon?: ReactNode; label: string; value: unknown; onSave: (value: unknown) => string | null | void; }
+interface JsonContractEditorProps { label: string; value: unknown; onSave: (value: unknown) => string | null | void; }
 
 const serialize = (value: unknown): string => JSON.stringify(value, null, 2) ?? "null";
 
-export function JsonContractEditor({ label, value, onSave, icon }: JsonContractEditorProps): ReactElement {
+export function JsonContractEditor({ label, value, onSave }: JsonContractEditorProps): ReactElement {
   const source = serialize(value);
   const [observedSource, setObservedSource] = useState(source);
   const [text, setText] = useState(source);
@@ -50,7 +50,7 @@ export function JsonContractEditor({ label, value, onSave, icon }: JsonContractE
   };
 
   return <details className={styles.disclosure}>
-    <summary>{icon}{label}</summary>
+    <summary>{label}</summary>
     <form className={styles.stack} onSubmit={save}>
       <label className={styles.field}>{label}<textarea aria-label={label} spellCheck={false} value={text} onChange={(event) => {
         const next = event.target.value;

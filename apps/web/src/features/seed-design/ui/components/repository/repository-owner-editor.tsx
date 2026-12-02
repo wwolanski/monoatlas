@@ -8,7 +8,6 @@ import { workspacePresentation } from "@web/shared/ui/architecture/model/workspa
 import { updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 import { JsonContractEditor } from "@web/features/seed-design/ui/components/repository/json-contract-editor.js";
-import { RepositoryApplicationContract } from "@web/features/seed-design/ui/components/repository/repository-application-contract.js";
 import { RepositoryChoices } from "@web/features/seed-design/ui/components/repository/repository-choices.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 import { RepositoryPackageEditor } from "@web/features/seed-design/ui/components/repository/repository-package-editor.js";
@@ -70,7 +69,7 @@ export function RepositoryOwnerEditor({ config, reference, owner, inspection, on
         <Button type="submit" size="1" variant="soft" disabled={root === workspace.root}>Save workspace root</Button>
       </form>
     </details>}
-    {app && <details className={styles.disclosure}><summary><Settings2 size={15} />Advanced settings</summary>{app.profile.id === "react-client" && <RepositoryChoices inspection={inspection} onEdit={onEdit} />}<RepositoryApplicationContract config={config} applicationId={app.id} onEdit={onEdit} /></details>}
+    {app?.profile.id === "react-client" && <RepositoryChoices inspection={inspection} onEdit={onEdit} />}
     {!owner && <div className={styles.section}>
       <JsonContractEditor label="System API contracts" value={config.system ?? null} onSave={(value) => onEdit((current) => {
         if (value === null) { const { system: removed, ...withoutSystem } = current; void removed; return withoutSystem; }

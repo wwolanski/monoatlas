@@ -78,7 +78,7 @@ for (const width of [1280, 1440, 1920]) {
       const category = shell.getByRole("tabpanel", { name, exact: true });
       const categoryHeader = (await category.locator("header").boundingBox())!;
       const categoryBounds = (await category.boundingBox())!;
-      const firstContent = name === "Project" ? category.getByText("Feature layered", { exact: true })
+      const firstContent = name === "Project" ? category.getByRole("group", { name: "Application platform" })
         : name === "Seed" ? category.getByRole("heading", { name: "REPOSITORY SEED PRESET", exact: true })
         : category.getByRole("group").first();
       const firstContentBounds = (await firstContent.boundingBox())!;

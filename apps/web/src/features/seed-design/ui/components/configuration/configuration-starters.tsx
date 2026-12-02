@@ -17,7 +17,7 @@ export function ConfigurationStarters({ reference, selection, toggleExcluded, se
   return <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["project-selection-section"]} ${layoutStyles["starter-files"]}`}>
       <h3 className={layoutStyles["configuration-section-label"]}>Starter files</h3>
       <div className={`${layoutStyles["starter-choice"]} ${layoutStyles["starter-master-choice"]}`}>
-        <label htmlFor="include-neutral-starters"><strong>Include neutral starter files</strong><small>Optional working templates are included in the seed. Required architecture files and selected examples are controlled separately.</small></label>
+        <label htmlFor="include-neutral-starters"><strong>Include neutral starter files</strong><small>Add editable templates to the generated project.</small></label>
         <input id="include-neutral-starters" type="checkbox" aria-label="Include neutral starter files" checked={selection.starters} onChange={(event) => setStartersIncluded(event.target.checked)} />
       </div>
       {areas.length > 0 && <>

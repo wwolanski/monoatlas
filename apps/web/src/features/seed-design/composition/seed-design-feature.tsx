@@ -11,7 +11,6 @@ import { repositoryExplorerProject } from "@web/features/seed-design/application
 import { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
-import { RepositoryApplicationContract } from "@web/features/seed-design/ui/components/repository/repository-application-contract.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
 import { RepositoryWorkspaceControls } from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.js";
 import { StructureSidebar } from "@web/features/seed-design/ui/components/repository/structure-sidebar.js";
@@ -92,7 +91,6 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const sidebar = <StructureSidebar client={repository.clientEditable} disabled={Boolean(repository.error)} scopeControl={scopeControl} saveStatus={saveStatus}>
     {repository.clientEditable && reference ? <Configuration key={repository.activeApplicationId ? repository.config.applications[repository.activeApplicationId].workspaceId : contextId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
     repositoryWorkspace repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
-    applicationContract={repository.activeApplicationId ? <RepositoryApplicationContract key={repository.activeApplicationId} config={repository.config} applicationId={repository.activeApplicationId} onEdit={actions.edit} /> : null}
     previousProject={state.lastChange?.before.project}
     setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
     reference={reference} decisionRecord={reference.decisionRecord} /> :
