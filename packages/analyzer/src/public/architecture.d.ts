@@ -117,6 +117,7 @@ export function validateRepositoryModelConfig(config: unknown): readonly Reposit
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
 export function getRepositoryModelReference(config: unknown): RepositoryModelReference;
+export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspection: RepositoryModelInspection, rules?: readonly string[], reviews?: ArchitectureNodeInspection["reviews"]): ControlCoverage;
 export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
 export interface AddPackageChangeRequest {
   readonly kind: "add-package";

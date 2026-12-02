@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject, resolveRepositoryModel, resolveRepositoryOwner,
+import { createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig, getRepositoryModelReference, renderPackageBlueprint,
   inspectRepositoryModelPath } from "../../../src/public/architecture.js";
 import { resolveRepositoryConfig } from "../../../src/public/config.js";
@@ -40,6 +40,17 @@ describe("one explicit repository configuration", () => {
     for (const ruleId of ["API-008", "API-009", "ARTIFACT-001", "ENV-001", "ENV-002", "AUTH-001"]) {
       expect(ruleIds).not.toContain(ruleId);
     }
+  });
+
+  it("adds only the system declarations for this client to its local check list", () => {
+    const { config } = createSystemSeedProject(createSystemSeedDesign());
+    const location = inspectRepositoryModelPath(config, "apps/client/src");
+    const coverage = getRepositoryDesignCoverage(config, location, ["BOUNDARY-007"]);
+    const ids = coverage.rules.map(({ ruleId }) => ruleId);
+    expect(ids).toEqual(expect.arrayContaining(["BOUNDARY-007", "API-009", "ENV-002"]));
+    expect(ids).not.toContain("API-008");
+    expect(ids).not.toContain("DEAD-001");
+    expect(coverage.analysis.status).toBe("not-run");
   });
 
   it.each([1, 2])("rejects configVersion %i rather than selecting a different reader", (configVersion) => {

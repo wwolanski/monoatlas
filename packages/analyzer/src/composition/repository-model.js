@@ -1,6 +1,7 @@
 import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.js";
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
+import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
 import { importRuleScopesForPath } from "#src/domain/architecture/import-model.js";
 import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
@@ -16,6 +17,7 @@ import { serverRuleApplications } from "#src/domain/architecture/server-boundary
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
+import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
 
 const definitions = () => Object.values(lintMessageRegistry).flatMap(Object.values);
 
@@ -272,4 +274,18 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
       roles: pkg.observedRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed" } } : {}),
     analysis: { status: "not-run" }, coverage };
+}
+
+/** Resolve design-time controls for a selected repository path without execution evidence. */
+export function getRepositoryDesignCoverage(config, inspection, rules, reviews) {
+  const { path, ruleApplications, applicationId, context } = inspection;
+  // Registry fallbacks describe the catalog at repository scope. Only concrete
+  // applications and checks declared by the boundary belong in its inspector.
+  const projected = rules ?? [...(context?.rules ?? []), ...(inspection.policy?.controls ?? []).map(({ ruleId }) => ruleId),
+    ...ruleApplications.filter((entry) => entry.origins.some(({ kind }) => kind !== "registry")).map(({ ruleId }) => ruleId)];
+  const ids = [...new Set([...projected, ...ruleApplications.filter(({ target }) => target.module === "system").map(({ ruleId }) => ruleId)])];
+  const configured = { ...config.tooling.rules, ...(applicationId ? config.applications[applicationId]?.rules : {}) };
+  const controls = Object.fromEntries(ids.map((id) => [id, getRuleControl(configured, id)]));
+  return getControlCoverage({ path, rules: ids, reviews: reviews ?? context?.reviews ?? [], definitions: definitions(),
+    controls, exceptedRules: ids.filter((id) => isRuleExcepted(controls, id, path)), ruleApplications: { applications: ruleApplications } });
 }

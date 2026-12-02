@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createServerArchitecture, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -64,6 +64,25 @@ describe("server repository inspection", () => {
         execution: { status: "not-run" },
       }),
     ]));
+  });
+
+  it("separates local rule activation, owner overrides, matched path exceptions and execution", () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });
+    const domain = "services/api/src/modules/orders/domain";
+    config.tooling.rules["BOUNDARY-037"] = false;
+    config.applications.api.rules["BOUNDARY-037"] = { enabled: true, severity: "warning", exceptions: [domain + "/legacy/**"], options: {} };
+    config.applications.api.rules["BOUNDARY-001"] = false;
+
+    const inspect = (path) => getRepositoryDesignCoverage(config, inspectRepositoryModelPath(config, path));
+    const local = inspect(domain + "/order.ts");
+    expect(local.analysis.status).toBe("not-run");
+    expect(local.rules.find(({ ruleId }) => ruleId === "BOUNDARY-037")).toMatchObject({
+      status: "not-run", configuration: { enabled: true, excepted: false, severity: "warning" },
+    });
+    expect(local.rules.find(({ ruleId }) => ruleId === "BOUNDARY-001").status).toBe("disabled");
+    expect(inspect(domain + "/legacy/order.ts").rules.find(({ ruleId }) => ruleId === "BOUNDARY-037").status).toBe("excepted");
+    expect(inspect("services/api/src/modules/orders/presentation").rules.map(({ ruleId }) => ruleId)).not.toContain("BOUNDARY-037");
   });
 
   it("omits only the port-boundary requirements when a module opts out", () => {

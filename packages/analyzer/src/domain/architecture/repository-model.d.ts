@@ -150,7 +150,7 @@ export interface RepositoryRuleApplication {
   readonly importSource?: { readonly sourceType: string; readonly policies: readonly ImportBoundaryPolicy[] };
   readonly id: string; readonly ruleId: string; readonly applicability: string;
   readonly repositoryOwner: RepositoryOwner; readonly repositoryScope: RepositoryScope;
-  readonly target: { readonly id: string; readonly owner: string; readonly paths: readonly string[] };
+  readonly target: { readonly id: string; readonly owner: string; readonly module?: string; readonly paths: readonly string[] };
   readonly controls: { readonly enabled: boolean; readonly severity: string; readonly exceptions: readonly string[]; readonly options: Readonly<Record<string, unknown>> };
   readonly execution: { readonly status: "not-run" };
 }
