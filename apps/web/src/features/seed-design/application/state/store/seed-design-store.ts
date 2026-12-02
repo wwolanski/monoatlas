@@ -5,18 +5,26 @@ import type { RepositoryEditorActions, SeedDesignActions, SeedDesignState } from
 import { editSeedDesign } from "@web/features/seed-design/application/use-cases/edit-seed-design.js";
 import { createSeedDocument, projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { commitClientDocument, repositoryClientDocument, repositoryEditor, seedProjectConfig } from "@web/features/seed-design/application/use-cases/repository-workspace.js";
+import type { RestoredRepositoryDraft } from "@web/features/seed-design/application/use-cases/repository-workspace.types.js";
 import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
 
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 /** A mounted editor owns one store; neither React nor a process-wide singleton owns the document. */
-export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<SeedDesignState> {
+export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRepository?: RestoredRepositoryDraft): StoreApi<SeedDesignState> {
   return createStore<SeedDesignState>()((set, get) => {
     const document = initialDocument ?? createSeedDocument();
     const initialProjection = projectSeedDesign(document);
-    const initialConfig = seedProjectConfig(initialProjection.project);
-    const initialPath = Object.values(initialConfig.workspaces)[0].root;
+    const seedConfig = seedProjectConfig(initialProjection.project);
+    const initialConfig = restoredRepository?.config ?? seedConfig;
+    const initialPath = restoredRepository?.selectedPath ?? initialProjection.project.entries.find((entry) => entry.role === "feature" && entry.owner === document.activeFeatureName)?.path ?? Object.values(initialConfig.workspaces)[0]?.root ?? ".";
+    const initialRepository = repositoryEditor(initialConfig, initialPath, restoredRepository?.baseline ?? initialConfig);
+    if (restoredRepository) {
+      initialRepository.text = restoredRepository.text;
+      initialRepository.error = restoredRepository.error;
+      initialRepository.notice = restoredRepository.notice;
+    }
     const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline): Partial<SeedDesignState> => {
       const repository = repositoryEditor(config, selectedPath, baseline);
       const document = repositoryClientDocument(config, repository.activeApplicationId, repository.inspection.unitId ?? (repository.activeApplicationId === get().repository.activeApplicationId ? get().document.activeFeatureName : undefined));
@@ -123,6 +131,6 @@ export function createSeedDesignStore(initialDocument?: SeedDocument): StoreApi<
       },
     };
     return { document, projection: initialProjection, lastChange: null, actions,
-      repository: repositoryEditor(initialConfig, initialPath), repositoryActions };
+      repository: initialRepository, repositoryActions };
   });
 }
