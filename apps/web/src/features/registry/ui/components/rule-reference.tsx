@@ -17,26 +17,27 @@ export function RuleReference({ code, presentation }: { code: string; presentati
   const row = rules.get(code);
   if (!row) return <span className={styles["rule-reference-unavailable"]}>{code} · Description unavailable</span>;
   const color = ruleColor(row);
+  const templated = row.summary.includes("{{");
+  const title = templated ? row.displayName : row.summary || row.displayName;
+  const trigger = <Dialog.Trigger><button type="button" className={`${styles["rule-reference"]} ${presentation?.layout === "compact" ? styles["rule-reference-compact"] : ""}`}
+    data-muted={presentation?.muted || undefined} aria-label={`Read ${code}: ${title}`}>
+    <RuleIcon row={row} /><code style={{ color: presentation?.muted ? "var(--gray-10)" : `var(--${color}-11)` }}>{code}</code><span>{title}</span>
+  </button></Dialog.Trigger>;
   return <Dialog.Root>
-    <Tooltip content={<span><strong>{row.summary || row.displayName}</strong><br />{row.kind === "project-validation" ? "Project validation" : "Rule"} · {row.family} · {row.subject}<br /><span>Click for the full explanation and configuration.</span></span>} delayDuration={250} maxWidth="340px">
-      <Dialog.Trigger>
-        <button type="button" className={`${styles["rule-reference"]} ${presentation?.layout === "compact" ? styles["rule-reference-compact"] : ""}`} data-muted={presentation?.muted || undefined} aria-label={`Read ${code}: ${row.summary || row.displayName}`}>
-          <RuleIcon row={row} /><code style={{ color: presentation?.muted ? "var(--gray-10)" : `var(--${color}-11)` }}>{code}</code><span>{row.summary || row.displayName}</span>
-        </button>
-      </Dialog.Trigger>
-    </Tooltip>
+    {presentation?.layout === "compact" ? trigger : <Tooltip content={<span><strong>{title}</strong><br />{row.kind === "project-validation" ? "Project validation" : "Rule"} · {row.family} · {row.subject}</span>}
+      delayDuration={250} maxWidth="340px">{trigger}</Tooltip>}
     <Dialog.Content className={styles["rule-reference-dialog"]} width="760px" maxWidth="calc(100vw - 64px)" height="min(760px, calc(100dvh - 64px))">
       <div className={styles["rule-reference-header"]}>
         <RuleIcon row={row} />
         <div className={styles["rule-reference-heading"]}>
           <div className={styles["rule-reference-category"]}><Badge color={color} variant="soft">{row.directoryLabel}</Badge></div>
-          <Dialog.Title>{code} · {row.summary || row.displayName}</Dialog.Title>
+          <Dialog.Title>{code} · {title}</Dialog.Title>
         </div>
         <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close rule details"><Cross2Icon /></IconButton></Dialog.Close>
       </div>
       <div className={styles["rule-reference-message"]} style={{ borderColor: `var(--${color}-6)`, backgroundColor: `var(--${color}-2)` }}>
-        <span className={styles["rule-reference-message-label"]} style={{ color: `var(--${color}-11)` }}>Requirement</span>
-        <Dialog.Description size="3" weight="medium">{row.summary}</Dialog.Description>
+        <span className={styles["rule-reference-message-label"]} style={{ color: `var(--${color}-11)` }}>{templated ? "Finding template" : "Requirement"}</span>
+        <Dialog.Description size="3" weight="medium">{row.summary || title}</Dialog.Description>
       </div>
       <RuleInspector row={row} showHeading={false} />
       <div className={styles["rule-reference-footer"]}><Link color={color} href={`./index.html?rule=${encodeURIComponent(code)}`}>Open in rule catalog <OpenInNewWindowIcon aria-hidden="true" /></Link><Dialog.Close><Button color={color} variant="soft">Done</Button></Dialog.Close></div>
