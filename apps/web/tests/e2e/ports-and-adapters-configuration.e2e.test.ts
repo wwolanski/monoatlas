@@ -13,7 +13,7 @@ import { expect, test } from "@playwright/test";
 import { createActiveClientSeedDesign, readRepositoryDesign, selectRepositorySeedSettings } from "./helpers.js";
 
 test("keeps ports and adapters local to the selected feature in the tree and exported design", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "Project", exact: true }).click();
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");

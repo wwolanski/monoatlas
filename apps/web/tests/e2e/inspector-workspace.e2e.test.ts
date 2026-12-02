@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 import { setSwitchState } from "./helpers.js";
 
 test("keeps check status inside the right-hand icon tooltip on hover and focus", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
   const checks = inspector.getByRole("region", { name: "Automated checks" });
@@ -42,7 +42,7 @@ test("keeps check status inside the right-hand icon tooltip on hover and focus",
 });
 
 test("remembers the inspector tab across folders, files, a technical file and view switches", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "Application", exact: true }).click();
   await setSwitchState(page, "Ports and adapters", true);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
@@ -73,7 +73,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
 });
 
 test("shows directories before files at every displayed level in both workspace views", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   for (const view of ["Seed output", "Architecture contract"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
@@ -95,7 +95,7 @@ test("shows directories before files at every displayed level in both workspace 
 });
 
 test("follows a server rule from its module and switches to the package and repository contracts", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Load full system example" }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
@@ -157,7 +157,7 @@ test("follows a server rule from its module and switches to the package and repo
 });
 
 test("keeps a full system seed available while editing the React and API owners", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Load full system example" }).click();
   const owner = page.getByLabel("Active owner", { exact: true });

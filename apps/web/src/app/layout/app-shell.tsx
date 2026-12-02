@@ -45,7 +45,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
   return <div className={[styles.appShell, page === "structure" ? styles.structureLayout : "", styleClassName ?? ""].filter(Boolean).join(" ")}>
     <a className={styles.skipLink} href="#workspace-main">Skip to workspace</a>
     <header className={styles.appTopbar}>
-      <a className={styles.appBrand} href="./structure.html" aria-label="RepoAtlas home"><span className={styles.brandSymbol}><StackIcon /></span><span>RepoAtlas<span className={styles.brandDot}>.</span></span></a>
+      <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="RepoAtlas home"><span className={styles.brandSymbol}><StackIcon /></span><span>RepoAtlas<span className={styles.brandDot}>.</span></span></a>
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">
         <a href={workspacePages.structure.href} aria-current={page === "structure" ? "page" : undefined}><FolderTree aria-hidden="true" />{workspacePages.structure.label}</a>

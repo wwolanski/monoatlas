@@ -9,7 +9,7 @@
 import { expect, test } from "@playwright/test";
 
 test("shares a selected rule without searching and restores filters after reload and back", async ({ page, context }) => {
-  await page.goto("/index.html?rule=API-001&q=&kind=rule&severity=error");
+  await page.goto("/rules?rule=API-001&q=&kind=rule&severity=error");
   const search = page.getByRole("searchbox", { name: "Search rules" });
   await expect(search).toHaveValue("");
   await expect(page.getByRole("button", { name: /API-001/ })).toHaveAttribute("aria-pressed", "true");
@@ -37,7 +37,7 @@ test("shares a selected rule without searching and restores filters after reload
 });
 
 test("routes rule inspection links into accepted workspace and provider forms", async ({ page }) => {
-  await page.goto("/index.html?rule=API-001&q=");
+  await page.goto("/rules?rule=API-001&q=");
   await page.getByRole("tab", { name: "Technical details" }).click();
   const workspaceLink = page.getByRole("link", { name: "Inspect a workspace rule" });
   const providerLink = page.getByRole("link", { name: /^Inspect / }).nth(1);

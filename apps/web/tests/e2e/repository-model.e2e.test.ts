@@ -20,7 +20,7 @@ function decodeDataUrl(href: string | null): unknown {
 test("inspects the same owner paths in Node and the unified Structure workspace", async ({ page }) => {
   const source = repositoryModelConfig() as RepositoryModelConfig;
   const config = { ...source, applications: { ...source.applications, admin: { ...source.applications.admin, rules: { "BOUNDARY-007": false } } } };
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({ name: "design.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(createRepositoryDesign(config))) });
   const pathInput = page.getByRole("textbox", { name: "Repository inspection path", exact: true });
   await page.getByText("Full inspection model", { exact: true }).click();

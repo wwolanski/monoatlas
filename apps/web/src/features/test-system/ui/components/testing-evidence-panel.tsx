@@ -1,8 +1,10 @@
+
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Table } from "@radix-ui/themes";
 import { FlaskConical } from "lucide-react";
 import { useRef, useState, type ReactElement } from "react";
 
+import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
@@ -29,7 +31,7 @@ function operationsHref(report?: TestingReportView): string {
   } else if (report?.operation && TESTING_TOPICS.has(report.operation)) {
     query.set("topic", report.operation);
   }
-  return `./operations.html?${query.toString()}`;
+  return `${workspaceRoutes.operations}?${query.toString()}`;
 }
 
 function SuiteTable({ suites }: { suites: TestingReportView["suites"] }): ReactElement {

@@ -47,7 +47,7 @@ async function expectDesignExportDisabled(page: Page): Promise<void> {
 
 test("edits isolated React owners and exports one canonical repository seed", async ({ page }, testInfo) => {
   const config = repositoryModelConfig({ packages: [], unmanaged: [] });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await expect(page.getByRole("region", { name: "Configuration scope", exact: true })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Configuration", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Configuration", exact: true })).toHaveCount(1);
@@ -113,7 +113,7 @@ test("edits isolated React owners and exports one canonical repository seed", as
 
 test("keeps imported report evidence across Structure edits and shows the repository path inspector", async ({ page }, testInfo) => {
   const config = repositoryModelConfig({ packages: [], unmanaged: [] });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await importDesign(page, createRepositoryDesign(config));
   const design = await exportedDesign(page);
   const report = { apiVersion: "repoatlas.analysis/v2", status: "error", ok: false,
@@ -159,7 +159,7 @@ test("keeps imported report evidence across Structure edits and shows the reposi
 test("filters a large owner tree and preserves the last valid document through invalid drafts and imports", async ({ page }) => {
   const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: Array.from({ length: 80 }, (_, index) => `unit-${index}`) }], packages: [], unmanaged: [] });
   const design = createRepositoryDesign(config);
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await importDesign(page, design);
   await openRepositoryActions(page);
   await page.getByRole("menuitem", { name: "Browse repository…", exact: true }).click();
@@ -199,7 +199,7 @@ test("filters a large owner tree and preserves the last valid document through i
 
 test("keeps a valid repository design reviewable when its declared owners are unsupported by the seed renderer", async ({ page }) => {
   const config = repositoryModelConfig({ apps: [{ id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] }], servers: [], packages: [], unmanaged: [{ id: "misc", workspaceId: "misc", root: "misc", reason: "Outside managed architecture." }] });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await importDesign(page, createRepositoryDesign(config));
   await expect(page.getByText(/Repository seed does not support unmanaged\.misc/)).toBeVisible();
   const design = await exportedDesign(page);
@@ -212,7 +212,7 @@ test("keeps a valid repository design reviewable when its declared owners are un
 
 test("restores owner edits and an invalid raw editor draft after reload", async ({ page }) => {
   const config = repositoryModelConfig({ packages: [{ id: "shared", workspaceId: "shared", root: "packages/shared", name: "@repo/shared", capabilities: ["browser"] }] });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await importDesign(page, createRepositoryDesign(config));
 
   await page.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
@@ -237,11 +237,11 @@ test("restores owner edits and an invalid raw editor draft after reload", async 
 
 test("recovers a cross-tab workspace conflict with the other tab's complete draft", async ({ page, context }) => {
   const config = repositoryModelConfig({ packages: [{ id: "shared", workspaceId: "shared", root: "packages/shared", name: "@repo/shared", capabilities: ["browser"] }] });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await importDesign(page, createRepositoryDesign(config));
   await expect(page.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
   const secondTab = await context.newPage();
-  await secondTab.goto("/structure.html");
+  await secondTab.goto("/structure");
   await expect(secondTab.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
 
   await page.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
@@ -260,7 +260,7 @@ test("keeps the workspace usable and offers a backup when browser storage is ina
     Storage.prototype.getItem = () => { throw new DOMException("Storage access denied", "SecurityError"); };
     Storage.prototype.setItem = () => { throw new DOMException("Storage access denied", "SecurityError"); };
   });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await expect(page.getByText(/could not be saved in this browser|storage is unavailable/i)).toBeVisible();
   await expect(page.getByRole("button", { name: "Download workspace backup", exact: true })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
@@ -270,7 +270,7 @@ test("keeps the workspace usable and offers a backup when browser storage is ina
 });
 
 test("reveals the selected workspace and keeps neighbouring owners available", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Load full system example" }).click();
   const selector = page.getByLabel("Active owner", { exact: true });
@@ -295,7 +295,7 @@ test("reveals the selected workspace and keeps neighbouring owners available", a
 });
 
 test("creates a server and changes a package distribution through the owner panels", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
   await expect(sidebar.getByText("Application contract", { exact: true })).toHaveCount(0);
   const owner = page.getByLabel("Active owner", { exact: true });

@@ -18,7 +18,7 @@ const forbidden = "client/src/features/orders/infrastructure";
 const row = (page: Page, path: string) => page.getByRole("button", { name: `Inspect ${path}`, exact: true }).locator(`..`);
 
 test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature application state", false);
   await setSwitchState(page, "Feature UI state", false);
@@ -52,7 +52,7 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
 });
 
 test("clears an active source when configuration removes its directory", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature application state", false);
   await setSwitchState(page, "Feature application state", true);

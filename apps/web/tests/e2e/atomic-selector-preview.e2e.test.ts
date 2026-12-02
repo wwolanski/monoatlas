@@ -12,7 +12,7 @@ import { setSwitchState } from "./helpers.js";
 const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002", "STATE-010"];
 
 test("compares atomic selector requirements and follows configuration changes", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);

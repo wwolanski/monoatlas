@@ -18,7 +18,7 @@ const row = (page: Page, path: string) => page.getByRole("button", { name: `Insp
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
   await setSwitchState(page, "Feature application state", false);

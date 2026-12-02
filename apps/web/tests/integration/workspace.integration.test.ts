@@ -173,12 +173,20 @@ afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-test("serves the structure workspace and bootstraps same-origin browser requests without Origin", async () => {
+test("serves the operations workspace and bootstraps same-origin browser requests without Origin", async () => {
   const { origin, token, root } = await startServer();
   const page = await fetch(`${origin}/`);
   assert.equal(page.status, 200);
+  assert.equal(page.url, origin + "/operations");
   assert.match(await page.text(), /Workspace/);
   assert.equal(page.headers.get("content-security-policy")?.includes("frame-ancestors 'none'"), true);
+
+  const legacy = await fetch(`${origin}/index.html?rule=API-001`, { method: "HEAD", redirect: "manual" });
+  assert.equal(legacy.status, 308);
+  assert.equal(legacy.headers.get("location"), "/rules?rule=API-001");
+  const rules = await fetch(`${origin}/rules?rule=API-001`);
+  assert.match(await rules.text(), /Rules/);
+  assert.equal((await fetch(`${origin}/missing-route`)).status, 404);
 
   const workspace = await fetch(`${origin}/api/workspace`, { headers: { "sec-fetch-site": "same-origin" } });
   assert.equal(workspace.status, 200);

@@ -78,7 +78,7 @@ test("runs a guided read-only command through the built local workspace", async 
   test.setTimeout(60_000);
   const workspace = await startWorkspace();
   try {
-    await page.goto(`${workspace.origin}/operations.html?command=rules&search=testing&format=json`);
+    await page.goto(`${workspace.origin}/operations?command=rules&search=testing&format=json`);
 
     await expect(page.getByRole("main", { name: "Repository operations" })).toBeVisible();
     await expect(page.getByText("repoatlas rules", { exact: false }).first()).toBeVisible();
@@ -105,11 +105,11 @@ test("runs a guided read-only command through the built local workspace", async 
     expect(await readFile(await downloaded.path(), "utf8")).toContain('"id":"TEST-007"');
 
     await page.getByRole("link", { name: "Structure", exact: true }).click();
-    await expect(page).toHaveURL(/\/structure\.html$/);
+    await expect(page).toHaveURL(/\/structure$/);
     await expect(page.getByRole("main", { name: "Repository explorer" })).toBeVisible();
 
     await page.getByRole("link", { name: "Operations", exact: true }).click();
-    await expect(page).toHaveURL(/\/operations\.html$/);
+    await expect(page).toHaveURL(/\/operations$/);
     await expect(page.getByRole("region", { name: "Operation result" })).toContainText('"id":"TEST-007"');
   } finally {
     await stopWorkspace(workspace.child);
@@ -122,7 +122,7 @@ test("previews a seed, lets the user cancel review, then writes only after confi
   const targetRoot = await mkdtemp(join(tmpdir(), "repoatlas-web-seed-acceptance-"));
   const workspace = await startWorkspace(targetRoot);
   try {
-    await page.goto(`${workspace.origin}/structure.html`);
+    await page.goto(`${workspace.origin}/structure`);
     await page.getByRole("tab", { name: "Project", exact: true }).click();
     await page.getByRole("button", { name: "orders", exact: true }).click();
     await page.getByRole("textbox", { name: "Feature name", exact: true }).fill("dispatch");

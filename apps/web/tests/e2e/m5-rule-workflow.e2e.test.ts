@@ -17,7 +17,7 @@ async function choose(page: Page, configuration: Locator, label: string, option:
 }
 
 test("keeps selector requirements and inspector navigation with their feature across engines", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
@@ -70,7 +70,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
 });
 
 test("compares a global engine change with every owner and related checks", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();

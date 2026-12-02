@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 for (const width of [1440, 2560]) {
   test(`keeps explorer controls visible and the inspection legend on one line at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto("/structure.html");
+    await page.goto("/structure");
     const explorer = page.getByRole("main", { name: "Repository explorer" });
     const controls = explorer.getByRole("region", { name: "Explorer controls" });
     const toolbar = page.getByTestId("workspace-toolbar");
@@ -51,7 +51,7 @@ for (const width of [1440, 2560]) {
 }
 
 test("shows policy projection help in an information tooltip", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
   const decision = page.locator(`[data-decision-id="ui-hooks"]`);
   await decision.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();
@@ -66,7 +66,7 @@ test("shows policy projection help in an information tooltip", async ({ page }) 
 
 test("aligns the explorer actions and legend at 2560px", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1000 });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Show allowed imports from client/src/features/orders/ui", exact: true }).click();
   const controls = page.getByRole("main", { name: "Repository explorer" }).getByRole("region", { name: "Explorer controls" });
   const actionsBox = await controls.getByTestId("explorer-actions").boundingBox();

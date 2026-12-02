@@ -6,7 +6,7 @@ import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry
 
 describe("registry catalog URL state", () => {
   beforeEach(() => {
-    window.history.replaceState({}, "", "/index.html");
+    window.history.replaceState({}, "", "/rules");
   });
 
   it("keeps selected rules shareable and restores selection on browser back", async () => {
@@ -58,7 +58,7 @@ describe("registry catalog URL state", () => {
   it("restores a filtered rule and its facets from a shared URL", () => {
     const target = getRegistryRows().find((row) => row.code === "TYPECHECK-001");
     expect(target).toBeDefined();
-    window.history.replaceState({}, "", "/index.html?rule=TYPECHECK-001&kind=project-validation&severity=error");
+    window.history.replaceState({}, "", "/rules?rule=TYPECHECK-001&kind=project-validation&severity=error");
 
     const { result } = renderHook(() => useRegistryCatalog());
 

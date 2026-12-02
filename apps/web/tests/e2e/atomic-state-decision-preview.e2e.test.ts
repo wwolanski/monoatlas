@@ -16,7 +16,7 @@ async function openPolicy(page: Page, decisionId: string) {
 }
 
 test("compares direct state access and identifies only the requirement it removes", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
@@ -47,7 +47,7 @@ test("compares direct state access and identifies only the requirement it remove
 });
 
 test("compares components-only and identifies the new presentation-hook requirement", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
   const decision = configuration.locator(`[data-decision-id="ui-local-state"]`);

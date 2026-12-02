@@ -9,7 +9,7 @@
 import { expect, test } from "@playwright/test";
 
 test("applies a configuration-only choice without a requirement change", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "Application", exact: true }).click();
   const control = configuration.getByRole("combobox", { name: "Use-case organization", exact: true });

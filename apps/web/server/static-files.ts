@@ -3,6 +3,8 @@ import { promises as fs } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
+import { routeWorkspacePage } from "./workspace-routes.ts";
+
 export function sendText(response: ServerResponse, status: number, text: string): void {
   response.writeHead(status, {
     "content-type": "text/plain; charset=utf-8",
@@ -68,6 +70,7 @@ export async function serveStatic(request: IncomingMessage, response: ServerResp
     sendText(response, 405, "Method not allowed.");
     return;
   }
+  if (routeWorkspacePage(request, response, "operations")) return;
   let pathname: string;
   try {
     pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
@@ -79,7 +82,7 @@ export async function serveStatic(request: IncomingMessage, response: ServerResp
     sendText(response, 400, "Invalid URL path.");
     return;
   }
-  const relativePath = pathname === "/" ? "operations.html" : pathname.slice(1);
+  const relativePath = pathname.slice(1);
   const filename = resolve(staticRoot, relativePath);
   if (filename !== staticRoot && !filename.startsWith(`${staticRoot}${sep}`)) {
     sendText(response, 404, "Not found.");

@@ -11,7 +11,7 @@ import { expect, test } from "@playwright/test";
 import { setSwitchState } from "./helpers.js";
 
 test("middle click opens a folder and its direct subfolders only", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature application state", true);
   const tree = page.getByRole("main", { name: "Repository explorer" });
@@ -38,7 +38,7 @@ test("middle click opens a folder and its direct subfolders only", async ({ page
 });
 
 test("opens only the active feature path and expands folders one level at a time", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const tree = page.getByRole("main", { name: "Repository explorer" });
   const inspect = (path: string) => tree.getByRole("button", { name: `Inspect ${path}`, exact: true });
   const expand = (path: string) => tree.getByRole("button", { name: `Expand ${path}`, exact: true });
@@ -75,7 +75,7 @@ test("opens only the active feature path and expands folders one level at a time
 });
 
 test("navigates visible paths and inspects a file from the keyboard", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const paths = page.getByRole("list", { name: "Repository paths" });
   const first = paths.getByRole("button", { name: "Inspect .repoatlas", exact: true });
   const next = paths.getByRole("button", { name: "Inspect client", exact: true });

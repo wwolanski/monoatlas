@@ -71,7 +71,7 @@ async function openRuleExplanation(inspector: Locator, ruleId: string) {
 }
 
 test("keeps the local-state function-role condition under both policies with unchanged folders and STATE-011", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "UI");
   await choose(page, "Presentation model placement", "Model directory");
   await category(page, "State");
@@ -130,7 +130,7 @@ test("keeps the local-state function-role condition under both policies with unc
 });
 
 test("keeps state bindings outside ordinary hook permissions and explains mixed parents with ordinary hooks in ui/hooks", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
   await category(page, "UI");
@@ -161,7 +161,7 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
 });
 
 test("links BOUNDARY-033 to the actual model choice and preserves optional hidden targets across seed and contract views", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "UI");
   await choose(page, "Presentation model placement", "Model directory");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
@@ -210,7 +210,7 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
 });
 
 test("replaces import arrows with a policy projection and replaces the policy when imports are selected", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("textbox", { name: "Search structure" }).fill(ui);
   await page.getByRole("button", { name: `Show allowed imports from ${ui}`, exact: true }).click();
   await expect(page.getByRole("region", { name: "Import direction highlights", exact: true })).toBeVisible();
@@ -226,7 +226,7 @@ test("replaces import arrows with a policy projection and replaces the policy wh
 });
 
 test("closes a removed projection owner with an explanation and keeps another feature's choices independent", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
   await category(page, "UI");
@@ -247,7 +247,7 @@ test("closes a removed projection owner with an explanation and keeps another fe
 });
 
 test("clears the projection when switching feature and does not restore it on return", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
   await category(page, "UI");
@@ -261,7 +261,7 @@ test("clears the projection when switching feature and does not restore it on re
 });
 
 test("compares the reconciled React runtime contract after its dependent choices change", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
   await category(page, "State");
@@ -315,7 +315,7 @@ test("compares the reconciled React runtime contract after its dependent choices
 });
 
 test("keeps unsupported rule explanations disabled and explains the limitation on hover", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await inspect(page, "client/src/features/orders");
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();

@@ -1,10 +1,22 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Connect } from "vite";
 import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
+
+import { routeWorkspacePage } from "./server/workspace-routes.ts";
+
+const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) => {
+  if (!routeWorkspacePage(request, response, "rules")) next();
+};
 
 const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
 
 export default defineConfig({
+  appType: "mpa",
+  plugins: [{
+    name: "repoatlas-workspace-routes",
+    configureServer(server) { server.middlewares.use(workspaceRoutes); },
+    configurePreviewServer(server) { server.middlewares.use(workspaceRoutes); },
+  }],
   define: { __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog },
   root: fileURLToPath(new URL(".", import.meta.url)),
   resolve: {

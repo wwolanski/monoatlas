@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 test("keeps command option forms and preview in parity", async ({ page }) => {
-  await page.goto("/operations.html?command=context&arg.path=src/app.ts");
+  await page.goto("/operations?command=context&arg.path=src/app.ts");
 
   const main = page.getByRole("main", { name: "Repository operations" });
   await expect(main).toBeVisible();
@@ -45,7 +45,7 @@ test("keeps command option forms and preview in parity", async ({ page }) => {
 
 
 test("opens field guidance using the keyboard and restores focus after dismissal", async ({ page }) => {
-  await page.goto("/operations.html");
+  await page.goto("/operations");
   const help = page.getByRole("button", { name: "About --owner" });
   await help.focus();
   await page.keyboard.press("Enter");

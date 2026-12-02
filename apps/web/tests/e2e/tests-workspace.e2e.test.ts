@@ -13,7 +13,7 @@ import { expect, test } from "@playwright/test";
 import { createActiveClientSeedDesign, readRepositoryDesign } from "./helpers.js";
 
 test("application identity derives test paths and exports application-scoped choices", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
 
   const mainNavigation = page.getByRole("navigation", { name: "Main navigation" });
   await expect(mainNavigation.getByRole("link", { name: "Tests" })).toHaveCount(0);
@@ -64,7 +64,7 @@ test("application identity derives test paths and exports application-scoped cho
 });
 
 test("invalid application drafts stay visible while Tests uses the last valid projection", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration" });
   const designError = configuration.getByRole("region", { name: "Configuration scope", exact: true }).getByRole("alert");
   const preview = page.getByRole("button", { name: "Preview seed" });
@@ -104,7 +104,7 @@ test("invalid application drafts stay visible while Tests uses the last valid pr
 });
 
 test("disables Vitest management while keeping browser journeys independently seeded", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration" });
   await configuration.getByRole("tab", { name: "Tests" }).click();
   const manageTests = configuration.getByRole("switch", { name: "Manage Vitest tests" });

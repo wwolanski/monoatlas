@@ -21,7 +21,7 @@ async function expandEdit(dialog: Locator, edit: Locator) {
 }
 
 test("projects and compares the actual state strategy through the existing policy interface", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
   const engine = page.locator(`[data-decision-id="ui-state-engine"]`);

@@ -38,7 +38,7 @@ async function expandEdit(dialog: Locator, edit: Locator) {
 }
 
 test("starts with an empty contract change history", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const dialog = await openChanges(page);
   await expect(dialog.getByRole("table", { name: "Contract change history", exact: true })).toBeVisible();
   await expect(dialog.getByText("No contract changes yet", { exact: true })).toBeVisible();
@@ -46,7 +46,7 @@ test("starts with an empty contract change history", async ({ page }) => {
 });
 
 test("keeps changed comparisons newest first across reopen and view changes", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "UI");
   await choose(page, "React local state policy", "Components + presentation hooks");
   await choose(page, "React local state policy", "Components only");
@@ -80,7 +80,7 @@ test("keeps changed comparisons newest first across reopen and view changes", as
 });
 
 test("opens per-location details and other disclosures, then Escape restores focus", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "UI");
   await choose(page, "React local state policy", "Components + presentation hooks");
 
@@ -123,7 +123,7 @@ test("opens per-location details and other disclosures, then Escape restores foc
 });
 
 test("does not record semantically unchanged feature and starter selections", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
   const dialog = await openChanges(page);
@@ -141,7 +141,7 @@ test("does not record semantically unchanged feature and starter selections", as
 });
 
 test("keeps contract history available in Seed output and Architecture contract views", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   for (const view of ["Seed output", "Architecture contract"]) {
     await page.getByRole("button", { name: view, exact: true }).click();
     await expect(page.getByRole("button", { name: "Contract changes", exact: true })).toBeVisible();

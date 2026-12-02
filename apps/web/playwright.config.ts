@@ -13,7 +13,7 @@ export default defineConfig({
   projects: [{ name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 1000 } } }],
   webServer: {
     command: "npm run dev -- --host 127.0.0.1 --port 5566 --strictPort",
-    url: "http://127.0.0.1:5566/structure.html",
+    url: "http://127.0.0.1:5566/structure",
     reuseExistingServer: !process.env.CI,
   },
 });

@@ -8,7 +8,7 @@
 import { expect, test } from "@playwright/test";
 
 test("imports a RepoAtlas gate projection and marks unverified evidence as not accepted", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
   await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
     name: "gate-report.json",
@@ -57,7 +57,7 @@ test("imports a RepoAtlas gate projection and marks unverified evidence as not a
   await expect(page.getByText(/TEST-028: violation/)).toBeVisible();
   const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
   await expect(operationLink)
-    .toHaveAttribute("href", /operations\.html\?command=tests&topic=run&format=json&gate=ci/);
+    .toHaveAttribute("href", /operations\?command=tests&topic=run&format=json&gate=ci/);
   await page.goto(await operationLink.getAttribute("href") ?? "");
   await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("run");
   await page.getByText(/^More options/).click();
@@ -65,7 +65,7 @@ test("imports a RepoAtlas gate projection and marks unverified evidence as not a
 });
 
 test("previews discovered files and warns before leaving the report for the testing workspace", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
   await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
     name: "discovery.json",
@@ -79,7 +79,7 @@ test("previews discovered files and warns before leaving the report for the test
   await expect(dialog.getByRole("list", { name: "Selected test files" })).toContainText("tests/orders.unit.test.js");
   const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
   await expect(operationLink)
-    .toHaveAttribute("href", /operations\.html\?command=tests&topic=discover&format=json&suite=orders-unit&variant=node/);
+    .toHaveAttribute("href", /operations\?command=tests&topic=discover&format=json&suite=orders-unit&variant=node/);
   await page.goto(await operationLink.getAttribute("href") ?? "");
   await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("discover");
   await page.getByText(/^More options/).click();
@@ -88,7 +88,7 @@ test("previews discovered files and warns before leaving the report for the test
 });
 
 test("rejects oversized report uploads with a visible recovery instruction", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
   await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
     name: "oversized.json",
@@ -100,7 +100,7 @@ test("rejects oversized report uploads with a visible recovery instruction", asy
 });
 
 test("routes imported evidence to the accepted import topic", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
   await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
     name: "import-report.json",
@@ -111,7 +111,7 @@ test("routes imported evidence to the accepted import topic", async ({ page }) =
 
   const dialog = page.getByRole("dialog", { name: "Testing report" });
   const operationLink = dialog.getByRole("link", { name: "Open this operation in the testing workspace" });
-  await expect(operationLink).toHaveAttribute("href", /operations\.html\?command=tests&topic=import&format=json&evidence=/);
+  await expect(operationLink).toHaveAttribute("href", /operations\?command=tests&topic=import&format=json&evidence=/);
   await page.goto(await operationLink.getAttribute("href") ?? "");
   await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("import");
   await page.getByText(/^More options/).click();
@@ -119,7 +119,7 @@ test("routes imported evidence to the accepted import topic", async ({ page }) =
 });
 
 test("keeps unknown operation reports viewable and routes them to inspection", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
   await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
     name: "unknown-operation.json",

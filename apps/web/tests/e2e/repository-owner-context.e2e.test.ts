@@ -22,7 +22,7 @@ test("separates contract history for an application and package with the same ID
   }) as RepositoryModelConfig;
   expect(config.packages.contracts).toBeDefined();
 
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
     name: "same-owner-id.json",
     mimeType: "application/json",
@@ -72,7 +72,7 @@ test("starts owner navigation on Project and switches React features without lea
     packages: [],
     unmanaged: [],
   }) as RepositoryModelConfig;
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
     name: "multi-unit-owners.json",
     mimeType: "application/json",
@@ -122,7 +122,7 @@ test("shows server modules on Project and changes the active module in place", a
     packages: [],
     unmanaged: [],
   }) as RepositoryModelConfig;
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
     name: "multi-module-server.json",
     mimeType: "application/json",
@@ -163,7 +163,7 @@ test("shows server modules on Project and changes the active module in place", a
 
 test("keeps repository pages and owner pages available across applications, servers, and packages", async ({ page }) => {
   const config = repositoryModelConfig() as RepositoryModelConfig;
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
     name: "owner-sections.json",
     mimeType: "application/json",

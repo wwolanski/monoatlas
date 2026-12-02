@@ -9,7 +9,7 @@
 import { expect, test } from "@playwright/test";
 
 test("category headings keep their size and expand overflowing descriptions without moving the form", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const shell = page.getByTestId("configuration-shell");
   const project = shell.getByRole("tabpanel", { name: "Project", exact: true });
   const header = project.locator("header");
@@ -59,7 +59,7 @@ for (const width of [1280, 1440, 1920]) {
   test(`keeps configuration flush and policy content inset with independent scrolling at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/structure.html");
+    await page.goto("/structure");
     const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
     const shell = sidebar.getByTestId("configuration-shell");
     const scopeControl = sidebar.getByRole("region", { name: "Configuration scope", exact: true });
@@ -154,7 +154,7 @@ for (const width of [1280, 1440, 1920]) {
 
 test("allocates a wider configuration column at 1920px", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
   const shell = sidebar.getByTestId("configuration-shell");
   expect((await shell.boundingBox())!.width).toBeGreaterThan(360);

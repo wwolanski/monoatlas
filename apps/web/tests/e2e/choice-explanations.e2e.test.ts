@@ -17,7 +17,7 @@ async function category(page: Page, name: string): Promise<void> {
 }
 
 test("shows folder responsibilities and changes action layout independently of selectors", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
   const state = page.getByRole("group", { name: "Feature UI state", exact: true });
@@ -62,7 +62,7 @@ test("shows folder responsibilities and changes action layout independently of s
 
 test("keeps the next choice popup open when the previous popup finishes closing", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "UI");
   await page.addStyleTag({ content: "[data-testid='architecture-choice-popup'] { animation: none !important; }" });
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
@@ -81,7 +81,7 @@ test("keeps the next choice popup open when the previous popup finishes closing"
 test("explains the unavailable React direct API choice and restores focus", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
   const state = page.getByRole("group", { name: "Feature UI state", exact: true });
@@ -118,7 +118,7 @@ test("explains the unavailable React direct API choice and restores focus", asyn
 });
 
 test("opens an incoming dependency explanation entirely with the keyboard", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
   const trigger = page.getByRole("combobox", { name: "UI state binding", exact: true });
@@ -140,7 +140,7 @@ test("opens an incoming dependency explanation entirely with the keyboard", asyn
 });
 
 test("explains blocked capabilities and profiles with human labels", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await category(page, "State");
   const cache = page.getByRole("group", { name: "Server cache", exact: true });
   await expect(cache.getByRole("switch")).toBeDisabled();
@@ -165,7 +165,7 @@ test("explains blocked capabilities and profiles with human labels", async ({ pa
 });
 
 test("explains example prerequisites while allowing neutral starters to be excluded", async ({ page }) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   await selectRepositorySeedSettings(page);
   await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
   await page.getByLabel("Seed target feature", { exact: true }).selectOption("orders");

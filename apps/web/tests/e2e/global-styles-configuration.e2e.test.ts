@@ -9,7 +9,7 @@
 import { expect, test } from "@playwright/test";
 
 test("exposes repository global styles and single/split organization in the UI", async ({ page }, testInfo) => {
-  await page.goto("/structure.html");
+  await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
 

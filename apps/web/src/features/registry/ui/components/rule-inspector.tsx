@@ -1,7 +1,9 @@
+
 import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
 import { ArrowUpRight, Lightbulb, Wrench } from "lucide-react";
 import { memo, type ReactElement, type ReactNode } from "react";
 
+import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 import { EmptyState, StatusBadge } from "@web/shared/ui/components/fields.js";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
@@ -103,7 +105,7 @@ function ConfigurationDetails({ row }: { row: RegistryRow }) {
 function inspectionUrl(form: "workspace" | "provider", providerRule?: string): string {
   const query = new URLSearchParams({ command: "inspect-rule", form });
   if (providerRule) query.set("--provider-rule", providerRule);
-  return `./operations.html?${query.toString()}`;
+  return `${workspaceRoutes.operations}?${query.toString()}`;
 }
 
 export const RuleInspector = memo(function RuleInspector({ row, showHeading = true }: { row: RegistryRow | null; showHeading?: boolean }): ReactElement {

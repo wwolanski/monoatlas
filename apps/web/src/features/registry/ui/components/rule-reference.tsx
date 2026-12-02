@@ -1,6 +1,9 @@
+
 import { Cross2Icon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
 import { Badge, Button, Dialog, IconButton, Link, Tooltip } from "@radix-ui/themes";
 import { type ReactElement } from "react";
+
+import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
@@ -41,7 +44,7 @@ export function RuleReference({ code, presentation }: { code: string; presentati
         <Dialog.Description size="3" weight="medium">{row.summary || title}</Dialog.Description>
       </div>
       <RuleInspector row={row} showHeading={false} />
-      <div className={styles["rule-reference-footer"]}><Link color={color} href={`./index.html?rule=${encodeURIComponent(code)}`}>Open in rule catalog <OpenInNewWindowIcon aria-hidden="true" /></Link><Dialog.Close><Button color={color} variant="soft">Done</Button></Dialog.Close></div>
+      <div className={styles["rule-reference-footer"]}><Link color={color} href={`${workspaceRoutes.rules}?rule=${encodeURIComponent(code)}`}>Open in rule catalog <OpenInNewWindowIcon aria-hidden="true" /></Link><Dialog.Close><Button color={color} variant="soft">Done</Button></Dialog.Close></div>
     </Dialog.Content>
   </Dialog.Root>;
 }

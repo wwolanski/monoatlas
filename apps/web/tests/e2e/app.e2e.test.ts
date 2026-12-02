@@ -15,8 +15,8 @@ import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
 import { createActiveClientSeedDesign, readRepositoryDesign, setSwitchState } from "./helpers.js";
 
-const STRUCTURE_URL = "/structure.html";
-const RULES_URL = "/index.html";
+const STRUCTURE_URL = "/structure";
+const RULES_URL = "/rules";
 const REGISTRY_RULE_COUNT = Object.values(lintMessageRegistry as Record<string, Record<string, unknown>>)
   .reduce((total, messages) => total + Object.keys(messages).length, 0);
 
@@ -805,7 +805,7 @@ test.describe("repository structure explorer", () => {
       await expect(message).toBeVisible();
       await expect(dialog.getByText("Undeclared executable children have no resolved owner in a closed structural boundary.", { exact: true })).toBeVisible();
       await expect(dialog.getByTestId("rule-identity-icon").first()).toHaveAttribute("data-color", "blue");
-      await expect(page).toHaveURL(/structure\.html$/);
+      await expect(page).toHaveURL(/structure$/);
       await capturePage(page, testInfo, "rule-dialog-overview");
       const box = await dialog.boundingBox();
       if (!box) throw new Error("Rule dialog must have visible bounds");

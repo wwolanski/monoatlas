@@ -1,3 +1,5 @@
+import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
+
 import type { RepositoryDesign } from "@repoatlas/analyzer/architecture";
 
 const storageKey = "repoatlas.operations.seed-design.v1";
@@ -5,7 +7,7 @@ const storageKey = "repoatlas.operations.seed-design.v1";
 export function openSeedPreview(design: RepositoryDesign): void {
   sessionStorage.setItem(storageKey, JSON.stringify(design));
   const query = new URLSearchParams({ command: "seed", design: "-", format: "json", "dry-run": "true", draft: design.fingerprint });
-  window.location.assign(`./operations.html?${query}`);
+  window.location.assign(`${workspaceRoutes.operations}?${query}`);
 }
 
 export function readSeedPreview(): string {
