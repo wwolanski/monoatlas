@@ -54,11 +54,3 @@ code, pre { font-family: var(--font-mono); }
 }
 
 .radix-themes .rt-TooltipContent { max-width: 30ch; padding: 7px 10px; font: var(--type-helper); border-radius: 6px; }
-
-.workspace-loading {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
-  color: var(--muted);
-  font-size: 13px;
-}

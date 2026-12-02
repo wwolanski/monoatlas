@@ -42,3 +42,34 @@ test("redirects legacy page URLs to canonical routes and preserves direct entry,
   await expectRoute(page, "/operations", { command: "context", "arg.path": "src/app.ts" });
   await expect(page.getByText("npm exec --no -- repoatlas context src/app.ts", { exact: true })).toBeVisible();
 });
+
+test("centers the loading indicator before workspace scripts arrive", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [path, name] of [["/structure", "Structure"], ["/rules", "Rules"], ["/operations", "Operations"]]) {
+    let releaseScripts!: () => void;
+    const scripts = new Promise<void>((resolve) => { releaseScripts = resolve; });
+    await page.route("**/*", async (route) => {
+      if (route.request().resourceType() === "script") await scripts;
+      await route.continue();
+    });
+    try {
+      await page.goto(path, { waitUntil: "commit" });
+      const indicator = page.getByRole("status").getByText(`Loading ${name}…`, { exact: true });
+      await expect(indicator).toBeVisible();
+      const bounds = await indicator.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const spinner = getComputedStyle(element, "::before");
+        return { centerX: rect.x + rect.width / 2 - innerWidth / 2, centerY: rect.y + rect.height / 2 - innerHeight / 2,
+          spinnerWidth: spinner.width, animation: spinner.animationName };
+      });
+      expect(Math.abs(bounds.centerX)).toBeLessThan(1);
+      expect(Math.abs(bounds.centerY)).toBeLessThan(1);
+      expect(bounds.spinnerWidth).toBe("32px");
+      expect(bounds.animation).toBe("none");
+    } finally {
+      releaseScripts();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  }
+});

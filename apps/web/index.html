@@ -4,11 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#23243b" />
+    <!-- workspace-loading-head -->
     <title>Rules · RepoAtlas</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
-    <div id="root"><main class="workspace-loading" role="status">Loading rules…</main></div>
+    <div id="root">
+      <main class="workspace-loading" role="status">
+        <span class="workspace-loading-indicator">Loading Rules…</span>
+      </main>
+    </div>
     <noscript>Enable JavaScript to explore RepoAtlas.</noscript>
     <script type="module" src="./src/app/routes/rules-entry.tsx"></script>
   </body>

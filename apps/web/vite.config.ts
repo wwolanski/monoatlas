@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
 import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
@@ -13,6 +14,13 @@ const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog
 export default defineConfig({
   appType: "mpa",
   plugins: [{
+    name: "workspace-loading-head",
+    transformIndexHtml(html) {
+      // Inline the critical layout so the first frame does not depend on the app stylesheet.
+      const head = readFileSync(new URL("./workspace-loading-head.html", import.meta.url), "utf8");
+      return html.replace("<!-- workspace-loading-head -->", head);
+    },
+  }, {
     name: "repoatlas-workspace-routes",
     configureServer(server) { server.middlewares.use(workspaceRoutes); },
     configurePreviewServer(server) { server.middlewares.use(workspaceRoutes); },
