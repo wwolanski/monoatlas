@@ -1,5 +1,6 @@
 import { validateTestingSystemConfig, type RepositoryModelConfig, type TestingSuiteDeclaration, type TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -42,7 +43,7 @@ function editing(config: RepositoryModelConfig) {
 }
 
 describe("testing suite editor", () => {
-  it("creates a technical suite with schema paths and language appropriate file globs", () => {
+  it("creates a technical suite with schema paths and language appropriate file globs", async () => {
     const config: RepositoryModelConfig = { ...makeConfig({ ...makeSystem(), owners: [
       ...makeSystem().owners,
       { owner: "technical:tools", sourceRoots: ["src"], testRoot: "tests", management: "unmanaged", reason: "Tooling is being inventoried." },
@@ -51,20 +52,23 @@ describe("testing suite editor", () => {
     const edit = editing(config);
     render(<TestingSuites config={config} owner="technical:tools" onEdit={edit} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Add suite" }));
-    expect(screen.getByRole("textbox", { name: "Included suite file patterns" })).toHaveValue("tools/tests/**/*");
-    expect(screen.getByRole("combobox", { name: "Test runner" })).toHaveValue("external");
+    fireEvent.click(screen.getByRole("button", { name: "New test suite" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /File patterns/ }));
+    expect(screen.getByRole("textbox", { name: "Included file patterns 1" })).toHaveValue("tools/tests/**/*");
+    await user.click(screen.getByRole("tab", { name: /Overview/ }));
+    expect(screen.getByRole("combobox", { name: "Runner" })).toHaveValue("external");
   });
 
   it("does not invent an executable or version for an external runner", () => {
     const config = makeConfig();
     render(<TestingSuites config={config} owner={owner} onEdit={editing(config)} />);
-    fireEvent.change(screen.getByRole("combobox", { name: "New suite runner" }), { target: { value: "external" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add suite" }));
+    fireEvent.click(screen.getByRole("button", { name: "New test suite" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Runner" }), { target: { value: "external" } });
 
     expect(screen.getAllByRole("textbox", { name: "Runner version" }).at(-1)).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "External executable" })).toHaveValue("");
-    fireEvent.click(screen.getAllByRole("button", { name: "Save suite" }).at(-1)!);
+    fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
     expect(screen.getAllByRole("alert").at(-1)?.textContent).toContain("exact");
   });
 
@@ -72,10 +76,10 @@ describe("testing suite editor", () => {
     const config = makeConfig();
     const edit = editing(config);
     render(<TestingSuites config={config} owner={owner} onEdit={edit} />);
-    fireEvent.click(screen.getByText("client-unit · unit · vitest"));
-    fireEvent.change(screen.getByRole("combobox", { name: "Test runner" }), { target: { value: "playwright" } });
+    fireEvent.click(screen.getByRole("button", { name: "Edit suite client-unit" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Runner" }), { target: { value: "playwright" } });
     expect(screen.getByRole("textbox", { name: "Runner version" })).toHaveValue("1.64.1");
-    expect(screen.getByRole("combobox", { name: "Test environment" })).toHaveValue("browser");
+    expect(screen.getByRole("combobox", { name: "Environment" })).toHaveValue("browser");
     fireEvent.click(screen.getByRole("button", { name: "Save suite" }));
     expect(edit).toHaveBeenCalledOnce();
     const next = edit.mock.calls[0]?.[0](config);
@@ -91,6 +95,7 @@ describe("testing suite editor", () => {
         maintainer: "team", issue: "RA-4", expiresAt: "2027-01-01T00:00:00Z" }] }));
     const edit = editing(config);
     render(<TestingSuites config={config} owner={owner} onEdit={edit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Remove suite client-unit" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove suite" }));
 
     expect(screen.getByRole("alert").textContent).toContain("Remove this suite from its gate and quarantine entries before deleting it.");
@@ -104,7 +109,7 @@ describe("testing suite editor", () => {
     const config = makeConfig();
     const edit = editing(config);
     render(<TestingSuites config={config} owner={owner} onEdit={edit} />);
-    fireEvent.click(screen.getByText("client-unit · unit · vitest"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit suite client-unit" }));
     const advancedSummary = screen.getAllByText("Advanced suite declaration").at(0);
     expect(advancedSummary).toBeTruthy();
     if (advancedSummary) fireEvent.click(advancedSummary);
@@ -119,12 +124,13 @@ describe("testing suite editor", () => {
     const config = makeConfig();
     const edit = editing(config);
     const { rerender } = render(<TestingSuites config={config} owner={owner} onEdit={edit} />);
-    fireEvent.click(screen.getByText("client-unit · unit · vitest"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit suite client-unit" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Suite ID" }), { target: { value: "local-draft" } });
 
-    const updatedSuite = { ...suite, id: "server-update" };
+    const updatedSuite = { ...suite, cwd: "client/subdirectory" };
     const updatedConfig = makeConfig(makeSystem({ suites: [updatedSuite] }));
     rerender(<TestingSuites config={updatedConfig} owner={owner} onEdit={editing(updatedConfig)} />);
-    expect(screen.getByRole("textbox", { name: "Suite ID" })).toHaveValue("server-update");
+    expect(screen.getByRole("textbox", { name: "Suite ID" })).toHaveValue(suite.id);
+    expect(screen.getByRole("textbox", { name: "Working directory" })).toHaveValue("client/subdirectory");
   });
 });
