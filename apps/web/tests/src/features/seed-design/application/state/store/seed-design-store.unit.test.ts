@@ -170,6 +170,26 @@ describe("seed document session", () => {
     expect(enabled.projection.project.entries.some((entry) => entry.path.startsWith("client/tests/e2e/"))).toBe(true);
   });
 
+  it("keeps an authored Vitest suite in the primary gate when disabling the React seed", () => {
+    const store = createSeedDesignStore();
+    const { actions, repositoryActions } = store.getState();
+    const result = repositoryActions.edit((config) => {
+      const system = config.testingSystem!;
+      const generated = system.suites.find((suite) => suite.id === "client-unit")!;
+      const custom = { ...generated, id: "client-pricing", files: { include: ["client/tests/pricing/**/*.unit.test.ts"], exclude: [] } };
+      return { ...config, testingSystem: { ...system, suites: [custom, ...system.suites],
+        gates: system.gates.map((gate) => ({ ...gate, requiredSuites: [{ suite: custom.id, variants: ["default"] }, ...gate.requiredSuites] })),
+      } };
+    });
+    expect(result).toBeNull();
+    actions.setApplicationIdentity("storefront");
+    actions.setClientTestingEnabled(false);
+    const system = store.getState().repository.config.testingSystem!;
+    expect(system.suites.map(({ id }) => id)).toContain("client-pricing");
+    expect(system.suites.map(({ id }) => id)).not.toContain("client-unit");
+    expect(system.gates[0].requiredSuites.map(({ suite }) => suite)).toContain("client-pricing");
+  });
+
   it("turns neutral starter content off and on without changing architecture or selected examples", () => {
     const store = createSeedDesignStore();
     const actions = store.getState().actions;

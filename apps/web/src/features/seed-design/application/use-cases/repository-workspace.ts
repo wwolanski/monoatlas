@@ -80,10 +80,10 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
   const applications = { ...config.applications };
   delete applications[applicationId];
   const selection = projection.design.selection;
-  const original = Object.values(baseline.applications).find((owner) => owner.workspaceId === app.workspaceId);
+  const original = Object.entries(baseline.applications).find(([, declaration]) => declaration.workspaceId === app.workspaceId);
   const usesDefaultSelection = selection.starters && !selection.excluded.length && !selection.examples.length;
   applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
-    scaffolding: (original ?? app).scaffolding === null && usesDefaultSelection ? null : { ...app.scaffolding, ...rendered.scaffolding } };
+    scaffolding: (original?.[1] ?? app).scaffolding === null && usesDefaultSelection ? null : { ...app.scaffolding, ...rendered.scaffolding } };
   const next: RepositoryModelConfig = { ...relocateWorkspace(config, app.workspaceId, client.root), applications,
     ...(!config.system && generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
   };
@@ -92,5 +92,5 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
     previousRoot, root: client.root,
   });
   return Boolean(app.testing) === Boolean(rendered.testing) && app.testing?.environment === rendered.testing?.environment
-    ? rebased : updateGeneratedClientTests(rebased, generated, applicationTestingOwnerId(nextId));
+    ? rebased : updateGeneratedClientTests(rebased, generated, nextId, original?.[0]);
 }

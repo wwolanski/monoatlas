@@ -95,13 +95,14 @@ export function updateRepositoryTestingOwner(
 }
 
 /** Reconcile the generated unit suite without replacing other owners or their authored test policy. */
-export function updateGeneratedClientTests(config: RepositoryModelConfig, generated: RepositoryModelConfig, owner: TestingOwnerReference): RepositoryModelConfig {
+export function updateGeneratedClientTests(config: RepositoryModelConfig, generated: RepositoryModelConfig, applicationId: string, originalId = applicationId): RepositoryModelConfig {
+  const owner = applicationTestingOwnerId(applicationId);
   const system = config.testingSystem;
   const target = generated.testingSystem;
   if (!system || !target) return config;
   const next = target.suites.find((suite) => suite.owner === owner && suite.runner === "vitest" && suite.kind === "unit");
   const existing = system.suites.find((suite) => suite.owner === owner && suite.runner === "vitest" && suite.kind === "unit" &&
-    (suite.id === next?.id || system.gates.some((gate) => gate.id === "generated-primary" && gate.requiredSuites.some(({ suite: id }) => id === suite.id))));
+    (suite.id === `${applicationId}-unit` || suite.id === `${originalId}-unit`));
   const suites = existing
     ? system.suites.flatMap((suite) => suite !== existing ? [suite] : next ? [{ ...suite, environment: next.environment }] : [])
     : next ? [...system.suites, next] : system.suites;
