@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
@@ -101,7 +101,8 @@ export function useRegistryCatalog(): RegistryCatalogState {
   const [severity, setSeverity] = useState<RegistrySeverity>(initial.severity);
   const [sortBy, setSortBy] = useState<RegistrySort>(initial.sortBy);
   const [selectedId, setSelectedId] = useState(initial.selectedId);
-  const filteredRows = useMemo(() => filterRows(rows, query, category, packagesOnly, sortBy, kind, severity), [category, kind, packagesOnly, query, severity, sortBy]);
+  const deferredQuery = useDeferredValue(query);
+  const filteredRows = useMemo(() => filterRows(rows, deferredQuery, category, packagesOnly, sortBy, kind, severity), [category, deferredQuery, kind, packagesOnly, severity, sortBy]);
   const effectiveSelectedId = filteredRows.some((row) => row.id === selectedId) ? selectedId : filteredRows[0]?.id ?? "";
   const selectedRow = filteredRows.find((row) => row.id === effectiveSelectedId) ?? null;
 
@@ -125,7 +126,7 @@ export function useRegistryCatalog(): RegistryCatalogState {
     return () => window.removeEventListener("popstate", restoreFromHistory);
   }, []);
 
-  const selectRow = (id: string): void => {
+  const selectRow = useCallback((id: string): void => {
     const row = rows.find((entry) => entry.id === id);
     const currentRow = findRow(new URLSearchParams(window.location.search).get("rule"));
     if (row && row.id !== currentRow?.id) {
@@ -135,7 +136,7 @@ export function useRegistryCatalog(): RegistryCatalogState {
       window.history.pushState(window.history.state, "", url);
     }
     setSelectedId(id);
-  };
+  }, []);
   const resetFilters = () => {
     setQuery("");
     setCategory("");

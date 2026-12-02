@@ -1,6 +1,6 @@
 import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
 import { ArrowUpRight, Lightbulb, Wrench } from "lucide-react";
-import { type ReactElement, type ReactNode } from "react";
+import { memo, type ReactElement, type ReactNode } from "react";
 
 import { EmptyState, StatusBadge } from "@web/shared/ui/components/fields.js";
 
@@ -106,7 +106,7 @@ function inspectionUrl(form: "workspace" | "provider", providerRule?: string): s
   return `./operations.html?${query.toString()}`;
 }
 
-export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | null; showHeading?: boolean }): ReactElement {
+export const RuleInspector = memo(function RuleInspector({ row, showHeading = true }: { row: RegistryRow | null; showHeading?: boolean }): ReactElement {
   if (!row) return <EmptyState title="Select a rule">Choose a rule from the catalog to inspect its guidance and configuration.</EmptyState>;
   const integrations = [...new Set(row.executors.map((executor) => executor.integration))];
   return (
@@ -160,4 +160,4 @@ export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | 
       </Tabs.Root>
     </div>
   );
-}
+});

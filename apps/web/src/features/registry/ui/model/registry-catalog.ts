@@ -9,6 +9,18 @@ interface RegistryCategory {
 }
 
 const SEVERITY_RANK = { error: 0, warning: 1, info: 2 };
+const searchableTextByRow = new WeakMap<RegistryRow, string>();
+
+function searchableText(row: RegistryRow): string {
+  const cached = searchableTextByRow.get(row);
+  if (cached !== undefined) return cached;
+  const value = [row.code, row.name, row.displayName, row.summary, row.category, row.kind, row.family, row.subject, row.capability,
+    row.certainty, ...row.tags, ...row.rules, ...row.files, ...row.executors.map((executor) => executor.provider)]
+    .join(" ").toLocaleLowerCase();
+  searchableTextByRow.set(row, value);
+  return value;
+}
+
 export function ruleTitle(row: RegistryRow): string {
   if (!row.summary.includes("{{")) return row.summary || row.displayName;
   return row.displayName.includes("{{") ? row.reason || row.code : row.displayName;
@@ -62,9 +74,7 @@ export function filterRows(
     if (kind !== "all" && row.kind !== kind) return false;
     if (severity !== "all" && row.configuration.defaults.severity !== severity) return false;
     if (!terms.length) return true;
-    const searchableText = [row.code, row.name, row.displayName, row.summary, row.category, row.kind, row.family, row.subject, row.capability,
-      row.certainty, ...row.tags, ...row.rules, ...row.files, ...row.executors.map((executor) => executor.provider)]
-      .join(" ").toLocaleLowerCase();
-    return terms.every((term) => searchableText.includes(term));
+    const text = searchableText(row);
+    return terms.every((term) => text.includes(term));
   }), sortBy);
 }

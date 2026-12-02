@@ -7,13 +7,14 @@ import {
   Text,
 } from "@radix-ui/themes";
 import { BookOpenCheck } from "lucide-react";
-import { type ReactElement } from "react";
+import { memo, type ReactElement } from "react";
 
 
 import { SearchField, CopyButton, EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/components/fields.js";
 import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
+import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 import { CategoryBadge, EntryKindBadge } from "@web/features/registry/ui/components/registry-badges.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
 import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
@@ -23,6 +24,20 @@ import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/regi
 
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
+
+const RegistryCard = memo(function RegistryCard({ row, selected, onSelect }: {
+  row: RegistryRow;
+  selected: boolean;
+  onSelect: (id: string) => void;
+}): ReactElement {
+  return <article className={`${styles["registry-card"]} ${selected ? styles["is-selected"] : ""}`} role="listitem">
+    <button type="button" className={styles["registry-card-button"]} aria-pressed={selected} tabIndex={selected ? 0 : -1} onClick={() => onSelect(row.id)}>
+      <Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code>
+      <strong className={styles["registry-card-title"]}>{ruleTitle(row)}</strong>
+      <span className={styles.rowMeta}><CategoryBadge row={row} /><EntryKindBadge row={row} /></span>
+    </button>
+  </article>;
+});
 
 
 export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
@@ -113,15 +128,7 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
         </div>}
         {linkedRow && query === linkedRow.code ? <div className={styles["registry-linked-filter"]}><span>Opened from repository structure</span><Code size="1">{linkedRow.code}</Code><Button size="1" variant="ghost" onClick={resetFilters}>Clear search</Button></div> : null}
         <div className={styles["registry-list"]} role="list" aria-label="Rules catalog" onKeyDown={navigateListButtons}>
-          {filteredRows.map((row) => (
-            <article className={`${styles["registry-card"]} ${effectiveSelectedId === row.id ? styles["is-selected"] : ""}`} role="listitem" key={row.id}>
-              <button type="button" className={styles["registry-card-button"]} aria-pressed={effectiveSelectedId === row.id} tabIndex={effectiveSelectedId === row.id ? 0 : -1} onClick={() => setSelectedId(row.id)}>
-                <Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code>
-                <strong className={styles["registry-card-title"]}>{ruleTitle(row)}</strong>
-                <span className={styles.rowMeta}><CategoryBadge row={row} /><EntryKindBadge row={row} /></span>
-              </button>
-            </article>
-          ))}
+          {filteredRows.map((row) => <RegistryCard key={row.id} row={row} selected={effectiveSelectedId === row.id} onSelect={setSelectedId} />)}
           {!filteredRows.length ? <div className={styles["registry-empty-state"]}>
             <EmptyState title="No rules match these filters">Try a shorter search or broaden the entry type, severity, or category.</EmptyState>
             <Button size="1" variant="soft" color="gray" onClick={resetFilters}>Clear all filters</Button>
