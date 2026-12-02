@@ -44,6 +44,7 @@ export { default as systemIntegrationCatalog } from "#src/domain/architecture/sy
 export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 export { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
+export { compareAnalysisReports } from "#src/domain/architecture/analysis-comparison.js";
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
 export { getRepositoryModelReference, inspectRepositoryModelPath } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";

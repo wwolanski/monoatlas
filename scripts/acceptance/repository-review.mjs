@@ -165,11 +165,11 @@ function snapshot(root) {
 try {
   const { cli, architecture, tarballs } = installConsumer();
   const api = await import(pathToFileURL(architecture).href);
-  for (const name of ["readAnalysisReviewReport", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositoryDesign", "createRepositorySeedProject"]) {
+  for (const name of ["readAnalysisReviewReport", "compareAnalysisReports", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositoryDesign", "createRepositorySeedProject"]) {
     assert.equal(typeof api[name], "function", `installed architecture API must export ${name}`);
   }
   assert.equal(api.createRepositoryDesign instanceof Function, true);
-  record("installed browser-safe architecture exports resolve from tarball", { exports: ["readAnalysisReviewReport", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositorySeedProject"] });
+  record("installed browser-safe architecture exports resolve from tarball", { exports: ["readAnalysisReviewReport", "compareAnalysisReports", "compareRepositoryDesigns", "getRepositoryDesignGraphs", "createRepositorySeedProject"] });
 
   const fixtureRoot = path.join(scratch, "analysis-workspace");
   fs.mkdirSync(fixtureRoot);
@@ -301,13 +301,25 @@ try {
   const afterReportPath = jsonFile(reportDirectory, "after.json", afterResult.json);
   const review = cliJson(cli, fixtureRoot, ["review", beforeReportPath, afterReportPath]).json;
   assert.equal(review.apiVersion, "repoatlas.analysis-comparison/v1");
+  const installedComparison = api.compareAnalysisReports(beforeReviewResult.json, afterResult.json);
+  assert.equal(installedComparison.apiVersion, "repoatlas.analysis-comparison/v1");
+  assert.equal(installedComparison.validation.status, "valid", "installed public API must compare two real CLI reports");
+  assert.equal(installedComparison.status, review.status, "public API and installed CLI must agree on comparison status");
+  assert.ok(installedComparison.policyChanges.changed.some((change) => change.before.ruleId === "DEPS-003" && change.after.ruleId === "DEPS-003"),
+    `installed public API must identify the changed policy control: ${JSON.stringify(installedComparison.policyChanges)}`);
+  assert.ok(installedComparison.dependencies.introduced.some((edge) => edge.path === "services/api/src/index.ts"),
+    `installed public API must identify the real consumer edge: ${JSON.stringify(installedComparison.dependencies)}`);
+  assert.deepEqual(installedComparison.policyChanges, review.policyChanges, "installed public API and CLI review must report the same policy comparison");
+  assert.deepEqual(installedComparison.dependencies, review.dependencies, "installed public API and CLI review must report the same dependency comparison");
+  const serializedComparison = api.compareAnalysisReports(JSON.stringify(beforeReviewResult.json), JSON.stringify(afterResult.json));
+  assert.deepEqual(serializedComparison, installedComparison, "installed public API must accept serialized real reports as used by the browser");
   assert.ok(review.policyChanges.changed.some((change) => change.before.ruleId === "DEPS-003" && change.after.ruleId === "DEPS-003"),
     `review must expose a policy change even when findings are absent: ${JSON.stringify(review.policyChanges)}`);
   assert.ok(review.dependencies.introduced.some((edge) => edge.path === "services/api/src/index.ts"),
     `review must identify the newly observed consumer edge: ${JSON.stringify(review.dependencies)}`);
   assert.ok(Array.isArray(review.verification.changed));
   assert.ok(Array.isArray(review.limitations));
-  record("installed review compares analysis reports and exposes policy and dependency changes", {
+  record("installed compareAnalysisReports matches CLI review for real object and serialized reports", {
     policyChanges: review.policyChanges.changed.length,
     dependenciesAdded: review.dependencies.introduced.length,
     verificationChanges: review.verification.changed.length,

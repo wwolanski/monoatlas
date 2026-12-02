@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RepositoryReview } from "@web/features/architecture-explorer/index.js";
 
-const { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } = vi.hoisted(() => ({
-  compareRepositoryDesigns: vi.fn(), getRepositoryDesignGraphs: vi.fn(), readAnalysisReviewReport: vi.fn(), resolveRepositoryModel: vi.fn(),
+const { compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } = vi.hoisted(() => ({
+  compareAnalysisReports: vi.fn(), compareRepositoryDesigns: vi.fn(), getRepositoryDesignGraphs: vi.fn(), readAnalysisReviewReport: vi.fn(), resolveRepositoryModel: vi.fn(),
 }));
 
 vi.mock("@repoatlas/analyzer/architecture", async (importOriginal) => ({
   ...await importOriginal(),
-  compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel,
+  compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel,
 }));
 
 const report = {
@@ -40,14 +40,24 @@ function setup() {
     api: { status: "declared", nodes: [{ kind: "contract", id: "contract:orders", owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, provenance: "config.system.contracts.orders" }], edges: [], provenance: "config.system" }, execution: { status: "not-run" },
   });
   compareRepositoryDesigns.mockReturnValue({ status: "changed", changes: [], affectedOwners: [], consumers: { after: { status: "unknown" } }, manualTasks: [], execution: { status: "not-run" } });
-  readAnalysisReviewReport.mockImplementation((input: unknown, options: { expectedConfigFingerprint: string }) => {
+  compareAnalysisReports.mockReturnValue({
+    apiVersion: "repoatlas.analysis-comparison/v1", status: "changed", validation: { status: "valid", before: [], after: [] },
+    findings: { status: "partial", introduced: [{ ruleId: "IMPORT-002", message: "New boundary issue" }], resolved: [], changed: [], unchangedCount: 0, uncertain: { introduced: 1, resolved: 0 } },
+    policyChanges: { status: "observed", introduced: [], resolved: [], changed: [], unchangedCount: 1 },
+    dependencies: { status: "partial", introduced: [], resolved: [], changed: [], unchangedCount: 0 },
+    publicContracts: { status: "unknown", introduced: [], resolved: [], changed: [], unchangedCount: 0 },
+    verification: { status: "observed", introduced: [], resolved: [], changed: [], unchangedCount: 3 },
+    freshness: { before: { status: "current" }, after: { status: "stale" }, sourceChanged: true },
+    limitations: ["Analysis scopes differ between the reports."],
+  });
+  readAnalysisReviewReport.mockImplementation((input: unknown, options?: { expectedConfigFingerprint?: string }) => {
     const value = typeof input === "string" ? JSON.parse(input) as typeof report : input as typeof report;
     if (value.apiVersion !== "repoatlas.analysis/v2") return {
       apiVersion: "repoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues: [{ code: "unsupported-version", field: "apiVersion", message: "Unsupported report version." }] },
       report: value, source: { apiVersion: value.apiVersion, analyzerVersion: null, configFingerprint: null, inputFingerprint: null },
       freshness: { status: "unknown", configuration: { status: "unknown" }, input: { status: "unknown" } }, graphs: null, analysis: null, execution: { status: "not-run" },
     };
-    const configStatus = value.configuration.fingerprint === options.expectedConfigFingerprint ? "current" : "stale";
+    const configStatus = options?.expectedConfigFingerprint === undefined || value.configuration.fingerprint === options.expectedConfigFingerprint ? "current" : "stale";
     const edges = [
       { path: "apps/store/src/features/orders/ui.ts", kind: "value", runtime: "value", status: "resolved", specifier: "shared/date", fromWorkspaceId: "store", provenance: "analysis.graph.edges" },
       { path: "apps/store/src/features/billing/types.ts", kind: "type", runtime: "erased", status: "resolved", specifier: "shared/types", fromWorkspaceId: "store", provenance: "analysis.graph.edges" },
@@ -80,7 +90,7 @@ function openReportInput(): HTMLTextAreaElement {
 
 function openPlanInput(): HTMLTextAreaElement {
   openReportDialog();
-  fireEvent.click(screen.getByText("Change plan"));
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Change plan" }), { key: "Enter" });
   fireEvent.click(screen.getByText("Paste plan JSON"));
   return screen.getByLabelText("Change plan JSON");
 }
@@ -117,6 +127,47 @@ describe("RepositoryReview", () => {
     createUrl.mockRestore(); click.mockRestore();
   });
 
+  it("compares two imported reports with the shared analyzer contract and explains partial evidence", () => {
+    const { config, baseline } = setup();
+    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    openReportDialog();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Compare reports" }), { key: "Enter" });
+    fireEvent.click(screen.getByText("Paste before report"));
+    fireEvent.change(screen.getByLabelText("Before report JSON"), { target: { value: JSON.stringify(report) } });
+    expect(readAnalysisReviewReport).toHaveBeenCalledWith(JSON.stringify(report));
+    expect(screen.getByText("before report JSON")).toBeTruthy();
+    fireEvent.click(screen.getByText("Paste after report"));
+    const after = { ...report, configuration: { fingerprint: "cfg-2" }, freshness: { status: "current", fingerprint: "input-2" }, diagnostics: [] };
+    fireEvent.change(screen.getByLabelText("After report JSON"), { target: { value: JSON.stringify(after) } });
+    expect(screen.getByText("after report JSON")).toBeTruthy();
+
+    expect(compareAnalysisReports.mock.calls.at(-1)).toEqual([report, after]);
+    fireEvent.click(screen.getAllByText("Evidence")[0]);
+    expect(screen.getAllByText(/New boundary issue/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Finding changes may reflect different scopes/)).toBeTruthy();
+    expect(screen.getByText("Before input: current")).toBeTruthy();
+    expect(screen.getByText("After input: stale")).toBeTruthy();
+    expect(screen.getByText("Analysis scopes differ between the reports.")).toBeTruthy();
+    expect(screen.getByText("Public package entries")).toBeTruthy();
+  });
+
+  it("keeps valid imported reports visible when nested comparison data throws", () => {
+    const { config, baseline } = setup();
+    compareAnalysisReports.mockImplementationOnce(() => { throw new Error("Malformed nested comparison data."); });
+    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    openReportDialog();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Compare reports" }), { key: "Enter" });
+    fireEvent.click(screen.getByText("Paste before report"));
+    fireEvent.change(screen.getByLabelText("Before report JSON"), { target: { value: JSON.stringify(report) } });
+    fireEvent.click(screen.getByText("Paste after report"));
+    fireEvent.change(screen.getByLabelText("After report JSON"), { target: { value: JSON.stringify(report) } });
+
+    expect(screen.getByText("before report JSON")).toBeTruthy();
+    expect(screen.getByText("after report JSON")).toBeTruthy();
+    expect(screen.getByText("comparison unavailable")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Malformed nested comparison data.");
+  });
+
   it("shows config declarations before report import and distinguishes not-run evidence", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
@@ -126,6 +177,7 @@ describe("RepositoryReview", () => {
     expect(screen.getByText("declared")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "API" }));
     expect(screen.getByText(/contract:orders/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Imports" }));
     expect(screen.getAllByText(/not-run/).length).toBeGreaterThan(0);
   });
 
@@ -184,6 +236,15 @@ describe("RepositoryReview", () => {
     expect(screen.getAllByText(/Move the dependency behind a port/).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Search diagnostics"), { target: { value: "RULE-OFF" } });
     expect(screen.queryByText("Import crosses a boundary.")).toBeNull();
+  });
+
+  it("shows the diagnostic filePath when the report uses that field", () => {
+    const { config, baseline } = setup();
+    const reportWithFilePath = { ...report, diagnostics: [{ ...report.diagnostics[0], location: undefined, filePath: "apps/store/src/features/orders/actual.ts", line: 7 }] };
+    render(<RepositoryReview config={config as never} baseline={baseline as never} />);
+    fireEvent.change(openReportInput(), { target: { value: JSON.stringify(reportWithFilePath) } });
+
+    expect(screen.getByText(/actual\.ts:7/)).toBeTruthy();
   });
 
   it("accepts only the R8 change-plan v3 envelope and presents it as review-only", () => {

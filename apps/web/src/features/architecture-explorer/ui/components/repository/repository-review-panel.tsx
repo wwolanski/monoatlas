@@ -1,14 +1,17 @@
-import { UploadIcon } from "@radix-ui/react-icons";
-import { Button } from "@radix-ui/themes";
+import { Tabs } from "@radix-ui/themes";
 import { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { useMemo, useRef, useState } from "react";
 
+import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
+import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+
+import { RepositoryAnalysisComparison } from "@web/features/architecture-explorer/ui/components/repository/repository-analysis-comparison.js";
 import styles from "@web/features/architecture-explorer/ui/components/repository/repository-review.module.css";
 import { downloadJson, edgeOwner, emptyFilters, isRecord, list, matchesFinding, matchesFilters, pretty, text, validateChangePlan } from "@web/features/architecture-explorer/ui/model/repository-review-model.js";
 import type { Filters, JsonRecord, RepositoryReviewProps } from "@web/features/architecture-explorer/ui/model/repository-review.types.js";
 
 import type { AnalysisReviewProjection } from "@repoatlas/analyzer/architecture";
-import type { ChangeEvent, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 
 type EvidenceView = "imports" | "allowedDependencies" | "ports" | "api";
@@ -39,7 +42,7 @@ function Finding({ value }: { value: unknown }): ReactElement {
   return <article className={styles.finding}>
     <div className={styles.findingHeading}><strong>{text(item.ruleId ?? item.code) || "Finding"}</strong><span>{text(item.status ?? item.state ?? item.severity) || "reported"}</span></div>
     <p>{text(item.message) || pretty(value)}</p>
-    <dl><dt>Source</dt><dd>{text(location.file ?? item.file ?? item.path) || "No file location"}{(location.line ?? item.line) ? `:${text(location.line ?? item.line)}` : ""}</dd>
+    <dl><dt>Source</dt><dd>{text(item.filePath ?? location.file ?? item.file ?? item.path) || "No file location"}{(location.line ?? item.line) ? `:${text(location.line ?? item.line)}` : ""}</dd>
       <dt>Provider</dt><dd>{[text(provider.id), text(provider.rule)].filter(Boolean).join(" / ") || text(item.provenance ?? evidence.provenance) || "Analysis report"}</dd>
       <dt>Repair</dt><dd>{text(item.repair) || text(repair.message ?? repair.hint) || (Object.keys(repair).length ? pretty(repair) : "Review the rule contract and evidence above.")}</dd></dl>
     <details><summary>Evidence{chain.length > 0 ? " and chain" : ""}</summary><pre>{pretty(evidence)}</pre>{chain.length > 0 && <pre>{pretty(chain)}</pre>}</details>
@@ -108,36 +111,41 @@ function EvidenceCard({ view, projection, designGraphs, model, filters, onFilter
   };
   return <section className={styles.section} aria-label={labels[view]}>
     <div className={styles.sectionHeading}><div><h3>{labels[view]}</h3><span className={styles.badge}>{text(status)}</span></div><small>{filtered.length} / {values.length}</small></div>
-    <p className={styles.legend}>{legends[view]} Filters only narrow the visible entries in this view.</p>
-    <div className={styles.filters}>
+    <p className={styles.legend}>{legends[view]}</p>
+    {values.length > 0 && <div className={styles.filters}>
       <label>Owner<select aria-label="Filter owner" value={filters.owner} onChange={(event) => onFilterChange({ ...filters, owner: event.target.value })}><option value="">All owners</option>{owners.map((owner) => <option key={owner}>{owner}</option>)}</select></label>
       <label>Search<input aria-label="Search evidence" value={filters.query} onChange={(event) => onFilterChange({ ...filters, query: event.target.value })} /></label>
       <label>Provenance<select aria-label="Filter provenance" value={filters.provenance} onChange={(event) => onFilterChange({ ...filters, provenance: event.target.value })}><option value="">All sources</option>{provenance.map((entry) => <option key={entry}>{entry}</option>)}</select></label>
       <label className={styles.check}><input type="checkbox" checked={filters.runtime} onChange={(event) => onFilterChange({ ...filters, runtime: event.target.checked })} />Runtime</label>
       <label className={styles.check}><input type="checkbox" checked={filters.typeOnly} onChange={(event) => onFilterChange({ ...filters, typeOnly: event.target.checked })} />Type-only</label>
-    </div>
+    </div>}
     <ul className={styles.evidenceList}>{filtered.slice(0, PAGE_SIZE).map((edge, index) => <li key={`${ownerOf(edge)}-${index}`}><code>{pretty(edge)}</code></li>)}</ul>
     {filtered.length > PAGE_SIZE && <p className={styles.legend}>Showing the first {PAGE_SIZE} entries. Narrow the filters to inspect more; export the full report for complete evidence.</p>}
-    {filtered.length === 0 && <p className={styles.empty}>No entries match these filters.</p>}
+    {filtered.length === 0 && <p className={styles.empty}>{values.length ? "No entries match these filters." : view === "imports" && !projection ? "Import a report to see observed dependencies." : "No entries in this evidence."}</p>}
   </section>;
 }
 
 export function RepositoryReviewPanel({ config, baseline, children }: RepositoryReviewProps & { children?: (content: ReactNode) => ReactNode }): ReactNode {
-  const reportInput = useRef<HTMLInputElement>(null);
-  const planInput = useRef<HTMLInputElement>(null);
+  const reads = useRef({ report: 0, plan: 0 });
   const [reportText, setReportText] = useState("");
   const [reportError, setReportError] = useState("");
-  const [rawReportText, setRawReportText] = useState<string | null>(null);
+  const [imported, setImported] = useState<{ source: string; fingerprint: string; projection: AnalysisReviewProjection } | null>(null);
+  const rawReportText = imported?.source ?? null;
   const [planText, setPlanText] = useState("");
   const [planError, setPlanError] = useState("");
   const [plan, setPlan] = useState<JsonRecord | null>(null);
+  const [reviewTab, setReviewTab] = useState("report");
   const [view, setView] = useState<EvidenceView>("imports");
   const [filters, setFilters] = useState<Filters>(emptyFilters);
   const [diagnosticQuery, setDiagnosticQuery] = useState("");
   const [findingsLimit, setFindingsLimit] = useState(PAGE_SIZE);
   const resolvedModel = useMemo(() => resolveRepositoryModel(config), [config]);
   const currentFingerprint = resolvedModel.fingerprint;
-  const projection = useMemo(() => rawReportText === null ? null : readAnalysisReviewReport(rawReportText, { expectedConfigFingerprint: currentFingerprint }), [rawReportText, currentFingerprint]);
+  const projection = useMemo(() => {
+    if (!imported) return null;
+    return currentFingerprint === imported.fingerprint ? imported.projection
+      : readAnalysisReviewReport(imported.projection.report, { expectedConfigFingerprint: currentFingerprint });
+  }, [imported, currentFingerprint]);
   const designComparison = useMemo(() => compareRepositoryDesigns(baseline, config, {
     beforeReport: projection?.report,
     afterReport: projection?.report,
@@ -149,60 +157,65 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
   const visibleFindings = allFindings.filter((item) => matchesFinding(item, diagnosticQuery));
 
   const importReport = (source: string): void => {
-    setReportText(source);
     try {
-      const candidate = JSON.parse(source) as unknown;
-      const validation = readAnalysisReviewReport(candidate, { expectedConfigFingerprint: currentFingerprint });
+      const validation = readAnalysisReviewReport(source, { expectedConfigFingerprint: currentFingerprint });
       if (validation.validation.status === "invalid") {
         setReportError(validation.validation.issues.map((issue) => issue.message).join(" "));
         return;
       }
-      setRawReportText(source);
+      setImported({ source, fingerprint: currentFingerprint, projection: validation });
       setReportError("");
       setFindingsLimit(PAGE_SIZE);
     } catch (error) { setReportError(error instanceof Error ? error.message : "Invalid JSON."); }
   };
-  const onReportFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    importReport(await file.text());
-    event.target.value = "";
+  const onReportFile = async (file: File): Promise<void> => {
+    const id = ++reads.current.report;
+    try {
+      if (file.size > 64 * 1024 * 1024) throw new Error("Open reports over 64 MiB with the report command in Operations.");
+      const source = await file.text();
+      if (id !== reads.current.report) return;
+      importReport(source);
+      setReportText("");
+    } catch (error) {
+      if (id === reads.current.report) setReportError(error instanceof Error ? error.message : "The report could not be opened.");
+    }
   };
   const importPlan = (source: string): void => {
-    setPlanText(source);
     try {
       const result = validateChangePlan(JSON.parse(source) as unknown);
       setPlan(result.plan);
       setPlanError(result.reason);
     } catch (error) { setPlan(null); setPlanError(error instanceof Error ? error.message : "Invalid JSON."); }
   };
-  const onPlanFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    importPlan(await file.text());
-    event.target.value = "";
+  const onPlanFile = async (file: File): Promise<void> => {
+    const id = ++reads.current.plan;
+    try {
+      if (file.size > 64 * 1024 * 1024) throw new Error("Choose a plan smaller than 64 MiB.");
+      const source = await file.text();
+      if (id !== reads.current.plan) return;
+      importPlan(source);
+      setPlanText("");
+    } catch (error) {
+      if (id === reads.current.plan) setPlanError(error instanceof Error ? error.message : "The plan could not be opened.");
+    }
   };
-  const setReportTextAndParse = (value: string): void => { setReportText(value); if (value.trim()) importReport(value); else { setRawReportText(null); setReportError(""); } };
-  const setPlanTextAndParse = (value: string): void => { setPlanText(value); if (value.trim()) importPlan(value); else { setPlan(null); setPlanError(""); } };
+  const setReportTextAndParse = (value: string): void => { reads.current.report += 1; setReportText(value); if (value.trim()) importReport(value); else { setImported(null); setReportError(""); } };
+  const setPlanTextAndParse = (value: string): void => { reads.current.plan += 1; setPlanText(value); if (value.trim()) importPlan(value); else { setPlan(null); setPlanError(""); } };
 
-  const content = <section className={styles.review} aria-label="Analysis report details">
-    <section className={styles.imports} aria-label="Report and plan import">
-      <div className={styles.importPanel}><div className={styles.importActions}><Button size="2" variant="soft" color="gray" onClick={() => reportInput.current?.click()}><UploadIcon />Import report JSON</Button><span>Load a CLI report to inspect findings and observed imports.</span></div><input ref={reportInput} className={styles.hiddenInput} aria-label="Choose report JSON" type="file" accept="application/json,.json" onChange={(event) => void onReportFile(event)} /><details className={styles.disclosure}><summary>Paste report JSON</summary><label>Analysis report JSON<textarea aria-label="Analysis report JSON" value={reportText} onChange={(event) => setReportTextAndParse(event.target.value)} rows={5} /></label></details>
-        {reportError && <p role="alert" className={styles.error}>{reportError}</p>}
+  const review = (reportComparison: ReactElement): ReactElement => <section className={styles.review} aria-label="Analysis report details">
+    <Tabs.Root value={reviewTab} onValueChange={setReviewTab}>
+      <Tabs.List aria-label="Review tools" className={styles.reviewTabs}>
+        <Tabs.Trigger value="report" aria-label="Analysis evidence">Analysis evidence</Tabs.Trigger>
+        <Tabs.Trigger value="comparison" aria-label="Compare reports">Compare reports</Tabs.Trigger>
+        <Tabs.Trigger value="design" aria-label="Design comparison">Design comparison</Tabs.Trigger>
+        <Tabs.Trigger value="plan" aria-label="Change plan">Change plan</Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="report" className={styles.reviewPage}>
+      <div className={styles.importPanel}><FileImportField label="Import report JSON" inputLabel="Choose report JSON" hint="Drop a CLI analysis report · JSON up to 64 MiB" onFile={(file) => void onReportFile(file)} /><details className={styles.disclosure}><summary>Paste report JSON</summary><label>Analysis report JSON<textarea aria-label="Analysis report JSON" value={reportText} onChange={(event) => setReportTextAndParse(event.target.value)} rows={5} /></label></details>
+        {reportError && <InlineNotice tone="error">{reportError}</InlineNotice>}
         {projection && <div className={styles.importMeta}><span>Report version: {projection.source.apiVersion ?? "unknown"}</span><span>Analyzer: {projection.source.analyzerVersion ?? "unknown"}</span><span>Config fingerprint: {projection.source.configFingerprint ?? "unknown"}</span><span>Input fingerprint: {projection.source.inputFingerprint ?? "unknown"}</span><strong data-state={projection.freshness.status}>Configuration: {projection.freshness.configuration.status} · workspace freshness: {projection.freshness.status}</strong><span>Report freshness: {text(projection.source.freshness) || projection.freshness.input.status}</span>
           <button type="button" onClick={() => rawReportText !== null && downloadJson("repoatlas-analysis-report.json", rawReportText)}>Export original report JSON</button></div>}
       </div>
-      <details className={styles.disclosure} aria-label="Change plan">
-        <summary>Change plan</summary>
-        <div className={styles.planImport}><div className={styles.importActions}><Button size="2" variant="soft" color="gray" onClick={() => planInput.current?.click()}><UploadIcon />Import plan JSON</Button></div><input ref={planInput} className={styles.hiddenInput} aria-label="Choose plan JSON" type="file" accept="application/json,.json" onChange={(event) => void onPlanFile(event)} /><details className={styles.disclosure}><summary>Paste plan JSON</summary><label>Change plan JSON<textarea aria-label="Change plan JSON" value={planText} onChange={(event) => setPlanTextAndParse(event.target.value)} rows={5} /></label></details>
-          {planError && <p role={plan ? "status" : "alert"} className={plan ? styles.notice : styles.error}>{planError}</p>}
-          {plan && <div className={styles.importMeta}><span>Version: {text(plan.apiVersion)}</span><span>ID: {text(plan.id)}</span><span>Operations: {planOperations.length}</span><span>Tasks: {planTasks.length}</span><strong>Plan preview · no apply</strong></div>}
-          {plan && <section className={styles.section} aria-label="Change plan contents"><div className={styles.sectionHeading}><h3>Change plan review</h3><span className={styles.badge}>{text(plan.status)}</span></div><p>{text(plan.summary) || "Operations and tasks for review."}</p><div className={styles.planColumns}><div><h4>Operations ({planOperations.length})</h4><pre>{pretty(planOperations)}</pre></div><div><h4>Tasks ({planTasks.length})</h4><pre>{pretty(planTasks)}</pre></div><div><h4>Risks and impact</h4><pre>{pretty({ risks: plan.risks ?? plan.blockers ?? plan.limitations ?? [], impact: plan.impact ?? plan.comparison ?? null })}</pre></div></div></section>}
-        </div>
-      </details>
-    </section>
-    <details className={styles.disclosure} aria-label="Design comparison"><summary>Design comparison</summary><div className={styles.comparison}><p>{designComparison.status}: {designComparison.changes.length} changes · {designComparison.affectedOwners.length} owners · {designComparison.consumers.after.status} consumers · execution: {designComparison.execution.status}</p><p>Manual tasks: {designComparison.manualTasks.length}. This compares declared design; code review remains manual.</p><details className={styles.disclosure}><summary>Impact details</summary><pre>{pretty({ affectedOwners: designComparison.affectedOwners, consumers: designComparison.consumers, systemImpact: designComparison.systemImpact, manualTasks: designComparison.manualTasks })}</pre></details></div></details>
-    <section className={styles.evidence} aria-label="Analysis evidence"><div className={styles.tabs} role="group" aria-label="Evidence views">{views.map((item) => <button type="button" key={item} aria-pressed={view === item} onClick={() => { setView(item); setFilters(emptyFilters); }}>{item === "allowedDependencies" ? "Allowed dependencies" : item === "ports" ? "Ports" : item === "api" ? "API" : "Imports"}</button>)}</div><EvidenceCard view={view} projection={projection} designGraphs={designGraphs} model={resolvedModel} filters={filters} onFilterChange={setFilters} /><StatusLegend projection={projection} /></section>
     {projection && <>
       {projection.validation.status === "invalid" && <section className={styles.error} role="alert">{projection.validation.issues.map((issue) => issue.message).join(" ")}</section>}
       <AnalysisProblems projection={projection} />
@@ -210,10 +223,25 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
         <label className={styles.diagnosticSearch}>Search diagnostics<input aria-label="Search diagnostics" value={diagnosticQuery} onChange={(event) => { setDiagnosticQuery(event.target.value); setFindingsLimit(PAGE_SIZE); }} /></label>
         {visibleFindings.slice(0, findingsLimit).map((item, index) => <Finding key={index} value={item} />)}
         {visibleFindings.length > findingsLimit && <div><p className={styles.legend}>Showing {findingsLimit} of {visibleFindings.length} matching findings. Narrow the search or load more.</p><button type="button" onClick={() => setFindingsLimit((limit) => limit + PAGE_SIZE)}>Load next {PAGE_SIZE}</button></div>}
-        {visibleFindings.length === 0 && <p className={styles.empty}>No findings match this search.</p>}
+        {visibleFindings.length === 0 && <p className={styles.empty}>{diagnosticQuery ? "No findings match this search." : "This report contains no findings."}</p>}
         <p className={styles.legend}>Analysis execution by this panel: {projection.execution.status}.</p></section>
     </>}
-    {!projection && !plan && <p className={styles.empty}>Import a CLI report to review observed imports and execution evidence. Other views show declarations from the current config.</p>}
+    <section className={styles.evidence} aria-label="Analysis evidence"><div className={styles.tabs} role="group" aria-label="Evidence views">{views.map((item) => <button type="button" key={item} aria-pressed={view === item} onClick={() => { setView(item); setFilters(emptyFilters); }}>{item === "allowedDependencies" ? "Allowed dependencies" : item === "ports" ? "Ports" : item === "api" ? "API" : "Imports"}</button>)}</div><EvidenceCard view={view} projection={projection} designGraphs={designGraphs} model={resolvedModel} filters={filters} onFilterChange={setFilters} />{projection && <StatusLegend projection={projection} />}</section>
+      </Tabs.Content>
+      <Tabs.Content value="comparison" className={styles.reviewPage}>{reportComparison}</Tabs.Content>
+      <Tabs.Content value="design" className={styles.reviewPage}>
+        <h3>Changes from the starting design</h3>
+<div className={styles.comparison}><p>{designComparison.status}: {designComparison.changes.length} changes · {designComparison.affectedOwners.length} owners · {designComparison.consumers.after.status} consumers · execution: {designComparison.execution.status}</p><p>Manual tasks: {designComparison.manualTasks.length}. This compares declared design; code review remains manual.</p><details className={styles.disclosure}><summary>Impact details</summary><pre>{pretty({ affectedOwners: designComparison.affectedOwners, consumers: designComparison.consumers, systemImpact: designComparison.systemImpact, manualTasks: designComparison.manualTasks })}</pre></details></div>
+      </Tabs.Content>
+      <Tabs.Content value="plan" className={styles.reviewPage}>
+        <h3>Review a saved change plan</h3>
+<div className={styles.planImport}><FileImportField label="Import plan JSON" inputLabel="Choose plan JSON" hint="Drop a saved change plan · JSON up to 64 MiB" onFile={(file) => void onPlanFile(file)} /><details className={styles.disclosure}><summary>Paste plan JSON</summary><label>Change plan JSON<textarea aria-label="Change plan JSON" value={planText} onChange={(event) => setPlanTextAndParse(event.target.value)} rows={5} /></label></details>
+          {planError && <InlineNotice tone={plan ? "info" : "error"}>{planError}</InlineNotice>}
+          {plan && <div className={styles.importMeta}><span>Version: {text(plan.apiVersion)}</span><span>ID: {text(plan.id)}</span><span>Operations: {planOperations.length}</span><span>Tasks: {planTasks.length}</span><strong>Plan preview · no apply</strong></div>}
+          {plan && <section className={styles.section} aria-label="Change plan contents"><div className={styles.sectionHeading}><h3>Change plan review</h3><span className={styles.badge}>{text(plan.status)}</span></div><p>{text(plan.summary) || "Operations and tasks for review."}</p><div className={styles.planColumns}><div><h4>Operations ({planOperations.length})</h4><pre>{pretty(planOperations)}</pre></div><div><h4>Tasks ({planTasks.length})</h4><pre>{pretty(planTasks)}</pre></div><div><h4>Risks and impact</h4><pre>{pretty({ risks: plan.risks ?? plan.blockers ?? plan.limitations ?? [], impact: plan.impact ?? plan.comparison ?? null })}</pre></div></div></section>}
+        </div>
+      </Tabs.Content>
+    </Tabs.Root>
   </section>;
-  return children ? children(content) : content;
+  return <RepositoryAnalysisComparison>{(comparison) => children ? children(review(comparison)) : review(comparison)}</RepositoryAnalysisComparison>;
 }
