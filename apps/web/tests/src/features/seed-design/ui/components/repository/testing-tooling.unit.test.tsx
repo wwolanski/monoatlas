@@ -19,17 +19,25 @@ describe("repository test tooling", () => {
     });
     const view = render(<TestingTooling config={config} onEdit={onEdit} />);
 
-    fireEvent.change(screen.getByRole("textbox", { name: /Fixture, mock, and support patterns/ }), {
-      target: { value: "**/fixtures/**/*.json\n**/__mocks__/**/*.ts" },
+    expect(screen.getByText("Unit and workspace test files")).toBeInTheDocument();
+    expect(screen.getByText("Fixtures and support").closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(screen.getByText("Fixtures and support"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Fixture, mock, and support patterns 1" }), {
+      target: { value: "**/fixtures/**/*.json" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save discovery patterns" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add fixture, mock, and support patterns" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Fixture, mock, and support patterns 2" }), {
+      target: { value: "**/__mocks__/**/*.ts" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save patterns" }));
     expect((config.tooling as TestTooling).testing.supportPatterns).toEqual(["**/fixtures/**/*.json", "**/__mocks__/**/*.ts"]);
 
-    fireEvent.change(screen.getByRole("textbox", { name: /Package path/ }), { target: { value: "packages/money" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add package settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Package test settings" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /New package path/ }), { target: { value: "packages/money" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add package" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Test environment" }), { target: { value: "jsdom" } });
     fireEvent.change(screen.getByRole("combobox", { name: "Coverage" }), { target: { value: "none" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save package test settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save package settings" }));
     expect((config.tooling as TestTooling).testing.packages).toEqual([{ path: "packages/money", source: "src", tests: "tests", environment: "jsdom", coverage: "none" }]);
 
     view.rerender(<TestingTooling config={config} onEdit={onEdit} />);
@@ -43,8 +51,9 @@ describe("repository test tooling", () => {
     const config = { ...seedConfig, tooling: { ...tooling, paths: { ...tooling.paths, packages: "packages" } } };
     const onEdit = vi.fn(() => null);
     render(<TestingTooling config={config} onEdit={onEdit} />);
-    fireEvent.change(screen.getByRole("textbox", { name: /Package path/ }), { target: { value: "packages/../outside" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add package settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Package test settings" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /New package path/ }), { target: { value: "packages/../outside" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add package" }));
     expect(screen.getByRole("status")).toHaveTextContent("normalized repository-relative directory");
     expect(onEdit).not.toHaveBeenCalled();
   });

@@ -1,14 +1,14 @@
-import { FileTextIcon } from "@radix-ui/react-icons";
 import { clientTestingCatalog, resolveClientApplication, resolveClientTesting } from "@repoatlas/analyzer/architecture";
 
 import { ArchitectureChoiceSelect } from "@web/shared/ui/components/architecture/architecture-choice-select.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 
-import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
+import styles from "@web/features/seed-design/ui/components/configuration/configuration-tests.module.css";
 
-import type { ClientTestingOptions } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
+
+const testFile = /\.(?:test|spec)\.(?:[cm]?[jt]sx?)$/;
 
 export function ConfigurationTests({ project, setClientTesting, setClientTestingEnabled, projectionError }: Pick<ConfigurationProps, "project" | "setClientTesting" | "setClientTestingEnabled" | "projectionError">): ReactElement {
   const application = resolveClientApplication(project.design.applications);
@@ -18,53 +18,73 @@ export function ConfigurationTests({ project, setClientTesting, setClientTesting
   const e2eRoot = `${testRoot}/e2e`;
   const applicationError = projectionError && (projectionError.startsWith("applications.") || projectionError.startsWith("Invalid application identity") || projectionError.includes("exactly one application")) ? projectionError : null;
   const clientFiles = enabled ? project.entries.filter((entry) => entry.kind === "file" &&
-    entry.path.startsWith(`${testRoot}/`) && !entry.path.startsWith(`${e2eRoot}/`)) : [];
-  const browserFiles = project.entries.filter((entry) => entry.kind === "file" && entry.path.startsWith(`${e2eRoot}/`));
+    entry.path.startsWith(`${testRoot}/`) && !entry.path.startsWith(`${e2eRoot}/`) && testFile.test(entry.path)) : [];
+  const browserFiles = project.entries.filter((entry) => entry.kind === "file" && entry.path.startsWith(`${e2eRoot}/`) && testFile.test(entry.path));
   const preview = (path: string): string | undefined => project.entries.find((entry) => entry.kind === "file" && entry.path === path)?.content;
   const config = testing ? preview(testing.configFile) : undefined;
   const setup = testing ? preview(testing.setupFile) : undefined;
 
-  return <div className={`${layoutStyles["configuration-tests"]}`}>
-    <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["module-config-section"]}`}>
-      {applicationError && <p className={layoutStyles["configuration-field-error"]} role="alert">{applicationError}</p>}
-      <div className={`${layoutStyles["module-card"]}`} role="group" aria-label="React seed tests">
-        <div className={`${layoutStyles["module-card-heading"]}`}><SemanticMark className={layoutStyles["configuration-semantic-mark"]} identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /><h4>React seed tests</h4><span className={`${layoutStyles["decision-scope"]}`}>{clientTestingCatalog.scope}</span></div>
-        <p className={`${layoutStyles["module-card-description"]}`}>Generate Vitest configuration and test files for this React application.</p>
-        <p className={layoutStyles["configuration-field-hint"]}>These choices belong to application <code>{application.id}</code> and affect {clientTestingCatalog.affects.join(", ")}.</p>
-        <button className={`${layoutStyles["capability-switch"]}`} type="button" role="switch" aria-label="Manage Vitest tests" aria-checked={enabled} onClick={() => setClientTestingEnabled(!enabled)}><span>{enabled ? "On" : "Off"}</span><span className={`${layoutStyles["switch-track"]}`} aria-hidden="true"><span className={`${layoutStyles["switch-thumb"]}`} /></span></button>
-        {enabled ? <>
-        {Object.entries(clientTestingCatalog.decisions).map(([key, decision]) => {
-          const value = application.testing?.[key as keyof ClientTestingOptions] ?? clientTestingCatalog.defaults[key as keyof ClientTestingOptions];
-          const selected = decision.options[value];
-          return <div className={`${layoutStyles["module-decision"]}`} key={key}>
-            <div className={`${layoutStyles["module-decision-heading"]}`}><span>{decision.label}</span><span className={`${layoutStyles["decision-scope"]}`}>{clientTestingCatalog.scope}</span></div>
-            <ArchitectureChoiceSelect label={decision.label} value={value} choices={Object.entries(decision.options).map(([choice, definition]) => ({
-              value: choice, label: definition.label,
-            }))} onValueChange={(next) => setClientTesting(key as keyof ClientTestingOptions, next)} />
-            <p className={layoutStyles["configuration-field-hint"]}>{selected?.description ?? decision.description}</p>
-          </div>;
-        })}
-        </> : <p className={layoutStyles["configuration-field-hint"]} role="status">Vitest test management is disabled for this application. RepoAtlas will not generate or manage its Vitest files, dependencies, or commands. Browser journeys remain independently seeded under <code>{e2eRoot}/</code>.</p>}
-      </div>
-      <p className={layoutStyles["configuration-field-hint"]}>Browser journeys stay separate under <code>{e2eRoot}/</code>{enabled ? "; they are excluded from Vitest discovery and client coverage." : ". Their Playwright setup is managed independently."}</p>
+  return <div className={styles.root}>
+    {applicationError && <p role="alert">{applicationError}</p>}
+    <section className={styles.card} aria-label="React seed tests">
+      <header className={styles.cardHeading}>
+        <div className={styles.title}>
+          <h3><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} />React seed tests</h3>
+          <p>Generate Vitest configuration and test files for <code>{application.id}</code>.</p>
+        </div>
+        <button className={styles.switch} type="button" role="switch" aria-label="Manage Vitest tests" aria-checked={enabled} onClick={() => setClientTestingEnabled(!enabled)}>
+          <span>{enabled ? "On" : "Off"}</span>
+        </button>
+      </header>
+      {enabled ? <>
+        <dl className={styles.fixedOptions}>
+          <div className={styles.fixedOption}><dt>Runner</dt><dd>Vitest</dd></div>
+          <div className={styles.fixedOption}><dt>Layout</dt><dd>Mirrored</dd></div>
+          <div className={styles.fixedOption}><dt>Environment</dt><dd>jsdom</dd></div>
+        </dl>
+        <div className={styles.coverage}>
+          <div className={styles.coverageLabel}>Coverage
+            <small>{clientTestingCatalog.decisions.coverage.options[application.testing?.coverage ?? clientTestingCatalog.defaults.coverage]?.description}</small>
+          </div>
+          <ArchitectureChoiceSelect label="Coverage" value={application.testing?.coverage ?? clientTestingCatalog.defaults.coverage}
+            choices={Object.entries(clientTestingCatalog.decisions.coverage.options).map(([value, definition]) => ({ value, label: definition.label }))}
+            onValueChange={(value) => setClientTesting("coverage", value)} />
+        </div>
+      </> : <p className={styles.disabled} role="status">Vitest test management is disabled for this application. Browser journeys remain independently managed under <code>{e2eRoot}/</code>.</p>}
     </section>
-    {testing && <section className={`${layoutStyles["configuration-section"]}`}>
-      <h3 className={layoutStyles["configuration-section-label"]}>RUN COMMANDS</h3>
-      <dl className={`${layoutStyles["configuration-test-commands"]}`}>
-        {Object.entries(testing.commands).map(([name, command]) => <div key={name}><dt>{name}</dt><dd><code>{command}</code></dd></div>)}
-      </dl>
+
+    {testing && <section className={styles.card} aria-label="Generated test files">
+      <div className={styles.title}>
+        <h3>Generated files</h3>
+        <p>{clientFiles.length} application {clientFiles.length === 1 ? "test" : "tests"} · {browserFiles.length} browser {browserFiles.length === 1 ? "journey" : "journeys"}</p>
+      </div>
+      <details className={styles.details}>
+        <summary>Test files · {clientFiles.length}</summary>
+        <ul data-testid="configuration-test-files" className={styles.files}>{clientFiles.map((entry) => <li key={entry.path}><code>{entry.path}</code></li>)}</ul>
+      </details>
+      <details className={styles.details}>
+        <summary>Browser journeys · {browserFiles.length}</summary>
+        <ul className={styles.files}>{browserFiles.map((entry) => <li key={entry.path}><code>{entry.path}</code></li>)}</ul>
+      </details>
+      <details className={styles.details}>
+        <summary>Runner configuration</summary>
+        <p className={styles.browserPath}><code>{testing.configFile}</code> · <code>{testing.setupFile}</code></p>
+        <pre className={styles.code}><code>{config ?? "Configuration is not included in this projection."}</code></pre>
+        <pre className={styles.code}><code>{setup ?? "Setup is not included in this projection."}</code></pre>
+      </details>
+      <details className={styles.details}>
+        <summary>Run commands</summary>
+        <dl className={styles.commands}>{Object.entries(testing.commands).map(([name, command]) => <div key={name}><dt>{name}</dt><dd><code>{command}</code></dd></div>)}</dl>
+      </details>
+      <p className={styles.browserPath}>Browser journeys live in <code>{e2eRoot}/</code> and run separately from Vitest.</p>
     </section>}
-    {testing && <section className={`${layoutStyles["configuration-section"]}`}>
-      <h3 className={layoutStyles["configuration-section-label"]}>GENERATED FILES</h3>
-      <p className={layoutStyles["configuration-field-hint"]}><code>{testing.root}/</code> · {clientFiles.length} client files · {browserFiles.length} browser files under <code>{testing.e2eRoot}/</code></p>
-      <ul data-testid="configuration-test-files" className={`${layoutStyles["configuration-test-files"]}`}>{clientFiles.filter((entry) => entry.path.endsWith(".test.ts") || entry.path.endsWith(".test.tsx") || entry.path.endsWith(".spec.ts") || entry.path.endsWith(".spec.tsx")).map((entry) => <li key={entry.path}><FileTextIcon aria-hidden="true" /><code>{entry.path}</code></li>)}</ul>
-      <details><summary>{testing.configFile}</summary><pre><code>{config ?? "Configuration is not included in this projection."}</code></pre></details>
-      <details><summary>{testing.setupFile}</summary><pre><code>{setup ?? "Setup is not included in this projection."}</code></pre></details>
-    </section>}
-    {!testing && <section className={`${layoutStyles["configuration-section"]}`}>
-      <h3 className={layoutStyles["configuration-section-label"]}>BROWSER JOURNEYS</h3>
-      <p className={layoutStyles["configuration-field-hint"]}><code>{e2eRoot}/</code> · {browserFiles.length} independently managed browser journey files.</p>
-      <ul data-testid="configuration-test-files" className={`${layoutStyles["configuration-test-files"]}`}>{browserFiles.map((entry) => <li key={entry.path}><FileTextIcon aria-hidden="true" /><code>{entry.path}</code></li>)}</ul>
+    {!testing && <section className={styles.card} aria-label="Browser journeys">
+      <div className={styles.title}><h3>Browser journeys</h3><p>Managed separately from the generated Vitest suite.</p></div>
+      <p className={styles.browserPath}><code>{e2eRoot}/</code> · {browserFiles.length} files</p>
+      <details className={styles.details}>
+        <summary>Browser journeys · {browserFiles.length}</summary>
+        <ul data-testid="configuration-test-files" className={styles.files}>{browserFiles.map((entry) => <li key={entry.path}><code>{entry.path}</code></li>)}</ul>
+      </details>
     </section>}
   </div>;
 }
