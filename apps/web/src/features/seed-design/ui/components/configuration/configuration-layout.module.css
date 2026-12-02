@@ -19,9 +19,10 @@
 .configuration-content { flex: 1; min-width: 0; overflow: auto; padding: 0 16px 20px; }
 .configuration-content[hidden] { display: none; }
 .configuration-category-heading { margin: 0 -16px 16px; }
-.configuration-category-heading + div > .configuration-section:first-child { margin-top: 0; }
+
 .configuration-section { margin: 26px 20px 0; }
 .configuration-content .configuration-section { margin: 20px 0 0; }
+.configuration-content .configuration-category-heading + .configuration-section, .configuration-category-heading + div > .configuration-section:first-child { margin-top: 0; }
 .configuration-section + .configuration-section { border-top: 1px solid var(--border); padding-top: 24px; }
 .configuration-content .configuration-section + .configuration-section { padding-top: 20px; }
 .configuration-section > .configuration-field:first-of-type { margin-top: 0; }
@@ -113,17 +114,22 @@
 .seed-preset-description { margin-top: -3px; }
 .seed-preset-apply { justify-self: start; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); padding: 7px 10px; font-size: 10px; }
 .seed-preset-apply:disabled { opacity: .5; }
-.projectProfile, .featureRow, .add-feature-form, .workspaceFields { display: flex; align-items: center; gap: 8px; }
-.projectProfile { gap: 10px; }
+.seed-workspace-list + button { margin-top: 8px; }
+.seed-workspace-list { display: grid; gap: 7px; margin: 10px 0 0; padding: 0; list-style: none; }
+.seed-workspace-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 10px; }
+.seed-workspace-list li > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.seed-workspace-list small { color: var(--muted); font-size: 9px; }
+.repository-seed-fields { display: grid; gap: 10px; }
+.repository-seed-fields .configuration-field { margin: 0; }
+.repository-seed-fields select { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); padding: 8px; font: inherit; font-size: 11px; }
+.projectProfile, .workspaceFields { display: flex; align-items: center; gap: 8px; }
+.projectProfile { gap: 10px; margin-bottom: 16px; }
 .platformIcon { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 6px; background: var(--blue-3); color: var(--blue-11); }
 .projectProfile > div { flex: 1; }
 .projectProfile strong, .projectProfile small { display: block; }
 .projectProfile strong { font-size: 13px; font-weight: 600; }
 .projectProfile small { color: var(--muted); font: var(--type-helper); }
-.featureRow { align-items: end; }
-.featureRow > button { flex-shrink: 0; margin: 0 0 2px; }
-.add-feature-form { margin-top: 8px; }
-.add-feature-form > :first-child, .workspaceFields > label { flex: 1; min-width: 0; }
+.workspaceFields > label { flex: 1; min-width: 0; }
 .workspaceFields { align-items: start; }
 .derivedPaths { margin-top: 10px; }
 .derivedPaths summary { cursor: pointer; color: var(--muted); font: var(--type-helper); }

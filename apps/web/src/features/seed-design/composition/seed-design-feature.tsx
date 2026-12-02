@@ -1,5 +1,5 @@
 import { compareArchitectureTransitions, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
-import { useMemo, type ReactElement, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { useContext } from "react";
 import { useStore } from "zustand";
 
@@ -10,10 +10,13 @@ import { createSeedDesignStore } from "@web/features/seed-design/application/sta
 import { repositoryExplorerProject } from "@web/features/seed-design/application/use-cases/repository-explorer-project.js";
 import { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/infrastructure/storage/workspace-draft-storage.js";
 import { Configuration } from "@web/features/seed-design/ui/components/configuration/configuration-panel.js";
+import { ConfigurationUnitSwitcher } from "@web/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
+import { RepositorySeed } from "@web/features/seed-design/ui/components/configuration/repository-seed.js";
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
+import { RepositoryProject } from "@web/features/seed-design/ui/components/repository/repository-project.js";
 import { RepositoryWorkspaceControls } from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.js";
-import { StructureSidebar } from "@web/features/seed-design/ui/components/repository/structure-sidebar.js";
+import { OwnerConfiguration, StructureSidebar } from "@web/features/seed-design/ui/components/repository/structure-sidebar.js";
 import { useSeedDesign } from "@web/features/seed-design/ui/hooks/application-state/use-seed-design.js";
 import { usePolicyNavigation } from "@web/features/seed-design/ui/hooks/ui-state/use-policy-navigation.js";
 import { useWorkspaceDraft } from "@web/features/seed-design/ui/hooks/use-workspace-draft.js";
@@ -86,23 +89,47 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const navigation = usePolicyNavigation(state.setActiveFeatureName, policyModel, state.activeFeatureName, contextId);
   const reference = state.project.references.find((item) => item.nodes.some((node) => node.role === "feature" && node.owner === state.activeFeatureName)) ?? state.project.references[0];
   const error = repository.error ?? (repository.clientEditable ? state.projectionError : null);
-  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={activeOwner?.root} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
-    text={repository.text} notice={repository.notice} error={error} onSelectPath={actions.selectPath} onEdit={actions.edit} onReplaceText={actions.replaceText} onImportText={actions.importText}>{({ scopeControl, saveStatus, repositoryActions }) => {
-  const sidebar = <StructureSidebar client={repository.clientEditable} disabled={Boolean(repository.error)} scopeControl={scopeControl} saveStatus={saveStatus}>
-    {repository.clientEditable && reference ? <Configuration key={repository.activeApplicationId ? repository.config.applications[repository.activeApplicationId].workspaceId : contextId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
-    repositoryWorkspace repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
-    previousProject={state.lastChange?.before.project}
-    setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
-    reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <RepositoryOwnerEditor key={activeOwner?.kind === "node-server" ? contextId + ":" + activeOwner.root : `${activeOwner?.root}:${repository.reference.fingerprint}`} config={repository.config} reference={repository.reference} owner={activeOwner} inspection={repository.inspection} onSelect={actions.selectPath} onEdit={actions.edit} />
-    }
+  const [repositoryScope, setRepositoryScope] = useState(false);
+  const panelOwner = repositoryScope ? undefined : activeOwner;
+  const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
+  const selectPath = (path: string): void => {
+    setRepositoryScope(false);
+    actions.selectPath(path);
+  };
+  return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => setRepositoryScope(true)} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
+    text={repository.text} notice={repository.notice} error={error} onSelectPath={selectPath} onEdit={(update, path) => {
+      const problem = actions.edit(update, path);
+      if (!problem && path !== undefined) setRepositoryScope(false);
+      return problem;
+    }} onReplaceText={actions.replaceText} onImportText={actions.importText}>{({ scopeControl, saveStatus, repositoryActions, onLoadSystem }) => {
+  const sidebar = <StructureSidebar>
+    {panelOwner && repository.clientEditable && reference ? <Configuration key={repository.config.applications[panelOwner.id].workspaceId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
+      repositoryWorkspace repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
+      selectedFeaturePath={repository.inspection.unitId ? repository.selectedPath : undefined} onSelectFeaturePath={selectPath}
+      previousProject={state.lastChange?.before.project}
+      setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
+      reference={reference} decisionRecord={reference.decisionRecord} /> :
+      <OwnerConfiguration key={panelOwner ? contextId : "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+        hasChoices={Boolean(repository.inspection.options)}
+        unitControl={panelApplication && panelApplication.units.length > 1 && repository.inspection.unitId &&
+          <ConfigurationUnitSwitcher kind={panelApplication.profile.id === "node-server" ? "module" : "feature"} active={repository.inspection.unitId}
+            names={panelApplication.units.map((unit) => unit.id)} onChange={(name) => {
+              const unit = panelApplication.units.find((entry) => entry.id === name);
+              if (unit) selectPath(unit.path);
+            }} />}>
+        {(section) => panelOwner
+          ? <RepositoryOwnerEditor key={panelOwner.kind === "node-server" ? panelOwner.root : repository.reference.fingerprint} section={section} config={repository.config} application={panelApplication} owner={panelOwner} inspection={repository.inspection} onSelect={selectPath} onEdit={actions.edit} />
+          : section === "seed"
+            ? <RepositorySeed activeClient={repository.clientEditable ? state.project : null} config={repository.config} seedProject={repository.seedProject} seedError={repository.seedError} activeApplicationId={repository.activeApplicationId} activeFeatureName={state.activeFeatureName} onLoadSystem={onLoadSystem} onEdit={actions.editClientSeed} />
+            : <RepositoryProject config={repository.config} owners={owners} onSelect={selectPath} onEdit={actions.edit} />}
+      </OwnerConfiguration>}
   </StructureSidebar>;
-  return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: actions.selectPath, repositoryActions,
+  return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: selectPath, repositoryActions,
     repositoryInspection: repository.inspection, repositoryReference: repository.reference,
     repositoryConfig: repository.config, repositoryBaseline: repository.baseline, repositoryValid: !error,
     activeFeatureName: state.activeFeatureName, featureCount: repository.reference.applications.reduce((sum, app) => sum + app.units.length, 0),
     projectionError: error ?? repository.seedError, sidebar, policyModel, contractEdit, contractTransitions,
-    policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: navigation.onConfigureDecision,
+    policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: (decisionId, owner) => { setRepositoryScope(false); navigation.onConfigureDecision(decisionId, owner); },
     policyProjectionNotice: navigation.policyProjectionNotice, onDismissPolicyProjectionNotice: navigation.onDismissPolicyProjectionNotice,
     exportAction: <SeedDialog selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} project={repository.seedProject} disabled={Boolean(error)} /> });
   }}</RepositoryWorkspaceControls>;

@@ -147,8 +147,8 @@ test("keeps configuration available and scopes policy effects to the selected fe
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
-  await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
+  await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await configuration.getByRole("combobox", { name: "React local state policy", exact: true }).click();
   await page.getByRole("radio", { name: "Components + presentation hooks", exact: true }).click();
   const trigger = configuration.getByRole("button", { name: "Policy effects for React local state policy", exact: true });

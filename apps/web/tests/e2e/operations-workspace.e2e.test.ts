@@ -123,6 +123,8 @@ test("previews a seed, lets the user cancel review, then writes only after confi
   const workspace = await startWorkspace(targetRoot);
   try {
     await page.goto(`${workspace.origin}/structure.html`);
+    await page.getByRole("tab", { name: "Project", exact: true }).click();
+    await page.getByRole("button", { name: "orders", exact: true }).click();
     await page.getByRole("textbox", { name: "Feature name", exact: true }).fill("dispatch");
     const designDownload = page.waitForEvent("download");
     await page.getByRole("link", { name: "Export design JSON", exact: true }).click();

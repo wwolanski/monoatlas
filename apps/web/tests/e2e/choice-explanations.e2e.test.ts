@@ -10,7 +10,7 @@ import { expect, test } from "@playwright/test";
 
 import type { Page } from "@playwright/test";
 
-import { setSwitchState } from "./helpers.js";
+import { selectRepositorySeedSettings, setSwitchState } from "./helpers.js";
 
 async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
@@ -166,26 +166,28 @@ test("explains blocked capabilities and profiles with human labels", async ({ pa
 
 test("explains example prerequisites while allowing neutral starters to be excluded", async ({ page }) => {
   await page.goto("/structure.html");
-  await category(page, "Seed");
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("orders");
   await page.getByRole("button", { name: "Info: Orders API example", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Why is this choice unavailable?" });
   await expect(dialog).toContainText("TanStack Query v5");
   await expect(dialog).toContainText("Server cache");
   await expect(dialog).toContainText("Backend integration");
   await page.keyboard.press("Escape");
+  await page.getByLabel("Active owner", { exact: true }).selectOption("client");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  await category(page, "Seed");
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("orders");
   const productFilters = page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true });
   await productFilters.check();
-  await category(page, "Project");
   const includeStarters = page.getByRole("checkbox", { name: "Include neutral starter files", exact: true });
   await includeStarters.uncheck();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await includeStarters.check();
-  await category(page, "Seed");
   await expect(productFilters).toBeChecked();
-  await category(page, "Project");
   const model = page.getByRole("checkbox", { name: "Include starter file client/src/features/orders/ui/state/store/state.ts", exact: true });
   await expect(model).toBeEnabled();
   await model.uncheck();

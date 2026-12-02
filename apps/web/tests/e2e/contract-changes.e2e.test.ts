@@ -7,6 +7,7 @@
  */
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { selectRepositorySeedSettings } from "./helpers.js";
 
 async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
@@ -131,8 +132,8 @@ test("does not record semantically unchanged feature and starter selections", as
   expect(initialCount).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
-  await category(page, "Project");
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("billing");
   await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).uncheck();
 
   const reopened = await openChanges(page);

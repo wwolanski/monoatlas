@@ -17,6 +17,7 @@ interface RepositoryWorkspaceControlsProps {
   persistence: WorkspaceDraftPersistence;
   owners: ReadonlyMap<string, WorkspaceOwner>;
   activeOwnerRoot?: string;
+  onSelectRepository: () => void;
   config: RepositoryModelConfig;
   reference: RepositoryModelReference;
   selectedPath: string;
@@ -27,12 +28,12 @@ interface RepositoryWorkspaceControlsProps {
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
   onReplaceText: (text: string) => void;
   onImportText: (text: string) => void;
-  children: (slots: { scopeControl: ReactNode; saveStatus: ReactNode; repositoryActions: ReactNode }) => ReactNode;
+  children: (slots: { scopeControl: ReactNode; saveStatus: ReactNode; repositoryActions: ReactNode; onLoadSystem: () => void }) => ReactNode;
 }
 
 const downloadJson = (source: string): string => `data:application/json;charset=utf-8,${encodeURIComponent(`${source}\n`)}`;
 
-export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
+export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, onSelectRepository, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
   const [dialog, setDialog] = useState<"configuration" | "add" | "browse" | null>(null);
   const [search, setSearch] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
@@ -83,11 +84,12 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     </Tooltip>
   ) : null;
   const noticeIsError = Boolean(importError || notice?.startsWith("Import rejected:") || notice?.startsWith("Change rejected:"));
+  const repositoryOption = owners.has(".") ? "" : ".";
   const scopeControl = <section className={styles.scopeControl} aria-label="Configuration scope">
     <div className={styles.scopeRow}>
-      <label className={styles.scopeLabel} htmlFor={ownerSelectId}>Owner</label>
-      <select ref={ownerSelect} id={ownerSelectId} aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerRoot ?? "."} disabled={Boolean(error)} onChange={(event) => onSelectPath(event.target.value)}>
-        {!owners.has(".") && <option value=".">Repository settings</option>}
+      <label className={styles.scopeLabel} htmlFor={ownerSelectId}>Scope</label>
+      <select ref={ownerSelect} id={ownerSelectId} aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerRoot ?? repositoryOption} disabled={Boolean(error)} onChange={(event) => event.target.value === repositoryOption ? onSelectRepository() : onSelectPath(event.target.value)}>
+        <option value={repositoryOption}>Repository settings</option>
         {[...owners.values()].map((owner) => <option key={owner.root} value={owner.root}>{owner.id} · {workspaceKindLabels[owner.kind]}</option>)}
       </select>
       <div className={styles.scopeActions}>
@@ -131,7 +133,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
   </>;
   const title = dialog === "add" ? "Add application or package" : dialog === "browse" ? "Browse repository" : "Repository configuration";
   return <Dialog.Root open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-    {children({ scopeControl, saveStatus, repositoryActions })}
+    {children({ scopeControl, saveStatus, repositoryActions, onLoadSystem: loadFullSystemExample })}
     <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={dialog === "add" ? "490px" : "800px"} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current?.isConnected ? returnFocus.current : ownerSelect.current)?.focus(); }}>
       <div className={styles.dialogHeading}><Dialog.Title>{title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
       <Dialog.Description className={dialog === "add" ? styles.srOnly : styles.description}>{dialog === "add" ? "Select a workspace type and enter its ID." : dialog === "browse" ? "Select an application, package or directory to configure or inspect." : "Edit the complete design used by the configuration panels and seed export."}</Dialog.Description>

@@ -7,7 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { setSwitchState } from "./helpers.js";
+import { selectRepositorySeedSettings, setSwitchState } from "./helpers.js";
 
 import type { Locator, Page } from "@playwright/test";
 
@@ -76,8 +76,11 @@ test("keeps the local-state function-role condition under both policies with unc
   await choose(page, "Presentation model placement", "Model directory");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  await category(page, "Seed");
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("orders");
   await page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true }).check();
+  await page.getByLabel("Active owner", { exact: true }).selectOption("client");
   await category(page, "UI");
   await choose(page, localState, "Components only");
   await expect(page.getByRole("combobox", { name: "Presentation hooks placement", exact: true })).toHaveCount(0);
@@ -191,7 +194,9 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath("optional-model.png"), animations: "disabled" });
 
-  await category(page, "Project");
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("orders");
   await page.getByRole("checkbox", { name: "Include neutral starter files", exact: true }).uncheck();
   await page.getByRole("button", { name: "Seed output", exact: true }).click();
   await expect(page.getByRole("button", { name: `Inspect ${ui}/model/view-model.ts`, exact: true })).toHaveCount(0);
@@ -224,12 +229,14 @@ test("closes a removed projection owner with an explanation and keeps another fe
   await page.goto("/structure.html");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
-  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await category(page, "UI");
+  await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await choose(page, localState, "Components + presentation hooks");
   await showLocalState(page);
   await category(page, "Project");
+  await page.getByRole("button", { name: "orders", exact: true }).click();
   await page.getByRole("button", { name: "Remove feature orders", exact: true }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(projection(page)).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /projection/i })).toBeVisible();
   await category(page, "UI");
@@ -243,6 +250,7 @@ test("clears the projection when switching feature and does not restore it on re
   await page.goto("/structure.html");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
+  await category(page, "UI");
   await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await showLocalState(page);
   await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");

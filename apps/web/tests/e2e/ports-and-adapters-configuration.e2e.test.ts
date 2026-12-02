@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { createActiveClientSeedDesign, readRepositoryDesign } from "./helpers.js";
+import { createActiveClientSeedDesign, readRepositoryDesign, selectRepositorySeedSettings } from "./helpers.js";
 
 test("keeps ports and adapters local to the selected feature in the tree and exported design", async ({ page }) => {
   await page.goto("/structure.html");
@@ -43,8 +43,11 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await ports.click();
   await expect(ports).toBeChecked();
 
-  await configuration.getByRole("tab", { name: "Seed", exact: true }).click();
+  await selectRepositorySeedSettings(page);
+  await page.getByLabel("Seed target application", { exact: true }).selectOption("client");
+  await page.getByLabel("Seed target feature", { exact: true }).selectOption("billing");
   await configuration.getByRole("checkbox", { name: "Include Injected operation example for billing", exact: true }).check();
+  await page.getByLabel("Active owner", { exact: true }).selectOption("client");
   await configuration.getByRole("tab", { name: "Application", exact: true }).click();
   const declarations = configuration.getByTestId("ports-adapters-declarations");
   await expect(declarations).toContainText("Declared example relationships · not run");

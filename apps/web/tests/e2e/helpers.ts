@@ -57,6 +57,11 @@ export async function closeRepositoryActions(page: Page): Promise<void> {
   }
 }
 
+export async function selectRepositorySeedSettings(page: Page): Promise<void> {
+  await page.getByLabel("Active owner", { exact: true }).selectOption({ label: "Repository settings" });
+  await page.getByRole("tab", { name: "Seed", exact: true }).click();
+}
+
 export function repositoryDesignExportLink(page: Page): Locator {
   return page.getByLabel("Export design JSON", { exact: true });
 }

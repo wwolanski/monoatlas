@@ -330,8 +330,9 @@ test("creates a server and changes a package distribution through the owner pane
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(owner).toHaveValue("packages/api-types");
   await expect(sidebar.locator("textarea")).toHaveCount(0);
+  await sidebar.getByRole("tab", { name: "Project", exact: true }).click();
   await page.getByRole("combobox", { name: "Distribution" }).selectOption("source");
-  await page.getByRole("button", { name: "Save package policy" }).click();
+  await page.getByRole("button", { name: "Save package", exact: true }).click();
   const design = await visibleDesignExport(page);
   expect(design.config.applications.billing.rules).toEqual(rules);
   expect(design.config.packages["api-types"].contract).toMatchObject({ kind: "contracts", distribution: "source" });

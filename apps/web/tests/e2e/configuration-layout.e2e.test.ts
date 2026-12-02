@@ -66,6 +66,8 @@ for (const width of [1280, 1440, 1920]) {
     const sidebarBounds = (await sidebar.boundingBox())!;
     const scopeBounds = (await scopeControl.boundingBox())!;
     const shellBounds = (await shell.boundingBox())!;
+    const activeOwner = sidebar.getByLabel("Active owner", { exact: true });
+    const initialOwner = await activeOwner.inputValue();
     expect(Math.abs(shellBounds.x - sidebarBounds.x)).toBeLessThan(1);
     expect(Math.abs(shellBounds.y - sidebarBounds.y)).toBeLessThan(1);
     expect(scopeBounds.height).toBeLessThanOrEqual(64);
@@ -73,13 +75,12 @@ for (const width of [1280, 1440, 1920]) {
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
 
     const heightsByInstruction = new Map<string | null, number>();
-    for (const name of ["Project", "Application", "Backend", "State", "UI", "Seed", "Client tests"]) {
+    for (const name of ["Project", "Application", "Backend", "State", "UI", "Client tests"]) {
       await shell.getByRole("tab", { name, exact: true }).click();
       const category = shell.getByRole("tabpanel", { name, exact: true });
       const categoryHeader = (await category.locator("header").boundingBox())!;
       const categoryBounds = (await category.boundingBox())!;
       const firstContent = name === "Project" ? category.getByRole("group", { name: "Application platform" })
-        : name === "Seed" ? category.getByRole("heading", { name: "REPOSITORY SEED PRESET", exact: true })
         : category.getByRole("group").first();
       const firstContentBounds = (await firstContent.boundingBox())!;
       expect(Math.abs(firstContentBounds.y - categoryHeader.y - categoryHeader.height - 16)).toBeLessThan(1);
@@ -92,6 +93,19 @@ for (const width of [1280, 1440, 1920]) {
       expect(await category.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       await shell.screenshot({ path: testInfo.outputPath(`configuration-${name.toLowerCase().replaceAll(" ", "-")}-${width}.png`), animations: "disabled" });
     }
+
+    await activeOwner.selectOption({ label: "Repository settings" });
+    await shell.getByRole("tab", { name: "Seed", exact: true }).click();
+    const seedPanel = shell.getByRole("tabpanel", { name: "Seed", exact: true });
+    const seedHeading = seedPanel.locator("header");
+    const seedFirstContent = seedPanel.getByRole("heading", { name: "Repository seed", exact: true });
+    const seedPanelBounds = (await seedPanel.boundingBox())!;
+    const seedHeaderBounds = (await seedHeading.boundingBox())!;
+    const seedContentBounds = (await seedFirstContent.boundingBox())!;
+    expect(Math.abs(seedContentBounds.y - seedHeaderBounds.y - seedHeaderBounds.height - 16)).toBeLessThan(1);
+    expect(Math.abs(seedContentBounds.x - seedPanelBounds.x - 16)).toBeLessThan(1);
+    await shell.screenshot({ path: testInfo.outputPath(`configuration-seed-${width}.png`), animations: "disabled" });
+    await activeOwner.selectOption(initialOwner);
 
     await sidebar.getByRole("tab", { name: "UI", exact: true }).click();
     await sidebar.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();

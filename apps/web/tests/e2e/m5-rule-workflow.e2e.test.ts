@@ -21,6 +21,7 @@ test("keeps selector requirements and inspector navigation with their feature ac
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await configuration.getByRole("button", { name: "Add feature", exact: true }).click();
+  await configuration.getByRole("tab", { name: "Application", exact: true }).click();
   await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);

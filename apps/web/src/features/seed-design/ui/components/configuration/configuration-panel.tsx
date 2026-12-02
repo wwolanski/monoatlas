@@ -1,12 +1,10 @@
 import { Cross2Icon, ResetIcon } from "@radix-ui/react-icons";
-import { IconButton, Tabs, Tooltip } from "@radix-ui/themes";
+import { IconButton, Tooltip } from "@radix-ui/themes";
 import { clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
 import { catalog, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { PanelHeading } from "@web/shared/ui/components/fields.js";
-import { SectionHeading } from "@web/shared/ui/components/section-heading.js";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import { ConfigurationModules } from "@web/features/seed-design/ui/components/configuration/configuration-modules.js";
@@ -14,13 +12,25 @@ import type { ConfigurationProps } from "@web/features/seed-design/ui/components
 import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { ConfigurationProject } from "@web/features/seed-design/ui/components/configuration/configuration-project.js";
-import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
-import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
+import { ConfigurationTabs } from "@web/features/seed-design/ui/components/configuration/configuration-tabs.js";
 import { ConfigurationTests } from "@web/features/seed-design/ui/components/configuration/configuration-tests.js";
+import { ConfigurationUnitSwitcher } from "@web/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
 
+
+const pages = Object.entries(catalog.configurationCategories).filter(([id]) => id !== "seed").map(([id, definition]) => ({
+  ...definition, id, description: id === "project" ? "Features, workspace identity and generated paths for this React application." : definition.description,
+  instruction: extensions.some(([, extension]) => definition.modules.includes(extension.module)) ? "Capability switches apply at their declared scope. Feature choices apply to the selected feature." : undefined,
+}));
+const clientPages = [...pages, { id: "tests", label: clientTestingCatalog.label, description: clientTestingCatalog.description,
+  identity: { icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent } }];
+
+function targetPage(target: ConfigurationProps["configurationTarget"]): string | undefined {
+  const module = target && catalog.decisions[target.decisionId]?.module;
+  return pages.find((page) => module && page.modules.includes(module))?.id;
+}
 
 export function Configuration(props: ConfigurationProps): ReactElement {
-  const [category, setCategory] = useState("project");
+  const [category, setCategory] = useState(() => targetPage(props.configurationTarget) ?? "project");
   const [policyDecision, setPolicyDecision] = useState<{ decisionId: string; owner: string } | null>(null);
   const policyTrigger = useRef<HTMLButtonElement | null>(null);
   const restorePolicyFocus = useRef(false);
@@ -45,15 +55,13 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     policyTrigger.current = trigger;
     setPolicyDecision({ decisionId, owner });
   };
-  const categories = Object.entries(catalog.configurationCategories);
   const [lastTarget, setLastTarget] = useState(props.configurationTarget);
   const [attentionTarget, setAttentionTarget] = useState(props.configurationTarget);
   if (lastTarget !== props.configurationTarget) {
     setPolicyDecision(null);
     setLastTarget(props.configurationTarget);
     setAttentionTarget(props.configurationTarget);
-    const module = props.configurationTarget ? catalog.decisions[props.configurationTarget.decisionId]?.module : undefined;
-    const categoryId = Object.entries(catalog.configurationCategories).find(([, definition]) => module && definition.modules.includes(module))?.[0];
+    const categoryId = targetPage(props.configurationTarget);
     if (categoryId) setCategory(categoryId);
   }
   return <div className={`${layoutStyles["configuration-panels"]} ${styles.configurationPanels}`} data-policy-open={policyPageOpen} data-repository-workspace={props.repositoryWorkspace}>
@@ -64,23 +72,13 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     </PanelHeading>
     {props.repositoryScopeControl}
     <div className={`${layoutStyles["configuration-overview"]}`}>
-    <label className={`${layoutStyles["configuration-owner"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen}><span>Feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
+    {(category !== "project" || props.featureNames.length > 1) && <ConfigurationUnitSwitcher kind="feature" names={props.featureNames} active={props.featureName} onChange={props.selectFeatureName} muted={policyPageOpen} disabled={!props.valid} />}
     {props.selectionNotice && <p className={`${layoutStyles["configuration-notice"]}`} role="status" inert={policyPageOpen} data-policy-muted={policyPageOpen}>{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
     {!props.valid && category !== "project" && <button className={`${layoutStyles["configuration-error"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen} onClick={() => setCategory("project")}>Fix the project configuration in Project to export this design.</button>}
-    <Tabs.Root className={`${layoutStyles["configuration-categories"]}`} orientation="vertical" value={category} onValueChange={setCategory}>
-      <Tabs.List className={`${layoutStyles["configuration-rail"]}`} data-testid="configuration-rail" aria-label="Configuration categories" inert={policyPageOpen} data-policy-muted={policyPageOpen}>
-        {categories.map(([id, definition]) => <Tooltip content={definition.label} side="right" key={id}><Tabs.Trigger className={`${layoutStyles["configuration-category"]}`} value={id} aria-label={definition.label}><SemanticMark className={`${layoutStyles["configuration-semantic-mark"]} ${layoutStyles["configuration-rail-semantic-mark"]}`} identity={definition.identity} /></Tabs.Trigger></Tooltip>)}
-        <Tooltip content={clientTestingCatalog.label} side="right"><Tabs.Trigger className={`${layoutStyles["configuration-category"]}`} value="tests" aria-label={clientTestingCatalog.label}><SemanticMark className={`${layoutStyles["configuration-semantic-mark"]} ${layoutStyles["configuration-rail-semantic-mark"]}`} identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} /></Tabs.Trigger></Tooltip>
-      </Tabs.List>
-      {categories.map(([id, definition]) => <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value={id} key={id}>
-        <SectionHeading className={layoutStyles["configuration-category-heading"]} title={definition.label} description={definition.description} instruction={extensions.some(([, extension]) => definition.modules.includes(extension.module)) ? "Capability switches apply at their declared scope. Feature choices apply to the selected feature." : undefined} data-policy-muted={policyPageOpen} />
-        {id === "project" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationProject {...props} /><ConfigurationStarters {...props} /></div>}
-        {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} /></div>}
-        {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
-        {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeed {...props} /></div>}
-      </Tabs.Content>)}
-      <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><SectionHeading className={layoutStyles["configuration-category-heading"]} title={clientTestingCatalog.label} description={clientTestingCatalog.description} /><ConfigurationTests {...props} /></Tabs.Content>
-    </Tabs.Root>
+    <ConfigurationTabs value={category} onChange={setCategory} pages={clientPages} muted={policyPageOpen}>{(id) => <>
+      {id === "project" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationProject {...props} /></div>}
+      {id === "tests" ? <ConfigurationTests {...props} /> : <ConfigurationModules {...props} moduleIds={catalog.configurationCategories[id].modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
+    </>}</ConfigurationTabs>
     </div>
     </fieldset>
     </div>
