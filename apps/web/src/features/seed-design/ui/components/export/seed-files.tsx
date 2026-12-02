@@ -29,11 +29,14 @@ export function SeedFiles({ project, activeRoot, initialPath }: { project: Repos
       <SearchField label="Filter generated files" placeholder="Filter by filename or path…" value={search} onChange={setSearch} />
     </div>
     {selected ? <div className={styles.browser}>
-      <div role="radiogroup" aria-label="Generated files" className={styles.files}>{files.map(({ path }) => {
+      <div role="radiogroup" aria-label="Generated files" className={styles.files}>{files.map(({ path, contentKind }) => {
         const lastSlash = path.lastIndexOf("/");
+        const contentKindClass = contentKind === "base" ? styles.fileKindBase
+          : contentKind === "starter" ? styles.fileKindStarter : styles.fileKindExample;
         return <label key={path} className={styles.file}>
           <input type="radio" name="seed-preview-file" aria-label={path} checked={selected.path === path} onChange={() => setSelection(path)} />
           <FileCode2 size={15} aria-hidden="true" /><span><strong>{path.slice(lastSlash + 1)}</strong><small>{lastSlash < 0 ? "." : path.slice(0, lastSlash)}</small></span>
+          {contentKind && contentKind !== "structural" && <span className={`${styles.fileKindBadge} ${contentKindClass}`} data-testid="seed-file-kind" data-content-kind={contentKind} aria-label={`${contentKind} file`}>{contentKind}</span>}
         </label>;
       })}</div>
       <div className={styles.content} data-testid="seed-content-preview"><div title={selected.path}>{selected.path}</div>

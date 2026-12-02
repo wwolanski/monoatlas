@@ -50,7 +50,8 @@ export function repositoryExplorerProject(repository: RepositoryExplorerInput, c
       // Entries in another application's renderer may carry the same local feature IDs.
       owner: active?.owner ?? `repository:${entry.repositoryOwners?.[0]?.workspaceId ?? "."}`,
       technical: active ? active.technical : true,
-      contentKind: active?.contentKind ?? (entry.kind === "directory" ? "structural" : "base"),
+      contentKind: active?.contentKind ?? entry.contentKind ?? (entry.kind === "directory" ? "structural" : "base"),
+      ...(active?.exampleSet ?? entry.exampleSet ? { exampleSet: active?.exampleSet ?? entry.exampleSet } : {}),
       provenance: active?.provenance ?? [],
       reason: entry.reason,
     };

@@ -16,6 +16,10 @@
 .file:has(:checked) { background: var(--accent-a3); color: var(--accent-11); border-left-color: var(--accent-9); }
 .file svg { flex: none; }
 .file span { min-width: 0; }
+.fileKindBadge { flex: none; padding: 1px 5px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); background: var(--surface-subtle); font-size: 9px; line-height: 1.4; text-transform: lowercase; }
+.fileKindBase { color: #557c68; border-color: #d8e7dd; background: #f5faf6; }
+.fileKindStarter { color: #6b7280; border-color: #dce0e5; background: #f5f6f8; }
+.fileKindExample { color: #8068b8; border-color: #dfd7f1; background: #f1edfb; }
 .file strong, .file small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file strong { font: 500 12px/1.5 var(--font-mono); }
 .file small { font-size: 11px; }

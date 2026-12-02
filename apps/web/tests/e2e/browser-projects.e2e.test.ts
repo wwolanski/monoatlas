@@ -70,6 +70,55 @@ test("creates, edits, renames, resets and removes isolated browser projects", as
   expect(posWms.applications.client.units).toContain("checkout");
   expect(posWms.applications.api.units).toContain("inventory");
   expect(Object.keys(posWms.packages)).toContain("contracts");
+
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Seed output", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-tree-view="project"]')).toBeVisible();
+  const tree = page.getByRole("main", { name: "Repository explorer" });
+  const search = page.getByRole("textbox", { name: "Search structure", exact: true });
+  const clientExamplePath = "apps/client/src/features/inventory/domain/examples/_reserve-stock.example.ts";
+  await search.fill(clientExamplePath);
+  await expect(search).toHaveValue(clientExamplePath);
+  const clientExampleNode = tree.getByRole("button", { name: `Inspect ${clientExamplePath}`, exact: true });
+  await expect(clientExampleNode.getByTestId("example-marker")).toContainText("Inventory reservation");
+
+  const apiStarterPath = "apps/api/src/modules/inventory/domain/README.md";
+  await search.fill(apiStarterPath);
+  await expect(search).toHaveValue(apiStarterPath);
+  const apiStarterNode = tree.getByRole("button", { name: `Inspect ${apiStarterPath}`, exact: true });
+  await expect(apiStarterNode.getByText("starter", { exact: true })).toBeVisible();
+
+  const packageExamplePath = "packages/contracts/src/contracts/product.ts";
+  await search.fill(packageExamplePath);
+  await expect(search).toHaveValue(packageExamplePath);
+  const packageExampleNode = tree.getByRole("button", { name: `Inspect ${packageExamplePath}`, exact: true });
+  await expect(packageExampleNode.getByTestId("example-marker")).toHaveText("example");
+
+  const contractBasePath = "packages/contracts/src/index.ts";
+  await search.fill(contractBasePath);
+  await expect(search).toHaveValue(contractBasePath);
+  const contractBaseNode = tree.getByRole("button", { name: `Inspect ${contractBasePath}`, exact: true });
+  await expect(contractBaseNode.getByLabel("Required base file", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Preview seed", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Start with this structure" });
+  const files = preview.getByRole("radiogroup", { name: "Generated files" });
+  await preview.getByLabel("Files in workspace").selectOption("apps/client");
+  await preview.getByLabel("Filter generated files", { exact: true }).fill(clientExamplePath);
+  await expect(files.getByLabel(clientExamplePath)).toBeChecked();
+  await expect(files.locator('[data-content-kind="example"]')).toHaveText("example");
+  await expect(preview.getByTestId("seed-content-preview")).toContainText("reserveStock");
+  await preview.getByLabel("Files in workspace").selectOption("packages/contracts");
+  await preview.getByLabel("Filter generated files", { exact: true }).fill(contractBasePath);
+  await expect(files.getByLabel(contractBasePath)).toBeChecked();
+  await expect(files.locator('[data-content-kind="base"]')).toHaveText("base");
+  await expect(preview.getByTestId("seed-content-preview")).toContainText("product");
+  await preview.getByLabel("Filter generated files", { exact: true }).fill(packageExamplePath);
+  await expect(files.getByLabel(packageExamplePath)).toBeChecked();
+  await expect(files.locator('[data-content-kind="example"]')).toHaveText("example");
+  await expect(preview.getByTestId("seed-content-preview")).toContainText("interface Product");
+  await preview.getByRole("button", { name: "Close seed preview" }).click();
+
   await page.reload();
   await expect(repositoryDesignExportLink(page)).toHaveAttribute("href", example!);
   await projectMenu(page, "Delete project");

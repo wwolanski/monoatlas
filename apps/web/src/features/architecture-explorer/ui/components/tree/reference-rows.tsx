@@ -89,7 +89,7 @@ const ReferenceRow = memo(function ReferenceRow({ node, ownersByRoot, ownerGroup
       {ownerLabel && <span className={cx("workspace-type")}>{ownerLabel}</span>}
       {node.kind === "directory" && node.responsibility && <span className={cx("file-responsibility")} title={node.responsibility}>{node.responsibility}</span>}
       {!removed && feedback.unread.has(node.path) && <span className={cx("file-new-marker")} data-testid="file-new-marker">NEW</span>}
-      {node.kind === "file" && !node.technical && node.contentKind === "base" && <span className={cx("template-marker base-marker")} title="Required by the architecture contract" aria-label="Required base file">base</span>}
+      {node.kind === "file" && node.contentKind === "base" && <span className={cx("template-marker base-marker")} title="Required by the architecture contract" aria-label="Required base file">base</span>}
       {node.contentKind === "starter" && <span className={cx("template-marker")} title="Optional neutral starter file">starter</span>}
       {node.contentKind === "example" && <span className={cx("template-marker example-marker")} data-testid="example-marker" data-color={example?.identity.color} title={example ? `Optional example from ${example.label}` : "Optional example content"} aria-label={example ? `Example from ${example.label}` : "Example content"}>
         {example && <SemanticMark identity={example.identity} className={cx("example-origin-icon")} />}

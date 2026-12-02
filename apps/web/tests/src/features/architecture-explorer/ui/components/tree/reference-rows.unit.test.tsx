@@ -10,7 +10,7 @@ import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 const exampleSet = "product-filters";
 const example = catalog.examples[exampleSet];
 const nodes: ReferenceTreeNode[] = [
-  { nodeId: "base.file", owner: "orders", contentKind: "base", path: "src/features/orders/model.ts", kind: "file", role: "domain", description: "Required domain model.", open: false, required: true, rules: [], coverage: "guidance", children: [] },
+  { nodeId: "base.file", owner: "orders", contentKind: "base", technical: true, path: "src/features/orders/model.ts", kind: "file", role: "domain", description: "Required domain model.", open: false, required: true, rules: [], coverage: "guidance", children: [] },
   { nodeId: "starter.file", owner: "orders", contentKind: "starter", path: "src/features/orders/ui/view.tsx", kind: "file", role: "ui", description: "Optional view template.", open: false, required: false, rules: [], coverage: "guidance", children: [] },
   { nodeId: "example.file", owner: "orders", contentKind: "example", exampleSet, path: `src/features/orders/_${exampleSet}.view.example.tsx`, kind: "file", role: "ui", description: "Optional example view.", open: false, required: false, rules: [], coverage: "guidance", children: [] },
 ];

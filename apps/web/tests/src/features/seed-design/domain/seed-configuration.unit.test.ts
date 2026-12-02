@@ -70,6 +70,19 @@ describe("structure capability transitions", () => {
     expect(project(restored).references.every((reference) => reference.decisionRecord.some((entry) => entry.id === decision && entry.active && entry.value === baseline.decisions[decision]))).toBe(true);
   });
 
+  it("places inventory reservation examples inside the selected read/write application owner", () => {
+    const references = project(configured()).references;
+
+    for (const reference of references) {
+      const example = reference.nodes.find((node) => node.nodeId === "feature.example.inventory-reservation.use-case");
+      const useCasePath = example?.path ?? "";
+      expect(useCasePath).toMatch(/\/application\/write\/_reserve-stock-use-case\.example\.ts$/);
+      expect(reference.nodes.some((node) => node.path === useCasePath.slice(0, useCasePath.lastIndexOf("/")) && node.kind === "directory")).toBe(true);
+      expect(reference.nodes.find((node) => node.nodeId === "feature.example.inventory-reservation.composition")?.path)
+        .toMatch(/\/composition\/_create-stock-reservation\.example\.tsx$/);
+    }
+  });
+
   it("keeps repository global-state choices stable across active-feature switches", () => {
     const configuration = configured();
     const beforeFeatures = structuredClone(configuration.featureConfigurations);
