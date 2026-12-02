@@ -340,8 +340,8 @@ export function commandUsage(command) {
 export async function commandNotes(command) {
   const notes = commandCatalog[command].notes;
   if (command !== "seed") return notes;
-  const { seedRuntimeCatalog } = await import("@repoatlas/analyzer/architecture");
+  const { seedRuntimeCatalog, CONSUMER_TYPESCRIPT_VERSION } = await import("@repoatlas/analyzer/architecture");
   const reactRuntime = seedRuntimeCatalog["react-vite"];
   return [...notes,
-    `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${reactRuntime.devDependencies.typescript}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths are derived from the application root; browser journeys remain under its tests/e2e directory.`];
+    `react-vite v${reactRuntime.version}: React ${reactRuntime.dependencies.react}, Vite ${reactRuntime.devDependencies.vite}, TypeScript ${CONSUMER_TYPESCRIPT_VERSION}, Playwright ${reactRuntime.devDependencies["@playwright/test"]}; Node ${reactRuntime.engines.node}. Feature paths are derived from the application root; browser journeys remain under its tests/e2e directory.`];
 }
