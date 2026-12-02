@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelReference } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { applicationTestingOwnerId, updateGeneratedClientTests, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
@@ -59,7 +59,7 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
 
 export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config): RepositoryEditorState {
   const reference = getRepositoryModelReference(config);
-  const location = inspectRepositoryModelPath(config, selectedPath);
+  const location = inspectRepositoryModelReference(reference, selectedPath);
   let seedProject: RepositoryEditorState["seedProject"] = null;
   let seedError: string | null = null;
   try { seedProject = createRepositorySeedProject(createRepositoryDesign(config)); }

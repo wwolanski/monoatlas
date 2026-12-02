@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { ArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 
@@ -31,7 +31,7 @@ export function usePolicyNavigation(selectFeature: (name: string) => void, model
   if (current !== projection) setProjection(current);
   return {
     policySelection: current.selection,
-    onPolicySelectionChange: (value) => setProjection({ selection: value, notice: null }),
+    onPolicySelectionChange: useCallback((value: PolicySelection | null) => setProjection({ selection: value, notice: null }), [setProjection]),
     policyProjectionNotice: current.notice,
     onDismissPolicyProjectionNotice: () => setProjection((previous) => ({ ...previous, notice: null })),
     configurationTarget,

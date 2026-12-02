@@ -1,7 +1,7 @@
 import { IconButton, Tooltip } from "@radix-ui/themes";
 import { getArchitectureImportProjection, getArchitecturePolicyProjection, resolveArchitecturePolicyModel, resolveArchitectureImportModel } from "@repoatlas/analyzer/architecture";
 import { ChevronsDownUp, ChevronsUpDown, FolderTree } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactElement } from "react";
 
 import { EmptyState, SearchField } from "@web/shared/ui/components/fields.js";
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
@@ -70,19 +70,34 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
   const importModel = useMemo(() => resolveArchitectureImportModel({ references: project.references, nodes: treeSource.filter((node) => !("technical" in node && node.technical === true)) }), [project, treeSource]);
   const importScope = `${state.treeView}:${context}`;
   const activeImportSource = selectArchitectureImportSource(state, importScope, importModel);
+  const importSources = useMemo(() => new Set(importModel.sources), [importModel]);
   const importProjection = useMemo(() => !policySelection && activeImportSource ? getArchitectureImportProjection(importModel, activeImportSource) : null, [activeImportSource, importModel, policySelection]);
-  const policyModel = useMemo(() => resolveArchitecturePolicyModel({ references: project.references, nodes: treeSource.filter((node) => !("technical" in node && node.technical === true)) }), [project, treeSource]);
-  const requestedPolicyProjection = useMemo(() => policySelection ? getArchitecturePolicyProjection(policyModel, policySelection) : null, [policyModel, policySelection]);
-  const ownerAvailable = !policySelection || policySelection.owner === "repository" || policySelection.owner === activeFeatureName;
-  const policyProjection = ownerAvailable && requestedPolicyProjection?.status === "ready" ? requestedPolicyProjection : null;
-  const toggleImportSource = (path: string): void => { onPolicySelectionChange?.(null); actions.toggleImportSource(path); };
-  const showEffect = (effectId: string, owner: string): void => { actions.clearImportSource(); onPolicySelectionChange?.({ effectId, owner }); };
+  const toggleImportSource = useCallback((path: string): void => {
+    onPolicySelectionChange?.(null);
+    actions.toggleImportSource(path);
+  }, [actions, onPolicySelectionChange]);
+  const showEffect = useCallback((effectId: string, owner: string): void => {
+    actions.clearImportSource();
+    onPolicySelectionChange?.({ effectId, owner });
+  }, [actions, onPolicySelectionChange]);
   const feedbackScope = state.treeView === "project" ? `project:${contextId ?? ""}` : `reference:${context}`;
   const feedback = useTreeFeedback(treeSource, feedbackScope, state.collapsed, state.search);
   const tree = useMemo(() => filterReferenceTree(buildReferenceTree(feedback.entries), state.search), [feedback.entries, state.search]);
   const selection = selectArchitectureExplorerSelection({ ...state, selectedPath: selectedPath ?? state.selectedPath }, project, activeFeatureName, activeReference, treeSource);
   const { selectedEntry, selectedReference, referenceNode, selected } = selection;
-  const select = (path: string, owner: string): void => { actions.selectNode(path, owner); onSelectPath?.(path); };
+  const useRepositoryInspector = Boolean(repositoryInspection && repositoryConfig && (selectedPath === "." || (contractNodes && state.treeView === "reference") ||
+    selectedEntry?.technical || !referenceNode || repositoryInspection.path !== referenceNode.path));
+  const needsPolicyModel = Boolean(policySelection || (!useRepositoryInspector && referenceNode && selectedReference));
+  const policyModel = useMemo(() => needsPolicyModel
+    ? resolveArchitecturePolicyModel({ references: project.references, nodes: treeSource.filter((node) => !("technical" in node && node.technical === true)) })
+    : undefined, [needsPolicyModel, project, treeSource]);
+  const requestedPolicyProjection = useMemo(() => policySelection && policyModel ? getArchitecturePolicyProjection(policyModel, policySelection) : null, [policyModel, policySelection]);
+  const ownerAvailable = !policySelection || policySelection.owner === "repository" || policySelection.owner === activeFeatureName;
+  const policyProjection = ownerAvailable && requestedPolicyProjection?.status === "ready" ? requestedPolicyProjection : null;
+  const select = useCallback((path: string, owner: string): void => {
+    actions.selectNode(path, owner);
+    onSelectPath?.(path);
+  }, [actions, onSelectPath]);
   const selectView = (view: "project" | "reference"): void => {
     if (view === state.treeView) return;
     actions.setTreeView(view);
@@ -95,13 +110,11 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
     else if (onSelectPath) onSelectPath(".");
   };
   const renderInspector = (): ReactElement => {
-    const useRepositoryInspector = repositoryInspection && repositoryConfig && (selectedPath === "." || (contractNodes && state.treeView === "reference") ||
-      selectedEntry?.technical || !referenceNode || repositoryInspection.path !== referenceNode.path);
-    if (useRepositoryInspector) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection}
+    if (useRepositoryInspector && repositoryInspection && repositoryConfig) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection}
       entry={state.treeView === "project" ? selectedEntry : undefined} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab}
       onSelect={(path) => select(path, "repository")} renderRuleReference={renderRuleReference} />;
     if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} />;
-    if (referenceNode && selectedReference) return <NodeInspector key={`${referenceNode.owner}:${referenceNode.path}`} node={referenceNode} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
+    if (referenceNode && selectedReference && policyModel) return <NodeInspector key={`${referenceNode.owner}:${referenceNode.path}`} node={referenceNode} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
     return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
   };
   const toolbar = <div className={cx("explorerToolbar")}>
@@ -152,7 +165,7 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
       {projectionError && !seedUnavailable && <p className={cx("projection-error")} data-testid="projection-error" role="alert">{projectionError} {project.entries.length && state.treeView === "project" ? "Showing the last valid seed." : ""}</p>}
       {policyProjectionNotice && <p className={cx("projection-notice")} role="status">{policyProjectionNotice} <button type="button" onClick={onDismissPolicyProjectionNotice}>Dismiss</button></p>}
       {policySelection && !policyProjection && <p className={cx("projection-notice")} role="status">Policy projection closed: {ownerAvailable ? "its subject is no longer available." : "the active feature changed."} <button type="button" onClick={() => onPolicySelectionChange?.(null)}>Dismiss</button></p>}
-      <ReferenceRows nodes={tree} ownersByRoot={workspaceOwners} ownerGroups={ownerGroups} activeOwnerRoot={state.search.trim() || policyProjection || importProjection ? undefined : activeOwnerRoot} collapsed={state.collapsed} toggle={actions.toggleCollapsed} expandChildren={actions.expandChildren} selected={selected?.path ?? state.selectedPath ?? ""} select={select} searching={Boolean(state.search.trim())} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={importProjection ? activeImportSource : null} importSources={new Set(importModel.sources)} toggleImportSource={toggleImportSource} policyProjection={policyProjection} />
+      <ReferenceRows nodes={tree} ownersByRoot={workspaceOwners} ownerGroups={ownerGroups} activeOwnerRoot={state.search.trim() || policyProjection || importProjection ? undefined : activeOwnerRoot} collapsed={state.collapsed} toggle={actions.toggleCollapsed} expandChildren={actions.expandChildren} selected={selected?.path ?? state.selectedPath ?? ""} select={select} searching={Boolean(state.search.trim())} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={importProjection ? activeImportSource : null} importSources={importSources} toggleImportSource={toggleImportSource} policyProjection={policyProjection} />
       {!tree.length && !showingUnavailableSeed && (state.search.trim()
         ? <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>
         : !projectionError && <EmptyState title="No declared paths">Select a workspace to inspect its structure.</EmptyState>)}

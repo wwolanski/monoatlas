@@ -2,7 +2,7 @@ import { ChevronRightIcon } from "@radix-ui/react-icons";
 import { Tooltip } from "@radix-ui/themes";
 import { Folders, GitFork, Settings2 } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type CSSProperties, type MouseEvent, type ReactElement } from "react";
+import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { owningWorkspace, workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
@@ -35,14 +35,19 @@ function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; example
   </span>;
 }
 
-function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet<string>, searching: boolean, depth = 0): Array<{ node: ReferenceTreeNode; depth: number }> {
-  return nodes.flatMap((node) => [
-    { node, depth },
-    ...(searching || !collapsed.has(node.path) ? visibleRows(node.children, collapsed, searching, depth + 1) : []),
-  ]);
+function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet<string>, searching: boolean): Array<{ node: ReferenceTreeNode; depth: number }> {
+  const rows: Array<{ node: ReferenceTreeNode; depth: number }> = [];
+  const visit = (siblings: readonly ReferenceTreeNode[], depth: number): void => {
+    for (const node of siblings) {
+      rows.push({ node, depth });
+      if (searching || !collapsed.has(node.path)) visit(node.children, depth + 1);
+    }
+  };
+  visit(nodes, 0);
+  return rows;
 }
 
-function ReferenceRow({ node, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection"> & { node: ReferenceTreeNode; depth: number; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
+const ReferenceRow = memo(function ReferenceRow({ node, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const workspace = ownersByRoot?.get(node.path);
   const group = ownerGroups?.get(node.path);
@@ -73,10 +78,10 @@ function ReferenceRow({ node, ownersByRoot, ownerGroups, activeOwnerRoot, depth,
     },
   };
   const importDetails = importTarget ? [importTarget.reasons.join(" "), importTarget.ruleIds.length ? `Rules: ${importTarget.ruleIds.join(", ")}` : ""].filter(Boolean).join(" ") : undefined;
-  return <div className={cx(`file-row${selected === node.path ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`)} data-file-row data-workspace-kind={workspace?.kind ?? (group || repositorySettings ? "group" : undefined)} data-active-root={workspace && node.path === activeOwnerRoot || undefined} data-outside-owner={outsideOwner || undefined} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
+  return <div className={cx(`file-row${selected ? " is-selected" : ""}${removed ? " is-removing" : ""}${importTarget ? ` is-import-${importTarget.status}` : ""}${importingFrom ? " is-import-source" : ""}`)} data-file-row data-workspace-kind={workspace?.kind ?? (group || repositorySettings ? "group" : undefined)} data-active-root={workspace && node.path === activeOwnerRoot || undefined} data-outside-owner={outsideOwner || undefined} data-policy-permission={policyPermission} data-policy-presence={policyTarget ? presences.length > 1 ? "mixed" : presences[0] ?? "out-of-scope" : undefined} data-import-status={importTarget?.status} inert={!present} aria-hidden={!present || undefined} style={depthStyle} onMouseEnter={() => feedback.acknowledge(node.path)} onFocus={() => feedback.acknowledge(node.path)}>
     {flash && <span key={flash.revision} className={cx(`file-change-highlight is-${flash.kind}`)} data-testid="file-change-highlight" data-change-kind={flash.kind} aria-hidden="true" />}
     {node.children.length > 0 ? <button {...middleMouseHandlers} className={cx("tree-toggle")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className={cx("tree-toggle-placeholder")} />}
-    <button {...middleMouseHandlers} className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected === node.path} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
+    <button {...middleMouseHandlers} className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
       {OwnerIcon ? <OwnerIcon className={cx("workspace-root-icon")} size={16} aria-hidden="true" /> : node.module && catalog.modules[node.module]
         ? <SemanticMark identity={catalog.modules[node.module].identity} className={cx("tree-identity")} />
         : <FolderIcon role={node.role} file={node.kind === "file"} />}
@@ -99,14 +104,17 @@ function ReferenceRow({ node, ownersByRoot, ownerGroups, activeOwnerRoot, depth,
     {policyTarget && policyPermission && <span className={cx("policy-row-status")}><ProjectionStatusBadge id={policyStatusId} status={policyPermission} target={policyTarget} effects={policyEffects} /></span>}
     {importTarget && <span className={cx("policy-row-status")}><ProjectionStatusBadge status={importTarget.status} importDetails={importDetails ?? ""} /></span>}
   </div>;
-}
+});
+
+const noPolicyEffects: ArchitecturePolicyProjection["effects"] = [];
 
 export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactElement {
   const reducedMotion = useReducedMotion();
   const { importProjection, policyProjection, ...rowProps } = props;
-  const importTargets = new Map(importProjection?.targets.map((target) => [target.path, target]) ?? []);
-  const policyTargets = new Map(policyProjection?.nodes.map((target) => [target.path, target]) ?? []);
-  const rows = visibleRows(nodes, props.collapsed, props.searching);
+  const importTargets = useMemo(() => new Map(importProjection?.targets.map((target) => [target.path, target]) ?? []), [importProjection]);
+  const policyTargets = useMemo(() => new Map(policyProjection?.nodes.map((target) => [target.path, target]) ?? []), [policyProjection]);
+  const policyEffects = policyProjection?.effects ?? noPolicyEffects;
+  const rows = useMemo(() => visibleRows(nodes, props.collapsed, props.searching), [nodes, props.collapsed, props.searching]);
   const style: CSSProperties & { "--tree-highlight-duration": string } = { "--tree-highlight-duration": `${TREE_HIGHLIGHT_DURATION_MS}ms` };
   return <ul className={cx("file-tree")} data-testid="file-tree" aria-label="Repository paths" onKeyDown={navigateTreeRows} data-inspection-mode={policyProjection ? "policy" : importProjection ? "imports" : undefined} style={style}>
     <AnimatePresence initial={false}>
@@ -128,7 +136,7 @@ export function ReferenceRows({ nodes, ...props }: ReferenceRowsProps): ReactEle
         }}
         transition={{ duration: reducedMotion ? 0 : 0.1, height: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION, layout: reducedMotion ? { duration: 0 } : TREE_LAYOUT_TRANSITION }}
       >
-        <ReferenceRow {...rowProps} policyEffects={policyProjection?.effects ?? []} policyTargets={policyTargets} importTargets={importTargets} node={node} depth={depth} />
+        <ReferenceRow {...rowProps} policyEffects={policyEffects} policyTargets={policyTargets} importTargets={importTargets} node={node} depth={depth} selected={props.selected === node.path} />
       </motion.li>)}
     </AnimatePresence>
   </ul>;

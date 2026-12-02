@@ -1,5 +1,6 @@
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
+import { useMemo, type ReactElement } from "react";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
@@ -16,12 +17,11 @@ import styles from "@web/features/seed-design/ui/components/configuration/config
 import { PortsAndAdaptersDeclarations } from "@web/features/seed-design/ui/components/configuration/ports-and-adapters-declarations.js";
 
 
-import type { ReactElement } from "react";
 
 
 export function ConfigurationModules({ moduleIds, options, reference, featureName, selection, updatePreset, updateDecision, updateExtension, policyModel, onTogglePolicyEffects, policyFocus = null, attentionTarget, onAttentionAcknowledged, decisionRecord = [] }: ConfigurationProps & { moduleIds: readonly string[]; policyFocus?: { decisionId: string; owner: string } | null; attentionTarget?: ConfigurationProps["configurationTarget"]; onAttentionAcknowledged?: () => void; onTogglePolicyEffects?: (decisionId: string, owner: string, trigger: HTMLButtonElement) => void }): ReactElement {
   const activeExtensionIds = new Set(extensions.filter(([id]) => options.extensions[id]).map(([id]) => id));
-  const moduleCards = moduleIds.map((id) => {
+  const moduleCards = useMemo(() => moduleIds.map((id) => {
     const extension = extensions.find(([, definition]) => definition.module === id);
     const module = catalog.modules[id] ?? extension?.[1];
     return {
@@ -30,25 +30,39 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
       extension,
       decisions: decisions.filter(([, definition]) => definition.module === id && definition.scope === module?.scope),
     };
-  }).filter(({ module, extension, decisions: ownedDecisions }) => module && (extension || ownedDecisions.length > 0));
-  const orderedModuleCards = [
+  }).filter(({ module, extension, decisions: ownedDecisions }) => module && (extension || ownedDecisions.length > 0)), [moduleIds]);
+  const orderedModuleCards = useMemo(() => [
     ...moduleCards.filter(({ extension }) => extension),
     ...moduleCards.filter(({ extension }) => !extension),
-  ];
-  const featureNode = reference.nodes.find((node) => node.role === "feature");
+  ], [moduleCards]);
+  const featureNode = useMemo(() => reference.nodes.find((node) => node.role === "feature"), [reference]);
   const normalizedFeatureName = featureNode?.path.split("/").at(-1) ?? featureName.trim();
-  const featureOptions = getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName });
+  const hasFeatureModules = moduleIds.some((id) => catalog.modules[id]?.scope === "feature");
+  const featureOptions = useMemo(() => hasFeatureModules
+    ? getArchitectureOptions(reference, featureNode ?? null, { featureName: normalizedFeatureName }) : null,
+  [hasFeatureModules, reference, featureNode, normalizedFeatureName]);
+  const moduleOptionsById = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof getArchitectureOptions>>();
+    for (const { id, module, decisions: ownedDecisions } of orderedModuleCards) {
+      if (!ownedDecisions.length) continue;
+      if (module.scope === "feature" && featureOptions) {
+        result.set(id, featureOptions);
+        continue;
+      }
+      const node = module.scope === "repository"
+        ? reference.nodes.find((entry) => entry.owner === "repository" && entry.module === id) ?? (() => {
+          const applicationNode = reference.nodes.find((entry) => entry.nodeId === "repository.app");
+          return applicationNode ? { ...applicationNode, module: id } : null;
+        })()
+        : featureNode ?? null;
+      result.set(id, getArchitectureOptions(reference, node, module.scope === "repository" ? {} : { featureName: normalizedFeatureName }));
+    }
+    return result;
+  }, [orderedModuleCards, reference, featureNode, normalizedFeatureName, featureOptions]);
   return <>
     <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["module-config-section"]}`}>
       {orderedModuleCards.map(({ id, module, extension, decisions: ownedDecisions }) => {
-        const moduleNode = module.scope === "repository"
-          ? reference.nodes.find((node) => node.owner === "repository" && node.module === id) ?? (() => {
-            const applicationNode = reference.nodes.find((node) => node.nodeId === "repository.app");
-            return applicationNode ? { ...applicationNode, module: id } : null;
-          })()
-          : featureNode ?? null;
-        const moduleOptions = getArchitectureOptions(reference, moduleNode,
-          module.scope === "repository" ? {} : { featureName: normalizedFeatureName });
+        const moduleOptions = moduleOptionsById.get(id);
         const extensionId = extension?.[0];
         const extensionDefinition = extension?.[1];
         const localFeatureExtension = extensionId === "ports-and-adapters";
@@ -74,7 +88,8 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
           <p className={layoutStyles["configuration-field-hint"]}>{module.scope === "repository" ? "Repository-wide choices stay the same when you switch the active feature." : `Choices below apply to ${normalizedFeatureName}.`}</p>
           </div>
           {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions) &&
-            isArchitectureDecisionRelevant(decisionId, moduleOptions)).map(([decisionId, definition]) => {
+            moduleOptions && isArchitectureDecisionRelevant(decisionId, moduleOptions)).map(([decisionId, definition]) => {
+            if (!moduleOptions) return null;
             const selectedValue = decisionRecord.find((decision) => decision.id === decisionId)?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
             const selectedOption = definition.options[selectedValue];
             const resolvedDecision = moduleOptions.decisions.find((decision) => decision.id === decisionId);
@@ -112,7 +127,7 @@ export function ConfigurationModules({ moduleIds, options, reference, featureNam
         </div>;
       })}
     </section>
-    {moduleIds.some((module) => catalog.modules[module]?.scope === "feature") && featureOptions.presets.some((profile) => moduleIds.includes(profile.module)) && <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["profile-config-section"]}`} inert={policyFocus !== null} data-policy-muted={policyFocus !== null}><h3 className={layoutStyles["configuration-section-label"]}>FEATURE PROFILES</h3>
+    {hasFeatureModules && featureOptions?.presets.some((profile) => moduleIds.includes(profile.module)) && <section className={`${layoutStyles["configuration-section"]} ${layoutStyles["profile-config-section"]}`} inert={policyFocus !== null} data-policy-muted={policyFocus !== null}><h3 className={layoutStyles["configuration-section-label"]}>FEATURE PROFILES</h3>
       {featureOptions.presets.filter((profile) => moduleIds.includes(profile.module)).map((profile) => <div className={layoutStyles["configuration-field"]} key={profile.module}>
         <span className={layoutStyles["configuration-field-label"]}>{catalog.modules[profile.module]?.label ?? profile.module} profile</span>
         <ArchitectureChoiceSelect label={`${catalog.modules[profile.module]?.label ?? profile.module} profile`} value={profile.current?.preset ?? ""} choices={[

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { TREE_HIGHLIGHT_DURATION_MS } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
 import { createTreeFeedback, finishTreeFeedback, updateTreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.js";
@@ -37,13 +37,13 @@ export function useTreeFeedback(source: readonly ArchitectureReferenceNode[], sc
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
   }, [scope, timers]);
-  const acknowledge = (path: string): void => {
+  const acknowledge = useCallback((path: string): void => {
     setSnapshot((current) => {
       if (!current.feedback.unread.has(path)) return current;
       const unread = new Set(current.feedback.unread);
       unread.delete(path);
       return { ...current, feedback: { ...current.feedback, unread } };
     });
-  };
-  return { ...feedback, acknowledge };
+  }, []);
+  return useMemo(() => ({ ...feedback, acknowledge }), [feedback, acknowledge]);
 }

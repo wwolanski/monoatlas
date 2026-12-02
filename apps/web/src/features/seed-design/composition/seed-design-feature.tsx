@@ -1,5 +1,5 @@
 import { compareArchitectureTransitions, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
-import { useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { useContext } from "react";
 import { useStore } from "zustand";
 
@@ -65,7 +65,12 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   if (!store) throw new Error("Structure requires SeedDesignProvider.");
   const repository = useStore(store, (value) => value.repository);
   const actions = useStore(store, (value) => value.repositoryActions);
-  const explorer = useMemo(() => repositoryExplorerProject(repository, state.project), [repository, state.project]);
+  const inspectionWorkspaceId = repository.inspection.workspaceId ?? (repository.inspection.owner && "workspaceId" in repository.inspection.owner
+    ? repository.inspection.owner.workspaceId : undefined);
+  const explorer = useMemo(() => repositoryExplorerProject({ seedProject: repository.seedProject, clientEditable: repository.clientEditable,
+    reference: repository.reference, applicationId: repository.inspection.applicationId, packageId: repository.inspection.packageId,
+    workspaceId: inspectionWorkspaceId, workspaces: repository.config.workspaces }, state.project), [repository.seedProject, repository.clientEditable,
+    repository.reference, repository.inspection.applicationId, repository.inspection.packageId, inspectionWorkspaceId, repository.config.workspaces, state.project]);
   const policyModel = useMemo(() => resolveArchitecturePolicyModel({ references: explorer.project.references }), [explorer.project.references]);
   const contractEdit = useMemo(() => describeSeedEdit(state.lastChange), [state.lastChange]);
   const contractTransitions = useMemo(() => {
@@ -92,10 +97,10 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const [repositoryScope, setRepositoryScope] = useState(false);
   const panelOwner = repositoryScope ? undefined : activeOwner;
   const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
-  const selectPath = (path: string): void => {
+  const selectPath = useCallback((path: string): void => {
     setRepositoryScope(false);
     actions.selectPath(path);
-  };
+  }, [actions]);
   return <RepositoryWorkspaceControls owners={owners} activeOwnerRoot={panelOwner?.root} onSelectRepository={() => setRepositoryScope(true)} persistence={persistence} config={repository.config} reference={repository.reference} selectedPath={repository.selectedPath}
     text={repository.text} notice={repository.notice} error={error} onSelectPath={selectPath} onEdit={(update, path) => {
       const problem = actions.edit(update, path);

@@ -1,4 +1,4 @@
-import { inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryModelReference } from "@repoatlas/analyzer/architecture";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { RepositoryEditorActions, SeedDesignActions, SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -72,7 +72,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       if (!projection.error && next.activeFeatureName !== state.document.activeFeatureName && repository.activeApplicationId) {
         const application = repository.reference.applications.find((app) => app.id === repository.activeApplicationId);
         const unit = application?.units.find((unit) => unit.id === next.activeFeatureName);
-        if (unit) repository = { ...repository, selectedPath: unit.path, inspection: inspectRepositoryModelPath(repository.config, unit.path) };
+        if (unit) repository = { ...repository, selectedPath: unit.path, inspection: inspectRepositoryModelReference(repository.reference, unit.path) };
       }
       return { document: next, projection, repository,
         lastChange: projectionChanged ? { command, owner: state.document.activeFeatureName, before: state.projection, after: projection } : state.lastChange };
@@ -117,7 +117,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         }
       },
       selectPath: (path) => set((state) => {
-        const inspection = inspectRepositoryModelPath(state.repository.config, path);
+        const inspection = inspectRepositoryModelReference(state.repository.reference, path);
         if (inspection.applicationId === state.repository.activeApplicationId) {
           return { repository: { ...state.repository, selectedPath: path, inspection },
             ...(inspection.unitId && state.repository.clientEditable && !state.projection.error
@@ -133,6 +133,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         if (state.repository.error || state.projection.error && state.repository.clientEditable) return state.repository.error ?? state.projection.error;
         try {
           const config = update(state.repository.config);
+          if (config === state.repository.config && targetPath === undefined) return null;
           const { selectedPath, inspection } = state.repository;
           const workspaceId = inspection.owner && "workspaceId" in inspection.owner ? inspection.owner.workspaceId : inspection.workspaceId;
           const before = workspaceId && state.repository.config.workspaces[workspaceId]?.root;

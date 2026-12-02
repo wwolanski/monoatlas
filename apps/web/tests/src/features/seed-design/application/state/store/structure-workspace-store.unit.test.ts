@@ -244,6 +244,18 @@ describe("Structure workspace seed design store", () => {
     expect(repository.seedProject?.entries.some(({ path }) => path === "packages/contracts/src/index.ts")).toBe(true);
   });
 
+  it("keeps a requested target path when the edit callback preserves the current config", () => {
+    const store = createSeedDesignStore();
+    store.getState().repositoryActions.edit(addServerAndPackage);
+    const server = store.getState().repository.reference.applications.find(({ profile }) => profile.id === "node-server");
+    if (!server?.units[0]) throw new Error("Expected the fixture server to contain a module.");
+
+    store.getState().repositoryActions.edit((config) => config, server.units[0].path);
+
+    expect(store.getState().repository.selectedPath).toBe(server.units[0].path);
+    expect(store.getState().repository.activeApplicationId).toBe(server.id);
+  });
+
   it("keeps the last valid config and blocks rich edits while canonical JSON is invalid", () => {
     const store = createSeedDesignStore();
     const actions = store.getState().repositoryActions;

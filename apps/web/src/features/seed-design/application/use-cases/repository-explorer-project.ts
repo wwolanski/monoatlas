@@ -1,16 +1,25 @@
-import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { repositoryNavigation } from "@web/features/seed-design/domain/repository-draft.js";
 
-import type { ArchitectureReferenceNode, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode, RepositoryModelConfig, RepositoryModelReference, RepositorySeedProject, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+
+interface RepositoryExplorerInput {
+  seedProject: RepositorySeedProject | null;
+  clientEditable: boolean;
+  reference: RepositoryModelReference;
+  applicationId: string | null;
+  packageId: string | null;
+  workspaceId: string | undefined;
+  workspaces: RepositoryModelConfig["workspaces"];
+}
 
 function boundaryNode(path: string, role: string, description: string): ArchitectureReferenceNode {
   return { path, role, description, nodeId: `repository.${path}`, owner: "repository", kind: "directory", contentKind: "structural",
     presence: "optional", required: false, open: false, allowFiles: false, coverage: "guidance", rules: [], provenance: [] };
 }
 
-function repositoryContractNodes(repository: RepositoryEditorState, root: string): ArchitectureReferenceNode[] {
+function repositoryContractNodes(reference: RepositoryModelReference, root: string): ArchitectureReferenceNode[] {
   const nodes = new Map<string, ArchitectureReferenceNode>();
-  for (const entry of repositoryNavigation(repository.reference)) {
+  for (const entry of repositoryNavigation(reference)) {
     if (entry.path === "." || (root !== "." && entry.path !== root && !entry.path.startsWith(root + "/"))) continue;
     const parts = entry.path.split("/");
     for (let depth = root === "." ? 1 : root.split("/").length; depth < parts.length; depth++) {
@@ -23,17 +32,17 @@ function repositoryContractNodes(repository: RepositoryEditorState, root: string
 }
 
 /** Keep React resolver inputs scoped to one app; repository paths remain globally unique. */
-export function repositoryExplorerProject(repository: RepositoryEditorState, client: SeedProject): {
+export function repositoryExplorerProject(repository: RepositoryExplorerInput, client: SeedProject): {
   project: Pick<SeedProject, "entries" | "references">;
   contractNodes: readonly ArchitectureReferenceNode[] | undefined;
 } {
   const references = repository.clientEditable ? client.references : [];
+  const app = repository.reference.applications.find((item) => item.id === repository.applicationId);
+  const pkg = repository.reference.packages.find((item) => item.id === repository.packageId);
+  const workspaceId = repository.workspaceId;
+  const root = app?.root ?? pkg?.root ?? (workspaceId && repository.workspaces[workspaceId]?.root) ?? ".";
+  const contractNodes = repository.clientEditable ? undefined : repositoryContractNodes(repository.reference, root);
   const activeEntries = new Map((repository.clientEditable ? client.entries : []).map((entry) => [entry.path, entry]));
-  const app = repository.reference.applications.find((item) => item.id === repository.inspection.applicationId);
-  const pkg = repository.reference.packages.find((item) => item.id === repository.inspection.packageId);
-  const workspaceId = repository.inspection.workspaceId ?? (repository.inspection.owner && "workspaceId" in repository.inspection.owner ? repository.inspection.owner.workspaceId : undefined);
-  const root = app?.root ?? pkg?.root ?? (workspaceId && repository.config.workspaces[workspaceId]?.root) ?? ".";
-  const contractNodes = repository.clientEditable ? undefined : repositoryContractNodes(repository, root);
   const entries = (repository.seedProject?.entries ?? []).map((entry): SeedProjectEntry => {
     const active = activeEntries.get(entry.path);
     const generic = boundaryNode(entry.path, entry.kind === "directory" ? "directory" : "tooling", entry.reason.message);
