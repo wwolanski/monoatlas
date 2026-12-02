@@ -1,0 +1,9 @@
+.importField { min-width: 0; }
+.trigger { display: flex; width: 100%; align-items: center; gap: 12px; padding: 14px; border: 1px dashed #b6bed0; border-radius: 8px; background: var(--surface-subtle); color: var(--text); text-align: left; }
+.importField[data-dragging="true"] .trigger, .trigger:hover, .trigger:focus-visible { background: var(--accent-soft); border-color: var(--accent); }
+.importField[data-dragging="true"] .trigger { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mark { display: grid; place-items: center; width: 34px; height: 38px; flex: 0 0 34px; background: var(--surface); color: var(--accent); border: 1px solid var(--border); border-radius: 6px; }
+.text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.text strong { font-size: 13px; font-weight: 600; }
+.text > span { color: var(--muted); font: var(--type-helper); }
+.upload { flex-shrink: 0; color: var(--muted); }

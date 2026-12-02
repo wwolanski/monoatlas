@@ -1,9 +1,11 @@
-import { ArrowRightIcon, ChevronDownIcon, ChevronRightIcon, Cross2Icon } from "@radix-ui/react-icons";
-import { Button, Dialog, IconButton } from "@radix-ui/themes";
+import { ChevronDownIcon, ChevronRightIcon } from "@radix-ui/react-icons";
+import { Button, Dialog, Tooltip } from "@radix-ui/themes";
 import { History, Search } from "lucide-react";
 import { Fragment, useId, useState, type ReactElement } from "react";
 
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
+
 
 import styles from "@web/features/contract-changes/ui/components/contract-changes.module.css";
 import { ContractEffectChanges } from "@web/features/contract-changes/ui/components/contract-effect-changes.js";
@@ -20,9 +22,10 @@ export function ContractChangesDialog({ history }: { history: readonly ContractH
   const effectCount = history.reduce((count, entry) => count + entry.changes.length, 0);
   const transitionCount = history.reduce((count, entry) => count + entry.transitions.length, 0);
   return <Dialog.Root>
-    <Dialog.Trigger><Button className={styles.triggerRoot} variant="surface" color="gray" aria-label="Contract changes"><History size={14} />Contract changes{history.length > 0 && <span className={styles["contract-changes-count"]} aria-hidden="true">{history.length}</span>}<ArrowRightIcon /></Button></Dialog.Trigger>
+    <Tooltip content="Contract change history"><Dialog.Trigger><Button className={styles.triggerRoot} variant="surface" color="gray" aria-label="Contract changes"><History size={14} />Contract changes{history.length > 0 && <span className={styles["contract-changes-count"]} aria-hidden="true">{history.length}</span>}</Button></Dialog.Trigger></Tooltip>
     <Dialog.Content maxWidth="1080px" className={styles.dialogRoot}>
-      <header className={styles["contract-history-heading"]}><div><span className={styles["contract-history-eyebrow"]}><History size={14} />SESSION HISTORY</span><Dialog.Title mb="2">Contract changes</Dialog.Title><Dialog.Description className={styles["contract-history-description"]}>Each edit appears once. Expand it to review the contracts it changed.</Dialog.Description></div><Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close contract changes"><Cross2Icon /></IconButton></Dialog.Close></header>
+      <DialogHeading title="Contract changes" description="Expand an edit to see which architecture contracts it changed during this session."
+        icon={<History />} tone="iris" closeLabel="Close contract changes" />
       <div className={styles["contract-history-tools"]}><span>{history.length} {history.length === 1 ? "edit" : "edits"}<span className={styles["contract-history-dot"]}>·</span>{effectCount} contract {effectCount === 1 ? "change" : "changes"}{transitionCount > 0 && <><span className={styles["contract-history-dot"]}>·</span>{transitionCount} transition {transitionCount === 1 ? "guide" : "guides"}</>}<span className={styles["contract-history-dot"]}>·</span>Newest first</span><label className={styles["contract-history-search"]}><Search size={14} /><input type="search" aria-label="Search contract changes" placeholder="Find an edit, contract or feature…" value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>
       <div className={styles["contract-history-scroll"]}><table className={[styles["contract-history-table"], styles["contract-edit-table"]].join(" ")}><caption className={styles.visuallyHidden}>Contract change history</caption><thead><tr><th scope="col">Edit</th><th scope="col">Changed option</th><th scope="col">Owner</th><th scope="col">Summary</th><th scope="col">Contracts</th><th scope="col"><span className={styles.visuallyHidden}>Inspect</span></th></tr></thead><tbody>
         {entries.map((entry) => {

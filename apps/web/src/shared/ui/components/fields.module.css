@@ -8,6 +8,8 @@
   margin-top: 8px;
 }
 
+.panelTitleRow:first-child { margin-top: 0; }
+
 .panelHeading h2 {
   margin: 0;
   font-size: 14px;
@@ -35,11 +37,12 @@
 
 .searchField {
   background: #f7f8fa;
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   box-shadow: none;
 }
 
-.searchField:focus-within { border-color: var(--iris-7); }
+.searchField:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.searchKey { padding: 1px 4px; border: 1px solid var(--border); background: var(--surface); border-radius: 3px; color: var(--muted); font: 10px/1.5 var(--font-sans); white-space: nowrap; }
 .searchField input { font-size: 12px; }
 
 .field { display: flex; flex-direction: column; gap: 7px; width: 100%; }
@@ -78,3 +81,8 @@
 .emptyState > svg { width: 26px; height: 26px; color: #b5bac6; }
 .emptyState h3 { margin: 18px 0 4px; color: #636b7b; font-size: 14px; font-weight: 500; }
 .emptyState p { max-width: 300px; margin: 0; font-size: 12px; }
+
+.manualCopy textarea { display: block; width: 100%; margin: 14px 0; padding: 8px; border: 1px solid var(--border); border-radius: 5px; font: 12px/1.5 var(--font-mono); resize: vertical; }
+
+.helpContent strong { font-size: 13px; }
+.helpContent p { margin: 6px 0 0; color: var(--muted); font: var(--type-description); }

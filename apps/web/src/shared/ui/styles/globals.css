@@ -7,10 +7,10 @@
   --app-bg: #f8f9fb;
   --surface: #fff;
   --surface-subtle: #f6f7f9;
-  --border: #e8eaef;
+  --border: #e0e4ec;
   --border-strong: #d6dae3;
   --text: #252933;
-  --muted: #70798a;
+  --muted: #606b7e;
   --accent: #6056ce;
   --accent-soft: #f0eefd;
   --success: #39816b;
@@ -23,6 +23,8 @@
   --space-5: 20px;
   --space-6: 24px;
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --type-description: 400 13px/1.55 var(--font-sans);
+  --type-helper: 400 12px/1.5 var(--font-sans);
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 * { box-sizing: border-box; }
@@ -46,3 +48,5 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
   --font-weight-medium: 500;
   color: var(--text);
 }
+
+.radix-themes .rt-TooltipContent { max-width: 30ch; padding: 7px 10px; font: var(--type-helper); border-radius: 6px; }

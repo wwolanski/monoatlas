@@ -34,12 +34,12 @@ export function SectionHeading({ title, description, instruction, className = ""
   }, [description, instruction]);
 
   const open = expanded && overflowing;
-  return <header className={`${styles.heading} ${className}`} {...headerProps} data-expanded={open} onKeyDown={(event) => { if (event.key === "Escape") setExpanded(false); onKeyDown?.(event); }}>
+  return <header className={`${styles.heading} ${className}`} {...headerProps} data-expanded={open} data-has-instruction={Boolean(instruction)} onKeyDown={(event) => { if (event.key === "Escape") setExpanded(false); onKeyDown?.(event); }}>
     <div className={styles.surface}>
       <h3 title={title}>{title}</h3>
       <div id={descriptionId}>
         <p className={styles.description} ref={descriptionRef}>{description}</p>
-        <div className={styles["instruction-slot"]}>{instruction && <p className={styles.instruction} ref={instructionRef}>{instruction}</p>}</div>
+        {instruction && <div className={styles["instruction-slot"]}><p className={styles.instruction} ref={instructionRef}>{instruction}</p></div>}
       </div>
       {overflowing && <button type="button" className={styles.toggle} aria-label={`${open ? "Collapse" : "Expand"} ${title} description`} aria-expanded={open} aria-controls={descriptionId} onClick={() => setExpanded(!open)}><ChevronDownIcon /></button>}
     </div>
