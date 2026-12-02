@@ -25,7 +25,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       initialRepository.error = restoredRepository.error;
       initialRepository.notice = restoredRepository.notice;
     }
-    const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline): Partial<SeedDesignState> => {
+    const applyRepository = (config: RepositoryModelConfig, selectedPath: string, baseline = get().repository.baseline) => {
       const repository = repositoryEditor(config, selectedPath, baseline);
       const document = repositoryClientDocument(config, repository.activeApplicationId, repository.inspection.unitId ?? (repository.activeApplicationId === get().repository.activeApplicationId ? get().document.activeFeatureName : undefined));
       return { repository, lastChange: null, ...(document ? { document, projection: projectSeedDesign(document) } : {}) };
@@ -106,9 +106,9 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
               ? { document: { ...state.document, activeFeatureName: inspection.unitId } } : {}) };
         }
         if (state.repository.clientEditable && state.projection.error) return state;
-        const next = applyRepository(state.repository.config, path);
-        if (next.repository) next.repository = { ...next.repository, text: state.repository.text, error: state.repository.error, notice: state.repository.notice };
-        return next;
+        const document = repositoryClientDocument(state.repository.config, inspection.applicationId, inspection.unitId ?? undefined);
+        return { repository: { ...state.repository, selectedPath: path, inspection, activeApplicationId: inspection.applicationId, clientEditable: Boolean(document) },
+          lastChange: null, ...(document ? { document, projection: projectSeedDesign(document) } : {}) };
       }),
       edit: (update, targetPath) => {
         const state = get();
@@ -136,7 +136,8 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         const state = get();
         const parsed = projectRepositoryDraft(text);
         if (parsed.config) {
-          set({ ...applyRepository(parsed.config, state.repository.selectedPath), repository: { ...repositoryEditor(parsed.config, state.repository.selectedPath, state.repository.baseline), text } });
+          const next = applyRepository(parsed.config, state.repository.selectedPath);
+          set({ ...next, repository: { ...next.repository, text } });
         } else set({ repository: { ...state.repository, text, error: parsed.error, notice: null } });
       },
       importText: (text) => {

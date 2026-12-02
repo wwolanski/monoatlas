@@ -41,6 +41,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
   const fileInput = useRef<HTMLInputElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const exportUrl = useMemo(() => downloadJson(exportRepositoryJson(config)), [config]);
   const navigation = useMemo(() => repositoryNavigation(reference), [reference]);
   const filtered = useMemo(() => navigation.filter((entry) => `${entry.label} ${entry.path} ${entry.kind}`.toLowerCase().includes(search.toLowerCase())), [navigation, search]);
   const visibleEntries = filtered.slice(0, 200);
@@ -91,7 +92,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
       </select>
       <div className={styles.scopeActions}>
         <Tooltip content="Import design JSON"><IconButton size="2" variant="ghost" color="gray" aria-label="Import design JSON" onClick={() => fileInput.current?.click()}><UploadIcon /></IconButton></Tooltip>
-        <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : downloadJson(exportRepositoryJson(config))} download="repository-design.json"><DownloadIcon /></a></Tooltip>
+        <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : exportUrl} download="repository-design.json"><DownloadIcon /></a></Tooltip>
         <Tooltip content="Add application or package"><IconButton size="2" variant="ghost" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => { returnFocus.current = event.currentTarget; setDialog("add"); }}><PlusIcon /></IconButton></Tooltip>
       </div>
     </div>

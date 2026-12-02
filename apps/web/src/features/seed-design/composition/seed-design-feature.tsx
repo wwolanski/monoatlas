@@ -1,5 +1,4 @@
 import { compareArchitectureTransitions, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
 import { useMemo, type ReactElement, type ReactNode } from "react";
 import { useContext } from "react";
 import { useStore } from "zustand";
@@ -107,7 +106,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     projectionError: error ?? repository.seedError, sidebar, policyModel, contractEdit, contractTransitions,
     policySelection: navigation.policySelection, onPolicySelectionChange: navigation.onPolicySelectionChange, onConfigureDecision: navigation.onConfigureDecision,
     policyProjectionNotice: navigation.policyProjectionNotice, onDismissPolicyProjectionNotice: navigation.onDismissPolicyProjectionNotice,
-    exportAction: <SeedDialog selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} design={createRepositoryDesign(repository.config)} project={repository.seedProject} disabled={Boolean(error)} /> });
+    exportAction: <SeedDialog selectedPath={repository.selectedPath} activeRoot={activeOwner?.root} onOpenSeed={onOpenSeed} project={repository.seedProject} disabled={Boolean(error)} /> });
   }}</RepositoryWorkspaceControls>;
 }
 

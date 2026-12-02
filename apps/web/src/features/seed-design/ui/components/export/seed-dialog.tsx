@@ -13,20 +13,21 @@ import type { SeedCommandMode } from "@web/features/seed-design/ui/model/seed-co
 
 import type { RepositoryDesign, RepositorySeedProject } from "@repoatlas/analyzer/architecture";
 
-interface SeedDialogProps { activeRoot?: string; selectedPath: string; onOpenSeed?: (design: RepositoryDesign) => void; design: RepositoryDesign; project: RepositorySeedProject | null; disabled: boolean; }
+interface SeedDialogProps { activeRoot?: string; selectedPath: string; onOpenSeed?: (design: RepositoryDesign) => void; project: RepositorySeedProject | null; disabled: boolean; }
 
-export function SeedDialog({ design, project, disabled, onOpenSeed, activeRoot, selectedPath }: SeedDialogProps): ReactElement {
+export function SeedDialog({ project, disabled, onOpenSeed, activeRoot, selectedPath }: SeedDialogProps): ReactElement {
   return <Dialog.Root>
     <Dialog.Trigger><Button className={styles["seed-button"]} disabled={disabled || !project}><PackageOpen size={15} />Preview seed</Button></Dialog.Trigger>
     <Dialog.Content maxWidth="880px" className={styles.seedDialog}>
-      {project && <SeedPreview selectedPath={selectedPath} activeRoot={activeRoot} design={design} project={project} onOpenSeed={onOpenSeed} />}
+      {project && <SeedPreview selectedPath={selectedPath} activeRoot={activeRoot} project={project} onOpenSeed={onOpenSeed} />}
     </Dialog.Content>
   </Dialog.Root>;
 }
 
-function SeedPreview({ design, project, onOpenSeed, activeRoot, selectedPath }: Pick<SeedDialogProps, "design" | "onOpenSeed" | "activeRoot" | "selectedPath"> & { project: RepositorySeedProject }): ReactElement {
+function SeedPreview({ project, onOpenSeed, activeRoot, selectedPath }: Pick<SeedDialogProps, "onOpenSeed" | "activeRoot" | "selectedPath"> & { project: RepositorySeedProject }): ReactElement {
   const [mode, setMode] = useState<SeedCommandMode>("preview");
   const [handoffError, setHandoffError] = useState("");
+  const design = project.design;
   const command = seedDesignCommand(design, mode);
   const entries = project.entries;
   const files = entries.filter((entry) => entry.kind === "file");

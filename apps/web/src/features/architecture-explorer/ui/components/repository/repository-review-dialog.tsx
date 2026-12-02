@@ -1,28 +1,36 @@
 import { Button, Dialog } from "@radix-ui/themes";
 import { FileChartColumnIncreasing } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { memo, useState, type ReactElement, type ReactNode } from "react";
 
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
 
 import styles from "@web/features/architecture-explorer/ui/components/repository/repository-review-dialog.module.css";
+import { RepositoryReviewPanel } from "@web/features/architecture-explorer/ui/components/repository/repository-review-panel.js";
+import type { RepositoryReviewProps } from "@web/features/architecture-explorer/ui/model/repository-review.types.js";
 
-interface RepositoryReviewDialogProps {
-  disabled?: boolean;
-  children: ReactNode;
+const ReviewPanel = memo(RepositoryReviewPanel);
+
+function dialogContent(content: ReactNode): ReactElement {
+  return <Dialog.Content maxWidth="1120px" className={styles.dialog}>
+    <DialogHeading title="Analysis report" description="Inspect CLI findings, compare runs, or review a saved plan."
+      icon={<FileChartColumnIncreasing />} tone="blue" closeLabel="Close analysis report" />
+    <div className={styles.body}>{content}</div>
+  </Dialog.Content>;
 }
 
-export function RepositoryReviewDialog({ disabled = false, children }: RepositoryReviewDialogProps): ReactElement {
+export function RepositoryReview({ config, baseline, disabled = false }: RepositoryReviewProps & { disabled?: boolean }): ReactElement {
   const [open, setOpen] = useState(false);
-  return <Dialog.Root open={open} onOpenChange={setOpen}>
+  const [lastReview, setLastReview] = useState<RepositoryReviewProps | null>(null);
+  const review = open ? { config, baseline } : lastReview;
+  return <Dialog.Root open={open} onOpenChange={(next) => {
+    if (!next) setLastReview({ config, baseline });
+    setOpen(next);
+  }}>
     <Dialog.Trigger>
       <Button type="button" variant="ghost" color="gray" size="2" disabled={disabled}>
         <FileChartColumnIncreasing size={15} aria-hidden="true" />Analysis report
       </Button>
     </Dialog.Trigger>
-    <Dialog.Content maxWidth="1120px" className={styles.dialog}>
-      <DialogHeading title="Analysis report" description="Inspect CLI findings, compare runs, or review a saved plan."
-        icon={<FileChartColumnIncreasing />} tone="blue" closeLabel="Close analysis report" />
-      <div className={styles.body}>{children}</div>
-    </Dialog.Content>
+    {review && <ReviewPanel {...review}>{dialogContent}</ReviewPanel>}
   </Dialog.Root>;
 }
