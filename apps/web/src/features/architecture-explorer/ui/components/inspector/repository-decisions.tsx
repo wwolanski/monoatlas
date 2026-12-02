@@ -1,0 +1,60 @@
+import { ChevronRight, Folder } from "lucide-react";
+
+import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
+
+import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
+import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
+
+import type { RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { ReactElement } from "react";
+
+export function UnitLocations({ units, onSelect }: { units: readonly RepositoryBusinessUnit[]; onSelect: (path: string) => void }): ReactElement | null {
+  if (!units.length) return null;
+  const label = units[0].kind === "module" ? "Modules" : "Features";
+  if (units.length > 8) return <label className={cx("unit-picker")}>{label}<select aria-label={`Inspect ${label.toLowerCase()}`} value="" onChange={(event) => onSelect(event.target.value)}>
+    <option value="" disabled>Choose a {units[0].kind}…</option>{units.map((unit) => <option key={unit.path} value={unit.path}>{unit.id}</option>)}
+  </select></label>;
+  return <section aria-label={`Inspect ${label.toLowerCase()}`}><h3 className={cx("inspector-subheading")}>{label}<span>{units.length}</span></h3>
+    <ul className={cx("location-links")}>{units.map((unit) => <li key={unit.path}><button type="button" onClick={() => onSelect(unit.path)}>
+      <Folder size={14} aria-hidden="true" /><span>{unit.id}</span><ChevronRight size={14} aria-hidden="true" />
+    </button></li>)}</ul>
+  </section>;
+}
+
+export function RepositoryDecisions({ inspection, app, config, onSelect }: {
+  inspection: RepositoryModelInspection;
+  app?: RepositoryModelReference["applications"][number];
+  config: RepositoryModelConfig;
+  onSelect: (path: string) => void;
+}): ReactElement {
+  const options = inspection.options;
+  const pkg = inspection.packageId ? config.packages[inspection.packageId] : null;
+  const reference = app?.references.find((item) => item.nodes.some((node) => node.owner === inspection.unitId)) ?? app?.references[0];
+  if (options?.apiVersion === "repoatlas.architecture-options/v1" && reference && inspection.context) {
+    return <NodeDecisions options={options} decisions={inspection.context.decisions} origins={inspection.node && "provenance" in inspection.node ? inspection.node.provenance ?? [] : []}
+      presets={inspection.context.presets} reference={reference} />;
+  }
+  if (options?.apiVersion === "repoatlas.server-architecture-options/v1" && options.options.choices.length) {
+    return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => <section key={choice.id} className={cx("node-choice")}>
+      <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
+      <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>
+      <span className={cx("choice-source")}>Module · {inspection.unitId}</span>
+    </section>)}</div>;
+  }
+  if (pkg) {
+    const contract = pkg.contract;
+    return <div className={cx("node-tab-content")}><section>
+      <h3 className={cx("inspector-subheading")}>Package contract</h3>
+      <dl className={cx("inspection-facts")}>
+        {contract && <><div><dt>Responsibility</dt><dd>{packageResponsibilities[contract.kind].label}</dd></div>
+          <div><dt>Distribution</dt><dd>{contract.distribution === "source" ? "Private source package" : "Built package"}</dd></div></>}
+        <div><dt>Layout</dt><dd>{pkg.policy.layout}</dd></div>
+        <div><dt>Dependencies</dt><dd>{pkg.policy.allowedDependencies?.join(", ") ?? "Unrestricted"}{pkg.policy.allowedDependencies?.length === 0 && "None allowed"}</dd></div>
+      </dl></section></div>;
+  }
+  const units = !inspection.unitId && app?.units.length ? app.units : [];
+  return <div className={cx("node-tab-content")}><p className={cx("inspector-empty")}>{units.length
+    ? "Choose a business unit to inspect its architecture decisions." : "No architecture decisions are declared for this location."}</p>
+    <UnitLocations units={units} onSelect={onSelect} />
+  </div>;
+}

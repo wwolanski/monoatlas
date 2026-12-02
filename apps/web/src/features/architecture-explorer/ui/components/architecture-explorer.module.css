@@ -140,8 +140,8 @@
 .inspector-disclosure summary span { color: var(--muted); font-weight: 400; margin-left: 6px; }
 .inspector-disclosure > p { margin: 10px 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .inspector-disclosure + .inspector-disclosure { margin-top: 12px; }
-.node-rule-list { list-style: none; display: grid; gap: 7px; margin: 14px 0 0; padding: 0; }
-.node-rule-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding-right: 8px; border: 1px solid var(--border); border-radius: 7px; background: white; }
+.node-rule-list { list-style: none; display: grid; gap: 0; margin: 6px 0 0; padding: 0; }
+.node-rule-row { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 8px 0; border-bottom: 1px solid var(--gray-a4); }
 .node-rule-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .rule-inspection-trigger { display: inline-flex; border-radius: 4px; }
 .rule-inspection-trigger:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 3px; }
@@ -151,7 +151,7 @@
 .control-status-tooltip p { margin: 7px 0 0; }
 .node-review-section { border-top: 1px solid var(--border); padding-top: 20px; }
 .node-choice-list { display: grid; gap: 12px; }
-.node-choice { padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.node-choice { padding: 4px 0 14px; border-bottom: 1px solid var(--border); }
 .node-choice h3 { margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 500; }
 .node-choice > strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .node-choice > p { margin: 7px 0 10px; font-size: 12px; color: #626a7a; line-height: 1.6; }
@@ -263,3 +263,27 @@
 .file-row[data-outside-owner]:not(:hover, :focus-within, .is-selected) .file-name { color: var(--gray-11); }
 .file-row[data-outside-owner]:not(:hover, :focus-within) .file-role { visibility: hidden; }
 .file-row[data-workspace-kind] .file-role { display: none; }
+
+.node-rule-row:hover, .node-rule-row:focus-within { background: var(--gray-a2); }
+.model-path-label { display: grid; gap: 5px; margin: 10px 0; color: var(--muted); font-size: 11px; }
+.model-path-label input { font: 11px var(--font-mono); }
+.inspection-facts { display: grid; gap: 9px; margin: 0; font-size: 12px; line-height: 1.5; }
+.inspection-facts > div { display: grid; grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: 12px; }
+.inspection-facts dt { color: var(--muted); }
+.inspection-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.inspection-facts dd code { display: block; font-size: 11px; }
+.layout-example pre { max-height: 44vh; overflow: auto; margin: 8px 0 0; padding: 10px; background: var(--gray-a2); font: 11px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.inspector-intro + .layout-example { margin-top: 12px; }
+.location-links { list-style: none; padding: 0; margin: 0; }
+.location-links button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 2px; border: 0; border-bottom: 1px solid var(--gray-a4); background: transparent; color: var(--text); text-align: left; font: 12px var(--font-mono); cursor: pointer; }
+.location-links button:hover { color: var(--accent-11); background: var(--gray-a2); }
+.location-links button svg { color: var(--muted); }
+.location-links button svg:last-child { margin-left: auto; }
+.unit-picker { display: grid; gap: 8px; color: var(--text); font-size: 12px; font-weight: 550; }
+.unit-picker select { padding: 6px; border: 1px solid var(--border); border-radius: 4px; background: white; font: inherit; }
+
+.seed-unavailable { max-width: 470px; margin: 48px auto; padding: 0 24px; }
+.seed-unavailable h3 { margin: 0; font-size: 15px; }
+.seed-unavailable p { margin: 8px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.seed-unavailable button { border: 0; border-radius: 5px; background: var(--accent-a3); color: var(--accent-11); padding: 7px 10px; font-size: 12px; font-weight: 550; cursor: pointer; }
+.seed-unavailable .inspector-disclosure { margin-top: 20px; }

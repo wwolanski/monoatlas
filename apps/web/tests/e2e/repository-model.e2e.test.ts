@@ -23,8 +23,8 @@ test("inspects the same owner paths in Node and the unified Structure workspace"
   await page.goto("/structure.html");
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({ name: "design.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(createRepositoryDesign(config))) });
   const pathInput = page.getByRole("textbox", { name: "Repository inspection path", exact: true });
-  await expect(pathInput).toBeVisible();
   await page.getByText("Full inspection model", { exact: true }).click();
+  await expect(pathInput).toBeVisible();
   const output = page.getByTestId("repository-model-inspection");
   for (const path of [
     "apps/storefront/src/features/orders/domain/order.ts",

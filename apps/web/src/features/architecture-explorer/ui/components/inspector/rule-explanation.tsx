@@ -30,7 +30,7 @@ const locationRequirements = {
 
 export function RuleExplanation({ explanation, rule, renderRuleReference, onShowEffect, onConfigureDecision }: RuleExplanationProps): ReactElement {
   return <div className={cx("node-tab-content rule-inspector-content")} data-testid="rule-inspector-content" aria-label={`Why ${rule.ruleId} applies`}>
-    <div className={cx("rule-inspector-heading")}>{renderRuleReference(rule.ruleId)}<ControlStatusButton rule={rule} /></div>
+    <div className={cx("rule-inspector-heading")}>{renderRuleReference(rule.ruleId, { layout: "compact" })}<ControlStatusButton rule={rule} /></div>
     <p className={cx("inspector-intro")}>Why this rule applies to the selected location.</p>
     {explanation.effects.map(({ effect, evaluation, relation, context }) => <section className={cx("rule-effect-card")} key={effect.instanceId}>
       <div className={cx("rule-effect-heading")}><h3>{effect.label}</h3>

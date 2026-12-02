@@ -560,7 +560,7 @@ test.describe("repository structure explorer", () => {
     const status = controls.getByRole("button", { name: /Control status for .*: Not run/ }).first();
     await status.hover();
     const tooltip = page.getByRole("tooltip");
-    await expect(tooltip).toContainText("Runtime configuration: unknown");
+    await expect(tooltip).toContainText("Configuration: enabled");
     await expect(tooltip).toContainText("availability unknown");
     await expect(tooltip).not.toContainText("Passed");
   });

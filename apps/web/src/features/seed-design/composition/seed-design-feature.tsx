@@ -14,7 +14,6 @@ import { Configuration } from "@web/features/seed-design/ui/components/configura
 import { SeedDialog } from "@web/features/seed-design/ui/components/export/seed-dialog.js";
 import { RepositoryApplicationContract } from "@web/features/seed-design/ui/components/repository/repository-application-contract.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";
-import { RepositoryPathInspector } from "@web/features/seed-design/ui/components/repository/repository-path-inspector.js";
 import { RepositoryWorkspaceControls } from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.js";
 import { StructureSidebar } from "@web/features/seed-design/ui/components/repository/structure-sidebar.js";
 import { useSeedDesign } from "@web/features/seed-design/ui/hooks/application-state/use-seed-design.js";
@@ -24,7 +23,7 @@ import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hoo
 import { describeSeedEdit } from "@web/features/seed-design/ui/model/seed-edit-presentation.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProject } from "@repoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
@@ -37,7 +36,8 @@ interface SeedWorkspace {
   activeOwnerRoot?: string;
   selectedPath: string;
   onSelectPath: (path: string) => void;
-  repositoryInspector: ReactNode;
+  repositoryInspection: RepositoryModelInspection;
+  repositoryReference: RepositoryModelReference;
   repositoryConfig: RepositoryModelConfig;
   repositoryBaseline: RepositoryModelConfig;
   repositoryValid: boolean;
@@ -101,7 +101,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     }
   </StructureSidebar>;
   return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: actions.selectPath, repositoryActions,
-    repositoryInspector: <RepositoryPathInspector config={repository.config} selectedPath={repository.selectedPath} />,
+    repositoryInspection: repository.inspection, repositoryReference: repository.reference,
     repositoryConfig: repository.config, repositoryBaseline: repository.baseline, repositoryValid: !error,
     activeFeatureName: state.activeFeatureName, featureCount: repository.reference.applications.reduce((sum, app) => sum + app.units.length, 0),
     projectionError: error ?? repository.seedError, sidebar, policyModel, contractEdit, contractTransitions,
