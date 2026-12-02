@@ -819,7 +819,8 @@ const ASSERTION_METHODS = new Set([
 ]);
 
 function locationOf(sourceFile, node) {
-  const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  const start = typeof node?.getStart === "function" ? node.getStart(sourceFile) : node?.start ?? 0;
+  const { line, character } = sourceFile.getLineAndCharacterOfPosition(start);
   return { line: line + 1, column: character + 1 };
 }
 

@@ -12,6 +12,21 @@ const codes = (source, runner, config = {}) => analyzeTestQuality({
 }).diagnostics.map(({ ruleId }) => ruleId);
 
 describe("runner test quality recognition", () => {
+  it("reports parser diagnostics with source locations when the AST has no node methods", () => {
+    const result = analyzeTestQuality({
+      source: "import { test } from 'node:test';\ntest('unfinished', () => {",
+      runner: "node-test",
+      file: "tests/unfinished.unit.test.mjs",
+    });
+
+    expect(result).toMatchObject({
+      diagnostics: [],
+      tests: { staticallyRecognized: 0 },
+      capabilities: { status: "error", limitations: ["parser-error"] },
+      errors: [expect.objectContaining({ message: "'}' expected.", line: 2, column: 27 })],
+    });
+  });
+
   it("recognizes imported Vitest APIs and keeps focused, pending, and assertion rules distinct", () => {
     const diagnostics = codes(`
       import { describe as suite, it as scenario, expect as check } from 'vitest';
