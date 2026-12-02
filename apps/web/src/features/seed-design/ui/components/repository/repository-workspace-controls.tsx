@@ -65,6 +65,14 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     buttons[index]?.focus();
   };
 
+  const restoreDialogFocus = (event: Event): void => {
+    event.preventDefault();
+    const focused = document.activeElement;
+    // The closing animation can finish after the editor has already accepted keyboard input.
+    if (focused && focused !== document.body && !(event.target instanceof Node && event.target.contains(focused))) return;
+    (returnFocus.current?.isConnected ? returnFocus.current : ownerSelect.current)?.focus();
+  };
+
   const importFile = (event: ChangeEvent<HTMLInputElement>): void => {
     const input = event.currentTarget;
     const file = input.files?.[0];
@@ -143,7 +151,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
   const activeDialog = dialogs[dialog ?? "configuration"];
   return <Dialog.Root open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null); }}>
     {children({ scopeControl, saveStatus, repositoryActions, onLoadSystem: () => setDialog("example") })}
-    <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={activeDialog.width} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current?.isConnected ? returnFocus.current : ownerSelect.current)?.focus(); }}>
+    <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={activeDialog.width} onCloseAutoFocus={restoreDialogFocus}>
       <div className={styles.dialogHeading}><Dialog.Title>{activeDialog.title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${activeDialog.title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
       <Dialog.Description className={dialog === "add" ? styles.srOnly : styles.description}>{activeDialog.description}</Dialog.Description>
       {dialog === "example" && <div className={styles.dialogFooter}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close><Button color="red" onClick={loadFullSystemExample}>Replace design</Button></div>}

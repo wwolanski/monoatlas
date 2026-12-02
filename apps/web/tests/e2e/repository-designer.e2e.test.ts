@@ -62,12 +62,17 @@ test("edits isolated React owners and exports one canonical repository seed", as
   await expect(page.getByRole("link", { name: "Export design JSON", exact: true })).toBeVisible();
   await importDesign(page, createRepositoryDesign(config));
 
-  await page.getByRole("button", { name: "Add application or package", exact: true }).click();
+  const addOwner = page.getByRole("button", { name: "Add application or package", exact: true });
+  await addOwner.click();
   const addDialog = page.getByRole("dialog", { name: "Add application or package", exact: true });
+  await expect(addDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(addOwner).toBeFocused();
+  await addOwner.press("Enter");
   await expect(addDialog).toBeVisible();
   await page.getByLabel("New owner ID", { exact: true }).fill("money");
   await page.getByRole("radio", { name: "Package", exact: true }).check();
-    await page.getByLabel("Package responsibility", { exact: true }).selectOption("pure");
+  await page.getByLabel("Package responsibility", { exact: true }).selectOption("pure");
   await addDialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(addDialog).toHaveCount(0);
   await expect(page.getByLabel("Active owner", { exact: true })).toHaveValue("packages/money");
