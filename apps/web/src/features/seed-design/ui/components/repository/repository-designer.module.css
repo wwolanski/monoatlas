@@ -2,6 +2,7 @@
 .editor[data-owner-kind="node-server"] { --owner-ink: var(--teal-11); --owner-tint: var(--teal-3); }
 .editor[data-owner-kind="package"] { --owner-ink: var(--amber-11); --owner-tint: var(--amber-3); }
 .editor[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
+.section[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
 .ownerHeader { display: flex; align-items: center; gap: 10px; padding: 2px 0 16px; }
 .ownerHeader > div { min-width: 0; }
 .ownerHeader h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
@@ -31,7 +32,7 @@
 .checks legend { margin-bottom: 5px; font-weight: 550; }
 .check { display: flex; align-items: center; gap: 7px; }
 .check input { accent-color: var(--accent-9); }
-.unitList { max-height: 195px; overflow-y: auto; }
+.unitList { margin: 0; padding: 0; list-style: none; max-height: 195px; overflow-y: auto; }
 .unitLink { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; background: transparent; color: var(--text); border: 0; border-radius: 4px; font: 12px var(--font-mono); text-align: left; cursor: pointer; }
 .unitLink svg { flex: 0 0 auto; color: var(--owner-ink); }
 .unitLink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

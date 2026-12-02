@@ -4,6 +4,8 @@ import type { ArchitecturePolicyModel, ArchitectureDecisionRecord, ArchitectureS
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactNode } from "react";
 export interface ConfigurationProps {
+  selectedFeaturePath?: string;
+  onSelectFeaturePath?: (path: string) => void;
   repositoryWorkspace?: boolean;
   repositorySaveStatus?: ReactNode;
   repositoryScopeControl?: ReactNode;
