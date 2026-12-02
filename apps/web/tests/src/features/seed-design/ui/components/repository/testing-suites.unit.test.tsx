@@ -60,6 +60,22 @@ describe("testing suite editor", () => {
     expect(screen.getByRole("combobox", { name: "Runner" })).toHaveValue("external");
   });
 
+  it("updates proposed file patterns and keeps an authored ID as a new suite changes level", async () => {
+    const config = makeConfig();
+    render(<TestingSuites config={config} owner={owner} onEdit={editing(config)} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "New test suite" }));
+    const level = screen.getByRole("combobox", { name: "Test level" });
+    await user.selectOptions(level, "integration");
+    const id = screen.getByRole("textbox", { name: "Suite ID" });
+    expect(id).toHaveValue("application-client-integration-vitest");
+    fireEvent.change(id, { target: { value: "checkout" } });
+    await user.selectOptions(level, "e2e");
+    expect(id).toHaveValue("checkout");
+    await user.click(screen.getByRole("tab", { name: "File patterns" }));
+    expect(screen.getByRole("textbox", { name: "Included file patterns 1" })).toHaveValue("client/tests/**/*.e2e.test.*");
+  });
+
   it("does not invent an executable or version for an external runner", () => {
     const config = makeConfig();
     render(<TestingSuites config={config} owner={owner} onEdit={editing(config)} />);

@@ -74,8 +74,13 @@ function defaultSuite(config: RepositoryModelConfig, owner: TestingOwnerReferenc
   const profileKey = ["javascript", "typescript"].includes(ownerLanguage(config, owner)) ? "javascript/typescript" : ownerLanguage(config, owner);
   const hasJavaScriptTestConvention = Array.isArray(testingSystemCatalog.profiles[profileKey]?.requiredSuffixes);
   const defaults = runnerDefaults(config, owner, runner, runner === "playwright" ? "browser" : "node");
+  const baseId = `${ownerId}-${kind}-${runner}`;
+  const ids = new Set(config.testingSystem?.suites.map((entry) => entry.id));
+  let id = baseId;
+  let suffix = 2;
+  while (ids.has(id)) id = `${baseId}-${suffix++}`;
   return {
-    id: `${ownerId}-${kind}-${runner}`, owner, kind, runner, runnerVersion: defaults.runnerVersion,
+    id, owner, kind, runner, runnerVersion: defaults.runnerVersion,
     bridgeVersion: defaults.bridgeVersion, cwd: root, config: null, command: defaults.command,
     retryPolicy: { retries: 0 }, requiredCapabilities: defaults.requiredCapabilities,
     files: { include: [atRoot(hasJavaScriptTestConvention ? `${testRoot}/**/*.${kind}.test.*` : `${testRoot}/**/*`)], exclude: [] },
@@ -92,13 +97,14 @@ function updateRunner(config: RepositoryModelConfig, suite: Suite, runner: Suite
     coverage: defaults.requiredCapabilities.includes("coverage") ? suite.coverage : defaults.coverage };
 }
 
-function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, returnFocus, addButtonRef }: {
+function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, isNew, returnFocus, addButtonRef }: {
   suite: Suite;
   config: RepositoryModelConfig;
   onSave: (suite: Suite) => string | null;
   onAdvancedSave: (value: unknown) => string | null;
   onCancel: () => void;
   title: string;
+  isNew: boolean;
   returnFocus: { current: HTMLElement | null };
   addButtonRef: { current: HTMLButtonElement | null };
 }): ReactElement {
@@ -109,10 +115,21 @@ function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, r
   const root = ownerRoot(config, suite.owner);
   const canUseSuiteOwner = root !== "." && (kind === "integration" || kind === "e2e") && (cwd === root || cwd.startsWith(`${root}/`));
   const placement = canUseSuiteOwner ? draft.crossOwnerPlacement : "repository";
-  const changeRunner = (nextRunner: SuiteRunner): void => setDraft(updateRunner(config, draft, nextRunner));
+  const changeProfile = (kind: SuiteKind, runner: SuiteRunner): void => {
+    const next = runner === draft.runner ? { ...draft, kind } : updateRunner(config, draft, runner);
+    if (!isNew) { setDraft(next); return; }
+    const previous = defaultSuite(config, suite.owner, draft.kind, draft.runner);
+    const proposed = defaultSuite(config, suite.owner, kind, runner);
+    setDraft({ ...next, id: draft.id === previous.id ? proposed.id : draft.id,
+      files: { ...draft.files, include: draft.files.include.map((pattern) =>
+        pattern === previous.files.include[0] ? proposed.files.include[0] : pattern) } });
+  };
   const save = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
+    const patterns = (items: readonly string[]): string[] => items.map((item) => item.trim()).filter(Boolean);
     const issue = onSave({ ...draft, id: id.trim(), runnerVersion: runnerVersion.trim(), cwd: cwd.trim(),
+      files: { include: patterns(draft.files.include), exclude: patterns(draft.files.exclude) },
+      command: draft.command && { ...draft.command, executable: draft.command.executable.trim() },
       ...(draft.crossOwnerPlacement && { crossOwnerPlacement: placement }) });
     setError(issue);
   };
@@ -131,17 +148,17 @@ function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, r
       <form id="suite-guided-form" onSubmit={save}>
         <Tabs.Root value={tab} onValueChange={setTab} className={styles.tabs}>
           <Tabs.List aria-label="Suite settings" className={styles.tabList}>
-            <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-            <Tabs.Trigger value="files">File patterns</Tabs.Trigger>
+            <Tabs.Trigger value="overview" aria-label="Overview">Overview</Tabs.Trigger>
+            <Tabs.Trigger value="files" aria-label="File patterns">File patterns</Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="overview" className={styles.tabContent}>
             <section className={styles.formSection} aria-label="Suite definition">
               <div className={styles.fieldGrid}>
                 <label className={styles.field}>Suite ID<input aria-label="Suite ID" value={id} onChange={(event) => setDraft({ ...draft, id: event.target.value })} /></label>
-                <label className={styles.field}>Test level<select aria-label="Test level" value={kind} onChange={(event) => setDraft({ ...draft, kind: event.target.value as SuiteKind })}>
+                <label className={styles.field}>Test level<select aria-label="Test level" value={kind} onChange={(event) => changeProfile(event.target.value as SuiteKind, runner)}>
                   {suiteProperties.kind.enum.map((value) => <option key={value} value={value}>{kindLabels[value]}</option>)}
                 </select></label>
-                <label className={styles.field}>Runner<select aria-label="Runner" value={runner} onChange={(event) => changeRunner(event.target.value as SuiteRunner)}>
+                <label className={styles.field}>Runner<select aria-label="Runner" value={runner} onChange={(event) => changeProfile(kind, event.target.value as SuiteRunner)}>
                   {suiteProperties.runner.enum.map((value) => <option key={value} value={value}>{runnerLabels[value]}</option>)}
                 </select></label>
                 <label className={styles.field}>Runner version<input aria-label="Runner version" value={runnerVersion} onChange={(event) => setDraft({ ...draft, runnerVersion: event.target.value })} />
@@ -247,12 +264,8 @@ export function TestingSuites({ config, owner, onEdit }: {
     returnFocus.current = trigger;
     const preferredRunner: SuiteRunner = ["javascript", "typescript"].includes(ownerLanguage(config, owner)) ? suiteProperties.runner.enum[0] : "external";
     const suite = defaultSuite(config, owner, suiteProperties.kind.enum[0], preferredRunner);
-    const ids = new Set((system?.suites ?? []).map(({ id }) => id));
-    let id = suite.id;
-    let suffix = 2;
-    while (ids.has(id)) id = `${suite.id}-${suffix++}`;
     setRemoveError(null);
-    setEditing({ suite: { ...suite, id }, isNew: true });
+    setEditing({ suite, isNew: true });
   };
 
   return <div className={styles.panel}>
@@ -285,7 +298,7 @@ export function TestingSuites({ config, owner, onEdit }: {
       </div> : <div className={styles.emptyState}><span className={styles.emptyIcon} aria-hidden="true"><Server size={20} /></span><div><strong>No test suites yet</strong><p>Add a suite to configure its runner, test files, and execution environment.</p></div></div>}
       {removeError && <p className={styles.error} role="alert">{removeError}</p>}
     </section>
-    {editing && openSuite && <SuiteEditor key={JSON.stringify(openSuite)} suite={openSuite} config={config} title={editing.isNew ? "New test suite" : `Edit test suite · ${editing.suite.id}`} returnFocus={returnFocus} addButtonRef={addButtonRef}
+    {editing && openSuite && <SuiteEditor key={JSON.stringify(openSuite)} suite={openSuite} config={config} isNew={editing.isNew} title={editing.isNew ? "New test suite" : `Edit test suite · ${editing.suite.id}`} returnFocus={returnFocus} addButtonRef={addButtonRef}
       onSave={saveGuided} onAdvancedSave={updateAdvanced} onCancel={() => setEditing(null)} />}
     <AlertDialog.Root open={Boolean(removing)} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
       <AlertDialog.Content className={styles.confirmDialog} maxWidth="440px" onCloseAutoFocus={(event) => {
