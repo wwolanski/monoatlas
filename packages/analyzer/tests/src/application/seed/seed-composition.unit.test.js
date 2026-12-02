@@ -93,10 +93,10 @@ describe("seed application composition", () => {
       } },
     });
     expect(entries.some((entry) => entry.path === ".repoatlas/README.md")).toBe(true);
-    expect(entries.some((entry) => entry.path === "client/.repoatlas/README.md")).toBe(false);
+    expect(project.entries.map(({ path }) => path).filter((path) => path.split("/").slice(1).includes(".repoatlas"))).toEqual([]);
     expect(entries.some((entry) => entry.path === ".repoatlas/package.json")).toBe(false);
-    expect(entries.some((entry) => ["client/.repoatlas/index.js", "client/.repoatlas/package.json"]
-      .includes(entry.path))).toBe(false);
+    const lintProject = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/tsconfig.eslint.json").content);
+    expect(lintProject.include.some((glob) => glob.startsWith("../client/"))).toBe(true);
     const rootManifest = JSON.parse(entries.find((entry) => entry.path === "package.json").content);
     expect(rootManifest.type).toBe("module");
     expect(rootManifest).not.toHaveProperty("devDependencies");

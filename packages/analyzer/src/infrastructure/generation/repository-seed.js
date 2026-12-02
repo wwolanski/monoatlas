@@ -56,22 +56,17 @@ function makeClientEntries(owner, entries) {
     }
     const path = entry.path;
     if (path === ".repoatlas/config.yaml" || path === ".repoatlas/sync-state.json") continue;
-    // The extension and its guide are shared by all owners at the repository root.
     if (path === ".repoatlas/package.json") continue;
-    if (path === ".repoatlas/index.js" || path === ".repoatlas/README.md") {
-      output.push({ ...entry, repositoryOwners: [ownerRef(owner)] });
-      continue;
-    }
     if (path === ".gitignore") {
       ignores.push(...entry.content.split(/\r?\n/));
       continue;
     }
+    // Workspace-relative inputs are merged into the repository tooling files.
     if (path === ".repoatlas/knip.json") {
       const config = parseJson(entry.content, path);
       const local = { ...config,
         project: (config.project || []).map((item) => replacePrefix(item, owner.root)),
         entry: (config.entry || []).map((item) => replacePrefix(item, owner.root)) };
-      output.push({ ...entry, path: owner.root + "/.repoatlas/knip.json", content: json(local), repositoryOwners: [ownerRef(owner)] });
       knipConfigs.push({ root: owner.root, config: local });
       continue;
     }
@@ -80,12 +75,7 @@ function makeClientEntries(owner, entries) {
       const local = { ...config, extends: "../tsconfig.json",
         include: (config.include || []).map((item) => "../" + replacePrefix(item.replace(/^\.\.\//, ""), owner.root)),
         exclude: (config.exclude || []).map((item) => item.replace(/^\.\.\//, "../")) };
-      output.push({ ...entry, path: owner.root + "/.repoatlas/tsconfig.eslint.json", content: json(local), repositoryOwners: [ownerRef(owner)] });
       typeConfigs.push({ root: owner.root, config: local });
-      continue;
-    }
-    if (path.startsWith(".repoatlas/")) {
-      output.push({ ...entry, path: owner.root + "/" + path, repositoryOwners: [ownerRef(owner)] });
       continue;
     }
     if (path === "package.json") {
@@ -339,7 +329,7 @@ export function composeRepositorySeed({ config, owners }) {
     },
     ...(engines.length ? { engines: { node: combinedEngine(engines) } } : {}) };
   const allOwners = owners.map(ownerRef);
-  projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config) + "\n", allOwners, "repository-design-config",
+  projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config, 2) + "\n", allOwners, "repository-design-config",
     "Complete explicit repository ownership configuration supplied by the repository design."));
   projected.push(entryFor(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE, allOwners, "repository-agent-guide",
     "RepoAtlas command discovery, architecture inspection and verification workflow."));
