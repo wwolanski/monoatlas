@@ -1,12 +1,12 @@
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-interface JsonContractEditorProps { label: string; value: unknown; onSave: (value: unknown) => void; }
+interface JsonContractEditorProps { icon?: ReactNode; label: string; value: unknown; onSave: (value: unknown) => string | null | void; }
 
 const serialize = (value: unknown): string => JSON.stringify(value, null, 2) ?? "null";
 
-export function JsonContractEditor({ label, value, onSave }: JsonContractEditorProps): ReactElement {
+export function JsonContractEditor({ label, value, onSave, icon }: JsonContractEditorProps): ReactElement {
   const source = serialize(value);
   const [observedSource, setObservedSource] = useState(source);
   const [text, setText] = useState(source);
@@ -39,7 +39,8 @@ export function JsonContractEditor({ label, value, onSave }: JsonContractEditorP
     if (stale) return;
     try {
       const parsed: unknown = JSON.parse(text);
-      onSave(parsed);
+      const issue = onSave(parsed);
+      if (issue) { setError(issue); return; }
       setText(serialize(parsed));
       setDirty(false);
       setError(null);
@@ -48,10 +49,10 @@ export function JsonContractEditor({ label, value, onSave }: JsonContractEditorP
     }
   };
 
-  return <details className={styles.card}>
-    <summary>{label}</summary>
+  return <details className={styles.disclosure}>
+    <summary>{icon}{label}</summary>
     <form className={styles.stack} onSubmit={save}>
-      <label className={styles.field}>{label}<textarea spellCheck={false} value={text} onChange={(event) => {
+      <label className={styles.field}>{label}<textarea aria-label={label} spellCheck={false} value={text} onChange={(event) => {
         const next = event.target.value;
         setText(next);
         setDirty(next !== source);
@@ -60,7 +61,7 @@ export function JsonContractEditor({ label, value, onSave }: JsonContractEditorP
       {stale && <p role="alert">The contract changed elsewhere. Reload the contract before saving this draft.</p>}
       {error && <p role="alert">{error}</p>}
       {stale && <button type="button" onClick={reload}>Reload contract</button>}
-      <button type="submit" disabled={stale}>Save {label.toLowerCase()}</button>
+      <button className={styles.save} type="submit" disabled={stale}>Save {label.toLowerCase()}</button>
     </form>
   </details>;
 }

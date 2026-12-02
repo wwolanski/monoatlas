@@ -38,7 +38,7 @@ test("inspects the same owner paths in Node and the unified Structure workspace"
     await pathInput.fill(path);
     await expect.poll(async (): Promise<unknown> => JSON.parse(await output.textContent() ?? "null") as unknown).toEqual(inspectRepositoryModelPath(config, path));
   }
-  const href = await (await repositoryDesignExportLink(page)).getAttribute("href");
+  const href = await repositoryDesignExportLink(page).getAttribute("href");
   await closeRepositoryActions(page);
   expect(readRepositoryDesign(decodeDataUrl(href) as RepositoryDesign)).toEqual(config);
 
@@ -47,13 +47,13 @@ test("inspects the same owner paths in Node and the unified Structure workspace"
   await configuration.fill(JSON.stringify({ ...config, catalogVersion: 999 }));
   await expect(page.getByTestId("projection-error")).toContainText("catalogVersion");
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  const invalidExport = await repositoryDesignExportLink(page);
+  const invalidExport = repositoryDesignExportLink(page);
   await expect(invalidExport).toHaveAttribute("aria-disabled", "true");
   await expect(invalidExport).not.toHaveAttribute("href", /.+/);
   await closeRepositoryActions(page);
   const restoredConfiguration = await openRepositoryConfiguration(page);
   await restoredConfiguration.fill(JSON.stringify(config));
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  const restoredHref = await (await repositoryDesignExportLink(page)).getAttribute("href");
+  const restoredHref = await repositoryDesignExportLink(page).getAttribute("href");
   expect(readRepositoryDesign(decodeDataUrl(restoredHref) as RepositoryDesign)).toEqual(config);
 });

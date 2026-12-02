@@ -218,7 +218,7 @@ test.describe("repository structure explorer", () => {
 
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Shared UI state implementation", "Custom external store");
-    await expect(page.getByRole("status")).toContainText("Removed unavailable example: Product filters");
+    await expect(page.getByRole("status").filter({ hasText: "Removed unavailable example: Product filters" })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Preview seed" })).toBeEnabled();
     await selectConfigurationCategory(page, "Seed");
@@ -230,7 +230,7 @@ test.describe("repository structure explorer", () => {
     await example.check();
     await selectConfigurationCategory(page, "State");
     await chooseRadixOption(page, "Feature UI state", "Off");
-    await expect(page.getByRole("status")).toContainText("Removed unavailable example: Product filters");
+    await expect(page.getByRole("status").filter({ hasText: "Removed unavailable example: Product filters" })).toBeVisible();
     const tree = page.getByRole("main", { name: "Repository explorer" });
     await tree.getByRole("button", { name: "Seed output", exact: true }).click();
     for (const path of ["client/src/features/orders/ui/hooks", "client/src/features/orders/ui/model"]) {
@@ -715,7 +715,7 @@ test.describe("repository structure explorer", () => {
     await expect(inspector).toContainText("Blueprint default");
     await selectConfigurationCategory(page, "Project");
     await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
+    await expect(explorer.getByRole("heading", { name: "Repository structure", level: 1 })).toBeVisible();
 
     const [configurationBox, explorerBox, inspectorBox] = await Promise.all([
       configuration.boundingBox(),
@@ -931,9 +931,11 @@ test.describe("repository structure explorer", () => {
     const addOwner = page.getByRole("dialog", { name: "Add application or package", exact: true });
     await expect(addOwner).toBeVisible();
     await page.getByRole("textbox", { name: "New owner ID", exact: true }).fill("shared-utils");
-    await page.getByLabel("New owner kind", { exact: true }).selectOption("pure");
+    await page.getByRole("radio", { name: "Package", exact: true }).check();
+    await page.getByLabel("Package responsibility", { exact: true }).selectOption("pure");
     await addOwner.getByRole("button", { name: "Add", exact: true }).click();
     await expect(addOwner).toHaveCount(0);
+    await configuration.getByLabel("Active owner", { exact: true }).selectOption("client");
     await configuration.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
     await selectConfigurationCategory(page, "Seed");
     await configuration.getByRole("checkbox", { name: "Include inventory reservation example for billing" }).check();
@@ -1036,13 +1038,14 @@ test.describe("repository structure explorer", () => {
     await expect(page.locator(`[data-testid='projection-error']`)).toHaveCount(0);
     await page.getByRole("button", { name: "Preview seed" }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog).toContainText("npm install");
+    await dialog.getByText("After generating the seed", { exact: true }).click();
+    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm install");
     await expect(dialog).toContainText("npx playwright install chromium");
     await expect(dialog).toContainText("npm run dev");
     await expect(dialog).toContainText("npm test");
     await expect(dialog).toContainText("npm run build");
     await expect(dialog).toContainText("npm run check");
-    await expect(dialog).toContainText("This command carries the complete repository: applications, packages, architecture choices and seed selections.");
+    await expect(dialog.getByRole("button", { name: "Open in Operations" })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Download design JSON" }).click();

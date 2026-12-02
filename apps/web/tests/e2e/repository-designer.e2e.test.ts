@@ -20,6 +20,10 @@ function decodeDataUrl(href: string | null): unknown {
   return JSON.parse(decodeURIComponent(href?.split(",").slice(1).join(",") ?? "null")) as unknown;
 }
 
+async function visibleDesignExport(page: Page): Promise<RepositoryDesign> {
+  return decodeDataUrl(await page.getByRole("link", { name: "Export design JSON", exact: true }).getAttribute("href")) as RepositoryDesign;
+}
+
 async function importDesign(page: Page, design: RepositoryDesign): Promise<void> {
   await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
     name: "repository-design.json",
@@ -29,14 +33,14 @@ async function importDesign(page: Page, design: RepositoryDesign): Promise<void>
 }
 
 async function exportedDesign(page: Page): Promise<RepositoryDesign> {
-  const href = await (await repositoryDesignExportLink(page)).getAttribute("href");
+  const href = await repositoryDesignExportLink(page).getAttribute("href");
   expect(href).toBeTruthy();
   await closeRepositoryActions(page);
   return decodeDataUrl(href) as RepositoryDesign;
 }
 
 async function expectDesignExportDisabled(page: Page): Promise<void> {
-  const link = await repositoryDesignExportLink(page);
+  const link = repositoryDesignExportLink(page);
   await expect(link).toHaveAttribute("aria-disabled", "true");
   await expect(link).not.toHaveAttribute("href", /.+/);
 }
@@ -55,18 +59,18 @@ test("edits isolated React owners and exports one canonical repository seed", as
   await expect(page.getByRole("button", { name: "Repository actions", exact: true })).toBeVisible();
   await expect(page.getByLabel("Import repository design", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("menuitem", { name: "Export repository design", exact: true })).toHaveCount(0);
-  await openRepositoryActions(page);
-  await expect(page.getByRole("menuitem", { name: "Export repository design", exact: true })).toBeVisible();
-  await closeRepositoryActions(page);
+  await expect(page.getByRole("link", { name: "Export design JSON", exact: true })).toBeVisible();
   await importDesign(page, createRepositoryDesign(config));
 
   await page.getByRole("button", { name: "Add application or package", exact: true }).click();
   const addDialog = page.getByRole("dialog", { name: "Add application or package", exact: true });
   await expect(addDialog).toBeVisible();
   await page.getByLabel("New owner ID", { exact: true }).fill("money");
-  await page.getByLabel("New owner kind", { exact: true }).selectOption("pure");
+  await page.getByRole("radio", { name: "Package", exact: true }).check();
+    await page.getByLabel("Package responsibility", { exact: true }).selectOption("pure");
   await addDialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(addDialog).toHaveCount(0);
+  await expect(page.getByLabel("Active owner", { exact: true })).toHaveValue("packages/money");
 
   await page.getByLabel("Active owner", { exact: true }).selectOption("apps/admin");
   const identity = page.getByLabel("Application identity", { exact: true });
@@ -203,4 +207,121 @@ test("keeps a valid repository design reviewable when its declared owners are un
   await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Analysis report", exact: true })).toBeEnabled();
   await expect(page.getByRole("textbox", { name: "Repository inspection path", exact: true })).toBeVisible();
+});
+
+test("restores owner edits and an invalid raw editor draft after reload", async ({ page }) => {
+  const config = repositoryModelConfig({ packages: [{ id: "shared", workspaceId: "shared", root: "packages/shared", name: "@repo/shared", capabilities: ["browser"] }] });
+  await page.goto("/structure.html");
+  await importDesign(page, createRepositoryDesign(config));
+
+  await page.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
+  await page.getByLabel("Application root", { exact: true }).fill("apps/storefront-ui");
+  await page.getByLabel("Active owner", { exact: true }).selectOption("packages/shared");
+  await expect(page.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
+  const valid = await visibleDesignExport(page);
+  expect(readRepositoryDesign(valid).workspaces.storefront.root).toBe("apps/storefront-ui");
+  expect(readRepositoryDesign(valid).packages.shared).toBeDefined();
+
+  const editor = await openRepositoryConfiguration(page);
+  await editor.fill("{ invalid");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.waitForTimeout(250);
+  await page.reload();
+
+  await expect(page.getByLabel("Active owner", { exact: true })).toHaveValue("packages/shared");
+  await expect(page.getByText(/Design needs attention:/)).toBeVisible();
+  const restoredEditor = await openRepositoryConfiguration(page);
+  await expect(restoredEditor).toHaveValue("{ invalid");
+});
+
+test("recovers a cross-tab workspace conflict with the other tab's complete draft", async ({ page, context }) => {
+  const config = repositoryModelConfig({ packages: [{ id: "shared", workspaceId: "shared", root: "packages/shared", name: "@repo/shared", capabilities: ["browser"] }] });
+  await page.goto("/structure.html");
+  await importDesign(page, createRepositoryDesign(config));
+  await expect(page.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
+  const secondTab = await context.newPage();
+  await secondTab.goto("/structure.html");
+  await expect(secondTab.getByRole("status", { name: "Saved in this browser", exact: true })).toBeVisible();
+
+  await page.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
+  await page.getByLabel("Application root", { exact: true }).fill("apps/storefront-v2");
+  await expect(secondTab.getByText("This design changed in another tab.", { exact: true })).toBeVisible();
+  await secondTab.getByRole("button", { name: "Use the other tab’s draft", exact: true }).click();
+  await secondTab.getByLabel("Active owner", { exact: true }).selectOption("packages/shared");
+  const recovered = readRepositoryDesign(await visibleDesignExport(secondTab));
+  expect(recovered.workspaces.storefront.root).toBe("apps/storefront-v2");
+  expect(recovered.packages.shared).toBeDefined();
+  await secondTab.close();
+});
+
+test("keeps the workspace usable and offers a backup when browser storage is inaccessible", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Storage.prototype.getItem = () => { throw new DOMException("Storage access denied", "SecurityError"); };
+    Storage.prototype.setItem = () => { throw new DOMException("Storage access denied", "SecurityError"); };
+  });
+  await page.goto("/structure.html");
+  await expect(page.getByText(/could not be saved in this browser|storage is unavailable/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download workspace backup", exact: true })).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download workspace backup", exact: true }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("repoatlas-workspace-draft.json");
+});
+
+test("reveals the selected workspace and keeps neighbouring owners available", async ({ page }) => {
+  await page.goto("/structure.html");
+  await page.getByRole("button", { name: "Repository actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Load full system example" }).click();
+  const selector = page.getByLabel("Active owner", { exact: true });
+  await selector.selectOption("apps/api");
+  const path = (value: string) => page.getByRole("button", { name: `Inspect ${value}`, exact: true });
+  await expect(path("apps/api")).toHaveAttribute("aria-pressed", "true");
+  await expect(path("apps/api")).toContainText("Node server");
+  await expect(path("apps/client")).toContainText("React client");
+  await expect(path("packages/core")).toContainText("Package");
+  await expect(path("apps/client").locator("..")).toHaveAttribute("data-outside-owner", "true");
+  await page.getByText("Workspace location", { exact: true }).click();
+  await expect(page.getByLabel("Workspace root", { exact: true })).toHaveValue("apps/api");
+  await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
+  await page.getByRole("button", { name: "Expand all", exact: true }).click();
+  await path("apps/api/src/modules/notes/presentation").click();
+  await expect(page.getByLabel("Repository inspection path", { exact: true })).toHaveValue("apps/api/src/modules/notes/presentation");
+  await selector.selectOption("packages/core");
+  await expect(path("packages/core")).toHaveAttribute("aria-pressed", "true");
+  await page.getByText("Workspace location", { exact: true }).click();
+  await expect(page.getByLabel("Workspace root", { exact: true })).toHaveValue("packages/core");
+});
+
+test("creates a server and changes a package distribution through the owner panels", async ({ page }) => {
+  await page.goto("/structure.html");
+  const owner = page.getByLabel("Active owner", { exact: true });
+  const create = page.getByRole("button", { name: "Add application or package", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Add application or package" });
+  await create.click();
+  await dialog.getByRole("radio", { name: "Node server", exact: true }).check();
+  await dialog.getByLabel("New owner ID").fill("billing");
+  await dialog.getByLabel("First module (optional)").fill("orders");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(owner).toHaveValue("apps/billing");
+  const modules = page.getByRole("region", { name: "Modules", exact: true });
+  await modules.getByRole("button", { name: "orders", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Inspect apps/billing/src/modules/orders", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await modules.getByRole("switch", { name: "Ports and adapters" }).uncheck();
+  expect((await visibleDesignExport(page)).config.applications.billing.architecture).toMatchObject({ modules: { orders: { portsAndAdapters: false } } });
+  await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeDisabled();
+  await modules.getByRole("switch", { name: "Ports and adapters" }).check();
+
+  await create.click();
+  await dialog.getByRole("radio", { name: "Package", exact: true }).check();
+  await dialog.getByLabel("Package responsibility").selectOption("contracts");
+  await expect(dialog).toContainText("Share request and response schemas");
+  await dialog.getByLabel("New owner ID").fill("api-types");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(owner).toHaveValue("packages/api-types");
+  await page.getByRole("combobox", { name: "Distribution" }).selectOption("source");
+  await page.getByRole("button", { name: "Save package policy" }).click();
+  const design = await visibleDesignExport(page);
+  expect(design.config.packages["api-types"].contract).toMatchObject({ kind: "contracts", distribution: "source" });
+  const manifest = createRepositorySeedProject(design).entries.find((entry) => entry.path === "packages/api-types/package.json");
+  expect(JSON.parse(manifest?.content ?? "null") as unknown).toMatchObject({ private: true, exports: { ".": { import: "./src/index.ts" } } });
 });

@@ -16,10 +16,12 @@ describe("project tree presentation", () => {
     expect(relocated.selected?.path).toBe("apps/shop/src/features/orders");
     expect(relocated.referenceNode).toBe(relocated.selectedReference?.nodes.find((node) => node.role === "feature"));
     const excluded = reference.nodes.find((node) => node.nodeId === "feature.storage-file")!;
-    const overlay = selectArchitectureExplorerSelection({ ...state, selectedPath: excluded.path }, project, "orders", reference);
+    const overlay = selectArchitectureExplorerSelection({ ...state, treeView: "reference", selectedPath: excluded.path }, project, "orders", reference);
     expect(overlay.selectedEntry).toBeUndefined();
     expect(overlay.referenceNode).toBe(excluded);
     expect(overlay.selected).toBe(excluded);
+    const seed = selectArchitectureExplorerSelection({ ...state, treeView: "project", selectedPath: excluded.path }, project, "orders", reference);
+    expect(seed.selectedEntry?.path).toBe("apps/shop/src/features/orders");
   });
 
   it("uses the resolved entries as the tree and keeps view filtering out of the design", () => {

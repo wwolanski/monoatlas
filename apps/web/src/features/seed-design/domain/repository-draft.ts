@@ -26,21 +26,39 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
   const entries = [{ path: ".", label: "Repository", kind: "repository", depth: 0 }];
   for (const app of reference.applications) {
     entries.push({ path: app.root, label: app.id, kind: app.profile.id, depth: 1 });
+    if (app.server) {
+      for (const [role, path] of Object.entries(app.paths)) {
+        if (path) entries.push({ path, label: role, kind: "role", depth: 2 });
+      }
+    }
+    const fastify = app.server?.architecture.fastify;
+    if (fastify) {
+      const files = new Set([fastify.entry.file, ...Object.values(fastify.modules), ...fastify.autoloadEntries, ...fastify.routes.map((route) => route.file)]);
+      for (const file of files) entries.push({ path: app.root === "." ? file : `${app.root}/${file}`, label: "Fastify entry", kind: "file", depth: 2 });
+    }
     for (const unit of app.units) {
       entries.push({ path: unit.path, label: unit.id, kind: unit.kind, depth: 2 });
+      for (const [label, file] of Object.entries(app.server?.architecture.entries ?? {})) {
+        entries.push({ path: `${unit.path}/${file}`, label: `${label} entry`, kind: "file", depth: 3 });
+      }
       for (const [role, directory] of Object.entries(app.roles)) entries.push({ path: `${unit.path}/${directory}`, label: role, kind: "role", depth: 3 });
     }
   }
   for (const pkg of reference.packages) {
     entries.push({ path: pkg.root, label: pkg.id, kind: `package · ${pkg.contract?.kind ?? "undeclared contract"}`, depth: 1 });
-    if (pkg.policy.layout === "layered") for (const [role, directory] of Object.entries(pkg.policy.layers)) entries.push({ path: `${pkg.root}/${directory}`, label: role, kind: "role", depth: 2 });
+    for (const [subpath, entry] of Object.entries(pkg.contract?.entries ?? {})) {
+      const source = entry.source.replace(/^\.\//, "");
+      entries.push({ path: pkg.root === "." ? source : `${pkg.root}/${source}`, label: `${pkg.name}${subpath === "." ? "" : subpath.slice(1)}`, kind: "file", depth: 2 });
+    }
+    if (pkg.policy.layout === "layered") for (const [role, directory] of Object.entries(pkg.policy.layers)) entries.push({ path: pkg.root === "." ? directory : `${pkg.root}/${directory}`, label: role, kind: "role", depth: 2 });
   }
+  for (const owner of reference.technical) entries.push({ path: owner.root, label: owner.id, kind: "technical", depth: 1 });
   for (const owner of reference.unmanaged) entries.push({ path: owner.root, label: owner.id, kind: "unmanaged", depth: 1 });
-  return entries;
+  return [...new Map(entries.map((entry) => [entry.path, entry])).values()];
 }
 
 export function addRepositoryApplication(config: RepositoryModelConfig, id: string, profile: RepositoryApplication["profile"]["id"]): RepositoryModelConfig {
-  if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
+  if (Object.hasOwn(config.applications, id) || Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
   const root = `apps/${id}`;
   const next: RepositoryModelConfig = { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },
     applications: { ...config.applications, [id]: { workspaceId: id, profile: { id: profile, version: 1 }, units: [],
@@ -49,7 +67,7 @@ export function addRepositoryApplication(config: RepositoryModelConfig, id: stri
 }
 
 export function addRepositoryPackage(config: RepositoryModelConfig, id: string, kind: PackageContract["kind"]): RepositoryModelConfig {
-  if (Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
+  if (Object.hasOwn(config.packages, id) || Object.hasOwn(config.workspaces, id)) throw new Error(`Workspace ${id} already exists. Choose a unique identity.`);
   const root = `packages/${id}`;
   const blueprint = renderPackageBlueprint({ name: `@example/${id}`, blueprint: kind, distribution: "publishable", examples: false });
   const next: RepositoryModelConfig = { ...config, workspaces: { ...config.workspaces, [id]: { root, manifest: `${root}/package.json` } },

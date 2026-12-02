@@ -1,12 +1,22 @@
-import { ChevronDownIcon, Cross2Icon, DownloadIcon, GearIcon, MagnifyingGlassIcon, PlusIcon, UploadIcon } from "@radix-ui/react-icons";
+import { CheckIcon, ChevronDownIcon, Cross2Icon, DownloadIcon, GearIcon, MagnifyingGlassIcon, PlusIcon, UploadIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, DropdownMenu, IconButton, TextArea, TextField, Tooltip } from "@radix-ui/themes";
-import { createSystemSeedDesign, createSystemSeedProject, repositoryModelCatalog, type PackageContract, type RepositoryApplication, type RepositoryModelConfig, type RepositoryModelReference } from "@repoatlas/analyzer/architecture";
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { createSystemSeedDesign, createSystemSeedProject, type RepositoryModelConfig, type RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
-import { addRepositoryApplication, addRepositoryPackage, exportRepositoryJson, repositoryNavigation, repositoryPackageKinds } from "@web/features/seed-design/domain/repository-draft.js";
+import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
+
+
+import { exportRepositoryJson, repositoryNavigation } from "@web/features/seed-design/domain/repository-draft.js";
+import { NewOwnerForm } from "@web/features/seed-design/ui/components/repository/new-owner-form.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
+import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hooks/workspace-draft.types.js";
+
+import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 interface RepositoryWorkspaceControlsProps {
+  persistence: WorkspaceDraftPersistence;
+  owners: ReadonlyMap<string, WorkspaceOwner>;
+  activeOwnerRoot?: string;
   config: RepositoryModelConfig;
   reference: RepositoryModelReference;
   selectedPath: string;
@@ -14,36 +24,26 @@ interface RepositoryWorkspaceControlsProps {
   notice: string | null;
   error: string | null;
   onSelectPath: (path: string) => void;
-  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => void;
+  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
   onReplaceText: (text: string) => void;
   onImportText: (text: string) => void;
-  children: (slots: { scopeControl: ReactNode; repositoryActions: ReactNode }) => ReactNode;
+  children: (slots: { scopeControl: ReactNode; saveStatus: ReactNode; repositoryActions: ReactNode }) => ReactNode;
 }
 
 const downloadJson = (source: string): string => `data:application/json;charset=utf-8,${encodeURIComponent(`${source}\n`)}`;
 
-export function RepositoryWorkspaceControls({ config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
+export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRoot, config, reference, selectedPath, text, notice, error, onSelectPath, onEdit, onReplaceText, onImportText, children }: RepositoryWorkspaceControlsProps): ReactElement {
   const [dialog, setDialog] = useState<"configuration" | "add" | "browse" | null>(null);
   const [search, setSearch] = useState("");
-  const [newId, setNewId] = useState("");
-  const [newKind, setNewKind] = useState("react-client");
-  const [newOwnerError, setNewOwnerError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const ownerSelectId = useId();
+  const ownerSelect = useRef<HTMLSelectElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const navigation = useMemo(() => repositoryNavigation(reference), [reference]);
   const filtered = useMemo(() => navigation.filter((entry) => `${entry.label} ${entry.path} ${entry.kind}`.toLowerCase().includes(search.toLowerCase())), [navigation, search]);
   const visibleEntries = filtered.slice(0, 200);
-  const packageKinds = repositoryPackageKinds();
-  const ownerOptions = [
-    { path: ".", label: "Repository settings" },
-    ...reference.applications.map((application) => ({ path: application.root, label: `${application.id} · application` })),
-    ...reference.packages.map((pkg) => ({ path: pkg.root, label: `${pkg.id} · package` })),
-    ...reference.unmanaged.map((owner) => ({ path: owner.root, label: `${owner.id} · unmanaged` })),
-  ];
-  const activeOwnerPath = ownerOptions.filter((owner) => selectedPath === owner.path || owner.path !== "." && selectedPath.startsWith(`${owner.path}/`))
-    .sort((left, right) => right.path.length - left.path.length)[0]?.path ?? ".";
 
   const selectEntryByKeyboard = (event: KeyboardEvent<HTMLElement>): void => {
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
@@ -60,7 +60,7 @@ export function RepositoryWorkspaceControls({ config, reference, selectedPath, t
     const file = input.files?.[0];
     if (!file) return;
     void file.text().then((contents) => {
-      onImportText(contents);
+      if (!persistence?.restoreBackup(contents)) onImportText(contents);
       setImportError(null);
     }, (failure: unknown) => setImportError(failure instanceof Error ? failure.message : String(failure)))
       .finally(() => { input.value = ""; });
@@ -76,39 +76,50 @@ export function RepositoryWorkspaceControls({ config, reference, selectedPath, t
     }
   };
 
-  const addOwner = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-    if (error) return;
-    try {
-      const next = packageKinds.includes(newKind as PackageContract["kind"])
-        ? addRepositoryPackage(config, newId.trim(), newKind as PackageContract["kind"])
-        : addRepositoryApplication(config, newId.trim(), newKind as RepositoryApplication["profile"]["id"]);
-      onEdit(() => next);
-      setNewId("");
-      setNewOwnerError(null);
-      setDialog(null);
-    } catch (failure) {
-      setNewOwnerError(failure instanceof Error ? failure.message : String(failure));
-    }
-  };
-
+  const saveStatus = persistence?.savedAt && !persistence.issue && !persistence.conflict ? (
+    <Tooltip content={`Saved in this browser at ${new Date(persistence.savedAt).toLocaleTimeString()}`}>
+      <span className={styles.saved} tabIndex={0} role="status" aria-label="Saved in this browser"><CheckIcon />Saved</span>
+    </Tooltip>
+  ) : null;
+  const noticeIsError = Boolean(importError || notice?.startsWith("Import rejected:") || notice?.startsWith("Change rejected:"));
   const scopeControl = <section className={styles.scopeControl} aria-label="Configuration scope">
     <div className={styles.scopeRow}>
-      <select aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerPath} disabled={Boolean(error)} onChange={(event) => onSelectPath(event.target.value)}>
-        {ownerOptions.map((owner) => <option key={`${owner.path}:${owner.label}`} value={owner.path}>{owner.label}</option>)}
+      <label className={styles.scopeLabel} htmlFor={ownerSelectId}>Owner</label>
+      <select ref={ownerSelect} id={ownerSelectId} aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerRoot ?? "."} disabled={Boolean(error)} onChange={(event) => onSelectPath(event.target.value)}>
+        {!owners.has(".") && <option value=".">Repository settings</option>}
+        {[...owners.values()].map((owner) => <option key={owner.root} value={owner.root}>{owner.id} · {workspaceKindLabels[owner.kind]}</option>)}
       </select>
-      <Tooltip content="Add application or package"><IconButton size="2" variant="ghost" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => { returnFocus.current = event.currentTarget; setNewOwnerError(null); setDialog("add"); }}><PlusIcon /></IconButton></Tooltip>
+      <div className={styles.scopeActions}>
+        <Tooltip content="Import design JSON"><IconButton size="2" variant="ghost" color="gray" aria-label="Import design JSON" onClick={() => fileInput.current?.click()}><UploadIcon /></IconButton></Tooltip>
+        <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : downloadJson(exportRepositoryJson(config))} download="repository-design.json"><DownloadIcon /></a></Tooltip>
+        <Tooltip content="Add application or package"><IconButton size="2" variant="ghost" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => { returnFocus.current = event.currentTarget; setDialog("add"); }}><PlusIcon /></IconButton></Tooltip>
+      </div>
     </div>
-    {(notice || importError) && <p role={importError || notice?.startsWith("Import rejected:") ? "alert" : "status"} className={importError || notice?.startsWith("Import rejected:") ? styles.error : styles.notice}>{importError ?? notice}</p>}
+    {(notice || importError) && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{importError ?? notice}</p>}
     {error && <p role="alert" className={styles.error}>Design needs attention: {error}</p>}
+    {(persistence?.conflict || persistence?.issue) && <div className={styles.persistence} aria-live="polite">
+      {persistence.conflict ? <>
+        <p className={styles.persistenceWarning}>This design changed in another tab.</p>
+        <div className={styles.persistenceActions}>
+          <Button size="1" variant="soft" onClick={() => persistence.resolveConflict("reload")}>Use the other tab’s draft</Button>
+          <Button size="1" variant="ghost" onClick={() => persistence.resolveConflict("keep")}>Keep this tab</Button>
+        </div>
+      </> : persistence.issue === "invalid" ? <>
+        <p className={styles.persistenceWarning}>A saved draft could not be restored. Your current design is new.</p>
+        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
+        <Button size="1" variant="ghost" onClick={persistence.exportUnreadableDraft}>Download unreadable data</Button>
+        <Button size="1" variant="soft" onClick={persistence.removeInvalidDraft}>Discard unreadable saved draft</Button>
+      </> : persistence.issue ? <>
+        <p className={styles.persistenceWarning}>{persistence.issue === "write-failed" ? "This draft could not be saved in this browser." : "Browser storage is unavailable. This draft is open in this tab only."}</p>
+        {persistence.message && <p className={styles.persistenceDetail}>{persistence.message}</p>}
+        <Button size="1" variant="soft" onClick={persistence.exportBackup}>Download workspace backup</Button>
+      </> : null}
+    </div>}
   </section>;
   const repositoryActions = <>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger><Button ref={menuTrigger} size="2" variant="ghost" color="gray" aria-label="Repository actions"><GearIcon />Repository<ChevronDownIcon /></Button></DropdownMenu.Trigger>
       <DropdownMenu.Content align="end" onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
-        <DropdownMenu.Item onSelect={() => fileInput.current?.click()}><UploadIcon />Import design JSON…</DropdownMenu.Item>
-        <DropdownMenu.Item asChild disabled={Boolean(error)}><a aria-label="Export repository design" href={error ? undefined : downloadJson(exportRepositoryJson(config))} download="repository-design.json"><DownloadIcon />Export design JSON</a></DropdownMenu.Item>
-        <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("browse"); }}><MagnifyingGlassIcon />Browse repository…</DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => { returnFocus.current = menuTrigger.current; setDialog("configuration"); }}><GearIcon />Edit configuration JSON…</DropdownMenu.Item>
         <DropdownMenu.Separator />
@@ -119,19 +130,15 @@ export function RepositoryWorkspaceControls({ config, reference, selectedPath, t
   </>;
   const title = dialog === "add" ? "Add application or package" : dialog === "browse" ? "Browse repository" : "Repository configuration";
   return <Dialog.Root open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-    {children({ scopeControl, repositoryActions })}
-    <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={dialog === "add" ? "440px" : "800px"} onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}>
+    {children({ scopeControl, saveStatus, repositoryActions })}
+    <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={dialog === "add" ? "490px" : "800px"} onCloseAutoFocus={(event) => { event.preventDefault(); (returnFocus.current?.isConnected ? returnFocus.current : ownerSelect.current)?.focus(); }}>
       <div className={styles.dialogHeading}><Dialog.Title>{title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
-      <Dialog.Description className={styles.description}>{dialog === "add" ? "Declare an application or a shared package in this repository." : dialog === "browse" ? "Select an application, package or directory to configure or inspect." : "Edit the complete design used by the configuration panels and seed export."}</Dialog.Description>
-      {dialog === "add" && <form className={styles.form} onSubmit={addOwner}>
-        <label className={styles.field}>ID<TextField.Root autoFocus size="2" value={newId} onChange={(event) => setNewId(event.target.value)} placeholder="billing" aria-label="New owner ID" disabled={Boolean(error)} /></label>
-        <label className={styles.field}>Type<select aria-label="New owner kind" className={styles.nativeSelect} value={newKind} disabled={Boolean(error)} onChange={(event) => setNewKind(event.target.value)}>
-          {Object.entries(repositoryModelCatalog.profiles).map(([id, profile]) => <option key={id} value={id}>{profile.label}</option>)}
-          {packageKinds.map((kind) => <option key={kind} value={kind}>{kind} package</option>)}
-        </select></label>
-        {newOwnerError && <p className={styles.error} role="alert">{newOwnerError}</p>}
-        <div className={styles.dialogFooter}><Dialog.Close><Button size="2" variant="soft" color="gray">Cancel</Button></Dialog.Close><Button size="2" type="submit" disabled={Boolean(error) || !newId.trim()}>Add</Button></div>
-      </form>}
+      <Dialog.Description className={dialog === "add" ? styles.srOnly : styles.description}>{dialog === "add" ? "Select a workspace type and enter its ID." : dialog === "browse" ? "Select an application, package or directory to configure or inspect." : "Edit the complete design used by the configuration panels and seed export."}</Dialog.Description>
+      {dialog === "add" && <NewOwnerForm config={config} onCreate={(next, path) => {
+        const problem = onEdit(() => next, path);
+        if (problem) throw new Error(problem);
+        setDialog(null);
+      }} />}
       {dialog === "browse" && <>
         <TextField.Root size="2" aria-label="Search owners and roles" placeholder="Find an application, package or path…" value={search} onChange={(event) => setSearch(event.target.value)}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
         <nav className={styles.owners} aria-label="Repository owners and roles" onKeyDown={selectEntryByKeyboard}>

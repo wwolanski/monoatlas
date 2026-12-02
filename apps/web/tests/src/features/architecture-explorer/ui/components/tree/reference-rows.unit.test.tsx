@@ -1,3 +1,4 @@
+import { Theme } from "@radix-ui/themes";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -23,7 +24,7 @@ describe("architecture tree content markers", () => {
       .map((node) => ({ ...node, children: [] }));
     render(<ReferenceRows nodes={folders} collapsed={new Set()} toggle={vi.fn()} expandChildren={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: folders, entries: folders, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
-      importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
+      importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />, { wrapper: Theme });
 
     for (const folder of folders) {
       const button = screen.getByRole("button", { name: `Inspect ${folder.path}` });
@@ -36,7 +37,7 @@ describe("architecture tree content markers", () => {
   it("labels required base files, optional starters, and colors example origin and suffix from catalog identity", () => {
     render(<ReferenceRows nodes={nodes} collapsed={new Set()} toggle={vi.fn()} expandChildren={vi.fn()} selected="" select={vi.fn()} searching={false}
       feedback={{ source: nodes, entries: nodes, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0, acknowledge: vi.fn() }}
-      importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />);
+      importProjection={null} importSourcePath={null} importSources={new Set()} toggleImportSource={vi.fn()} />, { wrapper: Theme });
 
     expect(screen.getByText("base")).toHaveAttribute("aria-label", "Required base file");
     expect(screen.getByText("starter")).toHaveAttribute("title", "Optional neutral starter file");

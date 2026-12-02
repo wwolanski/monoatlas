@@ -13,6 +13,7 @@ export function ArchitectureExplorer(props: ArchitectureExplorerProps): ReactEle
     ...(props.contractNodes ?? []),
     ...selectProjectTreeEntries(props.project),
   ].map((node) => [node.path, node])).values()], [props.project, props.contractNodes]);
+  const ownerRoots = useMemo(() => [...props.workspaceOwners?.keys() ?? []], [props.workspaceOwners]);
   const availableImportSourcesByScope = useMemo(() => {
     const projectModel = resolveArchitectureImportModel({ references: props.project.references, nodes: selectProjectTreeEntries(props.project).filter((node) => !("technical" in node && node.technical === true)) });
     const activeReference = selectActiveReference(props.project, props.activeFeatureName);
@@ -22,7 +23,7 @@ export function ArchitectureExplorer(props: ArchitectureExplorerProps): ReactEle
       [`reference:${context}`]: referenceModel.sources,
     };
   }, [props.project, props.activeFeatureName, context]);
-  return <ArchitectureExplorerUIStateProvider policySubject={props.policySelection ? `${props.contextId ?? ""}:${props.policySelection.owner}:${props.policySelection.effectId}` : null} activeFeatureName={context} referenceNodes={treeNodes} availableImportSourcesByScope={availableImportSourcesByScope}>
+  return <ArchitectureExplorerUIStateProvider revealPath={props.selectedPath} activeOwnerRoot={props.activeOwnerRoot} ownerRoots={ownerRoots} policySubject={props.policySelection ? `${props.contextId ?? ""}:${props.policySelection.owner}:${props.policySelection.effectId}` : null} activeFeatureName={context} referenceNodes={treeNodes} availableImportSourcesByScope={availableImportSourcesByScope}>
     <ArchitectureExplorerView {...props} />
   </ArchitectureExplorerUIStateProvider>;
 }

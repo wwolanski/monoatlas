@@ -14,13 +14,17 @@ for (const width of [1440, 2560]) {
     await page.goto("/structure.html");
     const explorer = page.getByRole("main", { name: "Repository explorer" });
     const controls = explorer.getByRole("region", { name: "Explorer controls" });
+    const toolbar = page.getByTestId("workspace-toolbar");
+    const toolbarBefore = await toolbar.boundingBox();
+    const search = page.getByLabel("Search structure", { exact: true });
+    const searchBefore = await search.boundingBox();
     await page.getByRole("button", { name: "Show allowed imports from client/src/features/orders/ui", exact: true }).click();
     const inspection = explorer.getByTestId("inspection-heading");
     await expect(inspection).toContainText("Inspecting:");
     await expect(inspection).toContainText("Imports from client/src/features/orders/ui");
-    const toolbarBox = await page.getByTestId("workspace-toolbar").boundingBox();
-    const inspectionBox = await inspection.boundingBox();
-    expect(Math.abs(inspectionBox!.x + inspectionBox!.width / 2 - toolbarBox!.x - toolbarBox!.width / 2)).toBeLessThanOrEqual(1);
+    expect(await toolbar.boundingBox()).toEqual(toolbarBefore);
+    expect(await search.boundingBox()).toEqual(searchBefore);
+    await expect(controls.getByTestId("inspection-heading")).toBeInViewport();
 
     const legend = controls.getByRole("region", { name: "Import direction highlights" });
     const badgeRows = await legend.locator(`[data-policy-status]`).evaluateAll((badges) => badges.map((badge) => badge.getBoundingClientRect().y));

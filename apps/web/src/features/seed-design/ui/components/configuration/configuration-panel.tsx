@@ -59,12 +59,12 @@ export function Configuration(props: ConfigurationProps): ReactElement {
   return <div className={`${layoutStyles["configuration-panels"]} ${styles.configurationPanels}`} data-policy-open={policyPageOpen} data-repository-workspace={props.repositoryWorkspace}>
     <div className={`${layoutStyles["configuration-shell"]}`} data-testid="configuration-shell" data-policy-focused={policyPageOpen}>
     <fieldset className={layoutStyles["configuration-body"]} disabled={props.repositoryInvalid}>
-    <PanelHeading className={layoutStyles["configuration-panel-heading"]} eyebrow="WORKSPACE" title="Configuration">
-      <span inert={policyPageOpen} data-policy-muted={policyPageOpen}><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" disabled={policyPageOpen} onClick={() => { props.reset(); setCategory("project"); setPolicyDecision(null); }}><ResetIcon /></IconButton></Tooltip></span>
+    <PanelHeading className={layoutStyles["configuration-panel-heading"]} title="Configuration">
+      <div className={layoutStyles["configuration-heading-actions"]}>{props.repositorySaveStatus}<span inert={policyPageOpen} data-policy-muted={policyPageOpen}><Tooltip content="Reset configuration"><IconButton size="1" variant="ghost" color="gray" aria-label="Reset configuration" disabled={policyPageOpen} onClick={() => { props.reset(); setCategory("project"); setPolicyDecision(null); }}><ResetIcon /></IconButton></Tooltip></span></div>
     </PanelHeading>
     {props.repositoryScopeControl}
     <div className={`${layoutStyles["configuration-overview"]}`}>
-    <label className={`${layoutStyles["configuration-owner"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen}><span>Active feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
+    <label className={`${layoutStyles["configuration-owner"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen}><span>Feature</span><select aria-label="Active feature" value={props.featureName} onChange={(event) => props.selectFeatureName(event.target.value)}>{props.featureNames.map((name) => <option key={name} value={name}>{name || "Unnamed feature"}</option>)}</select></label>
     {props.selectionNotice && <p className={`${layoutStyles["configuration-notice"]}`} role="status" inert={policyPageOpen} data-policy-muted={policyPageOpen}>{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
     {!props.valid && category !== "project" && <button className={`${layoutStyles["configuration-error"]}`} inert={policyPageOpen} data-policy-muted={policyPageOpen} onClick={() => setCategory("project")}>Fix the project configuration in Project to export this design.</button>}
     <Tabs.Root className={`${layoutStyles["configuration-categories"]}`} orientation="vertical" value={category} onValueChange={setCategory}>
@@ -78,16 +78,15 @@ export function Configuration(props: ConfigurationProps): ReactElement {
         {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeedPresetPicker applySeedPreset={props.applySeedPreset} /></div>}
         {definition.modules.length > 0 && <ConfigurationModules {...props} moduleIds={definition.modules} policyFocus={policyPageOpen ? policyDecision : null} attentionTarget={attentionTarget} onAttentionAcknowledged={() => setAttentionTarget(null)} onTogglePolicyEffects={togglePolicyEffects} />}
         {id === "seed" && <div inert={policyPageOpen} data-policy-muted={policyPageOpen}><ConfigurationSeed {...props} /></div>}
-        <p className={`${layoutStyles["configuration-footer"]}`} data-policy-muted={policyPageOpen}>Changes update the preview. Export the design when ready.</p>
       </Tabs.Content>)}
-      <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><SectionHeading className={layoutStyles["configuration-category-heading"]} title={clientTestingCatalog.label} description={clientTestingCatalog.description} /><ConfigurationTests {...props} /><p className={`${layoutStyles["configuration-footer"]}`}>Changes update the preview. Export the design when ready.</p></Tabs.Content>
+      <Tabs.Content className={`${layoutStyles["configuration-content"]}`} value="tests"><SectionHeading className={layoutStyles["configuration-category-heading"]} title={clientTestingCatalog.label} description={clientTestingCatalog.description} /><ConfigurationTests {...props} /></Tabs.Content>
     </Tabs.Root>
     </div>
     </fieldset>
     </div>
     <div className={`${styles["configuration-policy-panel"]}`} data-testid="configuration-policy-panel" inert={!policyPageOpen}>
       {policyPageOpen && policyDecision && <>
-        <PanelHeading className={layoutStyles["configuration-panel-heading"]} eyebrow="CONFIGURATION" title="Policy effects"><Tooltip content="Close policy effects"><IconButton size="1" variant="ghost" color="gray" aria-label="Close policy effects" onClick={closePolicyEffects}><Cross2Icon /></IconButton></Tooltip></PanelHeading>
+        <PanelHeading className={layoutStyles["configuration-panel-heading"]} title="Policy effects"><Tooltip content="Close policy effects"><IconButton size="1" variant="ghost" color="gray" aria-label="Close policy effects" onClick={closePolicyEffects}><Cross2Icon /></IconButton></Tooltip></PanelHeading>
         <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} project={props.project} previousProject={props.previousProject} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />
       </>}
     </div>

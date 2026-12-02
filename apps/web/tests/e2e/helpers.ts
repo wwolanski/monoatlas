@@ -57,9 +57,8 @@ export async function closeRepositoryActions(page: Page): Promise<void> {
   }
 }
 
-export async function repositoryDesignExportLink(page: Page): Promise<Locator> {
-  await openRepositoryActions(page);
-  return page.getByRole("menuitem", { name: "Export repository design", exact: true });
+export function repositoryDesignExportLink(page: Page): Locator {
+  return page.getByLabel("Export design JSON", { exact: true });
 }
 
 export async function openRepositoryConfiguration(page: Page): Promise<Locator> {

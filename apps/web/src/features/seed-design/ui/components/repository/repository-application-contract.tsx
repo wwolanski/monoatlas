@@ -7,7 +7,7 @@ import type { ReactElement } from "react";
 export function RepositoryApplicationContract({ config, applicationId, onEdit }: {
   config: RepositoryModelConfig;
   applicationId: string;
-  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => void;
+  onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => string | null | void;
 }): ReactElement | null {
   const application = config.applications[applicationId];
   if (!application) return null;

@@ -8,6 +8,7 @@ import { useState, type ReactElement } from "react";
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { FolderIcon, ModuleLabel, SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { PanelHeading, StatusBadge } from "@web/shared/ui/components/fields.js";
+import { HelpButton } from "@web/shared/ui/components/help-button.js";
 
 
 import { NodeChecks } from "@web/features/architecture-explorer/ui/components/inspector/node-checks.js";
@@ -53,7 +54,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
   const presenceLabel = node.contentKind === "base" ? "Required base file" : node.contentKind === "starter" ? "Optional neutral starter file" : node.contentKind === "example" ? (example ? `Optional example from ${example.label}` : "Optional example file") : presence === "illustrative" ? "Example only" : node.template ? "Reference only" : node.requirement === "application-entrypoint" ? "Application entry required" : node.requirement === "feature-entrypoint" ? "Public entry required" : presence === "required" ? "Required location" : "Optional location";
   const presenceDescription = node.contentKind === "base" ? node.requirement === "application-entrypoint" ? "The application must provide one of its configured entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : "Required by the active architecture contract." : node.contentKind === "starter" ? "Optional neutral starter content. Excluding it from seed output does not remove architecture boundaries or rules." : node.contentKind === "example" ? `Optional worked example${example ? ` from ${example.label}` : ""}. It is included only when selected in Seed settings.` : presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "application-entrypoint" ? "Provide one of the configured application entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility.";
   return <>
-    <PanelHeading eyebrow="INSPECTOR" title="Selected location"><span className={cx("panel-heading-icon")}><InfoCircledIcon /></span></PanelHeading>
+    <PanelHeading title="Selected location"><HelpButton label="About the location inspector" heading="Selected location">Select a path in the tree to see its responsibility. Open Checks for the applicable rules or Decisions for the choices that shape it.</HelpButton></PanelHeading>
     <div className={cx("node-identity")}>
       <div className={cx("node-heading")}><span className={cx(`node-avatar role-${role?.color ?? "gray"}`)}><FolderIcon role={node.role} file={node.kind === "file"} /></span><div><h3>{node.path.split("/").at(-1)}</h3><span className={cx("muted node-muted")}>{role?.label ?? node.role} · {node.kind === "directory" ? "Folder" : "File"}</span></div></div>
       <code className={cx("node-path")} data-testid="node-path">{node.path}</code>
@@ -86,8 +87,7 @@ export function NodeInspector({ node, reference, featureName, activeTab, onTabCh
           <p>{presenceDescription}</p>
           {node.kind === "directory" && <p>{node.open ? "You can organize files and folders inside it, keeping the same responsibility." : node.allowFiles ? "You can add files here. Subfolders follow the choices shown in the tree." : "Use the child locations shown in the tree to organize its code."}</p>}
         </section>
-        <p className={cx("inspector-intro")}>The Checks tab explains what can be verified automatically and what needs review.</p>
-        {inspection.flows.length > 0 && <details className={cx("inspector-disclosure")}><summary>How this connects <span>{inspection.flows.length}</span></summary><p>These routes describe how responsibilities cooperate.</p>{inspection.flows.map((flow) => <div className={cx("architecture-flow")} data-testid="architecture-flow" key={flow.id}>
+        {inspection.flows.length > 0 && <details className={cx("inspector-disclosure")}><summary>How this connects <span>{inspection.flows.length}</span></summary>{inspection.flows.map((flow) => <div className={cx("architecture-flow")} data-testid="architecture-flow" key={flow.id}>
           <div className={cx("flow-route")}><ModuleLabel id={flow.from} />{flow.via && <><ArrowRightIcon /><ModuleLabel id={flow.via} /></>}<ArrowRightIcon /><ModuleLabel id={flow.to} /></div><p>{flow.description}</p>
         </div>)}</details>}
       </Tabs.Content>

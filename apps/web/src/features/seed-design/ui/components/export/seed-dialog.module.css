@@ -1,30 +1,27 @@
-.seedDialog {
-  padding: 20px;
-}
-.dialogHeading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
-.dialogHeading h1 { font-size: 18px; margin: 0; letter-spacing: -.4px; }
-.seed-button { display: inline-flex; align-items: center; gap: 7px; }
-.seed-mode { margin: 12px 0; }
-.seed-export-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 12px 0; }
-.code-block { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: #252933; color: #f6f7f9; }
-.code-block-heading { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #ffffff20; color: #c4c8d2; font-size: 10px; letter-spacing: .09em; }
-.code-block pre { max-height: 230px; overflow: auto; margin: 0; padding: 14px; font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.seed-checklist { display: grid; gap: 7px; margin: 14px 0; color: var(--muted); font-size: 11px; }
-.seed-checklist p { display: flex; align-items: flex-start; gap: 7px; margin: 0; }
-.seed-checklist svg { flex: 0 0 14px; color: var(--success); }
+.seedDialog { display: flex; flex-direction: column; max-height: calc(100dvh - 64px); overflow: hidden; padding: 0; }
+.modeHint, .handoff p, .fingerprint { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.body { flex: 1; min-height: 0; padding: 20px 22px; overflow: auto; }
+.seed-button, .modeRow, .handoffActions { display: flex; align-items: center; gap: 8px; }
+.modeRow { justify-content: space-between; flex-wrap: wrap; }
+.modeHint { margin: 10px 0; }
+.code-block { overflow: hidden; border-radius: 6px; background: #292b41; color: #eef0fb; }
+.code-block pre { max-height: min(120px, 16vh); overflow: auto; margin: 0; padding: 12px 14px; font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.handoff { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 18px; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 7px; }
+.handoff p { margin-top: 4px; max-width: 62ch; }
+.handoffActions { flex-wrap: wrap; }
+.fingerprint { overflow-wrap: anywhere; }
+.seed-runtime-plan a { display: inline-flex; margin-block: 8px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.nextSteps summary { cursor: pointer; font-size: 13px; font-weight: 550; }
 .seed-runtime-plan, .seed-plan { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
-.seed-runtime-plan h3, .seed-plan h3 { margin: 0; font-size: 12px; }
-.seed-runtime-dependencies { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 10px; font-size: 11px; }
-.seed-runtime-dependencies strong { color: var(--muted); font-size: 10px; }
-.seed-runtime-dependencies code { overflow-wrap: anywhere; }
+.seed-runtime-plan h3, .seed-plan h3 { margin: 0; font-size: 15px; }
 .seed-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.seed-plan-heading > span { color: var(--muted); font-size: 10px; }
+.seed-plan-heading > span { color: var(--muted); font-size: 12px; }
 .seed-plan-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; list-style: none; margin: 0; padding: 0; }
 .seed-plan-list > li { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-subtle); }
-.seed-plan-path { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 10px; }
+.seed-plan-path { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; }
 .seed-plan-path code { min-width: 0; overflow-wrap: anywhere; }
 .seed-plan-path > span { flex: 0 0 auto; color: var(--muted); }
-.seed-content-preview { margin-top: 7px; font-size: 10px; }
+.seed-content-preview { margin-top: 7px; font-size: 12px; }
 .seed-content-preview summary, .seed-technical summary { cursor: pointer; color: var(--muted); }
 .seed-content-preview pre { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }
-.seed-technical { margin-top: 14px; color: var(--muted); font-size: 10px; }
+.seed-technical { margin-top: 14px; color: var(--muted); font-size: 12px; }

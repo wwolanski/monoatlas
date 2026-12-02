@@ -1,5 +1,5 @@
-
 import type { ArchitectureReferenceNode, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 import type { ReactElement, ReactNode } from "react";
@@ -13,6 +13,9 @@ export interface ArchitectureExplorerProps {
   project: Pick<SeedProject, "entries" | "references">;
   contractNodes?: readonly ArchitectureReferenceNode[];
   contextId?: string;
+  workspaceOwners?: ReadonlyMap<string, WorkspaceOwner>;
+  activeOwnerRoot?: string;
+  selectedPath?: string;
   onSelectPath?: (path: string) => void;
   repositoryInspector?: ReactNode;
   activeFeatureName: string;

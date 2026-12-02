@@ -30,8 +30,8 @@ test("separates contract history for an application and package with the same ID
   });
 
   const activeOwner = page.getByRole("combobox", { name: "Active owner", exact: true });
-  await expect(activeOwner.getByRole("option", { name: "contracts · application", exact: true })).toHaveCount(1);
-  await expect(activeOwner.getByRole("option", { name: "contracts · package", exact: true })).toHaveCount(1);
+  await expect(activeOwner.getByRole("option", { name: "contracts · React client", exact: true })).toHaveCount(1);
+  await expect(activeOwner.getByRole("option", { name: "contracts · Package", exact: true })).toHaveCount(1);
   await activeOwner.selectOption("apps/contracts");
   await expect(activeOwner).toHaveValue("apps/contracts");
 

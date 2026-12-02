@@ -1,7 +1,13 @@
-.scopeControl { min-width: 0; padding: 0 18px 12px; }
+.scopeControl { min-width: 0; padding: 0 18px 8px; }
+.scopeLabel { flex: 0 0 44px; color: var(--muted); font: var(--type-helper); }
+.saved { display: inline-flex; gap: 3px; align-items: center; color: var(--muted); font: var(--type-helper); cursor: help; }
+.saved svg { width: 14px; height: 14px; color: var(--green-11); }
 .scopeRow { display: flex; align-items: center; gap: 10px; }
 .scopeRow > select { flex: 1; }
-.scopeRow > button { flex-shrink: 0; }
+.scopeActions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.scopeActions .exportLink { display: grid; width: 28px; height: 28px; place-items: center; color: var(--gray-11); border-radius: 5px; }
+.scopeActions .exportLink:hover { background: var(--gray-a3); color: var(--text); }
+.scopeActions .exportLink[aria-disabled="true"] { pointer-events: none; opacity: .4; }
 .scopeControl .error, .scopeControl .notice { margin-top: 8px; }
 .nativeSelect { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: white; color: var(--text); font: 11px var(--font-mono); }
 .nativeSelect:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 1px; }
@@ -30,3 +36,29 @@
 .error, .notice { margin: 8px 0 0; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .error { color: var(--red-11); }
 .notice { color: var(--muted); }
+.persistence { display: grid; gap: 5px; margin-top: 3px; }
+.persistenceWarning, .persistenceDetail { margin: 0; font-size: 10px; line-height: 1.45; }
+.persistenceDetail { color: var(--muted); }
+.persistenceWarning { color: var(--red-11); }
+.persistenceActions { display: flex; flex-wrap: wrap; gap: 5px; }
+.kindList { display: grid; gap: 3px; margin: 14px 0 0; border: 0; padding: 0 0 14px; border-bottom: 1px solid var(--border); }
+.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); overflow: hidden; }
+.kindOption input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.kindOption { position: relative; display: grid; grid-template-columns: 35px 1fr 16px; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 6px; cursor: pointer; --tint: var(--indigo-3); --ink: var(--indigo-11); }
+.kindOption[data-kind="node-server"] { --tint: var(--teal-3); --ink: var(--teal-11); }
+.kindOption[data-kind="package"] { --tint: var(--amber-3); --ink: var(--amber-11); }
+.kindOption:hover { background: var(--gray-2); }
+.kindOption:has(input:checked) { background: color-mix(in srgb, var(--ink) 8%, white); }
+.kindOption:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+.kindIcon { display: grid; height: 34px; place-items: center; color: var(--ink); background: var(--tint); border-radius: 6px; }
+.kindOption strong, .kindOption small { display: block; }
+.kindOption strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.kindOption small, .form .field small { margin-top: 2px; font: var(--type-helper); color: var(--muted); line-height: 1.45; }
+.indicator { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid var(--gray-7); border-radius: 50%; }
+.kindOption:has(input:checked) .indicator { background: var(--ink); color: white; border-color: transparent; }
+.newOwnerFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; }
+.form .dialogFooter { padding-top: 16px; margin: 0; border-top: 1px solid var(--border); }
+.rootPreview { display: flex; align-items: center; min-width: 0; gap: 7px; color: var(--muted); }
+.rootPreview code { overflow: hidden; font: 11px var(--font-mono); text-overflow: ellipsis; }
+
+.form .nativeSelect { font: inherit; }

@@ -49,15 +49,13 @@ export function selectArchitectureExplorerSelection(
   project: ExplorerProject,
   activeFeatureName: string,
   activeReference: SeedProject["references"][number] | undefined,
+  visibleNodes?: readonly ArchitectureReferenceNode[],
 ): ArchitectureExplorerSelection {
-  const requestedReference = project.references.find((reference) => reference.nodes.some((node) => node.path === state.selectedPath)) ?? activeReference;
-  const requestedReferenceNode = requestedReference?.nodes.find((node) => node.path === state.selectedPath);
-  const requestedEntry = project.entries.find((entry) => entry.path === state.selectedPath);
-  const selectedEntry = requestedEntry ??
-    (requestedReferenceNode ? undefined : project.entries.find((entry) => entry.owner === activeFeatureName && entry.role === "feature") ?? project.entries[0]);
-  const selectedReference = requestedEntry || requestedReferenceNode ? requestedReference : activeReference;
-  const referenceNode = selectedReference?.nodes.find((node) => node.path === (selectedEntry?.path ?? state.selectedPath));
-  const selected = selectedEntry ?? referenceNode ?? project.entries.find((entry) =>
-    entry.owner === activeFeatureName && entry.kind === "directory") ?? project.entries[0];
+  const candidates = visibleNodes ?? (state.treeView === "project" ? project.entries : activeReference?.nodes ?? []);
+  const selected = candidates.find((node) => node.path === state.selectedPath) ??
+    (state.selectedPath === "." ? undefined : candidates.find((node) => node.role === "feature" && node.owner === activeFeatureName) ?? candidates[0]);
+  const selectedEntry = project.entries.find((entry) => entry.path === selected?.path);
+  const selectedReference = project.references.find((reference) => reference.nodes.some((node) => node.path === selected?.path)) ?? activeReference;
+  const referenceNode = selectedReference?.nodes.find((node) => node.path === selected?.path);
   return { selectedEntry, selectedReference, referenceNode, selected };
 }

@@ -22,8 +22,11 @@ test("category headings keep their size and expand overflowing descriptions with
 
   for (const name of ["Application", "UI", "Client tests"]) {
     await shell.getByRole("tab", { name, exact: true }).click();
-    const bounds = (await shell.getByRole("tabpanel", { name, exact: true }).locator("header").boundingBox())!;
-    expect(bounds.height).toBe(initial.height);
+    const heading = shell.getByRole("tabpanel", { name, exact: true }).locator("header");
+    const bounds = (await heading.boundingBox())!;
+    expect(bounds.width).toBe(initial.width);
+    expect(bounds.height > initial.height).toBe(await heading.getAttribute("data-has-instruction") === "true");
+    expect(bounds.height).toBeGreaterThanOrEqual(initial.height);
   }
   await shell.getByRole("tab", { name: "UI", exact: true }).click();
   const uiPanel = shell.getByRole("tabpanel", { name: "UI", exact: true });
@@ -69,7 +72,7 @@ for (const width of [1280, 1440, 1920]) {
     expect(Math.abs(shellBounds.y + shellBounds.height - sidebarBounds.y - sidebarBounds.height)).toBeLessThan(1);
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
 
-    let categoryHeadingHeight: number | undefined;
+    const heightsByInstruction = new Map<string | null, number>();
     for (const name of ["Project", "Application", "Backend", "State", "UI", "Seed", "Client tests"]) {
       await shell.getByRole("tab", { name, exact: true }).click();
       const category = shell.getByRole("tabpanel", { name, exact: true });
@@ -83,8 +86,9 @@ for (const width of [1280, 1440, 1920]) {
       expect(Math.abs(firstContentBounds.x - categoryBounds.x - 16)).toBeLessThan(1);
       expect(categoryHeader.x).toBe(categoryBounds.x);
       expect(categoryHeader.width).toBe(categoryBounds.width);
-      categoryHeadingHeight ??= categoryHeader.height;
-      expect(categoryHeader.height).toBe(categoryHeadingHeight);
+      const variant = await category.locator("header").getAttribute("data-has-instruction");
+      if (!heightsByInstruction.has(variant)) heightsByInstruction.set(variant, categoryHeader.height);
+      expect(categoryHeader.height).toBe(heightsByInstruction.get(variant));
       expect(await category.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       await shell.screenshot({ path: testInfo.outputPath(`configuration-${name.toLowerCase().replaceAll(" ", "-")}-${width}.png`), animations: "disabled" });
     }

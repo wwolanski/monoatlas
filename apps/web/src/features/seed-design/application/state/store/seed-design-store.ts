@@ -69,6 +69,11 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
           projection = { ...state.projection, error: error instanceof Error ? error.message : String(error) };
         }
       }
+      if (!projection.error && next.activeFeatureName !== state.document.activeFeatureName && repository.activeApplicationId) {
+        const application = repository.reference.applications.find((app) => app.id === repository.activeApplicationId);
+        const unit = application?.units.find((unit) => unit.id === next.activeFeatureName);
+        if (unit) repository = { ...repository, selectedPath: unit.path, inspection: inspectRepositoryModelPath(repository.config, unit.path) };
+      }
       return { document: next, projection, repository,
         lastChange: projectionChanged ? { command, owner: state.document.activeFeatureName, before: state.projection, after: projection } : state.lastChange };
     });
@@ -105,13 +110,27 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
         if (next.repository) next.repository = { ...next.repository, text: state.repository.text, error: state.repository.error, notice: state.repository.notice };
         return next;
       }),
-      edit: (update) => {
+      edit: (update, targetPath) => {
         const state = get();
-        if (state.repository.error || state.projection.error && state.repository.clientEditable) return;
+        if (state.repository.error || state.projection.error && state.repository.clientEditable) return state.repository.error ?? state.projection.error;
         try {
           const config = update(state.repository.config);
-          set(applyRepository(config, state.repository.selectedPath));
-        } catch (error) { set({ repository: { ...get().repository, notice: error instanceof Error ? error.message : String(error) } }); }
+          const { selectedPath, inspection } = state.repository;
+          const workspaceId = inspection.owner && "workspaceId" in inspection.owner ? inspection.owner.workspaceId : inspection.workspaceId;
+          const before = workspaceId && state.repository.config.workspaces[workspaceId]?.root;
+          const after = workspaceId && config.workspaces[workspaceId]?.root;
+          let path = selectedPath;
+          if (before && after && before !== after) {
+            const relative = before === "." ? selectedPath : selectedPath.slice(before.length + 1);
+            path = selectedPath === before ? after : after === "." ? relative : `${after}/${relative}`;
+          }
+          set(applyRepository(config, targetPath ?? path));
+          return null;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          set({ repository: { ...get().repository, notice: "Change rejected: " + message } });
+          return message;
+        }
       },
       replaceText: (text) => {
         const state = get();

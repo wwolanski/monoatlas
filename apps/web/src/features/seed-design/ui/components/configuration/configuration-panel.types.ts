@@ -5,6 +5,7 @@ import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js
 import type { ReactNode } from "react";
 export interface ConfigurationProps {
   repositoryWorkspace?: boolean;
+  repositorySaveStatus?: ReactNode;
   repositoryScopeControl?: ReactNode;
   applicationContract?: ReactNode;
   repositoryInvalid?: boolean;

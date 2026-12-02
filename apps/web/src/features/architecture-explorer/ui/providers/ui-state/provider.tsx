@@ -6,7 +6,10 @@ import { architectureExplorerUIReducer, createArchitectureExplorerUIState } from
 
 import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
 
-export function ArchitectureExplorerUIStateProvider({ policySubject = null, activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
+export function ArchitectureExplorerUIStateProvider({ revealPath, activeOwnerRoot, ownerRoots, policySubject = null, activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
+  revealPath?: string;
+  activeOwnerRoot?: string;
+  ownerRoots: readonly string[];
   policySubject?: string | null;
   activeFeatureName: string;
   referenceNodes: readonly ArchitectureReferenceNode[];
@@ -15,8 +18,8 @@ export function ArchitectureExplorerUIStateProvider({ policySubject = null, acti
 }): ReactElement {
   const [state, dispatch] = useReducer(
     architectureExplorerUIReducer,
-    { scope: `project:${activeFeatureName}`, nodes: referenceNodes },
-    ({ scope, nodes }) => createArchitectureExplorerUIState(scope, nodes),
+    { scope: `project:${activeFeatureName}`, nodes: referenceNodes, revealPath },
+    ({ scope, nodes, revealPath }) => createArchitectureExplorerUIState(scope, nodes, revealPath),
   );
   const [previousPolicySubject, setPreviousPolicySubject] = useState(policySubject);
   if (policySubject !== previousPolicySubject) {
@@ -32,6 +35,14 @@ export function ArchitectureExplorerUIStateProvider({ policySubject = null, acti
     state.importSource.scope !== scope || !importSources.includes(state.importSource.path)
   ))) {
     dispatch({ type: "context/synchronized", scope, importSources, nodes: referenceNodes });
+  }
+
+  // Owner roots remain discoverable even when their children are collapsed.
+  const ownerPaths = JSON.stringify(ownerRoots);
+  const [revealed, setRevealed] = useState<{ path?: string; owner?: string; owners: string } | null>(null);
+  if (!revealed || revealed.path !== revealPath || revealed.owners !== ownerPaths || revealed.owner !== activeOwnerRoot) {
+    setRevealed({ path: revealPath, owner: activeOwnerRoot, owners: ownerPaths });
+    dispatch({ type: "selection/revealed", path: revealPath, ownerRoots, previousRoot: activeOwnerRoot && revealed?.owner !== activeOwnerRoot ? revealed?.owner : undefined });
   }
 
   const setSearch = useCallback((value: string) => dispatch({ type: "search/changed", value }), []);

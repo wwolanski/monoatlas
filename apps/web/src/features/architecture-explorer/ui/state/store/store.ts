@@ -7,6 +7,7 @@ type ArchitectureExplorerUIAction =
   | { type: "search/changed"; value: string }
   | { type: "view/changed"; value: ArchitectureExplorerTreeView; scope: string }
   | { type: "inspector-tab/changed"; value: string }
+  | { type: "selection/revealed"; path?: string; previousRoot?: string; ownerRoots: readonly string[] }
   | { type: "selection/changed"; path: string; owner: string }
   | { type: "import-source/toggled"; path: string; scope: string }
   | { type: "import-source/cleared" }
@@ -16,18 +17,19 @@ type ArchitectureExplorerUIAction =
   | { type: "collapse/collapsed-all"; paths: readonly string[] }
   | { type: "context/synchronized"; scope: string; importSources: readonly string[]; nodes?: readonly ArchitectureReferenceNode[] };
 
-export function createArchitectureExplorerUIState(scope: string, nodes: readonly ArchitectureReferenceNode[] = []): ArchitectureExplorerUIState {
+export function createArchitectureExplorerUIState(scope: string, nodes: readonly ArchitectureReferenceNode[] = [], initialPath?: string): ArchitectureExplorerUIState {
   const feature = nodes.find((node) => node.role === "feature" && node.owner === scope.slice(scope.indexOf(":") + 1)) ??
     nodes.find((node) => node.role === "feature");
+  const initial = initialPath ? nodes.find((node) => node.path === initialPath) : feature;
   const directories = nodes.filter((node) => node.kind === "directory").map((node) => node.path);
   return {
     search: "",
     treeView: "project",
     inspectorTab: "overview",
-    selectedPath: feature?.path ?? "",
-    selectedOwner: feature?.owner ?? "",
+    selectedPath: initial?.path ?? "",
+    selectedOwner: initial?.owner ?? "",
     importSource: null,
-    collapsed: new Set(directories.filter((path) => !feature || (path !== feature.path && !feature.path.startsWith(`${path}/`)))),
+    collapsed: new Set(directories.filter((path) => !initial || (path !== initial.path && !initial.path.startsWith(`${path}/`)))),
     directories: new Set(directories),
     scope,
   };
@@ -47,6 +49,16 @@ export function architectureExplorerUIReducer(
       return { ...state, treeView: action.value, scope: action.scope, importSource: null };
     case "inspector-tab/changed":
       return state.inspectorTab === action.value ? state : { ...state, inspectorTab: action.value };
+    case "selection/revealed": {
+      const collapsed = new Set(state.collapsed);
+      if (action.previousRoot && state.directories.has(action.previousRoot)) collapsed.add(action.previousRoot);
+      for (const root of [...action.ownerRoots, ...(action.path ? [action.path] : [])]) {
+        const parts = root.split("/");
+        for (let depth = 1; depth < parts.length; depth++) collapsed.delete(parts.slice(0, depth).join("/"));
+      }
+      if (action.path && action.ownerRoots.includes(action.path)) collapsed.delete(action.path);
+      return { ...state, collapsed };
+    }
     case "selection/changed":
       return state.selectedPath === action.path && state.selectedOwner === action.owner
         ? state

@@ -49,7 +49,7 @@ export interface RepositoryEditorState {
 
 export interface RepositoryEditorActions {
   selectPath: (path: string) => void;
-  edit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig) => void;
+  edit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, selectedPath?: string) => string | null;
   replaceText: (text: string) => void;
   importText: (text: string) => void;
 }
