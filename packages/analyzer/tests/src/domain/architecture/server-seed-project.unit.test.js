@@ -61,13 +61,15 @@ describe("server seed project renderer", () => {
     expect(fileAt(project, "server/src/app/plugins/example.ts")).toBeUndefined();
   });
 
-  it("keeps declared units registered when starter layer notes are disabled", () => {
+  it("keeps declared units registered when optional layer directories are disabled", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: false }));
     const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
     const unitFacade = "server/src/modules/orders/index.ts";
 
     expect(fileAt(project, unitFacade)).toBeDefined();
-    expect(fileAt(project, "server/src/modules/orders/composition/fastify-plugin.ts")).toBeDefined();
+    expect(fileAt(project, "server/src/modules/orders/composition/fastify-plugin.ts")).toBeUndefined();
+    expect(contentAt(project, unitFacade)).toContain("registerModule");
+    expect(project.entries.some((entry) => entry.kind === "directory" && entry.path === "server/src/modules/orders/application/ports")).toBe(false);
     expect(fileAt(project, "server/src/modules/orders/domain/README.md")).toBeUndefined();
     expect(config.applications.api.architecture.fastify.modules).toEqual({
       orders: "src/modules/orders/index.ts",
@@ -77,6 +79,26 @@ describe("server seed project renderer", () => {
       export: "buildApp",
     });
     expect(config.applications.api.architecture.modules.orders.portsAndAdapters).toBe(true);
+  });
+
+  it("includes optional ports and adapters directories without placeholder layer READMEs", () => {
+    const project = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: true }));
+
+    expect(project.entries).toContainEqual(expect.objectContaining({
+      kind: "directory", path: "server/src/modules/orders/application/ports",
+    }));
+    expect(project.entries).toContainEqual(expect.objectContaining({
+      kind: "directory", path: "server/src/modules/orders/infrastructure/adapters",
+    }));
+    expect(project.entries.some((entry) => entry.path.startsWith("server/src/modules/orders/") && entry.path.endsWith("/README.md"))).toBe(false);
+    expect(fileAt(project, "server/README.md")).toBeDefined();
+  });
+
+  it("keeps valid module facades for hyphenated module IDs", () => {
+    const project = createServerSeedProject(createServerSeedDesign({ units: ["stock-items"], starters: false }));
+
+    expect(contentAt(project, "server/src/modules/stock-items/index.ts")).toContain("registerModule");
+    expect(contentAt(project, ".repoatlas/config.yaml")).toContain('"stock-items": "src/modules/stock-items/index.ts"');
   });
 
   it("renders the optional business example through a declared module and typed schemas", () => {
@@ -99,7 +121,7 @@ describe("server seed project renderer", () => {
     }));
     expect(contentAt(project, "server/src/modules/catalog/domain/example-record.ts")).toContain("ExampleRecord");
     expect(fileAt(project, "server/src/modules/catalog/domain/example-record.ts").contentKind).toBe("example");
-    expect(fileAt(project, "server/src/modules/catalog/domain/README.md").contentKind).toBe("starter");
+    expect(fileAt(project, "server/src/modules/catalog/domain/README.md")).toBeUndefined();
     expect(fileAt(project, "server/src/modules/catalog/index.ts").contentKind).toBe("base");
     expect(contentAt(project, "server/src/modules/catalog/application/create-example.ts")).toContain("createExampleUseCase");
     expect(contentAt(project, "server/src/modules/catalog/application/ports/example-repository.ts")).toContain("interface ExampleRepository");

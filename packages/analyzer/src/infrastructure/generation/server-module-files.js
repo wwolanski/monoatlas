@@ -7,31 +7,13 @@ export const generatedEntry = (path, content, contentKind = "base") => ({
   reason: { code: "server-seed", message: `Generated Node server project file ${path}.` },
 });
 
-function modulePlugin(workspaceRoot, unit, index, withExample) {
-  if (withExample && index === 0) return null;
-  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
-
-export default async function registerModule${index}(app: FastifyInstance): Promise<void> {
-  void app;
-}
-`);
-}
-
-function moduleFacade(workspaceRoot, unit) {
-  return generatedEntry(`${workspaceRoot}/src/modules/${unit}/index.ts`, `export { default } from "./composition/fastify-plugin.ts";\n`);
-}
-
-export function serverModuleFiles(root, unit, index, { example, starters }) {
-  const entries = [];
-  entries.push(moduleFacade(root, unit));
-  const plugin = modulePlugin(root, unit, index, example);
-  if (plugin) entries.push(plugin);
-  if (starters) {
-    for (const layer of ["domain", "application", "infrastructure", "composition", "presentation"]) {
-      const title = layer[0].toUpperCase() + layer.slice(1);
-      entries.push(generatedEntry(`${root}/src/modules/${unit}/${layer}/README.md`,
-        `# ${unit} ${title}\n\nPlace ${layer} code owned by this module here.\n`, "starter"));
-    }
+export function serverModuleFiles(root, unit, index, { example, moduleRoot = "src/modules", compositionLayer = "composition" }) {
+  const entry = `${root}/${moduleRoot}/${unit}/index.ts`;
+  if (example && index === 0) {
+    return [generatedEntry(entry, `export { default } from "./${compositionLayer}/fastify-plugin.ts";\n`)];
   }
-  return entries;
+  return [generatedEntry(entry, `import type { FastifyInstance } from "fastify";
+
+export default async function registerModule(_app: FastifyInstance): Promise<void> {}
+`)];
 }

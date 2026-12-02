@@ -688,7 +688,7 @@ export function createSystemServerRuntime(design, modules = { notes: { portsAndA
   const selection = resolveDesign(design);
   const dependencies = dependencyContributions(selection);
   const entries = [
-    ...extraModules.flatMap((id, index) => serverModuleFiles(API_ROOT, id, index, { example: false, starters: true })),
+    ...extraModules.flatMap((id, index) => serverModuleFiles(API_ROOT, id, index, { example: false })),
     file(`${NOTE_MODULE}/domain/note.ts`, renderDomainNoteSource()),
     file(`${NOTE_MODULE}/domain/note.types.ts`, renderDomainNoteTypesSource()),
     file(`${NOTE_MODULE}/application/${ports}notes-repository.ts`, renderRepositoryPortSource()),

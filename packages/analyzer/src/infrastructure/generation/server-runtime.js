@@ -602,7 +602,10 @@ export function createServerRuntime(design, architecture) {
   ];
 
   design.units.forEach((unit, index) => {
-    entries.push(...serverModuleFiles(root, unit, index, { example: design.example, starters: design.starters }));
+    entries.push(...serverModuleFiles(root, unit, index, {
+      example: design.example,
+      moduleRoot: architecture.directories.units, compositionLayer: architecture.layers.composition,
+    }));
   });
   if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]].portsAndAdapters)));
   return { entries };
