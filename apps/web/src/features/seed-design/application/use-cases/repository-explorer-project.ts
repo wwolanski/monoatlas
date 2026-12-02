@@ -45,12 +45,12 @@ export function repositoryExplorerProject(repository: RepositoryExplorerInput, c
   const activeEntries = new Map((repository.clientEditable ? client.entries : []).map((entry) => [entry.path, entry]));
   const entries = (repository.seedProject?.entries ?? []).map((entry): SeedProjectEntry => {
     const active = activeEntries.get(entry.path);
-    const generic = boundaryNode(entry.path, entry.kind === "directory" ? "directory" : "tooling", entry.reason.message);
+    const generic = boundaryNode(entry.path, entry.kind === "directory" ? "directory" : "tooling", entry.reason?.message ?? "Generated repository file.");
     return { ...generic, ...active, ...entry,
       // Entries in another application's renderer may carry the same local feature IDs.
       owner: active?.owner ?? `repository:${entry.repositoryOwners?.[0]?.workspaceId ?? "."}`,
       technical: active ? active.technical : true,
-      contentKind: active?.contentKind ?? entry.contentKind ?? (entry.kind === "directory" ? "structural" : "base"),
+      contentKind: entry.contentKind ?? active?.contentKind ?? (entry.kind === "directory" ? "structural" : "base"),
       ...(active?.exampleSet ?? entry.exampleSet ? { exampleSet: active?.exampleSet ?? entry.exampleSet } : {}),
       provenance: active?.provenance ?? [],
       reason: entry.reason,

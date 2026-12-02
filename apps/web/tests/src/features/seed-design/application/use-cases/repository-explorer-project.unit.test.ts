@@ -9,14 +9,14 @@ describe("repository explorer content labels", () => {
     const repositorySeed = {
       entries: [
         { path: "apps/client/src/features/inventory/_reserve-stock.example.ts", kind: "file", contentKind: "example", exampleSet: "inventory-reservation", repositoryOwners: [{ workspaceId: "client" }], reason: { code: "example", message: "Selected example." } },
-        { path: "apps/api/src/modules/inventory/README.md", kind: "file", contentKind: "starter", repositoryOwners: [{ workspaceId: "api" }], reason: { code: "starter", message: "Optional starter." } },
+        { path: "apps/api/src/modules/catalog/index.ts", kind: "file", contentKind: "starter", repositoryOwners: [{ workspaceId: "api" }], reason: { code: "starter", message: "Optional starter." } },
         { path: "packages/contracts/src/index.ts", kind: "file", contentKind: "base", repositoryOwners: [{ workspaceId: "contracts" }], reason: { code: "base", message: "Required package entrypoint." } },
       ],
       config: { workspaces: { client: { root: "apps/client" }, api: { root: "apps/api" }, contracts: { root: "packages/contracts" } } },
     } as unknown as RepositorySeedProject;
     const activeClient = {
       entries: [
-        { path: "apps/client/src/features/inventory/_reserve-stock.example.ts", kind: "file", contentKind: "example", exampleSet: "inventory-reservation", technical: false },
+        { path: "apps/client/src/features/inventory/_reserve-stock.example.ts", kind: "file", contentKind: "starter", technical: false },
       ],
     } as unknown as SeedProject;
     const reference = {
@@ -39,7 +39,7 @@ describe("repository explorer content labels", () => {
       contentKind: "example",
       exampleSet: "inventory-reservation",
     });
-    expect(entries.get("apps/api/src/modules/inventory/README.md")?.contentKind).toBe("starter");
+    expect(entries.get("apps/api/src/modules/catalog/index.ts")?.contentKind).toBe("starter");
     expect(entries.get("packages/contracts/src/index.ts")?.contentKind).toBe("base");
   });
 });

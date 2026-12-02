@@ -10,6 +10,7 @@ import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-lo
 import { RepositoryChoices } from "@web/features/seed-design/ui/components/repository/repository-choices.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 import { RepositoryPackageEditor } from "@web/features/seed-design/ui/components/repository/repository-package-editor.js";
+import { RepositorySystemIntegrations } from "@web/features/seed-design/ui/components/repository/repository-system-integrations.js";
 import { RepositoryUnitsEditor } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
 
 import type { RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
@@ -43,6 +44,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
       <code>{owner.root}</code>
     </div></header>
     {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
+    {app?.profile.id === "node-server" && section === "project" && <RepositorySystemIntegrations system={config.system} applicationId={id} profile="server" />}
     {pkg && (section === "project" || section === "dependencies") && <RepositoryPackageEditor section={section} value={pkg} onSave={(value) => onEdit((current) => ({ ...current, packages: { ...current.packages, [id]: value } }))} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();

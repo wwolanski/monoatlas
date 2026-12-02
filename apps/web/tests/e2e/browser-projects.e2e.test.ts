@@ -8,7 +8,9 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
+import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
 
+import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { openRepositoryConfiguration, readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -81,12 +83,6 @@ test("creates, edits, renames, resets and removes isolated browser projects", as
   await expect(search).toHaveValue(clientExamplePath);
   const clientExampleNode = tree.getByRole("button", { name: `Inspect ${clientExamplePath}`, exact: true });
   await expect(clientExampleNode.getByTestId("example-marker")).toContainText("Inventory reservation");
-
-  const apiStarterPath = "apps/api/src/modules/inventory/domain/README.md";
-  await search.fill(apiStarterPath);
-  await expect(search).toHaveValue(apiStarterPath);
-  const apiStarterNode = tree.getByRole("button", { name: `Inspect ${apiStarterPath}`, exact: true });
-  await expect(apiStarterNode.getByText("starter", { exact: true })).toBeVisible();
 
   const packageExamplePath = "packages/contracts/src/contracts/product.ts";
   await search.fill(packageExamplePath);
@@ -166,4 +162,29 @@ test("opens an existing single-design draft and keeps its project after a reset"
   await page.reload();
   await expect(page.getByRole("button", { name: "Current project: Previous design" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose how to begin" })).toBeVisible();
+});
+
+test("previews an optional starter in a separate neutral generated project", async ({ page }) => {
+  const design = createRepositoryDesign(repositoryModelConfig({
+    apps: [{ id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] }],
+    servers: [], packages: [], unmanaged: [],
+  }));
+  await page.goto("/structure");
+  await createProject(page, "Starter example", true);
+  await page.getByLabel("Import design JSON", { exact: true }).setInputFiles({
+    name: "starter-design.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(design)),
+  });
+  await page.getByRole("button", { name: "Seed output", exact: true }).click();
+  await page.getByRole("button", { name: "Expand all", exact: true }).click();
+  const tree = page.getByRole("main", { name: "Repository explorer" });
+  const marker = tree.locator('[title="Optional neutral starter file"]').first();
+  await expect(marker).toBeVisible();
+  const starter = marker.locator("xpath=ancestor::button[@data-testid='file-select']");
+  const path = (await starter.getAttribute("aria-label"))!.slice("Inspect ".length);
+  await starter.click();
+  await page.getByRole("button", { name: "Preview seed", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Start with this structure" });
+  await preview.getByLabel("Filter generated files", { exact: true }).fill(path);
+  await expect(preview.getByRole("radio", { name: path, exact: true })).toBeChecked();
+  await expect(preview.locator('[data-content-kind="starter"]')).toBeVisible();
 });

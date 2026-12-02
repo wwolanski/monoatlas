@@ -1,17 +1,19 @@
-import { createRepositoryDesign, materializeRepositoryConfig, type RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { configureInventoryReservationExample, createRepositoryDesign, materializeRepositoryConfig, type RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 import { createEmptyRepositoryConfig } from "@web/features/seed-design/domain/empty-repository.js";
+import { configurePosWmsTesting } from "@web/features/seed-design/domain/pos-wms-testing.js";
 import { addRepositoryApplication, addRepositoryPackage, updateRepositoryChoice, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 
 export function createPosWmsExample(): RepositoryModelConfig {
-  const clientFeatures = ["checkout", "inventory"];
-  const apiModules = ["checkout", "inventory", "orders"];
+  const clientFeatures = ["inventory", "checkout"];
+  const apiModules = ["inventory"];
   let config = createEmptyRepositoryConfig();
   config = addRepositoryApplication(config, "client", "react-client");
   config = updateRepositoryUnits(config, "client", clientFeatures);
   config = updateRepositoryChoice(config, "client", "checkout", "extensions", "client-state", true);
   config = updateRepositoryChoice(config, "client", "checkout", "decisions", "state-engine", "zustand");
   config = updateRepositoryChoice(config, "client", "inventory", "extensions", "ports-and-adapters", true);
+  config = updateRepositoryChoice(config, "client", "inventory", "extensions", "backend-integration", true);
   config = addRepositoryApplication(config, "api", "node-server");
   config = updateRepositoryUnits(config, "api", apiModules);
   config = addRepositoryPackage(config, "contracts", "contracts");
@@ -24,13 +26,11 @@ export function createPosWmsExample(): RepositoryModelConfig {
     ] },
   } as const;
   const client = { ...config.applications.client, scaffolding };
-  const packages = Object.fromEntries(Object.entries(config.packages).map(([id, pkg]) => [
-    id, { ...pkg, scaffolding: { examples: true } },
-  ]));
   const projects = Object.values(config.workspaces).map(({ root }) => `${root}/tsconfig.json`).sort();
-  return createRepositoryDesign(materializeRepositoryConfig({
-    ...config, applications: { ...config.applications, client }, packages,
+  const project = createRepositoryDesign(materializeRepositoryConfig({
+    ...config, applications: { ...config.applications, client },
     tooling: { ...config.tooling, typescript: { projects, lintProject: ".repoatlas/tsconfig.eslint.json" },
       tools: { typecheck: { enabled: true, projects } } },
   }, { includeSeedPackageContracts: true })).config;
+  return configurePosWmsTesting(configureInventoryReservationExample(project));
 }

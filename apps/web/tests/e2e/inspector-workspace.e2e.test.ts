@@ -8,7 +8,7 @@
 
 import { expect, test } from "@playwright/test";
 
-import { setSwitchState } from "./helpers.js";
+import { readRepositoryDesign, repositoryDesignExportLink, setSwitchState } from "./helpers.js";
 
 test("keeps check status inside the right-hand icon tooltip on hover and focus", async ({ page }, testInfo) => {
   await page.goto("/structure");
@@ -97,7 +97,7 @@ test("shows directories before files at every displayed level in both workspace 
 test("follows a server rule from its module and switches to the package and repository contracts", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click();
+  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click({ force: true });
   await page.getByRole("button", { name: "Replace design", exact: true }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const owner = page.getByLabel("Active owner", { exact: true });
@@ -129,7 +129,7 @@ test("follows a server rule from its module and switches to the package and repo
   await dialog.getByLabel("Files in workspace").selectOption("@root");
   await search.fill(".repoatlas/config.yaml");
   await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": false');
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": true');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
   await ports.click();
   await expect(inspector.getByRole("button", { name: "application/ports/", exact: true })).toBeVisible();
@@ -162,13 +162,31 @@ test("follows a server rule from its module and switches to the package and repo
 test("previews the repository example while editing the client and API owners", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Repository actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click();
+  await page.getByRole("menuitem", { name: "Load POS/WMS full-system example" }).click({ force: true });
   await page.getByRole("button", { name: "Replace design", exact: true }).click();
   const owner = page.getByLabel("Active owner", { exact: true });
   await owner.selectOption("apps/client");
+  const apiConnections = page.getByTestId("api-connections");
+  await expect(apiConnections).toBeVisible();
+  await expect(apiConnections).toContainText("inventory");
+  await expect(apiConnections).toContainText("GET /api/v1/inventory/:sku/availability");
+  await expect(apiConnections).toContainText("POST /api/v1/inventory/reservations");
+  const initialExport = await repositoryDesignExportLink(page).getAttribute("href");
+  const initialSystem = readRepositoryDesign(decodeURIComponent(initialExport!.split(",")[1])).config.system;
+  expect(initialSystem).toBeDefined();
   const config = page.getByRole("complementary", { name: "Configuration" });
+  await config.getByRole("tab", { name: "Tests", exact: true }).click();
+  const clientSuites = config.getByRole("region", { name: "Test suites" });
+  await expect(clientSuites).toContainText("client-unit");
+  await expect(clientSuites).toContainText("client-browser");
+  await config.getByRole("tab", { name: "Project", exact: true }).click();
   await config.getByRole("tab", { name: "Application", exact: true }).click();
   await config.getByRole("switch", { name: "Ports and adapters", exact: true }).check();
+  const afterClientEdit = await repositoryDesignExportLink(page).getAttribute("href");
+  expect(readRepositoryDesign(decodeURIComponent(afterClientEdit!.split(",")[1])).config.system).toEqual(initialSystem);
+  await config.getByRole("tab", { name: "Project", exact: true }).click();
+  await expect(apiConnections).toContainText("GET /api/v1/inventory/:sku/availability");
+  await expect(apiConnections).toContainText("POST /api/v1/inventory/reservations");
   const preview = page.getByRole("button", { name: "Preview seed", exact: true });
   await preview.click();
   const dialog = page.getByRole("dialog", { name: "Start with this structure" });
@@ -182,15 +200,33 @@ test("previews the repository example while editing the client and API owners", 
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
   await owner.selectOption("apps/api");
+  const apiOperations = page.getByTestId("api-operations");
+  await expect(apiOperations).toBeVisible();
+  await expect(apiOperations).toContainText("GET /api/v1/inventory/:sku/availability");
+  await expect(apiOperations).toContainText("POST /api/v1/inventory/reservations");
+  await config.getByRole("tab", { name: "Tests", exact: true }).click();
+  await expect(config.getByRole("region", { name: "Test suites" })).toContainText("api-integration");
+  await owner.selectOption("packages/contracts");
+  await config.getByRole("tab", { name: "Tests", exact: true }).click();
+  await expect(config.getByRole("region", { name: "Test suites" })).toContainText("contracts-unit");
+  await owner.selectOption("packages/core");
+  await config.getByRole("tab", { name: "Tests", exact: true }).click();
+  await expect(config.getByRole("region", { name: "Test suites" })).toContainText("core-unit");
+  await owner.selectOption("apps/api");
+  await config.getByRole("tab", { name: "Project", exact: true }).click();
   const modules = config.getByRole("region", { name: "Modules" });
   await modules.getByRole("textbox", { name: "New module name" }).fill("billing");
   await modules.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modules.getByRole("button", { name: "billing", exact: true })).toBeVisible();
+  const editedExport = await repositoryDesignExportLink(page).getAttribute("href");
+  expect(readRepositoryDesign(decodeURIComponent(editedExport!.split(",")[1])).config.system).toEqual(initialSystem);
   await preview.click();
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("build-app.ts");
   await expect(dialog.getByTestId("seed-content-preview")).toContainText('from "./index.ts"');
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("apps/api/src/app/assembly/index.ts");
   await expect(dialog.getByTestId("seed-content-preview")).toContainText("../../modules/billing/index.ts");
+  await expect(apiOperations).toContainText("GET /api/v1/inventory/:sku/availability");
+  await expect(apiOperations).toContainText("POST /api/v1/inventory/reservations");
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("nothing matches");
   await expect(dialog.getByText("No files match this selection.")).toBeVisible();
 });

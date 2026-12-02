@@ -1,92 +1,112 @@
-import { createRepositoryDesign, createRepositorySeedProject, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, createSeedDesign, createSeedProject, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
 import { updateRepositoryChoice, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 
+const seed = (config: ReturnType<typeof createPosWmsExample>) => createRepositorySeedProject(createRepositoryDesign(config));
+
 describe("POS and WMS repository example", () => {
-  it("creates a generic, editable repository with client, API, contracts, and core owners", () => {
+  it("declares the inventory connection and emits the same HTTP operations, contract and public package dependencies", () => {
     const config = createPosWmsExample();
     const model = resolveRepositoryModel(config);
-    const project = createRepositorySeedProject(createRepositoryDesign(config));
-
-    expect(config).not.toHaveProperty("system");
-    expect(model.applications.find(({ id }) => id === "client")?.units.map(({ id }) => id)).toEqual(["checkout", "inventory"]);
-    expect(model.applications.find(({ id }) => id === "api")?.units.map(({ id }) => id)).toEqual(["checkout", "inventory", "orders"]);
+    const project = seed(config);
+    const files = new Map(project.entries.filter(({ kind }) => kind === "file").map((entry) => [entry.path, entry]));
+    expect(project.entries.filter(({ reason }) => !reason?.message).map(({ path }) => path)).toEqual([]);
+    const client = config.applications.client;
+    const api = config.applications.api;
+    expect(client.units).toEqual(expect.arrayContaining(["checkout", "inventory"]));
+    expect(api.units).toEqual(["inventory"]);
     expect(model.packages.map(({ id }) => id)).toEqual(["contracts", "core"]);
-    expect(config.packages.contracts.scaffolding).toEqual({ examples: true });
-    expect(config.packages.core.scaffolding).toEqual({ examples: true });
-    expect(config.externalPackages?.zustand?.entries["./vanilla"]?.capabilities).toEqual(["browser"]);
-    expect(config.externalPackages?.fastify?.entries["."]?.capabilities).toEqual(["node"]);
-    expect(config.tooling.typescript).toMatchObject({ projects: [
-      "apps/api/tsconfig.json", "apps/client/tsconfig.json", "packages/contracts/tsconfig.json", "packages/core/tsconfig.json",
-    ] });
-    expect(project.architecture.profile).toBe("repository-model");
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/checkout/index.ts")).toBe(true);
-    expect(project.entries.find(({ path }) => path === "apps/client/src/features/inventory/index.ts")?.content)
-      .toContain('export { StockReservationScreen } from "@/features/inventory/composition/_create-stock-reservation.example.js"');
-    expect(project.entries.some(({ path }) => path.includes("cart") && path.includes("checkout"))).toBe(true);
-    expect(project.entries.find(({ path }) => path === "apps/client/src/features/inventory/domain/examples/_reserve-stock.example.ts")?.content).toContain("reserveStock");
-    expect(project.entries.find(({ path }) => path === "apps/client/src/features/inventory/application/use-cases/_reserve-stock-use-case.example.ts")?.content).toContain("getAvailableStock");
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/application/ports/_stock-reservation.types.example.ts")).toBe(true);
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/infrastructure/adapters/_memory-stock-reservation.example.ts")).toBe(true);
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/composition/_create-stock-reservation.example.tsx")).toBe(true);
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/ui/components/_stock-reservation.example.tsx")).toBe(true);
-    expect(project.entries.some(({ path }) => path.endsWith("/greet.ts"))).toBe(false);
-    expect(project.entries.find(({ path }) => path === "apps/client/src/app/main.ts")?.content)
-      .toContain("import { StockReservationScreen as ");
-    expect(project.entries.some(({ path }) => path === "apps/api/src/modules/orders/index.ts")).toBe(true);
-    expect(project.entries.some(({ path }) => path === "packages/contracts/src/index.ts")).toBe(true);
-    expect(project.entries.find(({ path }) => path === "packages/contracts/src/contracts/product.ts")?.contentKind).toBe("example");
-    expect(project.entries.find(({ path }) => path === "packages/contracts/src/contracts/checkout.ts")?.content).toContain("CheckoutRequest");
-    expect(project.entries.find(({ path }) => path === "packages/core/src/money/line-total.ts")?.contentKind).toBe("example");
-    expect(project.entries.some(({ path }) => path.includes("notes-routes"))).toBe(false);
-    expect(createRepositorySeedProject(createRepositoryDesign(config)).entries).toEqual(project.entries);
+    expect(client.architecture).toMatchObject({ features: { inventory: { extensions: { "backend-integration": true } } } });
+    const operations = Object.values(config.system!.operations);
+    expect(operations.map((operation) => operation.method).sort()).toEqual(["GET", "POST"]);
+    for (const operation of operations) {
+      expect(api.architecture).toMatchObject({ fastify: { routes: expect.arrayContaining([
+        expect.objectContaining({ method: operation.method, url: operation.path, kind: "business" }),
+      ]) } });
+      expect(files.get(operation.source)?.content).toContain(operation.routeExport);
+      expect(config.system!.contracts[operation.contract.id].owner).toBe("contracts");
+    }
+    expect(Object.values(config.system!.consumers)).toContainEqual(expect.objectContaining({ owner: "client" }));
+    for (const app of ["api", "client"]) {
+      const manifest: unknown = JSON.parse(files.get(`apps/${app}/package.json`)!.content!);
+      expect(manifest).toMatchObject({ dependencies: { "@example/contracts": expect.any(String) } });
+    }
+    const apiManifest: unknown = JSON.parse(files.get("apps/api/package.json")!.content!);
+    expect(apiManifest).toMatchObject({ dependencies: { "@example/core": expect.any(String) } });
+    expect(files.get("packages/contracts/src/contracts/product.ts")?.contentKind).toBe("example");
+    expect(files.get("packages/core/src/money/line-total.ts")?.contentKind).toBe("example");
+    expect([...files.keys()].filter((path) => path.endsWith("README.md"))).toEqual(["README.md"]);
+    expect(seed(config).fingerprint).toBe(project.fingerprint);
   });
 
-  it("keeps ordinary API additions and client ports-and-adapters edits renderable", () => {
+  it("includes executable tests and a gate covering both applications and both shared packages", () => {
+    const config = createPosWmsExample();
+    const project = seed(config);
+    expect(config.applications.client.testing?.runner).toBe("vitest");
+    expect(config.applications.api.testing?.runner).toBe("node-test");
+    const testing = config.testingSystem!;
+    expect(testing.suites.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["e2e", "unit", "integration"]));
+    const gate = testing.gates.find(({ id }) => id === "pos-wms-primary")!;
+    expect([...gate.scopeOwners].sort()).toEqual(["application:api", "application:client", "package:contracts", "package:core"]);
+    expect(gate.requiredSuites.map(({ suite }) => suite).sort()).toEqual(testing.suites.map(({ id }) => id).sort());
+    for (const root of ["apps/client", "apps/api", "packages/core", "packages/contracts"]) {
+      expect(project.entries.some(({ path, kind }) => kind === "file" && path.startsWith(`${root}/tests/`) && /\.test\./.test(path))).toBe(true);
+    }
+  });
+
+  it("keeps ordinary API additions and client architecture edits renderable", () => {
     let config = createPosWmsExample();
     config = updateRepositoryUnits(config, "api", [...config.applications.api.units, "billing"]);
     config = updateRepositoryChoice(config, "client", "checkout", "extensions", "ports-and-adapters", true);
-    const project = createRepositorySeedProject(createRepositoryDesign(config));
-
+    const project = seed(config);
     expect(project.entries.some(({ path }) => path === "apps/api/src/modules/billing/index.ts")).toBe(true);
-    expect(config.applications.client.architecture?.profile).toBe("feature-layered");
-    expect(project.entries.some(({ path }) => path.replace(/\/$/, "") === "apps/client/src/features/checkout/application/ports")).toBe(true);
+    expect(project.entries.some(({ path }) => path === "apps/client/src/features/checkout/application/ports")).toBe(true);
+    expect(project.entries.some(({ path }) => path.includes("notes-routes"))).toBe(false);
   });
 
-  it("keeps the original domain-only reservation example available without ports and adapters", () => {
+  it("keeps the connected stock screen when dedicated port and adapter directories are disabled", () => {
     let config = createPosWmsExample();
     config = updateRepositoryChoice(config, "client", "inventory", "extensions", "ports-and-adapters", false);
-    const project = createRepositorySeedProject(createRepositoryDesign(config));
-
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/domain/examples/_reserve-stock.example.ts")).toBe(true);
-    expect(project.entries.some(({ path }) => path === "apps/client/src/features/inventory/infrastructure/adapters/_memory-stock-reservation.example.ts")).toBe(false);
+    const api = config.applications.api;
+    const architecture = api.architecture;
+    if (architecture?.profile !== "module-layered") throw new Error("Expected a layered API.");
+    config = { ...config, applications: { ...config.applications, api: { ...api, architecture: {
+      ...architecture, modules: { ...architecture.modules, inventory: { portsAndAdapters: false } },
+    } } } };
+    const files = seed(config).entries.filter(({ kind }) => kind === "file");
+    expect(files.find(({ path }) => path === "apps/client/src/features/inventory/index.ts")?.content).toContain("StockReservationScreen");
+    expect(files.find(({ path }) => path === "apps/client/src/app/main.ts")?.content).toContain("@/features/inventory/index.js");
+    expect(files.some(({ path, content }) => path.startsWith("apps/client/src/features/inventory/") && content?.includes("/api/v1/inventory/reservations"))).toBe(true);
+    expect(files.some(({ path }) => path.endsWith("inventory/infrastructure/in-memory-stock.ts"))).toBe(true);
   });
 
-  it("resolves inventory example imports from the selected feature source root", () => {
-    let config = createPosWmsExample();
-    config = updateRepositoryUnits(config, "client", ["checkout", "stockroom"]);
-    config = updateRepositoryChoice(config, "client", "stockroom", "extensions", "ports-and-adapters", true);
-    const client = config.applications.client;
-    const selection = client.scaffolding?.selection;
-    const renamedExample = { ...client, scaffolding: { ...client.scaffolding!, selection: {
-      ...selection!, examples: [{ id: "inventory-reservation", owner: "stockroom" }],
-    } } };
-    config = createRepositoryDesign({ ...config, applications: { ...config.applications, client: renamedExample } }).config;
-    const project = createRepositorySeedProject(createRepositoryDesign(config));
-
-    expect(project.entries.find(({ path }) => path === "apps/client/src/features/stockroom/application/use-cases/_reserve-stock-use-case.example.ts")?.content)
-      .toContain("@/features/stockroom/domain/examples/_reserve-stock.example.js");
-    expect(project.entries.find(({ path }) => path === "apps/client/src/features/stockroom/composition/_create-stock-reservation.example.tsx")?.content)
-      .toContain("@/features/stockroom/ui/components/_stock-reservation.example.js");
+  it("reports an unsupported system edit before the preview can export misleading source", () => {
+    const config = createPosWmsExample();
+    const system = config.system!;
+    expect(() => seed(updateRepositoryChoice(config, "client", "inventory", "extensions", "backend-integration", false))).toThrow("backend-integration");
+    expect(() => seed({ ...config, system: { ...system, scaffolding: {
+      ...system.scaffolding!, persistence: "postgres",
+    } } })).toThrow("system.scaffolding.persistence");
   });
 
-  it("returns a fresh model on each call", () => {
+  it.each([false, true])("keeps the standalone stock example usable for a custom feature (ports %s)", (enabled) => {
+    const project = createSeedProject(createSeedDesign({ featureNames: ["stockroom"],
+      architecture: { features: { stockroom: { extensions: { "ports-and-adapters": enabled } } } },
+      selection: { starters: false, excluded: [], examples: [{ id: "inventory-reservation", owner: "stockroom" }] },
+    }));
+    const rule = project.entries.find(({ path }) => path.endsWith("/stockroom/domain/examples/_reserve-stock.example.ts"));
+    expect(rule?.content).toContain("reserveStock");
+    const screen = project.entries.find(({ path }) => path.endsWith("/stockroom/composition/_create-stock-reservation.example.tsx"));
+    expect(screen?.content?.includes("@/features/stockroom/ui/components/_stock-reservation.example.js") ?? false).toBe(enabled);
+    expect(Boolean(screen)).toBe(enabled);
+  });
+
+  it("returns an independent design each time", () => {
     const first = createPosWmsExample();
     const second = createPosWmsExample();
-    (first as unknown as { workspaces: { api: { root: string } } }).workspaces.api.root = "changed";
-    expect(second.workspaces.api.root).not.toBe("changed");
-    expect(createPosWmsExample().workspaces.api.root).toBe(second.workspaces.api.root);
+    expect(first).toEqual(second);
+    expect(first.workspaces.api).not.toBe(second.workspaces.api);
   });
 });

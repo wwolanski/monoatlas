@@ -123,6 +123,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const sidebar = <StructureSidebar>
     {panelOwner && repository.clientEditable && reference ? <Configuration key={repository.config.applications[panelOwner.id].workspaceId} {...state} {...navigation} renderRuleReference={renderRuleReference} policyModel={policyModel} featureName={state.activeFeatureName}
       repositoryWorkspace repositoryTests={tests} repositoryInvalid={Boolean(repository.error)} repositoryScopeControl={scopeControl} repositorySaveStatus={saveStatus}
+      repositorySystem={repository.config.system} repositoryApplicationId={panelOwner.id}
       selectedFeaturePath={repository.inspection.unitId ? repository.selectedPath : undefined} onSelectFeaturePath={selectPath}
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}

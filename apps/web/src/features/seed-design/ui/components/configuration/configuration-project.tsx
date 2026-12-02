@@ -10,9 +10,10 @@ import layoutStyles from "@web/features/seed-design/ui/components/configuration/
 import type { ConfigurationProps } from "@web/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { FeatureNameField } from "@web/features/seed-design/ui/components/configuration/feature-name-field.js";
 import repositoryStyles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
+import { RepositorySystemIntegrations } from "@web/features/seed-design/ui/components/repository/repository-system-integrations.js";
 import { RepositoryUnitList } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
 
-export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, project, setApplicationIdentity, setApplicationRoot, projectionError, selectedFeaturePath, onSelectFeaturePath }: ConfigurationProps): ReactElement {
+export function ConfigurationProject({ featureNames, featureName, setFeatureName, selectFeatureName, addFeature, removeFeature, applications, project, setApplicationIdentity, setApplicationRoot, projectionError, selectedFeaturePath, onSelectFeaturePath, repositorySystem, repositoryApplicationId }: ConfigurationProps): ReactElement {
   const [newFeatureName, setNewFeatureName] = useState("");
   const [showFeature, setShowFeature] = useState(false);
   const [removingFeature, setRemovingFeature] = useState(false);
@@ -109,6 +110,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       <details className={layoutStyles.derivedPaths}><summary><FolderTree size={14} aria-hidden="true" />Generated paths</summary>
         <dl data-testid="application-derived-paths" className={layoutStyles["application-derived-paths"]}><div><dt>Source</dt><dd><code>{project.design.paths.source}</code></dd></div><div><dt>Features</dt><dd><code>{project.design.paths.features}</code></dd></div><div><dt>Seed tests</dt><dd><code>{project.design.paths.tests}</code></dd></div></dl>
       </details>
+      {repositoryApplicationId && <RepositorySystemIntegrations system={repositorySystem} applicationId={repositoryApplicationId} profile="client" />}
     </section>
   </>;
 }

@@ -1,6 +1,6 @@
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { ArchitecturePolicyModel, ArchitectureDecisionRecord, ArchitectureSelections, ClientTestingOptions, DecisionReferenceArchitecture, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyModel, ArchitectureDecisionRecord, ArchitectureSelections, ClientTestingOptions, DecisionReferenceArchitecture, RepositorySystemConfig, SeedProject } from "@repoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactNode } from "react";
 export interface ConfigurationProps {
@@ -10,6 +10,8 @@ export interface ConfigurationProps {
   repositorySaveStatus?: ReactNode;
   repositoryScopeControl?: ReactNode;
   repositoryTests?: ReactNode;
+  repositorySystem?: RepositorySystemConfig;
+  repositoryApplicationId?: string;
   repositoryInvalid?: boolean;
   renderRuleReference?: RenderRuleReference;
   policyModel?: ArchitecturePolicyModel;
