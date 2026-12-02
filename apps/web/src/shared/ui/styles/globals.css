@@ -36,7 +36,11 @@ button:not(:disabled), a { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 a { color: inherit; text-decoration: none; }
 code, pre { font-family: var(--font-mono); }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* Theme controls provide their own focus indicator. */
+:is(button, a):where(:not(.rt-reset)):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+[data-pointer-input] .rt-BaseTabListTrigger:focus-visible .rt-BaseTabListTriggerInner {
+  outline: none;
+}
 ::selection { background: #e6e2fb; }
 ::-webkit-scrollbar { width: 7px; height: 7px; }
 ::-webkit-scrollbar-thumb { background: #d9dce4; border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }

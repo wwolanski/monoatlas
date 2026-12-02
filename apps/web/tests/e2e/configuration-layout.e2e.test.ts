@@ -159,3 +159,23 @@ test("allocates a wider configuration column at 1920px", async ({ page }) => {
   const shell = sidebar.getByTestId("configuration-shell");
   expect((await shell.boundingBox())!.width).toBeGreaterThan(360);
 });
+
+test("shows one keyboard focus ring on inspector tabs and clears it on a pointer click", async ({ page }) => {
+  await page.goto("/structure");
+  const tabs = page.getByRole("tablist", { name: "Location details" });
+  const checks = tabs.getByRole("tab", { name: /Checks/ });
+  const decisions = tabs.getByRole("tab", { name: "Decisions" });
+  await checks.click();
+  await expect(checks).toHaveAttribute("aria-selected", "true");
+  await expect(checks).toHaveCSS("outline-style", "none");
+  await expect(checks.locator(".rt-BaseTabListTriggerInner")).toHaveCSS("outline-style", "none");
+
+  await checks.press("ArrowRight");
+  await expect(decisions).toBeFocused();
+  await expect(decisions).toHaveCSS("outline-style", "none");
+  await expect(decisions.locator(".rt-BaseTabListTriggerInner")).toHaveCSS("outline-style", "solid");
+
+  await checks.click();
+  await expect(checks).toBeFocused();
+  await expect(checks.locator(".rt-BaseTabListTriggerInner")).toHaveCSS("outline-style", "none");
+});

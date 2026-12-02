@@ -11,7 +11,7 @@
 .files, .content pre { overflow: auto; scrollbar-width: thin; }
 .file { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 9px; border-left: 2px solid transparent; }
 .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.file:focus-within { outline: 2px solid var(--accent-9); outline-offset: -2px; }
+.file:has(input:focus-visible) { outline: 2px solid var(--accent-9); outline-offset: -2px; }
 .file:hover { background: var(--surface-subtle); }
 .file:has(:checked) { background: var(--accent-a3); color: var(--accent-11); border-left-color: var(--accent-9); }
 .file svg { flex: none; }
