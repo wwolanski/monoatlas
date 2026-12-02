@@ -46,7 +46,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
           };
         const projection = projectSeedDesign(document);
         try {
-          const config = commitClientDocument(state.repository.config, applicationId, projection);
+          const config = commitClientDocument(state.repository.config, applicationId, projection, state.repository.baseline);
           return { document, projection, lastChange: null,
             repository: repositoryEditor(config, Object.values(document.applications)[0].root, state.repository.baseline) };
         } catch (error) { return { repository: { ...state.repository, notice: error instanceof Error ? error.message : String(error) } }; }
@@ -60,7 +60,7 @@ export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRe
       let repository = state.repository;
       if (projectionChanged && !projection.error && repository.activeApplicationId) {
         try {
-          const config = commitClientDocument(repository.config, repository.activeApplicationId, projection);
+          const config = commitClientDocument(repository.config, repository.activeApplicationId, projection, repository.baseline);
           const previousRoot = repository.config.workspaces[repository.config.applications[repository.activeApplicationId].workspaceId].root;
           const [[, client]] = Object.entries(projection.design.applications);
           const selectedPath = repository.selectedPath === previousRoot ? client.root : repository.selectedPath.startsWith(`${previousRoot}/`) ? client.root + repository.selectedPath.slice(previousRoot.length) : client.root;

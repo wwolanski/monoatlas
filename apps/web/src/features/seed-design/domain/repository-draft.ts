@@ -1,9 +1,9 @@
-import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
 
-import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
 
 interface RepositoryNavigationEntry {
   path: string;
@@ -33,11 +33,16 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
     }
     const fastify = app.server?.architecture.fastify;
     if (fastify) {
-      const files = new Set([fastify.entry.file, ...Object.values(fastify.modules), ...fastify.autoloadEntries, ...fastify.routes.map((route) => route.file)]);
+      const files = new Set([fastify.entry.file, ...Object.values(fastify.modules), ...fastify.autoloadEntries.filter((path) => !/[?*{}\[\]]/.test(path)), ...fastify.routes.map((route) => route.file)]);
       for (const file of files) entries.push({ path: app.root === "." ? file : `${app.root}/${file}`, label: "Fastify entry", kind: "file", depth: 2 });
     }
     for (const unit of app.units) {
       entries.push({ path: unit.path, label: unit.id, kind: unit.kind, depth: 2 });
+      if (app.server?.architecture.modules[unit.id]?.portsAndAdapters) {
+        for (const [label, path] of Object.entries(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))) {
+          entries.push({ path, label, kind: "role", depth: 4 });
+        }
+      }
       for (const [label, file] of Object.entries(app.server?.architecture.entries ?? {})) {
         entries.push({ path: `${unit.path}/${file}`, label: `${label} entry`, kind: "file", depth: 3 });
       }
@@ -75,12 +80,35 @@ export function addRepositoryPackage(config: RepositoryModelConfig, id: string, 
   return addRepositoryTestingOwnerScope(next, packageTestingOwnerId(id));
 }
 
+function serverWithUnits(architecture: ServerArchitectureConfig, units: string[]): ServerArchitectureConfig {
+  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }]));
+  const fastify = architecture.fastify;
+  if (!fastify) return { ...architecture, modules };
+  const removed = Object.keys(architecture.modules).filter((id) => !units.includes(id))
+    .map((id) => `${architecture.directories.units}/${id}/`);
+  const stillOwned = (file: string): boolean => !removed.some((prefix) => file.startsWith(prefix));
+  const moduleGlob = `${architecture.directories.units}/*/${architecture.entries.assembly}`;
+  const autoloadEntries = fastify.autoloadEntries.filter((path) => stillOwned(path) && (units.length > 0 || path !== moduleGlob));
+  if (fastify.registration === "autoload" && !Object.keys(architecture.modules).length && units.length && !autoloadEntries.includes(moduleGlob)) autoloadEntries.push(moduleGlob);
+  return { ...architecture, modules, fastify: { ...fastify, autoloadEntries,
+    modules: Object.fromEntries(units.map((id) => [id, fastify.modules[id] ?? `${architecture.directories.units}/${id}/${architecture.entries.assembly}`])),
+    routes: fastify.routes.filter(({ file }) => stillOwned(file)),
+  } };
+}
+
 export function updateRepositoryUnits(config: RepositoryModelConfig, applicationId: string, units: string[]): RepositoryModelConfig {
   const app = config.applications[applicationId];
   if (!app) throw new Error("Select a declared application.");
   const architecture = app.architecture;
-  const nextArchitecture = architecture?.profile === "module-layered"
-    ? { ...architecture, modules: Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }])) }
+  if (architecture?.profile === "module-layered" && config.system) {
+    const root = config.workspaces[app.workspaceId].root;
+    for (const id of app.units.filter((unit) => !units.includes(unit))) {
+      const prefix = `${root === "." ? "" : root + "/"}${architecture.directories.units}/${id}/`;
+      const linked = Object.entries(config.system.operations).filter(([, operation]) => operation.owner === applicationId && operation.source.startsWith(prefix));
+      if (linked.length) throw new Error(`Module ${id} implements ${linked.map(([name]) => name).join(", ")}. Move or remove these operations in System API contracts before removing the module.`);
+    }
+  }
+  const nextArchitecture = architecture?.profile === "module-layered" ? serverWithUnits(architecture, units)
     : materializeArchitecture(architecture, { featureNames: units });
   // Removed feature records must leave the explicit contract as well.
   const normalized = nextArchitecture?.profile === "feature-layered" ? { ...nextArchitecture, features: Object.fromEntries(Object.entries(nextArchitecture.features).filter(([id]) => units.includes(id))) } : nextArchitecture;

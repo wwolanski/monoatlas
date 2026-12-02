@@ -97,7 +97,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
     previousProject={state.lastChange?.before.project}
     setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
     reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <RepositoryOwnerEditor key={`${activeOwner?.root}:${repository.reference.fingerprint}`} config={repository.config} reference={repository.reference} owner={activeOwner} inspection={repository.inspection} onSelect={actions.selectPath} onEdit={actions.edit} />
+      <RepositoryOwnerEditor key={activeOwner?.kind === "node-server" ? contextId + ":" + activeOwner.root : `${activeOwner?.root}:${repository.reference.fingerprint}`} config={repository.config} reference={repository.reference} owner={activeOwner} inspection={repository.inspection} onSelect={actions.selectPath} onEdit={actions.edit} />
     }
   </StructureSidebar>;
   return children({ ...explorer, contextId, workspaceOwners: owners, activeOwnerRoot: activeOwner?.root, selectedPath: repository.selectedPath, onSelectPath: actions.selectPath, repositoryActions,

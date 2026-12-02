@@ -146,9 +146,8 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
         </div>
       </div>
       {showingUnavailableSeed && <div className={cx("seed-unavailable")} data-testid="projection-error" role="status">
-        <h3>Seed output unavailable</h3><p>This design contains a configuration the generator cannot render. Its declared workspaces and boundaries are available in the contract.</p>
+        <h3>Seed output unavailable</h3><p>{projectionError}</p>
         <button type="button" onClick={() => selectView("reference")}>Inspect architecture contract</button>
-        <details className={cx("inspector-disclosure")}><summary>Generator details</summary><p>{projectionError}</p></details>
       </div>}
       {projectionError && !seedUnavailable && <p className={cx("projection-error")} data-testid="projection-error" role="alert">{projectionError} {project.entries.length && state.treeView === "project" ? "Showing the last valid seed." : ""}</p>}
       {policyProjectionNotice && <p className={cx("projection-notice")} role="status">{policyProjectionNotice} <button type="button" onClick={onDismissPolicyProjectionNotice}>Dismiss</button></p>}

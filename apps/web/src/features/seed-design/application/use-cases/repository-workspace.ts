@@ -70,7 +70,7 @@ export function repositoryEditor(config: RepositoryModelConfig, selectedPath: st
 }
 
 /** Commit only the selected application's authored choices, preserving every other owner and contract. */
-export function commitClientDocument(config: RepositoryModelConfig, applicationId: string, projection: SeedProjection): RepositoryModelConfig {
+export function commitClientDocument(config: RepositoryModelConfig, applicationId: string, projection: SeedProjection, baseline: RepositoryModelConfig): RepositoryModelConfig {
   const app = config.applications[applicationId];
   const [[nextId, client]] = Object.entries(projection.design.applications);
   if (nextId !== applicationId && Object.hasOwn(config.applications, nextId)) throw new Error(`Application ${nextId} already exists. Choose a unique identity.`);
@@ -79,10 +79,13 @@ export function commitClientDocument(config: RepositoryModelConfig, applicationI
   const previousRoot = config.workspaces[app.workspaceId].root;
   const applications = { ...config.applications };
   delete applications[applicationId];
+  const selection = projection.design.selection;
+  const original = Object.values(baseline.applications).find((owner) => owner.workspaceId === app.workspaceId);
+  const usesDefaultSelection = selection.starters && !selection.excluded.length && !selection.examples.length;
   applications[nextId] = { ...app, units: rendered.units, architecture: rendered.architecture, testing: rendered.testing,
-    scaffolding: { ...app.scaffolding, ...rendered.scaffolding } };
+    scaffolding: (original ?? app).scaffolding === null && usesDefaultSelection ? null : { ...app.scaffolding, ...rendered.scaffolding } };
   const next: RepositoryModelConfig = { ...relocateWorkspace(config, app.workspaceId, client.root), applications,
-    ...(generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
+    ...(!config.system && generated.externalPackages ? { externalPackages: { ...config.externalPackages, ...generated.externalPackages } } : {}),
   };
   const rebased = updateRepositoryTestingOwner(next, {
     previousOwner: applicationTestingOwnerId(applicationId), owner: applicationTestingOwnerId(nextId),

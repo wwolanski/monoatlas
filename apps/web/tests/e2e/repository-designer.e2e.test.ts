@@ -136,8 +136,8 @@ test("keeps imported report evidence across Structure edits and shows the reposi
 
   await page.getByRole("button", { name: "Inspect .repoatlas", exact: true }).click();
   const pathInput = page.getByRole("textbox", { name: "Repository inspection path", exact: true });
-  await expect(pathInput).toBeVisible();
   await page.getByText("Full inspection model", { exact: true }).click();
+  await expect(pathInput).toBeVisible();
   const inspection = page.getByTestId("repository-model-inspection");
   await expect.poll(async () => JSON.parse(await inspection.textContent() ?? "null") as { analysis: { status: string } }).toMatchObject({ analysis: { status: "not-run" } });
 
@@ -173,8 +173,8 @@ test("filters a large owner tree and preserves the last valid document through i
   await expect(page.getByLabel("Active owner", { exact: true })).toHaveValue("services/api");
 
   const pathInput = page.getByRole("textbox", { name: "Repository inspection path", exact: true });
-  await expect(pathInput).toHaveValue("services/api/src/modules/unit-79/presentation");
   await page.getByText("Full inspection model", { exact: true }).click();
+  await expect(pathInput).toHaveValue("services/api/src/modules/unit-79/presentation");
   const inspection = page.getByTestId("repository-model-inspection");
   await expect.poll(async () => JSON.parse(await inspection.textContent() ?? "null") as { profile: { id: string }; role: string }).toMatchObject({ profile: { id: "node-server" }, role: "presentation" });
 
@@ -206,6 +206,7 @@ test("keeps a valid repository design reviewable when its declared owners are un
   expect(readRepositoryDesign(design)).toEqual(config);
   await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Analysis report", exact: true })).toBeEnabled();
+  await page.getByText("Full inspection model", { exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Repository inspection path", exact: true })).toBeVisible();
 });
 
@@ -285,6 +286,7 @@ test("reveals the selected workspace and keeps neighbouring owners available", a
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
   await page.getByRole("button", { name: "Expand all", exact: true }).click();
   await path("apps/api/src/modules/notes/presentation").click();
+  await page.getByText("Full inspection model", { exact: true }).click();
   await expect(page.getByLabel("Repository inspection path", { exact: true })).toHaveValue("apps/api/src/modules/notes/presentation");
   await selector.selectOption("packages/core");
   await expect(path("packages/core")).toHaveAttribute("aria-pressed", "true");
@@ -308,7 +310,7 @@ test("creates a server and changes a package distribution through the owner pane
   await expect(page.getByRole("button", { name: "Inspect apps/billing/src/modules/orders", exact: true })).toHaveAttribute("aria-pressed", "true");
   await modules.getByRole("switch", { name: "Ports and adapters" }).uncheck();
   expect((await visibleDesignExport(page)).config.applications.billing.architecture).toMatchObject({ modules: { orders: { portsAndAdapters: false } } });
-  await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeEnabled();
   await modules.getByRole("switch", { name: "Ports and adapters" }).check();
 
   await create.click();

@@ -48,7 +48,9 @@ export function RepositoryUnitsEditor({ application, unitId, onEdit, onSelect }:
       <div className={styles.line}><h4>{unit.id}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unit.id}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
       </div>
-      {architecture && <label className={styles.choice}><span><strong>Ports and adapters</strong><small>Check the boundary between module logic and external services.</small></span><Switch size="1" aria-label="Ports and adapters" checked={architecture.modules[unit.id]?.portsAndAdapters ?? false} onCheckedChange={(enabled) => onEdit((config) => {
+      {architecture && <label className={styles.choice}><span><strong>Ports and adapters</strong><small>{architecture.modules[unit.id]?.portsAndAdapters
+        ? "Repository contracts live in ports/ and implementations in adapters/."
+        : "Contracts and implementations live directly in their module layers."}</small></span><Switch size="1" aria-label="Ports and adapters" checked={architecture.modules[unit.id]?.portsAndAdapters ?? false} onCheckedChange={(enabled) => onEdit((config) => {
         const app = config.applications[application.id];
         const contract = app.architecture;
         if (contract?.profile !== "module-layered") return config;

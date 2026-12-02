@@ -1,3 +1,4 @@
+import { serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
 import { ChevronRight, Folder } from "lucide-react";
 
 import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
@@ -8,6 +9,12 @@ import { cx } from "@web/features/architecture-explorer/ui/components/styles.js"
 import type { RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
+function LocationLinks({ locations, onSelect }: { locations: readonly { label: string; path: string }[]; onSelect: (path: string) => void }): ReactElement {
+  return <ul className={cx("location-links")}>{locations.map(({ label, path }) => <li key={path}><button type="button" onClick={() => onSelect(path)}>
+    <Folder size={14} aria-hidden="true" /><span>{label}</span><ChevronRight size={14} aria-hidden="true" />
+  </button></li>)}</ul>;
+}
+
 export function UnitLocations({ units, onSelect }: { units: readonly RepositoryBusinessUnit[]; onSelect: (path: string) => void }): ReactElement | null {
   if (!units.length) return null;
   const label = units[0].kind === "module" ? "Modules" : "Features";
@@ -15,9 +22,7 @@ export function UnitLocations({ units, onSelect }: { units: readonly RepositoryB
     <option value="" disabled>Choose a {units[0].kind}…</option>{units.map((unit) => <option key={unit.path} value={unit.path}>{unit.id}</option>)}
   </select></label>;
   return <section aria-label={`Inspect ${label.toLowerCase()}`}><h3 className={cx("inspector-subheading")}>{label}<span>{units.length}</span></h3>
-    <ul className={cx("location-links")}>{units.map((unit) => <li key={unit.path}><button type="button" onClick={() => onSelect(unit.path)}>
-      <Folder size={14} aria-hidden="true" /><span>{unit.id}</span><ChevronRight size={14} aria-hidden="true" />
-    </button></li>)}</ul>
+    <LocationLinks locations={units.map((unit) => ({ label: unit.id, path: unit.path }))} onSelect={onSelect} />
   </section>;
 }
 
@@ -35,10 +40,14 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
       presets={inspection.context.presets} reference={reference} />;
   }
   if (options?.apiVersion === "repoatlas.server-architecture-options/v1" && options.options.choices.length) {
+    const unit = app?.units.find(({ id }) => id === inspection.unitId);
+    const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))
+      .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];
     return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => <section key={choice.id} className={cx("node-choice")}>
       <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
       <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>
       <span className={cx("choice-source")}>Module · {inspection.unitId}</span>
+      <LocationLinks locations={paths} onSelect={onSelect} />
     </section>)}</div>;
   }
   if (pkg) {

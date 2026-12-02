@@ -11,7 +11,7 @@ import {
 
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
-import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
@@ -33,6 +33,20 @@ function addServerAndPackage(config: RepositoryModelConfig): RepositoryModelConf
 }
 
 describe("Structure workspace seed design store", () => {
+  it("keeps Fastify discovery seedable when adding the first module and removing the last", () => {
+    const initial = configurationFromEntries(createServerSeedProject(createServerSeedDesign({ registration: "autoload" })).entries);
+    const added = updateRepositoryUnits(initial, "api", ["billing"]);
+    const generated = createRepositorySeedProject(createRepositoryDesign(added));
+    expect(generated.entries.some(({ path }) => path === "server/src/modules/billing/index.ts")).toBe(true);
+    expect(added.applications.api.architecture).toMatchObject({ fastify: {
+      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/index.ts"],
+    } });
+    const removed = updateRepositoryUnits(added, "api", []);
+    expect(removed).toEqual(initial);
+    const system = createSystemSeedProject(createSystemSeedDesign()).config;
+    expect(() => updateRepositoryUnits(system, "api", [])).toThrow(/implements.*list-notes.*create-note/);
+  });
+
   it("preserves imported role directories through detailed edits and seed recipes", () => {
     const store = createSeedDesignStore();
     const config = store.getState().repository.config;
