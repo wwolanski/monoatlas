@@ -1,8 +1,7 @@
 import { Cross2Icon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
 import { BookOpenCheck, FolderTree, PanelRightClose, PanelRightOpen, SquareTerminal } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/app/layout/app-shell.module.css";
 import { workspacePages } from "@web/app/layout/workspace-pages.js";
@@ -10,7 +9,7 @@ import { workspacePages } from "@web/app/layout/workspace-pages.js";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 interface PanelDialogProps { title: string; children: ReactNode; icon: ReactNode; }
-interface AppShellProps extends WorkspaceSlots { page: keyof typeof workspacePages; topbarActions?: ReactNode; }
+interface AppShellProps extends WorkspaceSlots { page: keyof typeof workspacePages; topbarActions?: ReactNode; ContentContainer?: "div" | ComponentType<{ className: string; children: ReactNode }>; }
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -36,7 +35,7 @@ function PanelDialog({ title, children, icon }: PanelDialogProps): ReactElement 
   </Dialog.Root>;
 }
 
-export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName, topbarActions }: AppShellProps): ReactElement {
+export function AppShell({ page, sidebar, toolbar, inspector, children, footer, styleClassName, topbarActions, ContentContainer = "div" }: AppShellProps): ReactElement {
   const showSidebar = useMediaQuery("(min-width: 860px)");
   const inspectorFits = useMediaQuery("(min-width: 1180px)");
   const [inspectorExpanded, setInspectorExpanded] = useState(true);
@@ -71,7 +70,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
           {!inspectorFits && <PanelDialog title="Details" icon={<InfoCircledIcon />}>{inspector}</PanelDialog>}
         </div>}
         <div className={styles.workspaceToolbar} data-testid="workspace-toolbar">{toolbar}</div>
-        <motion.div layoutScroll className={styles.workspaceContent} data-testid="workspace-content">{children}</motion.div>
+        <ContentContainer className={styles.workspaceContent} data-testid="workspace-content">{children}</ContentContainer>
         {footer && <footer className={styles.workspaceFooter}>{footer}</footer>}
       </main>
       {inspectorFits && <aside hidden={!showInspector} className={styles.workspaceInspector} aria-label="Inspector">{inspector}</aside>}

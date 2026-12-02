@@ -50,3 +50,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 }
 
 .radix-themes .rt-TooltipContent { max-width: 30ch; padding: 7px 10px; font: var(--type-helper); border-radius: 6px; }
+
+.workspace-loading {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}

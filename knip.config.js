@@ -48,6 +48,7 @@ export default {
         "tests/**/*.{ts,tsx}"
       ],
       "entry": [
+        "src/app/routes/*-entry.tsx",
         "tests/**/*.test.ts",
         "tests/e2e/**/*.e2e.test.ts"
       ]
