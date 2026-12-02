@@ -1,80 +1,98 @@
-import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
-import { useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { AppWindow, ArrowLeft, ChevronRight, CircleDot, CodeXml, Folder, FolderTree, GitFork, Package, ScanSearch, Settings2, ShieldCheck } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { declareTestingScope } from "@web/features/seed-design/domain/repository-testing-system.js";
-import { JsonContractEditor } from "@web/features/seed-design/ui/components/repository/json-contract-editor.js";
-import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
+import styles from "@web/features/seed-design/ui/components/repository/repository-tests.module.css";
 import { TestingPlacement } from "@web/features/seed-design/ui/components/repository/testing-placement.js";
+import { TestingPolicies } from "@web/features/seed-design/ui/components/repository/testing-policies.js";
+import { TestingScopeDialog } from "@web/features/seed-design/ui/components/repository/testing-scope-dialog.js";
 import { TestingSuites } from "@web/features/seed-design/ui/components/repository/testing-suites.js";
 import { PackageTestingSettings, TestingTooling } from "@web/features/seed-design/ui/components/repository/testing-tooling.js";
 
-import type { RepositoryModelConfig, RepositoryModelReference, TestingOwnerDeclaration, TestingOwnerReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference, TestingOwnerReference } from "@repoatlas/analyzer/architecture";
 
-type EditRepository = RepositoryEditorActions["edit"];
-
-const ownerSchema = testingSystemConfigSchema.properties as {
-  owners: { items: { properties: { management: { enum: TestingOwnerDeclaration["management"][] } } } };
+const pages = {
+  placement: { title: "File placement", description: "Source mirrors, integration and E2E", icon: FolderTree },
+  discovery: { title: "Discovery settings", description: "File patterns, fixtures and mocks", icon: ScanSearch },
+  policies: { title: "Test policies", description: "Gates, requirements and exceptions", icon: ShieldCheck },
+  application: { title: "Application settings", description: "Application test configuration", icon: Settings2 },
+  package: { title: "Package settings", description: "Vitest environment and coverage", icon: Settings2 },
 };
-const managementLabels = { managed: "Managed", unmanaged: "Unmanaged", "no-executable": "No executable tests" };
-const policyLabels = { gates: "Test gates", requirements: "Behavior requirements", quarantine: "Quarantined cases", deviations: "Tracked deviations" } as const;
-
-function TestScopeForm({ scope, onEdit }: { scope: TestingOwnerDeclaration; onEdit: EditRepository }): ReactElement {
-  const [roots, setRoots] = useState(scope.sourceRoots.join("\n"));
-  const [testRoot, setTestRoot] = useState(scope.testRoot);
-  const [management, setManagement] = useState(scope.management);
-  const [reason, setReason] = useState(scope.reason ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const save = (event: FormEvent): void => {
-    event.preventDefault();
-    const next = { ...scope, management, testRoot: testRoot.trim(), reason: reason.trim() || null,
-      sourceRoots: roots.split("\n").map((line) => line.trim()).filter(Boolean) };
-    setError(onEdit((config) => {
-      const system = config.testingSystem!;
-      return { ...config, testingSystem: { ...system, owners: system.owners.map((entry) => entry.owner === scope.owner ? next : entry) } };
-    }));
-  };
-
-  return <form className={styles.section} aria-label="Test scope" onSubmit={save}>
-    <h3>Test scope <code>{scope.owner}</code></h3>
-    <label className={styles.field}>Management<select value={management} onChange={(event) => setManagement(event.target.value as TestingOwnerDeclaration["management"])}>
-      {ownerSchema.owners.items.properties.management.enum.map((value) => <option key={value} value={value}>{managementLabels[value]}</option>)}
-    </select></label>
-    {(management !== "managed" || reason) && <label className={styles.field}>Reason<input required={management !== "managed"} value={reason} onChange={(event) => setReason(event.target.value)} /></label>}
-    <label className={styles.field}>Source roots<textarea aria-label="Source roots" rows={2} value={roots} onChange={(event) => setRoots(event.target.value)} />
-      <small>Production directories relative to this owner, one per line.</small></label>
-    <label className={styles.field}>Test root<input aria-label="Test root" required value={testRoot} readOnly={scope.owner === "repository"} onChange={(event) => setTestRoot(event.target.value)} />
-      <small>{scope.owner === "repository" ? "The repository uses the root tests directory." : "Relative to the workspace. Suite file patterns are configured separately."}</small></label>
-    {error && <p role="alert">{error}</p>}
-    <button className={styles.save} type="submit">Save test scope</button>
-  </form>;
-}
+type TestPage = keyof typeof pages;
+const scopeStates = { managed: "Managed", unmanaged: "Unmanaged", "no-executable": "No executable tests" };
 
 export function RepositoryTests({ config, reference, owner, onEdit, children }: {
-  config: RepositoryModelConfig; reference: RepositoryModelReference; owner: TestingOwnerReference; onEdit: EditRepository; children?: ReactNode;
+  config: RepositoryModelConfig; reference: RepositoryModelReference; owner: TestingOwnerReference; onEdit: RepositoryEditorActions["edit"]; children?: ReactNode;
 }): ReactElement {
+  const [page, setPage] = useState<TestPage | null>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const previous = useRef<TestPage | null>(null);
   const system = config.testingSystem;
   const scope = system?.owners.find((entry) => entry.owner === owner);
-  const packageOwner = owner.startsWith("package:") ? config.packages[owner.slice("package:".length)] : undefined;
-  return <div className={styles.editor}>
-    {scope && system ? <>
-      <TestScopeForm key={JSON.stringify(scope)} scope={scope} onEdit={onEdit} />
-      <TestingPlacement reference={reference} system={system} owner={owner} />
-      <TestingSuites config={config} owner={owner} onEdit={onEdit} />
-    </> : <section className={styles.section}>
-      <p>{system ? <>Use <code>tests/integration</code> for collaboration across owners and <code>tests/e2e</code> for repository-wide flows. Declare this scope to assign suites to the repository.</> : "This design has no testing system. Start with explicit workspace scopes, then add the suites each owner manages."}</p>
-      <button type="button" className={styles.save} onClick={() => onEdit((current) => declareTestingScope(current, owner))}>{system ? "Declare repository test scope" : "Configure testing system"}</button>
+  const [kind, id] = owner.split(":");
+  const pkg = kind === "package" ? config.packages[id] : undefined;
+  const app = kind === "application" ? config.applications[id] : undefined;
+  const workspaceId = pkg?.workspaceId ?? app?.workspaceId ?? config.technical?.[id]?.workspaceId;
+  const root = workspaceId ? config.workspaces[workspaceId].root : ".";
+  const testPath = [root, scope?.testRoot].filter((part) => part && part !== ".").join("/") || ".";
+  const Icon = pkg ? Package : app ? AppWindow : kind === "technical" ? CodeXml : GitFork;
+  const ownerKind = pkg ? "Package" : app ? (app.profile.id === "node-server" ? "Server application" : "React application") : kind === "technical" ? "Technical workspace" : "Repository";
+  const available: TestPage[] = [];
+  if (scope) available.push("placement");
+  if (owner === "repository") {
+    available.push("discovery");
+    if (system) available.push("policies");
+  }
+  if (children) available.push("application");
+  if (pkg) available.push("package");
+  const active = page && available.includes(page) ? page : null;
+  useLayoutEffect(() => {
+    if (active) {
+      previous.current = active;
+      back.current?.closest('[role="tabpanel"]')?.scrollTo(0, 0);
+      back.current?.focus({ preventScroll: true });
+    } else if (previous.current) {
+      navigation.current?.querySelector<HTMLButtonElement>(`[data-page="${previous.current}"]`)?.focus();
+      previous.current = null;
+    }
+  }, [active]);
+
+  if (active) return <div className={styles.page}>
+    <button ref={back} type="button" className={styles.back} onClick={() => setPage(null)}><ArrowLeft size={14} />Back to tests</button>
+    <h3 className={styles.pageTitle}>{pages[active].title}</h3>
+    {active === "placement" && system && <TestingPlacement reference={reference} system={system} owner={owner} />}
+    {active === "discovery" && <TestingTooling config={config} onEdit={onEdit} />}
+    {active === "policies" && <TestingPolicies config={config} onEdit={onEdit} />}
+    {active === "application" && children}
+    {active === "package" && pkg && <PackageTestingSettings config={config} packagePath={root} onEdit={onEdit} />}
+  </div>;
+
+  return <div className={styles.overview}>
+    <section aria-label="Test scope" className={styles.scope}>
+      <div className={styles.identity}>
+        <span className={styles.scopeIcon}><Icon size={20} strokeWidth={1.7} /></span>
+        <div className={styles.owner}><span>{ownerKind}</span><h3>{id ?? "Repository tests"}</h3></div>
+        {scope && <TestingScopeDialog scope={scope} onEdit={onEdit} />}
+      </div>
+      {scope ? <dl className={styles.facts}>
+        <div><dt>Management</dt><dd data-state={scope.management}><CircleDot size={13} />{scopeStates[scope.management]}</dd></div>
+        <div><dt>Test root</dt><dd><Folder size={13} /><code>{testPath}</code></dd></div>
+      </dl> : <div className={styles.unconfigured}>
+        <p>{system ? "Declare this scope to add repository-wide suites." : "Create a testing system to manage suites and their files."}</p>
+        <button type="button" onClick={() => onEdit((current) => declareTestingScope(current, owner))}>{system ? "Declare repository test scope" : "Configure testing system"}</button>
+      </div>}
+    </section>
+    {scope && <TestingSuites config={config} owner={owner} onEdit={onEdit} />}
+    {available.length > 0 && <section aria-label="Test settings" className={styles.settings}>
+      <h3>Settings</h3>
+      <div ref={navigation} className={styles.nav}>{available.map((key) => {
+        const { title, description, icon: PageIcon } = pages[key];
+        return <button data-page={key} key={key} type="button" aria-label={title} onClick={() => setPage(key)}>
+          <PageIcon size={17} strokeWidth={1.7} /><span><strong>{title}</strong><small>{key === "application" && app ? (app.profile.id === "node-server" ? "Node.js test file selection" : "Vitest and React test settings") : description}</small></span><ChevronRight size={15} />
+        </button>;
+      })}</div>
     </section>}
-    {owner === "repository" && <>
-      <TestingTooling config={config} onEdit={onEdit} />
-      {system && Object.entries(policyLabels).map(([field, label]) => {
-        const key = field as keyof typeof policyLabels;
-        return <JsonContractEditor key={key} label={label} value={system[key]} onSave={(value) => onEdit((current) => ({
-          ...current, testingSystem: { ...current.testingSystem!, [key]: value },
-        }))} />;
-      })}
-    </>}
-    {packageOwner && <PackageTestingSettings config={config} packagePath={config.workspaces[packageOwner.workspaceId].root} onEdit={onEdit} />}
-    {children}
   </div>;
 }

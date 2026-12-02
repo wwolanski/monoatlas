@@ -12,7 +12,7 @@ test("category headings keep their size and expand overflowing descriptions with
   await page.goto("/structure");
   const shell = page.getByTestId("configuration-shell");
   const project = shell.getByRole("tabpanel", { name: "Project", exact: true });
-  const header = project.locator("header");
+  const header = project.locator(":scope > header");
   const initial = (await header.boundingBox())!;
   const panelBounds = (await project.boundingBox())!;
   expect(initial.x).toBe(panelBounds.x);
@@ -22,7 +22,7 @@ test("category headings keep their size and expand overflowing descriptions with
 
   for (const name of ["Application", "UI", "Tests"]) {
     await shell.getByRole("tab", { name, exact: true }).click();
-    const heading = shell.getByRole("tabpanel", { name, exact: true }).locator("header");
+    const heading = shell.getByRole("tabpanel", { name, exact: true }).locator(":scope > header");
     const bounds = (await heading.boundingBox())!;
     expect(bounds.width).toBe(initial.width);
     expect(bounds.height > initial.height).toBe(await heading.getAttribute("data-has-instruction") === "true");
@@ -32,7 +32,7 @@ test("category headings keep their size and expand overflowing descriptions with
   const uiPanel = shell.getByRole("tabpanel", { name: "UI", exact: true });
   const instruction = uiPanel.getByText("Capability switches apply at their declared scope. Feature choices apply to the selected feature.", { exact: true });
   await expect(instruction).toHaveCount(1);
-  await expect(uiPanel.locator("header")).toContainText(await instruction.innerText());
+  await expect(uiPanel.locator(":scope > header")).toContainText(await instruction.innerText());
   const description = uiPanel.locator("header p").first();
   expect(await instruction.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeLessThan(await description.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)));
   expect((await instruction.boundingBox())!.y).toBeGreaterThan((await description.boundingBox())!.y);
@@ -78,17 +78,17 @@ for (const width of [1280, 1440, 1920]) {
     for (const name of ["Project", "Application", "Backend", "State", "UI", "Tests"]) {
       await shell.getByRole("tab", { name, exact: true }).click();
       const category = shell.getByRole("tabpanel", { name, exact: true });
-      const categoryHeader = (await category.locator("header").boundingBox())!;
+      const categoryHeader = (await category.locator(":scope > header").boundingBox())!;
       const categoryBounds = (await category.boundingBox())!;
       const firstContent = name === "Project" ? category.getByRole("group", { name: "Application platform" })
-        : name === "Tests" ? category.getByRole("form", { name: "Test scope", exact: true })
+        : name === "Tests" ? category.getByRole("region", { name: "Test scope", exact: true })
           : category.getByRole("group").first();
       const firstContentBounds = (await firstContent.boundingBox())!;
       expect(Math.abs(firstContentBounds.y - categoryHeader.y - categoryHeader.height - 16)).toBeLessThan(1);
       expect(Math.abs(firstContentBounds.x - categoryBounds.x - 16)).toBeLessThan(1);
       expect(categoryHeader.x).toBe(categoryBounds.x);
       expect(categoryHeader.width).toBe(categoryBounds.width);
-      const variant = await category.locator("header").getAttribute("data-has-instruction");
+      const variant = await category.locator(":scope > header").getAttribute("data-has-instruction");
       if (!heightsByInstruction.has(variant)) heightsByInstruction.set(variant, categoryHeader.height);
       expect(categoryHeader.height).toBe(heightsByInstruction.get(variant));
       expect(await category.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
@@ -98,7 +98,7 @@ for (const width of [1280, 1440, 1920]) {
     await activeOwner.selectOption({ label: "Repository settings" });
     await shell.getByRole("tab", { name: "Seed", exact: true }).click();
     const seedPanel = shell.getByRole("tabpanel", { name: "Seed", exact: true });
-    const seedHeading = seedPanel.locator("header");
+    const seedHeading = seedPanel.locator(":scope > header");
     const seedFirstContent = seedPanel.getByRole("heading", { name: "Repository seed", exact: true });
     const seedPanelBounds = (await seedPanel.boundingBox())!;
     const seedHeaderBounds = (await seedHeading.boundingBox())!;
