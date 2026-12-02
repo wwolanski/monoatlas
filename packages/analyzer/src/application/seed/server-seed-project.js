@@ -36,7 +36,7 @@ function fastifyArchitecture(design) {
 }
 
 function directoryEntry(path) {
-  return { kind: "directory", path, technical: true, role: "directory", reason: technicalReason(path) };
+  return { kind: "directory", path, technical: true, contentKind: "structural", role: "directory", reason: technicalReason(path) };
 }
 
 /** Render a validated server design into the deterministic seed-project contract. */

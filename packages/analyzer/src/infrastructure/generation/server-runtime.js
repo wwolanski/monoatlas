@@ -147,7 +147,7 @@ function bootstrapSource() {
 
 import { buildApp } from "../assembly/build-app.ts";
 
-export interface RuntimeConfig {
+interface RuntimeConfig {
   host: string;
   port: number;
 }
@@ -273,7 +273,7 @@ import registerApplication from "./index.ts";
 
 const DEFAULT_BODY_LIMIT = 1_048_576;
 
-export interface AppOptions {
+interface AppOptions {
   bodyLimit?: number;
 }
 
@@ -330,13 +330,13 @@ function exampleModuleFiles(workspaceRoot, unit, { ports, adapters, layerRoot })
   label: string;
 }
 
-`),
+`, "example"),
     generatedEntry(`${root}/application/${ports}example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
 
 export interface ExampleRepository {
   save(record: ExampleRecord): Promise<ExampleRecord>;
 }
-`),
+`, "example"),
     generatedEntry(`${root}/application/create-example.ts`, String.raw`import type { ExampleRecord } from "../domain/example-record.ts";
 import type { ExampleRepository } from "./${ports}example-repository.ts";
 
@@ -345,7 +345,7 @@ export function createExampleUseCase(repository: ExampleRepository) {
 }
 
 export type CreateExample = ReturnType<typeof createExampleUseCase>;
-`),
+`, "example"),
     generatedEntry(`${root}/infrastructure/${adapters}in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
 import type { ExampleRepository } from "${layerRoot}/application/${ports}example-repository.ts";
 
@@ -358,7 +358,7 @@ export class InMemoryExampleRepository implements ExampleRepository {
     return { ...saved };
   }
 }
-`),
+`, "example"),
     generatedEntry(`${root}/presentation/http/example-route.ts`, String.raw`import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
@@ -423,7 +423,7 @@ export function createExampleRoutePlugin(createExample: CreateExample) {
     });
   };
 }
-`),
+`, "example"),
     generatedEntry(`${root}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
 
 import { createExampleUseCase } from "../application/create-example.ts";
@@ -591,9 +591,9 @@ export function createServerRuntime(design, architecture) {
     generatedEntry(`${root}/package.json`, json(manifest)),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),
     generatedEntry(`${root}/tsconfig.build.json`, json(buildTsconfig())),
-    generatedEntry(`${root}/.env.example`, "HOST=127.0.0.1\nPORT=3000\n"),
+    generatedEntry(`${root}/.env.example`, "HOST=127.0.0.1\nPORT=3000\n", "structural"),
     generatedEntry(`${root}/.node-version`, `${runtimeCatalog.node.reference}\n`),
-    generatedEntry(`${root}/README.md`, readme(design, packageName)),
+    generatedEntry(`${root}/README.md`, readme(design, packageName), "structural"),
     generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource()),
     generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource(design)),
     generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design)),

@@ -160,15 +160,21 @@ describe("add-package change planning", () => {
       apiVersion: "repoatlas.change-plan/v3",
       status: "requires-work",
       scope: { kind: "package", packageId: "money", path: "packages/money" },
-      targetContract: { packages: { money: { contract: { kind: blueprint, distribution: "publishable" } } } },
+      targetContract: { packages: { money: { contract: { kind: blueprint, distribution: "publishable" }, scaffolding: { examples: true } } } },
     });
+    const exampleFiles = blueprint === "pure"
+      ? ["packages/money/src/money/format-money.ts", "packages/money/src/money/line-total.ts"]
+      : blueprint === "contracts"
+        ? ["packages/money/src/contracts/checkout.ts", "packages/money/src/contracts/money.ts", "packages/money/src/contracts/product.ts"]
+        : [];
     expect(planned.packageCreation.generatedFiles.map((entry) => entry.path).sort((a, b) => a.localeCompare(b))).toEqual([
       "packages/money/package.json",
       "packages/money/README.md",
       "packages/money/src/index.ts",
       "packages/money/tests/public-entry.test.mjs",
       "packages/money/tsconfig.json",
-    ]);
+      ...exampleFiles,
+    ].sort((a, b) => a.localeCompare(b)));
     const packageManifest = JSON.parse(planned.operations.find((entry) => entry.path === "packages/money/package.json").contents);
     expect(packageManifest.exports["."]).toEqual({ types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" });
     expect(packageManifest.scripts).toEqual({ build: "tsc -p tsconfig.json", test: "npm run build && node --test" });

@@ -37,6 +37,33 @@ function makeEntry(renderTemplate, node, reason, { content, templateId, template
 }
 
 function exampleTemplateValues(node, reference) {
+  const inventoryReservationTemplates = new Set([
+    "seed.example.inventory-reservation.use-case",
+    "seed.example.inventory-reservation.adapter",
+    "seed.example.inventory-reservation.composition",
+  ]);
+  if (inventoryReservationTemplates.has(node.templateId)) {
+    const sourceRoot = reference.nodes.find((entry) => entry.role === "source")?.path;
+    const specifier = (nodeId) => {
+      const target = reference.nodes.find((entry) => entry.nodeId === nodeId && entry.kind === "file");
+      if (!sourceRoot || !target || !target.path.startsWith(`${sourceRoot}/`)) {
+        throw new TypeError(`Inventory reservation example cannot resolve "${nodeId}" inside its feature source.`);
+      }
+      return `@/${target.path.slice(sourceRoot.length + 1).replace(/\.tsx?$/, ".js")}`;
+    };
+    if (node.templateId === "seed.example.inventory-reservation.use-case") {
+      return { portSpecifier: specifier("feature.example.inventory-reservation.port"),
+        domainSpecifier: specifier("feature.example.inventory-reservation.reserve-stock") };
+    }
+    if (node.templateId === "seed.example.inventory-reservation.adapter") {
+      return { portSpecifier: specifier("feature.example.inventory-reservation.port") };
+    }
+    return {
+      adapterSpecifier: specifier("feature.example.inventory-reservation.adapter"),
+      useCaseSpecifier: specifier("feature.example.inventory-reservation.use-case"),
+      uiSpecifier: specifier("feature.example.inventory-reservation.ui"),
+    };
+  }
   if (!new Set([
     "seed.example.injected-operation.composition",
     "seed.example.injected-operation.memory-adapter",
@@ -208,7 +235,7 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
       if (!entry || !target) throw new TypeError(`Example "${example.id}" public export target is not in the selected plan`);
       const sourceRoot = reference.nodes.find((node) => node.role === "source")?.path;
       if (!sourceRoot || !target.path.startsWith(`${sourceRoot}/`)) throw new TypeError(`Example "${example.id}" public export target is outside the source root`);
-      const sourceRelative = target.path.slice(sourceRoot.length + 1).replace(/\.ts$/, ".js");
+      const sourceRelative = target.path.slice(sourceRoot.length + 1).replace(/\.tsx?$/, ".js");
       entry.content += `\nexport { ${item.name} } from "@/${sourceRelative}";\n`;
       entry.provenance = [...entry.provenance, { kind: "example", id: example.id, scope: "feature", owner: example.owner, source: "catalog" }];
     }

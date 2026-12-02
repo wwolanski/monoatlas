@@ -4,6 +4,7 @@ import { createSeedDesign, createSeedProject } from "#src/composition/architectu
 import { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 import { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/composition/system-seed.js";
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
@@ -15,6 +16,38 @@ function workspace(config, id, root) {
 }
 
 describe("repository design seed project", () => {
+  it("renders opt-in package example modules from persisted scaffolding choices", () => {
+    const config = repositoryModelConfig({ apps: [], servers: [], packages: [
+      { id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] },
+      { id: "core", workspaceId: "core", root: "packages/core", name: "@example/core", capabilities: ["browser", "node"] },
+    ], unmanaged: [] });
+    for (const [id, blueprint] of [["contracts", "contracts"], ["core", "pure"]]) {
+      const generated = renderPackageBlueprint({ name: config.packages[id].name, blueprint,
+        distribution: "publishable", examples: true });
+      config.packages[id].contract = generated.contract;
+      config.packages[id].capabilities = generated.capabilities;
+      config.packages[id].policy = generated.policy;
+      config.packages[id].scaffolding = { examples: true };
+    }
+
+    const design = createRepositoryDesign(config);
+    const first = createRepositorySeedProject(design);
+    const entries = new Map(first.entries.map((entry) => [entry.path, entry]));
+
+    expect(entries.get("packages/core/src/index.ts")).toMatchObject({
+      contentKind: "base", content: expect.stringContaining('export { calculateLineTotal } from "./money/line-total.js";'),
+    });
+    expect(entries.get("packages/core/src/money/line-total.ts")).toMatchObject({
+      contentKind: "example", content: expect.stringContaining("Number.isSafeInteger"),
+    });
+    expect(entries.get("packages/contracts/src/contracts/product.ts")).toMatchObject({
+      contentKind: "example", content: expect.stringContaining("interface Product"),
+    });
+    expect(entries.get("packages/contracts/package.json").contentKind).toBe("structural");
+    expect(first.config.packages.core.scaffolding).toEqual({ examples: true });
+    expect(createRepositorySeedProject(createRepositoryDesign(first.config))).toEqual(first);
+  });
+
   it("composes multiple clients, servers, and explicit package blueprints deterministically", () => {
     const config = repositoryModelConfig({
       apps: [
@@ -49,6 +82,10 @@ describe("repository design seed project", () => {
     expect(new Set(first.entries.map((entry) => entry.path)).size).toBe(first.entries.length);
     expect(first.architecture).toEqual({ profile: "repository-model" });
     expect(first.config).toEqual(config);
+    expect(JSON.parse(byPath.get("package.json").content)).toMatchObject({
+      overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
+    });
+    expect(JSON.parse(byPath.get("package.json").content)).not.toHaveProperty("devDependencies");
     expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(config);
     expect(first.entries.filter(({ path }) => path.endsWith(".repoatlas/AGENTS.md")).map(({ path }) => path))
       .toEqual([".repoatlas/AGENTS.md"]);

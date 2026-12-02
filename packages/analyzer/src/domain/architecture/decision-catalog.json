@@ -4581,6 +4581,7 @@
               "role": "application",
               "description": "Application operations and orchestration.",
               "nodeId": "feature.use-case-organization.flat.application-use-cases",
+              "responsibility": "write-use-cases",
               "owner": "feature",
               "contentKind": "structural",
               "presence": "optional"
@@ -4623,6 +4624,7 @@
               "role": "application",
               "description": "Application commands and business transitions.",
               "nodeId": "feature.use-case-organization.read-write.application-write",
+              "responsibility": "write-use-cases",
               "owner": "feature",
               "contentKind": "structural",
               "presence": "optional"
@@ -7710,6 +7712,82 @@
           "templateId": "seed.example.inventory-reservation",
           "templateVersion": 1,
           "exampleSet": "inventory-reservation"
+        },
+        {
+          "path": "{writeUseCases}/_reserve-stock-use-case.example.ts",
+          "nodeId": "feature.example.inventory-reservation.use-case",
+          "owner": "feature",
+          "module": "application",
+          "kind": "file",
+          "role": "application",
+          "description": "Use case that reads and updates available stock through an application-owned port.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "requires": ["ports-and-adapters"],
+          "templateId": "seed.example.inventory-reservation.use-case",
+          "templateVersion": 1
+        },
+        {
+          "path": "{application}/ports/_stock-reservation.types.example.ts",
+          "nodeId": "feature.example.inventory-reservation.port",
+          "owner": "feature",
+          "module": "ports-and-adapters",
+          "kind": "file",
+          "role": "application",
+          "description": "Application port for reading and updating a stock balance.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "requires": ["ports-and-adapters"],
+          "templateId": "seed.example.inventory-reservation.port",
+          "templateVersion": 1
+        },
+        {
+          "path": "{infrastructure}/adapters/_memory-stock-reservation.example.ts",
+          "nodeId": "feature.example.inventory-reservation.adapter",
+          "owner": "feature",
+          "module": "ports-and-adapters",
+          "kind": "file",
+          "role": "infrastructure",
+          "responsibility": "outbound-adapter",
+          "description": "In-memory adapter implementing the stock-balance port for the example.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "requires": ["ports-and-adapters"],
+          "templateId": "seed.example.inventory-reservation.adapter",
+          "templateVersion": 1
+        },
+        {
+          "path": "{composition}/_create-stock-reservation.example.tsx",
+          "nodeId": "feature.example.inventory-reservation.composition",
+          "owner": "feature",
+          "module": "composition",
+          "kind": "file",
+          "role": "composition",
+          "description": "Composition that wires the stock-balance adapter into the reservation use case.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "requires": ["ports-and-adapters"],
+          "templateId": "seed.example.inventory-reservation.composition",
+          "templateVersion": 1
+        },
+        {
+          "path": "{ui}/components/_stock-reservation.example.tsx",
+          "nodeId": "feature.example.inventory-reservation.ui",
+          "owner": "feature",
+          "module": "ui",
+          "kind": "file",
+          "role": "ui",
+          "description": "Small stock-reservation form that calls the composed inventory use case.",
+          "presence": "optional",
+          "contentKind": "example",
+          "exampleSet": "inventory-reservation",
+          "requires": ["ports-and-adapters"],
+          "templateId": "seed.example.inventory-reservation.ui",
+          "templateVersion": 1
         }
       ],
       "publicExports": [
@@ -7717,6 +7795,13 @@
           "nodeId": "feature.public-entry",
           "name": "reserveStock",
           "targetNodeId": "feature.example.inventory-reservation.reserve-stock"
+        },
+        {
+          "nodeId": "feature.public-entry",
+          "name": "StockReservationScreen",
+          "runtimeView": true,
+          "targetNodeId": "feature.example.inventory-reservation.composition",
+          "requires": ["ports-and-adapters"]
         }
       ],
       "description": "Reserve a positive quantity from available warehouse stock using a pure domain operation.",

@@ -98,6 +98,9 @@ describe("server seed project renderer", () => {
       success: [{ status: 201, contentType: "application/json" }],
     }));
     expect(contentAt(project, "server/src/modules/catalog/domain/example-record.ts")).toContain("ExampleRecord");
+    expect(fileAt(project, "server/src/modules/catalog/domain/example-record.ts").contentKind).toBe("example");
+    expect(fileAt(project, "server/src/modules/catalog/domain/README.md").contentKind).toBe("starter");
+    expect(fileAt(project, "server/src/modules/catalog/index.ts").contentKind).toBe("base");
     expect(contentAt(project, "server/src/modules/catalog/application/create-example.ts")).toContain("createExampleUseCase");
     expect(contentAt(project, "server/src/modules/catalog/application/ports/example-repository.ts")).toContain("interface ExampleRepository");
     expect(contentAt(project, "server/src/modules/catalog/infrastructure/adapters/in-memory-example-repository.ts")).toContain("InMemoryExampleRepository");

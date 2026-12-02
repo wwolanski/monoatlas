@@ -1,8 +1,10 @@
 import { normalizeApplications, resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { normalizePackageTesting } from "#src/domain/architecture/client-testing.js";
 import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { generatedBrowserPackageContracts, generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import catalog from "#src/domain/architecture/repository-config-catalog.json" with { type: "json" };
 import { optionalRepositoryToolingFields, repositoryToolingFields } from "#src/domain/architecture/repository-model-schema.js";
+import serverCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 
 export const repositoryConfigurationCatalog = catalog;
 const clone = (value) => structuredClone(value);
@@ -58,7 +60,7 @@ export function materializeRepositoryTooling(input = {}, { featureNames = [] } =
 }
 
 /** Authoring operation: propose a complete, reviewable repository ownership document. */
-export function materializeRepositoryConfig(input = {}) {
+export function materializeRepositoryConfig(input = {}, { includeSeedPackageContracts = false } = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new TypeError("repository configuration proposal must be a mapping.");
   }
@@ -71,6 +73,17 @@ export function materializeRepositoryConfig(input = {}) {
   }
   const toolingProjection = materializeRepositoryTooling(input.tooling ?? {});
   const tooling = projectRepositoryTooling(toolingProjection);
+  let externalPackages = input.externalPackages;
+  if (includeSeedPackageContracts) {
+    const contracts = {};
+    for (const app of Object.values(input.applications ?? {})) {
+      if (app.profile.id === "react-client" && app.architecture) Object.assign(contracts, generatedBrowserPackageContracts(app.architecture));
+      if (app.profile.id === "node-server") Object.assign(contracts, generatedServerPackageContracts({
+        ...serverCatalog.dependencies, ...(app.architecture?.fastify?.registration === "autoload" ? serverCatalog.optionalDependencies : {}),
+      }));
+    }
+    externalPackages = { ...contracts, ...externalPackages };
+  }
   return {
     catalogVersion: catalog.version,
     workspaces: structuredClone(input.workspaces ?? {}),
@@ -81,6 +94,6 @@ export function materializeRepositoryConfig(input = {}) {
     ...(input.testingSystem === undefined ? {} : { testingSystem: structuredClone(input.testingSystem) }),
     tooling,
     ...(input.system === undefined ? {} : { system: structuredClone(input.system) }),
-    ...(input.externalPackages === undefined ? {} : { externalPackages: structuredClone(input.externalPackages) }),
+    ...(externalPackages === undefined ? {} : { externalPackages: structuredClone(externalPackages) }),
   };
 }

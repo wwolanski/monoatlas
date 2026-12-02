@@ -275,6 +275,31 @@
       "kind": "typescript-example",
       "content": "export function reserveStock(available: number, requested: number): number {\n  if (!Number.isInteger(available) || available < 0) throw new RangeError(\"available must be a non-negative integer\");\n  if (!Number.isInteger(requested) || requested <= 0) throw new RangeError(\"requested must be a positive integer\");\n  if (requested > available) throw new RangeError(\"requested stock exceeds availability\");\n  return available - requested;\n}\n"
     },
+    "seed.example.inventory-reservation.port": {
+      "version": 1,
+      "kind": "typescript-example",
+      "content": "export interface StockReservationPort {\n  getAvailableStock(sku: string): number | undefined;\n  saveAvailableStock(sku: string, quantity: number): void;\n}\n"
+    },
+    "seed.example.inventory-reservation.use-case": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import type { StockReservationPort } from \"{{portSpecifier}}\";\nimport { reserveStock } from \"{{domainSpecifier}}\";\n\nexport function createStockReservationUseCase(stock: StockReservationPort): (sku: string, requested: number) => number {\n  return (sku: string, requested: number): number => {\n    const available = stock.getAvailableStock(sku);\n    if (available === undefined) throw new RangeError(\"SKU is not present in inventory\");\n    const remaining = reserveStock(available, requested);\n    stock.saveAvailableStock(sku, remaining);\n    return remaining;\n  };\n}\n"
+    },
+    "seed.example.inventory-reservation.adapter": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import type { StockReservationPort } from \"{{portSpecifier}}\";\n\nexport function createMemoryStockAdapter(initialStock: Record<string, number>): StockReservationPort {\n  const balances = new Map(Object.entries(initialStock));\n  return {\n    getAvailableStock(sku) {\n      return balances.get(sku);\n    },\n    saveAvailableStock(sku, quantity) {\n      balances.set(sku, quantity);\n    },\n  };\n}\n"
+    },
+    "seed.example.inventory-reservation.composition": {
+      "version": 1,
+      "kind": "typescript-example-template",
+      "content": "import { useState } from \"react\";\n\nimport { createStockReservationUseCase } from \"{{useCaseSpecifier}}\";\nimport { createMemoryStockAdapter } from \"{{adapterSpecifier}}\";\nimport { StockReservationExample } from \"{{uiSpecifier}}\";\n\nimport type { ReactElement } from \"react\";\n\nfunction createStockReservation(initialStock: Record<string, number> = { \"SKU-001\": 24 }) {\n  const stock = createMemoryStockAdapter(initialStock);\n  return {\n    getAvailableStock: (sku: string) => stock.getAvailableStock(sku),\n    reserve: createStockReservationUseCase(stock),\n  };\n}\n\nexport function StockReservationScreen(): ReactElement {\n  const [inventory] = useState(createStockReservation);\n  const [available, setAvailable] = useState(inventory.getAvailableStock(\"SKU-001\") ?? 0);\n  return <StockReservationExample sku=\"SKU-001\" available={available} onReserve={(quantity) => {\n    const remaining = inventory.reserve(\"SKU-001\", quantity);\n    setAvailable(remaining);\n    return remaining;\n  }} />;\n}\n"
+    },
+    "seed.example.inventory-reservation.ui": {
+      "version": 1,
+      "kind": "typescript-example",
+      "content": "import { useState, type FormEvent, type ReactElement } from \"react\";\n\nexport function StockReservationExample({ sku, available, onReserve }: {\n  sku: string;\n  available: number;\n  onReserve: (quantity: number) => number;\n}): ReactElement {\n  const [requested, setRequested] = useState(1);\n  const [notice, setNotice] = useState(\"\");\n\n  const submit = (event: FormEvent<HTMLFormElement>) => {\n    event.preventDefault();\n    try {\n      const remaining = onReserve(requested);\n      setNotice(requested + \" units reserved. \" + remaining + \" remain.\");\n    } catch (error) {\n      setNotice(error instanceof Error ? error.message : \"Reservation failed.\");\n    }\n  };\n\n  return <form onSubmit={submit}>\n    <p>{sku} · {available} available</p>\n    <label>Units to reserve <input type=\"number\" min={1} max={available} value={requested} onChange={(event) => setRequested(Number(event.currentTarget.value))} /></label>\n    <button type=\"submit\" disabled={available === 0}>Reserve stock</button>\n    {notice && <p role=\"status\">{notice}</p>}\n  </form>;\n}\n"
+    },
     "seed.example.injected-operation.contract": {
       "version": 1,
       "kind": "typescript-example",

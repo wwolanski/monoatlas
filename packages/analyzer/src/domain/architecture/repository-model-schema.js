@@ -30,6 +30,7 @@ const packageContract = object({
 });
 const packageDeclaration = object({ workspaceId: id,
   name: { type: "string", pattern: "^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$" }, capabilities, policy });
+packageDeclaration.properties.scaffolding = object({ examples: { type: "boolean" } });
 // A contract is explicit when present; readers never synthesize a blueprint.
 packageDeclaration.properties.contract = packageContract;
 

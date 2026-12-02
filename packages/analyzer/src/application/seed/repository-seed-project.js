@@ -76,7 +76,8 @@ function validatePackage(owner, operations) {
   if (!pkg.contract) unsupported("packages." + id + ".contract", "a package without an explicit contract has no safe generator selection.",
     "Choose a package blueprint and persist its contract before seeding.");
   const generated = operations.renderPackageBlueprint({
-    name: pkg.name, blueprint: pkg.contract.kind, distribution: pkg.contract.distribution, examples: false,
+    name: pkg.name, blueprint: pkg.contract.kind, distribution: pkg.contract.distribution,
+    examples: pkg.scaffolding?.examples ?? false,
   });
   if (!same(generated.contract, pkg.contract)) {
     unsupported("packages." + id + ".contract", "the declared entries do not exactly match a supported single-entry package blueprint.",
@@ -94,6 +95,7 @@ function validatePackage(owner, operations) {
   }
   return { entries: generated.files.map((entry) => ({
     kind: "file", path: root + "/" + entry.path, content: entry.contents, technical: false,
+    ...(entry.contentKind ? { contentKind: entry.contentKind } : {}),
     reason: { code: "package-blueprint", message: "Generated package entry from the explicit " + pkg.contract.kind + " contract." },
   })) };
 }

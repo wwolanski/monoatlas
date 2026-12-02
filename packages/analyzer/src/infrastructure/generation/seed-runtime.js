@@ -1,5 +1,6 @@
 import { resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
+import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import catalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
@@ -98,7 +99,11 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
   }
   const contributions = collectRuntimeContributions(design, references, sourceEntries, integrations, startersEnabled, seedRuntimeAdapters);
   const integrationEntries = contributions.flatMap((contribution) => contribution.entries ?? []);
-  const runtimeBindings = contributions.flatMap((contribution) => contribution.bindings ?? []);
+  const catalogViews = design.selection.examples.flatMap(({ id, owner }) =>
+    (architectureDecisionCatalog.examples[id].publicExports ?? [])
+      .filter((item) => item.runtimeView && sourceEntries.some((entry) => entry.nodeId === item.targetNodeId && entry.owner === owner))
+      .map(({ name }) => ({ owner, exportName: name })));
+  const runtimeBindings = [...catalogViews, ...contributions.flatMap((contribution) => contribution.bindings ?? [])];
   const runtimeProviders = contributions.flatMap((contribution) => contribution.providers ?? []);
   const repositoryStateEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-state" && entry.enabled);
   const globalStylesEnabled = references[0]?.extensionRecord.some((entry) => entry.id === "global-styles" && entry.enabled);

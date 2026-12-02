@@ -67,6 +67,7 @@ function validateNode(node, field, fail) {
         node.path.startsWith("{source}/app/providers/") || node.path === "{source}/app/layout" || node.path.startsWith("{source}/app/layout/") ? "ui" : null
     : null;
   const layer = LAYERS.includes(anchor) ? anchor
+    : anchor === "writeUseCases" ? "application"
     : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure"
       : node.path === "{source}/shared/ui" || node.path.startsWith("{source}/shared/ui/") ? "ui" : appBoundary;
   if (!layer) fail(field, "contributions must use a supported layer anchor, shared HTTP or a classified repository app boundary; add import classification before introducing another boundary");
@@ -272,7 +273,8 @@ export function validateArchitectureCatalog(catalog, { ruleIds } = {}) {
     for (const entry of example.publicExports ?? []) {
       const exportField = `${field}.publicExports`;
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) fail(exportField, "must be a public export record");
-      for (const key of Object.keys(entry)) if (!["nodeId", "name", "targetNodeId", "requires"].includes(key)) fail(exportField, `unknown field "${key}"`);
+      for (const key of Object.keys(entry)) if (!["nodeId", "name", "targetNodeId", "requires", "runtimeView"].includes(key)) fail(exportField, `unknown field "${key}"`);
+      if (entry.runtimeView !== undefined && typeof entry.runtimeView !== "boolean") fail(exportField, "runtimeView must be a boolean");
       if (typeof entry.nodeId !== "string" || !/^[a-z][a-z0-9.-]*$/.test(entry.nodeId)) fail(exportField, "must identify a stable public-entry node");
       if (typeof entry.name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(entry.name)) fail(`${field}.publicExports`, "must declare named exports");
       if (!example.nodes.some((node) => node.nodeId === entry.targetNodeId && node.kind === "file")) fail(`${field}.publicExports`, "targetNodeId must identify an example file");

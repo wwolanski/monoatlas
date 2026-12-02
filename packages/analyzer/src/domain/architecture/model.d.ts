@@ -174,7 +174,7 @@ export interface ArchitectureDecisionCatalog {
     readonly requires?: ArchitectureRequirement;
     readonly requiresDecisions?: Readonly<Record<string, readonly string[]>>;
     readonly nodes: readonly ArchitectureNodeContribution[];
-    readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string; readonly requires?: readonly string[] }[];
+    readonly publicExports?: readonly { readonly nodeId: string; readonly name: string; readonly targetNodeId: string; readonly requires?: readonly string[]; readonly runtimeView?: boolean }[];
   }>>;
 }
 

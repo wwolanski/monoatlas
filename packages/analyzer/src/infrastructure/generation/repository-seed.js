@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 
@@ -256,7 +257,7 @@ function addParents(entries) {
       const path = segments.slice(0, index).join("/");
       const parent = byPath.get(path);
       if (parent && parent.kind === "file") throw new TypeError("Repository seed path is both a file and directory: " + path + ".");
-      if (!parent) byPath.set(path, { kind: "directory", path, technical: true,
+      if (!parent) byPath.set(path, { kind: "directory", path, technical: true, contentKind: "structural",
         repositoryOwners: entry.repositoryOwners || [], reason: { code: "repository-seed-directory", message: "Parent directory for " + entry.path + "." } });
       else parent.repositoryOwners = stableOwners([...(parent.repositoryOwners || []), ...(entry.repositoryOwners || [])]);
     }
@@ -322,6 +323,9 @@ export function composeRepositorySeed({ config, owners }) {
   }
   const hasScript = (name) => owners.some((owner) => Object.hasOwn(manifestByRoot.get(owner.root)?.scripts || {}, name));
   const rootPackage = { name: "repoatlas-repository", private: true, type: "module", workspaces: workspaceRoots,
+    ...(manifests.some((manifest) => manifest.devDependencies?.[CONSUMER_TYPESCRIPT_PACKAGE]) ? {
+      overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
+    } : {}),
     scripts: {
       ...(hasScript("build") ? { build: "npm run build --workspaces --if-present" } : {}),
       ...(hasScript("test") ? { test: "npm run test --workspaces --if-present" } : {}),

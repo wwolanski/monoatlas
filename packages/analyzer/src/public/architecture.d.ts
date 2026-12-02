@@ -11,6 +11,7 @@ import type {
   PolicyEffectComparison,
   RuleArchitectureMetadata,
   ArchitectureNodeKind,
+  ArchitectureContentKind,
   ArchitectureDecisionCatalog,
   ArchitecturePresetRecord,
   ArchitectureSelections,
@@ -120,7 +121,8 @@ export function createServerSeedProject(input: ServerSeedDesign): {
   readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
-    readonly content?: string; readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
+    readonly content?: string; readonly contentKind: ArchitectureContentKind;
+    readonly technical: boolean; readonly reason: { readonly code: string; readonly message: string } }[];
 };
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
@@ -144,7 +146,7 @@ export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "nam
   readonly capabilities: readonly PackageCapability[];
   readonly contract: PackageContract;
   readonly policy: RepositoryPackage["policy"];
-  readonly files: readonly { readonly path: string; readonly contents: string }[];
+  readonly files: readonly { readonly path: string; readonly contents: string; readonly contentKind: ArchitectureContentKind }[];
 };
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
@@ -156,6 +158,7 @@ export interface RepositorySeedProject {
   readonly entries: readonly {
     readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;
     readonly contentFingerprint?: string; readonly technical?: boolean;
+    readonly contentKind?: ArchitectureContentKind; readonly exampleSet?: string;
     readonly repositoryOwners?: readonly { readonly kind: "application" | "server" | "package"; readonly id: string; readonly workspaceId: string }[];
     readonly reason: { readonly code: string; readonly message: string };
   }[];
@@ -450,7 +453,7 @@ export const clientTestingCatalog: {
 export const repositoryConfigurationCatalog: Readonly<Record<string, unknown>>;
 export function materializeRepositoryConfig(
   input?: Readonly<Record<string, unknown>>,
-  options?: { readonly featureNames?: readonly string[] },
+  options?: { readonly featureNames?: readonly string[]; readonly includeSeedPackageContracts?: boolean },
 ): Record<string, unknown>;
 
 export function normalizeClientTesting(value?: ClientTestingOptions): Required<ClientTestingOptions>;

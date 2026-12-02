@@ -63,6 +63,7 @@ export interface RepositoryPackage {
   readonly name: string;
   readonly capabilities: readonly ("browser" | "node" | "tooling")[];
   readonly contract?: PackageContract;
+  readonly scaffolding?: { readonly examples: boolean };
   readonly policy: {
     readonly enabled: boolean; readonly layout: "flat" | "layered" | "auto";
     readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>>;

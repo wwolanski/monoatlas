@@ -31,6 +31,7 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     });
     if (omitted) return;
     if (nodes.has(path)) throw new TypeError(`Architecture contributions collide at "${path}"`);
+    if (definition.responsibility === "write-use-cases") anchors.writeUseCases = path;
     const fields = { ...definition };
     delete fields.requires;
     if (typeof fields.nodeId !== "string" || !["repository", "feature"].includes(fields.owner) || !["structural", "base", "starter", "example"].includes(fields.contentKind)) {

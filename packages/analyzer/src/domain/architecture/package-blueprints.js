@@ -13,9 +13,9 @@ function sourceFor(name, blueprint, examples) {
   const packageName = JSON.stringify(name);
   switch (blueprint) {
     case "pure":
-      return `export const packageName = ${packageName};\n\nexport function formatMoney(amount: number, currency = "USD"): string {\n  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);\n}\n`;
+      return 'export { packageName, formatMoney } from "./money/format-money.js";\nexport { calculateLineTotal } from "./money/line-total.js";\n';
     case "contracts":
-      return `export const moneyContractVersion = 1 as const;\n\nexport interface Money {\n  readonly amount: number;\n  readonly currency: string;\n}\n\nexport interface MoneyFormatter {\n  format(value: Money): string;\n}\n`;
+      return 'export { moneyContractVersion } from "./contracts/money.js";\nexport type { Money, MoneyFormatter } from "./contracts/money.js";\nexport type { Product } from "./contracts/product.js";\nexport { checkoutContractVersion } from "./contracts/checkout.js";\nexport type { CheckoutLine, CheckoutRequest } from "./contracts/checkout.js";\n';
     case "browser":
       return `export const packageName = ${packageName};\n\nexport function createMoneyLabel(amount: number, currency = "USD"): string {\n  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);\n}\n`;
     case "node":
@@ -27,12 +27,71 @@ function sourceFor(name, blueprint, examples) {
   }
 }
 
+function exampleFiles(blueprint, name) {
+  switch (blueprint) {
+    case "pure": return [{
+      path: "src/money/format-money.ts",
+      contents: `export const packageName = ${JSON.stringify(name)};
+
+export function formatMoney(amount: number, currency = "USD"): string {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
+}
+`,
+      contentKind: "example",
+    }, {
+      path: "src/money/line-total.ts",
+      contents: `export function calculateLineTotal(unitPriceCents: number, quantity: number): number {
+  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents < 0) throw new RangeError("unitPriceCents must be a non-negative safe integer");
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new RangeError("quantity must be a positive safe integer");
+  const total = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(total)) throw new RangeError("line total exceeds the safe integer range");
+  return total;
+}
+`,
+      contentKind: "example",
+    }];
+    case "contracts": return [
+      { path: "src/contracts/money.ts", contents: `export const moneyContractVersion = 1 as const;
+
+export interface Money {
+  readonly amount: number;
+  readonly currency: string;
+}
+
+export interface MoneyFormatter {
+  format(value: Money): string;
+}
+`, contentKind: "example" },
+      { path: "src/contracts/product.ts", contents: `export interface Product {
+  readonly sku: string;
+  readonly name: string;
+  readonly unitPriceCents: number;
+}
+`, contentKind: "example" },
+      { path: "src/contracts/checkout.ts", contents: `import type { Product } from "./product.js";
+
+export const checkoutContractVersion = 1 as const;
+
+export interface CheckoutLine {
+  readonly product: Product;
+  readonly quantity: number;
+}
+
+export interface CheckoutRequest {
+  readonly lines: readonly CheckoutLine[];
+}
+`, contentKind: "example" },
+    ];
+    default: return [];
+  }
+}
+
 function testFor(name, blueprint, distribution, examples) {
   const packageName = JSON.stringify(name);
   if (distribution === "source") {
     const assertion = examples ? {
-      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n",
-      contracts: "  expect(entry.moneyContractVersion).toBe(1);\n",
+      pure: "  expect(entry.formatMoney(12, \"USD\")).toMatch(/12\\.00/);\n  expect(entry.calculateLineTotal(1250, 2)).toBe(2500);\n",
+      contracts: "  expect(entry.moneyContractVersion).toBe(1);\n  expect(entry.checkoutContractVersion).toBe(1);\n",
       browser: "  expect(entry.createMoneyLabel(12, \"USD\")).toMatch(/12\\.00/);\n",
       node: "  expect(entry.createMoneyFormatter(\"USD\").format(12)).toMatch(/12\\.00/);\n",
       tooling: "  expect(entry.normalizePackageName(\" Money Tool \")).toBe(\"money-tool\");\n",
@@ -40,8 +99,8 @@ function testFor(name, blueprint, distribution, examples) {
     return `import { expect, test } from "vitest";\nimport * as entry from ${packageName};\n\ntest("${name} exposes its source public entry", () => {\n${assertion}});\n`;
   }
   const assertions = {
-    pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n",
-    contracts: "  assert.equal(entry.moneyContractVersion, 1);\n",
+    pure: "  assert.match(entry.formatMoney(12, \"USD\"), /12\\.00/);\n  assert.equal(entry.calculateLineTotal(1250, 2), 2500);\n",
+    contracts: "  assert.equal(entry.moneyContractVersion, 1);\n  assert.equal(entry.checkoutContractVersion, 1);\n",
     browser: "  assert.match(entry.createMoneyLabel(12, \"USD\"), /12\\.00/);\n",
     node: "  assert.match(entry.createMoneyFormatter(\"USD\").format(12), /12\\.00/);\n",
     tooling: "  assert.equal(entry.normalizePackageName(\" Money Tool \"), \"money-tool\");\n",
@@ -97,12 +156,14 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
   };
   const testCommand = distribution === "source" ? "vitest run" : "npm run build && node --test";
   const readme = `# ${name}\n\nThis package is a ${blueprint} workspace package. Its public API starts at \`src/index.ts\`.\n\nRun \`npm run build\` to emit the TypeScript project and \`npm test\` to check the public entry with \`${testCommand}\`.\n`;
+  const examplesEnabled = examples === true;
   const files = [
-    { path: "package.json", contents: `${JSON.stringify(packageManifest, null, 2)}\n` },
-    { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n` },
-    { path: "src/index.ts", contents: sourceFor(name, blueprint, examples) },
-    { path: "tests/public-entry.test.mjs", contents: testFor(name, blueprint, distribution, examples) },
-    { path: "README.md", contents: readme },
+    { path: "package.json", contents: `${JSON.stringify(packageManifest, null, 2)}\n`, contentKind: "structural" },
+    { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n`, contentKind: "structural" },
+    { path: "src/index.ts", contents: sourceFor(name, blueprint, examples), contentKind: "base" },
+    ...(examplesEnabled ? exampleFiles(blueprint, name) : []),
+    { path: "tests/public-entry.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
+    { path: "README.md", contents: readme, contentKind: "starter" },
   ];
   return {
     capabilities,

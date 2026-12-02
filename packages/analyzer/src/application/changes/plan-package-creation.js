@@ -148,6 +148,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
       capabilities: rendered.capabilities,
       policy: rendered.policy,
       contract: rendered.contract,
+      ...(change.examples ? { scaffolding: { examples: true } } : {}),
     };
   }
   addTestingOwnerScope(targetContract, { owner: `package:${change.packageId}` });
