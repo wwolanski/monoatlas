@@ -5,10 +5,29 @@ type VariantDiscoveryFacts = { expectedFiles: string[] | null; selectedFiles: st
 
 const record = (value: unknown): JsonRecord => value && typeof value === "object" && !Array.isArray(value)
   ? value as JsonRecord : {};
-const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const text = (value: unknown, fallback = "unknown"): string => typeof value === "string" && value.trim() ? value : fallback;
+const MAX_PROJECTED_ITEMS = 500;
+const array = (value: unknown): unknown[] => Array.isArray(value) ? value.slice(0, MAX_PROJECTED_ITEMS) : [];
+const text = (value: unknown, fallback = "unknown"): string => typeof value === "string" && value.trim()
+  ? value.slice(0, 2_000) : fallback;
 const optionalCount = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 const countFact = (value: unknown): number | null => Array.isArray(value) ? value.length : optionalCount(value);
+function containsCappedArray(value: unknown): boolean {
+  const pending: Array<{ value: unknown; depth: number }> = [{ value, depth: 0 }];
+  let visited = 0;
+  while (pending.length && visited < 10_000) {
+    const current = pending.pop()!;
+    visited += 1;
+    if (Array.isArray(current.value)) {
+      if (current.value.length > MAX_PROJECTED_ITEMS) return true;
+      if (current.depth < 32) current.value.forEach((entry) => pending.push({ value: entry, depth: current.depth + 1 }));
+    } else if (current.value && typeof current.value === "object" && current.depth < 32) {
+      const entries = Object.values(current.value);
+      if (entries.length > MAX_PROJECTED_ITEMS) return true;
+      entries.forEach((entry) => pending.push({ value: entry, depth: current.depth + 1 }));
+    }
+  }
+  return pending.length > 0;
+}
 const hashOf = (value: unknown): string | null => {
   if (typeof value === "string" && value.trim()) return value;
   const entry = record(value);
@@ -254,22 +273,29 @@ function uniqueSuiteKeys(rows: TestingSuiteReport[]): TestingSuiteReport[] {
 /** Accept only RepoAtlas projections. A runner's raw JSON is not normalized evidence. */
 export function normalizeTestingReport(value: unknown): TestingReportView {
   const report = record(value);
-  const system = record(report.system);
-  const staticReport = record(report.static);
-  const inspection = report.apiVersion === "repoatlas.testing-inspection/v1";
-  const gate = report.apiVersion === "repoatlas.test-gate/v1";
-  if (!inspection && !gate) throw new TypeError("Choose a RepoAtlas testing inspection or gate report JSON file.");
+  const operationReport = report.apiVersion === "repoatlas.test-operation/v1";
+  const nestedResult = record(report.result);
+  const payload = operationReport && Object.keys(nestedResult).length ? nestedResult : report;
+  const system = record(payload.system);
+  const staticReport = record(payload.static);
+  const inspection = payload.apiVersion === "repoatlas.testing-inspection/v1";
+  const gate = payload.apiVersion === "repoatlas.test-gate/v1";
+  const discovery = payload.apiVersion === "repoatlas.test-discovery/v1";
+  const imported = payload.apiVersion === "repoatlas.test-import/v1";
+  if (!inspection && !gate && !discovery && !imported && !operationReport) {
+    throw new TypeError("Choose a RepoAtlas testing inspection, discovery, import, operation or gate report JSON file.");
+  }
 
-  const reportFreshness = report.freshness;
-  const reportedTrust = text(record(report.provenance).trust ?? record(report.trust).status, "unverified");
-  const suites = suiteRows(array(report.suites), array(system.suites), array(report.runs), reportFreshness);
+  const reportFreshness = payload.freshness;
+  const reportedTrust = text(record(payload.provenance).trust ?? record(payload.trust).status, "unverified");
+  const suites = suiteRows(array(payload.suites), array(system.suites), array(payload.runs), reportFreshness);
   const fingerprints = suites.map((suite) => suite.fingerprint).filter((hash): hash is string => Boolean(hash));
-  const fingerprint = hashOf(report.fingerprint);
+  const fingerprint = hashOf(payload.fingerprint);
   const reportedFreshness = text(record(reportFreshness).status, "");
   const freshness = reportedFreshness === "current" ? "current (reported)" : text(reportedFreshness,
     suites.length && suites.every((suite) => suite.freshness === "current (reported)") ? "current (reported)"
       : suites.some((suite) => suite.freshness.startsWith("stale")) ? "stale" : inspection ? "not-run" : "unknown");
-  const requirementReport = record(report.requirements);
+  const requirementReport = record(payload.requirements);
   const requirementValues: unknown[] = array(requirementReport.requirements).length
     ? array(requirementReport.requirements) : array(system.requirements);
   const requirementEntries = requirementValues.map((value) => {
@@ -284,7 +310,7 @@ export function normalizeTestingReport(value: unknown): TestingReportView {
       reviewed,
     };
   });
-  const coverage = array(report.coverage).map((value) => {
+  const coverage = array(payload.coverage).map((value) => {
     const item = record(value);
     return {
       owner: text(item.owner),
@@ -295,27 +321,43 @@ export function normalizeTestingReport(value: unknown): TestingReportView {
       missing: array(item.missing).map(String),
     };
   });
-  const topFindings = array(report.findings);
+  const topFindings = array(payload.findings);
   const findings = (topFindings.length ? topFindings : array(staticReport.findings)).map((value) => {
     const item = record(value);
     return { ruleId: text(item.ruleId ?? item.code), status: text(item.status, item.passed === false ? "failed" : "observed"),
       message: text(item.message ?? item.details ?? item.reason, "") };
   });
-  const reportedPassed = gate && report.status === "passed" && report.passed === true;
-  const limitations = [...new Set([...array(report.limitations), ...array(staticReport.limitations)])]
+  const reportedPassed = gate && payload.status === "passed" && payload.passed === true;
+  const limitations = [...new Set([...array(payload.limitations), ...array(staticReport.limitations)])]
     .map((entry) => typeof entry === "string" ? entry : text(record(entry).message));
+  const errors = [...array(payload.errors), ...array(staticReport.errors)].map((entry) => {
+    const item = record(entry);
+    return { stage: text(item.stage ?? item.phase, "testing"), code: text(item.code, "unknown"),
+      message: text(item.message ?? item.details ?? item.reason, "No error detail was reported.") };
+  });
+  const reasons = array(payload.reasons).map((entry) => typeof entry === "string" ? text(entry) : text(record(entry).message ?? record(entry).reason));
+  const selectedFiles = array(payload.selectedFiles).map((entry) => text(entry));
+  const status = text(payload.status ?? report.status);
 
   return {
-    kind: inspection ? "inspection" : "gate",
-    status: text(report.status),
-    gateId: typeof report.gateId === "string" ? report.gateId : null,
+    kind: inspection ? "inspection" : gate ? "gate" : discovery ? "discovery" : imported ? "import" : "operation",
+    operation: typeof report.operation === "string" ? text(report.operation) : null,
+    status,
+    truncated: containsCappedArray(payload),
+    gateId: typeof payload.gateId === "string" ? text(payload.gateId) : null,
+    suiteId: typeof payload.suiteId === "string" ? text(payload.suiteId) : null,
+    variantId: typeof payload.variantId === "string" ? text(payload.variantId) : null,
+    evidencePath: typeof payload.evidencePath === "string" ? text(payload.evidencePath) : null,
+    selectedFiles,
+    errors,
+    reasons,
     fingerprint: fingerprint ?? (fingerprints.length > 0 && new Set(fingerprints).size === 1 ? fingerprints[0] : null),
     freshness,
     trust: `unverified upload (report says ${reportedTrust})`,
     reportedPassed,
     passed: false,
     suites,
-    capabilities: capabilityEntries(report, staticReport, system),
+    capabilities: capabilityEntries(payload, staticReport, system),
     coverage,
     requirements: requirementEntries,
     limitations,

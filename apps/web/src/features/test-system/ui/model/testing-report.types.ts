@@ -30,9 +30,17 @@ interface TestingCoverageReport {
 }
 
 export interface TestingReportView {
-  kind: "inspection" | "gate";
+  kind: "inspection" | "gate" | "discovery" | "import" | "operation";
+  operation: string | null;
   status: string;
+  truncated: boolean;
   gateId: string | null;
+  suiteId: string | null;
+  variantId: string | null;
+  evidencePath: string | null;
+  selectedFiles: readonly string[];
+  errors: readonly { stage: string; code: string; message: string }[];
+  reasons: readonly string[];
   fingerprint: string | null;
   freshness: string;
   trust: string;

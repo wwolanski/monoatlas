@@ -1,12 +1,40 @@
+import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Table } from "@radix-ui/themes";
-import { useState, type ChangeEvent, type ReactElement } from "react";
+import { FlaskConical } from "lucide-react";
+import { useRef, useState, type ReactElement } from "react";
 
+import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
+import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
+import { DialogHeading } from "@web/shared/ui/components/view-heading.js";
+
+import styles from "@web/features/test-system/ui/components/testing-evidence-panel.module.css";
 import { normalizeTestingReport } from "@web/features/test-system/ui/model/testing-report.js";
 import type { TestingReportView } from "@web/features/test-system/ui/model/testing-report.types.js";
 
+const MAX_REPORT_BYTES = 5 * 1024 * 1024;
+const TESTING_TOPICS = new Set(["inspect", "discover", "run", "verify", "import", "schema", "example"]);
+
+function operationsHref(report?: TestingReportView): string {
+  const query = new URLSearchParams({ command: "tests", topic: "inspect", format: "json" });
+  if (report?.kind === "gate" && report.gateId) {
+    query.set("topic", "run");
+    query.set("gate", report.gateId);
+  } else if (report?.kind === "discovery" && report.suiteId) {
+    query.set("topic", "discover");
+    query.set("suite", report.suiteId);
+    if (report.variantId) query.set("variant", report.variantId);
+  } else if (report?.kind === "import" && report.evidencePath) {
+    query.set("topic", "import");
+    query.set("evidence", report.evidencePath);
+  } else if (report?.operation && TESTING_TOPICS.has(report.operation)) {
+    query.set("topic", report.operation);
+  }
+  return `./operations.html?${query.toString()}`;
+}
+
 function SuiteTable({ suites }: { suites: TestingReportView["suites"] }): ReactElement {
   if (!suites.length) return <p>No suite details are present in this report.</p>;
-  return <Table.Root variant="surface" size="1">
+  return <div className={styles.reportTable}><Table.Root variant="surface" size="1">
     <Table.Header><Table.Row><Table.ColumnHeaderCell>Suite</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Variant / shard</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Owner / level</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Runner / status</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Cases</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Outcomes</Table.ColumnHeaderCell></Table.Row></Table.Header>
     <Table.Body>{suites.map((suite) => <Table.Row key={suite.key}>
       <Table.RowHeaderCell>{suite.suiteId}<br /><small>Expected: {suite.expectedLocation}</small></Table.RowHeaderCell>
@@ -18,17 +46,29 @@ function SuiteTable({ suites }: { suites: TestingReportView["suites"] }): ReactE
         <br /><small>{suite.unassigned ?? "Unknown"} unassigned · {suite.undiscovered ?? "Unknown"} undiscovered</small></Table.Cell>
       <Table.Cell>{suite.skipped ?? "Unknown"} skipped<br /><small>{suite.flaky ?? "Unknown"} flaky · {suite.quarantine ?? "Unknown"} quarantined</small></Table.Cell>
     </Table.Row>)}</Table.Body>
-  </Table.Root>;
+  </Table.Root></div>;
 }
 
 function ReportDetails({ report }: { report: TestingReportView }): ReactElement {
-  return <div className="testingReport">
+  return <div className={styles.testingReport}>
     <section aria-labelledby="testing-report-status"><h3 id="testing-report-status">Evidence status</h3>
       <p><strong>{report.kind === "inspection" ? "Configuration inspected; tests were not run"
-        : report.reportedPassed ? "Report claims passed; uploaded provenance has not been verified" : `Evidence not accepted (${report.status})`}</strong></p>
+        : report.kind === "discovery" ? `Discovery result (${report.status}); test execution was not requested`
+          : report.kind === "import" ? `Evidence import result (${report.status}); local acceptance has not been verified`
+            : report.kind === "operation" ? `Testing operation ${report.operation ?? "unknown"} reports ${report.status}; uploaded result is unverified`
+              : report.reportedPassed ? "Report claims passed; uploaded provenance has not been verified" : `Evidence not accepted (${report.status})`}</strong></p>
       <p>Reported freshness: {report.freshness} · Provenance: {report.trust}</p>
+      {report.truncated && <p role="status">This report contains more detail than the viewer displays. The largest lists are capped to keep the page responsive.</p>}
       {report.gateId && <p>Gate: {report.gateId}</p>}
+      {report.suiteId && <p>Suite: {report.suiteId}{report.variantId ? ` · Variant: ${report.variantId}` : ""}</p>}
+      {report.evidencePath && <p>Evidence file: <code>{report.evidencePath}</code></p>}
       {report.fingerprint && <p>Fingerprint: <code>{report.fingerprint}</code></p>}
+      {report.selectedFiles.length > 0 && <><p>Selected test files: {report.selectedFiles.length}</p>
+        <ul aria-label="Selected test files">{report.selectedFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul></>}
+      {report.errors.length > 0 && <div role="alert"><h4>Errors</h4><ul>{report.errors.map((error, index) =>
+        <li key={`${error.code}:${index}`}>{error.stage} · {error.code}: {error.message}</li>)}</ul></div>}
+      {report.reasons.length > 0 && <><h4>Reasons</h4><ul>{report.reasons.map((reason, index) => <li key={`${index}:${reason}`}>{reason}</li>)}</ul></>}
+      <a className={styles.operationLink} href={operationsHref(report)}>Open this operation in the testing workspace</a>
     </section>
     <section aria-labelledby="testing-report-suites"><h3 id="testing-report-suites">Suites</h3><SuiteTable suites={report.suites} />
       {report.suites.some((suite) => suite.participants.length) && <ul aria-label="Suite participants">
@@ -64,30 +104,47 @@ export function TestingEvidencePanel(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [filename, setFilename] = useState<string | null>(null);
 
-  async function loadReport(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const file = event.currentTarget.files?.[0];
-    if (!file) return;
+  const latest = useRef(0);
+  const [reading, setReading] = useState(false);
+
+  async function loadReport(file: File): Promise<void> {
+    const request = ++latest.current;
+    setReading(false);
     setFilename(file.name);
+    setReport(null);
+    setError(null);
+    if (file.size > MAX_REPORT_BYTES) {
+      setError("Choose a report smaller than 5 MB. Export a focused report from repoatlas tests and try again.");
+      return;
+    }
     try {
-      const parsed: unknown = JSON.parse(await file.text());
+      setReading(true);
+      const source = await file.text();
+      if (request !== latest.current) return;
+      const parsed: unknown = JSON.parse(source);
       setReport(normalizeTestingReport(parsed));
       setError(null);
     } catch (cause) {
+      if (request !== latest.current) return;
       setReport(null);
       setError(cause instanceof Error ? cause.message : "The report could not be read.");
-    }
+    } finally { if (request === latest.current) setReading(false); }
   }
 
   return <Dialog.Root>
-    <Dialog.Trigger><Button variant="soft">Testing report</Button></Dialog.Trigger>
-    <Dialog.Content maxWidth="900px">
-      <Dialog.Title>Test system</Dialog.Title>
-      <Dialog.Description>Inspect a RepoAtlas testing report. Loading JSON never runs project code or verifies the report&apos;s CI origin.</Dialog.Description>
-      <label htmlFor="testing-report-file">RepoAtlas inspection or gate report</label>
-      <input id="testing-report-file" type="file" accept="application/json,.json" onChange={(event) => { void loadReport(event); }} />
-      {filename && <p>File: {filename}</p>}
-      {error && <p role="alert">{error}</p>}
-    {report && <ReportDetails report={report} />}
+    <Dialog.Trigger><Button variant="soft" color="gray" size="2"><FlaskConical size={15} aria-hidden="true" />Testing report</Button></Dialog.Trigger>
+    <Dialog.Content className={styles.dialog} maxWidth={report ? "1020px" : "680px"}>
+      <DialogHeading title="Testing report" description="Inspect suite results, coverage gaps and the source of the evidence."
+        icon={<FlaskConical />} tone="teal" closeLabel="Close testing report" />
+      <div className={styles.dialogBody}>
+        <FileImportField label={report ? "Replace report" : "Choose testing report"} inputLabel="RepoAtlas testing JSON report"
+          hint="Drop an inspection, discovery, import, operation or gate report · JSON up to 5 MiB" onFile={(file) => { void loadReport(file); }} />
+        {filename && <p className={styles.filename} role="status">{reading ? "Reading" : "File:"} {filename}</p>}
+        {error && <InlineNotice tone="error">{error}</InlineNotice>}
+        {report && <ReportDetails report={report} />}
+      </div>
+      <footer className={styles.dialogFoot}><span>Imported evidence remains unverified.</span>
+        <a className={styles.operationLink} href={operationsHref()}>Open testing commands <ArrowRightIcon /></a></footer>
     </Dialog.Content>
   </Dialog.Root>;
 }

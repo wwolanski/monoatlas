@@ -41,6 +41,31 @@ describe("normalizeTestingReport", () => {
     expect(() => normalizeTestingReport({ apiVersion: "repoatlas.test-run/v1", status: "passed" })).toThrow("RepoAtlas testing");
   });
 
+  it("projects discovery paths without turning a successful discovery into test success", () => {
+    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-discovery/v1", status: "discovered",
+      suiteId: "orders-unit", variantId: "node", selectedFiles: ["tests/orders.unit.test.js"], runs: [] });
+    expect(report).toMatchObject({ kind: "discovery", status: "discovered", suiteId: "orders-unit", variantId: "node",
+      selectedFiles: ["tests/orders.unit.test.js"], passed: false, reportedPassed: false });
+  });
+
+  it("shows evidence import and failed operation envelopes as unverified, non-passing reports", () => {
+    const imported = normalizeTestingReport({ apiVersion: "repoatlas.test-import/v1", status: "recorded",
+      evidencePath: ".repoatlas/evidence/run.json", exitCode: 0 });
+    const failed = normalizeTestingReport({ apiVersion: "repoatlas.test-operation/v1", command: "tests", operation: "run",
+      status: "configuration-error", ok: false, errors: [{ stage: "configuration", code: "missing-config", message: "Config is incomplete." }] });
+    expect(imported).toMatchObject({ kind: "import", status: "recorded", evidencePath: ".repoatlas/evidence/run.json", passed: false });
+    expect(failed).toMatchObject({ kind: "operation", operation: "run", status: "configuration-error", passed: false,
+      errors: [{ stage: "configuration", code: "missing-config", message: "Config is incomplete." }] });
+  });
+
+  it("caps large report projections and marks omitted detail", () => {
+    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-discovery/v1", status: "discovered",
+      selectedFiles: Array.from({ length: 501 }, (_, index) => `tests/${index}.test.js`) });
+    expect(report.selectedFiles).toHaveLength(500);
+    expect(report.truncated).toBe(true);
+    expect(report.passed).toBe(false);
+  });
+
   it("projects declared system suites from inspection without inventing discovery or requirement counts", () => {
     const report = normalizeTestingReport({ apiVersion: "repoatlas.testing-inspection/v1", status: "observed",
       system: { suites: [{ id: "unit", owner: "package:money", kind: "unit", runner: "node-test", cwd: "packages/money",
