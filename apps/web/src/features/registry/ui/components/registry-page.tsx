@@ -1,15 +1,18 @@
-import { MagnifyingGlassIcon, ResetIcon } from "@radix-ui/react-icons";
+import { ResetIcon } from "@radix-ui/react-icons";
 import {
   Button,
   Checkbox,
   Code,
   Separator,
   Text,
-  TextField,
 } from "@radix-ui/themes";
+import { BookOpenCheck } from "lucide-react";
 import { type ReactElement } from "react";
 
-import { EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/components/fields.js";
+
+import { SearchField, CopyButton, EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/components/fields.js";
+import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js";
+import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
 import { CategoryBadge, EntryKindBadge, SeverityBadge } from "@web/features/registry/ui/components/registry-badges.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
@@ -18,20 +21,26 @@ import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry
 import { catalogCountLabel, categoriesFromRows, categoryCountsFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
 import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
+
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 
 export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
   const { rows, linkedRow, query, setQuery, category, setCategory, packagesOnly, setPackagesOnly,
-    sortBy, setSortBy, filteredRows, effectiveSelectedId, setSelectedId, selectedRow, resetFilters } = useRegistryCatalog();
+    kind, setKind, severity, setSeverity, sortBy, setSortBy, filteredRows, effectiveSelectedId, setSelectedId, selectedRow, resetFilters, shareUrl } = useRegistryCatalog();
   const categories = categoriesFromRows(rows);
   const categoryCounts = categoryCountsFromRows(rows);
 
+  const activeFilters = [
+    ...(category ? [{ label: categories.find((item) => item.id === category)?.label ?? category, remove: () => setCategory("") }] : []),
+    ...(packagesOnly ? [{ label: "Package rules", remove: () => setPackagesOnly(false) }] : []),
+    ...(kind !== "all" ? [{ label: kind === "rule" ? "Rules" : "Project validations", remove: () => setKind("all") }] : []),
+    ...(severity !== "all" ? [{ label: severity, remove: () => setSeverity("all") }] : []),
+  ];
+
   const sidebar = (
     <div className={styles["registry-sidebar"]}>
-      <PanelHeading eyebrow="Catalog" title="Rule filters">
-      </PanelHeading>
-      <Text size="1" color="gray" className={styles["registry-sidebar-intro"]}>Narrow the catalog by category or package scope.</Text>
+      <PanelHeading title="Rule filters" />
       <div className={styles["registry-sidebar-section"]}>
         <Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Categories</Text>
         <nav className={styles["registry-category-list"]} aria-label="Filter rules by category">
@@ -50,6 +59,19 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
         <Checkbox checked={packagesOnly} onCheckedChange={(checked) => setPackagesOnly(checked === true)} />
         <span><strong>Package rules only</strong><small>Rules that govern package boundaries</small></span>
       </label>
+      <div className={styles["registry-facets"]}>
+        <FieldSelect label="Entry type" value={kind} onValueChange={setKind} options={[
+          { value: "all", label: "All entry types" },
+          { value: "rule", label: "Rules" },
+          { value: "project-validation", label: "Project validations" },
+        ]} />
+        <FieldSelect label="Default severity" value={severity} onValueChange={setSeverity} options={[
+          { value: "all", label: "Any severity" },
+          { value: "error", label: "Error" },
+          { value: "warning", label: "Warning" },
+          { value: "info", label: "Info" },
+        ]} />
+      </div>
       <details className={styles["registry-package-guide"]}>
         <summary>Package policy guide</summary>
         <div className={styles["registry-package-guide-content"]}>
@@ -66,16 +88,14 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
   const toolbar = (
     <div className={styles["registry-toolbar"]}>
       <div className={styles["registry-search-wrap"]}>
-        <label htmlFor="registry-search" className={styles["registry-visually-hidden"]}>Search rules</label>
-        <TextField.Root id="registry-search" type="search" aria-label="Search rules" size="2" placeholder="Search by rule, guidance, file or provider…" value={query} onChange={(event) => setQuery(event.target.value)}>
-          <TextField.Slot side="left"><MagnifyingGlassIcon aria-hidden="true" /></TextField.Slot>
-        </TextField.Root>
+        <SearchField type="search" label="Search rules" placeholder="Search by rule, guidance, file or provider…" value={query} onChange={setQuery} />
       </div>
-      <FieldSelect label="Sort by" value={sortBy} onValueChange={setSortBy} options={[
+      <div className={styles["registry-sort"]}><FieldSelect label="Sort by" value={sortBy} onValueChange={setSortBy} options={[
         { value: "code", label: "Rule code" },
         { value: "name", label: "Name" },
         { value: "severity", label: "Severity" },
-      ]} />
+      ]} /></div>
+      {selectedRow ? <div className={styles["registry-copy-link"]}><CopyButton value={shareUrl} label="Copy link" hint="Copy the selected rule and current filters" /></div> : null}
     </div>
   );
 
@@ -94,18 +114,24 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
     footer,
     children: (
       <div className={styles["registry-page"]}>
-        <div className={styles["registry-list-heading"]}><span className={styles["registry-section-label"]}>Rules and validations</span><span>{catalogCountLabel(filteredRows)}</span></div>
+        <div className={styles["registry-list-heading"]}><WorkspaceHeading title="Rule catalog" icon={<BookOpenCheck />} tone="teal" description={catalogCountLabel(filteredRows)} /></div>
+        {activeFilters.length > 0 && <div className={styles.activeFilters} aria-label="Active filters">
+          {activeFilters.map(({ label, remove }) => <button key={label} type="button" aria-label={`Remove filter ${label}`} onClick={remove}>{label}<span aria-hidden="true">×</span></button>)}
+        </div>}
         {linkedRow && query === linkedRow.code ? <div className={styles["registry-linked-filter"]}><span>Opened from repository structure</span><Code size="1">{linkedRow.code}</Code><Button size="1" variant="ghost" onClick={resetFilters}>Clear search</Button></div> : null}
-        <div className={styles["registry-list"]} role="list" aria-label="Rules catalog">
+        <div className={styles["registry-list"]} role="list" aria-label="Rules catalog" onKeyDown={navigateListButtons}>
           {filteredRows.map((row) => (
             <article className={`${styles["registry-card"]} ${effectiveSelectedId === row.id ? styles["is-selected"] : ""}`} role="listitem" key={row.id}>
-              <button type="button" className={styles["registry-card-button"]} aria-pressed={effectiveSelectedId === row.id} onClick={() => setSelectedId(row.id)}>
+              <button type="button" className={styles["registry-card-button"]} aria-pressed={effectiveSelectedId === row.id} tabIndex={effectiveSelectedId === row.id ? 0 : -1} onClick={() => setSelectedId(row.id)}>
                 <div className={styles["registry-card-topline"]}><Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code><CategoryBadge row={row} /><EntryKindBadge row={row} /><SeverityBadge severity={row.configuration.defaults.severity} /></div>
-                <div className={styles["registry-card-title"]}><strong>{row.summary || row.displayName}</strong><span aria-hidden="true">·</span><p>{row.family} · {row.subject}</p></div>
+                <div className={styles["registry-card-title"]}><strong>{row.summary || row.displayName}</strong><p>{row.subject}</p></div>
               </button>
             </article>
           ))}
-          {!filteredRows.length ? <EmptyState title="No rules match these filters">Adjust the search or category filters to see catalog entries.</EmptyState> : null}
+          {!filteredRows.length ? <div className={styles["registry-empty-state"]}>
+            <EmptyState title="No rules match these filters">Try a shorter search or broaden the entry type, severity, or category.</EmptyState>
+            <Button size="1" variant="soft" color="gray" onClick={resetFilters}>Clear all filters</Button>
+          </div> : null}
         </div>
       </div>
     ),

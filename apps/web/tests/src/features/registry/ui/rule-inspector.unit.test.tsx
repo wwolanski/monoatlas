@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
@@ -40,6 +40,27 @@ describe("rule catalog contract presentation", () => {
     expect(filterRows(rows, "responsibility-location", "", false, "code").map((row) => row.code)).toEqual(["PLACEMENT-100"]);
   });
 
+  it("matches every search term across canonical rule metadata", () => {
+    const rows = getRegistryRows();
+    const matches = filterRows(rows, "BOUNDARY packages", "", true, "code");
+    expect(matches.length).toBeGreaterThan(0);
+    expect(matches.every((row) => row.packageRule)).toBe(true);
+    expect(filterRows(rows, "BOUNDARY impossible-term", "", false, "code")).toEqual([]);
+  });
+
+  it("filters by entry kind and configured default severity", () => {
+    const rows = getRegistryRows();
+    const validations = filterRows(rows, "", "", false, "code", "project-validation");
+    expect(validations.length).toBeGreaterThan(0);
+    expect(validations.every((row) => row.kind === "project-validation")).toBe(true);
+
+    const warnings = filterRows(rows, "", "", false, "code", "rule", "warning");
+    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.every((row) => row.kind === "rule" && row.configuration.defaults.severity === "warning")).toBe(true);
+    expect(filterRows(validations, "", "", false, "code", "project-validation", "warning")
+      .every((row) => row.configuration.defaults.severity === "warning")).toBe(true);
+  });
+
   it("shows the project validation kind, family and subject in the inspector", () => {
     vi.stubGlobal("ResizeObserver", class {
       observe = vi.fn();
@@ -54,5 +75,28 @@ describe("rule catalog contract presentation", () => {
     expect(screen.getByText("TYPECHECK", { exact: true })).toBeInTheDocument();
     expect(screen.getByText("Subject")).toBeInTheDocument();
     expect(screen.getByText("project", { exact: true })).toBeInTheDocument();
+  });
+
+  it("opens repository and provider inspection with the selected metadata prefilled", () => {
+    vi.stubGlobal("ResizeObserver", class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    });
+    const row = getRegistryRows().find((entry) => entry.rules.length > 0);
+    expect(row).toBeDefined();
+    render(<RuleInspector row={row ?? null} />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Technical details" }), { button: 0, ctrlKey: false });
+
+    const workspaceLink = screen.getByRole("link", { name: "Inspect a workspace rule" });
+    const workspaceUrl = new URL(workspaceLink.getAttribute("href") ?? "", window.location.href);
+    expect(workspaceUrl.searchParams.get("command")).toBe("inspect-rule");
+    expect(workspaceUrl.searchParams.get("form")).toBe("workspace");
+
+    const providerLink = screen.getByRole("link", { name: `Inspect ${row?.rules[0]}` });
+    const providerUrl = new URL(providerLink.getAttribute("href") ?? "", window.location.href);
+    expect(providerUrl.searchParams.get("command")).toBe("inspect-rule");
+    expect(providerUrl.searchParams.get("form")).toBe("provider");
+    expect(providerUrl.searchParams.get("--provider-rule")).toBe(row?.rules[0]);
   });
 });

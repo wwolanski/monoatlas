@@ -93,8 +93,7 @@
 
 .registry-package-filter small {
   color: var(--muted);
-  font-size: 0.72rem;
-  line-height: 1.4;
+  font: var(--type-helper);
 }
 
 .registry-reset-button {
@@ -137,24 +136,29 @@
   align-items: center;
   gap: 0.8rem;
   width: 100%;
+  min-width: 0;
 }
 
 .registry-search-wrap {
-  flex: 1 1 auto;
-  min-width: 10rem;
+  flex: 1 1 28rem;
+  min-width: 12rem;
 }
 
+.registry-sort {
+  flex: 0 1 13rem;
+  width: 13rem;
+  min-width: 8rem;
+}
 
-
-.registry-toolbar > :last-child {
+.registry-sort > :first-child { width: 100%; }
+.registry-sort > :first-child > :first-child { display: none; }
+.registry-copy-link {
   flex: 0 0 155px;
   width: 155px;
   min-width: 0;
-  margin: 0;
 }
 
-.registry-toolbar > :last-child > :first-child { display: none; }
-.registry-search-wrap { min-width: 0; }
+.registry-search-wrap input { min-width: 0; }
 
 .registry-linked-filter {
   display: flex;
@@ -177,7 +181,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 0.15rem 0 0.35rem;
+  padding: 0.15rem 0 1rem;
   color: var(--muted);
   font-size: 0.73rem;
 }
@@ -247,37 +251,10 @@
   font-weight: 650;
 }
 
-.registry-card-title {
-  flex-wrap: nowrap;
-  gap: 0.38rem;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.registry-card-title strong {
-  flex: 0 0 auto;
-  max-width: 38%;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 0.82rem;
-  font-weight: 650;
-  text-overflow: ellipsis;
-}
-
-.registry-card-title > span {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.registry-card-title > p {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-}
+.registry-card-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
+.registry-card-title strong { color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.48; overflow-wrap: anywhere; }
+.registry-card-title > p { margin: 0; color: var(--muted); font-size: 11px; }
+.registry-card-button:focus-visible { outline-offset: -2px; }
 
 .registry-tags > * {
   max-width: 100%;
@@ -316,6 +293,21 @@
 
 .registry-inspector-tabs {
   min-width: 0;
+}
+
+.registry-inspector-tabs > [role="tablist"] {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.registry-inspector-tabs > [role="tablist"] > [role="tab"] {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
 }
 
 .registry-tab-content {
@@ -454,11 +446,12 @@
 }
 
 @media (max-width: 680px) {
-  .registry-toolbar > :last-child { flex: 0 0 auto; width: 100%; }
   .registry-toolbar {
     align-items: stretch;
     flex-direction: column;
   }
+
+  .registry-search-wrap, .registry-sort, .registry-copy-link { flex: 0 0 auto; width: 100%; }
 
   .registry-defaults {
     grid-template-columns: 1fr;
@@ -468,13 +461,18 @@
 
 /* Registry workspace layout. */
 .registry-sidebar { padding: 0 20px 24px; }
+.registry-facets { display: grid; gap: 12px; }
 
 .registry-inspector-content { padding: 24px 20px; }
 .registry-page { padding: 20px 24px; }
 
 .registry-meta-grid { grid-template-columns: minmax(0, 1fr) !important; }
+.registry-empty-state { display: grid; justify-items: center; gap: 12px; padding: 44px 20px; }
 .registry-meta-grid span { overflow-wrap: anywhere; }
 .registry-configuration { display: grid; gap: 22px; }
+.registry-operation-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.registry-operation-link { display: inline-flex; align-items: center; padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface-subtle); color: var(--text); font-size: 11px; line-height: 1.4; }
+.registry-operation-link:hover { border-color: #c9c2ed; background: var(--accent-soft); color: var(--accent); }
 
 /* Rule previews share the catalog description without leaving the current view. */
 .rule-reference { display: flex; align-items: center; gap: 9px; width: 100%; padding: 11px 10px; text-align: left; border: 1px solid var(--border); border-radius: 7px; background: white; color: var(--text); font: inherit; cursor: pointer; }
@@ -516,3 +514,23 @@
 .registry-inspector-tabs > [hidden] { display: none; }
 .registry-section-label { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1.5; letter-spacing: .09em; text-transform: uppercase; }
 .registry-section-label > span { color: #aaaeba; font-variant-numeric: tabular-nums; }
+
+
+.activeFilters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.activeFilters button { display: inline-flex; align-items: center; gap: 7px; padding: 3px 8px; border: 1px solid #d6d1ed; border-radius: 4px; background: var(--accent-soft); color: #524891; font-size: 12px; }
+.activeFilters button:hover { border-color: var(--accent); }
+
+.ruleIdentity { display: flex; align-items: center; gap: 9px; }
+.ruleIdentity > span { width: 30px; height: 30px; border-radius: 7px; }
+.ruleIdentity svg { width: 17px; height: 17px; }
+.registry-detail-block .registry-section-label { display: flex; align-items: center; gap: 6px; }
+.registry-operation-link { gap: 6px; }
+.registry-card-title > p { font: var(--type-helper); text-align: end; }
+.registry-page .registry-card:hover { background: #f5f5fb; }
+.registry-page .registry-card.is-selected { background: var(--accent-soft); }
+
+.registry-meta-grid > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: baseline; gap: 6px; }
+.registry-meta-grid .registry-section-label { margin: 0; }
+.registry-meta-grid code { justify-self: start; }
+.registry-detail-block .registry-section-label { margin: 0; }
+.registry-sidebar > div:first-child { padding-left: 0; }

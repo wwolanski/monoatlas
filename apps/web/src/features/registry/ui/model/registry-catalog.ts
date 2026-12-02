@@ -1,5 +1,6 @@
 import type { RegistryRow, RuleSeverity } from "@web/features/registry/domain/registry.types.js";
 import type { RegistrySort } from "@web/features/registry/ui/model/registry-catalog.types.js";
+import type { RegistryKind, RegistrySeverity } from "@web/features/registry/ui/model/registry-catalog.types.js";
 
 interface RegistryCategory {
   id: string;
@@ -40,14 +41,25 @@ export function sortRows(source: readonly RegistryRow[], sortBy: RegistrySort): 
   });
 }
 
-export function filterRows(rows: readonly RegistryRow[], query: string, category: string, packagesOnly: boolean, sortBy: RegistrySort): RegistryRow[] {
-  const needle = query.trim().toLocaleLowerCase();
+export function filterRows(
+  rows: readonly RegistryRow[],
+  query: string,
+  category: string,
+  packagesOnly: boolean,
+  sortBy: RegistrySort,
+  kind: RegistryKind = "all",
+  severity: RegistrySeverity = "all",
+): RegistryRow[] {
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return sortRows(rows.filter((row) => {
     if (category && row.directory !== category) return false;
     if (packagesOnly && !row.packageRule) return false;
-    if (!needle) return true;
-    return [row.code, row.name, row.displayName, row.summary, row.category, row.kind, row.family, row.subject, row.capability,
+    if (kind !== "all" && row.kind !== kind) return false;
+    if (severity !== "all" && row.configuration.defaults.severity !== severity) return false;
+    if (!terms.length) return true;
+    const searchableText = [row.code, row.name, row.displayName, row.summary, row.category, row.kind, row.family, row.subject, row.capability,
       row.certainty, ...row.tags, ...row.rules, ...row.files, ...row.executors.map((executor) => executor.provider)]
-      .some((value) => String(value).toLocaleLowerCase().includes(needle));
+      .join(" ").toLocaleLowerCase();
+    return terms.every((term) => searchableText.includes(term));
   }), sortBy);
 }

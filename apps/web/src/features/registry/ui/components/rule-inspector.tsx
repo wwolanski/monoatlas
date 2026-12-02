@@ -1,4 +1,5 @@
 import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
+import { ArrowUpRight, Lightbulb, Wrench } from "lucide-react";
 import { type ReactElement, type ReactNode } from "react";
 
 import { EmptyState, StatusBadge } from "@web/shared/ui/components/fields.js";
@@ -6,6 +7,7 @@ import { EmptyState, StatusBadge } from "@web/shared/ui/components/fields.js";
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 import { RuleTags } from "@web/features/registry/ui/components/registry-badges.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
+import { RuleIcon } from "@web/features/registry/ui/components/rule-icon.js";
 import { ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 function RuleTab({ value, children }: { value: string; children: ReactNode }): ReactElement {
@@ -97,32 +99,37 @@ function ConfigurationDetails({ row }: { row: RegistryRow }) {
   );
 }
 
+function inspectionUrl(form: "workspace" | "provider", providerRule?: string): string {
+  const query = new URLSearchParams({ command: "inspect-rule", form });
+  if (providerRule) query.set("--provider-rule", providerRule);
+  return `./operations.html?${query.toString()}`;
+}
+
 export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | null; showHeading?: boolean }): ReactElement {
   if (!row) return <EmptyState title="Select a rule">Choose a rule from the catalog to inspect its guidance and configuration.</EmptyState>;
   const integrations = [...new Set(row.executors.map((executor) => executor.integration))];
   return (
     <div className={styles["registry-inspector-content"]}>
       {showHeading && <div className={styles["registry-inspector-heading"]}>
-        <Code size="2" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code>
+        <div className={styles.ruleIdentity}><RuleIcon row={row} /><Code size="2" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code></div>
         <h2>{row.summary || row.displayName}</h2>
         <RuleTags row={row} />
       </div>}
       <Tabs.Root defaultValue="overview" className={styles["registry-inspector-tabs"]}>
         <Tabs.List aria-label="Rule details" color={ruleColor(row)}>
-          <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-          <Tabs.Trigger value="configuration">Configuration</Tabs.Trigger>
-          <Tabs.Trigger value="technical">Technical details</Tabs.Trigger>
+          <Tabs.Trigger value="overview" aria-label="Overview">Overview</Tabs.Trigger>
+          <Tabs.Trigger value="configuration" aria-label="Configuration">Configuration</Tabs.Trigger>
+          <Tabs.Trigger value="technical" aria-label="Technical details">Technical</Tabs.Trigger>
         </Tabs.List>
         <RuleTab value="overview">
+          {row.reason ? <section className={styles["registry-detail-block"]}><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}><Lightbulb size={14} aria-hidden="true" />Why this rule exists</Text><Text as="p" size="2">{row.reason}</Text></section> : null}
+          {row.details.length ? <ValueList label="Guidance" values={row.details} /> : null}
+          {row.fix ? <section className={styles["registry-detail-block"]}><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}><Wrench size={14} aria-hidden="true" />Suggested fix</Text><Text as="p" size="2">{row.fix}</Text></section> : null}
           <div className={styles["registry-meta-grid"]}>
             <div><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Entry kind</Text><Text size="2">{row.kind === "project-validation" ? "Project validation" : "Rule"}</Text></div>
             <div><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Family</Text><Code size="2">{row.family}</Code></div>
             <div><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Subject</Text><Text size="2">{row.subject}</Text></div>
           </div>
-          {row.reason ? <section className={styles["registry-detail-block"]}><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Why this rule exists</Text><Text as="p" size="2">{row.reason}</Text></section> : null}
-          {row.details.length ? <ValueList label="Guidance" values={row.details} /> : null}
-          {row.fix ? <section className={styles["registry-detail-block"]}><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Suggested fix</Text><Text as="p" size="2">{row.fix}</Text></section> : null}
-
         </RuleTab>
         <RuleTab value="technical">
           {row.message ? <section className={styles["registry-detail-block"]}><Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Diagnostic message template</Text><Text as="p" size="2" color="gray">The checker uses this template when reporting a violation; placeholders are filled with details from the repository.</Text><pre className={styles["registry-json"]}>{row.message}</pre></section> : null}
@@ -135,6 +142,16 @@ export function RuleInspector({ row, showHeading = true }: { row: RegistryRow | 
           <ValueList label="Providers" values={row.executors.map((executor) => executor.provider)} />
           <ValueList label="Lint rules" values={row.rules} code />
           <ValueList label="Source files" values={row.files} code />
+          <section className={styles["registry-detail-block"]}>
+            <Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Inspect with this repository</Text>
+            <div className={styles["registry-operation-links"]}>
+              <a className={styles["registry-operation-link"]} href={inspectionUrl("workspace")}>Inspect a workspace rule<ArrowUpRight size={13} aria-hidden="true" /></a>
+              {row.rules.map((providerRule) => <a className={styles["registry-operation-link"]} href={inspectionUrl("provider", providerRule)} key={providerRule}>
+                Inspect {providerRule}<ArrowUpRight size={13} aria-hidden="true" />
+              </a>)}
+            </div>
+            {!row.rules.length ? <Text size="1" color="gray">Choose a workspace rule ID in Operations, or inspect a rule with the CLI from this repository.</Text> : null}
+          </section>
         </RuleTab>
         <RuleTab value="configuration">
           <ConfigurationDetails row={row} />
