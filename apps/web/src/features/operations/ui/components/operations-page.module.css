@@ -3,7 +3,7 @@
 .sidebarHead { position: sticky; top: 0; z-index: 1; display: grid; gap: 12px; padding: 20px 2px 14px; background: #fafbfc; }
 .sidebarHead h2, .inspector h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.025em; }
 .groupList { display: grid; gap: 15px; }
-.groupTitle { display: flex; align-items: center; gap: 8px; margin: 8px 8px 5px; font-size: 11px; font-weight: 650; font-size: 12px; color: #475368; text-transform: capitalize; }
+.groupTitle { display: flex; align-items: center; gap: 8px; margin: 8px 8px 5px; font-size: 12px; font-weight: 650; color: #475368; text-transform: capitalize; }
 .operationList { display: grid; gap: 1px; }
 .operationButton { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; border: 0; border-radius: 5px; padding: 6px 9px; background: transparent; color: #404b5b; text-align: left; font: 12px/1.5 var(--font-mono); }
 .operationButton:hover { background: #eef0f4; }
@@ -22,7 +22,7 @@
 .workspace { container: operations / inline-size; display: grid; align-content: start; gap: 20px; max-width: 1120px; margin-inline: auto; padding: 26px clamp(20px, 2.4vw, 40px) 40px; }
 .impact { display: inline-flex; align-items: center; gap: 5px; cursor: help; flex-shrink: 0; padding: 3px 8px; border: 1px solid #d5e6de; border-radius: 5px; background: #f0f7f3; color: #37694f; font-size: 11px; font-weight: 550; }
 .impact[data-write="true"] { background: #fff7e8; border-color: #efdab0; color: #835514; }
-.commandPanel, .runPanel { display: grid; min-width: 0; gap: 19px; padding: 20px 22px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); }
+.commandPanel, .runPanel { display: grid; min-width: 0; gap: 18px; padding: 20px 0; border-top: 1px solid var(--border); }
 .sectionTitle, .runHeading h2 { margin: 0; font-size: 16px; font-weight: 620; letter-spacing: -.025em; }
 .fields, .field { display: grid; min-width: 0; gap: 6px; align-content: start; }
 .fields { gap: 14px; }
@@ -38,14 +38,15 @@
 .toggleField { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding-block: 4px; cursor: pointer; }
 .toggleField input { flex-shrink: 0; margin: 4px 0 0; accent-color: var(--accent); width: 15px; height: 15px; }
 .toggleField .fieldHelp { margin-top: 4px; }
-.optionsDetails, .connectGuide { border: 1px solid var(--border); border-radius: 6px; }
-.optionsDetails > summary, .connectGuide > summary { cursor: pointer; padding: 9px 12px; font-size: 13px; font-weight: 550; }
+.optionsDetails { border-block: 1px solid var(--border); }
+.connectGuide { border-radius: 5px; background: var(--surface-subtle); }
+.optionsDetails > summary, .connectGuide > summary { cursor: pointer; padding: 9px 4px; font-size: 13px; font-weight: 550; }
 .optionsDetails > summary span { color: var(--muted); font-weight: 400; }
 .optionsDetails[open] > summary { border-bottom: 1px solid var(--border); }
-.optionsDetails .optionGrid { padding: 15px; }
-.optionsDetails .optionFilter { margin: 12px 15px 0; width: calc(100% - 30px); background: var(--surface-subtle); }
+.optionsDetails .optionGrid { padding-block: 14px; }
+.optionsDetails .optionFilter { margin: 12px 0 0; width: 100%; background: var(--surface-subtle); }
 .optionsDetails > p { padding: 0 15px 12px; }
-.preview { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 16px; }
+.preview { display: grid; gap: 8px; }
 .previewHeading, .actions, .templateActions, .confirmActions, .runHeading, .streamLabel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .previewHeading, .templateActions, .runHeading, .streamLabel { justify-content: space-between; }
 .previewHeading strong { font-size: 13px; }
@@ -103,7 +104,6 @@
 .groupTitle svg { color: #596984; }
 .commandLabel, .inspector h3 { display: flex; align-items: center; gap: 7px; }
 .commandLabel svg, .inspector h3 svg { color: #586e91; }
-.commandPanel, .runPanel { box-shadow: 0 2px 6px #26365008; }
 
 .appliedOptions { margin-left: 8px; padding: 2px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; }
 
