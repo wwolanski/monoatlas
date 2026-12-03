@@ -25,8 +25,8 @@ export function createImportOrigins(settings, cwd, { includeTypes = false, onUnr
     }
     return sources.get(file);
   }
-  function resolve(importerPath, specifier, name = "*", seen = new Set()) {
-    const result = resolveModuleSpecifier({ importerPath, specifier, settings, cwd });
+  function resolve(importerPath, specifier, name = "*", kind = "value", seen = new Set()) {
+    const result = resolveModuleSpecifier({ importerPath, specifier, settings, cwd, kind });
     if (!result) return [{ package: specifier, name }];
     const file = result.target;
     if (!file) {
@@ -66,7 +66,7 @@ export function createImportOrigins(settings, cwd, { includeTypes = false, onUnr
         if (imported) {
           hasForwardedExport = true;
           origins.push(...resolve(file, imported.from,
-            ts.isPropertyAccessExpression(expression) ? expression.name.text : imported.name, next));
+            ts.isPropertyAccessExpression(expression) ? expression.name.text : imported.name, kind, next));
         } else hasLocalExport = true;
       }
       const exported = statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
@@ -92,10 +92,10 @@ export function createImportOrigins(settings, cwd, { includeTypes = false, onUnr
           const imported = imports.get(localName);
           if (from) {
             hasForwardedExport = true;
-            origins.push(...resolve(file, from, localName, next));
+            origins.push(...resolve(file, from, localName, kind, next));
           } else if (imported) {
             hasForwardedExport = true;
-            origins.push(...resolve(file, imported.from, imported.name, next));
+            origins.push(...resolve(file, imported.from, imported.name, kind, next));
           } else {
             hasLocalExport = true;
             origins.push({ file, name: localName });
@@ -105,12 +105,12 @@ export function createImportOrigins(settings, cwd, { includeTypes = false, onUnr
         (name === "*" || statement.exportClause.name.text === name)) {
         explicit = true;
         hasForwardedExport = true;
-        origins.push(...resolve(file, from, "*", next));
+        origins.push(...resolve(file, from, "*", kind, next));
       }
     }
     if (!explicit || name === "*") for (const from of stars) {
       hasForwardedExport = true;
-      origins.push(...resolve(file, from, name, next));
+      origins.push(...resolve(file, from, name, kind, next));
     }
     // Retain the local boundary too: helper exports belong to their source module.
     return [{ file, name, ...(hasForwardedExport && !hasLocalExport ? { transparentReexport: true } : {}) }, ...origins];

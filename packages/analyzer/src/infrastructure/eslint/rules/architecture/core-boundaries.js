@@ -19,18 +19,23 @@ function dependencyVisitors(context, state, report, uncertain) {
     includeTypes: true,
     onUnresolved: ({ specifier, reason }) => uncertain(`${specifier}: ${reason}`),
   });
-  const visitors = moduleDependencyVisitors((source) => {
+  const visitors = moduleDependencyVisitors((source, declaration) => {
     const specifier = staticModuleSpecifier(source);
     if (specifier === null) {
       uncertain("The dependency address is not a static string.");
       return;
     }
     const parent = source.parent;
+    const specifiers = declaration.specifiers ?? [];
+    const kind = declaration.type === "TSImportType" || declaration.importKind === "type" ||
+      declaration.exportKind === "type" || specifiers.length > 0 && specifiers.every((specifier) =>
+        specifier.importKind === "type" || specifier.exportKind === "type")
+      ? "type" : "value";
     const names = parent.specifiers?.length ? parent.specifiers.map((item) =>
       item.type === "ImportDefaultSpecifier" ? "default"
         : item.type === "ImportNamespaceSpecifier" ? "*"
           : item.imported?.name ?? item.imported?.value ?? item.local?.name ?? "*") : ["*"];
-    const packages = new Set(names.flatMap((name) => resolve(state.filename, specifier, name))
+    const packages = new Set(names.flatMap((name) => resolve(state.filename, specifier, name, kind))
       .map((origin) => origin.package).filter(Boolean));
     packages.add(specifier);
     // One address can forward several symbols from the same forbidden package.

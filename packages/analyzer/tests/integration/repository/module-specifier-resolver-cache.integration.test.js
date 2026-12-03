@@ -198,6 +198,51 @@ describe("module specifier resolver caches", () => {
     })?.target).toBe(target);
   });
 
+  it("uses declarations as a type-only fallback for package imports", () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      imports: { "#src/*": "./src/*" },
+    }));
+    fs.mkdirSync(path.join(root, "src", "domain"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src", "domain", "entry.ts"), "");
+    const declaration = path.join(root, "src", "domain", "model.d.ts");
+    fs.writeFileSync(declaration, "export interface Model {}");
+    const settings = { root, paths: { source: "src" } };
+    const importerPath = "src/domain/entry.ts";
+
+    expect(resolveModuleSpecifier({
+      importerPath, specifier: "#src/domain/model.js", settings, cwd: root,
+      resolverContext: createResolverContext(),
+    })?.target).toBeNull();
+    expect(resolveModuleSpecifier({
+      importerPath, specifier: "#src/domain/model.js", settings, cwd: root, kind: "type",
+      resolverContext: createResolverContext(),
+    })?.target).toBe(declaration);
+  });
+
+  it("prefers TypeScript type-resolution candidates over a coexisting runtime file", () => {
+    const root = makeRepository();
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+      imports: { "#src/*": "./src/*" },
+    }));
+    fs.mkdirSync(path.join(root, "src", "domain"), { recursive: true });
+    const importerPath = "src/domain/entry.ts";
+    fs.writeFileSync(path.join(root, importerPath), "");
+    const runtime = path.join(root, "src", "domain", "model.js");
+    const declaration = path.join(root, "src", "domain", "model.d.ts");
+    fs.writeFileSync(runtime, "export const value = 1;");
+    fs.writeFileSync(declaration, "export interface Model {}");
+
+    expect(resolveModuleSpecifier({
+      importerPath, specifier: "#src/domain/model.js", settings: { root, paths: { source: "src" } }, cwd: root,
+      resolverContext: createResolverContext(),
+    })?.target).toBe(runtime);
+    expect(resolveModuleSpecifier({
+      importerPath, specifier: "#src/domain/model.js", settings: { root, paths: { source: "src" } }, cwd: root, kind: "type",
+      resolverContext: createResolverContext(),
+    })?.target).toBe(declaration);
+  });
+
   it("uses the most specific package import pattern and honors a null exact match", () => {
     const root = makeRepository();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({

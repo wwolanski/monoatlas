@@ -14,18 +14,18 @@ function isUnshadowedRequire(node, context) {
 /** Visit literal module addresses consistently across architecture controls. */
 export function moduleDependencyVisitors(check, context) {
   return {
-    ImportDeclaration: (node) => check(node.source),
-    ExportAllDeclaration: (node) => check(node.source),
+    ImportDeclaration: (node) => check(node.source, node),
+    ExportAllDeclaration: (node) => check(node.source, node),
     ExportNamedDeclaration: (node) => {
-      if (node.source) check(node.source);
+      if (node.source) check(node.source, node);
     },
     ImportExpression: (node) => {
-      if (node.source.type === "Literal") check(node.source);
+      if (node.source.type === "Literal") check(node.source, node);
     },
     CallExpression: (node) => {
-      if (isUnshadowedRequire(node, context)) check(node.arguments[0]);
+      if (isUnshadowedRequire(node, context)) check(node.arguments[0], node);
     },
-    TSExternalModuleReference: (node) => check(node.expression),
-    TSImportType: (node) => check(node.source ?? node.argument),
+    TSExternalModuleReference: (node) => check(node.expression, node.parent ?? node),
+    TSImportType: (node) => check(node.source ?? node.argument, node),
   };
 }

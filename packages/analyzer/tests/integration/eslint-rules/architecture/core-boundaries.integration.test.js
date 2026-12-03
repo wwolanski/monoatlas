@@ -34,7 +34,7 @@ file("client/shared/react-contract.ts", 'export type { ReactNode as View } from 
 file("client/shared/http-contract.ts", 'import type { AxiosResponse } from "axios"; export type { AxiosResponse as Response };');
 file("client/shared/port.ts", "export interface Port { load(): Promise<string> }");
 file("client/modules/billing/domain/value.ts", "export const value = 1;");
-file("packages/core/package.json", JSON.stringify({ name: "@example/core" }));
+file("packages/core/package.json", JSON.stringify({ name: "@example/core", imports: { "#src/*": "./src/*" } }));
 for (const layer of ["domain", "application", "infrastructure"]) {
   fs.mkdirSync(path.join(root, "packages/core/src", layer), { recursive: true });
 }
@@ -100,6 +100,32 @@ describe("core boundaries use resolved roles and shared dependency facts", () =>
   it("follows static type re-exports without classifying an independent port as technology", () => {
     expect(lint('import type { Response } from "~/shared/http-contract.js";')).toEqual(["BOUNDARY-036"]);
     expect(lint('import type { Port } from "~/shared/port.js";')).toEqual([]);
+  });
+
+  it("resolves package type imports to declaration files and keeps boundary evidence observed", () => {
+    file("packages/core/src/domain/model.d.ts", 'export interface Model { value: string }');
+    const previous = process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE];
+    process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE] = "1";
+    drainRuleObservations();
+    try {
+      expect(lint('import type { Model } from "#src/domain/model.js";', "packages/core/src/domain/value.ts", {
+        packagePolicy: { defaultLayout: "layered" },
+      })).toEqual([]);
+      expect(lint('export { type Model } from "#src/domain/model.js";', "packages/core/src/domain/value.ts", {
+        packagePolicy: { defaultLayout: "layered" },
+      })).toEqual([]);
+      expect(lint('import type Models = require("#src/domain/model.js");', "packages/core/src/domain/value.ts", {
+        packagePolicy: { defaultLayout: "layered" },
+      })).toEqual([]);
+      expect(drainRuleObservations().find((entry) => entry.ruleId === "BOUNDARY-012")).toMatchObject({
+        status: "completed",
+        scope: { coverage: "observed" },
+      });
+    } finally {
+      if (previous === undefined) delete process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE];
+      else process.env[ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE] = previous;
+      drainRuleObservations();
+    }
   });
 
   it("reports independent obligations once each for the same file", () => {

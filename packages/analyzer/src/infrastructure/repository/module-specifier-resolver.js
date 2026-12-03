@@ -55,6 +55,11 @@ const RUNTIME_EXTENSION_ALIASES = {
   ".mjs": [".mjs", ".mts"],
   ".cjs": [".cjs", ".cts"],
 };
+const TYPE_EXTENSION_ALIASES = {
+  ".js": [".d.ts"],
+  ".mjs": [".d.mts"],
+  ".cjs": [".d.cts"],
+};
 
 const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const URL_SPECIFIER = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -432,19 +437,27 @@ function existingFile(candidate, namespace, state) {
   return result;
 }
 
-function uniqueExistingFile(candidates, namespace, state) {
+function uniqueExistingFile(candidates, namespace, state, kind) {
   const existing = [
     ...new Set(candidates.map((candidate) => path.normalize(candidate))),
   ].filter((candidate) => existingFile(candidate, namespace, state));
-  return existing.length === 1 ? existing[0] : null;
+  let matches = existing;
+  if (kind === "type") {
+    const declarations = existing.filter((file) => /\.d\.[cm]?ts$/i.test(file));
+    const typedSources = existing.filter((file) => /\.(?:[cm]?ts|tsx)$/i.test(file) && !declarations.includes(file));
+    matches = typedSources.length ? typedSources : declarations.length ? declarations : existing;
+  }
+  return matches.length === 1 ? matches[0] : null;
 }
 
-function sourceCandidates(unresolved, extension, extensionMap) {
+function sourceCandidates(unresolved, extension, extensionMap, kind) {
+  const declarations = kind === "type" ? TYPE_EXTENSION_ALIASES : {};
   if (!extension) {
     const sourceExtensions = [
       ...new Set([
         ...SOURCE_EXTENSIONS,
         ...Object.keys(extensionMap ?? {}),
+        ...Object.values(declarations).flat(),
       ]),
     ];
     return [
@@ -466,9 +479,8 @@ function sourceCandidates(unresolved, extension, extensionMap) {
         specifierExtension.toLowerCase() === normalizedExtension,
     )
     .map(([sourceExtension]) => sourceExtension);
-  const candidateExtensions = [
-    ...new Set([...runtimeExtensions, ...mappedSourceExtensions]),
-  ];
+  const declarationExtensions = declarations[normalizedExtension] ?? [];
+  const candidateExtensions = [...new Set([...runtimeExtensions, ...mappedSourceExtensions, ...declarationExtensions])];
   if (candidateExtensions.length === 0) return [unresolved];
   return [
     ...candidateExtensions.map((candidateExtension) =>
@@ -484,6 +496,7 @@ export function moduleSpecifierCandidates({
   specifier,
   settings,
   extensionMap,
+  dependencyKind = "value",
   cwd = process.cwd(),
   resolverContext = contextForSettings(settings),
 } = {}) {
@@ -495,7 +508,7 @@ export function moduleSpecifierCandidates({
     const unresolved = packageImportsTarget(importerPath, cleanSpecifier, cwd);
     if (!unresolved) return null;
     const extension = path.extname(unresolved) || path.posix.extname(cleanSpecifier);
-    return { kind: "package-import", cleanSpecifier, unresolved, candidates: sourceCandidates(unresolved, extension, extensionMap) };
+    return { kind: "package-import", cleanSpecifier, unresolved, candidates: sourceCandidates(unresolved, extension, extensionMap, dependencyKind) };
   }
   const alias = normalizeAlias(settings?.alias);
   if (!isRelativeSpecifier(cleanSpecifier) && !isSchemeSpecifier(cleanSpecifier)) {
@@ -506,7 +519,7 @@ export function moduleSpecifierCandidates({
     if (targets.length) {
       const extension = path.posix.extname(cleanSpecifier);
       return { kind: "alias", aliasSource: "typescript-paths", cleanSpecifier, unresolved: targets[0],
-        candidates: [...new Set(targets.flatMap((target) => sourceCandidates(target, path.extname(target) || extension, extensionMap)))] };
+        candidates: [...new Set(targets.flatMap((target) => sourceCandidates(target, path.extname(target) || extension, extensionMap, dependencyKind)))] };
     }
   }
   const kind = specifierKind(cleanSpecifier, alias);
@@ -527,7 +540,7 @@ export function moduleSpecifierCandidates({
     kind,
     cleanSpecifier,
     unresolved,
-    candidates: sourceCandidates(unresolved, extension, extensionMap),
+    candidates: sourceCandidates(unresolved, extension, extensionMap, dependencyKind),
   };
 }
 
@@ -543,6 +556,7 @@ export function resolveModuleSpecifier({
   specifier,
   settings,
   extensionMap,
+  kind = "value",
   cwd = process.cwd(),
   resolverContext = contextForSettings(settings),
 } = {}) {
@@ -554,6 +568,7 @@ export function resolveModuleSpecifier({
     importerPath,
     specifier,
     extensionMap,
+    kind,
   });
   const cached = state.resolveCache.get(cacheKey);
   if (cached !== undefined) {
@@ -567,7 +582,7 @@ export function resolveModuleSpecifier({
     return null;
   }
 
-  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, cwd, resolverContext });
+  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, dependencyKind: kind, cwd, resolverContext });
   if (!resolution) {
     state.resolveCache.set(cacheKey, null);
     return null;
@@ -577,7 +592,7 @@ export function resolveModuleSpecifier({
     state.resolveCache.set(cacheKey, result);
     return { ...result };
   }
-  const target = uniqueExistingFile(resolution.candidates, namespace, state);
+  const target = uniqueExistingFile(resolution.candidates, namespace, state, kind);
   // Preserve the lexical destination even when no unique source file exists.
   // Impact inventories need it to retain unresolved incoming dependencies.
   const result = { kind: resolution.kind, cleanSpecifier: resolution.cleanSpecifier, target, unresolved: resolution.unresolved,
