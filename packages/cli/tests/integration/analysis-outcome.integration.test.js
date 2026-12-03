@@ -112,12 +112,14 @@ describe("consistent public analysis outcomes", () => {
     config.tooling.tools.eslint.enabled = false;
     config.tooling.tools.knip.enabled = false;
     config.tooling.tools.typecheck.enabled = false;
+    config.tooling.reviewedDynamicLoads = [{ path: "apps/renderer/src/main.js", line: 3, column: 1,
+      code: "import(entry)", reason: "The fixture selects a module at runtime." }];
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*"] }));
     fs.mkdirSync(path.join(root, "apps/renderer"), { recursive: true });
     fs.writeFileSync(path.join(root, "apps/renderer/package.json"), JSON.stringify({ name: "@fixture/renderer", private: true, type: "module" }));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     fs.mkdirSync(path.join(root, "apps/renderer/src"), { recursive: true });
-    fs.writeFileSync(path.join(root, "apps/renderer/src/main.js"), 'import "./missing.js";\n');
+    fs.writeFileSync(path.join(root, "apps/renderer/src/main.js"), 'import "./missing.js";\nconst entry = process.argv[2];\nimport(entry);\n');
 
     const output = [];
     const result = await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (value) => output.push(value) });
@@ -128,6 +130,7 @@ describe("consistent public analysis outcomes", () => {
     expect(unknownExecutionRecords).toBe(0);
     expect(result.ok).toBe(false);
     expect(output.join("\n")).toContain(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}.`);
+    expect(output.join("\n")).toContain("Reviewed dynamic load facts: 1 across 1 call site. See --select /unknown for review reasons.");
     expect(output.join("\n")).toContain(`RepoAtlas workspace analysis — ${result.status}`);
     expect(output.join("\n")).not.toContain("Unknown imports:");
     expect(output.join("\n")).toContain(`Execution summary (${result.execution.records.length} records):`);

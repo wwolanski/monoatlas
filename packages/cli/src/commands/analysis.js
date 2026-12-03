@@ -162,8 +162,11 @@ export async function runAnalysisCommand({
   outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
   write(`Analysis errors: ${result.errors.length}.`);
   write(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}. Coverage applies to selected executors and owners.`);
-  const reviewedUnknowns = result.unknown.filter((fact) => fact.dynamicLoadReview).length;
-  if (reviewedUnknowns) write(`Reviewed dynamic load facts: ${reviewedUnknowns}. See --select /graph/unknown for review reasons.`);
+  const reviewedUnknowns = result.unknown.filter((fact) => fact.dynamicLoadReview);
+  if (reviewedUnknowns.length) {
+    const sites = new Set(reviewedUnknowns.map(({ path, line, column }) => JSON.stringify([path, line, column])));
+    write(`Reviewed dynamic load facts: ${reviewedUnknowns.length} across ${sites.size} call site${sites.size === 1 ? "" : "s"}. See --select /unknown for review reasons.`);
+  }
   outputExecutionSummary({ records, write });
   if (command === "check" && detailed) {
     outputAnalysisExecution({ records, workspace: result.workspace, limit: detailLimit, write });
