@@ -41,10 +41,27 @@ export default {
         "tests/**/*.test.js"
       ]
     },
+    "packages/workspace-routes": {
+      "project": [
+        "src/**/*.{ts,css}",
+        "tests/**/*.ts"
+      ],
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
+    "apps/server": {
+      "project": [
+        "src/**/*.{ts,css}",
+        "tests/**/*.ts"
+      ],
+      "entry": [
+        "tests/**/*.test.ts"
+      ]
+    },
     "apps/web": {
       "project": [
         "src/**/*.{ts,tsx,css}",
-        "server/**/*.ts",
         "tests/**/*.{ts,tsx}"
       ],
       "entry": [

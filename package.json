@@ -8,7 +8,7 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace @repoatlas/web",
-    "workspace:web": "node apps/web/server/workspace.ts",
+    "workspace:web": "node apps/server/src/app/bootstrap/start.ts",
     "test": "vitest run --config vitest.config.js",
     "test:web": "npm run test:e2e --workspace @repoatlas/web",
     "build:web": "npm run build --workspace @repoatlas/web",
@@ -24,6 +24,7 @@
     "baseline:monorepo:r0:corpus": "node scripts/baselines/monorepo-r0-corpus.mjs",
     "check:repoatlas": "node packages/cli/bin/repoatlas.js check",
     "check:web": "npm run check:repoatlas -- --owner web",
+    "check:server": "npm run check:repoatlas -- --owner server",
     "benchmark:policy-projection": "node scripts/policy-projection-benchmark.mjs",
     "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:repoatlas && npm run test:web && npm run test:acceptance:lifecycle",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",

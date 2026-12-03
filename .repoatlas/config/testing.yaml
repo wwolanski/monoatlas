@@ -2,7 +2,12 @@ apiVersion: repoatlas.testing-system/v1
 convention: owner-mirror/v1
 owners:
   - owner: application:web
-    sourceRoots: [ src, server ]
+    sourceRoots: [ src ]
+    testRoot: tests
+    management: managed
+    reason: null
+  - owner: application:server
+    sourceRoots: [ src ]
     testRoot: tests
     management: managed
     reason: null
@@ -12,6 +17,11 @@ owners:
     management: managed
     reason: null
   - owner: package:cli
+    sourceRoots: [ src ]
+    testRoot: tests
+    management: managed
+    reason: null
+  - owner: package:workspace-routes
     sourceRoots: [ src ]
     testRoot: tests
     management: managed
@@ -53,8 +63,8 @@ suites:
       include: [ "apps/web/src/**/*.{js,mjs,ts,tsx}" ]
       exclude: &exclude-declarations
         - { path: "**/*.d.ts", reason: Type declarations have no runtime. }
-  - id: web-workspace-integration
-    owner: application:web
+  - id: server-integration
+    owner: application:server
     kind: integration
     runner: vitest
     runnerVersion: 4.1.12
@@ -65,7 +75,7 @@ suites:
     retryPolicy: { retries: 0 }
     requiredCapabilities: *discovery-and-results
     files:
-      include: [ "apps/web/tests/integration/**/*.integration.test.ts" ]
+      include: [ "apps/server/tests/integration/**/*.integration.test.ts" ]
       exclude: *exclude-fixtures
     timeoutMs: 1800000
     environment: node
@@ -73,7 +83,7 @@ suites:
     variants:
       - id: default
         required: true
-        project: web
+        project: server
         platform: any
         shards: [ default ]
     prerequisites: []
@@ -233,6 +243,36 @@ suites:
       thresholds: {}
       include: [ "scripts/**/*.{js,mjs,ts,tsx}" ]
       exclude: *exclude-declarations
+  - id: workspace-routes-unit
+    owner: package:workspace-routes
+    kind: unit
+    runner: vitest
+    runnerVersion: 4.1.12
+    cwd: .
+    config: vitest.config.js
+    bridgeVersion: null
+    command: null
+    retryPolicy: { retries: 0 }
+    requiredCapabilities: *discovery-and-results
+    files:
+      include: [ packages/workspace-routes/tests/**/*.unit.test.ts ]
+      exclude: *exclude-fixtures
+    timeoutMs: 1800000
+    environment: node
+    participants: []
+    variants:
+      - id: default
+        required: true
+        project: workspace-routes
+        platform: any
+        shards: [ default ]
+    prerequisites: []
+    coverage:
+      mode: none
+      metrics: []
+      thresholds: {}
+      include: []
+      exclude: []
   - id: repository-integration
     owner: repository
     kind: integration
@@ -286,9 +326,10 @@ suites:
   - id: web-workspace-e2e
     owner: application:web
     kind: e2e
+    crossOwnerPlacement: suite-owner
     runner: playwright
     runnerVersion: 1.64.1
-    cwd: .
+    cwd: apps/web
     config: apps/web/playwright.config.ts
     bridgeVersion: null
     command: null
@@ -300,7 +341,7 @@ suites:
     timeoutMs: 1800000
     environment: browser
     participants:
-      - owner: application:web
+      - owner: application:server
         kind: real
         resource: null
         deployment: null
@@ -321,11 +362,11 @@ suites:
       exclude: []
 gates:
   - id: ci
-    scopeOwners: [ application:web, package:analyzer, package:cli, repository ]
+    scopeOwners: [ application:web, application:server, package:analyzer, package:cli, package:workspace-routes, repository ]
     requiredSuites:
       - suite: web-unit
         variants: [ default ]
-      - suite: web-workspace-integration
+      - suite: server-integration
         variants: [ default ]
       - suite: analyzer-unit
         variants: [ default ]
@@ -336,6 +377,8 @@ gates:
       - suite: cli-integration
         variants: [ default ]
       - suite: cli-mocked-analyzer-integration
+        variants: [ default ]
+      - suite: workspace-routes-unit
         variants: [ default ]
       - suite: repository-unit
         variants: [ default ]

@@ -4,7 +4,7 @@ import { collectArchitectureFindings } from "./observe.js";
 
 const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
 const analyzerLayout = ["packages/analyzer/src", ".repoatlas/rules/architecture/analyzer-layers.js"];
-const manifests = ["packages/analyzer/package.json", "packages/cli/package.json", "apps/web/package.json"];
+const manifests = ["packages/analyzer/package.json", "packages/cli/package.json", "apps/web/package.json", "packages/workspace-routes/package.json"];
 const imports = [...sourceRoots, ...manifests];
 const browserClosure = ["packages/analyzer/package.json#exports", "node_modules"];
 const webImports = ["apps/web/src", "the @web source alias"];
@@ -74,9 +74,9 @@ const requirements = {
     "The analyzer is the shared dependency and should address its own modules through their owners.",
     "Use the analyzer owner's internal source alias and keep application dependencies outside the analyzer.", imports],
   "web-analyzer-exports": ["SELF-016", dependency,
-    "Browser imports of RepoAtlas packages must use the analyzer data APIs or the type declarations for CLI operations.",
+    "Browser imports of RepoAtlas packages must use the analyzer data APIs, the workspace route contract, or the type declarations for CLI operations.",
     "The browser app needs the data APIs while provider execution belongs to the Node process.",
-    "Use the architecture or registry API at runtime. Import CLI operation types with import type and load catalog data at build time.", webImports],
+    "Use the architecture, registry or workspace route API at runtime. Import CLI operation types with import type and load catalog data at build time.", webImports],
   "web-node-dependencies": ["SELF-017", dependency,
     "Web source must be independent of Node built-in modules.",
     "Node built-ins are unavailable in the browser runtime.",

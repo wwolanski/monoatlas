@@ -1,10 +1,10 @@
 
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Table } from "@radix-ui/themes";
+import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { FlaskConical } from "lucide-react";
 import { useRef, useState, type ReactElement } from "react";
 
-import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
 import { InlineNotice } from "@web/shared/ui/components/inline-notice.js";
 import { DialogHeading } from "@web/shared/ui/components/view-heading.js";

@@ -1,6 +1,6 @@
 /*
  * @scenario-id operations-workspace-local-cli
- * @targets application:web
+ * @targets application:web, application:server
  * @scenario runs repository commands through the built local workspace, including a reviewed mutation
  * @flow Built desktop workspace → same-origin local service → canonical RepoAtlas CLI → rendered result and downloaded output.
  * @expect read results persist across navigation and a confirmed mutation changes only its disposable repository
@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
+const serverEntry = fileURLToPath(new URL("../../../server/src/app/bootstrap/start.ts", import.meta.url));
 const legacyDraft = readFileSync(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
 
 interface WorkspaceProcess {
@@ -24,7 +25,7 @@ interface WorkspaceProcess {
 }
 
 async function startWorkspace(root = repositoryRoot): Promise<WorkspaceProcess> {
-  const child = spawn(process.execPath, ["apps/web/server/workspace.ts", "--root", root, "--port", "0"], {
+  const child = spawn(process.execPath, [serverEntry, "--root", root, "--port", "0"], {
     cwd: repositoryRoot,
     stdio: ["ignore", "pipe", "pipe"],
   });

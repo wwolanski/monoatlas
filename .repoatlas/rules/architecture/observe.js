@@ -328,7 +328,7 @@ export function collectArchitectureFindings(root) {
     .map((file) => path.relative(root, file).split(path.sep).join("/"));
   const fileSet = new Set(files);
   const sourceCache = new Map();
-  const manifests = Object.fromEntries(["analyzer", "cli", "web"].map((name) => [name,
+  const manifests = Object.fromEntries(["analyzer", "cli", "web", "workspace-routes"].map((name) => [name,
     JSON.parse(fs.readFileSync(path.join(root, name === "web" ? "apps/web/package.json" : `packages/${name}/package.json`), "utf8")),
   ]));
   const graph = new Map();
@@ -362,8 +362,8 @@ export function collectArchitectureFindings(root) {
           if (!packageExportAllows(manifests[target], dependency)) report("declared-package-exports", file, `Import ${dependency} is not a declared public package export.`);
           if (owner(file) === "analyzer") report("analyzer-package-dependencies", file, "Analyzer modules cannot depend on application packages or import their own package facade.");
           const cliCatalogTypes = typeOnly && dependency === "@repoatlas/cli/operations";
-          if (owner(file) === "web" && !cliCatalogTypes && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry"].includes(dependency)) {
-            report("web-analyzer-exports", file, "Use the architecture or registry API in browser code. Import CLI operation types with import type and load catalog data at build time.");
+          if (owner(file) === "web" && !cliCatalogTypes && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry", "@repoatlas/workspace-routes"].includes(dependency)) {
+            report("web-analyzer-exports", file, "Use the architecture, registry or workspace route API in browser code. Import CLI operation types with import type and load catalog data at build time.");
           }
         }
       }

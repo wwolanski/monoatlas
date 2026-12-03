@@ -1,4 +1,4 @@
-import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
+import { workspaceRoutes } from "@repoatlas/workspace-routes";
 
 import type { RepositoryDesign } from "@repoatlas/analyzer/architecture";
 

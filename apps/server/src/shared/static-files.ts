@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
-import { routeWorkspacePage } from "./workspace-routes.ts";
+import { resolveWorkspacePage } from "@repoatlas/workspace-routes";
 
 export function sendText(response: ServerResponse, status: number, text: string): void {
   response.writeHead(status, {
@@ -70,10 +70,15 @@ export async function serveStatic(request: IncomingMessage, response: ServerResp
     sendText(response, 405, "Method not allowed.");
     return;
   }
-  if (routeWorkspacePage(request, response, "operations")) return;
+  const page = resolveWorkspacePage(request.url ?? "/", "operations");
+  if (page?.kind === "redirect") {
+    response.writeHead(page.status, { location: page.url });
+    response.end();
+    return;
+  }
   let pathname: string;
   try {
-    pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+    pathname = decodeURIComponent(new URL(page?.url ?? request.url ?? "/", "http://localhost").pathname);
   } catch {
     sendText(response, 400, "Invalid URL path.");
     return;

@@ -3,8 +3,11 @@
   "include": [
     "../apps/web/src/**/*.ts",
     "../apps/web/src/**/*.tsx",
-    "../apps/web/server/**/*.ts",
     "../apps/web/tests/**/*.ts",
-    "../apps/web/tests/**/*.tsx"
+    "../apps/web/tests/**/*.tsx",
+    "../apps/server/src/**/*.ts",
+    "../apps/server/tests/**/*.ts",
+    "../packages/workspace-routes/src/**/*.ts",
+    "../packages/workspace-routes/tests/**/*.ts"
   ]
 }

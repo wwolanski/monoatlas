@@ -2,11 +2,19 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
 import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
-
-import { routeWorkspacePage } from "./server/workspace-routes.ts";
+import { resolveWorkspacePage } from "@repoatlas/workspace-routes";
 
 const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) => {
-  if (!routeWorkspacePage(request, response, "structure")) next();
+  if (request.method === "GET" || request.method === "HEAD") {
+    const page = resolveWorkspacePage(request.url ?? "/", "structure");
+    if (page?.kind === "redirect") {
+      response.writeHead(page.status, { location: page.url });
+      response.end();
+      return;
+    }
+    if (page) request.url = page.url;
+  }
+  next();
 };
 
 const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());

@@ -1,0 +1,27 @@
+workspaceId: server
+profile: { id: node-server, version: 1 }
+units: []
+architecture:
+  profile: module-layered
+  version: 1
+  directories:
+    source: src
+    units: src/modules
+    tests: tests
+    shared: src/shared
+    bootstrap: src/app/bootstrap
+    assembly: src/app/assembly
+    plugins: src/app/plugins
+  layers:
+    domain: domain
+    application: application
+    infrastructure: infrastructure
+    composition: composition
+    presentation: presentation
+  modules: {}
+  entries:
+    assembly: index.ts
+    application: application/index.ts
+testing: null
+scaffolding: null
+rules: {}

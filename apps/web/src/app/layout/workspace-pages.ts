@@ -1,4 +1,4 @@
-import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
+import { workspaceRoutes } from "@repoatlas/workspace-routes";
 
 export const workspacePages = {
   structure: { href: workspaceRoutes.structure, label: "Structure", main: "Repository explorer", sidebar: "Configuration" },

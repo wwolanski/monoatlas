@@ -27,3 +27,23 @@ cli:
     allowedDependencies: [ "@repoatlas/analyzer" ]
     enforcePublicImports: true
     typeLocality: false
+workspace-routes:
+  workspaceId: workspace-routes
+  name: "@repoatlas/workspace-routes"
+  capabilities: [ browser, node ]
+  contract:
+    kind: pure
+    distribution: source
+    entries:
+      ".":
+        source: src/index.ts
+        capabilities: [ browser, node ]
+        kind: runtime
+  policy:
+    enabled: true
+    layout: flat
+    layers: *package-layers
+    sourceEntrypoints: [ src/index.ts ]
+    allowedDependencies: []
+    enforcePublicImports: true
+    typeLocality: false

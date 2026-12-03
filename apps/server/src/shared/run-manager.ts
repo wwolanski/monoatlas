@@ -4,6 +4,8 @@ import { createWriteStream, promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
+import type { RunRecord } from "./run-manager.types.ts";
+
 const MAX_QUEUED_RUNS = 8;
 const MAX_RETAINED_RUNS = 8;
 const MAX_OUTPUT_TAIL_BYTES = 128 * 1024;
@@ -11,43 +13,9 @@ const MAX_OUTPUT_FILE_BYTES = 64 * 1024 * 1024;
 const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 const CANCEL_GRACE_MS = 3000;
 
-type RunState = "queued" | "running" | "completed" | "cancelled";
-export type OutputName = "stdout" | "stderr";
+type CapturedOutput = RunRecord["stdout"];
 
-interface CapturedOutput {
-  file: string;
-  stream: ReturnType<typeof createWriteStream>;
-  tail: Buffer;
-  bytes: number;
-  fileBytes: number;
-  truncated: boolean;
-  fileTruncated: boolean;
-  error?: string;
-}
-
-export interface RunRecord {
-  id: string;
-  args: string[];
-  stdin?: string;
-  cancellationReason?: string;
-  state: RunState;
-  startedAt: string;
-  finishedAt?: string;
-  exitCode?: number | null;
-  signal?: NodeJS.Signals | null;
-  child?: ChildProcess;
-  timeout?: NodeJS.Timeout;
-  killTimeout?: NodeJS.Timeout;
-  cancelled: boolean;
-  settling: boolean;
-  statusRevision: number;
-  stdout: CapturedOutput;
-  stderr: CapturedOutput;
-  settled: Promise<void>;
-  resolveSettled: () => void;
-}
-
-export interface RunManagerOptions {
+interface RunManagerOptions {
   repositoryRoot: string;
   cliPath: string;
   outputDirectory?: string;

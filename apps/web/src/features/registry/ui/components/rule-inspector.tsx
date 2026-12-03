@@ -1,9 +1,9 @@
 
 import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
+import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { ArrowUpRight, Lightbulb, Wrench } from "lucide-react";
 import { memo, type ReactElement, type ReactNode } from "react";
 
-import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 import { EmptyState, StatusBadge } from "@web/shared/ui/components/fields.js";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";

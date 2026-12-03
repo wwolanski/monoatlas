@@ -1,11 +1,10 @@
 /*
- * @scenario-id web-workspace-local-cli-server
- * @targets application:web
+ * @scenario-id server-workspace-local-cli
+ * @targets application:server
  * @scenario serves a loopback workspace and runs canonical CLI arguments in its selected repository root
  * @flow HTTP request → local RepoAtlas workspace runner → captured command result.
  * @expect browser requests stay origin-bound and CLI output, status and cancellation remain available
  */
-// @vitest-environment node
 
 import assert from "node:assert/strict";
 import { request as httpRequest } from "node:http";
@@ -14,7 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "vitest";
 
-import { createWorkspaceServer, type WorkspaceServerHandle } from "../../server/workspace.ts";
+import { createWorkspaceServer } from "../../src/app/assembly/workspace.ts";
+
+type WorkspaceServerHandle = Awaited<ReturnType<typeof createWorkspaceServer>>;
 
 const temporaryDirectories: string[] = [];
 const handles: WorkspaceServerHandle[] = [];
@@ -55,7 +56,7 @@ async function submittedRunId(response: Response): Promise<string> {
 }
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "repoatlas-web-server-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "repoatlas-server-test-"));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -123,7 +124,7 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
   return { handle, origin, token: handle.token, root };
 }
 
-function apiHeaders(origin: string, token: string): HeadersInit {
+function apiHeaders(origin: string, token: string): Record<string, string> {
   return { origin, "x-repoatlas-token": token };
 }
 

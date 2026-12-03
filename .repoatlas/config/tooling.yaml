@@ -19,19 +19,24 @@ ignores:
 typescript:
   manifest:
     - apps/web/src/**/*.ts
-    - apps/web/server/**/*.ts
     - apps/web/src/**/*.tsx
     - apps/web/tests/**/*.ts
     - apps/web/tests/**/*.tsx
     - apps/web/*.config.ts
+    - apps/server/src/**/*.ts
+    - apps/server/tests/**/*.ts
     - packages/analyzer/src/**/*.d.ts
     - packages/cli/src/**/*.d.ts
+    - packages/workspace-routes/src/**/*.ts
+    - packages/workspace-routes/tests/**/*.ts
   defaultProjectFiles: []
   projects: &typescript-projects
     - apps/web/tsconfig.json
     - apps/web/tsconfig.tools.json
+    - apps/server/tsconfig.json
     - packages/analyzer/tsconfig.json
     - packages/cli/tsconfig.json
+    - packages/workspace-routes/tsconfig.json
   lintProject: .repoatlas/tsconfig.eslint.json
 typeLocality:
   ignoredPrefixes: []

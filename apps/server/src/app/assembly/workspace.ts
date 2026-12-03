@@ -1,17 +1,16 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { findPackageJSON } from "node:module";
 import { createReadStream, promises as fs } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { dirname, isAbsolute, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { sep } from "node:path";
 
-import { WorkspaceRunManager, type OutputName, type RunRecord } from "./run-manager.ts";
-import { requestAuthority, sendText, serveStatic, writeSecurityHeaders } from "./static-files.ts";
+import { WorkspaceRunManager } from "../../shared/run-manager.ts";
+import type { RunRecord } from "../../shared/run-manager.types.ts";
+import { requestAuthority, sendText, serveStatic, writeSecurityHeaders } from "../../shared/static-files.ts";
 
 const MAX_DESIGN_BYTES = 4 * 1024 * 1024;
 const MAX_BODY_BYTES = 2 * MAX_DESIGN_BYTES + 1024 * 1024;
 
-export interface WorkspaceServerOptions {
+interface WorkspaceServerOptions {
   repositoryRoot: string;
   staticRoot: string;
   cliPath: string;
@@ -21,8 +20,7 @@ export interface WorkspaceServerOptions {
   outputDirectory?: string;
   maxOutputFileBytes?: number;
 }
-
-export interface WorkspaceServerHandle {
+interface WorkspaceServerHandle {
   server: Server;
   token: string;
   close(): Promise<void>;
@@ -91,7 +89,7 @@ function matchesIfNoneMatch(value: string | string[] | undefined, etag: string):
   });
 }
 
-function sendRunOutput(response: ServerResponse, run: RunRecord, stream: OutputName): void {
+function sendRunOutput(response: ServerResponse, run: RunRecord, stream: "stdout" | "stderr"): void {
   const output = run[stream];
   if (output.error) {
     sendJson(response, 500, { error: `Could not persist ${stream} output: ${output.error}` });
@@ -284,58 +282,4 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       await Promise.all([serverClosed, runs.close()]);
     },
   };
-}
-
-function parseArguments(argv: string[]): { repositoryRoot: string; port: number } {
-  let repositoryRoot = process.cwd();
-  let port = 0;
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === "--root") {
-      const value = argv[index + 1];
-      if (!value || value.startsWith("--")) throw new Error("--root requires a repository directory.");
-      repositoryRoot = isAbsolute(value) ? value : resolve(value);
-      index += 1;
-    } else if (argument === "--port") {
-      const value = Number(argv[index + 1]);
-      if (!Number.isInteger(value) || value < 0 || value > 65535) throw new Error("--port must be an integer from 0 to 65535.");
-      port = value;
-      index += 1;
-    } else if (argument === "--help") {
-      process.stdout.write("Usage: npm run workspace:web -- [--root DIRECTORY] [--port PORT]\n");
-      process.exit(0);
-    } else {
-      throw new Error(`Unknown option: ${argument}`);
-    }
-  }
-  return { repositoryRoot, port };
-}
-
-async function cliBinPath(importer: string): Promise<string> {
-  const manifestPath = findPackageJSON("@repoatlas/cli", importer);
-  if (!manifestPath) throw new Error("Could not resolve the installed @repoatlas/cli package.");
-  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as { bin?: string | Record<string, string> };
-  const binPath = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.repoatlas;
-  if (!binPath) throw new Error("The installed @repoatlas/cli package does not declare its repoatlas executable.");
-  return resolve(dirname(manifestPath), binPath);
-}
-
-async function startFromCommandLine(): Promise<void> {
-  const { repositoryRoot, port } = parseArguments(process.argv.slice(2));
-  const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const staticRoot = resolve(webRoot, "../../dist/web");
-  const cliPath = await cliBinPath(import.meta.url);
-  const handle = await createWorkspaceServer({ repositoryRoot, staticRoot, cliPath, port });
-  const { host: addressHost, port: addressPort } = handle.address();
-  process.stdout.write(`RepoAtlas workspace for ${repositoryRoot} at http://${addressHost}:${addressPort}\n`);
-  const shutdown = () => { void handle.close().finally(() => process.exit(0)); };
-  process.once("SIGINT", shutdown);
-  process.once("SIGTERM", shutdown);
-}
-
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
-  void startFromCommandLine().catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
-  });
 }

@@ -1,9 +1,8 @@
 
 import { Cross2Icon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
 import { Badge, Button, Dialog, IconButton, Link, Tooltip } from "@radix-ui/themes";
+import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { type ReactElement } from "react";
-
-import { workspaceRoutes } from "@web/shared/lib/workspace-routes.js";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
 import styles from "@web/features/registry/ui/components/registry-page.module.css";

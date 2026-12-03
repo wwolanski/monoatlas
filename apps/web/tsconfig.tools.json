@@ -20,7 +20,6 @@
   "include": [
     "vite.config.ts",
     "playwright.config.ts",
-    "server/**/*.ts",
     "tests/**/*.ts",
     "tests/**/*.tsx"
   ]
