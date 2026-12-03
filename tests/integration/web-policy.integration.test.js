@@ -68,37 +68,55 @@ describe("RepoAtlas web policy dogfooding", () => {
       'import { selectConfiguration } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";\nexport { selectConfiguration };\n',
     );
 
-    expect(appMessages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
-    expect(featureMessages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
+    expect(appMessages.filter(({ ruleId }) => ruleId === "local/public-entrypoint-only")).toHaveLength(0);
+    expect(featureMessages.filter(({ ruleId }) => ruleId === "local/no-self-public-entrypoint-import")).toHaveLength(0);
   });
 
-  it("rejects cross-feature alias, relative, dynamic, require, type-only, and re-export dependencies", async () => {
-    const cases = [
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import "@web/features/seed-design/index.js";'],
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import "../../../seed-design/index.js";'],
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'const feature = import("@web/features/seed-design/index.js");'],
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'const feature = require("@web/features/seed-design/index.js");'],
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";'],
-      ["apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts", 'export { createSeedDesignStore } from "../../../seed-design/application/state/store/seed-design-store.js";'],
-    ];
+  it("enforces product feature composition and entrypoint rules in the configured web app", async () => {
+    const composedRoute = await lintWeb(
+      "apps/web/src/app/routes/structure-page.tsx",
+      'import "@web/features/seed-design/index.js";\n',
+    );
+    const featureToApplication = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      'import "@web/app/routes/structure-page.js";\n',
+    );
+    const deepFeatureImport = await lintWeb(
+      "apps/web/src/app/routes/structure-page.tsx",
+      'import "@web/features/seed-design/application/state/store/seed-design-store.js";\n',
+    );
+    const ownPublicEntrypoint = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      'import "@web/features/architecture-explorer/index.js";\n',
+    );
+    const ownInternalModule = await lintWeb(
+      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
+      'import styles from "@web/features/architecture-explorer/ui/components/styles.js";\n',
+    );
 
-    for (const [file, source] of cases) {
-      const messages = await lintWeb(file, source);
-      expect(messages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toEqual([
-        expect.objectContaining({
-          message: expect.stringContaining("WEB-001: feature \"architecture-explorer\" depends on feature \"seed-design\" directly"),
-        }),
-      ]);
+    expect(featureToApplication).toContainEqual(expect.objectContaining({
+      ruleId: "repoatlas-boundaries/dependencies",
+      message: expect.stringContaining("BOUNDARY-021: Feature modules must not depend on application composition."),
+    }));
+    expectControl(deepFeatureImport, "local/public-entrypoint-only", "BOUNDARY-007", "Cross-module deep import is forbidden.");
+    expectControl(ownPublicEntrypoint, "local/no-self-public-entrypoint-import", "BOUNDARY-016", "Module code must not import through its own public entrypoint.");
+    for (const messages of [composedRoute, ownInternalModule]) {
+      expect(messages.filter(({ message }) => /^BOUNDARY-(?:007|016|021):/.test(message))).toEqual([]);
     }
   });
 
-  it("ignores non-literal dynamic import references", async () => {
-    const messages = await lintWeb(
-      "apps/web/src/features/architecture-explorer/ui/model/tree-animation.ts",
-      "const featurePath = getFeaturePath();\nconst feature = import(featurePath);\n",
+  it("allows a feature to use another feature's public index and rejects its private files", async () => {
+    const publicImport = await lintWeb(
+      "apps/web/src/features/architecture-explorer/composition/architecture-explorer.tsx",
+      'import { SeedDesignFeature } from "@web/features/seed-design/index.js";\nvoid SeedDesignFeature;\n',
+    );
+    const deepImport = await lintWeb(
+      "apps/web/src/features/architecture-explorer/composition/architecture-explorer.tsx",
+      'import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";\nvoid createSeedDesignStore;\n',
     );
 
-    expect(messages.filter(({ ruleId }) => ruleId === "repoatlas-custom/web-feature-isolation")).toHaveLength(0);
+    expect(publicImport).toEqual([]);
+    expectControl(deepImport, "local/public-entrypoint-only", "BOUNDARY-007", "Cross-module deep import is forbidden.");
   });
 
   it("resolves the configured state owners and policies", () => {

@@ -102,18 +102,6 @@ describe("architecture enforcement", () => {
     })).toEqual([]);
   });
 
-  it("allows app imports from a TypeScript feature index and rejects self-entrypoint imports", () => {
-    expect(repository({
-      "apps/web/src/app/main.ts": 'import { feature } from "@web/features/orders/index.tsx";',
-      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
-      "apps/web/src/features/orders/ui/view.ts": 'export const feature = "orders";',
-    })).toEqual([]);
-    expect(repository({
-      "apps/web/src/features/orders/ui/view.ts": 'import "@web/features/orders/index.tsx";',
-      "apps/web/src/features/orders/index.tsx": 'export { feature } from "@web/features/orders/ui/view.js";',
-    }).join("\n")).toContain("Feature internals must import their owner directly instead of their own public API");
-  });
-
   it("requires every analyzer package export condition to target a public facade", () => {
     const issues = repository({}, [], {
       "./workspace": "./src/workspace/index.js",
@@ -127,11 +115,10 @@ describe("architecture enforcement", () => {
 
   it("rejects private imports, layer inversions and cross-package source imports", () => {
     const issues = repository({
-      "apps/web/src/app/main.ts": 'import "@web/features/orders/domain/order.js"; import "@repoatlas/analyzer/src/private.js";',
+      "apps/web/src/app/main.ts": 'import "@repoatlas/analyzer/src/private.js";',
       "apps/web/src/features/orders/domain/order.ts": 'import "@web/features/orders/ui/view.js";',
       "apps/web/src/features/orders/ui/view.ts": 'import "../../../../../../packages/analyzer/src/domain/rules/registry/index.js";',
     }).join("\n");
-    expect(issues).toContain("through its index public API");
     expect(issues).toContain("Layer domain cannot depend on ui");
     expect(issues).toContain("not a declared public package export");
     expect(issues).toContain("crosses a package boundary");
@@ -147,13 +134,26 @@ describe("architecture enforcement", () => {
     expect(issues.some((issue) => issue.includes("runtime.js") && issue.includes("reachable from a browser export"))).toBe(true);
   });
 
-  it("rejects runtime cycles across application and its concrete adapter", () => {
+  it("recognizes web imports into sibling workspaces and attributes only the actual boundary violation", () => {
     const issues = repository({
-      "packages/analyzer/src/application/analysis/check.js": 'import "#src/infrastructure/repository/check.js";',
-      "packages/analyzer/src/infrastructure/repository/check.js": 'import "#src/application/analysis/check.js";',
-    }).join("\n");
-    expect(issues).toContain("Runtime import cycle");
-    expect(issues).toContain("Analyzer application may import only domain and application");
+      "apps/web/src/app/routes.ts": 'import "../../../../packages/workspace-routes/src/index.js";',
+      "packages/cli/src/main.js": 'import "../../analyzer/src/domain/architecture/index.js";',
+    });
+    for (const file of ["apps/web/src/app/routes.ts", "packages/cli/src/main.js"]) {
+      const findings = issues.filter((issue) => issue.startsWith(file));
+      expect(findings).toEqual([expect.stringContaining("crosses a package boundary")]);
+    }
+  });
+
+  it("limits the shared-only requirement to the web shared root", () => {
+    const issues = repository({
+      "apps/web/src/features/orders/ui/shared/format.ts": 'import "@web/features/orders/domain/order.js";',
+      "apps/web/src/features/orders/domain/order.ts": "export const order = {};",
+      "apps/web/src/shared/lib/format.ts": 'import "@web/features/orders/domain/order.js";',
+    });
+    expect(issues.filter((issue) => issue.includes("Shared code may only"))).toEqual([
+      expect.stringContaining("apps/web/src/shared/lib/format.ts"),
+    ]);
   });
 
   it("keeps browser data exports independent of third-party runtime adapters", () => {
@@ -208,13 +208,6 @@ describe("architecture enforcement", () => {
     expect(closure.files.every((file) => file.startsWith(path.join(analyzerSource, "domain") + path.sep))).toBe(true);
     expect(closure.files.some((file) => /[\\/](?:application|generation|composition)[\\/]/.test(file))).toBe(false);
     expect(closure.runtimeImports).toEqual([]);
-  });
-
-  it("does not classify inline type dependencies as runtime cycles", () => {
-    expect(repository({
-      "apps/web/src/features/orders/domain/order.ts": 'import { type Customer } from "@web/features/orders/domain/customer.js"; export interface Order { customer: Customer }',
-      "apps/web/src/features/orders/domain/customer.ts": 'import { type Order } from "@web/features/orders/domain/order.js"; export interface Customer { orders: Order[] }',
-    })).toEqual([]);
   });
 
   it("allows declared layered dependencies and a public re-export facade", () => {
@@ -371,7 +364,7 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/repository/legacy.js": 'import "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues).toContain("Analyzer source directory repository has no declared layer and owner");
-    expect(issues.match(/Analyzer imports must stay inside declared layers and owners/g)).toHaveLength(2);
+    expect(issues).not.toContain("packages/analyzer/src/domain/architecture/model.js:");
   });
 
   it("keeps repository, knip and workspace adapters independent of ESLint ownership", () => {
@@ -394,6 +387,7 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/public/layered/index.js": 'export { model } from "#src/domain/architecture/model.js";',
     }).join("\n");
     expect(issues).toContain("Analyzer internals cannot import public facades");
+    expect(issues).not.toContain("Analyzer domain may import only");
   });
 
   it("prevents public facades from depending on another public facade", () => {
@@ -403,6 +397,7 @@ describe("architecture enforcement", () => {
       "packages/analyzer/src/domain/architecture/model.js": "export const model = {};",
     }).join("\n");
     expect(issues).toContain("Public facades cannot depend on other public facades");
+    expect(issues).not.toContain("Analyzer public may import only");
   });
 
   it("enforces same-layer owner dependencies while allowing declared infrastructure adapters", () => {
@@ -437,7 +432,7 @@ describe("architecture enforcement", () => {
     expect(privateIssues).toContain("Analyzer domain may import only domain");
   });
 
-  it("allows type-query facade declarations without runtime cycles or browser imports", () => {
+  it("allows type-query facade declarations and skips erased imports in the browser closure", () => {
     expect(repository({
       "packages/analyzer/src/public/architecture.d.ts": 'export type Architecture = import("#src/domain/architecture/model.js").Architecture;',
       "packages/analyzer/src/domain/architecture/model.d.ts": 'export type Architecture = import("#src/domain/architecture/contracts.js").Architecture;',

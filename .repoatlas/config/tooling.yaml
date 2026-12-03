@@ -73,4 +73,5 @@ rules:
   DEPS-001: *knip-gate
   DEPS-002: *knip-gate
   DEPS-004: *knip-gate
+  DEPS-005: { enabled: true, severity: error, options: {}, exceptions: [] }
 reviewedDynamicLoads: !include config/reviewed-dynamic-loads.yaml

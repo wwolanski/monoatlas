@@ -10,8 +10,8 @@ const config = {
 
 describe("static policy control comparison", () => {
   it("preserves custom public IDs for execution-time merged registry validation", () => {
-    expect(comparePolicyControls(config, { ...config, rules: { "WEB-001": false } }))
-      .toEqual([expect.objectContaining({ field: "rules.WEB-001", weakening: "yes", reasons: ["rule-disabled"] })]);
+    expect(comparePolicyControls(config, { ...config, rules: { "SELF-001": false } }))
+      .toEqual([expect.objectContaining({ field: "rules.SELF-001", weakening: "yes", reasons: ["rule-disabled"] })]);
   });
 
   it("rejects executor aliases with their public replacement before comparison", () => {
