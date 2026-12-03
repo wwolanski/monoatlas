@@ -16,6 +16,7 @@ const productionSections = ["dependencies", "peerDependencies", "optionalDepende
 const managedOwner = (owner) => owner?.kind === "application" || owner?.kind === "business-unit" || owner?.kind === "package";
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const text = (value) => typeof value === "string" && value.length > 0;
+const runtimeSourcePath = (value) => text(value) && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(value) && !/\.d\.[cm]?ts$/i.test(value);
 
 function declaredIn(manifest, sections, packageName) {
   return object(manifest) && sections.some((section) => object(manifest[section]) && Object.hasOwn(manifest[section], packageName));
@@ -39,16 +40,38 @@ function finding(ruleId, edge, details, chain) {
   };
 }
 
-function pathForCycle(edges) {
-  return edges[edges.length - 1];
-}
+function* cycleWitnesses(adjacency, targetForEdge) {
+  const visited = new Set();
+  const activeIndex = new Map();
 
-function canonicalCycle(nodes) {
-  const body = nodes.slice(0, -1);
-  if (body.length === 0) return null;
-  const rotations = body.map((_, index) => [...body.slice(index), ...body.slice(0, index)]);
-  rotations.sort((left, right) => left.join("\u0000").localeCompare(right.join("\u0000")));
-  return rotations[0].join("\u0000");
+  for (const start of adjacency.keys()) {
+    if (visited.has(start)) continue;
+    visited.add(start);
+    activeIndex.set(start, 0);
+    const stack = [{ node: start, outgoing: adjacency.get(start).values(), incoming: null }];
+
+    while (stack.length) {
+      const current = stack.at(-1);
+      const { value: edge, done } = current.outgoing.next();
+      if (done) {
+        activeIndex.delete(current.node);
+        stack.pop();
+        continue;
+      }
+      const target = targetForEdge(edge);
+      if (activeIndex.has(target)) {
+        const cycle = stack.slice(activeIndex.get(target));
+        yield {
+          nodes: [...cycle.map((frame) => frame.node), target],
+          edges: [...cycle.slice(1).map((frame) => frame.incoming), edge],
+        };
+      } else if (!visited.has(target)) {
+        visited.add(target);
+        activeIndex.set(target, stack.length);
+        stack.push({ node: target, outgoing: adjacency.get(target).values(), incoming: edge });
+      }
+    }
+  }
 }
 
 export function runtimeCycles(nodes, edges) {
@@ -61,37 +84,58 @@ export function runtimeCycles(nodes, edges) {
   }
   const findings = [];
   const seen = new Set();
-  const state = new Map();
-  const stack = [];
-  const route = [];
-  const visit = (current) => {
-    state.set(current, 1);
-    stack.push(current);
-    for (const edge of adjacency.get(current) ?? []) {
-      const repeatedAt = stack.indexOf(edge.toWorkspaceId);
-      if (repeatedAt >= 0) {
-        const cycleNodes = [...stack.slice(repeatedAt), edge.toWorkspaceId];
-        const key = canonicalCycle(cycleNodes);
-        if (key && !seen.has(key)) {
-          seen.add(key);
-          const cycleEdges = [...route.slice(repeatedAt), edge];
-          const label = cycleNodes.join(" -> ");
-          const steps = cycleEdges.map((item) => ({ path: item.path, line: item.line, specifier: item.specifier, target: item.target,
-            from: item.fromWorkspaceId, to: item.toWorkspaceId, conditions: item.conditions ?? [] }));
-          findings.push({ ...finding(RULE.cycles, pathForCycle(cycleEdges), `Runtime workspace dependency cycle: ${label}. Move the shared contract or behavior into a lower-level package.`, cycleNodes), steps });
-        }
-        continue;
-      }
-      if (state.get(edge.toWorkspaceId) === 2) continue;
-      route.push(edge);
-      visit(edge.toWorkspaceId);
-      route.pop();
+  for (const { nodes: cycleNodes, edges: cycleEdges } of cycleWitnesses(adjacency, (edge) => edge.toWorkspaceId)) {
+    // A DFS back edge closes at its active ancestor. Parallel imports can
+    // repeat this path, but the same traversal cannot rotate its start.
+    const key = JSON.stringify(cycleNodes);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const label = cycleNodes.join(" -> ");
+    const steps = cycleEdges.map((item) => ({ path: item.path, line: item.line, specifier: item.specifier, target: item.target,
+      from: item.fromWorkspaceId, to: item.toWorkspaceId, conditions: item.conditions ?? [] }));
+    findings.push({ ...finding(RULE.cycles, cycleEdges.at(-1),
+      `Runtime workspace dependency cycle: ${label}. Move the shared contract or behavior into a lower-level package.`, cycleNodes), steps });
+  }
+  return findings;
+}
+
+function sourceCycleSteps(edges, host) {
+  return edges.map((edge) => ({
+    path: edge.path,
+    line: edge.line,
+    column: edge.column,
+    specifier: edge.specifier,
+    target: edge.sourceTarget,
+    from: edge.path,
+    to: edge.sourceTarget,
+    host,
+    conditions: edge.conditions ?? [],
+  }));
+}
+
+function runtimeSourceCycles(nodes, edges) {
+  const graphs = new Map();
+  for (const edge of edges) {
+    const workspaceId = edge.fromWorkspaceId;
+    const workspace = nodes.get(workspaceId);
+    if (edge.runtime !== "value" || edge.status !== "resolved" || edge.testOnly === true || edge.toolingConfig === true ||
+        edge.asset === true || !text(edge.host) || workspaceId !== edge.toWorkspaceId || !workspace?.managed || !managedOwner(workspace.owner) ||
+        !runtimeSourcePath(edge.path) || !runtimeSourcePath(edge.sourceTarget)) continue;
+    const key = `${edge.host}\0${workspaceId}`;
+    if (!graphs.has(key)) graphs.set(key, { host: edge.host, workspaceId, adjacency: new Map() });
+    const graph = graphs.get(key).adjacency;
+    if (!graph.has(edge.path)) graph.set(edge.path, []);
+    if (!graph.has(edge.sourceTarget)) graph.set(edge.sourceTarget, []);
+    graph.get(edge.path).push(edge);
+  }
+  const findings = [];
+  for (const { host, workspaceId, adjacency } of graphs.values()) {
+    for (const { nodes: chain, edges: edgesInCycle } of cycleWitnesses(adjacency, (edge) => edge.sourceTarget)) {
+      const label = chain.join(" -> ");
+      const cycleFinding = finding(RULE.cycles, edgesInCycle.at(-1),
+        `Runtime source dependency cycle in workspace ${workspaceId} (${host}): ${label}.`, chain);
+      findings.push({ ...cycleFinding, steps: sourceCycleSteps(edgesInCycle, host) });
     }
-    stack.pop();
-    state.set(current, 2);
-  };
-  for (const start of adjacency.keys()) {
-    if (!state.has(start)) visit(start);
   }
   return findings;
 }
@@ -172,7 +216,7 @@ export function evaluateWorkspaceGraphResult(graph) {
     }
   }
 
-  findings.push(...runtimeCycles(nodes, edges));
+  findings.push(...runtimeCycles(nodes, edges), ...runtimeSourceCycles(nodes, edges));
   const packageContracts = evaluatePackageContractGraph(graph);
   findings.push(...packageContracts.findings);
   return { findings, unknown: packageContracts.unknown };

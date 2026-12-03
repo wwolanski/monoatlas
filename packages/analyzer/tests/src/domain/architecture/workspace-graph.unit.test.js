@@ -145,6 +145,90 @@ describe("workspace graph rule evaluation", () => {
     expect(ids([runtimeA, { ...runtimeB, fromWorkspaceId: "unmanaged", fromOwner: null }])).toEqual(["BOUNDARY-043"]);
   });
 
+  it("reports resolved executing source cycles within managed workspaces per host", () => {
+    const sourceA = edge({ path: "packages/contracts/src/a.js", sourceTarget: "packages/contracts/src/b.js",
+      fromWorkspaceId: "contracts", toWorkspaceId: "contracts", host: "node", runtime: "value", line: 2 });
+    const sourceB = edge({ path: "packages/contracts/src/b.js", sourceTarget: "packages/contracts/src/a.js",
+      fromWorkspaceId: "contracts", toWorkspaceId: "contracts", host: "node", runtime: "value", line: 3 });
+    const findings = evaluateWorkspaceGraph({ nodes, edges: [sourceA, sourceB] }).filter(({ ruleId }) => ruleId === "DEPS-005");
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      path: "packages/contracts/src/b.js",
+      line: 3,
+      chain: ["packages/contracts/src/a.js", "packages/contracts/src/b.js", "packages/contracts/src/a.js"],
+      steps: [
+        { path: "packages/contracts/src/a.js", target: "packages/contracts/src/b.js", host: "node" },
+        { path: "packages/contracts/src/b.js", target: "packages/contracts/src/a.js", host: "node" },
+      ],
+    });
+
+    const browserEdges = [sourceA, sourceB].map((item) => ({ ...item, host: "browser" }));
+    expect(evaluateWorkspaceGraph({ nodes, edges: [sourceA, sourceB, ...browserEdges] })
+      .filter(({ ruleId }) => ruleId === "DEPS-005")).toHaveLength(2);
+    expect(evaluateWorkspaceGraph({ nodes, edges: [sourceA, browserEdges[1]] })
+      .filter(({ ruleId }) => ruleId === "DEPS-005")).toEqual([]);
+    // An inline type modifier may still emit a runtime module load.
+    const self = { ...sourceA, sourceTarget: sourceA.path, kind: "type", runtime: "value" };
+    expect(evaluateWorkspaceGraph({ nodes, edges: [self] })).toContainEqual(
+      expect.objectContaining({ ruleId: "DEPS-005", chain: [self.path, self.path] }),
+    );
+  });
+
+  it("excludes nonexecuting, unresolved, test, tooling, asset, and cross-workspace source edges from file cycles", () => {
+    const sourceA = edge({ path: "packages/contracts/src/a.js", sourceTarget: "packages/contracts/src/b.js",
+      fromWorkspaceId: "contracts", toWorkspaceId: "contracts", host: "node", runtime: "value" });
+    const sourceB = edge({ path: "packages/contracts/src/b.js", sourceTarget: "packages/contracts/src/a.js",
+      fromWorkspaceId: "contracts", toWorkspaceId: "contracts", host: "node", runtime: "value" });
+    const excluded = [
+      { ...sourceA, runtime: "erased" },
+      { ...sourceA, kind: "type", runtime: "unknown" },
+      { ...sourceA, status: "unknown" },
+      { ...sourceA, testOnly: true },
+      { ...sourceA, toolingConfig: true },
+      { ...sourceA, asset: true },
+      { ...sourceA, sourceTarget: "packages/contracts/src/image.svg" },
+      { ...sourceA, toWorkspaceId: "shared" },
+      { ...sourceA, fromWorkspaceId: "unmanaged", toWorkspaceId: "unmanaged" },
+    ];
+    for (const firstEdge of excluded) {
+      expect(evaluateWorkspaceGraph({ nodes, edges: [firstEdge, sourceB] }).filter(({ ruleId }) => ruleId === "DEPS-005")).toEqual([]);
+    }
+  });
+
+  it("walks large source-cycle graphs without recursive traversal", () => {
+    const count = 5000;
+    const sourceEdges = Array.from({ length: count }, (_, index) => {
+      const current = `packages/contracts/src/module-${String(index).padStart(4, "0")}.js`;
+      const next = `packages/contracts/src/module-${String((index + 1) % count).padStart(4, "0")}.js`;
+      return edge({ path: current, sourceTarget: next, fromWorkspaceId: "contracts", toWorkspaceId: "contracts",
+        host: "node", runtime: "value" });
+    });
+    const findings = evaluateWorkspaceGraph({ nodes, edges: sourceEdges }).filter(({ ruleId }) => ruleId === "DEPS-005");
+    expect(findings).toHaveLength(1);
+    expect(findings[0].chain).toHaveLength(count + 1);
+  });
+
+  it("walks deep acyclic source graphs and starts a separate cycle from another root", () => {
+    const count = 5000;
+    const acyclic = Array.from({ length: count }, (_, index) => edge({
+      path: `packages/contracts/src/module-${index}.js`,
+      sourceTarget: `packages/contracts/src/module-${index + 1}.js`,
+      fromWorkspaceId: "contracts",
+      toWorkspaceId: "contracts",
+      host: "node",
+      runtime: "value",
+    }));
+    const secondRoot = [
+      edge({ path: "apps/server/src/a.js", sourceTarget: "apps/server/src/b.js", fromWorkspaceId: "server", toWorkspaceId: "server",
+        host: "node", runtime: "value" }),
+      edge({ path: "apps/server/src/b.js", sourceTarget: "apps/server/src/a.js", fromWorkspaceId: "server", toWorkspaceId: "server",
+        host: "node", runtime: "value" }),
+    ];
+    const findings = evaluateWorkspaceGraph({ nodes, edges: [...acyclic, ...secondRoot] }).filter(({ ruleId }) => ruleId === "DEPS-005");
+    expect(findings).toHaveLength(1);
+    expect(findings[0].chain).toEqual(["apps/server/src/a.js", "apps/server/src/b.js", "apps/server/src/a.js"]);
+  });
+
   it("returns no findings for malformed graph envelopes and tolerates incomplete edges", () => {
     expect(evaluateWorkspaceGraph(null)).toEqual([]);
     expect(evaluateWorkspaceGraph({ nodes: [], edges: [null, {}, { status: "unknown" }] })).toEqual([]);

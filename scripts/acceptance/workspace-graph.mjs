@@ -259,6 +259,29 @@ function assertGraphEdge(result, file, packageName, status) {
     `Expected ${status} graph edge ${file} -> ${packageName}; saw ${JSON.stringify(result.graph.edges)}`);
 }
 
+function assertFileCycle(result, paths) {
+  const cycles = result.diagnostics.filter(({ ruleId }) => ruleId === "DEPS-005");
+  const cycle = cycles.find(({ evidence }) => evidence?.steps?.some((step) =>
+    step.path === paths[0] && step.target === paths[1]));
+  assert.ok(cycle, `Expected a DEPS-005 file cycle; saw ${JSON.stringify(cycles)}`);
+  const host = cycle.evidence.steps[0].host;
+  assert.equal(cycle.severity, "warning");
+  assert.match(cycle.message, /workspace contracts/i,
+    `${host} DEPS-005 must identify the owning managed workspace`);
+  assert.deepEqual(cycle.evidence.chain, [paths[0], paths[1], paths[0]],
+    `${host} DEPS-005 must identify a closed repository-relative file path chain`);
+  assert.deepEqual(cycle.evidence.steps.map(({ path: file, target }) => [file, target]), [
+    [paths[0], paths[1]],
+    [paths[1], paths[0]],
+  ], `${host} DEPS-005 must identify each resolved import edge in the cycle`);
+  assert.ok(cycle.evidence.steps.every(({ from, to, path: file, target }) =>
+    paths.includes(from) && paths.includes(to) && file === from && target === to),
+  "file-cycle steps must identify both endpoints inside the same managed workspace");
+  assert.ok(cycles.every(({ evidence }) => evidence?.chain?.every((entry) => entry.startsWith("packages/contracts/src/"))),
+    `Expected no separate workspace-level cycle; saw ${JSON.stringify(cycles)}`);
+  return cycle;
+}
+
 function managerCommand(manager, args) {
   return [...(manager.prefix ?? []), ...args];
 }
@@ -346,6 +369,51 @@ try {
       assertGraphEdge(result, clientSource, "@example/contracts", "resolved");
     });
 
+    const cyclePaths = ["packages/contracts/src/cycle-a.ts", "packages/contracts/src/cycle-b.ts"];
+    const ruleInspection = cliCommand(cli, root, root, ["inspect-rule", "--workspace", "DEPS-005"]).json;
+    assert.equal(ruleInspection.rule.id, "DEPS-005",
+      `${manager.id} installed consumer must expose DEPS-005 through rule inspection`);
+    write(root, cyclePaths[0], [
+      'import { cycleB } from "./cycle-b.js";',
+      "export interface CycleA { value: string }",
+      "export const cycleA = cycleB;",
+      "",
+    ].join("\n"));
+    write(root, cyclePaths[1], [
+      'import { cycleA } from "./cycle-a.js";',
+      "export const cycleB = cycleA;",
+      "",
+    ].join("\n"));
+    assertReadOnlyCheck((result) => {
+      const cycle = assertFileCycle(result, cyclePaths);
+      assert.equal(cycle.location.file, cyclePaths[1],
+        `${manager.id} the diagnostic must point to the closing import edge`);
+    });
+
+    const cycleConfigPath = ".repoatlas/config.yaml";
+    const cycleConfig = JSON.parse(fs.readFileSync(path.join(root, cycleConfigPath), "utf8"));
+    cycleConfig.tooling.rules["DEPS-005"] = false;
+    jsonFile(root, cycleConfigPath, cycleConfig);
+    assertReadOnlyCheck((result) => {
+      assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId === "DEPS-005"),
+        `${manager.id} disabling DEPS-005 must suppress its file-cycle diagnostic`);
+    });
+    delete cycleConfig.tooling.rules["DEPS-005"];
+    jsonFile(root, cycleConfigPath, cycleConfig);
+
+    write(root, cyclePaths[1], [
+      'import type { CycleA } from "./cycle-a.js";',
+      'export const cycleB = "ready";',
+      "export interface CycleB extends CycleA {}",
+      "",
+    ].join("\n"));
+    assertReadOnlyCheck((result) => {
+      assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId === "DEPS-005"),
+        `${manager.id} a type-only edge must break the same-workspace runtime file cycle`);
+      assert.ok(result.graph.edges.some((edge) => edge.path === cyclePaths[1] &&
+        (edge.runtime === "erased" || edge.kind === "type")),
+      `${manager.id} the second file must retain an observed erased type-import edge`);
+    });
     const clientManifestPath = "apps/client/package.json";
     const clientManifest = JSON.parse(fs.readFileSync(path.join(root, clientManifestPath), "utf8"));
     delete clientManifest.devDependencies.vitest;

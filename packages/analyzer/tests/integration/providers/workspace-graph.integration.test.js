@@ -90,6 +90,35 @@ describe("workspace graph diagnostic adapter", () => {
     expect(checkWorkspaceGraph({ graph: typeOnly }).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(false);
   });
 
+  it("reports controlled same-workspace source cycles with a host-specific file chain", () => {
+    const packageNode = nodes[2];
+    const sourceEdges = [
+      { ...graph.edges[0], path: "packages/contracts/src/a.js", line: 2, specifier: "./b.js", target: "packages/contracts/src/b.js",
+        sourceTarget: "packages/contracts/src/b.js", fromWorkspaceId: "contracts", toWorkspaceId: "contracts",
+        fromOwner: packageNode.owner, toOwner: packageNode.owner, host: "node", runtime: "value", packageName: null },
+      { ...graph.edges[0], path: "packages/contracts/src/b.js", line: 3, specifier: "./a.js", target: "packages/contracts/src/a.js",
+        sourceTarget: "packages/contracts/src/a.js", fromWorkspaceId: "contracts", toWorkspaceId: "contracts",
+        fromOwner: packageNode.owner, toOwner: packageNode.owner, host: "node", runtime: "value", packageName: null },
+    ];
+    const sourceGraph = { nodes, edges: sourceEdges };
+    const diagnostics = checkWorkspaceGraph({ graph: sourceGraph, root: "/repo" });
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]).toMatchObject({
+      ruleId: "DEPS-005",
+      severity: "warning",
+      location: { file: "packages/contracts/src/b.js", line: 3 },
+      evidence: {
+        chain: ["packages/contracts/src/a.js", "packages/contracts/src/b.js", "packages/contracts/src/a.js"],
+        steps: [
+          { path: "packages/contracts/src/a.js", target: "packages/contracts/src/b.js", host: "node" },
+          { path: "packages/contracts/src/b.js", target: "packages/contracts/src/a.js", host: "node" },
+        ],
+      },
+    });
+    expect(checkWorkspaceGraph({ graph: sourceGraph, root: "/repo", rules: { "DEPS-005": false } })).toEqual([]);
+    expect(checkWorkspaceGraph({ graph: sourceGraph, root: "/repo", rules: { "DEPS-005": { exceptions: ["packages/contracts/**"] } } })).toEqual([]);
+  });
+
   it("rejects undeclared adapter options rather than silently ignoring controls", () => {
     expect(() => checkWorkspaceGraph({ graph, rules: { "DEPS-015": { options: { scope: "all" } } } }))
       .toThrow(/DEPS-015.*options does not accept options/);

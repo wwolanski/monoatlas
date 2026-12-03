@@ -41,7 +41,8 @@ describe("DEPS-015 productionDependency", () => {
       expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
     ]));
     expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: "workspaceGraph.edges[]", role: "dependency-edge" }),
+      expect.objectContaining({ path: "workspaceGraph.edges[]", role: "dependency-edge",
+        description: expect.stringContaining("source edges are grouped by host") }),
     ]));
     expect(inspection.configuration.defaults.severity).toBe("warning");
   });

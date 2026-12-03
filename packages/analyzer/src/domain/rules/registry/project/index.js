@@ -134,8 +134,8 @@ export const projectMessages = {
   unresolvedImports: knipConfigured(unresolvedImports),
   circularDependencies: withProjectionLimitation(withConfigurationInputs(circularDependencies, [...knipInputs,
     { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Managed application/package owners select the native runtime-cycle graph." },
-    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "The native graph uses resolved value edges for runtime cycles; type-only edges remain distinct and are not reported by this executor." },
-  ]), "Knip v1 and the native workspace graph check dependency cycles within their declared scopes. The native executor reports complete cycles among managed workspaces using resolved value edges only; it does not report type-only cycles."),
+    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "The native graph uses resolved runtime value edges for cycle witnesses. Same-workspace source edges are grouped by host; test, tooling, asset, erased and unresolved edges are excluded." },
+  ]), "Knip v1 and the native workspace graph check dependency cycles within their declared scopes. The native executor reports workspace cycles and source-file cycle witness paths within managed applications and packages. Type-only cycles are not reported."),
   sourceDirectory: withProjectionLimitation(withConfigurationInputs(
     sourceDirectory,
     sourceDirectoryInputs,
