@@ -7,7 +7,7 @@ import ts from "typescript";
 
 const slash = (value) => value.split(path.sep).join("/");
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
-const literal = (node) => ts.isStringLiteralLike(node) ? node.text : null;
+const literal = (node) => node && ts.isStringLiteralLike(node) ? node.text : null;
 function ownerReference(owner) {
   if (owner?.applicationId) return `application:${owner.applicationId}`;
   if (owner?.packageId) return `package:${owner.packageId}`;
@@ -16,26 +16,28 @@ function ownerReference(owner) {
 }
 
 function imports(sourceFile) {
-  const mocks = new Set();
-  const childProcessCalls = new Set();
-  const fileUrlConversions = new Set();
+  const mocks = new Map();
+  const childProcessCalls = new Map();
+  const fileUrlConversions = new Map();
   for (const statement of sourceFile.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const module = statement.moduleSpecifier.text;
     const clause = statement.importClause;
     const bindings = clause?.namedBindings;
     if (module === "vitest" && bindings && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) if ((element.propertyName?.text ?? element.name.text) === "vi") mocks.add(element.name.text);
+      for (const element of bindings.elements) if ((element.propertyName?.text ?? element.name.text) === "vi") mocks.set(element.name.text, statement);
     }
     if (["node:child_process", "child_process"].includes(module) && bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) {
         const imported = element.propertyName?.text ?? element.name.text;
-        if (["spawn", "spawnSync", "execFile", "execFileSync", "fork"].includes(imported)) childProcessCalls.add(element.name.text);
+        if (["spawn", "spawnSync", "execFile", "execFileSync", "fork"].includes(imported)) {
+          childProcessCalls.set(element.name.text, { statement, command: imported });
+        }
       }
     }
     if (module === "node:url" && bindings && ts.isNamedImports(bindings)) {
       for (const element of bindings.elements) if ((element.propertyName?.text ?? element.name.text) === "fileURLToPath") {
-        fileUrlConversions.add(element.name.text);
+        fileUrlConversions.set(element.name.text, statement);
       }
     }
   }
@@ -80,6 +82,7 @@ function localDeclaration(reference, name) {
 }
 
 function staticEntrypointValue(node, source, bindings, root, file, seen = new Set()) {
+  if (!node) return null;
   const direct = literal(node);
   if (direct !== null) return direct;
   if (ts.isIdentifier(node) && !seen.has(node.text)) {
@@ -91,8 +94,9 @@ function staticEntrypointValue(node, source, bindings, root, file, seen = new Se
     }
     return null;
   }
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !bindings.fileUrlConversions.has(node.expression.text) ||
-      !ts.isImportDeclaration(localDeclaration(node.expression, node.expression.text) ?? node.expression) ||
+  const fileUrlImport = ts.isCallExpression(node) && ts.isIdentifier(node.expression)
+    ? bindings.fileUrlConversions.get(node.expression.text) : null;
+  if (!fileUrlImport || localDeclaration(node.expression, node.expression.text) !== fileUrlImport ||
       node.arguments.length !== 1 || !ts.isNewExpression(node.arguments[0])) return null;
   const url = node.arguments[0];
   if (!ts.isIdentifier(url.expression) || url.expression.text !== "URL" || localDeclaration(url.expression, "URL") || url.arguments?.length !== 2 ||
@@ -107,15 +111,36 @@ function workspaceEntrypoint(system, suite, root, file, source, bindings, comman
   let target = null;
   if (command === "fork") target = staticEntrypointValue(args[0], source, bindings, root, file.path);
   else if (args[1] && ts.isArrayLiteralExpression(args[1])) {
-    const entries = args[1].elements.map((entry) => staticEntrypointValue(entry, source, bindings, root, file.path));
-    target = entries.find((entry) => entry && /\.[cm]?[jt]sx?$/i.test(entry)) ?? null;
+    const executable = args[0];
+    const processNode = executable && ts.isPropertyAccessExpression(executable) && executable.name.text === "execPath" &&
+      ts.isIdentifier(executable.expression) && executable.expression.text === "process" &&
+      !localDeclaration(executable.expression, "process");
+    if (!processNode && literal(executable) !== "node") return null;
+    const [first, afterSeparator] = args[1].elements;
+    const hasSeparator = literal(first) === "--";
+    target = staticEntrypointValue(hasSeparator ? afterSeparator : first, source, bindings, root, file.path);
+    if (!target || (!hasSeparator && target.startsWith("-")) || !/\.[cm]?[jt]sx?$/i.test(target)) return null;
   }
   if (!target) return null;
-  const cwdProperty = options && ts.isObjectLiteralExpression(options)
-    ? options.properties.find((property) => ts.isPropertyAssignment(property) && property.name.getText() === "cwd") : null;
-  const cwd = cwdProperty && ts.isPropertyAssignment(cwdProperty) ? literal(cwdProperty.initializer) : null;
-  const base = cwd ? path.resolve(root, cwd) : path.resolve(root, suite?.cwd ?? ".");
-  const repoTarget = slash(path.relative(root, path.resolve(base, target)));
+  let cwd = null;
+  if (!path.isAbsolute(target) && options) {
+    if (!ts.isObjectLiteralExpression(options)) return null;
+    for (const property of options.properties) {
+      if (ts.isSpreadAssignment(property)) return null;
+      if (property.name && ts.isComputedPropertyName(property.name)) return null;
+      const propertyName = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))
+        ? property.name.text : null;
+      if (propertyName !== "cwd") continue;
+      if (!ts.isPropertyAssignment(property)) return null;
+      cwd = literal(property.initializer);
+      if (cwd === null) return null;
+    }
+  }
+  if (cwd === "") return null;
+  const suiteRoot = path.resolve(root, suite?.cwd ?? ".");
+  const base = cwd === null ? suiteRoot : path.resolve(suiteRoot, cwd);
+  const targetPath = path.resolve(base, target);
+  const repoTarget = slash(path.relative(root, targetPath));
   const owner = ownerForTarget(system, repoTarget);
   if (!owner) return null;
   return owner.owner.startsWith("application:") ? { owner: owner.owner } : { harness: true };
@@ -138,7 +163,7 @@ export function inspectTestingParticipants({ root, system, files = [], graph } =
   for (const file of files) {
     if (!(file.level === "integration" || file.level === "e2e")) continue;
     let source;
-    try { source = ts.createSourceFile(file.path, fs.readFileSync(path.resolve(root, file.path), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); }
+    try { source = ts.createSourceFile(file.path, fs.readFileSync(path.resolve(root, file.path), "utf8"), ts.ScriptTarget.Latest, true); }
     catch { source = null; }
     if (!source) {
       limitations.push({ capability: "participant-topology", path: file.path, unknown: true, reason: "Test source could not be read for participant fact recognition." });
@@ -161,9 +186,13 @@ export function inspectTestingParticipants({ root, system, files = [], graph } =
     const visit = (node) => {
       if (ts.isCallExpression(node)) {
         const expression = node.expression;
-        if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression) && bindings.mocks.has(expression.expression.text) &&
+        const mockImport = ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)
+          ? bindings.mocks.get(expression.expression.text) : null;
+        if (mockImport && localDeclaration(expression.expression, expression.expression.text) === mockImport &&
             ["mock", "doMock"].includes(expression.name.text)) {
-          const specifier = literal(node.arguments[0]);
+          const argument = node.arguments[0];
+          const specifier = literal(argument) ?? (argument && ts.isCallExpression(argument) &&
+            argument.expression.kind === ts.SyntaxKind.ImportKeyword ? literal(argument.arguments[0]) : null);
           if (specifier !== null) {
             const localMatches = edges.filter((edge) => edge.specifier === specifier && edge.status === "resolved" && ownerReference(edge.toOwner));
             const knownOwners = localMatches.length
@@ -174,20 +203,25 @@ export function inspectTestingParticipants({ root, system, files = [], graph } =
             const owner = knownOwners.size === 1 ? [...knownOwners][0] : null;
             if (owner && owner !== file.owner) observations.push({ file: file.path, owner, kind: "mock",
               evidence: { kind: "mock-call", line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, specifier } });
-            else if (!owner) limitations.push({ capability: "participant-topology", path: file.path,
+            else if (!owner && !edges.some((edge) => edge.specifier === specifier && edge.status === "builtin")) limitations.push({ capability: "participant-topology", path: file.path,
               unknown: true,
               reason: `Mock target ${JSON.stringify(specifier)} does not resolve to one known business-unit owner.` });
-          }
+          } else limitations.push({ capability: "participant-topology", path: file.path, unknown: true,
+            reason: "A mock call has no statically attributable module target." });
         }
-        if (ts.isIdentifier(expression) && bindings.childProcessCalls.has(expression.text)) {
+        const childProcessImport = ts.isIdentifier(expression) ? bindings.childProcessCalls.get(expression.text) : null;
+        if (childProcessImport && localDeclaration(expression, expression.text) === childProcessImport.statement) {
+          const optionsIndex = childProcessImport.command === "fork" && node.arguments[1] &&
+            !ts.isArrayLiteralExpression(node.arguments[1]) ? 1 : 2;
           const observedOwner = workspaceEntrypoint(system, activeSuite, root, file, source, bindings,
-            expression.text, node.arguments, node.arguments[2]);
+            childProcessImport.command, node.arguments, node.arguments[optionsIndex]);
           if (observedOwner?.owner) observations.push({ file: file.path, owner: observedOwner.owner, kind: "real",
             evidence: { kind: "workspace-process-entrypoint", line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 } });
           else if (!observedOwner?.harness) limitations.push({ capability: "participant-topology", path: file.path, unknown: true,
             reason: "A recognized child-process API has no statically attributable workspace entrypoint." });
         }
-        if (ts.isIdentifier(expression) && expression.text === "fetch" && node.arguments.length && literal(node.arguments[0]) === null) {
+        if (ts.isIdentifier(expression) && expression.text === "fetch" && !localDeclaration(expression, "fetch") &&
+            node.arguments.length && literal(node.arguments[0]) === null) {
           limitations.push({ capability: "participant-topology", path: file.path,
             unknown: true,
             reason: "A fetch call uses a dynamic URL; its runtime participant owner cannot be established." });

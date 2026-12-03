@@ -88,6 +88,42 @@ describe("TEST-025 recognized participant facts", () => {
     expect(inspected.limitations.some(({ reason }) => reason.includes("dynamic URL"))).toBe(true);
   });
 
+  it("does not treat a mocked Node builtin as an unresolved workspace participant", () => {
+    const { root, system, file, filename } = fixture([
+      'import { vi } from "vitest";',
+      'import { spawn } from "node:child_process";',
+      'vi.mock("node:child_process");',
+      "void spawn;",
+      "",
+    ].join("\n"));
+    const graph = { edges: [{ path: filename, fromWorkspaceId: "client-workspace", host: "node",
+      specifier: "node:child_process", status: "builtin" }] };
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(result.findings).toEqual([]);
+    expect(inspected.limitations.filter(({ unknown }) => unknown === true)).toEqual([]);
+  });
+
+  it("ignores fetch, mock and process calls whose imported names are shadowed", () => {
+    const { root, system, file } = fixture([
+      'import { vi } from "vitest";',
+      'import { spawn } from "node:child_process";',
+      "function localCalls(fetch, vi, spawn) {",
+      '  fetch(process.env.SERVICE_URL);',
+      '  vi.mock("@example/catalog");',
+      '  spawn(process.execPath, ["../catalog/src/server.js"]);',
+      "}",
+      "",
+    ].join("\n"));
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+
+    expect(inspected.limitations.filter(({ unknown }) => unknown === true)).toEqual([]);
+    expect(inspected.observations).toEqual([]);
+  });
+
   it("keeps a mock target unknown when workspace edges disagree on its owner", () => {
     const { root, filename, system, file } = fixture([
       'import { vi } from "vitest";',
@@ -176,7 +212,9 @@ describe("TEST-025 recognized participant facts", () => {
   it("recognizes a real workspace process entrypoint from a literal child-process call", () => {
     const { root, system, file } = fixture([
       'import { spawn } from "node:child_process";',
+      'const identity = <T>(value: T) => value;',
       'spawn(process.execPath, ["../catalog/src/server.js"]);',
+      'void identity;',
       "",
     ].join("\n"));
     system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
@@ -188,13 +226,26 @@ describe("TEST-025 recognized participant facts", () => {
     expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
   });
 
+  it.each([
+    'spawn("echo", ["../catalog/src/server.js"]);',
+    'spawn(process.execPath, ["-e", "", "../catalog/src/server.js"]);',
+    'fork();',
+  ])("keeps a process participant unknown for %s", (call) => {
+    const { root, system, file } = fixture(`import { spawn, fork } from "node:child_process";\n${call}\n`);
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+
+    expect(inspected.observations).toEqual([]);
+    expect(inspected.limitations).toMatchObject([{ unknown: true }]);
+  });
+
   it("resolves a constant fileURLToPath fixture entrypoint to its owning application", () => {
     const { root, system, file } = fixture([
-      'import { fork } from "node:child_process";',
+      'import { fork as startServerProcess } from "node:child_process";',
       'import { fileURLToPath } from "node:url";',
       'function startServer() {',
       '  const fixturePath = fileURLToPath(new URL("../../../catalog/tests/fixtures/server.mts", import.meta.url));',
-      '  return fork(fixturePath);',
+      '  return startServerProcess(fixturePath, { cwd: process.env.TEST_CWD });',
       '}',
       "",
     ].join("\n"));
@@ -209,11 +260,59 @@ describe("TEST-025 recognized participant facts", () => {
     expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
   });
 
+  it("resolves a relative child cwd from the suite working directory", () => {
+    const { root, system, file } = fixture([
+      'import { spawn } from "node:child_process";',
+      'spawn(process.execPath, ["src/server.js"], { cwd: "../catalog" });',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+    fs.mkdirSync(path.join(root, "apps/catalog/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/catalog/src/server.js"), "export {};\n");
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toMatchObject([{ owner: "application:catalog", kind: "real" }]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "passed" });
+  });
+
   it("keeps a process participant unknown when its entrypoint is dynamic", () => {
     const { root, system, file } = fixture([
       'import { fork } from "node:child_process";',
       'const fixturePath = process.env.TEST_FIXTURE;',
       'fork(fixturePath);',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toEqual([]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown" });
+  });
+
+  it("keeps a process participant unknown when its cwd is dynamic", () => {
+    const { root, system, file } = fixture([
+      'import { fork } from "node:child_process";',
+      'fork("../catalog/src/server.js", [], { cwd: process.env.TEST_CWD });',
+      "",
+    ].join("\n"));
+    system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];
+
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    const result = evaluateTestingParticipants(system, { files: [file], ...inspected });
+
+    expect(inspected.observations).toEqual([]);
+    expect(result.findings[0]).toMatchObject({ ruleId: "TEST-025", status: "unknown" });
+  });
+
+  it("keeps a relative process entrypoint unknown when options use computed keys", () => {
+    const { root, system, file } = fixture([
+      'import { fork } from "node:child_process";',
+      'const optionName = "cwd";',
+      'fork("../catalog/src/server.js", [], { [optionName]: process.env.TEST_CWD });',
       "",
     ].join("\n"));
     system.suites[0].participants = [{ owner: "application:catalog", kind: "real" }];

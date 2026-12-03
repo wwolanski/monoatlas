@@ -19,6 +19,17 @@ const QUALITY_RULES = ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "
 const testingRuleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 const RESERVED = new Set(["integration", "e2e", "fixtures", "support"]);
 const PAYLOAD_ROLES = new Set(["fixture", "snapshot", "output", "vendor", "setup-config", "ignored"]);
+const PATH_RULE_DESCRIPTIONS = {
+  "TEST-001": {
+    completed: "Checked the observed import graph for private access from these tests.",
+    unknown: "The import graph is missing or has unresolved paths reachable from these tests.",
+  },
+  "TEST-025": {
+    completed: "Compared declarations with the recognized test participant facts.",
+    unknown: "Available facts do not establish the participant comparison for these tests.",
+    "not-applicable": "No workspace participant comparison applies to these tests.",
+  },
+};
 const slash = (value) => value.split(path.sep).join("/");
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 
@@ -26,6 +37,26 @@ function controlsFor(config, ownerId) {
   const appId = ownerId?.startsWith("application:") ? ownerId.slice("application:".length) : null;
   const app = appId ? config.model.applications.find((entry) => entry.id === appId) : null;
   return { ...config.tooling.rules, ...(app?.rules ?? {}) };
+}
+
+function testingPathRecords(ruleId, owner, checks, controls, inventoryKnown) {
+  const control = getRuleControl(controls, ruleId);
+  const pathsByStatus = new Map();
+  for (const { file, status } of checks) {
+    const outcome = !control.enabled ? "disabled"
+      : status !== "not-applicable" && isRuleExcepted(controls, ruleId, file) ? "excepted"
+        : status;
+    if (!pathsByStatus.has(outcome)) pathsByStatus.set(outcome, []);
+    pathsByStatus.get(outcome).push(file);
+  }
+  if (!pathsByStatus.size) pathsByStatus.set(control.enabled ? "not-applicable" : "disabled", []);
+  return [...pathsByStatus].map(([status, paths]) => ({
+    executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+    ruleId, owner, status,
+    scope: { kind: "paths", paths, exceptions: status === "excepted" ? paths : [],
+      coverage: inventoryKnown && ["completed", "not-applicable"].includes(status) ? "observed" : "unknown",
+      description: PATH_RULE_DESCRIPTIONS[ruleId][status] ?? `Static ${ruleId} inspection is ${status} for these paths.` },
+  }));
 }
 
 function ownerForPath(system, filename, cache = null) {
@@ -196,13 +227,17 @@ function testImportFindings(system, model, testFiles, graph, root, controlsForOw
   const diagnostics = [];
   const unknown = [];
   const findings = [];
+  const checks = [];
   const edgesByPath = new Map();
   for (const edge of graph?.edges ?? []) {
     if (!edgesByPath.has(edge.path)) edgesByPath.set(edge.path, []);
     edgesByPath.get(edge.path).push(edge);
   }
   const reported = new Set();
+  const graphStatus = graph?.status === "not-run" ? "not-selected" : graph ? "completed" : "unknown";
   for (const testFile of testFiles) {
+    const check = { file: testFile.path, owner: testFile.owner, status: graphStatus };
+    checks.push(check);
     const controls = controlsForOwner(testFile.owner);
     const queue = [testFile.path];
     const visited = new Set();
@@ -214,6 +249,7 @@ function testImportFindings(system, model, testFiles, graph, root, controlsForOw
         if (edge.status === "builtin" || edge.status === "resolved" && edge.installedManifest &&
             !edge.toWorkspaceId && !edge.toOwner) continue;
         if (edge.status === "unknown" || edge.status === "unresolved" || !edge.sourceTarget) {
+          check.status = "unknown";
           unknown.push({ ruleIds: ["TEST-001"], path: edge.path,
             reason: "The test import target is unresolved; private-access ownership cannot be established.", specifier: edge.specifier,
             ...(edge.dynamicLoadReview ? { line: edge.line, column: edge.column, dynamicLoadReview: edge.dynamicLoadReview } : {}) });
@@ -241,7 +277,7 @@ function testImportFindings(system, model, testFiles, graph, root, controlsForOw
       }
     }
   }
-  return { diagnostics, unknown, findings };
+  return { diagnostics, unknown, findings, checks };
 }
 
 /** Static test convention checks. No runner is started and declarations never count as run evidence. */
@@ -400,31 +436,35 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   findings.push(...importFindings.findings);
 
   const records = [];
-  const ruleIds = [...new Set(STATIC_RULES)];
+  const checksByRule = { "TEST-001": importFindings.checks, "TEST-025": participantEvaluation.checks };
+  const inventoryKnown = !inventory.issues.length && inventory.capabilities.javascriptAst.status === "observed";
   for (const owner of system.owners) {
     const ownerFiles = allFiles.filter((file) => file.owner === owner.owner && (file.executable || file.candidate));
     const ownerRules = controlsForFile(owner.owner);
-    for (const ruleId of ruleIds) {
+    for (const ruleId of STATIC_RULES) {
+      const pathChecks = checksByRule[ruleId];
+      if (pathChecks) {
+        records.push(...testingPathRecords(ruleId, owner.owner, pathChecks.filter((check) => check.owner === owner.owner), ownerRules, inventoryKnown));
+        continue;
+      }
       const control = getRuleControl(ownerRules, ruleId);
       const scopedFiles = ruleId === "TEST-005"
         ? [...sourceTestPaths].filter((filename) => ownerForPath(system, filename)?.owner === owner.owner)
-        : ruleId === "TEST-025" ? ownerFiles.filter((file) => file.level === "integration" || file.level === "e2e").map((file) => file.path)
         : ownerFiles.map((file) => file.path);
       const count = diagnostics.filter((entry) => entry.ruleId === ruleId &&
         (scopedFiles.includes(entry.location?.file) || ownerFiles.some((file) => file.path === entry.evidence?.test))).length;
       const exceptionPaths = scopedFiles.filter((filename) => isRuleExcepted(ownerRules, ruleId, filename));
       const headerApplicable = ownerFiles.some((file) => file.level === "integration" || file.level === "e2e");
       const applicable = ruleId === "TEST-005" ? scopedFiles.length > 0
-        : ruleId === "TEST-025" || /^TEST-01[3-9]$|^TEST-02[0-4]$/.test(ruleId) ? headerApplicable
+        : /^TEST-01[3-9]$|^TEST-02[0-4]$/.test(ruleId) ? headerApplicable
         : scopedFiles.length > 0;
       const hasUnknown = unknown.some((item) => item.ruleIds?.includes(ruleId) &&
         (!item.path || ownerFiles.some((file) => file.path === item.path) || inside(owner.testRoot, item.path)));
-      const coverage = inventory.issues.length || inventory.capabilities.javascriptAst.status !== "observed" ||
-        ruleId === "TEST-001" && (!graph || hasUnknown) || ruleId === "TEST-025" || hasUnknown ? "unknown" : "observed";
+      const coverage = !inventoryKnown || hasUnknown ? "unknown" : "observed";
       const status = !control.enabled ? "disabled"
         : !applicable ? "not-applicable"
         : scopedFiles.length > 0 && exceptionPaths.length === scopedFiles.length ? "excepted"
-      : hasUnknown || ruleId === "TEST-025" && applicable && !findings.some((finding) => finding.ruleId === "TEST-025" && ownerFiles.some((file) => file.path === finding.file)) ? "unknown" : "completed";
+          : hasUnknown ? "unknown" : "completed";
       records.push({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" }, ruleId,
         owner: owner.owner, status,
         scope: { kind: "paths", paths: scopedFiles, exceptions: exceptionPaths,

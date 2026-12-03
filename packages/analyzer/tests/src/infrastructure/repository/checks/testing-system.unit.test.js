@@ -90,6 +90,30 @@ describe("checkTestingSystem", () => {
     expect(unresolved.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-001"))).toHaveLength(2);
   });
 
+  it("limits unknown private-access coverage to tests reaching an unresolved helper import", () => {
+    const root = repository();
+    const testRoot = "apps/client/tests/src/features/orders/domain";
+    const observed = `${testRoot}/total.unit.test.ts`;
+    const unresolved = `${testRoot}/order.unit.test.ts`;
+    const helper = "apps/client/tests/support/load-order.ts";
+    write(root, "apps/client/src/features/orders/domain/total.ts", "export const total = 1;");
+    write(root, observed, 'import { test } from "vitest"; test("total", () => {});');
+    write(root, unresolved, 'import { test } from "vitest"; test("order", () => {});');
+    write(root, helper, "export function loadOrder(specifier) { return import(specifier); }");
+    const graph = { edges: [
+      { path: unresolved, status: "resolved", sourceTarget: helper },
+      { path: helper, status: "unknown", specifier: null },
+    ] };
+
+    const result = checkTestingSystem({ root, config: config(), graph });
+
+    expect(result.records.filter(({ ruleId, owner }) => ruleId === "TEST-001" && owner === "application:client"))
+      .toMatchObject([
+        { status: "unknown", scope: { paths: [unresolved], coverage: "unknown" } },
+        { status: "completed", scope: { paths: [observed], coverage: "observed" } },
+      ]);
+  });
+
   it("accepts a test under the source responsibility mirror without treating its runner as execution proof", () => {
     const root = repository();
     write(root, "apps/client/src/features/orders/domain/total.js", "export const total = (items) => items.length;\n");
@@ -354,7 +378,8 @@ describe("checkTestingSystem", () => {
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "TEST-001")).toEqual([], JSON.stringify(result.diagnostics));
     expect(result.findings.some(({ ruleId }) => ruleId === "TEST-025")).toBe(false);
     expect(result.findings.find(({ ruleId }) => ruleId === "TEST-022").status).toBe("passed");
-    expect(result.records.find(({ ruleId }) => ruleId === "TEST-025").scope.coverage).toBe("unknown");
+    expect(result.records.find(({ ruleId, owner }) => ruleId === "TEST-025" && owner === "application:client"))
+      .toMatchObject({ status: "not-applicable", scope: { coverage: "observed" } });
   });
 
   it("does not let a scenario target grant private access to a different physical unit", () => {
@@ -473,6 +498,39 @@ describe("checkTestingSystem", () => {
     expect(result.diagnostics.some(({ ruleId }) => ruleId === "TEST-025")).toBe(true);
     expect(result.findings.find(({ ruleId }) => ruleId === "TEST-025").status).toBe("violation");
     expect(result.observedParticipants).toMatchObject([{ owner: "application:catalog", kind: "mock" }]);
+  });
+
+  it("reports participant coverage for resolved and unresolved scenarios separately", () => {
+    const root = repository();
+    const testRoot = "apps/api/tests/integration";
+    const observed = `${testRoot}/catalog.integration.test.ts`;
+    const unresolved = `${testRoot}/endpoint.integration.test.ts`;
+    const target = "apps/catalog/src/features/catalog/api/client.ts";
+    const specifier = "../../../catalog/src/features/catalog/api/client.ts";
+    write(root, target, "export const client = {};");
+    write(root, observed, [
+      'import { vi } from "vitest";',
+      `vi.mock("${specifier}");`,
+      `vi.doMock("${specifier}");`,
+    ].join("\n"));
+    write(root, unresolved, "fetch(process.env.SERVICE_URL);");
+    const input = serverConfig({ includeCatalog: true });
+    input.testingSystem.suites[0].participants = [{ owner: "application:catalog", kind: "mock" }];
+    const graph = { edges: [{ path: observed, specifier, status: "resolved", sourceTarget: target,
+      toOwner: { kind: "application", applicationId: "catalog" }, public: true }] };
+
+    const result = checkTestingSystem({ root, config: input, graph });
+
+    expect(result.findings).toContainEqual(expect.objectContaining({ ruleId: "TEST-025", file: observed, status: "passed" }));
+    expect(result.records.filter(({ ruleId, owner }) => ruleId === "TEST-025" && owner === "application:api"))
+      .toMatchObject([
+        { status: "completed", scope: { paths: [observed], coverage: "observed" } },
+        { status: "unknown", scope: { paths: [unresolved], coverage: "unknown" } },
+      ]);
+    input.tooling.rules["TEST-025"] = { exceptions: [unresolved] };
+    const excepted = checkTestingSystem({ root, config: input, graph });
+    expect(excepted.records.find(({ ruleId, status }) => ruleId === "TEST-025" && status === "excepted"))
+      .toMatchObject({ scope: { paths: [unresolved], exceptions: [unresolved] } });
   });
 
   it.each([{ runner: "node-test", specifier: "node:test" }, { runner: "playwright", specifier: "@playwright/test" }])(
