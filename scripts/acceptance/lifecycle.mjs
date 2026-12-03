@@ -272,6 +272,8 @@ function checkSelfArchitectureExtension() {
     packages: [
       { id: "analyzer", workspaceId: "analyzer", root: "packages/analyzer", name: "fixture-analyzer", capabilities: ["node"] },
       { id: "cli", workspaceId: "cli", root: "packages/cli", name: "fixture-cli", capabilities: ["node"] },
+      { id: "workspace-routes", workspaceId: "workspace-routes", root: "packages/workspace-routes",
+        name: "fixture-workspace-routes", capabilities: ["browser", "node"] },
     ],
     unmanaged: [{ id: "web", workspaceId: "web", root: "apps/web", reason: "The fixture only exercises analyzer source." }],
   });
@@ -288,6 +290,10 @@ function checkSelfArchitectureExtension() {
     exports: { "./architecture": "./src/public/architecture.js", "./registry": "./src/public/registry.js" },
   });
   write("packages/cli/package.json", { name: "fixture-cli", type: "module" });
+  write("packages/workspace-routes/package.json", {
+    name: "fixture-workspace-routes", version: "0.0.0", type: "module", exports: { ".": "./src/index.js" },
+  });
+  write("packages/workspace-routes/src/index.js", "export const workspaceRoutes = {};");
   write("apps/web/package.json", { name: "fixture-web", private: true });
   write(".repoatlas/config.yaml", config);
   fs.cpSync(path.join(repositoryRoot, ".repoatlas/rules/architecture"), path.join(root, ".repoatlas/rules/architecture"), { recursive: true });

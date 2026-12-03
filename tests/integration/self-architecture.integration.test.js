@@ -51,6 +51,7 @@ function repository(files, directories = [], additionalAnalyzerExports = {}, add
   const manifests = {
     "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports }, imports: { "#src/*": "./src/*", "#tests/*": "./tests/*", ...additionalAnalyzerImports } },
     "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" }, imports: { "#cli/*": "./src/*", ...additionalCliImports } },
+    "packages/workspace-routes/package.json": { name: "@repoatlas/workspace-routes", type: "module", exports: { ".": "./src/index.js" } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
@@ -60,6 +61,7 @@ function repository(files, directories = [], additionalAnalyzerExports = {}, add
     "packages/analyzer/src/public/registry.js": 'export { registry } from "#src/domain/rules/registry/index.js";',
     "packages/analyzer/src/domain/architecture/index.js": "export const architecture = {};",
     "packages/analyzer/src/domain/rules/registry/index.js": "export const registry = {};",
+    "packages/workspace-routes/src/index.js": "export const workspaceRoutes = {};",
     ...files,
   })) {
     fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
@@ -78,7 +80,18 @@ describe("architecture enforcement", () => {
       "apps/web/src/app/runtime.ts": 'import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";',
     });
     expect(issues.filter((issue) => issue.includes("apps/web/src/app/catalog.ts"))).toEqual([]);
-    expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture or registry API in browser code"));
+    expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture, registry or workspace route API in browser code"));
+  });
+
+  it("allows the workspace route package public export and rejects undeclared subpaths", () => {
+    const issues = repository({
+      "apps/web/src/app/routes.ts": 'import { workspaceRoutes } from "@repoatlas/workspace-routes";',
+      "apps/web/src/app/private-routes.ts": 'import { workspaceRoutes } from "@repoatlas/workspace-routes/private";',
+    });
+    expect(issues.filter((issue) => issue.includes("apps/web/src/app/routes.ts"))).toEqual([]);
+    expect(issues).toContainEqual(expect.stringContaining(
+      "apps/web/src/app/private-routes.ts: Import @repoatlas/workspace-routes/private is not a declared public package export.",
+    ));
   });
 
   it("allows app composition through a feature's public entrypoint", () => {
