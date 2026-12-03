@@ -1,6 +1,4 @@
 
-.tree-identity { width: 18px; height: 18px; flex-basis: 18px; border-radius: 5px; }
-.tree-identity svg { width: 13px; height: 13px; }
 .explorer-content { container: explorer / inline-size; }
 .explorer-controls { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 24px; margin-bottom: 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .muted { color: var(--muted); }
@@ -257,7 +255,7 @@
 .file-row[data-workspace-kind="node-server"] { --owner-color: var(--teal-11); }
 .file-row[data-workspace-kind="package"] { --owner-color: var(--amber-11); }
 .file-row[data-workspace-kind="technical"] { --owner-color: var(--slate-11); }
-.workspace-root-icon { flex: 0 0 18px; color: var(--owner-color); stroke-width: 1.8; }
+.tree-node-icon { flex: 0 0 18px; }
 .workspace-type { margin-left: 5px; color: var(--owner-color); font: var(--type-helper); white-space: nowrap; }
 .file-row[data-active-root] .file-name { font-weight: 650; color: var(--owner-color); }
 .file-row[data-outside-owner]:not(:hover, :focus-within, .is-selected) .file-name { color: var(--gray-11); }

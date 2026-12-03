@@ -15,13 +15,14 @@ import { cx } from "@web/features/architecture-explorer/ui/components/styles.js"
 
 import type { ServerArchitectureConfig, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 interface RepositoryPathInspectorProps {
   config: RepositoryModelConfig;
   reference?: RepositoryModelReference;
   selection: RepositoryModelInspection;
   entry?: SeedProjectEntry;
+  icon?: ReactNode;
   activeTab: string;
   onTabChange: (tab: string) => void;
   onSelect: (path: string) => void;
@@ -46,7 +47,7 @@ function ConfigurationLayout(): ReactElement {
   </section>;
 }
 
-export function RepositoryPathInspector({ config, reference, selection: inspection, entry, activeTab, onTabChange, onSelect, renderRuleReference }: RepositoryPathInspectorProps): ReactElement {
+export function RepositoryPathInspector({ config, reference, selection: inspection, entry, icon, activeTab, onTabChange, onSelect, renderRuleReference }: RepositoryPathInspectorProps): ReactElement {
   const { path } = inspection;
   const [inspectedRuleId, setInspectedRuleId] = useState<string | null>(null);
   const coverage = useMemo(() => getRepositoryDesignCoverage(config, inspection), [config, inspection]);
@@ -70,7 +71,7 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
   const description = technical?.reason ?? inspection.reason ?? (currentEntry?.kind === "file" ? currentEntry.description : undefined) ??
     serverDescription ?? (inspection.node && "description" in inspection.node ? inspection.node.description : scopeDescription);
   return <LocationInspector title={title} subtitle={metadata ? "Repository configuration" : context} path={path}
-    icon={<Icon />} color={ownerKind === "node-server" ? "green" : ownerKind === "package" ? "amber" : ownerKind === "react-client" ? "violet" : "gray"}
+    icon={icon ?? <Icon />} color={ownerKind === "node-server" ? "green" : ownerKind === "package" ? "amber" : ownerKind === "react-client" ? "violet" : "gray"}
     checkCount={coverage.rules.length} activeTab={activeTab} onTabChange={onTabChange}>
       <Tabs.Content value="overview" className={cx("node-tab-content")}>
         {metadata && <ConfigurationLayout />}

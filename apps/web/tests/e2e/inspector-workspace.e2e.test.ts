@@ -103,6 +103,7 @@ test("follows a server rule from its module and switches to the package and repo
   const owner = page.getByLabel("Active owner", { exact: true });
   await owner.selectOption("apps/api");
   await inspector.getByRole("region", { name: "Inspect modules" }).getByRole("button", { name: "inventory" }).click();
+  await expect(inspector.locator("[data-folder-icon]")).toHaveAttribute("data-folder-icon", "module");
   const checks = inspector.getByRole("tab", { name: /^Checks/ });
   await checks.click();
   await inspector.getByRole("button", { name: "Why BOUNDARY-007 applies", exact: true }).click();

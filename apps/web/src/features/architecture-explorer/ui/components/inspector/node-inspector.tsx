@@ -2,11 +2,11 @@ import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
 import { explainArchitectureControl, getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, getRepositoryDesignCoverage, type RepositoryModelConfig, type RepositoryModelInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { FolderIcon, ModuleLabel, SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { ModuleLabel, SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { StatusBadge } from "@web/shared/ui/components/fields.js";
 
 import { LocationInspector, RuleInspectorPrompt } from "@web/features/architecture-explorer/ui/components/inspector/location-inspector.js";
@@ -19,7 +19,7 @@ import { cx } from "@web/features/architecture-explorer/ui/components/styles.js"
 
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
-interface NodeInspectorProps { repositoryConfig?: RepositoryModelConfig; repositoryInspection?: RepositoryModelInspection; policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: RenderRuleReference; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
+interface NodeInspectorProps { icon: ReactNode; repositoryConfig?: RepositoryModelConfig; repositoryInspection?: RepositoryModelInspection; policyModel: ArchitecturePolicyModel; onShowEffect: (effectId: string, owner: string) => void; onConfigureDecision?: (decisionId: string, owner: string) => void; node: ArchitectureReferenceNode; reference: DecisionReferenceArchitecture; featureName: string; activeTab: string; onTabChange: (tab: string) => void; renderRuleReference: RenderRuleReference; decisionRecord?: ArchitectureDecisionRecord[]; policyBindings?: ArchitecturePolicyBinding[]; flows?: ArchitectureFlow[]; }
 
 function stateDecisionLabel(moduleId: string, decisionKey: "engineDecision" | "bindingDecision" | "accessDecision" | "subscriptionDecision", value: string | undefined): string | undefined {
   const decisionId = catalog.modules[moduleId]?.state?.[decisionKey];
@@ -32,7 +32,7 @@ function stateResponsibilityLabel(value: string): string {
   return labels[value] ?? value;
 }
 
-export function NodeInspector({ repositoryConfig, repositoryInspection, node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
+export function NodeInspector({ icon, repositoryConfig, repositoryInspection, node, reference, featureName, activeTab, onTabChange, renderRuleReference, decisionRecord = [], policyBindings = [], flows = [], policyModel, onShowEffect, onConfigureDecision }: NodeInspectorProps): ReactElement {
   const [inspectedRuleId, setInspectedRuleId] = useState<string | null>(null);
   const role = ROLES[node.role];
   const moduleId = node.module ?? node.role;
@@ -59,7 +59,7 @@ export function NodeInspector({ repositoryConfig, repositoryInspection, node, re
   const presenceLabel = node.contentKind === "base" ? "Required base file" : node.contentKind === "starter" ? "Optional neutral starter file" : node.contentKind === "example" ? (example ? `Optional example from ${example.label}` : "Optional example file") : presence === "illustrative" ? "Example only" : node.template ? "Reference only" : node.requirement === "application-entrypoint" ? "Application entry required" : node.requirement === "feature-entrypoint" ? "Public entry required" : presence === "required" ? "Required location" : "Optional location";
   const presenceDescription = node.contentKind === "base" ? node.requirement === "application-entrypoint" ? "The application must provide one of its configured entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : "Required by the active architecture contract." : node.contentKind === "starter" ? "Optional neutral starter content. Excluding it from seed output does not remove architecture boundaries or rules." : node.contentKind === "example" ? `Optional worked example${example ? ` from ${example.label}` : ""}. It is included only when selected in Seed settings.` : presence === "illustrative" ? "An example to help you plan. You do not need to create this file or folder." : node.template ? "A reference for how this area can be organized, not required starter code." : node.requirement === "application-entrypoint" ? "Provide one of the configured application entrypoints. This path is the default for a new seed." : node.requirement === "feature-entrypoint" ? "Provide one of the configured BOUNDARY-007 public entrypoints. This path is the default for a new seed." : presence === "required" ? "Keep this location when its parent directory exists under the selected architecture choices." : "Create this location when your feature needs this responsibility.";
   return <LocationInspector title={node.path.split("/").at(-1) ?? node.path} path={node.path} color={role?.color ?? "gray"}
-    icon={<FolderIcon role={node.role} file={node.kind === "file"} />}
+    icon={icon}
     subtitle={`${role?.label ?? node.role} · ${node.kind === "directory" ? "Folder" : "File"}`}
     checkCount={coverage.rules.length} activeTab={activeTab} onTabChange={onTabChange}>
       <Tabs.Content value="overview" className={cx("node-tab-content")}>

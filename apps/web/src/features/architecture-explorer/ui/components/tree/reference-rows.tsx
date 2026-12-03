@@ -1,13 +1,14 @@
 import { ChevronRightIcon } from "@radix-ui/react-icons";
 import { Tooltip } from "@radix-ui/themes";
-import { Folders, GitFork, Settings2 } from "lucide-react";
+import { GitFork } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
 import { catalog, ROLES } from "@web/shared/ui/architecture/model/catalog-presentation.js";
+import { structureIconName, structureIconTarget } from "@web/shared/ui/architecture/model/structure-icon-registry.js";
 import { owningWorkspace, workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
-import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
-import { FolderIcon, SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
+import { StructureIcon } from "@web/shared/ui/components/architecture/structure-icon.js";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/components/tree/projection-status.js";
@@ -18,12 +19,13 @@ import { TREE_HIGHLIGHT_DURATION_MS, TREE_LAYOUT_TRANSITION } from "@web/feature
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
 import type { ArchitectureImportProjection, ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
+import type { FolderIconKind, StructureIconOverrides } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 
 
 
-interface ReferenceRowsProps { ownerGroups?: ReadonlyMap<string, string>; ownersByRoot?: ReadonlyMap<string, WorkspaceOwner>; activeOwnerRoot?: string; policyProjection?: ArchitecturePolicyProjection | null; nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
+interface ReferenceRowsProps { declaredIconKinds?: ReadonlyMap<string, FolderIconKind>; iconOverrides?: StructureIconOverrides; ownerGroups?: ReadonlyMap<string, string>; ownersByRoot?: ReadonlyMap<string, WorkspaceOwner>; activeOwnerRoot?: string; policyProjection?: ArchitecturePolicyProjection | null; nodes: readonly ReferenceTreeNode[]; collapsed: ReadonlySet<string>; toggle: (path: string) => void; expandChildren: (path: string) => void; selected: string; select: (path: string, owner: string) => void; searching: boolean; defaultOwner?: string; feedback: TreeFeedback & { acknowledge: (path: string) => void }; importProjection: ArchitectureImportProjection | null; importSourcePath: string | null; importSources: ReadonlySet<string>; toggleImportSource: (path: string) => void; }
 
 function TreeFileName({ node, exampleColor }: { node: ReferenceTreeNode; exampleColor?: string }): ReactElement {
   const filename = node.path.split("/").at(-1) ?? node.path;
@@ -47,12 +49,12 @@ function visibleRows(nodes: readonly ReferenceTreeNode[], collapsed: ReadonlySet
   return rows;
 }
 
-const ReferenceRow = memo(function ReferenceRow({ node, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
+const ReferenceRow = memo(function ReferenceRow({ node, declaredIconKinds, iconOverrides, ownersByRoot, ownerGroups, activeOwnerRoot, depth, collapsed, toggle, expandChildren, selected, select, searching, defaultOwner = "repository", feedback, importSourcePath, importSources, toggleImportSource, importTargets, policyTargets, policyEffects }: Omit<ReferenceRowsProps, "nodes" | "importProjection" | "policyProjection" | "selected"> & { node: ReferenceTreeNode; depth: number; selected: boolean; policyEffects: ArchitecturePolicyProjection["effects"]; policyTargets: ReadonlyMap<string, ArchitecturePolicyProjection["nodes"][number]>; importTargets: ReadonlyMap<string, ArchitectureImportProjection["targets"][number]> }): ReactElement {
   const present = useIsPresent();
   const workspace = ownersByRoot?.get(node.path);
   const group = ownerGroups?.get(node.path);
+  const iconTarget = structureIconTarget(node, workspace?.kind, declaredIconKinds?.get(node.path));
   const repositorySettings = node.path === ".repoatlas";
-  const OwnerIcon = workspace ? workspacePresentation[workspace.kind].icon : group ? Folders : repositorySettings ? Settings2 : null;
   const ownerLabel = workspace ? workspaceKindLabels[workspace.kind] : group ?? (repositorySettings ? "Repository configuration" : undefined);
   const outsideOwner = activeOwnerRoot && ownersByRoot && owningWorkspace(ownersByRoot, node.path)?.root !== activeOwnerRoot && !activeOwnerRoot.startsWith(node.path + "/");
 
@@ -82,9 +84,7 @@ const ReferenceRow = memo(function ReferenceRow({ node, ownersByRoot, ownerGroup
     {flash && <span key={flash.revision} className={cx(`file-change-highlight is-${flash.kind}`)} data-testid="file-change-highlight" data-change-kind={flash.kind} aria-hidden="true" />}
     {node.children.length > 0 ? <button {...middleMouseHandlers} className={cx("tree-toggle")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => toggle(node.path)} disabled={searching || removed}><ChevronRightIcon /></button> : <span className={cx("tree-toggle-placeholder")} />}
     <button {...middleMouseHandlers} className={cx("file-select")} data-testid="file-select" data-tree-path={node.path} aria-describedby={policyStatusId} aria-label={`Inspect ${node.path}`} aria-pressed={selected} disabled={removed} onClick={() => select(node.path, node.owner ?? defaultOwner)} title={importDetails}>
-      {OwnerIcon ? <OwnerIcon className={cx("workspace-root-icon")} size={16} aria-hidden="true" /> : node.module && catalog.modules[node.module]
-        ? <SemanticMark identity={catalog.modules[node.module].identity} className={cx("tree-identity")} />
-        : <FolderIcon role={node.role} file={node.kind === "file"} />}
+      <StructureIcon className={cx("tree-node-icon")} kind={iconTarget.kind} name={structureIconName(iconTarget, iconOverrides)} />
       <TreeFileName node={node} exampleColor={example?.identity.color} />
       {ownerLabel && <span className={cx("workspace-type")}>{ownerLabel}</span>}
       {node.kind === "directory" && node.responsibility && <span className={cx("file-responsibility")} title={node.responsibility}>{node.responsibility}</span>}

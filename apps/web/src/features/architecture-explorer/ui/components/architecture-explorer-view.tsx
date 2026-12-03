@@ -1,8 +1,12 @@
 import { IconButton, Tooltip } from "@radix-ui/themes";
 import { getArchitectureImportProjection, getArchitecturePolicyProjection, resolveArchitecturePolicyModel, resolveArchitectureImportModel } from "@repoatlas/analyzer/architecture";
 import { ChevronsDownUp, ChevronsUpDown, FolderTree } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 
+import { fileIconKind } from "@web/shared/ui/architecture/model/file-icon-registry.js";
+import { declaredFolderIconKinds } from "@web/shared/ui/architecture/model/folder-icon-registry.js";
+import { structureIconName, structureIconTarget } from "@web/shared/ui/architecture/model/structure-icon-registry.js";
+import { StructureIcon } from "@web/shared/ui/components/architecture/structure-icon.js";
 import { EmptyState, SearchField } from "@web/shared/ui/components/fields.js";
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
@@ -14,8 +18,10 @@ import { ImportProjectionBanner } from "@web/features/architecture-explorer/ui/c
 import { InspectionHeading } from "@web/features/architecture-explorer/ui/components/tree/inspection-heading.js";
 import { PolicyProjectionBanner } from "@web/features/architecture-explorer/ui/components/tree/policy-projection-banner.js";
 import { ReferenceRows } from "@web/features/architecture-explorer/ui/components/tree/reference-rows.js";
+import { StructureIconPicker } from "@web/features/architecture-explorer/ui/components/tree/structure-icon-picker.js";
 import { TreeGuide } from "@web/features/architecture-explorer/ui/components/tree/tree-guide.js";
 import { useExplorerState } from "@web/features/architecture-explorer/ui/hooks/ui-state/use-explorer-state.js";
+import { useStructureIconOverrides } from "@web/features/architecture-explorer/ui/hooks/use-structure-icon-overrides.js";
 import { useTreeFeedback } from "@web/features/architecture-explorer/ui/hooks/use-tree-feedback.js";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
 import {
@@ -28,13 +34,15 @@ import {
 
 import type { SeedProjectEntry } from "@repoatlas/analyzer/architecture";
 
-function ProjectEntryInspector({ entry }: { entry: SeedProjectEntry }): ReactElement {
-  return <div className={cx("project-entry-inspector")}><div className={cx("node-identity")}><div className={cx("node-heading")}><h3>{entry.path.split("/").at(-1)}</h3><span className={cx("muted")}>{entry.contentKind} · {entry.kind}</span></div><code className={cx("node-path")} data-testid="node-path">{entry.path}</code><p className={cx("node-description")}>{entry.description}</p>{entry.templateId && <p className={cx("field-hint")}>Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className={cx("inspector-content-preview")} data-testid="seed-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;
+function ProjectEntryInspector({ entry, icon }: { entry: SeedProjectEntry; icon?: ReactNode }): ReactElement {
+  return <div className={cx("project-entry-inspector")}><div className={cx("node-identity")}><div className={cx("node-heading")}>{icon && <span className={cx("node-avatar", "role-gray")}>{icon}</span>}<div><h3>{entry.path.split("/").at(-1)}</h3><span className={cx("muted")}>{entry.contentKind} · {entry.kind}</span></div></div><code className={cx("node-path")} data-testid="node-path">{entry.path}</code><p className={cx("node-description")}>{entry.description}</p>{entry.templateId && <p className={cx("field-hint")}>Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className={cx("inspector-content-preview")} data-testid="seed-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;
 }
 
 
 export function ArchitectureExplorerView({ project, contractNodes, contextId, workspaceOwners, activeOwnerRoot, selectedPath, onSelectPath, repositoryValid, repositoryConfig, repositoryInspection, repositoryReference, activeFeatureName, projectionError, sidebar, exportAction, contractChangesAction, featureCount, renderRuleReference, renderWorkspace, policySelection = null, onPolicySelectionChange, onConfigureDecision, policyProjectionNotice, onDismissPolicyProjectionNotice }: ArchitectureExplorerProps): ReactElement {
   const { state, actions } = useExplorerState();
+  const { overrides, setOverride } = useStructureIconOverrides();
+  const declaredIconKinds = useMemo(() => declaredFolderIconKinds(repositoryReference), [repositoryReference]);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!selectedPath || selectedPath === ".") return;
@@ -85,6 +93,14 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
   const tree = useMemo(() => filterReferenceTree(buildReferenceTree(feedback.entries), state.search), [feedback.entries, state.search]);
   const selection = selectArchitectureExplorerSelection({ ...state, selectedPath: selectedPath ?? state.selectedPath }, project, activeFeatureName, activeReference, treeSource);
   const { selectedEntry, selectedReference, referenceNode, selected } = selection;
+  const selectedIconTarget = selected
+    ? structureIconTarget(selected, workspaceOwners?.get(selected.path)?.kind, declaredIconKinds.get(selected.path))
+    : undefined;
+  const selectedIcon = selectedIconTarget
+    ? <StructureIcon kind={selectedIconTarget.kind} name={structureIconName(selectedIconTarget, overrides)} size={19} />
+    : undefined;
+  const fileTypes = useMemo(() => treeSource.flatMap((node) =>
+    node.kind === "file" ? [fileIconKind(node.path)] : []), [treeSource]);
   const useRepositoryInspector = Boolean(repositoryInspection && repositoryConfig && (selectedPath === "." || (contractNodes && state.treeView === "reference") ||
     selectedEntry?.technical || !referenceNode || repositoryInspection.path !== referenceNode.path));
   const needsPolicyModel = Boolean(policySelection || (!useRepositoryInspector && referenceNode && selectedReference));
@@ -110,11 +126,11 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
     else if (onSelectPath) onSelectPath(".");
   };
   const renderInspector = (): ReactElement => {
-    if (useRepositoryInspector && repositoryInspection && repositoryConfig) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection}
+    if (useRepositoryInspector && repositoryInspection && repositoryConfig) return <RepositoryPathInspector key={repositoryInspection.path} config={repositoryConfig} reference={repositoryReference} selection={repositoryInspection} icon={selected?.path === repositoryInspection.path ? selectedIcon : undefined}
       entry={state.treeView === "project" ? selectedEntry : undefined} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab}
       onSelect={(path) => select(path, "repository")} renderRuleReference={renderRuleReference} />;
-    if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} />;
-    if (referenceNode && selectedReference && policyModel) return <NodeInspector key={`${referenceNode.owner}:${referenceNode.path}`} node={referenceNode} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
+    if (selectedEntry && (selectedEntry.technical || !referenceNode)) return <ProjectEntryInspector entry={selectedEntry} icon={selectedIcon} />;
+    if (referenceNode && selectedReference && policyModel) return <NodeInspector key={`${referenceNode.owner}:${referenceNode.path}`} node={referenceNode} icon={selectedIcon} repositoryConfig={repositoryConfig} repositoryInspection={repositoryInspection} reference={selectedReference} featureName={activeFeatureName} activeTab={state.inspectorTab} onTabChange={actions.setInspectorTab} renderRuleReference={renderRuleReference} decisionRecord={selectedReference.decisionRecord} policyBindings={selectedReference.policyBindings} flows={selectedReference.flows} policyModel={policyModel} onShowEffect={showEffect} onConfigureDecision={onConfigureDecision} />;
     return <EmptyState title="No structure available">The selected design has no entries.</EmptyState>;
   };
   const toolbar = <div className={cx("explorerToolbar")}>
@@ -146,6 +162,7 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
             <div className={cx("tree-tools")} role="group" aria-label="Tree tools">
               <Tooltip content="Expand all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Expand all" onClick={actions.expandAll}><ChevronsUpDown size={15} /></IconButton></Tooltip>
               <Tooltip content="Collapse all folders"><IconButton size="1" variant="ghost" color="gray" aria-label="Collapse all" onClick={() => actions.collapseAll(treeSource.map((node) => node.path))}><ChevronsDownUp size={15} /></IconButton></Tooltip>
+              <StructureIconPicker selectedTarget={selectedIconTarget} fileTypes={fileTypes} overrides={overrides} onChange={setOverride} />
               <TreeGuide />
             </div>
           </div>
@@ -165,7 +182,7 @@ export function ArchitectureExplorerView({ project, contractNodes, contextId, wo
       {projectionError && !seedUnavailable && <p className={cx("projection-error")} data-testid="projection-error" role="alert">{projectionError} {project.entries.length && state.treeView === "project" ? "Showing the last valid seed." : ""}</p>}
       {policyProjectionNotice && <p className={cx("projection-notice")} role="status">{policyProjectionNotice} <button type="button" onClick={onDismissPolicyProjectionNotice}>Dismiss</button></p>}
       {policySelection && !policyProjection && <p className={cx("projection-notice")} role="status">Policy projection closed: {ownerAvailable ? "its subject is no longer available." : "the active feature changed."} <button type="button" onClick={() => onPolicySelectionChange?.(null)}>Dismiss</button></p>}
-      <ReferenceRows nodes={tree} ownersByRoot={workspaceOwners} ownerGroups={ownerGroups} activeOwnerRoot={state.search.trim() || policyProjection || importProjection ? undefined : activeOwnerRoot} collapsed={state.collapsed} toggle={actions.toggleCollapsed} expandChildren={actions.expandChildren} selected={selected?.path ?? state.selectedPath ?? ""} select={select} searching={Boolean(state.search.trim())} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={importProjection ? activeImportSource : null} importSources={importSources} toggleImportSource={toggleImportSource} policyProjection={policyProjection} />
+      <ReferenceRows nodes={tree} declaredIconKinds={declaredIconKinds} iconOverrides={overrides} ownersByRoot={workspaceOwners} ownerGroups={ownerGroups} activeOwnerRoot={state.search.trim() || policyProjection || importProjection ? undefined : activeOwnerRoot} collapsed={state.collapsed} toggle={actions.toggleCollapsed} expandChildren={actions.expandChildren} selected={selected?.path ?? state.selectedPath ?? ""} select={select} searching={Boolean(state.search.trim())} defaultOwner={state.treeView === "reference" ? activeFeatureName : "repository"} feedback={feedback} importProjection={importProjection} importSourcePath={importProjection ? activeImportSource : null} importSources={importSources} toggleImportSource={toggleImportSource} policyProjection={policyProjection} />
       {!tree.length && !showingUnavailableSeed && (state.search.trim()
         ? <EmptyState title="No matching files or folders">Try a role, a folder name or a rule ID.</EmptyState>
         : !projectionError && <EmptyState title="No declared paths">Select a workspace to inspect its structure.</EmptyState>)}

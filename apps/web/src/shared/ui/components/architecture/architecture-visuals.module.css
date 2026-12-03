@@ -21,15 +21,6 @@
 .semanticMark[data-color="indigo"] { --identity-bg: #eeeffb; --identity-fg: #646bad; }
 .semanticMark[data-color="slate"] { --identity-bg: #eef1f4; --identity-fg: #657284; }
 
-.folderIcon { display: flex; width: 18px; height: 18px; flex: 0 0 18px; align-items: center; justify-content: center; }
-.folderIcon > svg { width: 18px; height: 18px; }
-.folderViolet { color: #8e7bc6; }
-.folderBlue { color: #6b8db9; }
-.folderAmber { color: #bd9b5b; }
-.folderGreen { color: #6f9e85; }
-.folderPink { color: #b986a2; }
-.folderGray { color: #99a1b2; }
-
 .moduleIdentityLabel { display: inline-flex; align-items: center; gap: 6px; }
 .flowIdentity { width: 17px; height: 17px; flex-basis: 17px; border-radius: 5px; }
 .flowIdentity svg { width: 11px; height: 11px; }
