@@ -34,7 +34,7 @@ export function serverRuleApplications(app) {
   for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-051", "BOUNDARY-056", "TEST-001"]) add(ruleId, [app.paths.source, app.paths.tests]);
   if (app.units.some((unit) => app.architecture.modules[unit.id].portsAndAdapters)) add("BOUNDARY-042", [app.paths.source, app.paths.tests], null, "ports-and-adapters");
   for (const ruleId of ["BOUNDARY-020", "BOUNDARY-052"]) add(ruleId, [app.paths.shared]);
-  add("DEPS-005", [app.paths.units]);
+  if (app.units.length > 1) add("DEPS-005", [app.paths.units]);
   return [...entries, ...fastifyRuleApplications(app)];
 }
 

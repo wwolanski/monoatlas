@@ -5,9 +5,9 @@ import { createServerArchitecture, resolveRepositoryModel, validateRepositoryMod
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
-function fixture(ports = true) {
-  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders", "billing"] }], packages: [], unmanaged: [] });
-  config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: ports });
+function fixture(ports = true, units = ["orders", "billing"]) {
+  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units }], packages: [], unmanaged: [] });
+  config.applications.api.architecture = createServerArchitecture({ units, portsAndAdapters: ports });
   return { config, app: resolveRepositoryModel(config).applications[0] };
 }
 const root = "services/api/src/modules";
@@ -81,6 +81,12 @@ describe("server role boundary contract", () => {
     expect(codes(edges, false)).toContain("BOUNDARY-004");
     expect(codes(edges, false)).not.toEqual(expect.arrayContaining(["BOUNDARY-039", "BOUNDARY-041", "BOUNDARY-042"]));
     expect(serverRuleApplications(fixture(false).app).some(({ ruleId }) => ruleId === "API-006")).toBe(false);
+  });
+  it("activates module cycle checking only when distinct modules can form a cycle", () => {
+    for (const units of [[], ["orders"]]) {
+      expect(serverRuleApplications(fixture(true, units).app).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(false);
+    }
+    expect(serverRuleApplications(fixture(true, ["orders", "billing"]).app).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(true);
   });
   it("distinguishes public visibility, consumer entry role, and adapter privacy", () => {
     expect(codes([edge("orders/infrastructure/adapters/provider", "billing/application/index")])).toEqual([]);
