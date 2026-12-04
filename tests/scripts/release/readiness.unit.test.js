@@ -3,14 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, test } from "vitest";
+import { readinessRegistryPath } from "../../../scripts/release/baseline-paths.mjs";
 import {
   getReadinessBlockers,
   requireReadiness,
   validateEvidenceArtifacts,
   validateReadinessRegistry,
+  validateRepositoryReferences,
 } from "../../../scripts/release/readiness.mjs";
 
-const registryUrl = new URL("../../../docs/plans/monorepo-1.0.0/implementation/r11-readiness.json", import.meta.url);
+const registryUrl = new URL(`../../../${readinessRegistryPath}`, import.meta.url);
 
 function loadRegistry() {
   return JSON.parse(fs.readFileSync(registryUrl, "utf8"));
@@ -20,7 +22,7 @@ function freshProof(result = "passed") {
   return {
     kind: "ci-lane",
     result,
-    receipt: "docs/archive/vision/implementation/monorepo-r10.md",
+    receipt: "evidence/receipt.json",
     sha256: "f".repeat(64),
     assertion: "The recorded command completed the named assertion for this exact scope.",
     command: "npm run check",
@@ -112,7 +114,9 @@ function scenarioFixture(overrides = {}) {
 
 describe("R11 readiness registry", () => {
   test("contains each scenario, MUST, and required platform lane exactly once", () => {
-    expect(validateReadinessRegistry(loadRegistry())).toEqual([]);
+    const registry = loadRegistry();
+    expect(validateReadinessRegistry(registry)).toEqual([]);
+    expect(validateRepositoryReferences(registry, process.cwd())).toEqual([]);
   });
 
   test("keeps the R12 release candidate outside the R11 gate without treating deferral as a pass", () => {

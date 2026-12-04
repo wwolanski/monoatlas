@@ -3,9 +3,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry, collectRuleDefinitions } from "@repoatlas/analyzer/registry";
+import { contractBaselinePath } from "./baseline-paths.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const baselineRelativePath = "docs/plans/monorepo-1.0.0/implementation/r11-contract-baseline.json";
 const manifestFields = ["name", "version", "type", "main", "exports", "imports", "bin", "files", "engines"];
 
 function stable(value) {
@@ -245,7 +245,7 @@ export function runContractFreeze(args = process.argv.slice(2), root = repositor
   if (args.length > 1 || args.some((argument) => argument !== "--write")) {
     throw new Error("Usage: node scripts/release/contract-freeze.mjs [--write]");
   }
-  const baselinePath = path.join(root, baselineRelativePath);
+  const baselinePath = path.join(root, contractBaselinePath);
   const snapshot = buildContractSnapshot({ root });
   if (args[0] === "--write") {
     writeContractBaseline(snapshot, baselinePath);

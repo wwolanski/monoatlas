@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { readinessHistoryDirectory, readinessRegistryPath } from "./baseline-paths.mjs";
 
 // Include uncommitted implementation inputs; generated reports cannot attest themselves.
 export function inputEvidence(root) {
@@ -15,7 +16,7 @@ export function inputEvidence(root) {
     "*.config.js", ".oxlintrc.json", "tsconfig*.json",
     "docs/plans", ":(glob)docs/*.md"]);
   const files = [...new Set(names.split("\0").filter((name) => name &&
-    name !== "docs/plans/monorepo-1.0.0/implementation/r11-readiness.json"))].sort().map((name) => {
+    name !== readinessRegistryPath && !name.startsWith(`${readinessHistoryDirectory}/`)))].sort().map((name) => {
     const filename = path.join(root, name);
     let contents = fs.existsSync(filename) ? fs.readFileSync(filename) : null;
     // Checkout line endings differ between platforms; the program text does not.

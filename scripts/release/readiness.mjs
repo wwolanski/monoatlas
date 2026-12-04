@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readinessRegistryPath, readinessRequirementsDirectory } from "./baseline-paths.mjs";
 import { inputEvidence } from "./input-evidence.mjs";
 
 export const READINESS_SCHEMA = "repoatlas.r11-readiness/v1";
@@ -25,10 +26,10 @@ const REQUIRED_LANE_COMMANDS = {
 };
 const laneScope = (laneId) => laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke";
 const REQUIRED_SOURCE_DOCUMENTS = [
-  "docs/plans/monorepo-1.0.0/07-macierz-scenariuszy.md",
-  "docs/plans/monorepo-1.0.0/09-testy-ci-release.md",
-  "docs/plans/monorepo-1.0.0/implementation/r0-support-and-release.md",
-];
+  "07-macierz-scenariuszy.md",
+  "09-testy-ci-release.md",
+  "r0-support-and-release.md",
+].map((filename) => `${readinessRequirementsDirectory}/${filename}`);
 const REQUIRED_TRIAGE_IDS = [
   "R11-BLOCK-PLATFORM-MATRIX",
   "R11-BLOCK-CLEAN-CLONE",
@@ -515,7 +516,7 @@ function runCli() {
     return;
   }
   const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
-  const registryPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r11-readiness.json");
+  const registryPath = path.join(repositoryRoot, readinessRegistryPath);
   let registry;
   try {
     registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));

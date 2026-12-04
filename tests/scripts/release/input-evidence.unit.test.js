@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
+import { readinessHistoryDirectory, readinessRegistryPath, readinessRequirementsDirectory } from "../../../scripts/release/baseline-paths.mjs";
 import { inputEvidence } from "../../../scripts/release/input-evidence.mjs";
 
 const roots = [];
@@ -75,7 +76,7 @@ describe("release input evidence", () => {
 
     write(root, "build/generated.js", "this is output\n");
     write(root, "node_modules/example/index.js", "this is installed\n");
-    write(root, "docs/plans/monorepo-1.0.0/implementation/r11-readiness.json", '{"status":"pending"}\n');
+    write(root, readinessRegistryPath, '{"status":"pending"}\n');
 
     expect(inputEvidence(root).inputFingerprint).toBe(fingerprint);
   });
@@ -93,7 +94,11 @@ describe("release input evidence", () => {
 
     write(root, "docs/archive/vision/implementation/monorepo-r11.md", "Historical R11 report.\n");
     write(root, "docs/archive/vision/implementation/monorepo-r11.json", '{"historical":true}\n');
+    write(root, `${readinessHistoryDirectory}/report.json`, '{"historical":true}\n');
     expect(inputEvidence(root).inputFingerprint).toBe(ownerDocumentation);
+
+    write(root, `${readinessRequirementsDirectory}/requirements.md`, "Scenario requirements.\n");
+    expect(inputEvidence(root).inputFingerprint).not.toBe(ownerDocumentation);
   });
 
   it("does not change the input fingerprint when only the commit changes", () => {

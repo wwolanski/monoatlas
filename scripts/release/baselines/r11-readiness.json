@@ -1,0 +1,2619 @@
+{
+  "schema": "repoatlas.r11-readiness/v1",
+  "title": "R11 release-readiness evidence register",
+  "sourceDocuments": [
+    "scripts/release/baselines/r11-requirements/07-macierz-scenariuszy.md",
+    "scripts/release/baselines/r11-requirements/09-testy-ci-release.md",
+    "scripts/release/baselines/r11-requirements/r0-support-and-release.md"
+  ],
+  "sources": {
+    "historicalReports": [
+      {
+        "id": "R1",
+        "path": "scripts/release/baselines/r11-history/monorepo-r1.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R2",
+        "path": "scripts/release/baselines/r11-history/monorepo-r2.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R3",
+        "path": "scripts/release/baselines/r11-history/monorepo-r3.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R4",
+        "path": "scripts/release/baselines/r11-history/monorepo-r4.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R5",
+        "path": "scripts/release/baselines/r11-history/monorepo-r5.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R6",
+        "path": "scripts/release/baselines/r11-history/monorepo-r6.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R7",
+        "path": "scripts/release/baselines/r11-history/monorepo-r7.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R8",
+        "path": "scripts/release/baselines/r11-history/monorepo-r8.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R9",
+        "path": "scripts/release/baselines/r11-history/monorepo-r9.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      },
+      {
+        "id": "R10",
+        "path": "scripts/release/baselines/r11-history/monorepo-r10.md",
+        "authority": "historical evidence only; never a current R11 pass"
+      }
+    ]
+  },
+  "resultSemantics": {
+    "expected": [
+      "P",
+      "N",
+      "U",
+      "E"
+    ],
+    "note": "Expected result belongs to the scenario. A test passes only when its assertion observes the expected result; expected U/E does not close a positive MUST."
+  },
+  "scenarios": [
+    {
+      "id": "S-001",
+      "title": "Jedna aplikacja React z obecną architekturą.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; pełna regresja istniejących wyborów klienta.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-002",
+      "title": "Client + server + dwa packages w jednym repo.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; odrębne owner/scope i jeden spójny model repo.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-003",
+      "title": "Dwa klienty, dwa serwery, każdy ma jednostkę orders.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; brak kolizji ID, aktywacji i diagnostyk.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-004",
+      "title": "Server-only analiza/adopcja bez React.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; brak klientowego wymagania platformy; server ma własne kontrole.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-005",
+      "title": "Same packages i tooling bez aplikacji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P dla zadeklarowanych zakresów; brak fikcyjnego bootstrapu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-006",
+      "title": "Zmieniony application root przy zachowanym ID.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; wszystkie projekcje ścieżek zmieniają się spójnie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-007",
+      "title": "Nakładające się rooty aplikacji/pakietu lub dwa ownerzy jednego pliku.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E konfiguracji z dwoma źródłami konfliktu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-008",
+      "title": "Brak wymaganej decyzji, nieaktywny wybór bez null albo nieznane pole.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E; loader nie uzupełnia blueprintem.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-009",
+      "title": "Obca wersja config/profile/design/report.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E lub jawny unsupported w inspekcji; bez przybliżonej interpretacji.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-010",
+      "title": "Lokalny override/preset sprzeczny z zakresem lub requires.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E; źródło dziedziczenia i powód ograniczenia.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-011",
+      "title": "Folder server istnieje, ale nie ma managed declaration.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: U/unmanaged; init nie nadaje architektury na podstawie nazwy.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-012",
+      "title": "Jawna konwersja obecnej konfiguracji klienta.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R1",
+      "historicalEvidence": "R1 documents model/config fixtures, installed-consumer checks, and Chromium parity for repository identity and declarations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P dla przeniesionych deklaracji; nowe brakujące dane jako zadania, bez zapisu przez check.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-013",
+      "title": "npm workspace, zagnieżdżone packages i scope names.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; wszystkie zadeklarowane manifesty znalezione raz.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-014",
+      "title": "pnpm isolated layout i symlinki managera.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; poprawna tożsamość package i realny cel importu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-015",
+      "title": "Paczka dostępna tylko przez hoisting rootu.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N brakującej deklaracji w manifeście konsumenta.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-016",
+      "title": "Dependencies, devDependencies, peers i optional o różnych rolach.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P dla legalnych ról; N dla produkcyjnego importu tylko devDependency.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-017",
+      "title": "Dwie różne wersje zewnętrznej biblioteki w workspace.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P lub konflikt zgodnie z zadeklarowaną polityką; brak automatycznego dedupe.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-018",
+      "title": "Workspace package name powtórzone w dwóch rootach.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E niejednoznacznej tożsamości, bez wyboru pierwszego manifestu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-019",
+      "title": "Zależność workspace/link/file wskazuje inny lub brakujący owner.",
+      "expected": [
+        "E",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E/N właściwego kontraktu; link poza repo nie daje uprawnień zapisu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-020",
+      "title": "Zmiana packageManager, drugi lockfile lub nested obcy projekt.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Konflikt albo jawny unmanaged; żadnego cichego przełączenia managera.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-021",
+      "title": "Brak install lub zainstalowana wersja niezgodna z manifestem.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne DEPS/execution evidence; nie pozytywny pusty lint.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-022",
+      "title": "Root configs/scripts importują tooling package.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P we właściwym root scope; brak przypisania do klienta.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-023",
+      "title": "Uruchomienie CLI z rootu, client/src i server/tests.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Ten sam repository, paths interpretowane według kontraktu CLI.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-024",
+      "title": "Yarn PnP/nieobsługiwany layout instalacji.",
+      "expected": [
+        "U",
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: U/E z precyzyjnym ograniczeniem; brak pozornego pełnego discovery.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-025",
+      "title": "Publiczny package subpath i prywatny deep import.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P publicznego, N prywatnego niezależnie od ścieżki względnej/aliasu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-026",
+      "title": "Warunkowe browser/node/import/require/types/default exports.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P właściwego targetu; ścieżka i conditions widoczne w evidence.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-027",
+      "title": "Export wildcard, export null i zagnieżdżone conditions.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Wierne rozstrzygnięcie wspieranych form; U dla nieodebranego wariantu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-028",
+      "title": "Prywatne package imports `#` i self-reference package name.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P zgodnego public/private kontraktu; alias nie zmienia ownera.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-029",
+      "title": "TS paths wskazują cudzy prywatny src.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N granicy; powodzenie TS resolution nie legalizuje importu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-030",
+      "title": "ESM emitted extension, CJS dependency, `.mts/.cts/.d.ts`.",
+      "expected": [
+        "P",
+        "N",
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P zgodnie z zadeklarowanym hostem; N/E niedziałającego runtime targetu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-031",
+      "title": "Named/default/wildcard re-export i barrel przez inny package.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Obowiązki API osobno; przechodnia prywatna zależność nie znika.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-032",
+      "title": "`import type`, type query i typ w publicznej deklaracji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobny type graph; granice prywatności nadal obowiązują.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-033",
+      "title": "Literalne dynamic import/require i alias importowanej funkcji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Rozpoznane fakty w zakresie adaptera, poprawny owner.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-034",
+      "title": "Computed import, runtime loader i nieznany custom condition.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: U z lokalizacją kandydata; bez fikcyjnej resolved edge.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-035",
+      "title": "Źródło/build map, niejednoznaczny outDir, brak wygenerowanego JS.",
+      "expected": [
+        "P",
+        "E",
+        "N",
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P dla jawnego mapping; wymagany brak jako prereq E/N, ambiguity jako U.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-036",
+      "title": "Nierozwiązany import a parser crash/config load error.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Odrębne unresolved diagnostic i execution error; oba widoczne.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-037",
+      "title": "Client→contracts→pure package.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; jawny łańcuch zależności browser-safe.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-038",
+      "title": "Client→barrel→node-only adapter lub `node:fs`.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N z pełną ścieżką wpływu, również przy pośrednim re-export.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-039",
+      "title": "Client→server source i package→application source.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Dwa osobne obowiązki N; type-only nie obchodzi publicznej granicy.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-040",
+      "title": "Cykl runtime trzech workspace oraz osobny cykl type-only.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Runtime N; type cycle według jawnej polityki, nie fałszywy runtime cycle.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-041",
+      "title": "Package z `./node` i `./browser`.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P per subpath/conditions; brak globalnego oznaczenia całego package jako bezpieczny browser.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-042",
+      "title": "Shared package importuje konkretny feature/module.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N zależności od właściciela; przeniesienie do shared nie jest naprawą.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-043",
+      "title": "DOM global w node target, Node global w browser target.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Diagnostyka właściwego scope, bez wspólnego zestawu globals.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-044",
+      "title": "HTTP call/declared event pomiędzy aplikacjami.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents npm/pnpm graph and resolver fixtures, ownership, imports/exports, and explicit unknown/error boundaries. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Krawędź API/runtime; nie zezwolenie na bezpośredni import.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-045",
+      "title": "Flat package z jednym plikiem o nazwie domain.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P bez odgadniętej roli warstwowej.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-046",
+      "title": "Layered package z własnymi nazwami warstw.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P/N według ról; nazwy folderów nie zmieniają kierunku zależności.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-047",
+      "title": "Auto package z jedną i z co najmniej dwiema rozpoznanymi warstwami.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Aktywacja zgodna z przyjętym kontraktem, wyjaśniona w inspekcji.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-048",
+      "title": "Wyłączona polityka jednego pakietu, aktywna innych.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Brak jego zastosowań, reszta działa; raport pokazuje wyłączenie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-049",
+      "title": "Pure/domain package używany w client i server.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P obu hostów, bez env/I/O w czystym rdzeniu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-050",
+      "title": "Browser/UI package z React peer i CSS asset.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P z rzeczywistym bundler consumer i deklaracjami dependencies.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-051",
+      "title": "Node package z driverem i publicznym kontraktem.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P w server; N użycia niedozwolonego subpathu w client.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-052",
+      "title": "Test-support/tooling package importowany produkcyjnie.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N production→test-only lub niewłaściwej capability.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-053",
+      "title": "Publiczny `.d.ts` wymaga typu dostępnego tylko lokalnie.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Instalowany consumer ujawnia błąd; test source nie zastępuje dowodu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-054",
+      "title": "Tarball pomija export target, schema JSON lub CSS.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Pack/install failure i wskazanie brakującego zasobu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-055",
+      "title": "Utworzenie package z test/build/exports i dodanie konsumenta.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Preview=apply; po jawnej instalacji/build publiczny import działa.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-056",
+      "title": "Public API wycieka FastifyRequest/ORM entity przez alias typu.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R3",
+      "historicalEvidence": "R3 documents package contract fixtures, public tarball consumers, and selected Node/Vite/Chromium probes. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N rozpoznanego wycieku contracts; unknown przy nieobsługiwanej transformacji.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-057",
+      "title": "Root solution references client/server/packages.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P, prawidłowa kolejność deklaracji i osobny wynik każdego projektu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-058",
+      "title": "Client bundler oraz server Node-compatible resolution.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P emit/runtime; niezgodność hosta nie ukryta przez wspólny tsconfig.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-059",
+      "title": "JS/JSDoc package, TS package i TSX klient w jednym repo.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Właściwe parsery i ograniczenia typed scope.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-060",
+      "title": "Plik TS poza lint manifest lub deklarowanym TS project.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E scope albo jawnie pominięty; nie sukces parsera JS.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-061",
+      "title": "Test tsconfig, generated `.d.ts`, config file poza source.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Każdy ma jawnego ownera i target; brak przypadkowego production coverage.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-062",
+      "title": "Brak declaration output zależnego projektu.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawny prerequisite; check nie buduje ukrycie projektu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-063",
+      "title": "Typecheck wyłączony, niewspierana wersja TS lub compiler failure.",
+      "expected": [
+        "U",
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Disabled/U/E odróżnione od passed `TYPECHECK-001`.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-064",
+      "title": "Mirrored server unit/integration tests importują własne prywatne pliki.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P według test ownership; nie uprawnienie do cudzych modułów.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-065",
+      "title": "Test modułu importuje cudzą prywatną infrastructure.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N `TEST-001`, niezależnie od sufiksu testu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-066",
+      "title": "System E2E i contract tests konsumują publiczne API.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; external tests nie zyskują ownera przypadkowo po nazwie katalogu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-067",
+      "title": "Testy/pomocniki/fixtures trafiają do produkcyjnego grafu.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N właściwej granicy, bez ignorowania całego katalogu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-068",
+      "title": "projectService kontra explicit project na tym samym corpus.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R2",
+      "historicalEvidence": "R2 documents TS project/scope checks and client test-ownership regression; server/tooling follow-up is in later stages. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Porównane scope/diagnozy/cost; nierównoważność blokuje zamianę.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-069",
+      "title": "Czysty moduł bez efektów i bez ports/adapters files.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; brak sztucznie wymaganych interfejsów.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-070",
+      "title": "Use case z portem, memory adapterem i composition.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; osobne declaration/use/implementation/composition facts.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-071",
+      "title": "Dwa adaptery jednego portu i adapter wielu portów.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P dla rozpoznanej składni; type compatibility pozostaje TYPECHECK.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-072",
+      "title": "Port zależy od własnej implementacji application.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N `BOUNDARY-040`, odrębne od samego obowiązku deklaracji portu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-073",
+      "title": "Technical persistence helper importuje application.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N `BOUNDARY-041`; helper nie staje się adapterem od suffixu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-074",
+      "title": "Eksportowany adapter bez wskazania portu lub z obcym portem.",
+      "expected": [
+        "N",
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N `API-006` w rozpoznanym przypadku; unresolved symbol jako U.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-075",
+      "title": "Presentation importuje concrete adapter/DB.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N dedykowanej granicy server presentation.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-076",
+      "title": "Domain/application importuje Fastify, driver lub ich typy.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N właściwego stałego obowiązku; owner i rola widoczne.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-077",
+      "title": "Node fs/network/env, alias i lokalnie przesłonięte globals.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: N rozpoznanego bezpośredniego efektu; lokalne nazwy nie dają false positive.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-078",
+      "title": "Klasa, generic wrapper lub dynamiczna fabryka poza recognizerem ports.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: U, bez fałszywej implementation/composition edge.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-079",
+      "title": "Cross-module port adapter używa application facade dostawcy.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P w deklarowanym kierunku; prywatny import/cykl/wrong entry role jako osobne N.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-080",
+      "title": "Client ports off/on obok server default on.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R4",
+      "historicalEvidence": "R4 documents server-boundary fixtures, port facts, controls, and installed server-architecture consumer. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Niezależna aktywacja i controls; brak regresji istniejącego M2B.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-081",
+      "title": "Minimalny server seed bez starterów biznesowych.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Build/start/health/close przechodzą; brak wymyślonej aplikacji domenowej.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-082",
+      "title": "Build-app zaimportowane w teście bez listen.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; port sieciowy otwierany dopiero przez bootstrap.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-083",
+      "title": "Dwie instancje Fastify i dwa osobne procesy.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Test niezależnych config/decorations/request state i poprawnego close każdego.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-084",
+      "title": "Jawne plugin dependency i legalna enkapsulacja.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: ready/inject potwierdzają widoczność w zamierzonym scope.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-085",
+      "title": "Brak dependency, zła kolejność lub niezamierzone rozszerzenie scope.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Startup/test failure; statyczny brak dowodu nie przedstawiony jako sukces.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11",
+      "expectationReview": "The scenario expects controlled startup/plugin failures, so its observed outcome is E; a passed assertion is not a positive startup result."
+    },
+    {
+      "id": "S-086",
+      "title": "Direct route i imported schema ze statycznym prefixem.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P; właściwy owner, operation, full path i schema binding.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-087",
+      "title": "Brak body/params/query schema w niezależnie aktywnych obowiązkach.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne N; wyłączenie jednego nie wyłącza pozostałych.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-088",
+      "title": "Brak success/error response schema, niewłaściwy status/content-type.",
+      "expected": [
+        "N",
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne diagnozy i runtime contract failure w zadanym zakresie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11",
+      "expectationReview": "Missing response schemas are negative findings (N); the complementary runtime contract can fail (E). Neither is an architectural P."
+    },
+    {
+      "id": "S-089",
+      "title": "Dynamiczny prefix, plugin factory i nierozpoznany route wrapper.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: U; runtime inject/start uzupełnia wybrany scenariusz, nie pełny graf statyczny.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-090",
+      "title": "Duplikat method/path po złożeniu prefixów.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Statyczne N jeśli rozpoznane; runtime startup test dla dynamiki.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-091",
+      "title": "Autoload plugins/routes oraz rzeczywiście nieużywany moduł.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Poprawne entries Knip; brak blanket ignore maskującego unused.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-092",
+      "title": "Za duży body, invalid input i nieobsługiwany content-type.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R5",
+      "historicalEvidence": "R5 documents installed Fastify seed consumer and runtime/plugin probes; each claim is limited to recognized source and exercised runtime cases. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Udokumentowane odrzucenie i error contract; bez crash procesu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-093",
+      "title": "Browser→API→use case→adapter→response.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E2E całego seeda i powiązanie z wersjonowanym contracts package.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-094",
+      "title": "Ten sam schema generuje typy, walidację i serializer API.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jeden owner; test rozbieżności runtime wobec typu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-095",
+      "title": "Client importuje contracts przez legalny subpath.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P browser build; brak Fastify/ORM w publicznym grafie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-096",
+      "title": "Zmiana wymaganego pola bez aktualizacji konsumenta.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Contract test lub typecheck wykrywa niezgodność; brak obietnicy wykrycia dowolnej semantyki.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11",
+      "expectationReview": "A breaking required contract field produces an incompatible consumer/typecheck finding (N); the restored case is positive separately."
+    },
+    {
+      "id": "S-097",
+      "title": "Zmiana semantyki pola bez zmiany typu.",
+      "expected": [
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Wymagany behavior test/review; nie fikcyjny statyczny N.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-098",
+      "title": "Date/id/null/optional/enum oraz dodatkowe pola JSON.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawny wire contract i test round-trip; bez DTO ORM jako API.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-099",
+      "title": "Generated SDK/OpenAPI nie odpowiada źródłu.",
+      "expected": [
+        "N",
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Drift N lub prerequisite E; check nie uruchamia generatora.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-100",
+      "title": "Stary i nowy wspierany public contract version.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawna zgodność/migracja; nie ciche przepięcie klienta na inny endpoint.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-101",
+      "title": "Dev proxy oraz jawny CORS dla osobnych origin.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Oba odebrane warianty; credentials/origin mają jawną politykę.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-102",
+      "title": "API URL publiczny i DB URL secret.",
+      "expected": [
+        "P",
+        "N"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: P właściwego podziału; N jawnego secret export, test bundla.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-103",
+      "title": "Route public/protected przy aktywnej integracji auth.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Deklaracja i rzeczywisty auth outcome testowane osobno.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-104",
+      "title": "Wspólny pure domain package kontra współdzielony server use case.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents installed client/server contracts, Chromium/PostgreSQL runtime probes, and explicit integration limitations. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Pierwszy legalny po review semantyki; drugi nie omija app boundary.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-105",
+      "title": "ESLint client/server/package files/globals/ignores.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Każdy plik ma właściwą konfigurację, bez nakładania UI rules na server.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-106",
+      "title": "Nowy Node/test/a11y plugin pokrywa istniejący obowiązek.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jeden wynik kanoniczny albo jawny nowy obowiązek, bez duplikatu ID.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-107",
+      "title": "Knip comprehensive kontra production/strict.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Rozdzielony scope; różnice entry i dependency types wyjaśnione.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-108",
+      "title": "Plugin Knip override zastępuje default entries.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Test wykrywa utratę wejścia; konfiguracja odtworzona świadomie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-109",
+      "title": "Ta sama reguła aktywna, nieaktywna, disabled, warning i excepted.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Pięć różnych rozstrzygnięć; activation nie zależy od severity.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-110",
+      "title": "Wyjątek dla jednego ownera/reguły, dwa aktywatory.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Brak wyłączenia innych ownerów/ID; origins i params zachowane.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-111",
+      "title": "Parser error, provider crash/timeout i brak binary.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: E wykonania, nie pusta lista naruszeń ze statusem passed.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-112",
+      "title": "Oxlint native vs kanoniczny corpus.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Rule/options/locations/scope/controls porównane; tylko pełna parity dopuszcza promocję.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-113",
+      "title": "Oxlint type-aware i JS custom plugin na RepoAtlas rules.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne capability gates; alpha lub brak parser services pozostają jawne.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-114",
+      "title": "Biome native/types/plugins vs wymagania RepoAtlas.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Niezmapowane kontrole/U widoczne; brak utożsamienia z całym tsc.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-115",
+      "title": "Biome/Prettier/Oxfmt formatter, generated i line endings.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jeden aktywny formatter na plik, idempotencja, bez round-trip konfliktu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-116",
+      "title": "Native suppressions, config merge, consumer extension i wersja pluginu.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R7",
+      "historicalEvidence": "R7 documents executor/control fixtures and bounded Oxlint/Biome pilots; alternative executors were no-go for stable promotion. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Brak niejawnego obejścia controls; konflikt ID/wersji jawnie odrzucony.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-117",
+      "title": "Adopcja istniejącego monorepo z niestandardowymi rootami.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Propozycja mapowania i unknown; brak nadpisania kodu przez init.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-118",
+      "title": "Add-server do działającego klienta.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Plan manifests/config/scripts/ports; klient zachowany i odebrany.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-119",
+      "title": "Add-module i add-package w pełnym monorepo.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Preview/dry-run/apply spójne; explicit imports i zadania wiring.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-120",
+      "title": "Rename root/ID/package name i aktualizacja konsumentów.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Kontrolowany zakres referencji, manifestów i config, brak kolizji ownera.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-121",
+      "title": "Extract pure code do package z publicznym API.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Rozpoznane przeniesienie + tasks; unknown refs blokują pełne ukończenie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-122",
+      "title": "Zmiana shared contract, runtime capability lub export subpath.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Preview wszystkich dotkniętych konsumentów i ich testów.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-123",
+      "title": "Zmiana decyzji ports/adapters, testing lub Fastify integracji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Kontrakt i code tasks osobno; brak automatycznej semantycznej migracji.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-124",
+      "title": "Dirty file, konflikt zawartości, stale fingerprint lub równoległy plan.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Odmowa przed niebezpiecznym zapisem, bez utraty zmian użytkownika.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-125",
+      "title": "Przerwanie po części operacji i ponowne recovery.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Journal i idempotentne odzyskanie tylko własnych zapisów.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-126",
+      "title": "Symlink/traversal/outside repo oraz case-only rename.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Bezpieczna odmowa lub odebrana operacja zależna od platformy.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-127",
+      "title": "Plan ma wyłącznie semantyczne zadania albo status requires-work.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Nie zgłasza complete/pass; brak fikcyjnego apply bez operacji.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-128",
+      "title": "Dodanie dependency wymaga install/codegen/DB migration.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R8",
+      "historicalEvidence": "R8 documents adoption/change-plan consumers, file-operation and recovery tests; service wiring/business semantics remain user tasks. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawne kroki użytkownika; apply/check nie wykonują ich ukrycie.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-129",
+      "title": "Jeden design przez web export i CLI seed.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Identyczna wersjonowana projekcja/config/pliki.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-130",
+      "title": "Zmiana aktywnej aplikacji/pakietu/jednostki w UI.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Właściwe decyzje i role; brak przenoszenia stanu formularza między ownerami.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-131",
+      "title": "Client ui i server presentation obok siebie.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Różne opisy i constraints, wspólne role core bez globalnego rename.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-132",
+      "title": "Inspekcja istniejącego, brakującego, unmanaged i ambiguous path.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Rozróżnione statusy; inspect nigdy nie udaje wykonania checkera.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-133",
+      "title": "Graf importów, API i ports.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne legendy/edge types; deklaracja runtime nie daje import permission.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-134",
+      "title": "Preview zmiany decyzji wpływa na wiele targetów.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Widoczne affected owners, nowe zastosowania i manual tasks.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-135",
+      "title": "Raport observed/unknown/error/disabled/excepted/not-run.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Różne stany UI/JSON, bez pojedynczego mylącego procentu zgodności.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-136",
+      "title": "Raport dotyczy starej rewizji lub innej konfiguracji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Oznaczony stale; nie jest dowodem bieżącego workspace.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-137",
+      "title": "Duże drzewo, wiele findings i długi dependency chain.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Filtrowanie/wyszukiwanie, responsywny desktop, zachowane źródła diagnozy.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-138",
+      "title": "Keyboard navigation i czytelność komunikatów.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Test UI/review; brak napraw sugerujących obejście reguły.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-139",
+      "title": "CLI help, JSON i błędne argumenty/scopes.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Udokumentowane exit codes, poprawny owner, stabilny format.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-140",
+      "title": "Import/export designu i raportu w browser bez Node API.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R9",
+      "historicalEvidence": "R9 documents web/CLI parity, report and graph views, and desktop Chromium tests on Linux. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Publiczne subpathy browser-safe; brak filesystem side effects.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-141",
+      "title": "Port repozytorium z memory i referencyjnym durable adapterem.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Ten sam zestaw contract tests przechodzi dla obu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-142",
+      "title": "Transakcja sukces/błąd w połowie operacji.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Commit/rollback i brak częściowego skutku zgodnie z kontraktem.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-143",
+      "title": "DB unavailable, connection pool exhausted, retry.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawny błąd/limit/cancel i cleanup; test nie zakłada nieograniczonego retry.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-144",
+      "title": "Timeout/abort żądania podczas I/O.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Propagacja anulowania i zamknięcie zasobów w odebranym scenariuszu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-145",
+      "title": "Powtórzony request o skutku ubocznym.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Idempotency policy test; brak podwójnego skutku, gdy taka gwarancja zadeklarowana.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-146",
+      "title": "Dwa request contexts/użytkownicy/tenants równolegle.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Test braku wycieku danych i logger context.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-147",
+      "title": "Auth brak/błędne/uprawniony/obcy owner.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Właściwe odpowiedzi i brak niedozwolonego skutku, nie tylko metadata.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-148",
+      "title": "Error response i log zawierają wrażliwe dane.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Osobne testy response contract oraz log redaction.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-149",
+      "title": "Niepełny start, SIGTERM i close po błędzie.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Gotowość/cleanup/shutdown z ograniczonym czasem i bez hanging handles.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-150",
+      "title": "Env missing/invalid i public/private config.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Fail-fast start; sekret nie trafia do browser bundle ani komunikatu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-151",
+      "title": "Migracja DB wymaga innej wersji schematu.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Jawny deployment task; analyzer nie migruje, readiness sygnalizuje problem.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-152",
+      "title": "Niewspierany ORM/queue/WebSocket/streaming wrapper.",
+      "expected": [
+        "U"
+      ],
+      "status": "history-only",
+      "historicalReport": "R6",
+      "historicalEvidence": "R6 documents selected memory/PostgreSQL behavior, failure/abort, tenant/auth, and lifecycle cases; it is not arbitrary durability or HA proof. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Ogólne granice nadal działają; dedicated behavior/recognition jako U lub poza zakresem.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-153",
+      "title": "Clean clone, lock install, build/test/check i tarball consumer.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Powtarzalny sukces pełnego wsparcia bez lokalnych niecommitowanych artefaktów.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-154",
+      "title": "Linux/macOS/Windows, spacje/Unicode/case w ścieżkach.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Zgodna tożsamość i path handling; jawne ograniczenia zamiast losowych różnic.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-155",
+      "title": "Supported Node/TS/Fastify/plugin versions oraz unsupported major.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Odebrana macierz; unsupported nie jest cicho ignorowany.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-156",
+      "title": "Powtórzenie pełnej analizy, różna kolejność workerów.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Deterministyczny wynik/fingerprint; brak duplikowania diagnoz.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-157",
+      "title": "Mały, średni i duży monorepo, cold/warm.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Raport czasu etapów/peak memory/files/projects i spełnienie ustalonego budżetu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-158",
+      "title": "Zmiana public API pakietu a affected consumers.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Wszystkie dotknięte targety objęte zakresem; reszta jawnie nieanalizowana.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-159",
+      "title": "Rename/delete pliku, zmiana exports/tsconfig/lockfile/tool version.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Poprawna invalidation i brak starego evidence.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-160",
+      "title": "Uszkodzony cache albo zmiana źródła w trakcie analizy.",
+      "expected": [
+        "E"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Cache pominięty lub raport stale/E; brak fałszywego snapshot guarantee.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-161",
+      "title": "OOM/timeout/cancel jednego providera w dużym repo.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Partial evidence i błąd wykonania; CI nie zgłasza pełnego sukcesu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-162",
+      "title": "JSON consumer, optional SARIF, warning/error/exception exit policy.",
+      "expected": [
+        "P"
+      ],
+      "status": "history-only",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Stabilny schema/locations i brak utraty informacji przy formatowaniu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R11"
+    },
+    {
+      "id": "S-163",
+      "title": "Pack/publish RC, registry install i browser-safe exports.",
+      "expected": [
+        "P"
+      ],
+      "status": "deferred",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Test dokładnego artefaktu, poprawne dependencies/versions/files/licencje.",
+      "freshEvidence": [],
+      "acceptanceStage": "R12",
+      "deferral": "Release-candidate publication, registry install and promotion rollback are assigned to R12, which depends on the R11 baseline."
+    },
+    {
+      "id": "S-164",
+      "title": "Błędna publikacja lub regresja po upgrade narzędzia.",
+      "expected": [
+        "P"
+      ],
+      "status": "deferred",
+      "historicalReport": "R10",
+      "historicalEvidence": "R10 documents Linux Node 24, clean-worktree smoke, performance and deterministic receipts; full clean clone, other OS/runtime lanes, and registry release are deferred. Historical report only; this is not a current R11 pass.",
+      "assertion": "Verify this exact expected behavior: Procedura dist-tag/patch/revert promocji, zachowana historia i odtworzenie dowodu.",
+      "freshEvidence": [],
+      "acceptanceStage": "R12",
+      "deferral": "Release-candidate publication, registry install and promotion rollback are assigned to R12, which depends on the R11 baseline."
+    }
+  ],
+  "musts": [
+    {
+      "id": "MUST-01",
+      "title": "Repository identity and ownership",
+      "requirement": "Multiple uniquely identified applications, client-only/server-only support, complete explicit declarations, and separate owner/scope/affects.",
+      "scenarios": [
+        "S-001",
+        "S-002",
+        "S-004",
+        "S-008",
+        "S-011"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/repository-model.mjs",
+        "scripts/acceptance/server-architecture.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r1.md",
+        "scripts/release/baselines/r11-history/monorepo-r4.md"
+      ],
+      "gap": "Repeat full client/server-only and multi-owner regression on R11 lanes, including the current installed tarballs and explicit negative configuration cases.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-02",
+      "title": "npm/pnpm workspace resolver",
+      "requirement": "One resolver supports npm and pnpm manifests, exports/imports, source/build, value/type, ESM/CJS in declared bounds, and rejects phantom dependencies.",
+      "scenarios": [
+        "S-013",
+        "S-016",
+        "S-025",
+        "S-026",
+        "S-030",
+        "S-032",
+        "S-035"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/workspace-graph.mjs",
+        "scripts/acceptance/analysis-scaling.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r2.md",
+        "scripts/release/baselines/r11-history/monorepo-r10.md"
+      ],
+      "gap": "R11 must repeat installed consumers from clean inputs on required OS/runtime lanes; R10 full gates used existing workspace install and Linux Node 24.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-03",
+      "title": "Package contracts and supported changes",
+      "requirement": "Flat/layered contracts, pure/domain/browser/UI/Node/tooling packages, public APIs, creation and supported changes.",
+      "scenarios": [
+        "S-045",
+        "S-049",
+        "S-050",
+        "S-053",
+        "S-055",
+        "S-117",
+        "S-119",
+        "S-121"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/package-lifecycle.mjs",
+        "scripts/acceptance/monorepo-changes.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r3.md",
+        "scripts/release/baselines/r11-history/monorepo-r8.md"
+      ],
+      "gap": "R11 needs current tarball evidence and adoption/change-cycle confirmation; historical consumer receipts do not establish current release readiness.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-04",
+      "title": "Existing client regression",
+      "requirement": "Preserve existing React/Vite, Query, state, styles, ports/adapters, and JS/JSDoc/TS/TSX controls.",
+      "scenarios": [
+        "S-001",
+        "S-059",
+        "S-064",
+        "S-080",
+        "S-105"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/lifecycle.mjs",
+        "scripts/acceptance/quality-knip.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r0.md",
+        "scripts/release/baselines/r11-history/monorepo-r7.md"
+      ],
+      "gap": "Run the full Linux regression lanes at the supported Node lines and record exact clean checkout and installed consumer fingerprints.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-05",
+      "title": "Server architecture and Fastify seed",
+      "requirement": "Server modules/presentation, core boundaries and ports/adapters; working Fastify/TypeScript seed, isolated instances and shutdown.",
+      "scenarios": [
+        "S-069",
+        "S-075",
+        "S-081",
+        "S-082",
+        "S-083",
+        "S-084",
+        "S-149"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/server-architecture.mjs",
+        "scripts/acceptance/server-runtime.mjs",
+        "scripts/acceptance/system-runtime.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r5.md"
+      ],
+      "gap": "Repeat current seed/runtime and shutdown proof through R11 clean installed consumers and Node lanes; existing runtime proofs are Linux Node 24 history.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-06",
+      "title": "HTTP/JSON contracts and example",
+      "requirement": "HTTP/JSON request/response/error contracts, no application-to-application imports, and one working client/server example.",
+      "scenarios": [
+        "S-086",
+        "S-088",
+        "S-093",
+        "S-094",
+        "S-096",
+        "S-098",
+        "S-100"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/system-runtime.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r5.md",
+        "scripts/release/baselines/r11-history/monorepo-r6.md"
+      ],
+      "gap": "Confirm exact current tarballs and complete release lanes; behavior tests prove selected contract cases rather than arbitrary business semantics.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-07",
+      "title": "Durable persistence pilot",
+      "requirement": "Optional durable persistence includes a pilot of one implementation with transaction, failure and cleanup behavior.",
+      "scenarios": [
+        "S-141",
+        "S-142",
+        "S-143",
+        "S-144",
+        "S-149",
+        "S-151"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/system-runtime.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r6.md",
+        "scripts/release/baselines/r11-history/r6-cancel-probe-receipt.json"
+      ],
+      "gap": "R6 is an automated reference PostgreSQL fixture, not an adoption pilot. R11 must record the planned human participation and the durable adapter scenario exercised.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-08",
+      "title": "Quality tool scopes and executor controls",
+      "requirement": "ESLint, native, TypeScript and Knip have owner scopes and explicit errors/unknown/not-run; Oxlint/Biome have go/no-go decisions.",
+      "scenarios": [
+        "S-105",
+        "S-107",
+        "S-109",
+        "S-111",
+        "S-112",
+        "S-114",
+        "S-116"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/quality-knip.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r7.md",
+        "scripts/release/baselines/r11-history/r7-tooling-pilot.json"
+      ],
+      "gap": "R7 pilots and controls are historical; rerun mandatory controls on R11 lanes and retain the no-go status unless parity is freshly established.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-09",
+      "title": "Seed, adoption, inspect and controlled changes",
+      "requirement": "Seed, adoption, inspect, plan/validate/apply/recovery and public tarballs work without pretending to migrate semantics.",
+      "scenarios": [
+        "S-055",
+        "S-117",
+        "S-118",
+        "S-124",
+        "S-125",
+        "S-127",
+        "S-128",
+        "S-139"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/monorepo-changes.mjs",
+        "scripts/acceptance/repository-review.mjs",
+        "scripts/acceptance/package-lifecycle.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r8.md"
+      ],
+      "gap": "No current R11 evidence yet. Include a human-participating adoption/change cycle, clean installed tarballs, and lossless recovery assertion.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-10",
+      "title": "Desktop web and CLI parity",
+      "requirement": "Desktop web supports multi-target/package design, versioned design/report import/export, and matches CLI projections.",
+      "scenarios": [
+        "S-129",
+        "S-130",
+        "S-137",
+        "S-138",
+        "S-140"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/repository-review.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r9.md"
+      ],
+      "gap": "Historical Linux Chromium proof only; R11 must capture the current build and required platform smoke where applicable.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-11",
+      "title": "Supported operating systems and managers",
+      "requirement": "Full Linux integration plus macOS/Windows CLI/resolver/installed smoke; npm/pnpm and pinned runtime/tools are covered.",
+      "scenarios": [
+        "S-013",
+        "S-014",
+        "S-023",
+        "S-126",
+        "S-153",
+        "S-154",
+        "S-155"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/workspace-graph.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r10.md",
+        "scripts/release/baselines/r11-requirements/09-testy-ci-release.md"
+      ],
+      "gap": "No macOS/Windows receipts and no Linux Node 26 receipts in R0–R10. S-154 and S-155 remain history-only until the four required lanes pass.",
+      "status": "history-only",
+      "freshEvidence": []
+    },
+    {
+      "id": "MUST-12",
+      "title": "Deterministic CI, performance and release artifact",
+      "requirement": "R11 proves deterministic CI and large-repository budgets before RC; R12 proves the release-candidate artifact, publication and rollback.",
+      "scenarios": [
+        "S-153",
+        "S-156",
+        "S-157",
+        "S-158",
+        "S-159",
+        "S-160",
+        "S-161",
+        "S-162",
+        "S-163",
+        "S-164"
+      ],
+      "existingSuites": [
+        "scripts/acceptance/analysis-scaling.mjs",
+        "scripts/performance/benchmark.mjs",
+        "scripts/release/baselines/r11-history/monorepo-r10.md",
+        "scripts/release/baselines/r11-requirements/09-testy-ci-release.md"
+      ],
+      "gap": "R10 establishes Linux Node 24 performance and partial clean-install evidence, not the required full clean clone or registry RC/publication rollback. Carry publication/recovery to R12.",
+      "status": "history-only",
+      "freshEvidence": [],
+      "acceptanceStages": {
+        "R11": {
+          "requirement": "Measure large-repository budgets and deterministic CI across the R11 acceptance lanes before building an RC.",
+          "status": "history-only",
+          "freshEvidence": []
+        },
+        "R12": {
+          "requirement": "Verify the exact RC artifact, registry install, publication provenance/dist-tags, and rollback/recovery procedure.",
+          "status": "deferred",
+          "deferral": "This is release-stage work that depends on completing the R11 candidate baseline; it remains required for 1.0 and is not an R11 pass.",
+          "freshEvidence": []
+        }
+      }
+    }
+  ],
+  "lanes": [
+    {
+      "id": "linux-node24",
+      "scope": "Reference full Linux integration, clean clone/install, all required acceptance suites and installed tarball consumers.",
+      "status": "error",
+      "freshEvidence": [],
+      "gap": "Global OOM interrupted Playwright10. A sequential retry with Chromium1, cgroup4GiB/swap0 was killed by systemd-oomd during Vitest under ancestor session memory pressure. Heavy verification stopped; full check and aggregate acceptance need isolated-runner execution for final inputs.",
+      "interruptionReports": [
+        "docs/archive/vision/implementation/monorepo-r11/linux-node24-interruption.json",
+        "docs/archive/vision/implementation/monorepo-r11/capped-attempt/interruption.json"
+      ]
+    },
+    {
+      "id": "linux-node26",
+      "scope": "Linux smoke for supported Node 26: clean install, build/check and installed tarball consumer; full Linux integration is the Node 24 reference lane.",
+      "status": "pending",
+      "previousEvidence": [
+        {
+          "kind": "ci-lane",
+          "laneId": "linux-node26",
+          "result": "passed",
+          "receipt": "docs/archive/vision/implementation/monorepo-r11/linux-node26.json",
+          "sha256": "4497302b7f5598c49f0283f1e4233e8429a61ba208e648d0cc22d817b0f1ff0a",
+          "assertion": "Linux smoke for supported Node 26: clean install, build/check and installed tarball consumer; full Linux integration is the Node 24 reference lane.",
+          "command": "node scripts/release/run-lane.mjs --output /home/vv/.cache/repoatlas-r11-verification-vhswsv5m/accepted-evidence/linux-node26.json",
+          "exitCode": 0,
+          "commit": "16b6dd40024750516dfc581bdc0299c43f021291",
+          "inputFingerprint": "989066874fe6d7e67c8cd983ff661bd54115352cc98cd658e73b3685d5ebd739",
+          "recordedAt": "2026-11-01T23:41:45.466Z",
+          "environment": {
+            "os": "linux",
+            "arch": "x64",
+            "runtime": "v26.12.1"
+          },
+          "artifactHashes": {
+            "analyzer": "6820378d50c7436be599c4665ca21de5323fea62fe3e66bf0084e9da070dd8be",
+            "cli": "61e459dba3df95255990e0cdf40b194e1936f579270a8386741b13d9d3587b80"
+          },
+          "tarballHashes": {
+            "analyzer": "6820378d50c7436be599c4665ca21de5323fea62fe3e66bf0084e9da070dd8be",
+            "cli": "61e459dba3df95255990e0cdf40b194e1936f579270a8386741b13d9d3587b80"
+          }
+        }
+      ],
+      "freshEvidence": [],
+      "gap": "Previous inputs passed; worker limit and checkpoint receipts changed after host OOM. Repeat sequentially for the current fingerprint."
+    },
+    {
+      "id": "macos-node24",
+      "scope": "CLI/resolver/seed/build/start/plan/recovery installed smoke, path and case behavior; record manager and exact tarballs.",
+      "status": "pending",
+      "freshEvidence": []
+    },
+    {
+      "id": "windows-node24",
+      "scope": "CLI/resolver/seed/build/start/plan/recovery installed smoke, path and case behavior; record manager and exact tarballs.",
+      "status": "pending",
+      "freshEvidence": []
+    }
+  ],
+  "humanPilot": [
+    {
+      "id": "R11-human-pilot",
+      "participantRole": "developer participating in an adoption pilot",
+      "scope": "Use an existing repository through proposal/mapping, inspect/check, one planned change, apply, consumer verification, and a safe refusal or recovery case; capture unknowns and usability findings. Participation is required; independence from the project authors is not imposed.",
+      "status": "pending",
+      "freshEvidence": []
+    }
+  ],
+  "triage": [
+    {
+      "id": "R11-BLOCK-PLATFORM-MATRIX",
+      "kind": "blocker",
+      "status": "open",
+      "description": "Fresh receipts are missing for Linux Node 22/26 and macOS/Windows Node 24; Linux Node 24 must also be rerun against the final clean input."
+    },
+    {
+      "id": "R11-BLOCK-CLEAN-CLONE",
+      "kind": "blocker",
+      "status": "open",
+      "description": "R10 clean-install smoke used a copied worktree and partial gates; full clean clone/install/build/check/acceptance and tarball consumer are outstanding."
+    },
+    {
+      "id": "R11-BLOCK-HUMAN-PILOT",
+      "kind": "blocker",
+      "status": "open",
+      "description": "No human-participating R11 adoption/change pilot receipt is present."
+    },
+    {
+      "id": "R11-FIX-SCENARIO-RECEIPTS",
+      "kind": "required-fix",
+      "status": "open",
+      "description": "Every S-001–164 needs a current per-scenario result, assertion boundary and hashed artifact; grouped historical report references are not current results."
+    },
+    {
+      "id": "R12-REGISTRY-RELEASE",
+      "kind": "deferred",
+      "status": "accepted",
+      "description": "Registry RC install/publish, post-publish smoke and promotion rollback are assigned to R12; this deferral cannot be counted as R11 completion.",
+      "acceptance": "R12 owns registry RC install/publish, post-publish smoke, and promotion rollback per the release plan."
+    },
+    {
+      "id": "R11-BLOCK-LOCAL-MEMORY",
+      "kind": "blocker",
+      "status": "open",
+      "description": "Local acceptance interrupted by global OOM, then systemd-oomd killed a capped4GiB retry. Preserve both postmortems; do not retry heavy gates on this desktop. Current full check/acceptance require an isolated runner with sufficient memory."
+    }
+  ]
+}
