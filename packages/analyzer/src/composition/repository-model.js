@@ -90,7 +90,7 @@ function serverOptions(app, location, ruleApplications, tooling) {
     ? { kind: "business-unit", applicationId: app.id, unitId: unit.id }
     : { kind: "application", applicationId: app.id };
   const candidate = unit ? { ...app, architecture: { ...app.architecture, modules: {
-    ...app.architecture.modules, [unit.id]: { portsAndAdapters: true },
+    ...app.architecture.modules, [unit.id]: { ...app.architecture.modules[unit.id], portsAndAdapters: true },
   } } } : null;
   const enabledPorts = candidate ? serverApplications({ tooling }, candidate).filter((application) =>
     ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006"].includes(application.ruleId) &&

@@ -31,6 +31,19 @@ function render(value = design()) {
 }
 
 describe("system server runtime renderer", () => {
+  it("uses the configured root public module entry throughout generated server wiring", () => {
+    const architecture = createServerArchitecture({ units: ["notes"], entries: { public: "module-api.ts" } });
+    const runtime = createSystemRuntime(design(), architecture);
+    const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
+    const config = JSON.parse(files.get(".repoatlas/config.yaml"));
+
+    expect(files.has("apps/api/src/modules/notes/module-api.ts")).toBe(true);
+    expect(files.has("apps/api/src/modules/notes/index.ts")).toBe(false);
+    expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain("../../modules/notes/module-api.ts");
+    expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("../../src/modules/notes/module-api.ts");
+    expect(config.applications.api.architecture.fastify.modules.notes).toBe("src/modules/notes/module-api.ts");
+  });
+
   it("places shared types in dedicated type files and keeps local options private", () => {
     const output = render();
     const files = output.files;

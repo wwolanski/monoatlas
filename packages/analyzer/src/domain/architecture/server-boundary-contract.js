@@ -23,7 +23,7 @@ export function serverRuleApplications(app) {
   for (const unit of app.units) {
     for (const [role, rules] of Object.entries(roleRules)) for (const ruleId of rules) add(ruleId, [`${unit.path}/${app.roles[role]}`], unit, role);
     for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-053"]) add(ruleId, [unit.path], unit);
-    add("API-001", Object.values(app.architecture.entries).map((entry) => `${unit.path}/${entry}`), unit);
+    add("API-001", [`${unit.path}/${app.architecture.entries.public}`], unit);
     if (app.architecture.modules[unit.id].portsAndAdapters) {
       add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
       add("BOUNDARY-040", [`${unit.path}/${app.roles.application}/ports`], unit, "ports-and-adapters");
@@ -42,6 +42,20 @@ const fastify = (name) => name === "fastify" || name?.startsWith("fastify/") || 
 const finding = (ruleId, fact, details) => ({ ruleId, path: fact.path, line: fact.line, column: fact.column, details });
 const sameUnit = (left, right) => left.unit && right.unit && left.unit.id === right.unit.id;
 const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
+const applicationWiringRoles = new Set(["app-bootstrap", "app-assembly", "app-plugins"]);
+
+function publicAccessViolation(source, names, applicationExports) {
+  if (!source.isAdapter || !source.portsAndAdapters) {
+    return "Only application wiring and inter-module adapters with ports and adapters enabled can use the module public API.";
+  }
+  if (names === undefined) return null;
+  if (!names?.length) {
+    return "Use a named application export. Whole-module and side-effect access to the public entry are reserved for application wiring.";
+  }
+  const restricted = [...new Set(names.filter((name) => !applicationExports.includes(name)))];
+  if (!restricted.length) return null;
+  return `Public exports reserved for application wiring: ${restricted.map((name) => JSON.stringify(name)).join(", ")}.`;
+}
 
 function edgeOwnerMatches(edge, app, direction) {
   const from = direction === "from";
@@ -81,16 +95,20 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       const cross = !own;
       if (cross && !target.entryRole) {
         if (isTest && testOwner !== null) add("TEST-001", edge, "This test imports another module's private implementation; consume its public contract.");
-        else add("BOUNDARY-007", edge, "The target module is accessible through its declared assembly or application facade.",
-          { entrypoint: Object.values(app.architecture.entries).map((entry) => `${target.unit.path}/${entry}`).join(" or ") });
+        else add("BOUNDARY-007", edge, "The target module is accessible through its declared public entry.",
+          { entrypoint: `${target.unit.path}/${app.architecture.entries.public}` });
       }
       if (cross && target.role === "infrastructure") add("BOUNDARY-008", edge, "Infrastructure belongs to another module.");
       if (!isTest && target.entryRole) {
         if (own) add("BOUNDARY-016", edge, "Module internals import their own facade; use the underlying owned contract.");
-        const allowed = target.entryRole === "assembly"
-          ? ["app-bootstrap", "app-assembly", "app-plugins"].includes(source.role)
-          : cross && source.isAdapter && source.portsAndAdapters;
-        if (!own && !allowed) add("BOUNDARY-051", edge, `The ${target.entryRole} entry is not available to this consumer role; compose through assembly or implement an inter-module port through the application facade.`);
+        else if (!applicationWiringRoles.has(source.role)) {
+          const names = edge.inlineTypes && edge.runtime === "value" ? null : edge.importedNames;
+          const violation = publicAccessViolation(source, names, app.architecture.modules[target.unit.id].applicationExports);
+          if (violation) add("BOUNDARY-051", edge, violation);
+          else if (names === undefined || edge.runtime === "unknown") unknown.push({
+            ...edge, ruleId: "BOUNDARY-051", reason: "server-public-export-access-unobserved",
+          });
+        }
       }
       if (target.isAdapter && target.portsAndAdapters && (!own || !source.isAdapter && source.role !== "composition") &&
           !(isTest && own)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");

@@ -40,6 +40,19 @@ function fixture({ server = null } = {}) {
       starters: true, example: false, registration: server.registration ?? "explicit",
     }));
     config.applications.api.architecture = structuredClone(serverProject.architecture);
+    if (server.publicEntry) {
+      const architecture = config.applications.api.architecture;
+      architecture.entries.public = server.publicEntry;
+      architecture.fastify.modules = Object.fromEntries(server.units.map((unit) => [unit,
+        `${architecture.directories.units}/${unit}/${server.publicEntry}`]));
+      architecture.fastify.autoloadEntries = architecture.fastify.autoloadEntries.map((entry) =>
+        entry === "src/modules/*/index.ts" ? `src/modules/*/${server.publicEntry}` : entry);
+      serverProject.entries = serverProject.entries.map((entry) => ({
+        ...entry,
+        path: entry.path.replace(/\/modules\/([^/]+)\/index\.ts$/, `/modules/$1/${server.publicEntry}`),
+        ...(entry.content ? { content: entry.content.replaceAll("/index.ts", `/${server.publicEntry}`) } : {}),
+      }));
+    }
   }
 
   write(root, ".repoatlas/config.yaml", stringify(config));
@@ -139,7 +152,7 @@ describe("add-module monorepo planning", () => {
     expect(result.status).toBe("requires-work");
     expect(result.scope).toMatchObject({ kind: "application", application: "api", module: "billing", path: "services/api/src/modules/billing" });
     expect(result.targetContract.applications.api.units).toEqual(["billing", "orders"]);
-    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
     expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/index.ts");
     expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/index.ts" }));
     expect(result.operations.some((entry) => entry.path.startsWith("services/api/src/modules/billing/") && entry.kind === "create-file")).toBe(true);
@@ -158,6 +171,18 @@ describe("add-module monorepo planning", () => {
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/application/ports")).toBe(true);
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/infrastructure/adapters")).toBe(true);
     expect(result.operations.some((entry) => entry.path.includes("/billing/") && entry.path.endsWith("README.md"))).toBe(false);
+  });
+
+  it("uses a configured root public entry when adding a module", () => {
+    const root = fixture({ server: { units: ["orders"], publicEntry: "module-api.ts" } });
+    const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: false });
+
+    expect(result.targetContract.applications.api.architecture.entries.public).toBe("module-api.ts");
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
+    expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/module-api.ts");
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/module-api.ts")).toBe(true);
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/index.ts")).toBe(false);
+    expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/index.ts" }));
   });
 
   it("dry-runs and applies the public monorepo plan while persisting the YAML contract", async () => {
@@ -187,7 +212,7 @@ describe("add-module monorepo planning", () => {
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     const persisted = parse(fs.readFileSync(configPath, "utf8"));
     expect(persisted.applications.api.units).toEqual(["billing", "orders"]);
-    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
     expect(persisted.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/index.ts");
     expect(fs.existsSync(moduleEntry)).toBe(true);
   });

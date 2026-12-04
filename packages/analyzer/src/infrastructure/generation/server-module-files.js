@@ -7,8 +7,8 @@ export const generatedEntry = (path, content, contentKind = "base") => ({
   reason: { code: "server-seed", message: `Generated Node server project file ${path}.` },
 });
 
-export function serverModuleFiles(root, unit, index, { example, moduleRoot = "src/modules", compositionLayer = "composition" }) {
-  const entry = `${root}/${moduleRoot}/${unit}/index.ts`;
+export function serverModuleFiles(root, unit, index, { example, moduleRoot = "src/modules", compositionLayer = "composition", publicEntry = "index.ts" }) {
+  const entry = `${root}/${moduleRoot}/${unit}/${publicEntry}`;
   if (example && index === 0) {
     return [generatedEntry(entry, `export { default } from "./${compositionLayer}/fastify-plugin.ts";\n`)];
   }

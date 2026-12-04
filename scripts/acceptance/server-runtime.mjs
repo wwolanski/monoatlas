@@ -760,8 +760,9 @@ async function main() {
   const noStarters = await seedFixture({ name: "no-starters", options: { units: ["orders"], starters: false }, cli: installed.cli, seedApi, yaml });
   assert.ok(!noStarters.project.entries.some(({ path: entryPath }) => entryPath.startsWith("server/src/modules/orders/") && entryPath.endsWith("/README.md")),
     "starters:false should omit optional unit layer README files");
-  assert.ok(noStarters.project.entries.some(({ path: entryPath }) => entryPath === "server/src/modules/orders/composition/fastify-plugin.ts"),
-    "required module assembly source must remain when starters are disabled");
+  assert.ok(noStarters.project.entries.some(({ path: entryPath, content }) =>
+    entryPath === "server/src/modules/orders/index.ts" && /export default/.test(content)),
+    "the public module entry must still expose registration when starters are disabled");
   const noStarterDeps = installWorkspace(noStarters);
   const noStarterChecks = buildAndTest(noStarters);
   assert.ok(noStarterDeps.installedFastify);

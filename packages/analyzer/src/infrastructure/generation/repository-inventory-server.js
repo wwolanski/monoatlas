@@ -170,7 +170,7 @@ export function createInventoryServerEntries({ root, architecture, operations, c
     [`${modulePath}/${appLayer}/stock-reservation.ts`, useCaseSource(corePackage, contractsPackage, appPortSpecifier), "application"],
     [`${modulePath}/${adapterRelative}`, adapterSource(adapterPortSpecifier), "infrastructure"],
     [`${modulePath}/${architecture.layers.composition}/fastify-plugin.ts`, compositionSource(moduleId, architecture), "composition"],
-    [`${modulePath}/${architecture.entries.assembly}`, `export { default } from "./${architecture.layers.composition}/fastify-plugin.ts";\n`, "composition"],
+    [`${modulePath}/${architecture.entries.public}`, `export { default } from "./${architecture.layers.composition}/fastify-plugin.ts";\n`, "composition"],
   ];
   for (const [path, content, role] of generated) entries.push({
     ...generatedEntry(path, content, "example"), technical: role === "composition", module: role, role, owner: moduleId,

@@ -280,7 +280,7 @@
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 293
+  line: 311
   column: 39
   code: "import(pathToFileURL(consumerRequire.resolve(\"@repoatlas/analyzer\")).href)"
   reason: *installed-consumer

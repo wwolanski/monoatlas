@@ -81,17 +81,17 @@ export function addRepositoryPackage(config: RepositoryModelConfig, id: string, 
 }
 
 function serverWithUnits(architecture: ServerArchitectureConfig, units: string[]): ServerArchitectureConfig {
-  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }]));
+  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true, applicationExports: [] }]));
   const fastify = architecture.fastify;
   if (!fastify) return { ...architecture, modules };
   const removed = Object.keys(architecture.modules).filter((id) => !units.includes(id))
     .map((id) => `${architecture.directories.units}/${id}/`);
   const stillOwned = (file: string): boolean => !removed.some((prefix) => file.startsWith(prefix));
-  const moduleGlob = `${architecture.directories.units}/*/${architecture.entries.assembly}`;
+  const moduleGlob = `${architecture.directories.units}/*/${architecture.entries.public}`;
   const autoloadEntries = fastify.autoloadEntries.filter((path) => stillOwned(path) && (units.length > 0 || path !== moduleGlob));
   if (fastify.registration === "autoload" && !Object.keys(architecture.modules).length && units.length && !autoloadEntries.includes(moduleGlob)) autoloadEntries.push(moduleGlob);
   return { ...architecture, modules, fastify: { ...fastify, autoloadEntries,
-    modules: Object.fromEntries(units.map((id) => [id, fastify.modules[id] ?? `${architecture.directories.units}/${id}/${architecture.entries.assembly}`])),
+    modules: Object.fromEntries(units.map((id) => [id, fastify.modules[id] ?? `${architecture.directories.units}/${id}/${architecture.entries.public}`])),
     routes: fastify.routes.filter(({ file }) => stillOwned(file)),
   } };
 }

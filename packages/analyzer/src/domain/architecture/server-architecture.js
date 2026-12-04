@@ -1,14 +1,17 @@
 import { fastifyConfigSchema, validateFastifyConfig } from "#src/domain/architecture/fastify-config.js";
 
 /** Explicit server proposal. Readers validate it; they never supply these values. */
-export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {} } = {}) {
+export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {}, entries = {} } = {}) {
   return { profile: "module-layered", version: 1,
     directories: { source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
       bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins" },
     layers: { domain: "domain", application: "application", infrastructure: "infrastructure",
       composition: "composition", presentation: "presentation" },
-    modules: Object.fromEntries(units.map((id) => [id, { portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters }])),
-    entries: { assembly: "index.ts", application: "application/index.ts" } };
+    modules: Object.fromEntries(units.map((id) => [id, {
+      portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters,
+      applicationExports: modules[id]?.applicationExports ?? [],
+    }])),
+    entries: { public: entries.public ?? "index.ts" } };
 }
 
 const text = { type: "string", minLength: 1 };
@@ -17,8 +20,11 @@ const paths = (keys) => object(Object.fromEntries(keys.map((key) => [key, text])
 export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
   directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
   layers: paths(["domain", "application", "infrastructure", "composition", "presentation"]),
-  modules: { type: "object", additionalProperties: object({ portsAndAdapters: { type: "boolean" } }) },
-  entries: paths(["assembly", "application"]),
+  modules: { type: "object", additionalProperties: object({
+    portsAndAdapters: { type: "boolean" },
+    applicationExports: { type: "array", uniqueItems: true, items: { type: "string", pattern: "^[A-Za-z_$][\\w$]*$", not: { const: "default" } } },
+  }) },
+  entries: paths(["public"]),
 });
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
 
@@ -54,10 +60,15 @@ export function validateServerArchitecture(architecture, units) {
   disjoint(Object.entries(dirs).filter(([key]) => key !== "source"), "directories");
   disjoint(Object.entries(architecture.layers), "layers");
   if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
-      Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
-  if (!serverPathInside(architecture.layers.application, architecture.entries.application)) issue("entries.application", "The application facade must be inside the application role.");
-  if (Object.values(architecture.layers).some((layer) => serverPathInside(layer, architecture.entries.assembly))) issue("entries.assembly", "The assembly facade must be outside private layer directories.");
-  if (Object.values(architecture.entries).some((path) => !/\.[cm]?[jt]s$/.test(path))) issue("entries", "Public entries must be concrete JavaScript or TypeScript files.");
+      Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters and applicationExports for every owned module, and only declared modules.");
+  if (Object.values(architecture.modules).some(({ applicationExports }) => !Array.isArray(applicationExports) ||
+      new Set(applicationExports).size !== applicationExports.length || applicationExports.some((name) =>
+        typeof name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(name) || name === "default"))) {
+    issue("modules", "applicationExports must be a unique list of valid named export identifiers and cannot include default.");
+  }
+  if (Object.values(architecture.layers).some((layer) => serverPathInside(layer, architecture.entries.public))) issue("entries.public", "The public entry must be a root-level file outside private layer directories.");
+  if (architecture.entries.public.includes("/")) issue("entries.public", "The public entry must be a root-level file name.");
+  if (!/\.[cm]?[jt]s$/.test(architecture.entries.public)) issue("entries.public", "The public entry must be a concrete JavaScript or TypeScript file.");
   return [...issues, ...validateFastifyConfig(architecture, units)];
 }
 

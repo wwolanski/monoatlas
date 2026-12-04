@@ -46,6 +46,28 @@ const invalidAt = (config, fieldPart) => {
 };
 
 describe("Fastify architecture configuration", () => {
+  it("accepts one configurable module-root public entry and explicit application exports", () => {
+    const architecture = {
+      ...createServerArchitecture({
+        units: ["orders"],
+        modules: { orders: { portsAndAdapters: true, applicationExports: ["readOrder"] } },
+        entries: { public: "module-api.ts" },
+      }),
+      fastify: fastify({ modules: { orders: "src/modules/orders/module-api.ts" } }),
+    };
+    valid(configWithServer({ architecture }));
+
+    const missingExports = structuredClone(architecture);
+    delete missingExports.modules.orders.applicationExports;
+    invalidAt(configWithServer({ architecture: missingExports }), "applicationExports");
+
+    for (const applicationExports of [["default"], ["readOrder", "readOrder"], ["not an identifier"]]) {
+      const invalid = structuredClone(architecture);
+      invalid.modules.orders.applicationExports = applicationExports;
+      invalidAt(configWithServer({ architecture: invalid }), "applicationExports");
+    }
+  });
+
   it("accepts complete explicit route and module contracts and preserves them in inspection", () => {
     const routes = [
       ...fastify().routes,

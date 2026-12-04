@@ -55,6 +55,33 @@ function fixture(manager = "npm") {
   return { root, config, inventory, resolver };
 }
 
+describe("workspace import symbol facts", () => {
+  it("retains named import and re-export names while marking opaque module access", () => {
+    const { root, config, inventory } = fixture();
+    const source = "services/api/src/main.ts";
+    write(root, source, [
+      'import Cart, { add as addCart, type Cart as CartType } from "@shop/contracts";',
+      'export { add as addCart } from "@shop/contracts";',
+      'import * as catalog from "@shop/contracts";',
+      'import "@shop/contracts";',
+      'const loaded = import("@shop/contracts");',
+      'type Order = import("@shop/contracts").Models.Order;',
+    ].join("\n"));
+
+    const edges = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [],
+      resolverContext: createResolverContext() }).edges.filter((edge) => edge.path === source);
+
+    expect(edges.map(({ importedNames }) => importedNames)).toEqual([
+      ["default", "add", "Cart"],
+      ["add"],
+      null,
+      null,
+      null,
+      ["Models"],
+    ]);
+  });
+});
+
 function testingSuite(id, owner, include) {
   return { id, owner, kind: "unit", runner: "vitest", runnerVersion: "4.1.12", bridgeVersion: null,
     cwd: ".", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],

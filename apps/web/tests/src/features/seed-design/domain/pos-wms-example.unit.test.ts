@@ -87,7 +87,7 @@ describe("POS and WMS repository example", () => {
     const architecture = api.architecture;
     if (architecture?.profile !== "module-layered") throw new Error("Expected a layered API.");
     config = { ...config, applications: { ...config.applications, api: { ...api, architecture: {
-      ...architecture, modules: { ...architecture.modules, inventory: { portsAndAdapters: false } },
+      ...architecture, modules: { ...architecture.modules, inventory: { portsAndAdapters: false, applicationExports: [] } },
     } } } };
     const files = seed(config).entries.filter(({ kind }) => kind === "file");
     expect(files.find(({ path }) => path === "apps/client/src/features/inventory/index.ts")?.content).toContain("StockReservationScreen");

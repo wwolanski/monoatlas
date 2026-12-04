@@ -72,7 +72,7 @@ export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryA
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): { ports: string; adapters: string };
-export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"] }): ServerArchitectureConfig;
+export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
 export type { FastifyArchitectureConfig, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
 export interface ServerSeedOptions {
   readonly modules?: ServerArchitectureConfig["modules"];

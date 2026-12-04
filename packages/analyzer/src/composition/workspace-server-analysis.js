@@ -193,9 +193,9 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     if (typeSelected && enabledTypeRules.length && typeFiles.length && eligibleTypeFiles.length) {
       try {
         const sourceRoot = app.paths?.source ?? joinWorkspacePath(app.root, app.architecture?.directories?.source ?? "src");
-        const publicApiFiles = [...new Set((app.units ?? []).flatMap((unit) =>
-          Object.values(app.architecture?.entries ?? {}).filter((entry) => typeof entry === "string")
-            .map((entry) => path.resolve(repositoryRoot, unit.path, entry)))
+        const publicEntry = app.architecture?.entries?.public;
+        const publicApiFiles = !publicEntry ? [] : [...new Set((app.units ?? [])
+          .map((unit) => path.resolve(repositoryRoot, unit.path, publicEntry))
           .filter((file) => {
             const relativeFile = path.relative(repositoryRoot, file).split(path.sep).join("/");
             return typeFileSet.has(file) && eligibleTypeFileSet.has(file) && inside(app.root, relativeFile);

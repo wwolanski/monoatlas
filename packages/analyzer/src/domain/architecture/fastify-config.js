@@ -31,7 +31,7 @@ export function validateFastifyConfig(architecture, units) {
   for (const [unit, file] of Object.entries(config.modules)) {
     if (!units.includes(unit)) issue(`modules.${unit}`, "Registration must belong to a declared business module.");
     if (!relative(file)) issue(`modules.${unit}`, "Use a normalized application-relative registration file.");
-    if (units.includes(unit) && file !== `${architecture.directories.units}/${unit}/${architecture.entries.assembly}`) {
+    if (units.includes(unit) && file !== `${architecture.directories.units}/${unit}/${architecture.entries.public}`) {
       issue(`modules.${unit}`, "Register the module through its declared public assembly entry.");
     }
   }

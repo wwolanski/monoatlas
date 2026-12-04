@@ -5,8 +5,8 @@ export interface ServerArchitectureConfig {
   readonly profile: "module-layered"; readonly version: 1;
   readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
-  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean }>>;
-  readonly entries: Readonly<Record<"assembly" | "application", string>>;
+  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly applicationExports: readonly string[] }>>;
+  readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;
 }
 

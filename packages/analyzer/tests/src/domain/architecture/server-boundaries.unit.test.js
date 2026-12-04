@@ -7,7 +7,8 @@ import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixt
 
 function fixture(ports = true, units = ["orders", "billing"]) {
   const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units }], packages: [], unmanaged: [] });
-  config.applications.api.architecture = createServerArchitecture({ units, portsAndAdapters: ports });
+  config.applications.api.architecture = createServerArchitecture({ units, portsAndAdapters: ports,
+    modules: { orders: { applicationExports: ["placeOrder"] }, billing: { applicationExports: ["chargeOrder", "Invoice"] } } });
   return { config, app: resolveRepositoryModel(config).applications[0] };
 }
 const root = "services/api/src/modules";
@@ -88,12 +89,34 @@ describe("server role boundary contract", () => {
     }
     expect(serverRuleApplications(fixture(true, ["orders", "billing"]).app).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(true);
   });
-  it("distinguishes public visibility, consumer entry role, and adapter privacy", () => {
-    expect(codes([edge("orders/infrastructure/adapters/provider", "billing/application/index")])).toEqual([]);
-    expect(codes([edge("orders/infrastructure/adapters/provider", "billing/index")])).toContain("BOUNDARY-051");
-    expect(codes([edge("orders/application/run", "billing/application/index")])).toContain("BOUNDARY-051");
+  it("distinguishes public visibility, public export access, and adapter privacy", () => {
+    const adapter = "orders/infrastructure/adapters/provider";
+    const provider = "billing/index";
+    expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder", "Invoice"] })])).toEqual([]);
+    expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder"] })], false)).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder", "registerBilling"] })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge(adapter, provider, { importedNames: ["default"] })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge(adapter, provider, { importedNames: null })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge(adapter, "billing/application/index", { importedNames: ["chargeOrder"] })])).toEqual(["BOUNDARY-007"]);
+    expect(codes([edge("orders/application/run", provider, { importedNames: ["chargeOrder"] })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge("orders/composition/create", "orders/index", { importedNames: ["placeOrder"] })])).toEqual(["BOUNDARY-016"]);
+    expect(codes([edge(adapter, provider, { path: "services/api/src/app/assembly/build-app.ts", importedNames: ["default", "chargeOrder"] })])).toEqual([]);
     expect(codes([edge("orders/infrastructure/adapters/provider", "billing/infrastructure/adapters/db")])).toEqual(expect.arrayContaining(["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]));
     expect(codes([edge("orders/composition/create", "orders/infrastructure/adapters/db")])).toEqual([]);
+  });
+  it("leaves unobserved public export names unknown for an eligible adapter", () => {
+    const dependency = edge("orders/infrastructure/adapters/provider", "billing/index");
+    const result = evaluate([dependency]);
+    expect(result.findings).toEqual([]);
+    expect(result.unknown).toEqual([{ ...dependency, ruleId: "BOUNDARY-051", reason: "server-public-export-access-unobserved" }]);
+  });
+  it("checks side-effect access when a clause of inline type imports is preserved at runtime", () => {
+    const dependency = edge("orders/infrastructure/adapters/provider", "billing/index", { importedNames: ["Invoice"], inlineTypes: true });
+    expect(codes([dependency])).toEqual([]);
+    expect(codes([{ ...dependency, runtime: "value" }])).toEqual(["BOUNDARY-051"]);
+    expect(evaluate([{ ...dependency, runtime: "unknown" }]).unknown).toEqual([
+      expect.objectContaining({ ruleId: "BOUNDARY-051" }),
+    ]);
   });
   it("allows only own classified tests to access concrete adapters", () => {
     expect(codes([edge("orders/a.test", "orders/infrastructure/adapters/db", { testOnly: true })], true,
@@ -138,14 +161,14 @@ describe("server role boundary contract", () => {
       { path, processEnvironment: true }, { path, dependencyPackage: "fastify" }], testPaths: [path] })).toEqual([]);
   });
   it("reports a module runtime cycle with the full qualified chain, and ignores erased type cycles", () => {
-    const cycle = [edge("orders/infrastructure/adapters/a", "billing/application/index", { kind: "value", runtime: "value" }),
-      edge("billing/infrastructure/adapters/b", "orders/application/index", { kind: "value", runtime: "value" })];
+    const cycle = [edge("orders/infrastructure/adapters/a", "billing/index", { importedNames: ["chargeOrder"], kind: "value", runtime: "value" }),
+      edge("billing/infrastructure/adapters/b", "orders/index", { importedNames: ["placeOrder"], kind: "value", runtime: "value" })];
     expect(evaluate(cycle).findings).toContainEqual(expect.objectContaining({ ruleId: "DEPS-005", chain: ["api:orders", "api:billing", "api:orders"] }));
     expect(codes(cycle.map((entry) => ({ ...entry, kind: "type", runtime: "erased" })))).not.toContain("DEPS-005");
   });
   it("excludes observed test imports from runtime module cycles without requiring an edge flag", () => {
-    const production = edge("orders/infrastructure/adapters/a", "billing/application/index", { kind: "value", runtime: "value" });
-    const test = edge("billing/tests/a.test", "orders/application/index", { kind: "value", runtime: "value" });
+    const production = edge("orders/infrastructure/adapters/a", "billing/index", { importedNames: ["chargeOrder"], kind: "value", runtime: "value" });
+    const test = edge("billing/tests/a.test", "orders/index", { importedNames: ["placeOrder"], kind: "value", runtime: "value" });
     expect(codes([production, test], true, { testPaths: [test.path], testOwners: { [test.path]: "billing" } })).not.toContain("DEPS-005");
   });
   it("preserves unknown adapter declarations and reports missing and foreign ports separately", () => {
@@ -165,5 +188,19 @@ describe("server role boundary contract", () => {
     expect(validateRepositoryModelConfig(config)).toEqual(expect.arrayContaining([expect.objectContaining({ code: "invalid-server-architecture" })]));
     config.applications.api.architecture = null;
     expect(validateRepositoryModelConfig(config)).toEqual(expect.arrayContaining([expect.objectContaining({ field: "applications.api.architecture.profile" })]));
+  });
+  it("requires one root entry and explicit unique application export names", () => {
+    const { config } = fixture();
+    const architecture = config.applications.api.architecture;
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    architecture.entries.public = "application/index.ts";
+    expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ field: "applications.api.architecture.entries.public" }));
+    architecture.entries = { assembly: "index.ts", application: "application/index.ts" };
+    expect(validateRepositoryModelConfig(config)).not.toEqual([]);
+    architecture.entries = { public: "index.ts" };
+    for (const invalid of [undefined, ["default"], ["chargeOrder", "chargeOrder"]]) {
+      architecture.modules.billing.applicationExports = invalid;
+      expect(validateRepositoryModelConfig(config)).not.toEqual([]);
+    }
   });
 });

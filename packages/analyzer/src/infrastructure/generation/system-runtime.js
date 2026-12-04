@@ -77,7 +77,7 @@ function repositoryConfig(design, serverArchitecture, clientArchitecture, server
     method, url: "/api/v1/notes", body, query: false, success: [response(success)], errors: [response(400), response(500)] });
   const architecture = { ...serverArchitecture, fastify: { version: 1, registration: "explicit",
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: Object.fromEntries(Object.keys(serverArchitecture.modules).map((id) => [id, `src/modules/${id}/index.ts`])), autoloadEntries: [],
+    modules: Object.fromEntries(Object.keys(serverArchitecture.modules).map((id) => [id, `src/modules/${id}/${serverArchitecture.entries.public}`])), autoloadEntries: [],
     routes: fastifySeedRoutes([{ file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/health", body: false, query: false,
       success: [response(200)], errors: [] },
     { file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/ready", body: false, query: false,
@@ -142,7 +142,7 @@ console.log("Generated contract-document.json; expected system.artifacts.contrac
 }
 
 export function createSystemRuntime(design, serverArchitecture, clientArchitecture) {
-  const backend = createSystemServerRuntime(design, serverArchitecture.modules);
+  const backend = createSystemServerRuntime(design, serverArchitecture);
   const config = repositoryConfig(design, serverArchitecture, clientArchitecture, backend.dependencies);
   const apiTs = { compilerOptions: { target: "ES2022", lib: ["ES2023"], module: "NodeNext", moduleResolution: "NodeNext",
     types: ["node"], rootDir: ".", outDir: "dist", noEmit: true, strict: true, exactOptionalPropertyTypes: true,

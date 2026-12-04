@@ -36,7 +36,7 @@ const files = {
 const targets = {
   "BOUNDARY-047": `${sourceRoot}/orders/infrastructure/db.ts`,
   "BOUNDARY-048": `${sourceRoot}/orders/presentation/route.ts`,
-  "BOUNDARY-051": `${sourceRoot}/billing/application/index.ts`,
+  "BOUNDARY-051": `${sourceRoot}/billing/index.ts`,
   "BOUNDARY-052": `${sourceRoot}/orders/domain/order.ts`,
   "BOUNDARY-053": `${appRoot}/src/app/assembly/index.ts`,
   "BOUNDARY-054": `${sourceRoot}/orders/presentation/view.ts`,

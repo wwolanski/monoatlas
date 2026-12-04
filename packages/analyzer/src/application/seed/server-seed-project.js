@@ -9,7 +9,7 @@ const technicalReason = (path) => ({
   message: `Generated Node server project entry for ${path}.`,
 });
 
-function fastifyArchitecture(design) {
+function fastifyArchitecture(design, architecture) {
   const firstUnit = design.units[0];
   const route = (file, kind, method, url, body, query, success, errors = []) => ({
     file, kind, method, url, body, query, success, errors,
@@ -27,9 +27,9 @@ function fastifyArchitecture(design) {
     version: 1,
     registration: design.registration,
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: Object.fromEntries(design.units.map((unit) => [unit, `src/modules/${unit}/index.ts`])),
+    modules: Object.fromEntries(design.units.map((unit) => [unit, `src/modules/${unit}/${architecture.entries.public}`])),
     autoloadEntries: design.registration === "autoload"
-      ? ["src/app/plugins/health.ts", ...(design.units.length ? ["src/modules/*/index.ts"] : [])]
+      ? ["src/app/plugins/health.ts", ...(design.units.length ? [`src/modules/*/${architecture.entries.public}`] : [])]
       : [],
     routes: fastifySeedRoutes(routes, design.exposeHeadRoutes),
   };
@@ -50,7 +50,7 @@ export function createServerSeedProject(input, operations) {
   if (!baseArchitecture || typeof baseArchitecture !== "object" || Array.isArray(baseArchitecture)) {
     throw new TypeError("createServerArchitecture must return a server architecture object.");
   }
-  const architecture = { ...baseArchitecture, fastify: fastifyArchitecture(design) };
+  const architecture = { ...baseArchitecture, fastify: fastifyArchitecture(design, baseArchitecture) };
   const rendered = operations.createServerRuntime(design, architecture);
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 

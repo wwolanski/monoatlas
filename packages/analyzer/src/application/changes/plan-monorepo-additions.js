@@ -278,7 +278,7 @@ function remapModuleEntry(entry, design, unit, application) {
   if (entry.path !== defaultBase && !entry.path.startsWith(`${defaultBase}/`)) return null;
   const suffix = entry.path.slice(defaultBase.length).replace(/^\//, "");
   const parts = suffix ? suffix.split("/") : [];
-  if (parts[0] === "index.ts") parts[0] = application.architecture.entries.assembly;
+  if (parts[0] === "index.ts") parts[0] = application.architecture.entries.public;
   else if (parts[0] && Object.hasOwn(application.architecture.layers, parts[0])) {
     parts[0] = application.architecture.layers[parts[0]];
   }
@@ -343,9 +343,9 @@ function planModule(context, change, operations) {
 
   application.units = [...new Set([...application.units, change.unit])].sort();
   application.architecture.modules[change.unit] = structuredClone(moduleDeclaration);
-  application.architecture.fastify.modules[change.unit] = `${application.architecture.directories.units}/${change.unit}/${application.architecture.entries.assembly}`;
+  application.architecture.fastify.modules[change.unit] = `${application.architecture.directories.units}/${change.unit}/${application.architecture.entries.public}`;
   if (application.architecture.fastify.registration === "autoload") {
-    const autoloadPath = `${application.architecture.directories.units}/*/${application.architecture.entries.assembly}`;
+    const autoloadPath = `${application.architecture.directories.units}/*/${application.architecture.entries.public}`;
     application.architecture.fastify.autoloadEntries ??= [];
     if (!application.architecture.fastify.autoloadEntries.includes(autoloadPath)) application.architecture.fastify.autoloadEntries.push(autoloadPath);
   }
@@ -356,7 +356,7 @@ function planModule(context, change, operations) {
     if (entry.kind === "directory") context.mkdir(entry.path);
     else context.create(entry.path, entry.content, "server-seed-module");
   }
-  const wiringPath = `${workspace.root}/${application.architecture.directories.assembly}/${application.architecture.entries.assembly}`;
+  const wiringPath = `${workspace.root}/${application.architecture.directories.assembly}/index.ts`;
   context.task("wire-server-module", wiringPath,
     `Register the new module through the existing Fastify application assembly, or verify that the declared autoload configuration discovers ${change.unit}.`);
 

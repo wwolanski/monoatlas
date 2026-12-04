@@ -15,6 +15,29 @@ const literalText = (node) => ts.isStringLiteralLike(node) ? node.text : null;
 const typeOnlyBindings = (clause) => clause?.isTypeOnly || !clause?.name && clause?.namedBindings && ts.isNamedImports(clause.namedBindings) &&
   clause.namedBindings.elements.length > 0 && clause.namedBindings.elements.every((element) => element.isTypeOnly);
 
+function importedNames(node) {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    if (!clause || clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) return null;
+    const names = clause.name ? ["default"] : [];
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      names.push(...clause.namedBindings.elements.map((element) => (element.propertyName ?? element.name).text));
+    }
+    return names;
+  }
+  if (ts.isExportDeclaration(node)) {
+    if (!node.exportClause || !ts.isNamedExports(node.exportClause)) return null;
+    return node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text);
+  }
+  if (ts.isImportTypeNode(node)) {
+    let qualifier = node.qualifier;
+    if (!qualifier) return null;
+    while (ts.isQualifiedName(qualifier)) qualifier = qualifier.left;
+    return [qualifier.text];
+  }
+  return null;
+}
+
 function viteGlobFact(node, sourceFile) {
   const expression = node.expression;
   if (!ts.isPropertyAccessExpression(expression) || expression.name.text !== "glob" ||
@@ -100,6 +123,7 @@ function importsInFile(source, filename, scriptKind) {
     const specifier = expression ? literalText(expression) : null;
     const unknown = reason ?? (specifier === null ? "Computed module specifier is outside static recognition." : null);
     imports.push({ specifier, form, kind: typeDeclaration.test(filename) ? "type" : kind,
+      importedNames: importedNames(node),
       line: location.line + 1, column: location.character + 1,
       ...(inlineTypes ? { inlineTypes: true } : {}),
       ...(unknown ? { unknown } : {}),
@@ -165,13 +189,15 @@ function expandViteGlobFacts(imports, importer, files) {
 }
 
 const importFactsRecognizerDigest = createHash("sha256").update([
-  importsInFile.toString(), viteGlobFact.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
+  importsInFile.toString(), importedNames.toString(), viteGlobFact.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
 ].join("\0")).digest("hex");
 
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
 export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory }) {
   const resolver = createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
   const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
+  const serverWorkspaces = new Set((config?.model?.applications ?? [])
+    .filter((application) => application.profile?.id === "node-server").map((application) => application.workspaceId));
   const cache = createImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
     recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version });
   const edges = [];
@@ -206,11 +232,12 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
         : resolver.resolve({ ...file, ...fact, kind: runtime === "value" ? "value" : fact.kind, host });
       const typeResolution = !projectFailure && fact.kind === "type" && runtime === "value" ? resolver.resolve({ ...file, ...fact, host }) : null;
       if (config && resolution.sourceTarget && !resolution.sourceTarget.startsWith("..")) resolution.toOwner = resolveRepositoryOwner(config.model, resolution.sourceTarget).owner ?? resolution.toOwner;
-      const { code, ...edgeFact } = fact;
+      const { code, importedNames, ...edgeFact } = fact;
       const dynamicLoad = code !== undefined && ["dynamic-import", "require"].includes(fact.form) && resolution.status === "unknown";
       const review = dynamicLoad && !projectFailure ? dynamicLoadReviews.get(JSON.stringify([file.path, fact.line, fact.column])) : undefined;
       const reviewMatchesCall = Boolean(review && review.code === code);
       edges.push({ ...edgeFact, ...resolution, ...(dynamicLoad ? { code } : {}), ...(!reviewMatchesCall ? {} : { dynamicLoadReview: { reason: review.reason } }),
+        ...(serverWorkspaces.has(file.workspaceId) && importedNames !== undefined ? { importedNames } : {}),
         runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
         path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
         testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });

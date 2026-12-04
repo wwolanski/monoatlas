@@ -4,6 +4,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { createServerRuntime } from "#src/infrastructure/generation/server-runtime.js";
 import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
 import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
 
@@ -53,15 +54,41 @@ function systemEntries(persistence) {
 }
 
 function authoredProjects() {
+  const customEntryArchitecture = createServerArchitecture({ units: ["catalog"], entries: { public: "module-api.mts" } });
+  customEntryArchitecture.fastify = {
+    version: 1,
+    registration: "autoload",
+    entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+    modules: { catalog: "src/modules/catalog/module-api.mts" },
+    autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/module-api.mts"],
+    routes: [],
+  };
   return [
     systemEntries("memory"),
     systemEntries("postgres"),
     createServerSeedProject(createServerSeedDesign({ units: ["billing"], registration: "explicit" })).entries,
     createServerSeedProject(createServerSeedDesign({ units: ["orders"], registration: "autoload", example: true })).entries,
+    createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), customEntryArchitecture).entries,
   ];
 }
 
 describe("generated TypeScript module references", () => {
+  it("autoloads only the configured root entry in each module directory", () => {
+    const architecture = createServerArchitecture({ units: ["catalog"], entries: { public: "module-api.mts" } });
+    architecture.fastify = {
+      version: 1,
+      registration: "autoload",
+      entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+      modules: { catalog: "src/modules/catalog/module-api.mts" },
+      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/module-api.mts"],
+      routes: [],
+    };
+    const entries = createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), architecture).entries;
+    const assembly = entries.find(({ path: file }) => file === "server/src/app/assembly/index.ts");
+
+    expect(assembly.content).toContain("matchFilter: (filePath) => /^\\/?[^/]+\\/module-api\\.(?:[cm]?[jt]s)$/");
+  });
+
   it("resolves authored source imports and their emitted module paths across generated Node suites", () => {
     for (const entries of authoredProjects()) {
       const sourceFiles = new Map(entries.filter((entry) => entry.kind === "file" && isTypeScriptSource(entry.path))

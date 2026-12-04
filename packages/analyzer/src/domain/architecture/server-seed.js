@@ -65,9 +65,15 @@ export function normalizeSeedModules(modules, unitIds, label) {
   closedRecord(modules, `${label}.modules`, declared, declared);
   return Object.fromEntries(declared.map((unit) => {
     const module = modules[unit];
-    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters"], ["portsAndAdapters"]);
+    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "applicationExports"], ["portsAndAdapters", "applicationExports"]);
     if (typeof module.portsAndAdapters !== "boolean") throw new TypeError(`${label}.modules.${unit}.portsAndAdapters must be boolean.`);
-    return [unit, { portsAndAdapters: module.portsAndAdapters }];
+    if (!Array.isArray(module.applicationExports) || Object.getPrototypeOf(module.applicationExports) !== Array.prototype ||
+        Reflect.ownKeys(module.applicationExports).length !== module.applicationExports.length + 1 ||
+        !module.applicationExports.every((name) => typeof name === "string" && /^[A-Za-z_$][\w$]*$/.test(name) && name !== "default") ||
+        new Set(module.applicationExports).size !== module.applicationExports.length) {
+      throw new TypeError(`${label}.modules.${unit}.applicationExports must be a unique array of named export identifiers, excluding default.`);
+    }
+    return [unit, { portsAndAdapters: module.portsAndAdapters, applicationExports: [...module.applicationExports] }];
   }));
 }
 

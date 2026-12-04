@@ -154,7 +154,7 @@ describe("workspace server analysis dispatch", () => {
       fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ["src/**/*.ts"] }));
       const application = { id: "api", workspaceId: "api", root: ".", profile: { id: "node-server" },
         owner: { kind: "application", applicationId: "api", workspaceId: "api" }, paths: { source: "src", tests: "tests" },
-        architecture: { directories: { tests: "tests" }, entries: { assembly: "index.ts", application: "application/index.ts" } },
+        architecture: { directories: { tests: "tests" }, entries: { public: "index.ts" } },
         roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
         units: [{ id: "orders", path: "src/modules/orders", owner }], rules: {} };
       const result = runWorkspaceServerAnalysis({ root, config: { model: { applications: [application] }, tooling: { ignores: [], rules: {

@@ -166,7 +166,7 @@ describe("repository design seed project", () => {
   it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
     const direct = createSystemSeedProject(createSystemSeedDesign({ http: "cors", persistence: "postgres",
       integrations: { auth: true, openapi: true, rateLimit: true, headers: true, logger: true },
-      modules: { notes: { portsAndAdapters: true }, billing: { portsAndAdapters: false } } }));
+      modules: { notes: { portsAndAdapters: true, applicationExports: [] }, billing: { portsAndAdapters: false, applicationExports: [] } } }));
     const config = structuredClone(direct.config);
     const project = () => createRepositorySeedProject(createRepositoryDesign(config));
     const original = project();

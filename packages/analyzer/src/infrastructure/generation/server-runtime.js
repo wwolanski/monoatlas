@@ -227,7 +227,9 @@ export default async function healthPlugin(app: FastifyInstance): Promise<void> 
 `;
 }
 
-function appAssemblySource(design) {
+function appAssemblySource(design, architecture) {
+  const publicEntryBase = architecture.entries.public.replace(/\.[cm]?[jt]s$/, "");
+  const publicEntryPattern = publicEntryBase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const imports = [];
   if (design.registration === "autoload") {
     imports.push(
@@ -242,13 +244,13 @@ export default async function registerApplication(app: FastifyInstance): Promise
   await app.register(autoload, {
     dir: path.resolve(assemblyDirectory, "../plugins"),
     dirNameRoutePrefix: false,
-    scriptPattern: /\.(?:[cm]?js|ts)$/,
+    scriptPattern: /\.(?:[cm]?[jt]s)$/,
   });
 ` + (design.units.length ? String.raw`  await app.register(autoload, {
     dir: path.resolve(assemblyDirectory, "../../modules"),
     dirNameRoutePrefix: false,
-    scriptPattern: /\.(?:[cm]?js|ts)$/,
-    matchFilter: (filePath) => /(?:^|[/\\])[^/\\]+[/\\]index\.(?:js|ts)$/.test(filePath),
+    scriptPattern: /\.(?:[cm]?[jt]s)$/,
+    matchFilter: (filePath) => /^\/?[^/]+\/${publicEntryPattern}\.(?:[cm]?[jt]s)$/.test(filePath),
   });
 ` : "") + `}\n`;
   }
@@ -256,7 +258,7 @@ export default async function registerApplication(app: FastifyInstance): Promise
   imports.push(`import type { FastifyInstance } from "fastify";`,
     `import healthPlugin from "../plugins/health.ts";`);
   design.units.forEach((unit, index) => {
-    imports.push(`import registerModule${index} from "../../modules/${unit}/index.ts";`);
+    imports.push(`import registerModule${index} from "../../modules/${unit}/${architecture.entries.public}";`);
   });
   return `${imports.join("\n")}\n\nexport default async function registerApplication(app: FastifyInstance): Promise<void> {\n` +
     `  await app.register(healthPlugin);\n` +
@@ -596,7 +598,7 @@ export function createServerRuntime(design, architecture) {
     generatedEntry(`${root}/README.md`, readme(design, packageName), "structural"),
     generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource()),
     generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource(design)),
-    generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design)),
+    generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design, architecture)),
     generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource()),
     generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design)),
   ];
@@ -604,7 +606,7 @@ export function createServerRuntime(design, architecture) {
   design.units.forEach((unit, index) => {
     entries.push(...serverModuleFiles(root, unit, index, {
       example: design.example,
-      moduleRoot: architecture.directories.units, compositionLayer: architecture.layers.composition,
+      moduleRoot: architecture.directories.units, compositionLayer: architecture.layers.composition, publicEntry: architecture.entries.public,
     }));
   });
   if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]].portsAndAdapters)));

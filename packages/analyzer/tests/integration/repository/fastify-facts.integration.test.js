@@ -37,7 +37,7 @@ function app() {
     workspaceId: "workspace-api",
     architecture: {
       directories: { assembly: "src/app/assembly", bootstrap: "src/app/bootstrap" },
-      entries: { assembly: "index.ts" },
+      entries: { public: "index.ts" },
       fastify: { entry: { file: "src/app/assembly/index.ts", export: "buildApp" } },
     },
     units: [],
@@ -459,7 +459,7 @@ describe("collectFastifyFacts", () => {
       units: [{ id: "orders", path: "apps/api/src/modules/orders", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "workspace-api" } }],
       architecture: {
         ...app().architecture,
-        modules: { orders: { portsAndAdapters: false } },
+        modules: { orders: { portsAndAdapters: false, applicationExports: [] } },
         fastify: { version: 1, registration: "explicit", entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
           modules: { orders: "src/modules/orders/index.ts" }, autoloadEntries: [], routes: [] },
       },
@@ -761,7 +761,7 @@ describe("collectFastifyFacts", () => {
     const application = {
       ...app(),
       units: [{ id: "orders", path: "apps/api/src/modules/orders", owner }],
-      architecture: { ...app().architecture, modules: { orders: { portsAndAdapters: false } } },
+      architecture: { ...app().architecture, modules: { orders: { portsAndAdapters: false, applicationExports: [] } } },
       roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
     };
 

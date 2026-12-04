@@ -2,15 +2,15 @@ function source(lines) {
   return lines.join("\n") + "\n";
 }
 
-export function renderRepositoryContractTestsSource(postgres) {
+export function renderRepositoryContractTestsSource(postgres, publicEntry = "index.ts") {
   const visibility = postgres ? "export " : "";
   return source([
     "import assert from \"node:assert/strict\";",
     "import { randomUUID } from \"node:crypto\";",
     "import test from \"node:test\";",
     "",
-    "import { IdempotencyConflictError, RequestAbortedError } from \"../../src/modules/notes/index.ts\";",
-    "import type { Note, NotesRepository } from \"../../src/modules/notes/index.ts\";",
+    `import { IdempotencyConflictError, RequestAbortedError } from "../../src/modules/notes/${publicEntry}";`,
+    `import type { Note, NotesRepository } from "../../src/modules/notes/${publicEntry}";`,
     "",
     "interface RepositoryFactoryOptions {",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
@@ -95,7 +95,7 @@ export function renderRepositoryContractTestsSource(postgres) {
 }
 
 
-export function renderNotesTestsSource(selection) {
+export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
   const secret = "0123456789abcdef0123456789abcdef";
   const authSetup = selection.integrations.auth
     ? [
@@ -123,7 +123,7 @@ export function renderNotesTestsSource(selection) {
     "import type { FastifyInstance } from \"fastify\";",
     "",
     "import { buildApp } from \"../../src/app/assembly/build-app.ts\";",
-    "import { createMemoryNotesRepository } from \"../../src/modules/notes/index.ts\";",
+    `import { createMemoryNotesRepository } from "../../src/modules/notes/${publicEntry}";`,
     "import { registerNotesRepositoryContract } from \"../support/notes-repository-contract.ts\";",
   ];
   const environment = [
@@ -341,7 +341,7 @@ export function renderNotesTestsSource(selection) {
 }
 
 
-export function renderPostgresContractTestsSource() {
+export function renderPostgresContractTestsSource(publicEntry = "index.ts") {
   return source([
     "/*",
     " * @scenario-id system-server-postgres-repository",
@@ -352,8 +352,8 @@ export function renderPostgresContractTestsSource() {
     " */",
     "import assert from \"node:assert/strict\";",
     "import test from \"node:test\";",
-    "import { createPostgresNotesRepository, IdempotencyConflictError, RequestAbortedError } from \"../../src/modules/notes/index.ts\";",
-    "import type { Note, NotesRepository } from \"../../src/modules/notes/index.ts\";",
+    `import { createPostgresNotesRepository, IdempotencyConflictError, RequestAbortedError } from "../../src/modules/notes/${publicEntry}";`,
+    `import type { Note, NotesRepository } from "../../src/modules/notes/${publicEntry}";`,
     "import { createRecord, tenant } from \"../support/notes-repository-contract.ts\";",
     "",
     "function requiredConnectionString(): string {",

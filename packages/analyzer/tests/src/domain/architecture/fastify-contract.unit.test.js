@@ -26,8 +26,8 @@ function application(fastify = {}) {
         source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
         bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins",
       },
-      modules: { orders: { portsAndAdapters: false }, billing: { portsAndAdapters: false } },
-      entries: { assembly: "index.ts", application: "application/index.ts" },
+      modules: { orders: { portsAndAdapters: false, applicationExports: [] }, billing: { portsAndAdapters: false, applicationExports: [] } },
+      entries: { public: "index.ts" },
       fastify: fastify === null ? null : {
         version: 1,
         entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
