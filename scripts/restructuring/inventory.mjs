@@ -11,7 +11,7 @@ import { analyzerLayerOwners } from "../../.repoatlas/rules/architecture/analyze
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
-const destination = path.join(repository, "docs/plans/single-repository-model/inventory.json");
+const destination = path.join(repository, "scripts/restructuring/fixtures/inventory.json");
 const promiseFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "loadWorkspaceCustomization",
   "inspectTestingSystem", "discoverTestingSystem", "runTestingSystem", "verifyTestingEvidence", "importTestingEvidence"]);
 const mainFunctions = new Set(["analyzeRepository", "applyRepositoryChangePlan", "inspectRepositoryPath", "previewRepositoryDecision",
@@ -79,7 +79,7 @@ export async function capturePublicExports() {
 }
 
 const previousSources = new Map(JSON.parse(fs.readFileSync(new URL(
-  "../../docs/archive/vision/implementation/analyzer/analyzer-m4/inventory.json", import.meta.url,
+  "./fixtures/analyzer-m4-inventory.json", import.meta.url,
 ), "utf8")).sources.map((entry) => [entry.source, entry]));
 /** Every production file has reached its final layer and responsibility owner. */
 export function migrationFor(file) {

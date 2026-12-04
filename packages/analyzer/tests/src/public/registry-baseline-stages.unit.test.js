@@ -7,17 +7,18 @@ import { describe, expect, it } from "vitest";
 import { buildBaseline, serializeBaseline } from "../../../../../scripts/baselines/monorepo-r0-registry.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
-const r0Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r0-registry-baseline.json");
-const r2Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r2-registry-baseline.json");
-const r3Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r3-registry-baseline.json");
-const r4Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r4-registry-baseline.json");
-const r5Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r5-registry-baseline.json");
-const r6Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r6-registry-baseline.json");
-const r7Path = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r7-registry-baseline.json");
-const testingSystemPath = path.join(repositoryRoot, "docs/plans/testing-system/registry-baseline.json");
+const baselineDirectory = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines");
+const r0Path = path.join(baselineDirectory, "r0-registry-baseline.json");
+const r2Path = path.join(baselineDirectory, "r2-registry-baseline.json");
+const r3Path = path.join(baselineDirectory, "r3-registry-baseline.json");
+const r4Path = path.join(baselineDirectory, "r4-registry-baseline.json");
+const r5Path = path.join(baselineDirectory, "r5-registry-baseline.json");
+const r6Path = path.join(baselineDirectory, "r6-registry-baseline.json");
+const r7Path = path.join(baselineDirectory, "r7-registry-baseline.json");
+const testingSystemPath = path.join(baselineDirectory, "testing-system-registry-baseline.json");
 const r6Counts = { total: 234, rule: 233, "project-validation": 1 };
 const r7Counts = { total: 235, rule: 234, "project-validation": 1 };
-const testingSystemCounts = { total: 263, rule: 262, "project-validation": 1 };
+const testingSystemCounts = { total: 292, rule: 291, "project-validation": 1 };
 const testingSystemApiVersion = "repoatlas.testing-system-registry-baseline/v1";
 const testingSystemCorpora = [["testing-system", "scripts/acceptance/testing-system.mjs",
   "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."]];

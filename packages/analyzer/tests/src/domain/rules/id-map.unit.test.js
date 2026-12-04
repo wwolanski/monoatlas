@@ -9,7 +9,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { RULE_SUBJECTS } from "#src/domain/rules/registry/rule-contract.js";
 
 const repositoryRoot = fileURLToPath(new URL("../../../../../..", import.meta.url));
-const mapRoot = path.join(repositoryRoot, "docs/archive/vision/implementation/atomic-rule-model");
+const mapRoot = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/baselines/atomic-rule-model");
 const readJson = (name) => JSON.parse(fs.readFileSync(path.join(mapRoot, name), "utf8"));
 const idMap = readJson("m1-id-map.json");
 const archInventory = readJson("arch-inventory.json");

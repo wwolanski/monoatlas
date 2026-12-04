@@ -5,7 +5,7 @@ import { buildBaseline, serializeBaseline } from "./monorepo-r0-registry.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(scriptPath), "../..");
-const snapshotPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r7-registry-baseline.json");
+const snapshotPath = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines/r7-registry-baseline.json");
 const expectedCounts = { total: 235, rule: 234, "project-validation": 1 };
 
 function run() {
@@ -20,6 +20,7 @@ function run() {
     ],
   })) + "\n";
   if (args[0] === "--write") {
+    fs.mkdirSync(path.dirname(snapshotPath), { recursive: true });
     fs.writeFileSync(snapshotPath, serialized);
     console.log("Wrote " + path.relative(repositoryRoot, snapshotPath) + ".");
     return;

@@ -5,7 +5,7 @@ import { buildBaseline, serializeBaseline } from "./monorepo-r0-registry.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(scriptPath), "../..");
-const snapshotPath = path.join(repositoryRoot, "docs/plans/monorepo-1.0.0/implementation/r2-registry-baseline.json");
+const snapshotPath = path.join(repositoryRoot, "packages/analyzer/tests/fixtures/registry-baselines/r2-registry-baseline.json");
 const expectedCounts = { total: 203, rule: 202, "project-validation": 1 };
 const apiVersion = "repoatlas.monorepo-r2-registry-baseline/v1";
 
