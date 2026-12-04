@@ -39,7 +39,7 @@ describe("Structure workspace seed design store", () => {
     const generated = createRepositorySeedProject(createRepositoryDesign(added));
     expect(generated.entries.some(({ path }) => path === "server/src/modules/billing/index.ts")).toBe(true);
     expect(added.applications.api.architecture).toMatchObject({ fastify: {
-      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/index.ts"],
+      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/register-http.ts"],
     } });
     const removed = updateRepositoryUnits(added, "api", []);
     expect(removed).toEqual(initial);

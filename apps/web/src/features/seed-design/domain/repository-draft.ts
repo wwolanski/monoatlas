@@ -36,6 +36,13 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
       const files = new Set([fastify.entry.file, ...Object.values(fastify.modules), ...fastify.autoloadEntries.filter((path) => !/[?*{}\[\]]/.test(path)), ...fastify.routes.map((route) => route.file)]);
       for (const file of files) entries.push({ path: app.root === "." ? file : `${app.root}/${file}`, label: "Fastify entry", kind: "file", depth: 2 });
     }
+    const architecture = app.server?.architecture;
+    const runtimeFiles = [
+      ...(architecture?.schedule ? [architecture.schedule.bootstrap.file, architecture.schedule.entry.file] : []),
+      ...(architecture?.workers ? [architecture.workers.bootstrap.file, architecture.workers.entry.file,
+        ...(architecture.workers.adapter.kind === "custom" ? [architecture.workers.adapter.file] : [])] : []),
+    ];
+    for (const file of runtimeFiles) entries.push({ path: repositoryPath(app.root, file), label: "Server runtime entry", kind: "file", depth: 2 });
     for (const unit of app.units) {
       entries.push({ path: unit.path, label: unit.id, kind: unit.kind, depth: 2 });
       if (app.server?.architecture.modules[unit.id]?.portsAndAdapters) {
@@ -81,19 +88,30 @@ export function addRepositoryPackage(config: RepositoryModelConfig, id: string, 
 }
 
 function serverWithUnits(architecture: ServerArchitectureConfig, units: string[]): ServerArchitectureConfig {
-  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true, applicationExports: [] }]));
+  const modules = Object.fromEntries(units.map((id) => [id, architecture.modules[id] ?? { portsAndAdapters: true }]));
+  const removed = Object.keys(architecture.modules).filter((id) => !units.includes(id));
+  const removedPaths = removed.map((id) => `${architecture.directories.units}/${id}/`);
+  const stillOwned = (file: string): boolean => !removedPaths.some((prefix) => file.startsWith(prefix));
+  const next = { ...architecture, modules };
   const fastify = architecture.fastify;
-  if (!fastify) return { ...architecture, modules };
-  const removed = Object.keys(architecture.modules).filter((id) => !units.includes(id))
-    .map((id) => `${architecture.directories.units}/${id}/`);
-  const stillOwned = (file: string): boolean => !removed.some((prefix) => file.startsWith(prefix));
-  const moduleGlob = `${architecture.directories.units}/*/${architecture.entries.public}`;
-  const autoloadEntries = fastify.autoloadEntries.filter((path) => stillOwned(path) && (units.length > 0 || path !== moduleGlob));
-  if (fastify.registration === "autoload" && !Object.keys(architecture.modules).length && units.length && !autoloadEntries.includes(moduleGlob)) autoloadEntries.push(moduleGlob);
-  return { ...architecture, modules, fastify: { ...fastify, autoloadEntries,
-    modules: Object.fromEntries(units.map((id) => [id, fastify.modules[id] ?? `${architecture.directories.units}/${id}/${architecture.entries.public}`])),
-    routes: fastify.routes.filter(({ file }) => stillOwned(file)),
-  } };
+  if (fastify) {
+    const moduleGlob = `${architecture.directories.units}/*/register-http.ts`;
+    const autoloadEntries = fastify.autoloadEntries.filter((path) => stillOwned(path) && (units.length > 0 || path !== moduleGlob));
+    if (fastify.registration === "autoload" && !Object.keys(architecture.modules).length && units.length && !autoloadEntries.includes(moduleGlob)) autoloadEntries.push(moduleGlob);
+    next.fastify = { ...fastify, autoloadEntries,
+      modules: Object.fromEntries(units.filter((id) => fastify.modules[id]).map((id) => [id, fastify.modules[id]])),
+      routes: fastify.routes.filter(({ file }) => stillOwned(file)),
+    };
+  }
+  if (architecture.schedule) next.schedule = { ...architecture.schedule,
+    jobs: architecture.schedule.jobs.filter(({ handler }) => units.includes(handler.module)) };
+  if (architecture.workers) next.workers = { ...architecture.workers,
+    consumers: architecture.workers.consumers.filter(({ handler }) => units.includes(handler.module)) };
+  return next;
+}
+
+function repositoryPath(root: string, file: string): string {
+  return root === "." ? file : `${root}/${file}`;
 }
 
 export function updateRepositoryUnits(config: RepositoryModelConfig, applicationId: string, units: string[]): RepositoryModelConfig {

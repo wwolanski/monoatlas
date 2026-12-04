@@ -38,13 +38,15 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
   const [language, setLanguage] = useState(technical?.language ?? "");
   const [reason, setReason] = useState(technical?.reason ?? unmanaged?.reason ?? "");
   const Icon = workspacePresentation[owner.kind].icon;
+  if (app?.profile.id === "node-server" && section === "api-operations") {
+    return <RepositorySystemIntegrations system={config.system} applicationId={id} profile="server" />;
+  }
   return <div className={styles.editor} data-owner-kind={owner.kind}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>
       <code>{owner.root}</code>
     </div></header>
     {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
-    {app?.profile.id === "node-server" && section === "project" && <RepositorySystemIntegrations system={config.system} applicationId={id} profile="server" />}
     {pkg && (section === "project" || section === "dependencies") && <RepositoryPackageEditor section={section} value={pkg} onSave={(value) => onEdit((current) => ({ ...current, packages: { ...current.packages, [id]: value } }))} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();

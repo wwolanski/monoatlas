@@ -79,7 +79,7 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     </div>
     </fieldset>
     </div>
-    <div className={`${styles["configuration-policy-panel"]}`} data-testid="configuration-policy-panel" inert={!policyPageOpen}>
+    <div className={layoutStyles["configuration-detail"]} data-testid="configuration-policy-panel" inert={!policyPageOpen}>
       {policyPageOpen && policyDecision && <>
         <PanelHeading className={layoutStyles["configuration-panel-heading"]} title="Policy effects"><Tooltip content="Close policy effects"><IconButton size="1" variant="ghost" color="gray" aria-label="Close policy effects" onClick={closePolicyEffects}><Cross2Icon /></IconButton></Tooltip></PanelHeading>
         <ConfigurationPolicyEffects key={`${policyDecision.owner}:${policyDecision.decisionId}`} decisionId={policyDecision.decisionId} owner={policyDecision.owner} effects={effects} project={props.project} previousProject={props.previousProject} onPolicySelectionChange={props.onPolicySelectionChange} renderRuleReference={props.renderRuleReference} />

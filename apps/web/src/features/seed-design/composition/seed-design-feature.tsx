@@ -128,7 +128,8 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <OwnerConfiguration key={panelOwner?.kind ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+      <OwnerConfiguration key={panelOwner?.kind === "node-server" ? panelOwner.root : panelOwner?.kind ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+        serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit } : undefined}
         hasChoices={Boolean(repository.inspection.options)}
         unitControl={panelApplication && panelApplication.units.length > 1 && repository.inspection.unitId &&
           <ConfigurationUnitSwitcher kind={panelApplication.profile.id === "node-server" ? "module" : "feature"} active={repository.inspection.unitId}

@@ -57,4 +57,11 @@
 .systemIntegrations > ul > li > small { color: var(--muted); }
 .systemIntegrations > ul > li > ul { display: grid; gap: 3px; padding: 0; margin: 4px 0 0; list-style: none; }
 .systemIntegrations code { overflow-wrap: anywhere; font: 10px var(--font-mono); }
+.apiOperations ul { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.apiOperations li { display: grid; gap: 8px; min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--color-panel-solid); }
+.apiEndpoint { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.apiEndpoint code { min-width: 0; font: 600 11px/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.apiContract { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; font-size: 11px; color: var(--gray-11); overflow-wrap: anywhere; }
+.apiContract strong { color: var(--gray-12); font-weight: 600; }
+.apiSource { padding-top: 7px; border-top: 1px solid var(--gray-a4); color: var(--gray-11); font: 10px/1.55 var(--font-mono); overflow-wrap: anywhere; }
 .editor :focus-visible { outline: 2px solid var(--accent-8); outline-offset: 2px; }

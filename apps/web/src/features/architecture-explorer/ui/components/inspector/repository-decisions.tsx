@@ -26,6 +26,32 @@ export function UnitLocations({ units, onSelect }: { units: readonly RepositoryB
   </section>;
 }
 
+function applicationRuntimeLocations(app: RepositoryModelReference["applications"][number] | undefined,
+  choice: "fastify" | "schedule" | "workers" | "portsAndAdapters"): { label: string; path: string }[] {
+  const architecture = app?.server?.architecture;
+  if (!architecture || !app) return [];
+  const inWorkspace = (file: string): string => app.root === "." ? file : `${app.root}/${file}`;
+  if (choice === "fastify" && architecture.fastify) {
+    return [{ path: inWorkspace(architecture.fastify.entry.file), label: `HTTP factory · ${architecture.fastify.entry.file}` }];
+  }
+  if (choice === "schedule" && architecture.schedule) {
+    return [
+      { path: inWorkspace(architecture.schedule.bootstrap.file), label: `Schedule startup · ${architecture.schedule.bootstrap.file}` },
+      { path: inWorkspace(architecture.schedule.entry.file), label: `Schedule entry · ${architecture.schedule.entry.file}` },
+    ];
+  }
+  if (choice === "workers" && architecture.workers) {
+    return [
+      { path: inWorkspace(architecture.workers.bootstrap.file), label: `Worker startup · ${architecture.workers.bootstrap.file}` },
+      { path: inWorkspace(architecture.workers.entry.file), label: `Worker entry · ${architecture.workers.entry.file}` },
+      ...(architecture.workers.adapter.kind === "custom"
+        ? [{ path: inWorkspace(architecture.workers.adapter.file), label: `Worker adapter · ${architecture.workers.adapter.file}` }]
+        : []),
+    ];
+  }
+  return [];
+}
+
 export function RepositoryDecisions({ inspection, app, config, onSelect }: {
   inspection: RepositoryModelInspection;
   app?: RepositoryModelReference["applications"][number];
@@ -43,12 +69,15 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
     const unit = app?.units.find(({ id }) => id === inspection.unitId);
     const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))
       .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];
-    return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => <section key={choice.id} className={cx("node-choice")}>
-      <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
-      <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>
-      <span className={cx("choice-source")}>Module · {inspection.unitId}</span>
-      <LocationLinks locations={paths} onSelect={onSelect} />
-    </section>)}</div>;
+    return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => {
+      const locations = unit ? paths : choice.current ? applicationRuntimeLocations(app, choice.id) : [];
+      return <section key={choice.id} className={cx("node-choice")}>
+        <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
+        <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>
+        <span className={cx("choice-source")}>{unit ? `Module · ${inspection.unitId}` : `Application · ${app?.root ?? inspection.path}`}</span>
+        {locations.length > 0 && <LocationLinks locations={locations} onSelect={onSelect} />}
+      </section>;
+    })}</div>;
   }
   if (pkg) {
     const contract = pkg.contract;

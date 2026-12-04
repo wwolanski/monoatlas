@@ -202,6 +202,8 @@ test("previews the repository example while editing the client and API owners", 
 
   await owner.selectOption("apps/api");
   const apiOperations = page.getByTestId("api-operations");
+  await expect(apiOperations).toHaveCount(0);
+  await config.getByRole("tab", { name: "API operations", exact: true }).click();
   await expect(apiOperations).toBeVisible();
   await expect(apiOperations).toContainText("GET /api/v1/inventory/:sku/availability");
   await expect(apiOperations).toContainText("POST /api/v1/inventory/reservations");
@@ -219,15 +221,23 @@ test("previews the repository example while editing the client and API owners", 
   await modules.getByRole("textbox", { name: "New module name" }).fill("billing");
   await modules.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modules.getByRole("button", { name: "billing", exact: true })).toBeVisible();
+  await config.getByRole("tab", { name: "Runtime", exact: true }).click();
+  await config.getByRole("button", { name: "Configure HTTP", exact: true }).click();
+  const http = config.getByRole("complementary", { name: "HTTP settings", exact: true });
+  const billingRoutes = http.getByRole("checkbox", { name: "HTTP module billing", exact: true });
+  await expect(billingRoutes).not.toBeChecked();
+  await billingRoutes.check();
+  await http.getByRole("button", { name: "Close HTTP settings", exact: true }).click();
   const editedExport = await repositoryDesignExportLink(page).getAttribute("href");
   expect(readRepositoryDesign(decodeURIComponent(editedExport!.split(",")[1])).config.system).toEqual(initialSystem);
+  await config.getByRole("tab", { name: "API operations", exact: true }).click();
+  await expect(apiOperations).toContainText("GET /api/v1/inventory/:sku/availability");
+  await expect(apiOperations).toContainText("POST /api/v1/inventory/reservations");
   await preview.click();
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("build-app.ts");
   await expect(dialog.getByTestId("seed-content-preview")).toContainText('from "./index.ts"');
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("apps/api/src/app/assembly/index.ts");
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText("../../modules/billing/index.ts");
-  await expect(apiOperations).toContainText("GET /api/v1/inventory/:sku/availability");
-  await expect(apiOperations).toContainText("POST /api/v1/inventory/reservations");
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText("../../modules/billing/register-http.ts");
   await dialog.getByLabel("Filter generated files", { exact: true }).fill("nothing matches");
   await expect(dialog.getByText("No files match this selection.")).toBeVisible();
 });

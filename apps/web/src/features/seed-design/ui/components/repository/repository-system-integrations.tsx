@@ -1,4 +1,7 @@
-import { ArrowDownLeft, ArrowUpRight, Waypoints } from "lucide-react";
+import { Badge } from "@radix-ui/themes";
+import { ArrowDownLeft, Waypoints } from "lucide-react";
+
+import { PathCode } from "@web/shared/ui/components/fields.js";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
@@ -12,8 +15,24 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
 }): ReactElement {
   const operations = Object.entries(system?.operations ?? {});
   const contracts = system?.contracts ?? {};
-  const items = profile === "client"
-    ? Object.entries(system?.consumers ?? {}).filter(([, consumer]) => consumer.owner === applicationId)
+  if (profile === "server") {
+    const provided = operations.filter(([, operation]) => operation.owner === applicationId);
+    return <section className={styles.apiOperations} aria-label="API operations" data-testid="api-operations">
+      {provided.length ? <ul>
+        {provided.map(([id, operation]) => {
+          const contractId = typeof operation.contract === "string" ? operation.contract : operation.contract.id;
+          const contract = contracts[contractId];
+          return <li key={id}>
+            <div className={styles.apiEndpoint}><Badge color={operation.method === "GET" || operation.method === "HEAD" ? "blue" : "teal"}>{operation.method}</Badge>{" "}<PathCode path={operation.path} /></div>
+            <div className={styles.apiContract}>Contract <strong>{contractId}</strong>{contract?.version && <span>v{contract.version}</span>}
+              {contract?.owner && <span>in {contract.owner}</span>}</div>
+            <PathCode className={styles.apiSource} path={operation.source} />
+          </li>;
+        })}
+      </ul> : <p className={styles.note}>No API operations declared for this server.</p>}
+    </section>;
+  }
+  const items = Object.entries(system?.consumers ?? {}).filter(([, consumer]) => consumer.owner === applicationId)
       .map(([id, consumer]) => {
         const contractId = consumer.contract;
         const contract = contracts[contractId];
@@ -23,28 +42,20 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
           : providers.length === 1 ? `Provider: ${providers[0]}` : "No API operation declared for this contract";
         return { id, contractId, status: providerStatus, contractOwner: contract?.owner,
           version: contract?.version ?? consumer.version, relatedOperations };
-      })
-    : operations.filter(([, operation]) => operation.owner === applicationId)
-      .map(([id, operation]) => {
-        const contractId = typeof operation.contract === "string" ? operation.contract : operation.contract.id;
-        const contract = contracts[contractId];
-        return { id, contractId, status: `${operation.method} ${operation.path}`, contractOwner: contract?.owner, version: contract?.version ?? null,
-          relatedOperations: [[id, operation] as const] };
       });
-  const title = profile === "client" ? "API connections" : "API operations";
-  return <section className={styles.systemIntegrations} aria-label={title} data-testid={profile === "client" ? "api-connections" : "api-operations"}>
+  return <section className={styles.systemIntegrations} aria-label="API connections" data-testid="api-connections">
     <div className={styles.systemIntegrationsHeading}>
       <Waypoints size={16} aria-hidden="true" />
-      <h3>{title}</h3>
+      <h3>API connections</h3>
     </div>
     {items.length ? <ul>
       {items.map(({ id, contractId, status, contractOwner, version, relatedOperations }) => <li key={id}>
           <strong>{contractId}</strong>
-          <span>{profile === "client" ? <ArrowDownLeft size={13} aria-hidden="true" /> : <ArrowUpRight size={13} aria-hidden="true" />}{status}</span>
+          <span><ArrowDownLeft size={13} aria-hidden="true" />{status}</span>
           {(contractOwner || version) && <small>{contractOwner ? `Contract package: ${contractOwner}` : ""}{version ? `${contractOwner ? " · " : ""}v${version}` : ""}</small>}
-          {profile === "client" && <ul>{relatedOperations.map(([operationId, operation]) =>
-            <li key={operationId}><code>{operation.method} {operation.path}</code></li>)}</ul>}
+          <ul>{relatedOperations.map(([operationId, operation]) =>
+            <li key={operationId}><code>{operation.method} {operation.path}</code></li>)}</ul>
         </li>)}
-    </ul> : <p>{profile === "client" ? "No API connection configured." : "No API operations configured."}</p>}
+    </ul> : <p>No API connection configured.</p>}
   </section>;
 }

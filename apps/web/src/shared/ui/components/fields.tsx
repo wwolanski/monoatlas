@@ -1,6 +1,6 @@
 import { CheckIcon, CopyIcon, Cross2Icon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, Select, TextField, Tooltip } from "@radix-ui/themes";
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/shared/ui/components/fields.module.css";
 
@@ -14,6 +14,12 @@ interface EmptyStateProps { title: string; children?: ReactNode; }
 
 export function PanelHeading({ eyebrow, title, children, className = "" }: PanelHeadingProps): ReactElement {
   return <div className={`${styles.panelHeading} ${className}`.trim()}>{eyebrow && <span className={styles.sectionLabel}>{eyebrow}</span>}<div className={styles.panelTitleRow}><h2>{title}</h2>{children}</div></div>;
+}
+
+export function PathCode({ path, className }: { path: string; className?: string }): ReactElement {
+  return <code className={className}>{path.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>
+    {index > 0 && <wbr />}{part}
+  </Fragment>)}</code>;
 }
 
 export function SearchField({ label, placeholder, value, onChange, type = "text" }: SearchFieldProps): ReactElement {

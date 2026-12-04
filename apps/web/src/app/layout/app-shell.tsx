@@ -1,7 +1,7 @@
 import { Cross2Icon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
 import { BookOpenCheck, FolderTree, PanelRightClose, PanelRightOpen, SquareTerminal } from "lucide-react";
-import { useEffect, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/app/layout/app-shell.module.css";
 import { workspacePages } from "@web/app/layout/workspace-pages.js";
@@ -25,9 +25,18 @@ function useMediaQuery(query: string): boolean {
 
 function PanelDialog({ title, children, icon }: PanelDialogProps): ReactElement {
   const designPanel = title === workspacePages.structure.sidebar;
+  const content = useRef<HTMLDivElement>(null);
   return <Dialog.Root>
     <Dialog.Trigger><Button variant="soft" color="gray" size="2">{icon}{title}</Button></Dialog.Trigger>
-    <Dialog.Content className={styles.panelDialog} data-design-panel={designPanel} maxWidth={designPanel ? "540px" : "460px"}>
+    <Dialog.Content ref={content} className={styles.panelDialog} data-design-panel={designPanel} maxWidth={designPanel ? "540px" : "460px"}
+      onEscapeKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        const back = content.current?.querySelector<HTMLButtonElement>("[data-panel-back]");
+        if (back) {
+          event.preventDefault();
+          back.click();
+        }
+      }}>
       <div className={styles.dialogHeading}><Dialog.Title>{title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
       <Dialog.Description className={styles.visuallyHidden}>{title === "Details" ? "Information about the selected item." : "Adjust your workspace view."}</Dialog.Description>
       <div className={styles.panelBody}>{children}</div>

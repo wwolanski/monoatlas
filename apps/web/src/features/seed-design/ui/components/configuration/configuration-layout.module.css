@@ -1,6 +1,13 @@
 .configuration-overview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .configuration-panels { display: flex; height: 100%; min-height: 0; overflow: hidden; }
 .configuration-shell { position: relative; z-index: 1; display: flex; flex: 0 0 var(--configuration-width, 360px); flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: #fafbfc; }
+.configuration-detail { display: flex; flex: 0 0 var(--configuration-width, 360px); flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--color-panel-solid); }
+.configuration-panels[data-repository-workspace="true"] > .configuration-detail { position: absolute; z-index: 2; inset-block: 0; left: var(--configuration-detail-offset, var(--configuration-width, 360px)); width: var(--configuration-width, 360px); }
+.configuration-panels:is([data-policy-open="true"], [data-runtime-open="true"]) > .configuration-detail { animation: configuration-detail-enter 280ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes configuration-detail-enter { from { opacity: 0; transform: translateX(-100%); } to { opacity: 1; transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .configuration-panels:is([data-policy-open="true"], [data-runtime-open="true"]) > .configuration-detail { animation: none; }
+}
 .configuration-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; }
 .configuration-panel-heading { flex-shrink: 0; padding: 17px 18px; }
 .configuration-heading-actions { display: flex; align-items: center; gap: 12px; }

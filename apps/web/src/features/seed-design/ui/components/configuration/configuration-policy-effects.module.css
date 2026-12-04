@@ -1,13 +1,8 @@
 .configurationPanels [data-testid="configuration-shell"] [data-policy-muted] { transition: opacity 180ms ease, filter 180ms ease; }
 .configurationPanels [data-testid="configuration-shell"] [data-policy-muted="true"] { opacity: .38; filter: grayscale(1); }
 .configurationPanels [data-testid="configuration-shell"] [data-policy-muted="true"] [data-policy-muted] { transition: none; }
-.configurationPanels .configuration-policy-panel { display: flex; flex: 0 0 var(--configuration-width, 360px); flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--color-panel-solid); }
-.configurationPanels[data-repository-workspace="true"] .configuration-policy-panel { position: absolute; z-index: 2; top: 0; bottom: 0; left: var(--policy-panel-offset, var(--configuration-width, 360px)); width: var(--configuration-width, 360px); }
-.configurationPanels[data-policy-open="true"] > .configuration-policy-panel { animation: policy-panel-enter 280ms cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes policy-panel-enter { from { opacity: 0; transform: translateX(-100%); } to { opacity: 1; transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) {
   .configurationPanels [data-testid="configuration-shell"] [data-policy-muted] { transition: none; }
-  .configurationPanels[data-policy-open="true"] > .configuration-policy-panel { animation: none; }
   .configurationPanels .configuration-check-highlight { animation: none; }
 }
 @keyframes change-highlight-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
