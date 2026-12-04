@@ -102,10 +102,11 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
 
   function loadSource(file, requestedBy = file) {
     const absolute = path.resolve(file);
+    const ext = path.extname(absolute).toLowerCase();
+    if (!SOURCE_EXTENSIONS.has(ext)) return null;
     if (sourceCache.has(absolute)) return sourceCache.get(absolute);
     try {
       const text = fs.readFileSync(absolute, "utf8");
-      const ext = path.extname(absolute).toLowerCase();
       const scriptKind = ext === ".tsx" ? ts.ScriptKind.TSX : ext === ".jsx" ? ts.ScriptKind.JSX
         : [".ts", ".mts", ".cts"].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
       const source = ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, scriptKind);
@@ -587,7 +588,9 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   function findFunction(node, file, seen = new Set()) {
     node = unwrap(node);
     if (!node) return null;
-    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) return { file, node, name: node.name?.text ?? "anonymous" };
+    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node) || (ts.isFunctionDeclaration(node) && node.body)) {
+      return { file, node, name: node.name?.text ?? "anonymous" };
+    }
     if (ts.isVariableDeclaration(node) && node.initializer) return findFunction(node.initializer, file, seen);
     if (ts.isExportAssignment(node)) return findFunction(node.expression, file, seen);
     if (ts.isIdentifier(node)) {
@@ -1164,14 +1167,14 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     };
     for (const statement of node.statements ?? []) {
       if (ts.isVariableStatement(statement)) for (const declaration of statement.declarationList.declarations) add(declaration);
-      else if (ts.isFunctionDeclaration(statement)) add(statement);
+      else if (ts.isFunctionDeclaration(statement) && statement.body) add(statement);
     }
   }
 
   function functionName(node) { return node.name?.text ?? "anonymous"; }
 
   function stateForFunction(fn, parentState, context, receiver, args = []) {
-    if (!fn?.node || !fn.file) return null;
+    if (!fn?.node?.body || !fn.file) return null;
     const file = path.resolve(fn.file);
     const env = moduleEnvironment(file, parentState.env);
     const state = { ...parentState, file, env, context, scope: fn.name ?? functionName(fn.node) };
@@ -1284,6 +1287,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (!statement) return;
     if (ts.isVariableStatement(statement)) { processVariable(statement, state); return; }
     if (ts.isFunctionDeclaration(statement)) {
+      if (!statement.body) return;
       const name = statement.name?.text;
       if (name) {
         const typeSaysPlugin = statement.type && fastifyType(statement.type, ["FastifyPluginAsync", "FastifyPluginCallback", "FastifyPlugin"], state);

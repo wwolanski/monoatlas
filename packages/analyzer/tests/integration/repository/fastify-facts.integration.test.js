@@ -54,6 +54,52 @@ afterEach(() => {
 });
 
 describe("collectFastifyFacts", () => {
+  it("skips declarations without implementations and recognizes an implemented overload", () => {
+    const root = repository();
+    const declaration = write(root, "apps/api/capture.d.mts", "export function prepareCapture(env?: object): object;\n");
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify, { type FastifyInstance } from "fastify";
+
+      function registerHealth(app: FastifyInstance): void;
+      function registerHealth(app: FastifyInstance) { app.get("/health"); }
+
+      export function buildApp() {
+        const app = Fastify();
+        registerHealth(app);
+        return app;
+      }
+    `);
+
+    const facts = collect(root, [declaration, assembly]);
+
+    expect(facts.errors).toEqual([]);
+    expect(facts.routes.filter(({ method, reachable }) => method === "GET" && reachable))
+      .toEqual([expect.objectContaining({ url: "/health", path: assembly })]);
+  });
+
+  it("keeps an imported JSON schema as unknown without parsing it as executable source", () => {
+    const root = repository();
+    const data = write(root, "apps/api/src/app/assembly/response.json", '{"200":{"type":"string"}}\n');
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import response from "./response.json" with { type: "json" };
+
+      export function buildApp() {
+        const app = Fastify();
+        app.get("/health", { schema: { response } });
+        return app;
+      }
+    `);
+
+    const facts = collect(root, [assembly, data]);
+
+    expect(facts.errors).toEqual([]);
+    expect(facts.routes).toContainEqual(expect.objectContaining({
+      method: "GET", reachable: true, url: "/health", schema: expect.objectContaining({ response: { unknown: true } }),
+    }));
+    expect(facts.unknown).toContainEqual(expect.objectContaining({ reachable: true, ruleIds: ["HTTP-005", "HTTP-006"] }));
+  });
+
   it("tracks Fastify factory and receiver aliases while ignoring unrelated and shadowed methods", () => {
     const root = repository();
     const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
