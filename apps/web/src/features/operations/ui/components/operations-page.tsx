@@ -10,11 +10,13 @@ import { navigateListButtons } from "@web/shared/ui/components/list-keyboard.js"
 import { WorkspaceHeading } from "@web/shared/ui/components/view-heading.js";
 
 import type { OperationsRunnerPort } from "@web/features/operations/application/use-cases/operations-runner.types.js";
+import { FastifyRouteReview } from "@web/features/operations/ui/components/fastify-route-review.js";
 import { OperationInspector } from "@web/features/operations/ui/components/operation-inspector.js";
 import { OperationOptionsForm } from "@web/features/operations/ui/components/operation-options-form.js";
 import { OperationResultPreview } from "@web/features/operations/ui/components/operation-result-preview.js";
 import styles from "@web/features/operations/ui/components/operations-page.module.css";
 import { useOperationRun } from "@web/features/operations/ui/hooks/use-operation-run.js";
+import { readFastifyRouteReview } from "@web/features/operations/ui/model/fastify-route-review.model.js";
 import { argsPreview, makeOperationItems, toArgs, visibleMutation, visibleOptionEntries } from "@web/features/operations/ui/model/operation-form.js";
 import type { OperationItem } from "@web/features/operations/ui/model/operation-form.types.js";
 import { operationQuery, readOperationQuery } from "@web/features/operations/ui/model/operation-query.js";
@@ -52,8 +54,20 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const runButton = useRef<HTMLButtonElement>(null);
   const resultPanel = useRef<HTMLElement>(null);
   const [confirming, setConfirming] = useState(false);
+  const [confirmingRoutePlan, setConfirmingRoutePlan] = useState(false);
+  const [routeSelection, setRouteSelection] = useState<{ applicationId: string; fingerprint: string; keys: string[] } | null>(null);
+  const [routePlanPath, setRoutePlanPath] = useState(".repoatlas/fastify-routes-plan.json");
   const { workspace, loadingWorkspace, run, runError, submitting, downloadError,
     downloadBusy, fullStdout, hasActiveRun, start, cancel, loadOutput, downloadOutput, clearRun } = useOperationRun(runner);
+
+  const routeInspection = run?.state === "completed" && run.args?.[0] === "routes" && !run.args.includes("--adopt")
+    ? readFastifyRouteReview(fullStdout ?? run.stdout)
+    : null;
+  const selectedApplicationId = positionals["<applicationId>"]?.trim();
+  const routeReview = selection.command === "routes" && routeInspection?.applicationId === selectedApplicationId
+    ? routeInspection : null;
+  const selectedRouteKeys = routeReview && routeSelection?.applicationId === routeReview.applicationId
+    && routeSelection.fingerprint === routeReview.fingerprint ? routeSelection.keys : [];
 
   const command = browserOperationCatalog.commands[selection.command] ?? browserOperationCatalog.commands.check;
   const form = command.forms?.find((candidate) => candidate.id === selection.form) ?? command.forms?.[0];
@@ -65,7 +79,8 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const filteredItems = operationItems.filter((item) => (search.trim() || item.kind === "command") && `${item.title} ${item.description} ${item.group}`.toLowerCase().includes(search.toLowerCase()));
   const groups = [...new Set(filteredItems.map((item) => item.group))];
   const optionEntries = visibleOptionEntries(selection.command, command, activeTopic).filter(([flag]) =>
-    selection.command !== "inspect-rule" || !["--provider-rule", "--workspace"].includes(flag) || form?.requiredOptions?.includes(flag));
+    (selection.command !== "inspect-rule" || !["--provider-rule", "--workspace"].includes(flag) || form?.requiredOptions?.includes(flag))
+      && (selection.command !== "routes" || !["--adopt", "--adopt-weaker", "--expected-fingerprint", "--save", "--format"].includes(flag)));
   const argsCommand = { ...command, options: Object.fromEntries(optionEntries) };
   const args = toArgs(selection.command, argsCommand, form?.id ?? "", positionals, options, testTopic, helpTopic);
   const preview = argsPreview(args);
@@ -153,6 +168,42 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
     }
   };
   const begin = (): void => { if (requiresReview) setConfirming(true); else void execute(); };
+
+  const toggleRoute = (key: string): void => {
+    if (!routeReview) return;
+    setRouteSelection((current) => {
+      const selected = current?.applicationId === routeReview.applicationId && current.fingerprint === routeReview.fingerprint ? current.keys : [];
+      return { applicationId: routeReview.applicationId, fingerprint: routeReview.fingerprint,
+        keys: selected.includes(key) ? selected.filter((entry) => entry !== key) : [...selected, key] };
+    });
+  };
+  const routePlanArgs = (): string[] => {
+    if (!routeReview || !selectedApplicationId) return [];
+    const adoptionArgs = selectedRouteKeys.flatMap((key) => {
+      const route = routeReview.routes.find((entry) => `${entry.method} ${entry.url}` === key);
+      return route?.weakens ? ["--adopt-weaker", key] : ["--adopt", key];
+    });
+    return ["routes", selectedApplicationId, ...adoptionArgs,
+      "--expected-fingerprint", routeReview.fingerprint, "--save", routePlanPath.trim(), "--format", "json", "--full"];
+  };
+  const runRoutePlan = async (): Promise<void> => {
+    const args = routePlanArgs();
+    if (!args.length || !(await start(args))) return;
+    setConfirmingRoutePlan(false);
+    requestAnimationFrame(() => resultPanel.current?.focus());
+  };
+  let savedRoutePlan: string | null = null;
+  if (run?.state === "completed" && run.args?.[0] === "routes" && run.args.includes("--adopt")) {
+    try {
+      const parsed: unknown = JSON.parse(fullStdout ?? run.stdout);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        const saved = (parsed as Record<string, unknown>).saved;
+        if (typeof saved === "object" && saved !== null && typeof (saved as Record<string, unknown>).path === "string") {
+          savedRoutePlan = (saved as Record<string, unknown>).path as string;
+        }
+      }
+    } catch { /* The regular result panel reports malformed command output. */ }
+  }
 
   const downloadPlanExample = (): void => {
     const topic = browserOperationCatalog.topics.plan[planTopic];
@@ -277,6 +328,10 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
             <Button size="1" variant="soft" onClick={downloadPlanExample}><DownloadIcon />Download JSON example</Button></div>
         </section>}
 
+        {routeReview && <FastifyRouteReview data={routeReview} selected={selectedRouteKeys} onToggle={toggleRoute}
+          planPath={routePlanPath} onPlanPathChange={setRoutePlanPath} onCreatePlan={() => setConfirmingRoutePlan(true)}
+          disabled={hasActiveRun || submitting || routeReview.errors.length > 0} />}
+
         <div className={styles.preview}>
           <div className={styles.previewHeading}><strong className={styles.commandLabel}><SquareTerminal size={15} aria-hidden="true" />Command preview</strong><CopyButton value={terminalCommand} label="Copy command" hint={seedInput ? "Copy the command and its complete design JSON" : "Copy a command ready to run in your terminal"} /></div>
           <pre className={styles.previewCode}><code>{preview}</code></pre>
@@ -319,6 +374,14 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           {run.outputTruncated.stderr && <p className={styles.fieldHelp}>Showing the last 128 KiB of diagnostic output.</p>}
         </div>}
         {downloadError && <InlineNotice tone="error">{downloadError}</InlineNotice>}
+        {savedRoutePlan && <div className={styles.actions}>
+          <p className={styles.fieldHelp}>Saved review plan: <code>{savedRoutePlan}</code>. Inspect it, then use Apply when you are ready.</p>
+          <Button size="1" variant="soft" onClick={() => {
+            setSelection({ command: "apply" });
+            setPositionals({ "<plan.json>": savedRoutePlan });
+            setOptions({});
+          }}>Open apply operation</Button>
+        </div>}
         {!hasActiveRun && <div className={styles.actions}><Button size="1" variant="soft" onClick={() => { clearRun(); runButton.current?.focus(); }}>Clear run</Button></div>}
       </section>}
 
@@ -331,6 +394,18 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           <div className={styles.confirmActions}>
             <AlertDialog.Cancel><Button variant="soft" color="gray">Go back</Button></AlertDialog.Cancel>
             <Button onClick={() => { void execute(); }} disabled={submitting}><PlayIcon />{submitting ? "Starting…" : "Confirm and run"}</Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+      <AlertDialog.Root open={confirmingRoutePlan} onOpenChange={setConfirmingRoutePlan}>
+        <AlertDialog.Content maxWidth="500px" className={styles.confirmDialog}>
+          <AlertDialog.Title>Create a Fastify route review plan</AlertDialog.Title>
+          <AlertDialog.Description>This saves a plan document for the selected proposals. It does not update the repository configuration.</AlertDialog.Description>
+          <p>{workspace?.root}</p>
+          <pre className={styles.previewCode}><code>{argsPreview(routePlanArgs())}</code></pre>
+          <div className={styles.confirmActions}>
+            <AlertDialog.Cancel><Button variant="soft" color="gray">Go back</Button></AlertDialog.Cancel>
+            <Button onClick={() => { void runRoutePlan(); }} disabled={submitting}><PlayIcon />{submitting ? "Creating…" : "Create plan"}</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>

@@ -6,11 +6,11 @@
  * @expect read results persist across navigation and a confirmed mutation changes only its disposable repository
  */
 
-import { createRepositorySeedProject, type RepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@repoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +77,34 @@ async function stopWorkspace(child: ChildProcess): Promise<void> {
   });
 }
 
+async function createFastifyRouteWorkspace(root: string): Promise<void> {
+  const project = createServerSeedProject(createServerSeedDesign({ applicationId: "api", root: "server", units: [] }));
+  for (const entry of project.entries) {
+    const target = join(root, entry.path);
+    if (entry.kind === "directory") await mkdir(target, { recursive: true });
+    else {
+      await mkdir(join(target, ".."), { recursive: true });
+      await writeFile(target, entry.content ?? "");
+    }
+  }
+  const assemblyPath = join(root, "server/src/app/assembly/index.ts");
+  const assembly = await readFile(assemblyPath, "utf8");
+  await writeFile(assemblyPath, assembly.replace('import healthPlugin from "../plugins/health.ts";',
+    'import healthPlugin from "../plugins/health.ts";\nimport probePlugin from "../plugins/probe.ts";')
+    .replace("  await app.register(healthPlugin);", "  await app.register(healthPlugin);\n  await app.register(probePlugin);"));
+  await writeFile(join(root, "server/src/app/plugins/probe.ts"), `import type { FastifyInstance } from "fastify";
+import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
+
+const response = { type: "object", properties: { ready: { type: "boolean" } }, required: ["ready"], additionalProperties: false } as const;
+
+export default async function probePlugin(app: FastifyInstance): Promise<void> {
+  const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();
+  typedApp.get("/probe", { schema: { response: { 200: response } } }, async () => ({ ready: true as const }));
+}
+`);
+  await symlink(join(repositoryRoot, "node_modules"), join(root, "server/node_modules"), process.platform === "win32" ? "junction" : "dir");
+}
+
 test("runs a guided read-only command through the built local workspace", async ({ page }) => {
   test.setTimeout(60_000);
   const workspace = await startWorkspace();
@@ -116,6 +144,57 @@ test("runs a guided read-only command through the built local workspace", async 
     await expect(page.getByRole("region", { name: "Operation result" })).toContainText('"id":"TEST-007"');
   } finally {
     await stopWorkspace(workspace.child);
+  }
+});
+
+test("inspects a Fastify route, saves a review plan, and requires confirmation before apply", async ({ page }) => {
+  test.setTimeout(120_000);
+  const targetRoot = await mkdtemp(join(tmpdir(), "repoatlas-web-fastify-routes-"));
+  await createFastifyRouteWorkspace(targetRoot);
+  const configurationPath = join(targetRoot, ".repoatlas/config.yaml");
+  const before = await readFile(configurationPath);
+  const workspace = await startWorkspace(targetRoot);
+  try {
+    await page.goto(`${workspace.origin}/operations?command=routes`);
+    await page.getByLabel("Argument applicationId", { exact: true }).fill("api");
+    await page.getByRole("button", { name: "Run operation", exact: true }).click();
+
+    const output = page.getByRole("region", { name: "Operation result" });
+    await expect(output).toContainText('"apiVersion":"repoatlas.fastify-route-inspection/v1"', { timeout: 45_000 });
+    const candidate = page.getByRole("checkbox", { name: "Select GET /probe", exact: true });
+    await expect(candidate).toBeVisible();
+    await expect(page.getByText("No declaration exists yet.")).toBeVisible();
+    await expect(page.getByText(/After/).first()).toBeVisible();
+    await expect(page.getByText(/Success responses: 200 application\/json/)).toBeVisible();
+    await candidate.check();
+    await page.getByRole("button", { name: "Create review plan for 1 route", exact: true }).click();
+
+    const planReview = page.getByRole("alertdialog", { name: "Create a Fastify route review plan" });
+    await expect(planReview).toBeVisible();
+    await expect(planReview).toContainText(".repoatlas/fastify-routes-plan.json");
+    await planReview.getByRole("button", { name: "Create plan", exact: true }).click();
+    await expect(output).toContainText('"kind":"configure-fastify-routes"', { timeout: 45_000 });
+    await expect(page.getByText("Saved review plan:")).toBeVisible();
+    await expect(readFile(configurationPath)).resolves.toEqual(before);
+    await expect(readFile(join(targetRoot, ".repoatlas/fastify-routes-plan.json"), "utf8")).resolves.toContain('"kind": "configure-fastify-routes"');
+
+    await page.getByRole("button", { name: "Open apply operation", exact: true }).click();
+    await expect(page.getByLabel("Argument plan.json", { exact: true })).toHaveValue(".repoatlas/fastify-routes-plan.json");
+    await page.getByRole("button", { name: "Review and run", exact: true }).click();
+    const applyReview = page.getByRole("alertdialog", { name: "Review before running" });
+    await expect(applyReview).toBeVisible();
+    await applyReview.getByRole("button", { name: "Go back", exact: true }).click();
+    await expect(readFile(configurationPath)).resolves.toEqual(before);
+
+    await page.getByRole("checkbox", { name: "--dry-run", exact: true }).check();
+    await page.getByRole("button", { name: "Run operation", exact: true }).click();
+    await expect(output).toContainText("dry-run", { timeout: 45_000 });
+    await expect(output).toContainText("dryRuntrue");
+    await expect(output).toContainText("exit 0");
+    await expect(readFile(configurationPath)).resolves.toEqual(before);
+  } finally {
+    await stopWorkspace(workspace.child);
+    await rm(targetRoot, { recursive: true, force: true });
   }
 });
 
