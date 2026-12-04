@@ -1229,8 +1229,8 @@ test.describe("rule catalog", () => {
     );
     expect(new Set(colors).size).toBe(await categories.getByRole("button").count() - 1);
 
-    const categoryButtons = categories.getByRole("button");
-    for (let index = 1; index < await categoryButtons.count(); index += 1) {
+    const categoryButtons = categories.locator(":scope > div > button");
+    for (let index = 0; index < await categoryButtons.count(); index += 1) {
       const category = categoryButtons.nth(index);
       const count = Number(await category.getByTestId("registry-category-count").innerText());
       await category.click();

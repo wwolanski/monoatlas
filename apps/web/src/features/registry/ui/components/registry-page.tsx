@@ -7,7 +7,7 @@ import {
   Text,
 } from "@radix-ui/themes";
 import { BookOpenCheck } from "lucide-react";
-import { memo, type ReactElement } from "react";
+import { memo, useMemo, type ReactElement } from "react";
 
 
 import { SearchField, CopyButton, EmptyState, FieldSelect, PanelHeading } from "@web/shared/ui/components/fields.js";
@@ -19,7 +19,7 @@ import { CategoryBadge, EntryKindBadge } from "@web/features/registry/ui/compone
 import styles from "@web/features/registry/ui/components/registry-page.module.css";
 import { RuleInspector } from "@web/features/registry/ui/components/rule-inspector.js";
 import { useRegistryCatalog } from "@web/features/registry/ui/hooks/use-registry-catalog.js";
-import { catalogCountLabel, categoriesFromRows, categoryCountsFromRows, ruleTitle } from "@web/features/registry/ui/model/registry-catalog.js";
+import { catalogCountLabel, categoriesFromRows } from "@web/features/registry/ui/model/registry-catalog.js";
 import { CATEGORY_COLORS, ruleColor } from "@web/features/registry/ui/model/registry-colors.js";
 
 
@@ -33,21 +33,37 @@ const RegistryCard = memo(function RegistryCard({ row, selected, onSelect }: {
   return <article className={`${styles["registry-card"]} ${selected ? styles["is-selected"] : ""}`} role="listitem">
     <button type="button" className={styles["registry-card-button"]} aria-pressed={selected} tabIndex={selected ? 0 : -1} onClick={() => onSelect(row.id)}>
       <Code size="1" color={ruleColor(row)} className={styles["registry-rule-code"]} data-testid="registry-rule-code">{row.code}</Code>
-      <strong className={styles["registry-card-title"]}>{ruleTitle(row)}</strong>
+      <strong className={styles["registry-card-title"]}>{row.summary}</strong>
       <span className={styles.rowMeta}><CategoryBadge row={row} /><EntryKindBadge row={row} /></span>
     </button>
   </article>;
 });
 
+function CategoryFilter({ label, count, selected, color, onSelect }: {
+  label: string;
+  count: number;
+  selected: boolean;
+  color?: string;
+  onSelect: () => void;
+}): ReactElement {
+  return <button type="button" className={`${styles["registry-category"]} ${selected ? styles["is-active"] : ""}`} aria-pressed={selected} onClick={onSelect}>
+    <span className={styles["registry-category-label"]}>
+      {color && <span className={styles["registry-category-dot"]} style={{ backgroundColor: `var(--${color}-9)` }} aria-hidden="true" />}
+      {label}
+    </span>
+    <span data-testid="registry-category-count" className={styles["registry-category-count"]}>{count}</span>
+  </button>;
+}
 
 export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: WorkspaceSlots) => ReactElement }): ReactElement {
   const { rows, linkedRow, query, setQuery, category, setCategory, packagesOnly, setPackagesOnly,
     kind, setKind, severity, setSeverity, sortBy, setSortBy, filteredRows, effectiveSelectedId, setSelectedId, selectedRow, resetFilters, shareUrl } = useRegistryCatalog();
-  const categories = categoriesFromRows(rows);
-  const categoryCounts = categoryCountsFromRows(rows);
+  const categories = useMemo(() => categoriesFromRows(rows), [rows]);
+  const selectedCategory = categories.find((item) => item.id === category || item.subcategories.has(category));
+  const selectedLabel = selectedCategory?.subcategories.get(category)?.label ?? selectedCategory?.label;
 
   const activeFilters = [
-    ...(category ? [{ label: categories.find((item) => item.id === category)?.label ?? category, remove: () => setCategory("") }] : []),
+    ...(selectedLabel ? [{ label: selectedLabel, remove: () => setCategory("") }] : []),
     ...(packagesOnly ? [{ label: "Package rules", remove: () => setPackagesOnly(false) }] : []),
     ...(kind !== "all" ? [{ label: kind === "rule" ? "Rules" : "Project validations", remove: () => setKind("all") }] : []),
     ...(severity !== "all" ? [{ label: severity, remove: () => setSeverity("all") }] : []),
@@ -59,13 +75,18 @@ export function RegistryFeature({ renderWorkspace }: { renderWorkspace: (slots: 
       <div className={styles["registry-sidebar-section"]}>
         <Text as="div" size="1" weight="bold" className={styles["registry-section-label"]}>Categories</Text>
         <nav className={styles["registry-category-list"]} aria-label="Filter rules by category">
-          <button type="button" className={`${styles["registry-category"]} ${category === "" ? styles["is-active"] : ""}`} aria-pressed={category === ""} onClick={() => setCategory("")}>
-            <span>All categories</span><span data-testid="registry-category-count" className={styles["registry-category-count"]}>{rows.length}</span>
-          </button>
+          <CategoryFilter label="All categories" count={rows.length} selected={category === ""} onSelect={() => setCategory("")} />
           {categories.map((item) => (
-            <button type="button" className={`${styles["registry-category"]} ${category === item.id ? styles["is-active"] : ""}`} aria-pressed={category === item.id} key={item.id} onClick={() => setCategory(item.id)}>
-              <span className={styles["registry-category-label"]}><span className={styles["registry-category-dot"]} style={{ backgroundColor: `var(--${CATEGORY_COLORS[item.id] ?? "gray"}-9)` }} aria-hidden="true" />{item.label}</span><span data-testid="registry-category-count" className={styles["registry-category-count"]}>{categoryCounts.get(item.id)}</span>
-            </button>
+            <div key={item.id}>
+              <CategoryFilter label={item.label} count={item.count} selected={category === item.id} color={CATEGORY_COLORS[item.id] ?? "gray"} onSelect={() => setCategory(item.id)} />
+              {selectedCategory === item && item.subcategories.size > 0 && (
+                <div role="group" aria-label={`${item.label} subcategories`} className={styles["registry-subcategory-list"]}>
+                  {[...item.subcategories.values()].sort((a, b) => a.order - b.order).map((child) =>
+                    <CategoryFilter key={child.id} label={child.label} count={child.count} selected={category === child.id} onSelect={() => setCategory(child.id)} />
+                  )}
+                </div>
+              )}
+            </div>
           ))}
         </nav>
       </div>

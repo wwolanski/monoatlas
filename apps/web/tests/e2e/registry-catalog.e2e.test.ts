@@ -8,6 +8,25 @@
 
 import { expect, test } from "@playwright/test";
 
+test("browses and reopens an Architecture subcategory", async ({ page }) => {
+  await page.goto("/rules");
+  const categories = page.getByRole("navigation", { name: "Filter rules by category" });
+  await categories.getByRole("button", { name: /^Architecture/ }).click();
+  const subcategories = categories.getByRole("group", { name: "Architecture subcategories" });
+  const scheduledJobs = subcategories.getByRole("button", { name: /^Scheduled jobs/ });
+  await scheduledJobs.click();
+  const rules = page.getByRole("list", { name: "Rules catalog" });
+  await expect(rules.getByRole("button", { name: /SCHEDULE-001/ })).toBeVisible();
+  await expect(rules.getByRole("button", { name: /WORKER-001/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]category=architecture%2Fscheduled-jobs/);
+  await page.reload();
+  await expect(scheduledJobs).toHaveAttribute("aria-pressed", "true");
+  await expect(rules.getByRole("button", { name: /SCHEDULE-001/ })).toBeVisible();
+  await subcategories.getByRole("button", { name: /^Queue workers/ }).click();
+  await expect(rules.getByRole("button", { name: /WORKER-001/ })).toBeVisible();
+  await expect(rules.getByRole("button", { name: /SCHEDULE-001/ })).toHaveCount(0);
+});
+
 test("shares a selected rule without searching and restores filters after reload and back", async ({ page, context }) => {
   await page.goto("/rules?rule=API-001&q=&kind=rule&severity=error");
   const search = page.getByRole("searchbox", { name: "Search rules" });

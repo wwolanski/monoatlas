@@ -6,7 +6,7 @@ import styles from "@web/features/registry/ui/components/registry-page.module.cs
 import { CATEGORY_COLORS } from "@web/features/registry/ui/model/registry-colors.js";
 
 export function CategoryBadge({ row }: { row: RegistryRow }): ReactElement {
-  return <Badge size="1" variant="soft" color={CATEGORY_COLORS[row.directory] ?? "gray"} className={styles["registry-card-category"]} data-testid="registry-category-badge">{row.category}</Badge>;
+  return <Badge size="1" variant="soft" color={CATEGORY_COLORS[row.directory] ?? "gray"} className={styles["registry-card-category"]} data-testid="registry-category-badge">{row.subcategory?.label ?? row.category}</Badge>;
 }
 
 export function EntryKindBadge({ row }: { row: RegistryRow }): ReactElement | null {

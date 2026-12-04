@@ -13,31 +13,24 @@ describe("registry web data", () => {
     expect(row?.message).toBe(message);
   });
 
-  it("uses the concrete requirement as the label for entries keyed by public ID", () => {
+  it("uses standalone requirement titles for the whole built-in catalog", () => {
     const rows = getRegistryRows();
-    for (const code of ["STATE-001", "STATE-009", "STATE-011", "BOUNDARY-030"]) {
-      const row = rows.find((entry) => entry.code === code);
-      expect(row?.displayName).toBe(row?.summary);
-      expect(row?.displayName).not.toBe(code.replace("-", " "));
+    for (const row of rows) {
+      expect(row.summary, row.code).toMatch(/[.!?]$/);
+      expect(row.summary, row.code).not.toContain("{{");
     }
+    expect(rows.find(({ code }) => code === "API-002")?.summary).toBe("Module public APIs must export symbols directly from their owning files.");
+    expect(rows.find(({ code }) => code === "API-005")?.summary).toBe("Internal files must not re-export symbols from other modules.");
+    expect(rows.find(({ code }) => code === "BOUNDARY-017")?.summary).toBe("Imports into other workspace packages must use their declared public entrypoints.");
   });
 
   it("labels the tests category explicitly", () => {
     const rows = new Map(getRegistryRows({ tests: testsMessages }).map((row) => [row.code, row]));
     expect(rows.has("TEST-006")).toBe(false);
-    const expected = [
-      ["TEST-005", "TEST", "Tests Outside Source"],
-      ["TEST-007", "TEST", "Required Test Files"],
-      ["TEST-008", "TEST", "Mirrored Test Directories"],
-      ["TEST-009", "TEST", "Test File Names"],
-      ["TEST-010", "TEST", "Test Owner Resolved"],
-      ["DEPS-014", "DEPS", "Exact Runner Coverage Version"],
-      ["TEST-001", "TEST", "Cross Module Private Import"],
-      ["TEST-002", "TEST", "Test Only Public Export"],
-    ] as const;
-    for (const [code, prefix, displayName] of expected) {
+    const expected = ["TEST-005", "TEST-007", "TEST-008", "TEST-009", "TEST-010", "DEPS-014", "TEST-001", "TEST-002"];
+    for (const code of expected) {
       expect(rows.get(code)).toMatchObject({
-        code, category: "Tests", registryCategory: "tests", directory: "tests", prefix, displayName,
+        code, category: "Tests", registryCategory: "tests", directory: "tests", prefix: code.split("-")[0],
       });
     }
   });

@@ -27,6 +27,13 @@
   gap: 0.18rem;
 }
 
+.registry-subcategory-list {
+  display: grid;
+  margin-inline-start: 0.77rem;
+  padding-inline-start: 0.55rem;
+  border-inline-start: 1px solid var(--gray-6);
+}
+
 .registry-category {
   display: flex;
   align-items: center;

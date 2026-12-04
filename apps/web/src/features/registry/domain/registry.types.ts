@@ -5,13 +5,13 @@ export interface RegistryRow {
   family: string;
   subject: string;
   name: string;
-  displayName: string;
   prefix: string;
   category: string;
   registryCategory: string;
   directory: string;
   directoryLabel: string;
   directoryOrder: number;
+  subcategory?: { id: string; label: string; order: number };
   summary: string;
   message: string;
   capability: string;

@@ -1,4 +1,4 @@
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { getRuleCatalogGroup, lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 
@@ -176,12 +176,13 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
       const configurationCode = String(definition.code);
       const tags = stringArray(definition.tags);
       const rawMessage = asString(definition.message);
-      const summary = asString(definition.summary, rawMessage.split("\n")[0] ?? "");
+      const summary = asString(definition.summary).trim();
       const capability = asString(definition.capability);
       const certainty = getCertainty(definition.certainty);
       const kind = definition.kind === "project-validation" ? "project-validation" : "rule";
       const family = asString(definition.family, "Unspecified");
       const subject = asString(definition.subject, "Unspecified");
+      const group = getRuleCatalogGroup(registryCategory, { code: rawCode, family });
 
       return {
         id: rawCode || `${prefix}-${name}`,
@@ -190,14 +191,14 @@ export function getRegistryRows(registry: unknown = lintMessageRegistry): Regist
         family,
         subject,
         name,
-        displayName: name === rawCode && summary ? summary : humanizeIdentifier(name),
         prefix,
         category: directoryLabel,
         registryCategory,
         directory,
         directoryLabel,
         directoryOrder,
-        summary,
+        subcategory: group && { ...group, id: `${directory}/${group.id}` },
+        summary: summary && !summary.includes("{{") ? summary : code,
         message: rawMessage,
         capability,
         certainty,

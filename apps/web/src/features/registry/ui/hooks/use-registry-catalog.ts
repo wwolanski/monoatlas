@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "rea
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
-import { filterRows, sortRows } from "@web/features/registry/ui/model/registry-catalog.js";
+import { filterRows, matchesCategory, sortRows } from "@web/features/registry/ui/model/registry-catalog.js";
 import type { RegistryKind, RegistrySeverity, RegistrySort } from "@web/features/registry/ui/model/registry-catalog.types.js";
 
 const rows = getRegistryRows();
@@ -39,7 +39,7 @@ function readCatalogUrl() {
 }
 
 function categoriesFromUrl(value: string | null): string {
-  return value && rows.some((row) => row.directory === value) ? value : "";
+  return value && rows.some((row) => matchesCategory(row, value)) ? value : "";
 }
 
 function catalogUrl(state: {
