@@ -706,6 +706,7 @@ function verifyContractVersionMigration(installed, fixture) {
   const consumerSources = [
     "apps/client/src/features/notes/application/use-cases/notes-api.types.ts",
     "apps/client/src/features/notes/infrastructure/api/notes-http.ts",
+    "apps/client/src/features/notes/infrastructure/api/notes-request.ts",
     "apps/client/src/features/notes/ui/components/notes.tsx",
   ].map((relative) => path.join(fixture.root, relative));
   const originals = new Map([configPath, manifestPath, ...consumerSources]

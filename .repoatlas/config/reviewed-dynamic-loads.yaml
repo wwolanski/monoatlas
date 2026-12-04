@@ -335,7 +335,7 @@
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 1443
+  line: 1444
   column: 32
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
@@ -345,7 +345,7 @@
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 1444
+  line: 1445
   column: 29
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
