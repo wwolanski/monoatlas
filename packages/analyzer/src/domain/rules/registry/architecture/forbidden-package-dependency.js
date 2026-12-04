@@ -3,7 +3,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const forbiddenPackageDependency = defineMessage({
   code: "BOUNDARY-018",
   subject: "dependency-edge",
-  summary: "{{sourcePackage}} depends on {{targetPackage}}, which is outside its allowed package dependencies.",
+  summary: "Packages must not depend on packages outside their allowed dependencies.",
+  diagnosticSummary: "{{sourcePackage}} depends on {{targetPackage}}, which is outside its allowed package dependencies.",
   reason: "This package declares an explicit dependency allowlist in packagePolicy.packages.",
   fix: "Move the required contract to an allowed package, or update allowedDependencies when the architecture intentionally permits this dependency.",
   capability: "architecture.packages.allowed-dependencies",

@@ -264,7 +264,7 @@ export const commandCatalog = {
     summary: "Search registered RepoAtlas rules and project validations.",
     arguments: [],
     options: {
-      "--search": { value: "QUERY", description: "Find an exact rule ID or match all case-insensitive terms across IDs, summaries, kinds, families, subjects and tags." },
+      "--search": { value: "QUERY", description: "Find an exact rule ID or match all case-insensitive terms across IDs, titles, categories, subcategories, kinds, families, subjects and tags." },
       "--limit": { value: "N", description: "Maximum entries per page, from 1 to 50 (default: 20)." },
       "--offset": { value: "N", description: "Number of matching rules to skip (default: 0)." },
       "--format": textFormat,

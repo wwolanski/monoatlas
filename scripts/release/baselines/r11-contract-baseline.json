@@ -807,8 +807,8 @@
         "packages/analyzer/src/public/extension.js": "export { defineRepoExtension, normalizeExtensionRules } from \"#src/domain/rules/extensions.js\";\nexport { CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage } from \"#src/domain/rules/registry/define-message.js\";\nexport { getRuleControl } from \"#src/domain/rules/rule-controls.js\";\nexport { isRuleEnabled, isRuleExcepted } from \"#src/infrastructure/repository/rule-controls.js\";\n",
         "packages/analyzer/src/public/index.js": "export { inspectRepositoryPath, previewRepositoryDecision } from \"#src/composition/inspection.js\";\nexport { analyzeRepository, applyRepositoryChangePlan, getAgentContext } from \"#src/composition/analysis-api.js\";\nexport { compareAnalysisReports } from \"#src/domain/architecture/analysis-comparison.js\";\n",
         "packages/analyzer/src/public/providers.js": "export { checkFileLines, FILE_LINES_RULE_ID } from \"#src/infrastructure/repository/checks/file-lines.js\";\nexport { checkReferenceStructure } from \"#src/infrastructure/repository/checks/reference-structure.js\";\nexport {\n  checkSourceDirectory,\n  SOURCE_DIRECTORY_RULE_ID,\n} from \"#src/infrastructure/repository/checks/source-directory.js\";\nexport { KNIP_ISSUE_RULES, normalizeKnipReport, runKnip } from \"#src/infrastructure/knip/knip.js\";\nexport {\n  resolveTypeScriptBin,\n  runTypecheck,\n  TYPECHECK_RULE_ID,\n} from \"#src/infrastructure/typescript/typecheck.js\";\nexport {\n  checkTestOnlyPublicExports,\n  TEST_ONLY_PUBLIC_EXPORT_RULE_ID,\n} from \"#src/infrastructure/repository/checks/test-only-public-exports.js\";\nexport { checkLibraryDependencies } from \"#src/infrastructure/repository/checks/library-dependencies.js\";\nexport { checkReactPlatform, reactPlatformScope } from \"#src/infrastructure/repository/checks/react-platform.js\";\nexport {\n  checkClientTesting, CLIENT_TEST_LAYOUT_RULE_ID, CLIENT_TEST_MIRROR_RULE_ID,\n  CLIENT_TEST_FILES_RULE_ID, CLIENT_TEST_SYMLINK_RULE_ID,\n} from \"#src/infrastructure/repository/checks/client-testing.js\";\n",
-        "packages/analyzer/src/public/registry-browser.js": "export { lintMessageRegistry } from \"#src/domain/rules/registry/message-registry.js\";\n",
-        "packages/analyzer/src/public/registry.js": "export { lintMessageRegistry } from \"#src/domain/rules/registry/message-registry.js\";\nexport { CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage, withConfigurationInputs } from \"#src/domain/rules/registry/define-message.js\";\nexport {\n  formatRuleInspection,\n  collectRuleDefinitions,\n  inspectRule,\n  INSPECTION_API_VERSION,\n  mergeRuleRegistries,\n  validateRuleConfiguration,\n  validateRuleRegistry,\n} from \"#src/domain/rules/registry/inspect-rule.js\";\nexport { architectureMessages } from \"#src/domain/rules/registry/architecture/index.js\";\nexport { projectMessages } from \"#src/domain/rules/registry/project/index.js\";\nexport { queryMessages } from \"#src/domain/rules/registry/query/index.js\";\nexport { reactMessages } from \"#src/domain/rules/registry/react/index.js\";\nexport { qualityMessages } from \"#src/domain/rules/registry/quality/index.js\";\nexport { relativeImportMessages } from \"#src/domain/rules/registry/relative-imports/index.js\";\nexport { typesMessages } from \"#src/domain/rules/registry/types/index.js\";\nexport { typescriptMessages } from \"#src/domain/rules/registry/typescript/index.js\";\nexport { testsMessages } from \"#src/domain/rules/registry/tests/index.js\";\nexport { vitestMessages } from \"#src/domain/rules/registry/vitest/index.js\";\nexport { zustandMessages } from \"#src/domain/rules/registry/zustand/index.js\";\n",
+        "packages/analyzer/src/public/registry-browser.js": "export { lintMessageRegistry } from \"#src/domain/rules/registry/message-registry.js\";\nexport { getRuleCatalogGroup } from \"#src/domain/rules/registry/catalog-groups.js\";\n",
+        "packages/analyzer/src/public/registry.js": "export { lintMessageRegistry } from \"#src/domain/rules/registry/message-registry.js\";\nexport { getRuleCatalogGroup } from \"#src/domain/rules/registry/catalog-groups.js\";\nexport { CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage, withConfigurationInputs } from \"#src/domain/rules/registry/define-message.js\";\nexport {\n  formatRuleInspection,\n  collectRuleDefinitions,\n  inspectRule,\n  INSPECTION_API_VERSION,\n  mergeRuleRegistries,\n  validateRuleConfiguration,\n  validateRuleRegistry,\n} from \"#src/domain/rules/registry/inspect-rule.js\";\nexport { architectureMessages } from \"#src/domain/rules/registry/architecture/index.js\";\nexport { projectMessages } from \"#src/domain/rules/registry/project/index.js\";\nexport { queryMessages } from \"#src/domain/rules/registry/query/index.js\";\nexport { reactMessages } from \"#src/domain/rules/registry/react/index.js\";\nexport { qualityMessages } from \"#src/domain/rules/registry/quality/index.js\";\nexport { relativeImportMessages } from \"#src/domain/rules/registry/relative-imports/index.js\";\nexport { typesMessages } from \"#src/domain/rules/registry/types/index.js\";\nexport { typescriptMessages } from \"#src/domain/rules/registry/typescript/index.js\";\nexport { testsMessages } from \"#src/domain/rules/registry/tests/index.js\";\nexport { vitestMessages } from \"#src/domain/rules/registry/vitest/index.js\";\nexport { zustandMessages } from \"#src/domain/rules/registry/zustand/index.js\";\n",
         "packages/analyzer/src/public/testing.d.ts": "import type { RepositoryModelConfig } from \"#src/domain/architecture/repository-model.js\";\nimport type { TestingSystemModel } from \"#src/domain/architecture/testing-system.js\";\n\nexport interface TestingOperationOptions {\n  readonly root?: string;\n  readonly config?: RepositoryModelConfig;\n  readonly suite?: string;\n  readonly variant?: string;\n  readonly gate?: string;\n  /** Run every required gate variant even when fresh passing receipts exist. */\n  readonly force?: boolean;\n  readonly onProgress?: (event: { readonly phase: string; readonly suiteId?: string; readonly variantId?: string; readonly shard?: string }) => void;\n  readonly filename?: string;\n  readonly evidence?: unknown;\n  /** Explicit receipt directory outside the analyzed repository. */\n  readonly evidenceDirectory?: string;\n  readonly signal?: AbortSignal;\n  readonly scope?: \"all\" | \"selected\" | \"affected\";\n  /** Trusted integration code verifies attestation; input JSON never grants trust. */\n  readonly verifyImported?: (evidence: unknown) => Promise<boolean> | boolean;\n}\nexport interface TestingInputChanges {\n  readonly before: string;\n  readonly after: string;\n  readonly added: readonly string[];\n  readonly removed: readonly string[];\n  readonly modified: readonly string[];\n  readonly metadataChanged: boolean;\n}\nexport interface TestingOperationReport {\n  readonly apiVersion: string;\n  readonly status: string;\n  readonly exitCode: 0 | 1 | 2 | 3;\n  readonly passed?: boolean;\n  readonly system?: TestingSystemModel;\n  readonly fingerprint?: Readonly<Record<string, unknown>>;\n  readonly freshness?: { readonly status: string };\n  /** Files and metadata changed across the repository checkpoints that invalidated the session. */\n  readonly inputChanges?: TestingInputChanges;\n  readonly trust?: { readonly status: string; readonly source?: string };\n  readonly files?: readonly Readonly<Record<string, unknown>>[];\n  readonly suites?: readonly Readonly<Record<string, unknown>>[];\n  readonly runs?: readonly Readonly<Record<string, unknown>>[];\n  /** One result per executed or reused suite variant, with its shard runs. */\n  readonly results?: readonly Readonly<Record<string, unknown>>[];\n  readonly session?: { readonly staticAnalyses: number; readonly variants: number; readonly runnerConcurrency: number };\n  readonly performance?: Readonly<Record<string, unknown>>;\n  readonly findings?: readonly Readonly<Record<string, unknown>>[];\n  readonly errors?: readonly Readonly<Record<string, unknown>>[];\n  readonly limitations?: readonly unknown[];\n}\nexport function inspectTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;\nexport function discoverTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;\nexport function runTestingSystem(options?: TestingOperationOptions): Promise<TestingOperationReport>;\nexport function verifyTestingEvidence(options?: TestingOperationOptions): Promise<TestingOperationReport>;\nexport function importTestingEvidence(options?: TestingOperationOptions): Promise<TestingOperationReport>;\n",
         "packages/analyzer/src/public/testing.js": "export { inspectTestingSystem, discoverTestingSystem, runTestingSystem, verifyTestingEvidence, importTestingEvidence } from \"#src/composition/testing-system.js\";\n",
         "packages/analyzer/src/public/workspace.js": "export { ensureCustomRulesScaffold } from \"#src/infrastructure/workspace/scaffold.js\";\nexport { loadWorkspaceCustomization } from \"#src/infrastructure/extensions/load-extension.js\";\nexport { resolveRepositoryRoot } from \"#src/infrastructure/repository/repository-root.js\";\nexport { seedWorkspace } from \"#src/composition/seed-workspace.js\";\nexport { proposeWorkspaceAdoption } from \"#src/composition/workspace-adoption.js\";\nexport { syncWorkspace } from \"#src/infrastructure/workspace/sync-workspace.js\";\nexport { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from \"#src/composition/change-planning.js\";\nexport { recoverRepositoryChangePlan } from \"#src/composition/change-execution.js\";\n"
@@ -1018,7 +1018,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Public API symbol \"{{symbol}}\" is exposed through a pass-through forwarding layer.",
+      "description": "Module public APIs must export symbols directly from their owning files.",
       "details": [
         "Pass-through file: {{passThroughFile}}",
         "Actual source: {{sourceFile}}"
@@ -1209,7 +1209,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Module public API must not rename \"{{localName}}\" to \"{{exportedName}}\".",
+      "description": "Module public APIs must preserve each symbol's original name.",
       "details": [],
       "executors": [
         {
@@ -1308,7 +1308,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Non-public-API file re-exports \"{{symbol}}\" from another module.",
+      "description": "Internal files must not re-export symbols from other modules.",
       "details": [
         "Forwarding file: {{forwardingFile}}",
         "Imported from: {{source}}"
@@ -1536,7 +1536,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "A public contracts package exposes a recognized framework or ORM type.",
+      "description": "Public contracts packages must not expose recognized framework or ORM types.",
       "details": [
         "Recognition covers Fastify, Express, Prisma, TypeORM, and Sequelize package roots in public declaration signatures and re-exports. Arbitrary type transformations remain outside static proof."
       ],
@@ -2615,7 +2615,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Cross-module deep import is forbidden.",
+      "description": "Modules must import other modules only through their public entrypoints.",
       "details": [],
       "executors": [
         {
@@ -2750,7 +2750,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Infrastructure is private to its owning module.",
+      "description": "Modules must not depend on another module's Infrastructure implementation.",
       "details": [],
       "executors": [
         {
@@ -3760,7 +3760,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "Import \"{{specifier}}\" crosses into private source of {{packageName}}.",
+      "description": "Imports into other workspace packages must use their declared public entrypoints.",
       "details": [],
       "executors": [
         {
@@ -3862,7 +3862,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "{{sourcePackage}} depends on {{targetPackage}}, which is outside its allowed package dependencies.",
+      "description": "Packages must not depend on packages outside their allowed dependencies.",
       "details": [],
       "executors": [
         {
@@ -7074,7 +7074,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "An application imports source owned by another application.",
+      "description": "Applications must not import source owned by other applications.",
       "details": [],
       "executors": [
         {
@@ -7150,7 +7150,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "A package imports source owned by an application.",
+      "description": "Packages must not import application-owned source.",
       "details": [],
       "executors": [
         {
@@ -8247,7 +8247,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused file.",
+      "description": "Source files must be reachable from a configured entry point.",
       "details": [],
       "executors": [
         {
@@ -8325,7 +8325,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused export.",
+      "description": "Exports must have a consumer visible in the configured project graph.",
       "details": [],
       "executors": [
         {
@@ -8403,7 +8403,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused exported type.",
+      "description": "Exported types must have a consumer visible in the configured project graph.",
       "details": [],
       "executors": [
         {
@@ -8481,7 +8481,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused exported enum member.",
+      "description": "Exported enum members must have a consumer visible in the configured project graph.",
       "details": [],
       "executors": [
         {
@@ -8559,7 +8559,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports duplicate exports.",
+      "description": "A file must not export the same symbol under multiple names.",
       "details": [],
       "executors": [
         {
@@ -8587,8 +8587,8 @@
         }
       },
       "provider": "knip",
-      "rationale": "Knip found the same named export exposed through multiple reachable public paths. This can make the package API ambiguous or redundant.",
-      "remediation": "Choose one public path for the export and remove or rename the duplicate re-export, keeping any intentionally distinct API names explicit.",
+      "rationale": "Knip found multiple names for the same binding in one source file. Duplicate aliases can make it unclear which name consumers should use.",
+      "remediation": "Keep one export name and update consumers to use it.",
       "subject": "source-code",
       "tags": [
         "static-approximation",
@@ -8637,7 +8637,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused dependency.",
+      "description": "Each production dependency must have a statically visible use from a configured entry point.",
       "details": [],
       "executors": [
         {
@@ -8715,7 +8715,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "Knip reports an unused devDependency.",
+      "description": "Each development dependency must have a statically visible use from a configured project entry point.",
       "details": [],
       "executors": [
         {
@@ -8808,7 +8808,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "An imported package is not declared in the importing workspace manifest.",
+      "description": "Imported packages must be declared in the importing workspace manifest.",
       "details": [],
       "executors": [
         {
@@ -8892,7 +8892,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "The configured project graph cannot resolve an imported module.",
+      "description": "The configured project graph must resolve each imported module.",
       "details": [],
       "executors": [
         {
@@ -8980,7 +8980,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "The configured project graph contains a dependency cycle.",
+      "description": "Configured project dependency graphs must be acyclic.",
       "details": [],
       "executors": [
         {
@@ -9972,7 +9972,7 @@
       "category": "project",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "A production value import is declared only as a development dependency.",
+      "description": "Production value imports must not rely solely on devDependencies.",
       "details": [],
       "executors": [
         {
@@ -12193,7 +12193,7 @@
       "category": "architecture",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Recognized presentation hooks belong in the feature's ui/hooks directory.",
+      "description": "Recognized presentation hooks must be placed in the feature's ui/hooks directory.",
       "details": [],
       "executors": [
         {
@@ -12309,7 +12309,7 @@
       "category": "architecture",
       "certainty": "static-approximation",
       "defaultSeverity": "error",
-      "description": "Presentation models, mappers and formatters must follow their selected locations.",
+      "description": "Presentation models, mappers and formatters must be placed in their selected locations.",
       "details": [],
       "executors": [
         {
@@ -12980,7 +12980,7 @@
       "category": "quality",
       "certainty": "heuristic",
       "defaultSeverity": "warning",
-      "description": "Review the responsibilities in this file because it exceeds the configured line threshold.",
+      "description": "Code files above the configured line threshold require a responsibility review.",
       "details": [],
       "executors": [
         {
@@ -20414,7 +20414,7 @@
       "category": "tests",
       "certainty": "static-approximation",
       "defaultSeverity": "warning",
-      "description": "A feature public export is consumed only by module-owned tests.",
+      "description": "Feature public exports must not be consumed only by module-owned tests.",
       "details": [],
       "executors": [
         {
@@ -25150,7 +25150,7 @@
       "category": "types",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Shared or public type declaration \"{{name}}\" must live in a dedicated type file.",
+      "description": "Shared or public type declarations must live in dedicated type files.",
       "details": [],
       "executors": [
         {
@@ -25218,7 +25218,7 @@
       "category": "types",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Top-level declaration or statement \"{{construct}}\" is not supported in a dedicated type-contract file.",
+      "description": "Dedicated type-contract files must contain only supported type declarations and type-only imports or re-exports.",
       "details": [],
       "executors": [
         {
@@ -25316,7 +25316,7 @@
       "category": "types",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Type declaration \"{{name}}\" is exported without an external concrete consumer.",
+      "description": "Exported type declarations must have an external concrete consumer.",
       "details": [],
       "executors": [
         {
@@ -25429,7 +25429,7 @@
       "category": "types",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Single-consumer type declaration \"{{name}}\" must stay local to its owner.",
+      "description": "Non-public single-consumer types must stay local to their owner.",
       "details": [
         "Consumer: {{consumer}}"
       ],
@@ -25567,7 +25567,7 @@
       "category": "types",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Dedicated type file contains no file-exported type contract or type-only re-export.",
+      "description": "Dedicated type files must export a type contract or a type-only re-export.",
       "details": [],
       "executors": [
         {
@@ -25640,7 +25640,7 @@
       "category": "project",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "The configured TypeScript project has type or compiler-configuration diagnostics.",
+      "description": "Configured TypeScript projects must have no type or compiler-configuration diagnostics.",
       "details": [],
       "executors": [
         {
@@ -25797,7 +25797,7 @@
       "category": "typescript",
       "certainty": "deterministic",
       "defaultSeverity": "error",
-      "description": "Double TypeScript assertions bypass validated boundaries.",
+      "description": "TypeScript code must not chain `as` assertions.",
       "details": [],
       "executors": [
         {

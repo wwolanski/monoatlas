@@ -225,6 +225,7 @@ export function withConfigurationInputs(definition, inputs) {
 export function defineMessage({
   code,
   summary,
+  diagnosticSummary = summary,
   reason,
   details = [],
   fix,
@@ -290,15 +291,19 @@ export function defineMessage({
   }
 
   const normalizedDetails = [...details];
-  const lines = [code ? `${code}: ${summary}` : summary];
+  if (diagnosticSummary !== summary && (typeof diagnosticSummary !== "string" || !diagnosticSummary.trim())) {
+    throw new TypeError("diagnosticSummary must be a non-empty string");
+  }
+  const lines = [code ? `${code}: ${diagnosticSummary}` : diagnosticSummary];
   if (reason) lines.push(`Reason: ${reason}`);
   lines.push(...normalizedDetails);
   if (fix) lines.push(`Fix: ${fix}`);
 
   return {
-    ...normalizeRuleContract({ code, kind, family, subject, templateDataSchema, parametersSchema }, [summary, reason, ...normalizedDetails, fix]),
+    ...normalizeRuleContract({ code, kind, family, subject, templateDataSchema, parametersSchema }, [diagnosticSummary, reason, ...normalizedDetails, fix]),
     code: code ?? null,
     summary,
+    ...(diagnosticSummary !== summary ? { diagnosticSummary } : {}),
     reason: reason ?? null,
     details: normalizedDetails,
     fix: fix ?? null,

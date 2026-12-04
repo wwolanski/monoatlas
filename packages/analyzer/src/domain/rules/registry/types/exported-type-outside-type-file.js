@@ -2,7 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const exportedTypeOutsideTypeFile = defineMessage({
   code: "TYPE-001",
-  summary:
+  summary: "Shared or public type declarations must live in dedicated type files.",
+  diagnosticSummary:
     'Shared or public type declaration "{{name}}" must live in a dedicated type file.',
   reason:
     "Types used by at least two concrete consumer files, and contracts exposed through a public API, must be separated from implementation code.",

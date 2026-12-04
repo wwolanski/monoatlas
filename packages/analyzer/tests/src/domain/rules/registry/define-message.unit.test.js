@@ -3,6 +3,18 @@ import { describe, expect, it } from "vitest";
 import { defineMessage, withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 
 describe("defineMessage", () => {
+  it("publishes a standalone summary while interpolating the diagnostic lead", () => {
+    const definition = defineMessage({
+      code: "TEST-001",
+      summary: "Internal files must not re-export module symbols.",
+      diagnosticSummary: "Internal file re-exports {{symbol}}.",
+      executors: [],
+    });
+    expect(definition.summary).toBe("Internal files must not re-export module symbols.");
+    expect(definition.message).toBe("TEST-001: Internal file re-exports {{symbol}}.");
+    expect(definition.templateDataSchema.required).toEqual(["symbol"]);
+  });
+
   it("provides safe metadata defaults without changing the message shape", () => {
     const definition = defineMessage({
       code: "TEST-001",

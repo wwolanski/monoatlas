@@ -1,4 +1,5 @@
 export { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+export { getRuleCatalogGroup } from "#src/domain/rules/registry/catalog-groups.js";
 export { CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage, withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 export {
   formatRuleInspection,

@@ -1,6 +1,6 @@
 {
   "apiVersion": "repoatlas.restructuring-inventory/v1",
-  "sourceRevision": "20ab9083734e67372235ba1e02c2e357e3c6ecc3",
+  "sourceRevision": "8debc79abf9e6b36a6783ba575ff98d14d017c8a",
   "node": "v24.22.1",
   "sources": [
     {
@@ -2150,7 +2150,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/cross-module-deep-import.js",
-      "sha256": "c0103025c6795b6e2d48ae8f822573462143012e710844d5b7035947b897b662",
+      "sha256": "7f283569e4e9389beea52e4b334c95b815b961bfa7c4e46df0e096b266766f2e",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2238,7 +2238,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/forbidden-package-dependency.js",
-      "sha256": "05330499d3edf6c9cf411f9a55a16c012dc6b1c4e50f6521d582461b14bdb069",
+      "sha256": "8c049dc55d0ea7d0118ac7f3d3570528a3413f0462ce5a370aaba7775cda0d09",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2282,7 +2282,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/internal-re-export.js",
-      "sha256": "90460d074581cbe458c2599a464c91e2a221ebe25c8b1c14aaa870f3f07292e4",
+      "sha256": "b168161549e98abe0b768101ec216332005872c25d4c94c7ef35ac4a03c3a609",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2293,7 +2293,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/package-contract-boundaries.js",
-      "sha256": "c5ad5b9472b4b9bfa56711e95e405269c3d3082675080e3d31e6ddd1c4891253",
+      "sha256": "3228a84948bdc4894e6bbf4f713de6e8cd38c0e05531f0d3642a2ff681c3125b",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M5",
@@ -2304,7 +2304,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/pass-through.js",
-      "sha256": "235a21d053d610febf29e6cebecc955f4c2cbff924783e2a793e23da2dc2fb52",
+      "sha256": "94576ee0d201d063384ad62a16961951a5528db91c0010fd262d48df488d5df3",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2326,7 +2326,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/private-infrastructure.js",
-      "sha256": "94de9d3d8ec9173e27cff147f1619909d05627f3729366d394fc63de75c90d55",
+      "sha256": "5c4b2b5c81700f03f1e2dc5d8c4a80c39049fd266e7ed9ff6d75f697a448c4d8",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2337,7 +2337,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/private-package-import.js",
-      "sha256": "02da477787456ceb7017f9940fa46d39806ea34aaf6954b6cba240742f484c91",
+      "sha256": "79940ec4d90f7fce3340138e9c5d3c07fee80fec7bb74326a830102fd1781dfb",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2359,7 +2359,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/public-api-export-alias.js",
-      "sha256": "540ccd50ee883b1c7b05ce60adc41f56cbf21a2f8148faef27d043fc64547703",
+      "sha256": "dd7f853a89b01eeaa60dcbe7e02f42bf9ee802a31a54f87dab952027f229018e",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2491,7 +2491,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/ui-hook-placement.js",
-      "sha256": "547b0a9c4de53ce9f1a320b7ac645f865133157ef8a8cfa57c36b8f571b6a0aa",
+      "sha256": "858f3c396bb82a1b5c29ce8bb7af88361f55d3a7926392920c4d5f3451700044",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2502,7 +2502,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/ui-model-placement.js",
-      "sha256": "c243a5900039c017e9f140b43abec734947058623a6364288a8cda6be9362452",
+      "sha256": "9646b1960be338073a0388db3e1e5bcb26b7588c6d79d643def9fb9d1fc0d340",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M5",
@@ -2535,7 +2535,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/workspace-graph-boundaries.js",
-      "sha256": "87510278a2f3774626150409d029088a0d777dc66b94c3604aac704046e90c02",
+      "sha256": "73d41964f56cdf7629da0a35ae54f872225b5ec84a253856db3fde9b6286f207",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M5",
@@ -2545,8 +2545,19 @@
       ]
     },
     {
+      "source": "domain/rules/registry/catalog-groups.js",
+      "sha256": "df13340f5c94ed98e3d9e2888903998c5716d530be283f6952cd941951316726",
+      "layer": "domain",
+      "owner": "rules",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "domain/rules/registry/catalog-groups.js"
+      ]
+    },
+    {
       "source": "domain/rules/registry/define-message.js",
-      "sha256": "849fb71041b7248282c4992171ba063e3d751cb69bb819e52652ee0a02d43b71",
+      "sha256": "12d9b31f78294b614c50cf8dd93f37771eea529a8853d0d1672a69659d4009b8",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2557,7 +2568,7 @@
     },
     {
       "source": "domain/rules/registry/inspect-rule.js",
-      "sha256": "83046c7a35b07a0bff1a4c68d4c2f57e986f3a149f8f09f6aca2f65facb50b1e",
+      "sha256": "c2e532d2c09f16743bdc404cd4cad6588a9232ad6947436044f6b36a2d3dca4f",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2601,7 +2612,7 @@
     },
     {
       "source": "domain/rules/registry/project/circular-dependencies.js",
-      "sha256": "f79dcd7aa37f1bf175b63139db7f7eafdf661b6b0eee62d0006663787666547a",
+      "sha256": "868cd3170c9dcabab0549b806aacc0c46febbcb95a4c8b3c09750adf82a6295b",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2612,7 +2623,7 @@
     },
     {
       "source": "domain/rules/registry/project/duplicate-exports.js",
-      "sha256": "276d32c7aca7f34d4c778879375fa2f9d04a5c868d7d5ec754157cffcab4e8d0",
+      "sha256": "20da20f7d899f3d71d39806fb0e051f4ba0369e9c69cc9f6e439ff82d54bc00e",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2645,7 +2656,7 @@
     },
     {
       "source": "domain/rules/registry/project/production-dependency.js",
-      "sha256": "62fe47c8e0b792e0ccfbc7275c1a89e8e73aa169d1deb9bf296ed177851323f9",
+      "sha256": "f97c64ff816bc0221fc136dbd6db1f7fe5b055b542e92c0d51548f3e3300eeb4",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M5",
@@ -2700,7 +2711,7 @@
     },
     {
       "source": "domain/rules/registry/project/typecheck.js",
-      "sha256": "d380be7bad70a404d1ce85d2a3238206a5c2cd1bba9ba34a212429e659ea42f6",
+      "sha256": "6a6395f555d53f708c1f6b11b291a495155d995a74753adccb7fdc48dd0b727f",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2711,7 +2722,7 @@
     },
     {
       "source": "domain/rules/registry/project/unlisted-dependencies.js",
-      "sha256": "bd3917ada24eea6ca3b05641b5b601a85eeda41451001781345fe8d307440822",
+      "sha256": "2c20513582e571e06071a727120997ec893533f8628f3fabb718850d7aeaa7c3",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2722,7 +2733,7 @@
     },
     {
       "source": "domain/rules/registry/project/unresolved-imports.js",
-      "sha256": "f614e9ce42957428b2705b94d87933ba3aa5e360dae1aa36bd916659e3ad9ff0",
+      "sha256": "74033837b6d37a5dc79d7d38ce07286e343a2eddff020e2f1e69489069caff93",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2733,7 +2744,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-dependencies.js",
-      "sha256": "ca9ec02901a19dc3c608a9d149eabd536ae9fb40e3de65498ca0c0e84c4b6903",
+      "sha256": "9ad2cc068c43466304d3b440f457110923012a4b3ad3e4c3f0c1caba7f5697ea",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2744,7 +2755,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-dev-dependencies.js",
-      "sha256": "5eeedd4eb841ae178f6791ec566ef457ef9ef85d928ad25928a0738de7e74bc8",
+      "sha256": "c1810850be006520b3062fbd6dc817cefb77e0ffd386d453560a7d6e7180b19e",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2755,7 +2766,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-enum-members.js",
-      "sha256": "91c3e9de7c9dfaba692a2baced5eaaaf6bb46736432e80e777ede5644e938ff0",
+      "sha256": "da54a68666f87a0b49541bc836c7b5950e620f015d99d291f998595a619f7617",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2766,7 +2777,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-exports.js",
-      "sha256": "7e0c924a64294e973dea0f3a98a131e89d0dc9cd4f55f23dc28fcff853ce4e20",
+      "sha256": "cc5ac86f6604599a2c955ba31f3ae9f8690f4ca690703d14d9c9eb26b686e204",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2777,7 +2788,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-files.js",
-      "sha256": "6a455c4921d4aa1d3d6c0205caf275469e065b5ec34aa3eab478eb1927d0a36d",
+      "sha256": "f5b195c503398813d83fdd35e48b28a46ed9bf9111df69130e02287f7453685a",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2788,7 +2799,7 @@
     },
     {
       "source": "domain/rules/registry/project/unused-types.js",
-      "sha256": "413ef75329f1407222a71f0d8bce6745028d1a360564fe08a03590b55bdeadb6",
+      "sha256": "d5b997535e530a1dc588ad5d97dd2e25a48a582cc0258095b7e1d68181052d18",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -2799,7 +2810,7 @@
     },
     {
       "source": "domain/rules/registry/quality/file-lines.js",
-      "sha256": "8dd70ab535fecf6fafeb2460d57e895359df867255d3d582613749d715cd8838",
+      "sha256": "71ab0df95dddc286e6e05538c925050586499a59b723da93d0b29b09ebb86b7b",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3019,7 +3030,7 @@
     },
     {
       "source": "domain/rules/registry/tests/test-only-public-export.js",
-      "sha256": "9e1f37418bc36876bf989ad7ff5d92feeeb9b87193d7fbda0c2227d1024450b6",
+      "sha256": "313392e808b4013ddcd5e5446e75c9769b5533de88106f9e6da0254cfef500e1",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3041,7 +3052,7 @@
     },
     {
       "source": "domain/rules/registry/types/exported-type-outside-type-file.js",
-      "sha256": "d6ec623b999888826092719ec8a9763367f14baaaea0b16e693837484bcdf868",
+      "sha256": "c8a82d6eaeea81876a9e2596c3c612d594a578d91c45c330c15e9ba7d10332dd",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3074,7 +3085,7 @@
     },
     {
       "source": "domain/rules/registry/types/missing-type-export.js",
-      "sha256": "cb2f9762298f847bae197a238249e17807ca4c9f538cb6df5a7954e72f997ea7",
+      "sha256": "091dd4f74c9363f5338ec792171f622187d051b61d7c8e9ca31b646a80411cd8",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3085,7 +3096,7 @@
     },
     {
       "source": "domain/rules/registry/types/runtime-construct.js",
-      "sha256": "552e0b09edd1f1a6d7b8b305f5395ab559c98bd0117a217dd3882eca011368bb",
+      "sha256": "5ea96337745b9b6ddf9538f26882ac0c3fa00f1317db0ef7ebcce108cb5779b3",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3096,7 +3107,7 @@
     },
     {
       "source": "domain/rules/registry/types/single-consumer-type.js",
-      "sha256": "406c38b6fb2811cbb04755d2e52516456829f8e71c5c82d1251dd5f984030bc4",
+      "sha256": "3c5734bc1763a8c5643a1c00e79c64b8067faa7ddfdb9f7e6eafe789d23f9cfe",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3107,7 +3118,7 @@
     },
     {
       "source": "domain/rules/registry/types/unnecessary-type-export.js",
-      "sha256": "54d8033d6631e11562afc8151a729c2cd332747d486e6d1c17de7f23d6a83bc7",
+      "sha256": "2450594af39c7d551d81bb91852d1434ceea009e60ce7d040f41bad9ce572c7e",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -3118,7 +3129,7 @@
     },
     {
       "source": "domain/rules/registry/typescript/double-assertion.js",
-      "sha256": "6205540a2113e7d4289ba51f397bd58aeb18f50295c22db39e1963f9acf781b9",
+      "sha256": "98bf5fee063862eb1820b51a379c0f28b9133092e3e13eb26e1c287566089eee",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M2",
@@ -4933,7 +4944,7 @@
     },
     {
       "source": "infrastructure/repository/fastify-facts.js",
-      "sha256": "26f56df04b762ae7b4e798ff6341ade485af719cabbff1249bd35b952b02e236",
+      "sha256": "3c75e3de1d3477914b47e6eecfda561c85d2ed8329d461a7c7594b19d22faa29",
       "layer": "infrastructure",
       "owner": "repository",
       "milestone": "M5",
@@ -5945,7 +5956,7 @@
     },
     {
       "source": "public/registry-browser.js",
-      "sha256": "28e9085c65892dd1dc6d1271093507396ef606e34e2ec5801a772ca55ed99b07",
+      "sha256": "dc7d536a120aae2b5e6d168a0ce336e6e9a4e3bb8855e40408cd709f49904a01",
       "layer": "public",
       "owner": "public",
       "milestone": "M2",
@@ -5956,7 +5967,7 @@
     },
     {
       "source": "public/registry.js",
-      "sha256": "f96c47fe2e273a45f49653e9b0694b8acce207d4d7f18e78f2ae3e53e3e67f5c",
+      "sha256": "71ddbe25a99ed371fc884d557c32ecf83e450a5f654e8814ac396af81e122d3f",
       "layer": "public",
       "owner": "public",
       "milestone": "M2",
@@ -10881,23 +10892,30 @@
     },
     {
       "from": "domain/rules/registry/inspect-rule.js",
+      "to": "domain/rules/registry/catalog-groups.js",
+      "specifier": "#src/domain/rules/registry/catalog-groups.js",
+      "line": 3,
+      "typeOnly": false
+    },
+    {
+      "from": "domain/rules/registry/inspect-rule.js",
       "to": "domain/rules/registry/define-message.js",
       "specifier": "#src/domain/rules/registry/define-message.js",
-      "line": 3,
+      "line": 4,
       "typeOnly": false
     },
     {
       "from": "domain/rules/registry/inspect-rule.js",
       "to": "domain/rules/registry/rule-contract.js",
       "specifier": "#src/domain/rules/registry/rule-contract.js",
-      "line": 4,
+      "line": 5,
       "typeOnly": false
     },
     {
       "from": "domain/rules/registry/inspect-rule.js",
       "to": "domain/rules/rule-id-migration.json",
       "specifier": "#src/domain/rules/rule-id-migration.json",
-      "line": 5,
+      "line": 6,
       "typeOnly": false
     },
     {
@@ -17285,6 +17303,13 @@
       "typeOnly": false
     },
     {
+      "from": "public/registry-browser.js",
+      "to": "domain/rules/registry/catalog-groups.js",
+      "specifier": "#src/domain/rules/registry/catalog-groups.js",
+      "line": 2,
+      "typeOnly": false
+    },
+    {
       "from": "public/registry.js",
       "to": "domain/rules/registry/message-registry.js",
       "specifier": "#src/domain/rules/registry/message-registry.js",
@@ -17293,93 +17318,100 @@
     },
     {
       "from": "public/registry.js",
+      "to": "domain/rules/registry/catalog-groups.js",
+      "specifier": "#src/domain/rules/registry/catalog-groups.js",
+      "line": 2,
+      "typeOnly": false
+    },
+    {
+      "from": "public/registry.js",
       "to": "domain/rules/registry/define-message.js",
       "specifier": "#src/domain/rules/registry/define-message.js",
-      "line": 2,
+      "line": 3,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/inspect-rule.js",
       "specifier": "#src/domain/rules/registry/inspect-rule.js",
-      "line": 3,
+      "line": 4,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/architecture/index.js",
       "specifier": "#src/domain/rules/registry/architecture/index.js",
-      "line": 12,
+      "line": 13,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/project/index.js",
       "specifier": "#src/domain/rules/registry/project/index.js",
-      "line": 13,
+      "line": 14,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/query/index.js",
       "specifier": "#src/domain/rules/registry/query/index.js",
-      "line": 14,
+      "line": 15,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/react/index.js",
       "specifier": "#src/domain/rules/registry/react/index.js",
-      "line": 15,
+      "line": 16,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/quality/index.js",
       "specifier": "#src/domain/rules/registry/quality/index.js",
-      "line": 16,
+      "line": 17,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/relative-imports/index.js",
       "specifier": "#src/domain/rules/registry/relative-imports/index.js",
-      "line": 17,
+      "line": 18,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/types/index.js",
       "specifier": "#src/domain/rules/registry/types/index.js",
-      "line": 18,
+      "line": 19,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/typescript/index.js",
       "specifier": "#src/domain/rules/registry/typescript/index.js",
-      "line": 19,
+      "line": 20,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/tests/index.js",
       "specifier": "#src/domain/rules/registry/tests/index.js",
-      "line": 20,
+      "line": 21,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/vitest/index.js",
       "specifier": "#src/domain/rules/registry/vitest/index.js",
-      "line": 21,
+      "line": 22,
       "typeOnly": false
     },
     {
       "from": "public/registry.js",
       "to": "domain/rules/registry/zustand/index.js",
       "specifier": "#src/domain/rules/registry/zustand/index.js",
-      "line": 22,
+      "line": 23,
       "typeOnly": false
     },
     {
@@ -18587,6 +18619,12 @@
       "cwdSensitive": false,
       "exports": [
         {
+          "name": "getRuleCatalogGroup",
+          "kind": "function",
+          "callStyle": "sync",
+          "targetSubpath": "./registry"
+        },
+        {
           "name": "lintMessageRegistry",
           "kind": "object",
           "callStyle": null,
@@ -18640,6 +18678,12 @@
         },
         {
           "name": "formatRuleInspection",
+          "kind": "function",
+          "callStyle": "sync",
+          "targetSubpath": "./registry"
+        },
+        {
+          "name": "getRuleCatalogGroup",
           "kind": "function",
           "callStyle": "sync",
           "targetSubpath": "./registry"

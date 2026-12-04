@@ -9,7 +9,7 @@ describe("package contract boundary requirements", () => {
   it.each([
     ["BOUNDARY-045", "dependency-edge", "A browser value graph must not reach a Node-only package entry or Node builtin.", "value-dependency-graph"],
     ["BOUNDARY-046", "dependency-edge", "A production runtime graph must not reach a tooling-only package entry.", "value-dependency-graph"],
-    ["API-007", "export-declaration", "A public contracts package exposes a recognized framework or ORM type.", "type-dependency-graph"],
+    ["API-007", "export-declaration", "Public contracts packages must not expose recognized framework or ORM types.", "type-dependency-graph"],
   ])("keeps %s independently registered with fixed scope and executor", (code, subject, summary, graphRole) => {
     const inspection = inspectRule(lintMessageRegistry, code);
     expect(inspection.rule).toMatchObject({ id: code, kind: "rule", subject, summary, certainty: "static-approximation" });

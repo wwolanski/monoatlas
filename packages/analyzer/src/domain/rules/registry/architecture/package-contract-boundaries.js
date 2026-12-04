@@ -36,7 +36,8 @@ export const productionToolingPackageBoundary = defineMessage({
 export const publicContractTypeBoundary = defineMessage({
   code: "API-007",
   subject: "export-declaration",
-  summary: "A public contracts package exposes a recognized framework or ORM type.",
+  summary: "Public contracts packages must not expose recognized framework or ORM types.",
+  diagnosticSummary: "A public contracts package exposes a recognized framework or ORM type.",
   reason: "Public contracts must remain independent of transport and persistence implementation types.",
   fix: "Replace the framework or ORM type with a framework-neutral value contract owned by the contracts package.",
   capability: "architecture.packages.public-contract-types",

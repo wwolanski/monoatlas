@@ -3,7 +3,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const privateInfrastructure = defineMessage({
   code: "BOUNDARY-008",
   subject: "dependency-edge",
-  summary: "Infrastructure is private to its owning module.",
+  summary: "Modules must not depend on another module's Infrastructure implementation.",
+  diagnosticSummary: "Infrastructure is private to its owning module.",
   reason:
     "Other modules must not depend on another module's technical implementation.",
   fix: "Use the target module's public API. If a capability is missing, expose an appropriate Application/Domain contract through that public API.",

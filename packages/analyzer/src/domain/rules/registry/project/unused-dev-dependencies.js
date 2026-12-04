@@ -2,7 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const unusedDevDependencies = defineMessage({
   code: "DEPS-002",
-  summary: "Knip reports an unused devDependency.",
+  summary: "Each development dependency must have a statically visible use from a configured project entry point.",
+  diagnosticSummary: "Knip reports an unused devDependency.",
   reason:
     "Knip found no use of this development dependency in the configured project graph. Scripts, generated tooling or external tasks may not be represented in that graph.",
   fix: "If project tooling needs the package, add the relevant script or entry point to Knip's configuration; otherwise remove it from devDependencies.",

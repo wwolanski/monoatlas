@@ -1,5 +1,6 @@
 import Ajv2020 from "ajv/dist/2020.js";
 
+import { getRuleCatalogGroup } from "#src/domain/rules/registry/catalog-groups.js";
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };
@@ -255,7 +256,7 @@ export function validateRuleRegistry(registry) {
       throw new TypeError(`${location} declares retired RepoAtlas rule ID "${definition.code}". ${successors ? `Use: ${successors.join(", ")}. ` : ""}See the atomic rule ID migration map.`);
     }
     assertCompleteDefinition(definition, location);
-    normalizeRuleContract(definition, [definition.summary, definition.reason, ...(definition.details ?? []), definition.fix]);
+    normalizeRuleContract(definition, [definition.diagnosticSummary ?? definition.summary, definition.reason, ...definition.details, definition.fix]);
     dataValidatorFor(definition, "parametersSchema");
     dataValidatorFor(definition, "templateDataSchema");
     const previous = ids.get(definition.code);
@@ -341,6 +342,7 @@ function describeOption(name, schema) {
 
 export function formatRuleInspection(inspection) {
   const { rule, configuration } = inspection;
+  const group = getRuleCatalogGroup(rule.category, { code: rule.id, family: rule.family });
   const objectVariant = configuration.schema.oneOf.find(
     (variant) => variant.type === "object",
   );
@@ -348,6 +350,7 @@ export function formatRuleInspection(inspection) {
   const lines = [
     `${rule.id} — ${rule.summary}`,
     `Category: ${rule.category}`,
+    ...(group ? [`Subcategory: ${group.label}`] : []),
     `Kind: ${rule.kind}; family: ${rule.family}; subject: ${rule.subject}`,
     `Capability: ${rule.capability ?? "not specified"}`,
     `Certainty: ${rule.certainty}`,

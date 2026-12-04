@@ -3,6 +3,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const missingTypeExport = defineMessage({
   code: "TYPE-007",
   summary:
+    "Dedicated type files must export a type contract or a type-only re-export.",
+  diagnosticSummary:
     "Dedicated type file contains no file-exported type contract or type-only re-export.",
   reason:
     "*.types.ts, *.types.example.ts and types/** are reserved for declarations intentionally exposed beyond their own file, or for type-only barrels.",

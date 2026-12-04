@@ -6,6 +6,7 @@ import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
 import {
   collectRuleDefinitions,
   formatRuleInspection,
+  getRuleCatalogGroup,
   inspectRule,
   lintMessageRegistry,
   mergeRuleRegistries,
@@ -92,16 +93,18 @@ function parseDiscoveryOptions(args) {
 }
 
 function getRuleDiscovery(registry, { terms, limit, offset }) {
-  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
-  const exact = terms.length === 1 && definitions.find(({ code }) => code.toLowerCase() === terms[0]);
-  const matches = exact ? [exact] : definitions.filter(({ code, summary, kind, family, subject, tags }) => {
+  const entries = collectRuleDefinitions(registry);
+  const exact = terms.length === 1 && entries.find(({ definition }) => definition.code.toLowerCase() === terms[0]);
+  const matches = exact ? [exact] : entries.filter(({ category, definition }) => {
     if (terms.length === 0) return true;
-    const keywords = [code, summary, kind, family, subject, ...(tags ?? [])].join(" ").toLowerCase();
+    const { code, summary, kind, family, subject, tags } = definition;
+    const group = getRuleCatalogGroup(category, definition);
+    const keywords = [code, summary, category, group?.label, kind, family, subject, ...(tags ?? [])].join(" ").toLowerCase();
     return terms.every((term) => keywords.includes(term));
   });
-  matches.sort((left, right) => left.code.localeCompare(right.code, "en"));
+  matches.sort((left, right) => left.definition.code.localeCompare(right.definition.code, "en"));
   const rules = matches.slice(offset, offset + limit)
-    .map(({ code, summary }) => ({ id: code, summary: summary.replace(/\s+/g, " ").trim() }));
+    .map(({ definition: { code, summary } }) => ({ id: code, summary: summary.replace(/\s+/g, " ").trim() }));
   const next = offset + rules.length;
   return {
     apiVersion: "repoatlas.rule-discovery/v3",

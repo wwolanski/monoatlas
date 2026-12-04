@@ -2,7 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const unnecessaryTypeExport = defineMessage({
   code: "TYPE-003",
-  summary:
+  summary: "Exported type declarations must have an external concrete consumer.",
+  diagnosticSummary:
     'Type declaration "{{name}}" is exported without an external concrete consumer.',
   reason:
     "Local implementation details should remain private, while unused exports create an accidental API surface.",

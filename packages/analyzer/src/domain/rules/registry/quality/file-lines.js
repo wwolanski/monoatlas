@@ -8,7 +8,8 @@ const parametersSchema = closedParametersSchema({
 export const fileLines = defineMessage({
   code: "QUALITY-001",
   parametersSchema,
-  summary: "Review the responsibilities in this file because it exceeds the configured line threshold.",
+  summary: "Code files above the configured line threshold require a responsibility review.",
+  diagnosticSummary: "Review the responsibilities in this file because it exceeds the configured line threshold.",
   reason:
     "The configured threshold is a review trigger, not proof that the file has multiple responsibilities. A file with unrelated concerns may be harder to navigate and change safely.",
   fix: "Review the file's responsibilities. Extract independent responsibilities into their owning modules; keep cohesive code together and document a narrow exception when the size is justified.",

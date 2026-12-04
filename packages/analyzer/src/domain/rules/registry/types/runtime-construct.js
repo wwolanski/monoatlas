@@ -2,7 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 export const runtimeConstruct = defineMessage({
   code: "TYPE-002",
-  summary:
+  summary: "Dedicated type-contract files must contain only supported type declarations and type-only imports or re-exports.",
+  diagnosticSummary:
     'Top-level declaration or statement "{{construct}}" is not supported in a dedicated type-contract file.',
   reason:
     "Dedicated type files accept type declarations and explicit type-only imports or re-exports. Other top-level forms, including ambient function declarations, are outside the supported contract syntax.",

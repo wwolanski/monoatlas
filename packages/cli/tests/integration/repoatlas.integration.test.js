@@ -236,6 +236,9 @@ describe("repoatlas CLI", () => {
     expect(await discover("--search=type-006", "--offset=3")).toMatchObject({
       rules: [], pagination: { total: 1, offset: 3, nextOffset: null },
     });
+    const jobs = await discover("--search", "scheduled jobs");
+    expect(jobs.rules).toContainEqual({ id: "SCHEDULE-001", summary: "The declared schedule assembly file must exist." });
+    expect(jobs.rules.every(({ id }) => id.startsWith("SCHEDULE-"))).toBe(true);
   });
 
   it.each([

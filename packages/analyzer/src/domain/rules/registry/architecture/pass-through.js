@@ -3,7 +3,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 export const passThrough = defineMessage({
   code: "API-002",
   subject: "export-declaration",
-  summary:
+  summary: "Module public APIs must export symbols directly from their owning files.",
+  diagnosticSummary:
     'Public API symbol "{{symbol}}" is exposed through a pass-through forwarding layer.',
   reason:
     "The module public API must expose symbols from their actual owner instead of hiding their origin behind forwarding files.",

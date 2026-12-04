@@ -4,6 +4,8 @@ export const publicApiExportAlias = defineMessage({
   code: "API-004",
   subject: "export-declaration",
   summary:
+    "Module public APIs must preserve each symbol's original name.",
+  diagnosticSummary:
     'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
   reason:
     "Public symbols should preserve the name assigned by their actual owner so one symbol has one stable identity throughout the repository.",
