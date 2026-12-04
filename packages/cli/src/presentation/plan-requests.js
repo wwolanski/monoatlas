@@ -55,6 +55,14 @@ export const planRequestTopics = {
       "Keep each existing mechanism you intend to use. Omitting fastify, schedule or workers disables that mechanism for analysis.",
       "Review the plan's source wiring tasks before applying."],
   },
+  "configure-fastify-routes": {
+    summary: "Adopt selected Fastify route observations into a declared application contract.",
+    examples: [{ kind: "configure-fastify-routes", scope: { kind: "application", applicationId: "api" },
+      routes: [{ method: "GET", url: "/items/:itemId" }], expectedFingerprint: `sha256:${"a".repeat(64)}` }],
+    notes: ["Run repoatlas routes <applicationId> and copy its fingerprint into expectedFingerprint.",
+      "Select only complete proposals. Add allowWeakening: true only for a route explicitly reviewed as removing an existing requirement.",
+      "OpenAPI-owned routes must be changed through their owning specification."],
+  },
   "rename-owner": {
     summary: "Rename a package, application or business unit.",
     examples: [{ owner: { kind: "unit", application: "client", id: "orders" }, id: "fulfillment" }],

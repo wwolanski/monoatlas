@@ -91,7 +91,7 @@ describe("Fastify architecture contract", () => {
     })] });
     const applications = fastifyRuleApplications(app);
 
-    expect(fastifyRuleIds).toHaveLength(14);
+    expect(fastifyRuleIds).toHaveLength(15);
     for (const ruleId of ["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"]) {
       const entry = applications.find((candidate) => candidate.ruleId === ruleId);
       expect(entry).toMatchObject({
@@ -107,6 +107,41 @@ describe("Fastify architecture contract", () => {
     }));
     expect(applications).toContainEqual(expect.objectContaining({
       ruleId: "HTTP-001", paths: [source], repositoryOwner: "platform",
+    }));
+  });
+
+  it("requires policy only for reachable explicit routes in the activated scope", () => {
+    const app = application({ routeCoverage: { paths: ["src/modules/orders/presentation"] } });
+    const facts = { entryObserved: true, routes: [
+      routeFact(), routeFact({ method: "HEAD", synthetic: true }),
+      routeFact({ url: "/branch", reachable: false }),
+      routeFact({ path: `${unitPath("billing")}/presentation/routes.ts`, url: "/billing" }),
+    ] };
+    expect(fastifyRuleApplications(app)).toContainEqual(expect.objectContaining({
+      ruleId: "HTTP-012", paths: [`${unitPath("orders")}/presentation`], repositoryOwner: "commerce",
+    }));
+    expect(evaluate(app, facts).findings.filter(({ ruleId }) => ruleId === "HTTP-012")).toEqual([
+      expect.objectContaining({ details: expect.stringContaining("GET /orders") }),
+    ]);
+    app.architecture.fastify.routes = [routeContract()];
+    expect(ids(evaluate(app, facts))).not.toContain("HTTP-012");
+    delete app.architecture.fastify.routeCoverage;
+    app.architecture.fastify.routes = [];
+    expect(ids(evaluate(app, facts))).not.toContain("HTTP-012");
+  });
+
+  it("keeps declaration coverage unknown where a dynamic registration can hide routes", () => {
+    const app = application({ routeCoverage: { paths: ["src/modules/orders/presentation"] } });
+    const unrelated = { path: `${unitPath("billing")}/presentation/routes.ts`, line: 12,
+      reachable: true, ruleIds: ["HTTP-007", "HTTP-012"], reason: "Dynamic URL in billing" };
+    expect(evaluate(app, { entryObserved: true, unknown: [unrelated] }).unknown.some(({ ruleIds }) =>
+      ruleIds.includes("HTTP-012"))).toBe(false);
+    const facts = { entryObserved: true, unknown: [{ path: `${source}/app/assembly/index.ts`, line: 12,
+      reachable: true, ruleIds: ["HTTP-008"], reason: "Dynamic plugin" }] };
+    const result = evaluate(app, facts);
+    expect(ids(result)).not.toContain("HTTP-012");
+    expect(result.unknown).toContainEqual(expect.objectContaining({
+      ruleIds: ["HTTP-012"], path: `${unitPath("orders")}/presentation`, reason: expect.stringContaining("Dynamic plugin"),
     }));
   });
 

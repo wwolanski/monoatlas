@@ -1,0 +1,241 @@
+/*
+ * @scenario-id repoatlas-analyzer-workspace-configure-fastify-routes-plan
+ * @targets package:analyzer
+ * @scenario Adopts only exact, reviewed Fastify route observations and preserves authored configuration through safe plan/apply.
+ * @flow Seed one server application → inspect a route → plan exact adoption → verify stale source rejection → dry-run and apply the refreshed plan.
+ * @expect New or changed route declarations are written through the existing YAML patch workflow; stale evidence, unknown routes, specification-owned routes and unapproved weakenings block the change.
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+import { parse, stringify } from "yaml";
+
+import { planFastifyRoutes } from "#src/application/changes/plan-fastify-routes.js";
+import { executeRepositoryChangePlan } from "#src/composition/change-execution.js";
+import { seedWorkspace } from "#src/composition/seed-workspace.js";
+import { createServerSeedDesign } from "#src/composition/server-seed.js";
+import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
+import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
+import { inspectFastifyRoutes } from "@repoatlas/analyzer/http";
+import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+
+const roots = [];
+const inspectionFingerprint = `sha256:${"a".repeat(64)}`;
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-plan-"));
+  roots.push(root);
+  seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"] }) });
+  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const application = parse(fs.readFileSync(configPath, "utf8"));
+  application.applications.api.architecture.fastify.routes = [];
+  application.applications.api.architecture.fastify.modules = { orders: "src/modules/orders/register-http.ts" };
+  fs.writeFileSync(configPath, stringify(application));
+  const operations = {
+    ...createChangePlanningOperations(),
+    catalogFingerprint: () => inspectionFingerprint,
+    inspectFastifyRoutes: () => ({
+      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      applicationId: "api",
+      routes: [],
+      unknown: [],
+      errors: [],
+      fingerprint: inspectionFingerprint,
+    }),
+    observeMonorepoChange: () => ({ entries: [], imports: [], consumers: [], limitations: [], verification: { commands: [] } }),
+  };
+  return { root, configPath, operations };
+}
+
+const candidate = {
+  method: "POST",
+  url: "/api/orders",
+  file: "src/modules/orders/presentation/routes.ts",
+  kind: "business",
+  body: true,
+  query: false,
+  success: [{ status: 201, contentType: "application/json" }],
+  errors: [{ status: 400, contentType: "application/json" }],
+};
+
+function request(routes = [{ method: candidate.method, url: candidate.url }], expectedFingerprint = inspectionFingerprint) {
+  return {
+    root: "",
+    change: {
+      kind: "configure-fastify-routes",
+      scope: { kind: "application", applicationId: "api" },
+      routes,
+      expectedFingerprint,
+    },
+  };
+}
+
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+describe("configure-fastify-routes plan", () => {
+  it("adopts only selected complete proposals and preserves unrelated configuration", () => {
+    const { root, operations } = fixture();
+    operations.inspectFastifyRoutes = () => ({
+      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      applicationId: "api",
+      routes: [{ ...request().change.routes[0], status: "new", declaration: null, observed: {}, proposal: candidate, source: null }],
+      unknown: [],
+      errors: [],
+      fingerprint: inspectionFingerprint,
+    });
+
+    const plan = planFastifyRoutes({ ...request(), root }, operations);
+
+    expect(plan.status).toBe("reviewable");
+    expect(plan.operations).toHaveLength(1);
+    expect(plan.operations[0].kind).toBe("update-config");
+    expect(plan.monorepoChange.routes).toEqual([{ method: candidate.method, url: candidate.url, status: "new", weakens: false, proposal: candidate, issues: [] }]);
+    const configuration = operations.loadConfigurationFiles(root);
+    const writes = operations.patchConfigurationFiles(configuration, plan.targetContract);
+    expect(writes.map(({ path: file }) => file)).toEqual([".repoatlas/config.yaml"]);
+    const patched = parse(writes[0].contents);
+    expect(patched.applications.api.architecture.fastify.routes).toEqual([candidate]);
+    expect(patched.applications.api.architecture.fastify.modules).toEqual({ orders: "src/modules/orders/register-http.ts" });
+  });
+
+  it("blocks stale observations, incomplete proposals and specification-owned routes", () => {
+    const { root, operations } = fixture();
+    const inspection = (overrides = {}) => ({
+      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      applicationId: "api",
+      routes: [{ ...request().change.routes[0], status: "new", declaration: null, observed: {}, proposal: candidate, source: null }],
+      unknown: [],
+      errors: [],
+      fingerprint: inspectionFingerprint,
+      ...overrides,
+    });
+
+    operations.inspectFastifyRoutes = () => inspection({ fingerprint: `sha256:${"b".repeat(64)}` });
+    expect(planFastifyRoutes({ ...request(), root }, operations).blockers.map(({ code }) => code)).toContain("route-observation-changed");
+
+    operations.inspectFastifyRoutes = () => inspection({ routes: [{ ...inspection().routes[0], proposal: null }] });
+    expect(planFastifyRoutes({ ...request(), root }, operations).blockers.map(({ code }) => code)).toContain("route-not-adoptable");
+
+    operations.inspectFastifyRoutes = () => inspection({ routes: [{ ...inspection().routes[0], source: "openapi" }] });
+    expect(planFastifyRoutes({ ...request(), root }, operations).blockers.map(({ code }) => code)).toContain("route-source-owned");
+
+    operations.inspectFastifyRoutes = () => inspection({ routes: [{ ...inspection().routes[0], status: "changed", weakens: true }] });
+    expect(planFastifyRoutes({ ...request(), root }, operations).blockers.map(({ code }) => code)).toContain("route-weakening-requires-review");
+    const approvedWeakening = planFastifyRoutes({ ...request([{ ...request().change.routes[0], allowWeakening: true }]), root }, operations);
+    expect(approvedWeakening.status).toBe("reviewable");
+    expect(approvedWeakening.monorepoChange.routes[0]).toMatchObject({ allowWeakening: true, weakens: true });
+
+    operations.inspectFastifyRoutes = () => inspection({ errors: [{ code: "parse-error" }] });
+    expect(planFastifyRoutes({ ...request(), root }, operations).blockers.map(({ code }) => code)).toContain("route-observation-failed");
+  });
+
+  it("rejects malformed or repeated selections", () => {
+    const { root, operations } = fixture();
+    expect(() => planFastifyRoutes({ ...request([{ method: "post", url: candidate.url }]), root }, operations)).toThrow("uppercase HTTP method");
+    expect(() => planFastifyRoutes({ ...request([request().change.routes[0], request().change.routes[0]]), root }, operations)).toThrow("more than once");
+  });
+
+  it("applies a reviewed observation through a YAML include and rejects stale source evidence", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-apply-"));
+    roots.push(root);
+    seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = parse(fs.readFileSync(configPath, "utf8"));
+    config.applications.api.architecture.fastify.routes = [];
+    const app = config.applications.api;
+    config.applications.api = "__FASTIFY_INCLUDE__";
+    fs.mkdirSync(path.join(root, ".repoatlas/config"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".repoatlas/config/api.yaml"), `# Keep this authored fragment.\n${stringify(app)}`);
+    fs.writeFileSync(configPath, stringify(config).replace("__FASTIFY_INCLUDE__", "!include config/api.yaml"));
+    const entry = app.architecture.fastify.entry;
+    const entryPath = path.join(root, "server", entry.file);
+    fs.mkdirSync(path.dirname(entryPath), { recursive: true });
+    fs.writeFileSync(entryPath, `import Fastify from "fastify";\nexport function ${entry.export}() { const app = Fastify(); app.get("/probe", async () => ({})); return app; }\n`);
+
+    const inspected = inspectFastifyRoutes({ root, applicationId: "api" });
+    const observed = inspected.routes.find(({ method, url }) => method === "GET" && url === "/probe");
+    expect(observed).toMatchObject({ status: "new", proposal: { method: "GET", url: "/probe" } });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-fastify-routes",
+      scope: { kind: "application", applicationId: "api" }, routes: [{ method: "GET", url: "/probe" }],
+      expectedFingerprint: inspected.fingerprint } });
+    expect(plan.status).toBe("reviewable");
+    expect(plan.monorepoChange.inspectionInputs).toContainEqual(expect.objectContaining({
+      path: `server/${entry.file}`, fingerprint: expect.stringMatching(/^sha256:[a-f0-9]{64}$/),
+    }));
+    expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: `server/${entry.file}`, kind: "file" }));
+
+    fs.appendFileSync(entryPath, "// source changed after review\n");
+    expect(() => makeSteps(root, plan)).toThrow("Fastify route evidence changed before writing");
+    const stale = await executeRepositoryChangePlan({ root, plan, dryRun: true });
+    expect(stale.ok).toBe(false);
+    expect(stale.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
+    expect(fs.readFileSync(path.join(root, ".repoatlas/config/api.yaml"), "utf8")).toContain("# Keep this authored fragment.");
+    const refreshedInspection = inspectFastifyRoutes({ root, applicationId: "api" });
+    const refreshed = planRepositoryChange({ root, change: { ...plan.change, expectedFingerprint: refreshedInspection.fingerprint } });
+    const dryRun = await executeRepositoryChangePlan({ root, plan: refreshed, dryRun: true });
+    expect(dryRun).toMatchObject({ ok: true, status: "dry-run" });
+    const applied = await executeRepositoryChangePlan({ root, plan: refreshed, verify: async () => ({ ok: true, diagnostics: [], errors: [] }) });
+    expect(applied.status).toBe("completed");
+    const fragment = fs.readFileSync(path.join(root, ".repoatlas/config/api.yaml"), "utf8");
+    expect(fragment).toContain("# Keep this authored fragment.");
+    expect(parse(fragment).architecture.fastify.routes).toEqual([observed.proposal]);
+    expect(fs.readFileSync(configPath, "utf8")).toContain("!include config/api.yaml");
+  });
+
+  it("keeps new manual routes before imported OpenAPI routes in a single-file configuration", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-openapi-"));
+    roots.push(root);
+    seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const config = parse(fs.readFileSync(configPath, "utf8"));
+    const fastify = config.applications.api.architecture.fastify;
+    fastify.routes = [];
+    fastify.openapi = { file: "openapi/api.yaml", prefix: "", operations: [
+      { method: "GET", url: "/orders", file: "src/app/plugins/openapi.ts", kind: "technical" },
+    ] };
+    fs.writeFileSync(configPath, stringify(config));
+    const entry = fastify.entry;
+    const entryPath = path.join(root, "server", entry.file);
+    fs.mkdirSync(path.dirname(entryPath), { recursive: true });
+    fs.writeFileSync(entryPath, `import Fastify from "fastify";\nexport function ${entry.export}() { const app = Fastify(); app.get("/probe", async () => ({})); return app; }\n`);
+    const specPath = path.join(root, "server/openapi/api.yaml");
+    fs.mkdirSync(path.dirname(specPath), { recursive: true });
+    fs.writeFileSync(specPath, JSON.stringify({ openapi: "3.1.1", info: { title: "API", version: "1" },
+      paths: { "/orders": { get: { responses: { "200": { description: "OK", content: {
+        "application/json": { schema: { type: "object" } },
+      } } } } } } }));
+
+    const inspected = inspectFastifyRoutes({ root, applicationId: "api" });
+    expect(inspected.routes.find(({ url }) => url === "/orders")).toMatchObject({ source: "openapi" });
+    const plan = planRepositoryChange({ root, change: { kind: "configure-fastify-routes",
+      scope: { kind: "application", applicationId: "api" }, routes: [{ method: "GET", url: "/probe" }],
+      expectedFingerprint: inspected.fingerprint } });
+    expect(plan.status).toBe("reviewable");
+    expect(plan.targetContract.applications.api.architecture.fastify.routes.map(({ url }) => url))
+      .toEqual(["/probe", "/orders"]);
+    expect(plan.operations.find(({ kind }) => kind === "update-config").configurationFiles)
+      .toEqual([expect.objectContaining({ path: ".repoatlas/config.yaml" })]);
+    const specBytes = fs.readFileSync(specPath);
+    fs.appendFileSync(specPath, "\n");
+    const staleSpec = await executeRepositoryChangePlan({ root, plan, dryRun: true });
+    expect(staleSpec.ok).toBe(false);
+    expect(staleSpec.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
+    fs.writeFileSync(specPath, specBytes);
+    const patched = await executeRepositoryChangePlan({ root, plan, dryRun: true });
+    if (!patched.ok) throw new Error(JSON.stringify(patched, null, 2));
+    expect(patched).toMatchObject({ ok: true, status: "dry-run" });
+    const applied = await executeRepositoryChangePlan({ root, plan,
+      verify: async () => ({ ok: true, diagnostics: [], errors: [] }) });
+    expect(applied).toMatchObject({ ok: true, status: "completed" });
+    const written = parse(fs.readFileSync(configPath, "utf8"));
+    expect(written.applications.api.architecture.fastify.routes.map(({ url }) => url)).toEqual(["/probe"]);
+    expect(JSON.stringify(written)).not.toContain("openapiEvidence");
+    const packagePlan = planRepositoryChange({ root, change: { kind: "add-package", packageId: "money", workspaceId: "money",
+      name: "@example/money", root: "packages/money", blueprint: "pure", distribution: "source", examples: false, consumers: [] } });
+    expect(packagePlan.operations.find(({ kind }) => kind === "update-config")?.configurationFiles)
+      .toEqual([expect.objectContaining({ path: ".repoatlas/config.yaml" })]);
+  });
+});

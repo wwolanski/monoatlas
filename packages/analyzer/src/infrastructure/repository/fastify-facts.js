@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 import ts from "typescript";
 
+import { joinFastifyUrl as joinUrl } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
 import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
@@ -14,7 +16,7 @@ const ROUTE_SCHEMA_RULES = {
   response: ["HTTP-005", "HTTP-006"],
 };
 const ALL_SCHEMA_RULES = Object.values(ROUTE_SCHEMA_RULES).flat();
-const routeMethods = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
+const routeMethods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace", "all"]);
 const slash = (value) => value.split(path.sep).join("/");
 const identifier = (node) => ts.isIdentifier(node) ? node.text : null;
 
@@ -52,7 +54,7 @@ class Environment {
 }
 
 /** Collect bounded Fastify syntax facts without executing application code. */
-export function collectFastifyFacts({ root, files, application, graph, settings = {} } = {}) {
+export function collectFastifyFacts({ root, files, application, graph, settings = {}, includeInputs = false } = {}) {
   const routes = [];
   const registrations = [];
   const lifecycle = [];
@@ -106,11 +108,13 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (!SOURCE_EXTENSIONS.has(ext)) return null;
     if (sourceCache.has(absolute)) return sourceCache.get(absolute);
     try {
-      const text = fs.readFileSync(absolute, "utf8");
+      const bytes = fs.readFileSync(absolute);
+      const text = bytes.toString("utf8");
       const scriptKind = ext === ".tsx" ? ts.ScriptKind.TSX : ext === ".jsx" ? ts.ScriptKind.JSX
         : [".ts", ".mts", ".cts"].includes(ext) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
       const source = ts.createSourceFile(absolute, text, ts.ScriptTarget.Latest, true, scriptKind);
-      const record = { file: absolute, source, text };
+      const record = { file: absolute, source, text,
+        ...(includeInputs ? { fingerprint: `sha256:${createHash("sha256").update(bytes).digest("hex")}` } : {}) };
       sourceCache.set(absolute, record);
       for (const diagnostic of source.parseDiagnostics ?? []) {
         parseFailed.add(absolute);
@@ -674,13 +678,6 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return isFastifyValue(fn.node.body, state);
   }
 
-  function joinUrl(prefix, routePath) {
-    const left = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
-    const right = routePath === "/" ? "" : routePath.startsWith("/") ? routePath : `/${routePath}`;
-    const result = `${left}${right}` || "/";
-    return result.startsWith("/") ? result : `/${result}`;
-  }
-
   function dereference(value, schemas, seen = new Set()) {
     if (Array.isArray(value)) return value.map((item) => dereference(item, schemas, seen));
     if (!value || typeof value !== "object") return value;
@@ -730,7 +727,10 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       return result;
     }
     for (const field of Object.keys(ROUTE_SCHEMA_RULES)) {
-      const valueNode = propertyExpression(schemasNode.node, field, schemasNode.state);
+      let valueNode = propertyExpression(schemasNode.node, field, schemasNode.state);
+      if (field === "querystring" && valueNode.known && !valueNode.found) {
+        valueNode = propertyExpression(schemasNode.node, "query", schemasNode.state);
+      }
       if (!valueNode.found && valueNode.known) { result[field] = null; continue; }
       if (!valueNode.found || !valueNode.known) {
         result[field] = { unknown: true };
@@ -754,12 +754,13 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return { path: relative(file), line: line + 1, column: character + 1 };
   }
 
-  function addRoute(file, node, method, url, options, state, reachable = state.context.reachable) {
+  function addRoute(file, node, method, url, options, state, synthetic = false) {
     const location = sourceLocation(file, node);
+    const reachable = state.context.reachable;
     const serverLocation = Array.isArray(application.units) && application.roles && application.architecture
       ? resolveServerLocation(application, location.path)
       : null;
-    const row = { ...location, method, url, reachable,
+    const row = { ...location, method, url, reachable, ...(synthetic ? { synthetic: true } : {}),
       schema: routeSchema(options, state, node),
       owner: structuredClone(serverLocation?.unit?.owner ?? application.owner ??
         { kind: "application", applicationId: application.id, workspaceId: application.workspaceId }) };
@@ -1002,6 +1003,10 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   }
 
   function routeCall(call, state, receiver, property) {
+    if (property === "all") {
+      emitUnknown(state.file, call, "Fastify all() does not identify a fixed set of methods in the route policy.", ["HTTP-007", "HTTP-012"], state.context.reachable);
+      return;
+    }
     let method;
     let config;
     let routePath;
@@ -1011,19 +1016,19 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       const pathNode = urlNode.found ? urlNode : propertyExpression(config, "path", state);
       const url = pathNode.found && pathNode.known ? staticValue(pathNode.node, pathNode.state) : { known: false };
       if (!url.known || typeof url.value !== "string") {
-        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001", "HTTP-012"], state.context.reachable);
         return;
       }
       routePath = url.value;
       const methodNode = propertyExpression(config, "method", state);
       const methodValue = methodNode.found && methodNode.known ? staticValue(methodNode.node, methodNode.state) : { known: false };
       if (!methodValue.known) {
-        emitUnknown(state.file, call, "A Fastify route method is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        emitUnknown(state.file, call, "A Fastify route method is dynamic or cannot be resolved.", ["HTTP-001", "HTTP-012"], state.context.reachable);
         return;
       }
       const methods = Array.isArray(methodValue.value) ? methodValue.value : [methodValue.value];
       if (!methods.length || methods.some((value) => typeof value !== "string")) {
-        emitUnknown(state.file, call, "A Fastify route method is not a static string or string array.", ["HTTP-001"], state.context.reachable);
+        emitUnknown(state.file, call, "A Fastify route method is not a static string or string array.", ["HTTP-001", "HTTP-012"], state.context.reachable);
         return;
       }
       method = methods.map((value) => value.toUpperCase());
@@ -1031,18 +1036,16 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       method = [property.toUpperCase()];
       const url = staticValue(call.arguments[0], state);
       if (!url.known || typeof url.value !== "string") {
-        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001"], state.context.reachable);
+        emitUnknown(state.file, call, "A Fastify route URL is dynamic or cannot be resolved.", ["HTTP-001", "HTTP-012"], state.context.reachable);
         return;
       }
       routePath = url.value;
       config = call.arguments[1];
       if (config && (ts.isArrowFunction(unwrap(config)) || ts.isFunctionExpression(unwrap(config)))) config = null;
       else if (config && ts.isIdentifier(unwrap(config)) && functionFromExpression(config, state)) config = null;
-      if (config && (ts.isArrowFunction(unwrap(config)) || ts.isFunctionExpression(unwrap(config)))) config = null;
-      else if (config && ts.isIdentifier(unwrap(config)) && functionFromExpression(config, state)) config = null;
     }
     if (!state.context.prefixKnown) {
-      emitUnknown(state.file, call, "The enclosing Fastify registration prefix is dynamic, so this route's full URL is unresolved.", ["HTTP-001", "HTTP-007"], state.context.reachable);
+      emitUnknown(state.file, call, "The enclosing Fastify registration prefix is dynamic, so this route's full URL is unresolved.", ["HTTP-001", "HTTP-007", "HTTP-012"], state.context.reachable);
       return;
     }
     const url = joinUrl(state.context.prefix, routePath);
@@ -1062,7 +1065,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       } else if (!exposure.found && !exposure.known) exposeHeadRoute = null;
 
       if (exposeHeadRoute === true && !manualHeadRoutes.has(headKey)) {
-        addRoute(state.file, call, "HEAD", url, config, state);
+        addRoute(state.file, call, "HEAD", url, config, state, true);
       } else if (exposeHeadRoute === null && state.context.reachable) {
         emitUnknown(state.file, call, "Fastify automatic HEAD exposure cannot be resolved for this route.", ["HTTP-001"], true);
       }
@@ -1107,7 +1110,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (receiver?.kind === "method" && (routeMethods.has(receiver.method) || receiver.method === "route")) {
         if (receiver.instance?.kind === "unresolved-instance") {
           emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
-            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007", "HTTP-012"], state.context.reachable);
           return;
         }
         routeCall(call, state, receiver.instance, receiver.method);
@@ -1120,7 +1123,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         }
         if (routeMethods.has(property) || property === "route") {
           emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
-            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+            ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007", "HTTP-012"], state.context.reachable);
           return;
         }
         if (property === "listen") {
@@ -1140,7 +1143,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (callee.method === "register") emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
       else if (routeMethods.has(callee.method) || callee.method === "route") emitUnknown(state.file, call,
         "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
-        ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007"], state.context.reachable);
+        ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007", "HTTP-012"], state.context.reachable);
       return;
     }
     if (callee?.kind === "fastify-factory") return;
@@ -1527,5 +1530,9 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const fact = lifecycle[index];
     if (!fact.reachable && reachableLifecycleSites.has(`${fact.path}:${fact.line}:${fact.column}:${fact.kind}:${fact.signal ?? ""}`)) lifecycle.splice(index, 1);
   }
-  return { routes, registrations, lifecycle, unknown, errors, entryObserved: entryFunction !== null };
+  const inputs = includeInputs ? [...sourceCache].map(([file, record]) => ({
+    path: relative(file), fingerprint: record?.fingerprint ?? null,
+  })).sort((a, b) => a.path.localeCompare(b.path)) : undefined;
+  return { routes, registrations, lifecycle, unknown, errors, entryObserved: entryFunction !== null,
+    ...(inputs ? { inputs } : {}) };
 }

@@ -95,6 +95,16 @@ describe("bounded monorepo migration", () => {
     const architecture = config.applications.api.architecture;
     architecture.fastify = { ...createServerHttp(architecture), registration: "autoload",
       modules: { orders: "src/modules/orders/register-http.ts" }, autoloadEntries: ["src/modules/orders/register-http.ts"] };
+    architecture.fastify.routeCoverage = { paths: ["src/modules/orders/presentation"] };
+    architecture.fastify.openapi = { file: "contracts/api.json", prefix: "", operations: [{
+      method: "GET", url: "/orders", file: "src/modules/orders/presentation/routes.ts", kind: "business",
+    }] };
+    write(root, "apps/api/contracts/api.json", JSON.stringify({
+      openapi: "3.0.3", info: { title: "Orders", version: "1.0.0" },
+      paths: { "/orders": { get: { responses: { 200: {
+        description: "Orders", content: { "application/json": { schema: { type: "object" } } },
+      } } } } },
+    }));
     architecture.schedule = { ...createServerSchedule(architecture),
       jobs: [{ id: "maintenance", handler: { module: "orders", export: "maintain" }, schedule: { everyMs: 1000 } }] };
     architecture.workers = { ...createServerWorkers(architecture), queues: ["orders"],
@@ -108,11 +118,17 @@ describe("bounded monorepo migration", () => {
     const declarations = plan.targetContract.applications.api.architecture;
     expect(declarations.fastify.modules).toEqual({ sales: "src/modules/sales/register-http.ts" });
     expect(declarations.fastify.autoloadEntries).toEqual(["src/modules/sales/register-http.ts"]);
+    expect(declarations.fastify.routeCoverage.paths).toEqual(["src/modules/sales/presentation"]);
+    expect(declarations.fastify.openapi.operations[0].file).toBe("src/modules/sales/presentation/routes.ts");
+    expect(declarations.fastify.openapiEvidence.importedRoutes[0].file).toBe("src/modules/sales/presentation/routes.ts");
     expect(plan.tasks).toContainEqual(expect.objectContaining({
       code: "review-server-autoload", path: "apps/api/src/app/assembly/build-app.ts",
     }));
     expect(declarations.schedule.jobs[0].handler.module).toBe("sales");
     expect(declarations.workers.consumers[0].handler.module).toBe("sales");
+    const relocation = planRepositoryChange({ root, change: { kind: "rename-owner",
+      owner: { kind: "application", id: "api" }, root: "services/api" } });
+    expect(relocation.blockers).toContainEqual(expect.objectContaining({ code: "openapi-specification-move", path: "apps/api/contracts/api.json" }));
   });
 
   it("refuses unknown references, case-only rename, collisions and traversal before writes", async () => {

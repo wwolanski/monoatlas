@@ -1,7 +1,7 @@
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 
 export const fastifyRuleIds = Object.freeze([
-  "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008", "HTTP-009", "HTTP-010", "HTTP-011",
+  "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008", "HTTP-009", "HTTP-010", "HTTP-011", "HTTP-012",
   "SERVER-001", "SERVER-002", "TOOLING-010",
 ]);
 
@@ -10,7 +10,15 @@ const hasOwn = (value, key) => value !== null && typeof value === "object" && Ob
 const unknownValue = (value) => value?.unknown === true;
 const routeMethod = (route) => typeof route?.method === "string" ? route.method.toUpperCase() : "";
 const routeUrl = (route) => typeof route?.url === "string" ? route.url : "";
-function pathParameterKind(url) {
+
+export function joinFastifyUrl(prefix, routePath) {
+  const left = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
+  const right = routePath === "/" ? "" : routePath.startsWith("/") ? routePath : `/${routePath}`;
+  const result = `${left}${right}` || "/";
+  return result.startsWith("/") ? result : `/${result}`;
+}
+
+export function pathParameterKind(url) {
   const pathname = url.split(/[?#]/, 1)[0];
   const segments = pathname.split("/");
   if (segments.some((segment) => segment.includes("{") || segment.includes("}"))) return "unknown";
@@ -90,6 +98,10 @@ export function fastifyRuleApplications(app) {
   appScope("HTTP-007");
   appScope("HTTP-011");
   for (const unit of app.units ?? []) unitScope("HTTP-007", unit);
+  for (const file of contract.routeCoverage?.paths ?? []) {
+    const absolute = joinAppPath(app, file);
+    entries.push(ruleApplication(app, "HTTP-012", [absolute], locationOwner(app, absolute), "route-coverage"));
+  }
 
   for (const [unitId, entry] of Object.entries(contract.modules ?? {})) {
     const unit = app.units?.find((candidate) => candidate.id === unitId) ?? null;
@@ -232,6 +244,34 @@ function declaredRouteRules(route) {
   ];
 }
 
+function evaluateRouteCoverage(app, contract, facts, routeFacts, declarations, files, findings, unknown) {
+  const scope = (contract.routeCoverage?.paths ?? []).map((file) => joinAppPath(app, file));
+  if (!scope.length) return;
+  const eligible = Array.isArray(files) ? new Set(files) : null;
+  for (const fact of routeFacts) {
+    if (fact.reachable !== true || fact.synthetic || !scope.some((prefix) => inside(prefix, factPath(fact)))) continue;
+    if (eligible && !eligible.has(factPath(fact))) {
+      unknown.push(makeUnknown("HTTP-012", fact, "The route source is outside the eligible files of this application."));
+      continue;
+    }
+    if (!declarations.has(routeKey(fact))) {
+      findings.push(makeFinding("HTTP-012", fact, `Declare a Fastify route policy for ${routeMethod(fact)} ${routeUrl(fact)} in this file.`));
+    }
+  }
+  const unresolved = (facts?.unknown ?? []).filter((item) => item.reachable !== false);
+  for (const target of scope) {
+    if (facts?.entryObserved !== true) {
+      unknown.push(makeUnknown("HTTP-012", { path: target }, "The Fastify factory could not be observed; route coverage is unresolved."));
+    }
+    for (const item of unresolved) {
+      const localRoute = item.ruleIds?.includes("HTTP-012");
+      if (localRoute ? !inside(target, factPath(item)) :
+        !item.ruleIds?.some((ruleId) => ruleId === "HTTP-007" || ruleId === "HTTP-008")) continue;
+      unknown.push(makeUnknown("HTTP-012", { path: target }, `${item.path}:${item.line ?? 1}: ${item.reason}`));
+    }
+  }
+}
+
 function normalizePath(value) {
   const parts = slash(value).split("/");
   const normalized = [];
@@ -346,6 +386,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       "Create the declared Fastify application factory file."));
   }
   const declaredRoutes = new Map((contract.routes ?? []).map((route) => [declaredRouteKey(app, route), route]));
+  evaluateRouteCoverage(app, contract, facts, routeFacts, declaredRoutes, files, findings, unknown);
   for (const fact of routeFacts) {
     const location = resolveServerLocation(app, fact.path);
     if (hasRuleUnknown(facts, "HTTP-001", fact)) continue;

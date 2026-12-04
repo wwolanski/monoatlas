@@ -430,6 +430,112 @@ function writeStaticRoute(fixture, schema, { duplicate = false, dynamic = false 
   return { routeFile, pluginFile, contract };
 }
 
+function routePolicyWorkflow(fixture, cli) {
+  const configBefore = structuredClone(fixture.config);
+  const schema = generatedRouteSchema();
+  const { routeFile, contract } = writeStaticRoute(fixture, schema);
+  const routeScope = path.posix.dirname(routeFile);
+  const config = structuredClone(fixture.config);
+  const fastify = config.applications.api.architecture.fastify;
+  fastify.routes = fastify.routes.filter(({ kind }) => kind === "technical");
+  fastify.routeCoverage = { paths: [routeScope] };
+  saveYaml(fixture, config);
+  buildFixtureArtifacts(fixture);
+  const source = `server/${routeFile}`;
+  const inspectScope = cliCommand(cli, fixture.root, ["inspect", source]);
+  assert.ok(JSON.stringify(inspectScope).includes("HTTP-012"), "inspection exposes the selected route policy rule");
+  assertDiagnostic(cliCommand(cli, fixture.root, ["repo"], [0, 1]), "HTTP-012", source);
+  ruleControl(fixture, "HTTP-012", { enabled: false });
+  assert.ok(!cliCommand(cli, fixture.root, ["repo"], [0, 1]).diagnostics.some(({ ruleId }) => ruleId === "HTTP-012"));
+  ruleControl(fixture, "HTTP-012", { enabled: true, exceptions: [source] });
+  assert.ok(!cliCommand(cli, fixture.root, ["repo"], [0, 1]).diagnostics.some(({ ruleId }) => ruleId === "HTTP-012"));
+  ruleControl(fixture, "HTTP-012", { enabled: true, exceptions: [] });
+
+  const routesPath = ".repoatlas/config/server-routes.yaml";
+  write(fixture.root, routesPath, fixture.yaml.stringify(fastify.routes));
+  const main = fixture.yaml.parseDocument(fs.readFileSync(fixture.configPath, "utf8"));
+  const include = main.createNode("config/server-routes.yaml");
+  include.tag = "!include";
+  main.setIn(["applications", "api", "architecture", "fastify", "routes"], include);
+  const originalYaml = main.toString();
+  fs.writeFileSync(fixture.configPath, originalYaml);
+
+  const inspection = cliCommand(cli, fixture.root, ["routes", "api"]);
+  const row = inspection.routes.find(({ url }) => url === contract.url);
+  assert.equal(row.status, "new");
+  assert.deepEqual(row.proposal, contract);
+  const adopted = cliCommand(cli, fixture.root, ["routes", "api", "--adopt", `POST ${contract.url}`,
+    "--expected-fingerprint", inspection.fingerprint, "--save", "routes-acceptance-plan.json"]);
+  assert.equal(adopted.plan.status, "reviewable");
+  assert.equal(cliCommand(cli, fixture.root, ["apply", "routes-acceptance-plan.json", "--dry-run"]).status, "dry-run");
+  const file = path.join(fixture.root, source);
+  const originalSource = fs.readFileSync(file, "utf8");
+  const fragment = path.join(fixture.root, routesPath);
+  const fragmentBefore = fs.readFileSync(fragment, "utf8");
+  fs.writeFileSync(file, `${originalSource}\n// Changed after review.\n`);
+  assert.equal(cliCommand(cli, fixture.root, ["apply", "routes-acceptance-plan.json"], [1]).status, "rejected");
+  assert.equal(fs.readFileSync(fragment, "utf8"), fragmentBefore);
+  fs.writeFileSync(file, originalSource);
+  const applied = cliCommand(cli, fixture.root, ["apply", "routes-acceptance-plan.json"], [0, 1]);
+  assert.equal(applied.status, "completed", JSON.stringify({
+    issues: applied.issues, diagnostics: applied.verification.diagnostics, errors: applied.verification.errors,
+  }));
+  assert.equal(fs.readFileSync(fixture.configPath, "utf8"), originalYaml);
+  assert.deepEqual(fixture.yaml.parse(fs.readFileSync(fragment, "utf8")).at(-1), contract);
+  const appliedAgain = cliCommand(cli, fixture.root, ["apply", "routes-acceptance-plan.json"]);
+  assert.equal(appliedAgain.status, "completed");
+
+  const schemaFile = path.join(path.dirname(file), "route-schema.ts");
+  fs.writeFileSync(schemaFile, `export const orderRouteSchema = ${JSON.stringify(generatedRouteSchema({ errors: false }))} as const;\n`);
+  buildFixtureArtifacts(fixture);
+  assertDiagnostic(cliCommand(cli, fixture.root, ["repo"], [0, 1]), "HTTP-006", source);
+  assert.deepEqual(fixture.yaml.parse(fs.readFileSync(fragment, "utf8")).at(-1).errors, contract.errors);
+  const afterRegression = cliCommand(cli, fixture.root, ["routes", "api"]);
+  assert.equal(afterRegression.routes.find(({ url }) => url === contract.url).weakens, true);
+  assert.ok(cliCommand(cli, fixture.root, ["routes", "api", "--adopt", `POST ${contract.url}`], [1]).errors.length);
+  const reviewedRemoval = cliCommand(cli, fixture.root, ["routes", "api", "--adopt-weaker", `POST ${contract.url}`]);
+  assert.equal(reviewedRemoval.plan.status, "reviewable");
+  assert.deepEqual(fixture.yaml.parse(fs.readFileSync(fragment, "utf8")).at(-1).errors, contract.errors);
+
+  const specification = "contracts/openapi.json";
+  jsonFile(fixture.appRoot, specification, {
+    openapi: "3.1.1", info: { title: "Orders", version: "1.0.0" },
+    paths: { "/orders/{orderId}": { post: {
+      parameters: [{ in: "path", name: "orderId", required: true, schema: { type: "string" } }],
+      responses: {
+        201: { description: "Created", content: { "application/json": { schema: { type: "object" } } } },
+        400: { description: "Invalid", content: { "application/json": { schema: { type: "object" } } } },
+        default: { description: "Other response" },
+      },
+    } } },
+  });
+  fs.writeFileSync(fragment, fragmentBefore);
+  main.setIn(["applications", "api", "architecture", "fastify", "openapi"], {
+    file: specification, prefix: "/v1", operations: [{
+      method: contract.method, url: contract.url, file: routeFile, kind: "business",
+    }],
+  });
+  fs.writeFileSync(fixture.configPath, main.toString());
+  const fromOpenApi = cliCommand(cli, fixture.root, ["routes", "api"]);
+  const imported = fromOpenApi.routes.find(({ url }) => url === contract.url);
+  assert.equal(imported.source, "openapi");
+  assert.equal(imported.proposal, null);
+  assert.deepEqual(imported.declaration.errors, contract.errors);
+  assert.ok(imported.issues.some((issue) => issue.includes("default")));
+  const openapiCheck = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assertDiagnostic(openapiCheck, "HTTP-006", source);
+  assert.ok(!openapiCheck.diagnostics.some(({ ruleId }) => ruleId === "HTTP-012"));
+  const configProposal = cliCommand(cli, fixture.root, ["config", "--proposal"]);
+  const authored = configProposal.proposal.applications.api.architecture.fastify;
+  assert.ok(!authored.openapiEvidence && !authored.routes.some(({ url }) => url === contract.url));
+  assert.ok(configProposal.model.applications.find(({ id }) => id === "api").architecture.fastify.routes
+    .some(({ url }) => url === contract.url));
+  saveYaml(fixture, configBefore);
+  record("route-policy-workflow", { rule: "HTTP-012", disabled: true, exception: true, staleRefused: true,
+    writes: [routesPath], repeatedApply: true, retainedErrorRequirement: "HTTP-006", weakeningRequiresExplicitReview: true,
+    openapi: "validated-3.1-input" });
+}
+
 async function staticContractAcceptance(fixture, cli, analyzer) {
   const file = `server/src/modules/${fixture.design.units[0]}/presentation/http/routes.ts`;
   const schema = generatedRouteSchema();
@@ -843,6 +949,7 @@ async function main() {
   assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/modules\/orders\/register-http\.ts/, "autoload module HTTP entry must remain covered by Knip");
   record("S091", { tool: "knip", plantedUnused: plantedPath, autoloadEntriesCovered: true, knipExitCode: knipResult.status, ...autoloadChecks });
 
+  routePolicyWorkflow(noStarters, installed.cli);
   await staticContractAcceptance(example, installed.cli, analyzer);
 
   evidence.scratch = keepScratch ? scratch : "removed-on-exit";

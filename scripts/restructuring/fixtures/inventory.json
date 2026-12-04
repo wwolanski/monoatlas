@@ -1,6 +1,6 @@
 {
   "apiVersion": "repoatlas.restructuring-inventory/v1",
-  "sourceRevision": "8debc79abf9e6b36a6783ba575ff98d14d017c8a",
+  "sourceRevision": "f1a69556444b97ce1647736c93abc5a5a12b1bc4",
   "node": "v24.22.1",
   "sources": [
     {
@@ -126,7 +126,7 @@
     },
     {
       "source": "application/changes/monorepo-plan.js",
-      "sha256": "6b20aa1e39affc4af05a8436e90136fd055c5d259bb323a3cca4dd37f9df66a9",
+      "sha256": "290c221b27e980f5e97cc75eaf740025448a0e646c6df84cc9f7fc2c6be2b39e",
       "layer": "application",
       "owner": "changes",
       "milestone": "M5",
@@ -180,6 +180,17 @@
       ]
     },
     {
+      "source": "application/changes/plan-fastify-routes.js",
+      "sha256": "bdb60c44facda7cbd4ab5e74eecfbbe4dd6c4259352979ad6607347ee28b4be4",
+      "layer": "application",
+      "owner": "changes",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "application/changes/plan-fastify-routes.js"
+      ]
+    },
+    {
       "source": "application/changes/plan-feature-operations.js",
       "sha256": "975e2d29fc66b6debb0db3c3194cfa81b127efe8b2536bac2f9e8c3b9b0cc2c0",
       "layer": "application",
@@ -225,7 +236,7 @@
     },
     {
       "source": "application/changes/plan-monorepo-migration.js",
-      "sha256": "d3754fdb1acd29d1ab93d8d4c765b0c8861cd58f6682d21508916b6df8f44785",
+      "sha256": "f1af79a679cd70795b5a790d9b771bf4e49294801976c764c1e25888b26ca414",
       "layer": "application",
       "owner": "changes",
       "milestone": "M5",
@@ -247,7 +258,7 @@
     },
     {
       "source": "application/changes/plan-package-creation.js",
-      "sha256": "3043738a7b7f793b43ce44c9876eba988a56176bf96533e34952a37d5a33c027",
+      "sha256": "20e75bf25fc88ec80254fa4207a09b4cf81f3890510af43a034ed0037c887c32",
       "layer": "application",
       "owner": "changes",
       "milestone": "M5",
@@ -258,7 +269,7 @@
     },
     {
       "source": "application/changes/plan-repository-change.js",
-      "sha256": "972a679d2b4a432d67476123e7d0b3abb12e22b6e3c468e92218fdd806f85fe1",
+      "sha256": "2eac19ddb132032ee8210b4d2ba38436a1b0726340b2760e902dd0d17fa5ac11",
       "layer": "application",
       "owner": "changes",
       "milestone": "M5",
@@ -533,7 +544,7 @@
     },
     {
       "source": "composition/change-planning.js",
-      "sha256": "4baef38363f28e307230c22fd33869f40c201b28a063bd3298dbf497272a7d1c",
+      "sha256": "d0301ff12ffa9b11edbfb1a589b7ab7f23fc925af5ce88e612370be4d79648da",
       "layer": "composition",
       "owner": "composition",
       "milestone": "M5",
@@ -573,6 +584,17 @@
       "operation": "retained",
       "targets": [
         "composition/decision-preview.js"
+      ]
+    },
+    {
+      "source": "composition/fastify-routes.js",
+      "sha256": "c4c0448d89836fc5b79a534d20c452c29275663acc6a9c87049a5a2dd1792321",
+      "layer": "composition",
+      "owner": "composition",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "composition/fastify-routes.js"
       ]
     },
     {
@@ -786,7 +808,7 @@
     },
     {
       "source": "composition/workspace-server-analysis.js",
-      "sha256": "2c79f149d3093b623d99ecf254831505d077b59ed697c5bf1324f083fb484cd9",
+      "sha256": "0fd437a6dc6c045ac358633ff2bed0a280db83f4d48446e568a45f758d356aab",
       "layer": "composition",
       "owner": "composition",
       "milestone": "M5",
@@ -1105,7 +1127,7 @@
     },
     {
       "source": "domain/architecture/fastify-config.js",
-      "sha256": "3c804c9f9a4e9455f0f180c3550e74cc6ed6c3f1e2e72e43ac1761e39b2563c2",
+      "sha256": "c651b8f6c20052bae2d22b12f95b81ad537063ab3a816601c034222f55d034c6",
       "layer": "domain",
       "owner": "architecture",
       "milestone": "M5",
@@ -1116,13 +1138,24 @@
     },
     {
       "source": "domain/architecture/fastify-contract.js",
-      "sha256": "e5b43016af5228a23d5b7a4ab4d7450db7d5cf629028a11aedf0764f640bc755",
+      "sha256": "126ea96a5498787831d4d98b8bad016d0874e5a140c001e7d48adfb0d6aec507",
       "layer": "domain",
       "owner": "architecture",
       "milestone": "M5",
       "operation": "retained",
       "targets": [
         "domain/architecture/fastify-contract.js"
+      ]
+    },
+    {
+      "source": "domain/architecture/fastify-route-inspection.js",
+      "sha256": "fd494d837efe52a2e09cc5344a2f012ba097ae1137c8b1cac11beb8fb293bd2b",
+      "layer": "domain",
+      "owner": "architecture",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "domain/architecture/fastify-route-inspection.js"
       ]
     },
     {
@@ -1259,7 +1292,7 @@
     },
     {
       "source": "domain/architecture/model.d.ts",
-      "sha256": "382d7b59c8d3887d455672f8942515e86b41e6b8e13c678718a3e30cc2b3650d",
+      "sha256": "2087a449f5b49f59e18d96c762c86e7feb75981fd0c21497df212e75d0d37325",
       "layer": "domain",
       "owner": "architecture",
       "milestone": "M3",
@@ -2227,7 +2260,7 @@
     },
     {
       "source": "domain/rules/registry/architecture/fastify.js",
-      "sha256": "ec978eb5ff3e7f4fb72a1f0ba85ffe98c5ae1aa1d467ef25d2e109513f4df420",
+      "sha256": "42c7b4d9cf17369c4f9c0c7028d861d4e11bc665c40870be9b83a89a74a62079",
       "layer": "domain",
       "owner": "rules",
       "milestone": "M5",
@@ -3261,7 +3294,7 @@
     },
     {
       "source": "infrastructure/configuration/configuration-files.js",
-      "sha256": "7337ab31a396eb30faec1ca8e50659f73657f206ae652c6af85682d2ad56fa10",
+      "sha256": "6ccfc4fc62c142bdea15babd6ce6da87d22740ecd2b3cc1aac26270ef55c1898",
       "layer": "infrastructure",
       "owner": "configuration",
       "milestone": "M5",
@@ -3279,6 +3312,17 @@
       "operation": "retained",
       "targets": [
         "infrastructure/configuration/load-config.js"
+      ]
+    },
+    {
+      "source": "infrastructure/configuration/openapi-contracts.js",
+      "sha256": "bad402dcb66721c9b96127ba10936b04d98f2e18d4b98710e78d89e35b8df568",
+      "layer": "infrastructure",
+      "owner": "configuration",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "infrastructure/configuration/openapi-contracts.js"
       ]
     },
     {
@@ -4658,7 +4702,7 @@
     },
     {
       "source": "infrastructure/generation/system-runtime.js",
-      "sha256": "b744c6f672e011443aea3df4850d71a03044f8e8953f5f5df13490922b10a1b3",
+      "sha256": "fab2aadf1ed1d7339314c79783b1396531074abca66bcff90a657be6affc6be3",
       "layer": "infrastructure",
       "owner": "generation",
       "milestone": "M5",
@@ -4680,7 +4724,7 @@
     },
     {
       "source": "infrastructure/generation/system-server-runtime.js",
-      "sha256": "c0e52873dfe82c2adb38119b01d25b2e6790cf580e3d9f86ebebefeab288f8ca",
+      "sha256": "9848eeaeecce84001c8517df8c5ad74cc7fef193c3a70cd67656e7a7ac644e77",
       "layer": "infrastructure",
       "owner": "generation",
       "milestone": "M5",
@@ -4691,7 +4735,7 @@
     },
     {
       "source": "infrastructure/generation/system-server-test-source.js",
-      "sha256": "e6b64efb49c7b0ca089e79ae1c543a720d9a8e9f86459746ba69ac5e249cded3",
+      "sha256": "3c0346ff039bc7d0ddd0fd8cc298d5fc2442e5d009ab50159d64fb04a629f9ad",
       "layer": "infrastructure",
       "owner": "generation",
       "milestone": "M5",
@@ -4944,7 +4988,7 @@
     },
     {
       "source": "infrastructure/repository/fastify-facts.js",
-      "sha256": "3c75e3de1d3477914b47e6eecfda561c85d2ed8329d461a7c7594b19d22faa29",
+      "sha256": "ace4e89185277c51d8fbd6be9c20447fb741cdca445c78285fd3125180910a5e",
       "layer": "infrastructure",
       "owner": "repository",
       "milestone": "M5",
@@ -5336,6 +5380,17 @@
       "operation": "retained",
       "targets": [
         "infrastructure/repository/server-runtime-facts.js"
+      ]
+    },
+    {
+      "source": "infrastructure/repository/server-source-files.js",
+      "sha256": "240d7cbea87b49d079e36e89f1496ee50726e1052de6acf97fd43e5db40ee645",
+      "layer": "infrastructure",
+      "owner": "repository",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "infrastructure/repository/server-source-files.js"
       ]
     },
     {
@@ -5747,7 +5802,7 @@
     },
     {
       "source": "infrastructure/workspace/change-execution.js",
-      "sha256": "c13fb0c90fbef05c266cd5fa1550a0a36b58a5dab598fbc846ff19e9cb81fa20",
+      "sha256": "af30fb462825f1d47874bd451b755fbddbfefe16bc97604a005d92d2242982a1",
       "layer": "infrastructure",
       "owner": "workspace",
       "milestone": "M5",
@@ -5758,7 +5813,7 @@
     },
     {
       "source": "infrastructure/workspace/change-journal.js",
-      "sha256": "cce0356ea1442aa431c2dd07217a25c583af21f7bbb793646461f2ef13b82077",
+      "sha256": "17abbfca40ddc6f70eaeb3373401e062c00bcc727aa2fc813cedab41e2fadac7",
       "layer": "infrastructure",
       "owner": "workspace",
       "milestone": "M5",
@@ -5857,7 +5912,7 @@
     },
     {
       "source": "public/architecture.d.ts",
-      "sha256": "77318cab9f087906d562f9c1f4bfb83d99d9738854ab47346861dbf9a6416d47",
+      "sha256": "e9af5fe314beacb9d5badca0cd5f6fd9f4fc4108b40e07fea9af16a251c1d0f8",
       "layer": "public",
       "owner": "public",
       "milestone": "M3",
@@ -5930,6 +5985,28 @@
       "operation": "retained",
       "targets": [
         "public/extension.js"
+      ]
+    },
+    {
+      "source": "public/http.d.ts",
+      "sha256": "5808ab67890f723a4fe1737c7780246972ce52607cf5cd53c870f8c6894f21d1",
+      "layer": "public",
+      "owner": "public",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "public/http.d.ts"
+      ]
+    },
+    {
+      "source": "public/http.js",
+      "sha256": "d559749f9f3dd1864de276a356f19560260a09c4c5af77a7bbf81d928ffd31de",
+      "layer": "public",
+      "owner": "public",
+      "milestone": "M5",
+      "operation": "retained",
+      "targets": [
+        "public/http.js"
       ]
     },
     {
@@ -6439,6 +6516,13 @@
       "typeOnly": false
     },
     {
+      "from": "application/changes/plan-fastify-routes.js",
+      "to": "application/changes/monorepo-plan.js",
+      "specifier": "#src/application/changes/monorepo-plan.js",
+      "line": 1,
+      "typeOnly": false
+    },
+    {
       "from": "application/changes/plan-feature-operations.js",
       "to": "application/changes/state-change-tasks.js",
       "specifier": "#src/application/changes/state-change-tasks.js",
@@ -6615,65 +6699,72 @@
     },
     {
       "from": "application/changes/plan-repository-change.js",
+      "to": "application/changes/plan-fastify-routes.js",
+      "specifier": "#src/application/changes/plan-fastify-routes.js",
+      "line": 4,
+      "typeOnly": false
+    },
+    {
+      "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-monorepo-additions.js",
       "specifier": "#src/application/changes/plan-monorepo-additions.js",
-      "line": 4,
+      "line": 5,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-monorepo-contract.js",
       "specifier": "#src/application/changes/plan-monorepo-contract.js",
-      "line": 5,
+      "line": 6,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-monorepo-migration.js",
       "specifier": "#src/application/changes/plan-monorepo-migration.js",
-      "line": 6,
+      "line": 7,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-monorepo-testing.js",
       "specifier": "#src/application/changes/plan-monorepo-testing.js",
-      "line": 7,
+      "line": 8,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-package-creation.js",
       "specifier": "#src/application/changes/plan-package-creation.js",
-      "line": 8,
+      "line": 9,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/plan-testing-system.js",
       "specifier": "#src/application/changes/plan-testing-system.js",
-      "line": 9,
+      "line": 10,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "application/changes/state-change-tasks.js",
       "specifier": "#src/application/changes/state-change-tasks.js",
-      "line": 10,
+      "line": 11,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "domain/architecture/canonical-json.js",
       "specifier": "#src/domain/architecture/canonical-json.js",
-      "line": 11,
+      "line": 12,
       "typeOnly": false
     },
     {
       "from": "application/changes/plan-repository-change.js",
       "to": "domain/architecture/seed-runtime-catalog.json",
       "specifier": "#src/domain/architecture/seed-runtime-catalog.json",
-      "line": 12,
+      "line": 13,
       "typeOnly": false
     },
     {
@@ -7392,37 +7483,44 @@
     },
     {
       "from": "composition/change-planning.js",
+      "to": "composition/fastify-routes.js",
+      "specifier": "#src/composition/fastify-routes.js",
+      "line": 8,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/change-planning.js",
       "to": "composition/monorepo-change-observation.js",
       "specifier": "#src/composition/monorepo-change-observation.js",
-      "line": 8,
+      "line": 9,
       "typeOnly": false
     },
     {
       "from": "composition/change-planning.js",
       "to": "composition/planning-catalog.js",
       "specifier": "#src/composition/planning-catalog.js",
-      "line": 9,
+      "line": 10,
       "typeOnly": false
     },
     {
       "from": "composition/change-planning.js",
       "to": "composition/server-seed.js",
       "specifier": "#src/composition/server-seed.js",
-      "line": 10,
+      "line": 11,
       "typeOnly": false
     },
     {
       "from": "composition/change-planning.js",
       "to": "infrastructure/repository/testing-system-inventory.js",
       "specifier": "#src/infrastructure/repository/testing-system-inventory.js",
-      "line": 11,
+      "line": 12,
       "typeOnly": false
     },
     {
       "from": "composition/change-planning.js",
       "to": "infrastructure/workspace/change-planning-operations.js",
       "specifier": "#src/infrastructure/workspace/change-planning-operations.js",
-      "line": 12,
+      "line": 13,
       "typeOnly": false
     },
     {
@@ -7556,6 +7654,104 @@
       "to": "domain/rules/rule-applications.js",
       "specifier": "#src/domain/rules/rule-applications.js",
       "line": 6,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "domain/architecture/canonical-json.js",
+      "specifier": "#src/domain/architecture/canonical-json.js",
+      "line": 1,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "domain/architecture/fastify-route-inspection.js",
+      "specifier": "#src/domain/architecture/fastify-route-inspection.js",
+      "line": 2,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "domain/architecture/server-architecture.js",
+      "specifier": "#src/domain/architecture/server-architecture.js",
+      "line": 3,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "domain/architecture/testing-system.js",
+      "specifier": "#src/domain/architecture/testing-system.js",
+      "line": 4,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "domain/configuration/resolve-config.js",
+      "specifier": "#src/domain/configuration/resolve-config.js",
+      "line": 5,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/configuration/configuration-files.js",
+      "specifier": "#src/infrastructure/configuration/configuration-files.js",
+      "line": 6,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/change-observation.js",
+      "specifier": "#src/infrastructure/repository/change-observation.js",
+      "line": 7,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/fastify-facts.js",
+      "specifier": "#src/infrastructure/repository/fastify-facts.js",
+      "line": 8,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/repository-root.js",
+      "specifier": "#src/infrastructure/repository/repository-root.js",
+      "line": 9,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/resolver-context.js",
+      "specifier": "#src/infrastructure/repository/resolver-context.js",
+      "line": 10,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/server-source-files.js",
+      "specifier": "#src/infrastructure/repository/server-source-files.js",
+      "line": 11,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/workspace-imports.js",
+      "specifier": "#src/infrastructure/repository/workspace-imports.js",
+      "line": 12,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/repository/workspace-inventory.js",
+      "specifier": "#src/infrastructure/repository/workspace-inventory.js",
+      "line": 13,
+      "typeOnly": false
+    },
+    {
+      "from": "composition/fastify-routes.js",
+      "to": "infrastructure/typescript/workspace-projects.js",
+      "specifier": "#src/infrastructure/typescript/workspace-projects.js",
+      "line": 14,
       "typeOnly": false
     },
     {
@@ -8736,8 +8932,8 @@
     },
     {
       "from": "composition/workspace-server-analysis.js",
-      "to": "infrastructure/repository/test-policy.js",
-      "specifier": "#src/infrastructure/repository/test-policy.js",
+      "to": "infrastructure/repository/server-source-files.js",
+      "specifier": "#src/infrastructure/repository/server-source-files.js",
       "line": 23,
       "typeOnly": false
     },
@@ -9201,6 +9397,27 @@
       "to": "domain/architecture/server-architecture.js",
       "specifier": "#src/domain/architecture/server-architecture.js",
       "line": 1,
+      "typeOnly": false
+    },
+    {
+      "from": "domain/architecture/fastify-route-inspection.js",
+      "to": "domain/architecture/canonical-json.js",
+      "specifier": "#src/domain/architecture/canonical-json.js",
+      "line": 1,
+      "typeOnly": false
+    },
+    {
+      "from": "domain/architecture/fastify-route-inspection.js",
+      "to": "domain/architecture/fastify-contract.js",
+      "specifier": "#src/domain/architecture/fastify-contract.js",
+      "line": 2,
+      "typeOnly": false
+    },
+    {
+      "from": "domain/architecture/fastify-route-inspection.js",
+      "to": "domain/architecture/server-architecture.js",
+      "specifier": "#src/domain/architecture/server-architecture.js",
+      "line": 3,
       "typeOnly": false
     },
     {
@@ -11805,6 +12022,13 @@
       "to": "domain/configuration/repository-config.js",
       "specifier": "#src/domain/configuration/repository-config.js",
       "line": 7,
+      "typeOnly": false
+    },
+    {
+      "from": "infrastructure/configuration/configuration-files.js",
+      "to": "infrastructure/configuration/openapi-contracts.js",
+      "specifier": "#src/infrastructure/configuration/openapi-contracts.js",
+      "line": 8,
       "typeOnly": false
     },
     {
@@ -15437,14 +15661,14 @@
       "from": "infrastructure/repository/fastify-facts.js",
       "to": "domain/architecture/server-architecture.js",
       "specifier": "#src/domain/architecture/server-architecture.js",
-      "line": 6,
+      "line": 7,
       "typeOnly": false
     },
     {
       "from": "infrastructure/repository/fastify-facts.js",
       "to": "infrastructure/repository/module-specifier-resolver.js",
       "specifier": "#src/infrastructure/repository/module-specifier-resolver.js",
-      "line": 7,
+      "line": 8,
       "typeOnly": false
     },
     {
@@ -15788,6 +16012,27 @@
       "to": "infrastructure/repository/module-specifier-resolver.js",
       "specifier": "#src/infrastructure/repository/module-specifier-resolver.js",
       "line": 6,
+      "typeOnly": false
+    },
+    {
+      "from": "infrastructure/repository/server-source-files.js",
+      "to": "domain/architecture/server-architecture.js",
+      "specifier": "#src/domain/architecture/server-architecture.js",
+      "line": 3,
+      "typeOnly": false
+    },
+    {
+      "from": "infrastructure/repository/server-source-files.js",
+      "to": "domain/configuration/ignored-path.js",
+      "specifier": "#src/domain/configuration/ignored-path.js",
+      "line": 4,
+      "typeOnly": false
+    },
+    {
+      "from": "infrastructure/repository/server-source-files.js",
+      "to": "infrastructure/repository/test-policy.js",
+      "specifier": "#src/infrastructure/repository/test-policy.js",
+      "line": 5,
       "typeOnly": false
     },
     {
@@ -16702,30 +16947,37 @@
     },
     {
       "from": "public/architecture.d.ts",
-      "to": "composition/decision-preview.js",
-      "specifier": "#src/composition/decision-preview.js",
-      "line": 193,
+      "to": "domain/architecture/model.d.ts",
+      "specifier": "#src/domain/architecture/model.js",
+      "line": 190,
       "typeOnly": true
     },
     {
       "from": "public/architecture.d.ts",
       "to": "composition/decision-preview.js",
       "specifier": "#src/composition/decision-preview.js",
-      "line": 195,
+      "line": 194,
+      "typeOnly": true
+    },
+    {
+      "from": "public/architecture.d.ts",
+      "to": "composition/decision-preview.js",
+      "specifier": "#src/composition/decision-preview.js",
+      "line": 196,
       "typeOnly": true
     },
     {
       "from": "public/architecture.d.ts",
       "to": "domain/rules/rule-applications.js",
       "specifier": "#src/domain/rules/rule-applications.js",
-      "line": 196,
+      "line": 197,
       "typeOnly": true
     },
     {
       "from": "public/architecture.d.ts",
       "to": "domain/architecture/model.d.ts",
       "specifier": "#src/domain/architecture/model.js",
-      "line": 207,
+      "line": 208,
       "typeOnly": true
     },
     {
@@ -17209,6 +17461,20 @@
       "to": "infrastructure/repository/rule-controls.js",
       "specifier": "#src/infrastructure/repository/rule-controls.js",
       "line": 4,
+      "typeOnly": false
+    },
+    {
+      "from": "public/http.d.ts",
+      "to": "domain/architecture/repository-model.js",
+      "specifier": "#src/domain/architecture/repository-model.js",
+      "line": 1,
+      "typeOnly": true
+    },
+    {
+      "from": "public/http.js",
+      "to": "composition/fastify-routes.js",
+      "specifier": "#src/composition/fastify-routes.js",
+      "line": 1,
       "typeOnly": false
     },
     {
@@ -18413,6 +18679,23 @@
           "kind": "function",
           "callStyle": "sync",
           "targetSubpath": "./eslint"
+        }
+      ]
+    },
+    {
+      "subpath": "./http",
+      "conditions": [
+        "default"
+      ],
+      "source": "./src/public/http.js",
+      "types": "./src/public/http.d.ts",
+      "cwdSensitive": false,
+      "exports": [
+        {
+          "name": "inspectFastifyRoutes",
+          "kind": "function",
+          "callStyle": "sync",
+          "targetSubpath": "./http"
         }
       ]
     },

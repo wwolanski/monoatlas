@@ -1,7 +1,7 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
-export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
+export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
 export const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
 export function assertChangeFields(change, fields, required = fields) {
@@ -91,10 +91,13 @@ function needsInstallation(context, operation) {
 
 export function finishMonorepoPlan(context, { change, scope, summary = {}, impact, limitations = [], verification = {},
   observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
-  configurationFirst = false }) {
+  configurationFirst = false, forceConfigurationFilePatch = false }) {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, configuration, target, root, operations, tasks, blockers, observed } = context;
-  if (configuration.files.size > 1) {
+  const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
+    Array.isArray(application.architecture?.fastify?.openapiEvidence?.importedRoutes));
+  const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection || forceConfigurationFilePatch;
+  if (patchConfigurationFiles) {
     for (const file of configuration.files.keys()) {
       if (!observed.has(file)) observed.set(file, adapter.observeChangePath(root, file));
     }
@@ -105,7 +108,7 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   if (configurationPaths.length) {
     const operation = { kind: "update-config", path: ".repoatlas/config.yaml",
       automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
-    if (configuration.files.size > 1) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target).map(({ path, expected }) => ({
+    if (patchConfigurationFiles) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target).map(({ path, expected }) => ({
       path,
       sourceFingerprint: adapter.contentFingerprint(expected),
     }));

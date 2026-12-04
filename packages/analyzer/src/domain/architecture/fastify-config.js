@@ -16,6 +16,34 @@ export const fastifyConfigSchema = object({
     success: responses(200, 399), errors: responses(400, 599),
   }) },
 });
+fastifyConfigSchema.properties.routeCoverage = object({
+  paths: { type: "array", minItems: 1, uniqueItems: true, items: text },
+});
+fastifyConfigSchema.properties.openapi = object({
+  file: text,
+  prefix: { type: "string", pattern: "^(?:/(?:[^/:*{}]+(?:/[^/:*{}]+)*)?)?$" },
+  operations: { type: "array", minItems: 1, uniqueItems: true, items: object({
+    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"] },
+    url: { type: "string", pattern: "^/" },
+    file: text,
+    kind: { enum: ["technical", "business"] },
+  }) },
+});
+fastifyConfigSchema.properties.openapiEvidence = object({
+  file: text,
+  fingerprint: text,
+  limitations: { type: "array", items: object({
+    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"] },
+    url: { type: "string", pattern: "^/" },
+    reason: text,
+  }) },
+  importedRoutes: { type: "array", items: object({
+    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"] },
+    url: { type: "string", pattern: "^/" },
+    file: text,
+    kind: { enum: ["technical", "business"] },
+  }) },
+});
 
 const relative = (value, glob = false) => typeof value === "string" && value.length > 0 &&
   !/[\\:]/.test(value) && (glob || !/[*?{}\u005B\u005D]/.test(value)) &&
@@ -38,6 +66,28 @@ export function validateFastifyConfig(architecture, units) {
   for (const [index, file] of config.autoloadEntries.entries()) if (!relative(file, true)) issue(`autoloadEntries.${index}`, "Discovery entries must stay inside the application.");
   if (config.registration === "explicit" && config.autoloadEntries.length) issue("autoloadEntries", "Explicit registration does not declare autoload entries.");
   if (config.registration === "autoload" && !config.autoloadEntries.length) issue("autoloadEntries", "Autoload requires explicit discovery entries for the tool graph.");
+  for (const [index, scopePath] of (config.routeCoverage?.paths ?? []).entries()) {
+    const source = architecture.directories.source;
+    if (!relative(scopePath) || scopePath !== source && !scopePath.startsWith(`${source}/`)) {
+      issue(`routeCoverage.paths.${index}`, "Use an application-relative file or directory within the source tree.");
+    }
+  }
+  const mappedOperations = new Set();
+  for (const [index, operation] of (config.openapi?.operations ?? []).entries()) {
+    const key = `${operation.method}:${operation.url}`;
+    if (mappedOperations.has(key)) issue(`openapi.operations.${index}`, "Map each OpenAPI operation exactly once.");
+    mappedOperations.add(key);
+    if (!relative(operation.file) || !operation.file.startsWith(`${architecture.directories.source}/`)) {
+      issue(`openapi.operations.${index}.file`, `Declare a normalized application-relative source file under ${architecture.directories.source}/.`);
+    }
+    if (typeof operation.url !== "string" || !operation.url.startsWith("/") || operation.url.includes("*")) {
+      issue(`openapi.operations.${index}.url`, "Use the complete normalized Fastify route URL for this OpenAPI operation.");
+    }
+  }
+  if (config.openapi && (typeof config.openapi.prefix !== "string" || config.openapi.prefix !== "" &&
+      (!config.openapi.prefix.startsWith("/") || config.openapi.prefix.endsWith("/") || /[:*{}]/.test(config.openapi.prefix)))) {
+    issue("openapi.prefix", "Declare an explicit absolute route prefix without a trailing slash or dynamic segments.");
+  }
   const keys = new Set();
   for (const [index, route] of config.routes.entries()) {
     if (!relative(route.file)) issue(`routes.${index}.file`, "Route files must be normalized application-relative source paths.");

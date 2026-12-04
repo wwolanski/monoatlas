@@ -187,6 +187,7 @@ export interface RepositorySeedProject {
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
 export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
 export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/domain/architecture/model.js";
+export type { ConfigureFastifyRoutesChangeRequest } from "#src/domain/architecture/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */
 export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
   options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;

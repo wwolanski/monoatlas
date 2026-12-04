@@ -56,7 +56,7 @@ export function runConfigCommand({ command = "config", root, repositoryRoot, for
   }
   try {
     const resolved = resolveRepositoryConfig(state.parsed, state.directory);
-    const proposal = state.parsed;
+    const proposal = state.authored ?? state.parsed;
     const result = {
       apiVersion,
       command,

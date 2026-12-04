@@ -5,6 +5,7 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
+import { resolveOpenApiContracts } from "#src/infrastructure/configuration/openapi-contracts.js";
 
 const includeTag = "!include";
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -52,7 +53,7 @@ function inspectNodes(document, value, { trackAliases = false } = {}) {
 }
 
 /** Assemble the same explicit contract from one document or referenced fragments. */
-export function readConfigurationFiles(readSource) {
+export function readConfigurationFiles(readSource, { root } = {}) {
   const files = new Map();
   function read(file, keys) {
     if (files.has(file)) throw new Error(`${file}: configuration fragments may only be included once.`);
@@ -78,7 +79,9 @@ export function readConfigurationFiles(readSource) {
     }
     return file === CONFIG_FILE_NAME ? parsed ?? {} : parsed;
   }
-  return { parsed: read(CONFIG_FILE_NAME, []), files };
+  const parsed = read(CONFIG_FILE_NAME, []);
+  if (root) resolveOpenApiContracts(parsed, root);
+  return { parsed, files, ...(root ? { root } : {}) };
 }
 
 export function loadConfigurationFiles(root) {
@@ -106,7 +109,7 @@ export function loadConfigurationFiles(root) {
       if (error.code === "ENOENT") return undefined;
       throw new Error(`could not be read: ${error.message}`, { cause: error });
     }
-  });
+  }, { root });
 }
 
 export function configurationFileForPath(configuration, keys) {
@@ -180,11 +183,28 @@ function patchDocument(entry, target) {
   return document.toString();
 }
 
+export function stripOpenApiProjection(configuration) {
+  const output = copyValue(configuration);
+  for (const application of Object.values(output.applications ?? {})) {
+    if (!record(application) || !record(application.architecture)) continue;
+    const fastify = application.architecture.fastify;
+    const importedRoutes = fastify?.openapiEvidence?.importedRoutes;
+    if (!Array.isArray(importedRoutes)) continue;
+    const imported = new Set(importedRoutes.filter(record).map(({ method, url, file, kind }) => JSON.stringify([method, url, file, kind])));
+    fastify.routes = (fastify.routes ?? []).filter((route) => !imported.has(JSON.stringify([
+      route?.method, route?.url, route?.file, route?.kind,
+    ])));
+    delete fastify.openapiEvidence;
+  }
+  return output;
+}
+
 /** Route reviewed values to their physical files and prove the resulting contract. */
 export function patchConfigurationFiles(configuration, target) {
+  const targetForWrites = stripOpenApiProjection(target);
   const writes = [];
   for (const [file, entry] of configuration.files) {
-    const value = valueAtPath(target, entry.keys);
+    const value = valueAtPath(targetForWrites, entry.keys);
     if (value === undefined) continue;
     const localTarget = copyValue(value);
     for (const { keys } of entry.includes) {
@@ -196,7 +216,8 @@ export function patchConfigurationFiles(configuration, target) {
     writes.push({ path: file, contents: patchDocument(entry, localTarget), expected: entry.source });
   }
   const patched = new Map(writes.map(({ path, contents }) => [path, contents]));
-  const { parsed } = readConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source);
+  const { parsed } = readConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source,
+    configuration.root ? { root: configuration.root } : {});
   if (!equal(parsed, target)) throw new Error("Configuration update would change fields outside the selected scope.");
   return writes;
 }

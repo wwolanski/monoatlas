@@ -95,6 +95,9 @@ export function planPackageCreation({ root, change } = {}, operations) {
   if (configState.kind !== "file") throw new TypeError("Package creation requires .repoatlas/config.yaml as a regular file.");
   const configuration = operations.loadConfigurationFiles(repositoryRoot);
   const { parsed } = configuration;
+  const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
+    Array.isArray(application.architecture?.fastify?.openapiEvidence?.importedRoutes));
+  const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection;
   const resolved = resolveRepositoryConfig(parsed, repositoryRoot);
   const rendered = renderPackageBlueprint(change);
   const targetContract = structuredClone(parsed);
@@ -118,7 +121,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
     return observed.get(relative);
   };
   observed.set(configPath, configState);
-  if (configuration.files.size > 1) {
+  if (patchConfigurationFiles) {
     for (const file of configuration.files.keys()) {
       if (file !== configPath) observed.set(file, operations.observeChangePath(repositoryRoot, file));
     }
@@ -362,7 +365,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
   if (configurationChanged) {
     const operation = { kind: "update-config", path: configPath, automatic: true,
       reason: { code: "package-model-addition", message: "Add only the explicitly requested package and workspace declarations to the repository model." } };
-    if (configuration.files.size > 1) operation.configurationFiles = operations.patchConfigurationFiles(configuration, targetContract).map(({ path, expected }) => ({
+    if (patchConfigurationFiles) operation.configurationFiles = operations.patchConfigurationFiles(configuration, targetContract).map(({ path, expected }) => ({
       path,
       sourceFingerprint: operations.contentFingerprint(expected),
     }));

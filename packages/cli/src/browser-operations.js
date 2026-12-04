@@ -5,6 +5,7 @@ import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 const helpOption = { description: "Show help for this command.", kind: "boolean", repeatable: false };
 const analysisCommands = new Set(["check", "lint", "repo", "typecheck", "dead-code"]);
 const repeatableArchitectureOptions = new Set(["--preset", "--layer", "--decision", "--feature-decision", "--extension"]);
+const repeatableRouteOptions = new Set(["--adopt", "--adopt-weaker"]);
 
 function optionKind(flag, option) {
   if (!option.value) return "boolean";
@@ -22,7 +23,8 @@ function normalizeOptions(source, commandName) {
       ...(option.value ? { value: option.value } : {}),
       description: option.description,
       repeatable: analysisCommands.has(commandName) && ["--owner", "--affected"].includes(flag)
-        || ["seed", "reference"].includes(commandName) && repeatableArchitectureOptions.has(flag),
+        || ["seed", "reference"].includes(commandName) && repeatableArchitectureOptions.has(flag)
+        || commandName === "routes" && repeatableRouteOptions.has(flag),
       kind,
       ...(kind === "choice" ? { choices: option.value.split("|") } : {}),
     }];

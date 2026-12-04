@@ -98,6 +98,20 @@ function inspectOriginalFile(root, relative, step) {
   }
 }
 
+function assertFastifyRouteInputs(root, plan) {
+  if (plan.change?.kind !== "configure-fastify-routes") return;
+  for (const input of plan.monorepoChange?.inspectionInputs ?? []) {
+    if (typeof input?.path !== "string" || !/^sha256:[a-f0-9]{64}$/.test(input.fingerprint ?? "")) {
+      throw new Error("Fastify route plan has an invalid source precondition. Recompute and review the plan.");
+    }
+    assertSafeWriteTargets(root, [input.path]);
+    const current = observeChangePath(root, input.path);
+    if (current.kind !== "file" || current.fingerprint !== input.fingerprint) {
+      throw new Error(`Fastify route evidence changed before writing: ${input.path}. Preserve it and recompute the plan.`);
+    }
+  }
+}
+
 function removeOriginalBackup(root, step, { dryRun = false } = {}) {
   if (!step.stage) return;
   if (observeChangePath(root, step.path).kind !== "missing") {
@@ -182,6 +196,7 @@ function restoreOriginalFile(root, state, step) {
 
 export function commitChangeStep(root, state, index) {
   const step = state.journal.steps[index];
+  assertFastifyRouteInputs(root, state.journal.plan);
   if (step.kind === "remove-file") {
     assertSafeWriteTargets(root, [step.path, stagePath(state.journal.plan, index)]);
     const target = path.join(root, step.path);

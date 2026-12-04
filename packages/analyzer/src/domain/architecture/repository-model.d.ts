@@ -37,6 +37,12 @@ export interface FastifyArchitectureConfig {
   readonly entry: { readonly file: string; readonly export: string };
   readonly modules: Readonly<Record<string, string>>;
   readonly autoloadEntries: readonly string[];
+  readonly routeCoverage?: { readonly paths: readonly string[] };
+  readonly openapi?: {
+    readonly file: string;
+    readonly prefix: string;
+    readonly operations: readonly Pick<FastifyArchitectureConfig["routes"][number], "method" | "url" | "file" | "kind">[];
+  };
   readonly routes: readonly {
     readonly file: string; readonly kind: "technical" | "business";
     readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH" | "TRACE";

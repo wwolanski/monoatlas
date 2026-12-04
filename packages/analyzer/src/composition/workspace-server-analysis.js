@@ -20,10 +20,9 @@ import { collectServerPortAdapterFacts, serverPortAdapterReferences } from "#src
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { collectServerRuntimeFacts } from "#src/infrastructure/repository/server-runtime-facts.js";
-import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
+import { selectServerSourceFiles } from "#src/infrastructure/repository/server-source-files.js";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 
-const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 function selectedApplications(applications, analysisScope) {
   if (!analysisScope || analysisScope.full) return applications;
   const selected = new Set(analysisScope.selectedWorkspaceIds ?? []);
@@ -73,7 +72,7 @@ function relevantGraphUnknown(graph, app, eligibleFiles) {
 function unknownAppliesToRule(entry, application) {
   const ruleIds = entry.ruleIds ?? (entry.ruleId ? [entry.ruleId] : entry.rule ? [entry.rule] : null);
   if (ruleIds && !ruleIds.includes(application.ruleId)) return false;
-  if (["HTTP-007", "HTTP-008", "HTTP-011"].includes(application.ruleId) && entry.reachable === false) return false;
+  if (["HTTP-007", "HTTP-008", "HTTP-011", "HTTP-012"].includes(application.ruleId) && entry.reachable === false) return false;
   const file = entry.path ?? entry.file;
   const paths = application.paths ?? [];
   const owner = entry.repositoryOwner ?? entry.owner;
@@ -138,11 +137,9 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
 
   for (const app of applications) {
     const owner = app.owner ?? { kind: "application", applicationId: app.id, workspaceId: app.workspaceId };
-    const ownerFiles = inventory.files.filter((file) => file.owner?.applicationId === app.id &&
-      ["application", "business-unit"].includes(file.owner.kind) && file.workspaceId === app.workspaceId &&
-      inside(app.root, file.path) && SOURCE_EXTENSIONS.has(path.extname(file.path).toLowerCase()) &&
-      !isIgnoredPath(file.path, tooling.ignores ?? []));
-    const files = [...new Set(ownerFiles.map((file) => file.path))].sort();
+    const { ownerFiles, files, testPaths, testOwners, testFiles, productionFiles } = selectServerSourceFiles({
+      root: repositoryRoot, app, inventory, tooling, testingSystem,
+    });
     const applicationsForRules = serverRuleApplications(app);
     const eligibleFiles = new Set(files);
     const appUnknown = relevantGraphUnknown(graph, app, eligibleFiles).map((entry) => ({ ...entry, applicationId: app.id }));
@@ -152,29 +149,6 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     let fastifyFacts = { routes: [], registrations: [], lifecycle: [], unknown: [], errors: [] };
     let fastifyEvaluation = { findings: [], unknown: [] };
     let knipFacts = { entries: undefined, unknown: [], errors: [] };
-    const testsRoot = app.paths?.tests ?? joinWorkspacePath(app.root, app.architecture?.directories?.tests ?? "tests");
-    const testing = { ...tooling.testing, roots: [...(tooling.testing?.roots ?? [])] };
-    if (!testingSystem) {
-      for (const testRoot of [testsRoot, `${testsRoot}/modules`]) {
-        if (!testing.roots.some((entry) => entry.path === testRoot || entry.ownership === "external" && inside(entry.path, testRoot))) {
-          testing.roots.push({ path: testRoot, ownership: "mirrored" });
-        }
-      }
-    }
-    const testSettings = testingSystem
-      ? { root: repositoryRoot, testingSystem }
-      : { root: repositoryRoot, testing, paths: { tests: testsRoot,
-        features: app.paths?.units ?? joinWorkspacePath(app.root, app.architecture?.directories?.units ?? "src/modules") } };
-    const classifications = new Map(ownerFiles.map((file) => [file.path,
-      classifyTestFile(path.resolve(repositoryRoot, file.path), testSettings, repositoryRoot)]));
-    const testPaths = ownerFiles.filter((file) => file.testOnly || classifications.get(file.path)).map((file) => file.path);
-    const testOwners = Object.fromEntries(testPaths.map((file) => {
-      const classification = classifications.get(file);
-      const unit = classification?.kind === "module" ? app.units.find((unit) => unit.id === classification.feature.name) : null;
-      return [file, unit?.id ?? null];
-    }));
-    const testFiles = new Set(testPaths);
-    const productionFiles = files.filter((file) => !testFiles.has(file));
     const requiredFiles = applicationsForRules.filter(({ filePresence }) => filePresence).flatMap(({ paths }) => paths);
     const ignoredRequiredFiles = requiredFiles.filter((file) => isIgnoredPath(file, tooling.ignores ?? []));
 
@@ -333,6 +307,10 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
           paths: scopedFiles, description: `Server architecture ${application.activation} for ${app.id}.`,
           ...(finalStatus === "failed" ? { error: "One or more owned source files could not be read or parsed." } : {}) }));
       }
+      const openapi = app.architecture.fastify?.openapiEvidence;
+      const openapiUnknown = (openapi?.limitations ?? []).map(({ method, url, reason }) => ({
+        path: joinWorkspacePath(app.root, openapi.file), applicationId: app.id, method, url, reason,
+      }));
       const appEvidenceUnknown = [
         ...appUnknown,
         ...sourceUnknown,
@@ -342,12 +320,13 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         ...runtime.unknown.filter((entry) => isRuleEnabled({ ...tooling.rules, ...app.rules }, entry.ruleId, entry.path, { root: repositoryRoot }))
           .map((entry) => ({ ...entry, applicationId: app.id })),
         ...[...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].map((entry) => ({ ...entry, applicationId: app.id })),
+        ...openapiUnknown,
       ];
       unknown.push(...appEvidenceUnknown);
       appResults.push({ id: app.id, owner, status: effectFacts.errors.length || fastifyFacts.errors.length || knipFacts.errors.length || runtimeFacts.errors.length ? "error"
         : appEvidenceUnknown.length || portsAndAdapters.status === "unknown" ? "unknown" : "observed",
         findings, unknown: appEvidenceUnknown,
-        ...(app.architecture.fastify ? { fastify: fastifyFacts } : {}),
+        ...(app.architecture.fastify ? { fastify: { ...fastifyFacts, ...(openapi ? { openapi } : {}) } } : {}),
         ...(app.architecture.schedule || runtimeFacts.schedule.registrations.length ? { schedule: runtimeFacts.schedule } : {}),
         ...(app.architecture.workers || runtimeFacts.workers.registrations.length ? { workers: runtimeFacts.workers } : {}) });
     } catch (error) {

@@ -167,14 +167,29 @@ function assertConfigurationBaseline(root, plan, replacements) {
       throw new Error(`Configuration source changed: ${expected.path}. Preserve it and recompute the plan.`);
     }
   }
-  const assembled = readConfigurationFiles(readSource);
+  const assembled = readConfigurationFiles(readSource, { root });
   if (contentFingerprint(canonicalJson(assembled.parsed)) !== plan.fingerprints.configuration) {
     throw new Error("Configuration baseline differs from the reviewed plan. Recompute and review the plan.");
   }
   return assembled;
 }
 
+function assertFastifyRouteInputs(root, plan) {
+  if (plan.change?.kind !== "configure-fastify-routes") return;
+  for (const input of plan.monorepoChange?.inspectionInputs ?? []) {
+    if (typeof input?.path !== "string" || !/^sha256:[a-f0-9]{64}$/.test(input.fingerprint ?? "")) {
+      throw new Error("Fastify route plan has an invalid source precondition. Recompute and review the plan.");
+    }
+    assertSafeWriteTargets(root, [input.path]);
+    const current = observeChangePath(root, input.path);
+    if (current.kind !== "file" || current.fingerprint !== input.fingerprint) {
+      throw new Error(`Fastify route evidence changed before writing: ${input.path}. Preserve it and recompute the plan.`);
+    }
+  }
+}
+
 export function makeSteps(root, plan) {
+  assertFastifyRouteInputs(root, plan);
   const baselines = new Map();
   const baseline = (relative, expectedFingerprint) => {
     if (!baselines.has(relative)) baselines.set(relative, baselineFile(root, relative));

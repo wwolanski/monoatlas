@@ -53,7 +53,11 @@ function renameServerModuleReferences(architecture, fromId, toId, fromPath, toPa
     delete fastify.modules[fromId];
   }
   if (fastify) {
-    fastify.routes = fastify.routes.map((route) => ({ ...route, file: replacePaths(route.file, fromPath, toPath) }));
+    const moveRoute = (route) => ({ ...route, file: replacePaths(route.file, fromPath, toPath) });
+    fastify.routes = fastify.routes.map(moveRoute);
+    if (fastify.routeCoverage) fastify.routeCoverage.paths = replacePaths(fastify.routeCoverage.paths, fromPath, toPath);
+    if (fastify.openapi) fastify.openapi.operations = fastify.openapi.operations.map(moveRoute);
+    if (fastify.openapiEvidence) fastify.openapiEvidence.importedRoutes = fastify.openapiEvidence.importedRoutes.map(moveRoute);
     fastify.autoloadEntries = fastify.autoloadEntries.map((entry) => replacePaths(entry, fromPath, toPath));
   }
   for (const { handler } of [...(schedule?.jobs ?? []), ...(workers?.consumers ?? [])]) {
@@ -95,6 +99,13 @@ function rename(context, change) {
   assertRepositoryPath(targetRoot);
   if (targetRoot !== source.root && context.observe(targetRoot).kind !== "missing") context.block("owner-root-collision", targetRoot, "Choose an absent owner root; existing files and directories remain user-owned.");
   const scope = { kind: change.owner.kind, owner: change.owner, path: source.root, module: "migration" };
+  const specification = source.group === "applications" ? source.app?.architecture.fastify?.openapi?.file : null;
+  const specificationPath = specification ? context.adapter.path.join(source.workspace.root, specification) : null;
+  if (targetRoot !== source.root && specificationPath && inside(source.root, specificationPath)) {
+    context.block("openapi-specification-move", specificationPath,
+      "This move would relocate the OpenAPI contract itself. Move the specification and its owning configuration together in a reviewed change.");
+    return finishMonorepoPlan(context, { change, scope });
+  }
   if (change.id && change.id !== change.owner.id) {
     if (source.unit) {
       const app = context.target.applications[source.id];

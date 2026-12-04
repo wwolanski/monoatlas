@@ -59,6 +59,11 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
     return runInspectCommand({ command, root, repositoryRoot, forwarded, format: requestedFormat, full: output.full, write });
   }
 
+  if (command === "routes") {
+    const { runRoutesCommand } = await import("#cli/commands/routes.js");
+    return runRoutesCommand({ root: repositoryRoot, forwarded, format: requestedFormat ?? "json", write });
+  }
+
   if (["seed", "reference", "decisions"].includes(command)) {
     const { runArchitectureCommand } = await import("#cli/commands/architecture.js");
     return runArchitectureCommand({

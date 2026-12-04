@@ -41,6 +41,10 @@ describe("browser operation catalog", () => {
     expect(commands.seed.options["--design"]).toMatchObject({ kind: "path", value: "FILE|-" });
     expect(commands.seed.options["--design"]).not.toHaveProperty("choices");
     expect(commands.seed.options["--extension"]).toMatchObject({ kind: "text", repeatable: true });
+    expect(commands.routes.options["--adopt"]).toMatchObject({ value: "METHOD /path", repeatable: true });
+    expect(commands.routes.options["--adopt-weaker"]).toMatchObject({ value: "METHOD /path", repeatable: true });
+    expect(commands.routes.mutation).toMatchObject({ effect: "conditional", writeWhen: [{ flag: "--save", present: true }] });
+    expect(catalog.topics.plan["configure-fastify-routes"].examples[0].expectedFingerprint).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(commands.tests.options["--suite"]).toMatchObject({ value: "ID" });
     for (const [name, definition] of Object.entries(commandCatalog)) {
       const expected = new Set(Object.keys(definition.options));

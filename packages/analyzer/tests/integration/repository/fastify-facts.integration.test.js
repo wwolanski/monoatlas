@@ -211,7 +211,7 @@ describe("collectFastifyFacts", () => {
     const facts = collectFastifyFacts({ root, files: [assembly, entry, schemas], application: app(), graph });
 
     expect(facts.routes.filter(({ method }) => method === "GET").map(({ url }) => url)).toEqual(["/catalog", "/catalog/:id"]);
-    expect(facts.unknown).toEqual([expect.objectContaining({ path: assembly, ruleIds: ["HTTP-001"] })]);
+    expect(facts.unknown).toEqual([expect.objectContaining({ path: assembly, ruleIds: ["HTTP-001", "HTTP-012"] })]);
     expect(facts.errors).toEqual([]);
   });
 
@@ -654,7 +654,7 @@ describe("collectFastifyFacts", () => {
     expect(facts.routes).toEqual([expect.objectContaining({ path: plugin, method: "GET", url: "/local", reachable: false })]);
     expect(facts.unknown).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: assembly, ruleIds: ["HTTP-007", "HTTP-008"], reachable: true }),
-      expect.objectContaining({ path: plugin, ruleIds: ["HTTP-001"], reachable: false }),
+      expect.objectContaining({ path: plugin, ruleIds: ["HTTP-001", "HTTP-012"], reachable: false }),
     ]));
     expect(facts.registrations).toEqual([]);
   });

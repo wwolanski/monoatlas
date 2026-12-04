@@ -979,6 +979,14 @@ export type ArchitectureChangeRequest =
       readonly scope: ApplicationChangeScope;
     });
 
+/** Adopt exact, reviewed Fastify route observations into one application's contract. */
+export interface ConfigureFastifyRoutesChangeRequest {
+  readonly kind: "configure-fastify-routes";
+  readonly scope: ApplicationChangeScope;
+  readonly routes: readonly { readonly method: string; readonly url: string; readonly allowWeakening?: true }[];
+  readonly expectedFingerprint: string;
+}
+
 /** Strict public shape for configure-ports-and-adapters JSON requests. */
 export interface ConfigurePortsAndAdaptersChangeRequest {
   readonly kind: "configure-ports-and-adapters";

@@ -5,6 +5,7 @@ import {
 } from "#src/application/changes/plan-repository-change.js";
 import { getArchitectureSeedPlan } from "#src/composition/architecture.js";
 import { compareArchitectureContracts } from "#src/composition/decision-preview.js";
+import { inspectFastifyRoutes } from "#src/composition/fastify-routes.js";
 import { observeMonorepoChange } from "#src/composition/monorepo-change-observation.js";
 import { planningCatalogFingerprint } from "#src/composition/planning-catalog.js";
 import { createServerSeedProject } from "#src/composition/server-seed.js";
@@ -15,14 +16,15 @@ import { createChangePlanningOperations } from "#src/infrastructure/workspace/ch
  * @typedef {ReturnType<typeof createChangePlanningOperations> & {
  *   catalogFingerprint: typeof planningCatalogFingerprint,
  *   getArchitectureSeedPlan: typeof getArchitectureSeedPlan,
- *   compareArchitectureContracts: typeof compareArchitectureContracts
+ *   compareArchitectureContracts: typeof compareArchitectureContracts,
+ *   inspectFastifyRoutes: typeof inspectFastifyRoutes
  * }} ChangePlanningOperations
  */
 /** @type {ChangePlanningOperations} */
 const operations = {
   ...createChangePlanningOperations(),
   catalogFingerprint: planningCatalogFingerprint,
-  getArchitectureSeedPlan, compareArchitectureContracts, createServerSeedProject, observeMonorepoChange, collectTestingInventory,
+  getArchitectureSeedPlan, compareArchitectureContracts, inspectFastifyRoutes, createServerSeedProject, observeMonorepoChange, collectTestingInventory,
 };
 
 /** Compose synchronous repository observations with the browser-safe planner. */
