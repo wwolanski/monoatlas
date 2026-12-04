@@ -47,9 +47,9 @@ export function configureInventoryReservationExample(config) {
     version: 1,
     registration: fastify?.registration ?? "explicit",
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: Object.fromEntries(api.units.map((unit) => [unit, `src/modules/${unit}/${api.architecture.entries.public}`])),
+    modules: { inventory: "src/modules/inventory/register-http.ts" },
     autoloadEntries: fastify?.registration === "autoload"
-      ? ["src/app/plugins/health.ts", `src/modules/*/${api.architecture.entries.public}`] : [],
+      ? ["src/app/plugins/health.ts", "src/modules/*/register-http.ts"] : [],
     routes: fastifySeedRoutes(routes),
   };
 

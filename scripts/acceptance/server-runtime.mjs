@@ -761,8 +761,11 @@ async function main() {
   assert.ok(!noStarters.project.entries.some(({ path: entryPath }) => entryPath.startsWith("server/src/modules/orders/") && entryPath.endsWith("/README.md")),
     "starters:false should omit optional unit layer README files");
   assert.ok(noStarters.project.entries.some(({ path: entryPath, content }) =>
-    entryPath === "server/src/modules/orders/index.ts" && /export default/.test(content)),
-    "the public module entry must still expose registration when starters are disabled");
+    entryPath === "server/src/modules/orders/register-http.ts" && /export \{ default \}/.test(content)),
+    "the reserved registration entry must exist when starters are disabled");
+  assert.ok(noStarters.project.entries.some(({ path: entryPath, content }) =>
+    entryPath === "server/src/modules/orders/index.ts" && !/export default/.test(content)),
+    "the public module entry must remain a business API entry when starters are disabled");
   const noStarterDeps = installWorkspace(noStarters);
   const noStarterChecks = buildAndTest(noStarters);
   assert.ok(noStarterDeps.installedFastify);
@@ -821,6 +824,11 @@ async function main() {
   const autoloadAnalysis = cliCommand(installed.cli, autoload.root, ["repo"], [0, 1]);
   assert.deepEqual(autoloadAnalysis.errors, []);
   assertNoFastifyDiagnostics(autoloadAnalysis);
+  const moduleRegistration = autoloadAnalysis.server.applications[0].fastify.registrations.find((registration) =>
+    registration.target === "server/src/modules/orders/register-http.ts" && registration.reachable);
+  assert.ok(moduleRegistration, "the generated autoload call must establish reachability of the reserved module registration");
+  assert.ok(autoloadAnalysis.execution.records.some(({ ruleId, status }) => ruleId === "HTTP-008" && status === "completed"),
+    "HTTP-008 must execute with observed evidence for the generated autoload entry");
   await verifyConcurrentProcesses(autoload);
   record("S083", { instances: 2, appInstancesIsolated: true, requestStateIsolation: "concurrent-and-sequential", emittedProcesses: 2, signals: ["SIGTERM", "SIGINT"], exitCodes: [0, 0] });
 
@@ -832,7 +840,7 @@ async function main() {
   const knipResult = run(process.execPath, [knipScript, "--no-progress", "--config", path.join(autoload.root, ".repoatlas/knip.json")], autoload.root, [0, 1]);
   assert.match(`${knipResult.stdout}\n${knipResult.stderr}`, /planted-unused\.ts/, "actual Knip output must report the planted unused source file");
   assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/app\/plugins\/health\.ts/, "autoload health entry must remain covered by Knip");
-  assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/modules\/orders\/index\.ts/, "autoload module public entry must remain covered by Knip");
+  assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/modules\/orders\/register-http\.ts/, "autoload module HTTP entry must remain covered by Knip");
   record("S091", { tool: "knip", plantedUnused: plantedPath, autoloadEntriesCovered: true, knipExitCode: knipResult.status, ...autoloadChecks });
 
   await staticContractAcceptance(example, installed.cli, analyzer);

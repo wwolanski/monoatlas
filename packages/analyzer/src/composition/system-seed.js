@@ -4,7 +4,8 @@ import { createSystemRuntime } from "#src/infrastructure/generation/system-runti
 
 const operations = { createSystemRuntime, createServerArchitecture };
 export function createSystemSeedProject(design) { return project(design, operations); }
-export function renderRepositorySystem(design, clientArchitecture) {
-  return project(design, { ...operations, createSystemRuntime: (seed, server) => createSystemRuntime(seed, server, clientArchitecture) });
+export function renderRepositorySystem(design, clientArchitecture, authoredRuntime) {
+  return project(design, { ...operations, createSystemRuntime: (seed, server) =>
+    createSystemRuntime(seed, server, clientArchitecture, authoredRuntime) });
 }
 export function createSystemIntegrationPlan(before, after) { return plan(before, after, operations); }

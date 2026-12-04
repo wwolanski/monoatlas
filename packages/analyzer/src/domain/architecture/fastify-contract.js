@@ -1,7 +1,7 @@
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 
 export const fastifyRuleIds = Object.freeze([
-  "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008",
+  "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008", "HTTP-009", "HTTP-010", "HTTP-011",
   "SERVER-001", "SERVER-002", "TOOLING-010",
 ]);
 
@@ -62,12 +62,16 @@ function uniqueApplications(entries) {
 /** Application scopes for Fastify requirements; route contracts stay explicit and owner-scoped. */
 export function fastifyRuleApplications(app) {
   const contract = app?.architecture?.fastify;
-  if (!contract || contract.version !== 1) return [];
-
   const entries = [];
   const appSource = sourcePath(app);
   const appScope = (ruleId, activation = "fastify") => entries.push(ruleApplication(app, ruleId, [appSource], null, activation));
   const unitScope = (ruleId, unit, activation = "fastify") => entries.push(ruleApplication(app, ruleId, [unit.path], unit, activation));
+  if (!contract || contract.version !== 1) {
+    appScope("HTTP-009", "fastify-inactive");
+    return entries;
+  }
+
+  entries.push({ ...ruleApplication(app, "HTTP-010", [joinAppPath(app, contract.entry.file)], null, "fastify"), filePresence: true });
 
   appScope("HTTP-001");
   for (const unit of app.units ?? []) unitScope("HTTP-001", unit);
@@ -84,6 +88,7 @@ export function fastifyRuleApplications(app) {
   }
 
   appScope("HTTP-007");
+  appScope("HTTP-011");
   for (const unit of app.units ?? []) unitScope("HTTP-007", unit);
 
   for (const [unitId, entry] of Object.entries(contract.modules ?? {})) {
@@ -311,17 +316,35 @@ function evaluateKnipCoverage(app, contract, knipEntries, facts, findings, unkno
 }
 
 /** Evaluate declared Fastify requirements against facts collected by the server adapter. */
-export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries } = {}) {
+export function evaluateFastifyArchitecture({ application: app, facts, testPaths = [], knipEntries, files, ignored = [] } = {}) {
   const contract = app?.architecture?.fastify;
-  if (!contract || contract.version !== 1) return { findings: [], unknown: [] };
-
   const findings = [];
   const unknown = [];
   const tests = new Set(testPaths.map(slash));
   const inApplication = (fact) => inside(app.root, factPath(fact)) && !tests.has(factPath(fact));
   const addUnknown = (ruleId, fact, reason) => unknown.push(makeUnknown(ruleId, fact, reason));
+  if (!contract || contract.version !== 1) {
+    for (const fact of facts?.routes ?? []) {
+      if (inApplication(fact)) findings.push(makeFinding("HTTP-009", fact,
+        "Recognized HTTP routes require an explicit Fastify declaration in the server configuration."));
+    }
+    for (const fact of facts?.registrations ?? []) {
+      if (inApplication(fact) && /\/register-http\.[cm]?[jt]s$/.test(slash(fact.target))) {
+        findings.push(makeFinding("HTTP-009", fact,
+          "A module HTTP registration is used without an explicit Fastify declaration in the server configuration."));
+      }
+    }
+    return { findings, unknown };
+  }
 
   const routeFacts = (facts?.routes ?? []).filter((fact) => inApplication(fact));
+  const expectedEntry = slash(joinAppPath(app, contract.entry.file));
+  if (Array.isArray(files) && !files.includes(expectedEntry)) {
+    if (ignored.map(slash).includes(expectedEntry)) {
+      addUnknown("HTTP-010", { path: expectedEntry }, "The declared Fastify application factory is excluded from analysis by an ignore rule.");
+    } else findings.push(makeFinding("HTTP-010", { path: expectedEntry },
+      "Create the declared Fastify application factory file."));
+  }
   const declaredRoutes = new Map((contract.routes ?? []).map((route) => [declaredRouteKey(app, route), route]));
   for (const fact of routeFacts) {
     const location = resolveServerLocation(app, fact.path);
@@ -411,13 +434,21 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     Array.isArray(item.ruleIds) && item.ruleIds.includes("HTTP-008") &&
     item.reachable !== false &&
     (!item.path || inside(app.root, slash(item.path))));
+  for (const fact of facts?.registrations ?? []) {
+    if (fact.reachable !== true || !inApplication(fact) || typeof fact.target !== "string") continue;
+    const target = resolveServerLocation(app, fact.target);
+    if (target.entryRole === "http-registration" && target.unit && !Object.hasOwn(contract.modules ?? {}, target.unit.id)) {
+      findings.push(makeFinding("HTTP-011", fact,
+        `Declare module ${target.unit.id}'s register-http.ts entry in the Fastify module map.`));
+    }
+  }
   for (const [unitId, entry] of Object.entries(contract.modules ?? {})) {
     const expected = normalizePath(joinAppPath(app, entry));
     if (reachedTargets.has(expected)) continue;
     if (registrationUnknown.length) {
       addUnknown("HTTP-008", { path: expected }, `Registration of module ${unitId} is unresolved.`);
-    } else if (contract.registration === "autoload") {
-      addUnknown("HTTP-008", { path: expected }, `Autoload registration of module ${unitId} is not statically observed.`);
+    } else if (contract.registration === "autoload" && facts?.entryObserved !== true) {
+      addUnknown("HTTP-008", { path: expected }, `The factory for module ${unitId}'s autoload registration is not statically observed.`);
     } else {
       findings.push(makeFinding("HTTP-008", { path: expected },
         `Register the declared Fastify assembly entry for module ${unitId}.`));
@@ -440,7 +471,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
-  const activeRules = new Set(["HTTP-001", "HTTP-007", "SERVER-001", "SERVER-002"]);
+  const activeRules = new Set(["HTTP-001", "HTTP-007", "HTTP-010", "HTTP-011", "SERVER-001", "SERVER-002"]);
   for (const route of contract.routes ?? []) for (const ruleId of declaredRouteRules(route)) activeRules.add(ruleId);
   if (Object.keys(contract.modules ?? {}).length) activeRules.add("HTTP-008");
   if (contract.registration === "autoload" && (contract.autoloadEntries ?? []).length) activeRules.add("TOOLING-010");

@@ -46,6 +46,21 @@ function replacePaths(value, from, to) {
   return value;
 }
 
+function renameServerModuleReferences(architecture, fromId, toId, fromPath, toPath) {
+  const { fastify, schedule, workers } = architecture;
+  if (Object.hasOwn(fastify?.modules ?? {}, fromId)) {
+    fastify.modules[toId] = replacePaths(fastify.modules[fromId], fromPath, toPath);
+    delete fastify.modules[fromId];
+  }
+  if (fastify) {
+    fastify.routes = fastify.routes.map((route) => ({ ...route, file: replacePaths(route.file, fromPath, toPath) }));
+    fastify.autoloadEntries = fastify.autoloadEntries.map((entry) => replacePaths(entry, fromPath, toPath));
+  }
+  for (const { handler } of [...(schedule?.jobs ?? []), ...(workers?.consumers ?? [])]) {
+    if (handler.module === fromId) handler.module = toId;
+  }
+}
+
 function moveFiles(context, change, scope, moves, extra = {}) {
   const observation = context.adapter.observeMonorepoChange(context.root, context.parsed, { scope, change });
   const migration = context.adapter.planMonorepoMigrationReferences({ root: context.root, parsed: context.parsed, observation, moves, ...extra });
@@ -88,9 +103,15 @@ function rename(context, change) {
         app.units = app.units.map((id) => id === change.owner.id ? change.id : id);
         const units = app.architecture[app.profile.id === "node-server" ? "modules" : "features"];
         units[change.id] = units[change.owner.id]; delete units[change.owner.id];
-        if (app.architecture.fastify?.modules?.[change.owner.id]) {
-          app.architecture.fastify.modules[change.id] = replacePaths(app.architecture.fastify.modules[change.owner.id], source.root.slice(source.workspace.root.length + 1), targetRoot.slice(source.workspace.root.length + 1));
-          delete app.architecture.fastify.modules[change.owner.id];
+        if (app.profile.id === "node-server") {
+          const offset = source.workspace.root === "." ? 0 : source.workspace.root.length + 1;
+          const { fastify } = app.architecture;
+          if (fastify?.registration === "autoload" && Object.hasOwn(fastify.modules, change.owner.id)) {
+            const factory = offset ? `${source.workspace.root}/${fastify.entry.file}` : fastify.entry.file;
+            context.task("review-server-autoload", factory,
+              `Review the module discovery filter reached from this factory and update it to select ${change.id}/register-http.ts.`);
+          }
+          renameServerModuleReferences(app.architecture, change.owner.id, change.id, source.root.slice(offset), targetRoot.slice(offset));
         }
       }
     } else if (Object.hasOwn(context.target[source.group], change.id)) context.block("owner-id-collision", change.id, "Choose an unused owner identity.");

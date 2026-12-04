@@ -46,11 +46,11 @@ function sourcePathFromEmitted(importerOutput, specifier, sourceFiles) {
     .find((candidate) => sourceFiles.has(candidate)) ?? emittedTarget;
 }
 
-function systemEntries(persistence) {
+function systemEntries(persistence, architecture = createServerArchitecture({ units: ["notes"], portsAndAdapters: true })) {
   const design = { persistence, http: "proxy", integrations: {
     auth: false, cors: false, rateLimit: false, headers: false, multipart: false, openapi: false, logger: false,
   } };
-  return createSystemRuntime(design, createServerArchitecture({ units: ["notes"], portsAndAdapters: true })).entries;
+  return createSystemRuntime(design, architecture).entries;
 }
 
 function authoredProjects() {
@@ -63,12 +63,48 @@ function authoredProjects() {
     autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/module-api.mts"],
     routes: [],
   };
+  const backgroundNamesArchitecture = createServerArchitecture({ units: ["catalog"] });
+  backgroundNamesArchitecture.fastify = {
+    version: 1,
+    registration: "explicit",
+    entry: { file: "src/app/assembly/build-app.ts", export: "InMemoryWorkerRuntime" },
+    modules: { catalog: "src/modules/catalog/register-http.ts" },
+    autoloadEntries: [],
+    routes: [],
+  };
+  backgroundNamesArchitecture.schedule = {
+    version: 1,
+    bootstrap: { file: "src/app/bootstrap/main.ts", export: "startServer" },
+    entry: { file: "src/app/assembly/schedule-jobs.ts", export: "class" },
+    jobs: [{ id: "scheduled-job", handler: { module: "catalog", export: "class" }, schedule: { everyMs: 1000 } }],
+  };
+  backgroundNamesArchitecture.workers = {
+    version: 1,
+    bootstrap: { file: "src/app/bootstrap/main.ts", export: "startServer" },
+    entry: { file: "src/app/assembly/start-workers.ts", export: "buildApp" },
+    queues: ["messages"],
+    consumers: [{ id: "message-consumer", queue: "messages", handler: { module: "catalog", export: "buildApp" } }],
+    adapter: { kind: "custom", file: "src/app/assembly/custom-worker-adapter.ts", export: "InMemoryWorkerRuntime" },
+    libraries: [],
+  };
+  const systemNamesArchitecture = {
+    ...backgroundNamesArchitecture,
+    modules: { notes: { portsAndAdapters: true } },
+    schedule: { ...backgroundNamesArchitecture.schedule, jobs: [{
+      ...backgroundNamesArchitecture.schedule.jobs[0], handler: { module: "notes", export: "class" },
+    }] },
+    workers: { ...backgroundNamesArchitecture.workers, consumers: [{
+      ...backgroundNamesArchitecture.workers.consumers[0], handler: { module: "notes", export: "buildApp" },
+    }] },
+  };
   return [
     systemEntries("memory"),
     systemEntries("postgres"),
     createServerSeedProject(createServerSeedDesign({ units: ["billing"], registration: "explicit" })).entries,
     createServerSeedProject(createServerSeedDesign({ units: ["orders"], registration: "autoload", example: true })).entries,
     createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), customEntryArchitecture).entries,
+    createServerRuntime(createServerSeedDesign({ units: ["catalog"] }), backgroundNamesArchitecture).entries,
+    systemEntries("memory", systemNamesArchitecture),
   ];
 }
 
@@ -86,7 +122,10 @@ describe("generated TypeScript module references", () => {
     const entries = createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), architecture).entries;
     const assembly = entries.find(({ path: file }) => file === "server/src/app/assembly/index.ts");
 
-    expect(assembly.content).toContain("matchFilter: (filePath) => /^\\/?[^/]+\\/module-api\\.(?:[cm]?[jt]s)$/");
+    expect(assembly.content).toContain("indexPattern: /^register-http\\.(?:[cm]?[jt]s)$/");
+    expect(assembly.content).toContain("maxDepth: 1");
+    expect(assembly.content).toContain("matchFilter: (filePath) => /^\\/(?:catalog)\\/register-http\\.(?:[cm]?[jt]s)$/.test(filePath)");
+    expect(assembly.content).not.toContain("(?:catalog|orders)");
   });
 
   it("resolves authored source imports and their emitted module paths across generated Node suites", () => {
@@ -96,6 +135,9 @@ describe("generated TypeScript module references", () => {
       expect(sourceFiles.size).toBeGreaterThan(0);
 
       for (const [filename, text] of sourceFiles) {
+        const parsed = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, true,
+          filename.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+        expect(parsed.parseDiagnostics.map(({ messageText }) => messageText), filename).toEqual([]);
         for (const specifier of moduleSpecifiers(text, filename)) {
           if (!specifier.startsWith(".")) continue;
           const target = sourcePath(filename, specifier);

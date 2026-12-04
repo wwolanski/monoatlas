@@ -7,6 +7,6 @@ export function createServerSeedDesign(options) {
   return design(options);
 }
 
-export function createServerSeedProject(input) {
-  return project(input, { createServerArchitecture, createServerRuntime });
+export function createServerSeedProject(input, declaredRuntime) {
+  return project(input, { createServerArchitecture, createServerRuntime }, declaredRuntime);
 }

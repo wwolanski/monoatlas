@@ -7,8 +7,7 @@ import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixt
 
 function fixture(ports = true, units = ["orders", "billing"]) {
   const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units }], packages: [], unmanaged: [] });
-  config.applications.api.architecture = createServerArchitecture({ units, portsAndAdapters: ports,
-    modules: { orders: { applicationExports: ["placeOrder"] }, billing: { applicationExports: ["chargeOrder", "Invoice"] } } });
+  config.applications.api.architecture = createServerArchitecture({ units, portsAndAdapters: ports });
   return { config, app: resolveRepositoryModel(config).applications[0] };
 }
 const root = "services/api/src/modules";
@@ -89,34 +88,50 @@ describe("server role boundary contract", () => {
     }
     expect(serverRuleApplications(fixture(true, ["orders", "billing"]).app).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(true);
   });
-  it("distinguishes public visibility, public export access, and adapter privacy", () => {
+  it("allows module imports through index.ts and restricts HTTP registration imports", () => {
     const adapter = "orders/infrastructure/adapters/provider";
     const provider = "billing/index";
     expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder", "Invoice"] })])).toEqual([]);
-    expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder"] })], false)).toEqual(["BOUNDARY-051"]);
-    expect(codes([edge(adapter, provider, { importedNames: ["chargeOrder", "registerBilling"] })])).toEqual(["BOUNDARY-051"]);
-    expect(codes([edge(adapter, provider, { importedNames: ["default"] })])).toEqual(["BOUNDARY-051"]);
-    expect(codes([edge(adapter, provider, { importedNames: null })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge(adapter, provider, { importedNames: ["anything"] })], false)).toEqual([]);
     expect(codes([edge(adapter, "billing/application/index", { importedNames: ["chargeOrder"] })])).toEqual(["BOUNDARY-007"]);
-    expect(codes([edge("orders/application/run", provider, { importedNames: ["chargeOrder"] })])).toEqual(["BOUNDARY-051"]);
+    expect(codes([edge("orders/application/run", provider, { importedNames: ["chargeOrder"] })])).toEqual([]);
+    expect(codes([edge(adapter, "billing/register-http", { importedNames: ["default"] })])).toEqual(["BOUNDARY-051"]);
     expect(codes([edge("orders/composition/create", "orders/index", { importedNames: ["placeOrder"] })])).toEqual(["BOUNDARY-016"]);
-    expect(codes([edge(adapter, provider, { path: "services/api/src/app/assembly/build-app.ts", importedNames: ["default", "chargeOrder"] })])).toEqual([]);
+    expect(codes([edge(adapter, "billing/register-http", { path: "services/api/src/app/assembly/build-app.ts", importedNames: ["default"] })])).toEqual([]);
     expect(codes([edge("orders/infrastructure/adapters/provider", "billing/infrastructure/adapters/db")])).toEqual(expect.arrayContaining(["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]));
     expect(codes([edge("orders/composition/create", "orders/infrastructure/adapters/db")])).toEqual([]);
   });
-  it("leaves unobserved public export names unknown for an eligible adapter", () => {
-    const dependency = edge("orders/infrastructure/adapters/provider", "billing/index");
-    const result = evaluate([dependency]);
-    expect(result.findings).toEqual([]);
-    expect(result.unknown).toEqual([{ ...dependency, ruleId: "BOUNDARY-051", reason: "server-public-export-access-unobserved" }]);
+  it("prevents a module public entry from re-exporting HTTP registration", () => {
+    const reexport = edge("billing/index", "billing/register-http", { form: "re-export", kind: "value", runtime: "value" });
+    expect(codes([reexport])).toEqual(["BOUNDARY-051", "BOUNDARY-057"]);
   });
-  it("checks side-effect access when a clause of inline type imports is preserved at runtime", () => {
-    const dependency = edge("orders/infrastructure/adapters/provider", "billing/index", { importedNames: ["Invoice"], inlineTypes: true });
-    expect(codes([dependency])).toEqual([]);
-    expect(codes([{ ...dependency, runtime: "value" }])).toEqual(["BOUNDARY-051"]);
-    expect(evaluate([{ ...dependency, runtime: "unknown" }]).unknown).toEqual([
-      expect.objectContaining({ ruleId: "BOUNDARY-051" }),
-    ]);
+  it("prevents a public entry from exposing HTTP registration through a recognized re-export chain", () => {
+    const app = fixture().app;
+    const index = "services/api/src/modules/billing/index.ts";
+    const result = evaluateServerArchitecture({ application: app, graph: { edges: [] }, effects: [{
+      path: index, line: 4, column: 1, dependencyForm: "re-export",
+      dependencyPath: "services/api/src/modules/billing/register-http.ts",
+    }] });
+    expect(result.findings).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-057", path: index }));
+  });
+  it("requires each declared HTTP registration file to exist", () => {
+    const app = fixture().app;
+    app.architecture.fastify = { modules: { orders: "src/modules/orders/register-http.ts" } };
+    expect(evaluateServerArchitecture({ application: app, graph: { edges: [] }, files: [] }).findings)
+      .toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-058", path: "services/api/src/modules/orders/register-http.ts" }));
+    expect(evaluateServerArchitecture({ application: app, graph: { edges: [] },
+      files: ["services/api/src/modules/orders/register-http.ts"] }).findings).toEqual([]);
+    const ignored = evaluateServerArchitecture({ application: app, graph: { edges: [] }, files: [],
+      ignored: ["services/api/src/modules/orders/register-http.ts"] });
+    expect(ignored.findings).toEqual([]);
+    expect(ignored.unknown).toContainEqual(expect.objectContaining({ ruleId: "BOUNDARY-058" }));
+  });
+  it("resolves HTTP registration presence under a dot-root application", () => {
+    const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: ".", units: ["orders"] }], packages: [], unmanaged: [] });
+    const application = resolveRepositoryModel(config).applications[0];
+    application.architecture.fastify = { modules: { orders: "src/modules/orders/register-http.ts" } };
+    expect(evaluateServerArchitecture({ application, graph: { edges: [] },
+      files: ["src/modules/orders/register-http.ts"] }).findings).toEqual([]);
   });
   it("allows only own classified tests to access concrete adapters", () => {
     expect(codes([edge("orders/a.test", "orders/infrastructure/adapters/db", { testOnly: true })], true,
@@ -189,18 +204,18 @@ describe("server role boundary contract", () => {
     config.applications.api.architecture = null;
     expect(validateRepositoryModelConfig(config)).toEqual(expect.arrayContaining([expect.objectContaining({ field: "applications.api.architecture.profile" })]));
   });
-  it("requires one root entry and explicit unique application export names", () => {
+  it("requires one root business entry and rejects applicationExports", () => {
     const { config } = fixture();
     const architecture = config.applications.api.architecture;
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     architecture.entries.public = "application/index.ts";
     expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ field: "applications.api.architecture.entries.public" }));
+    architecture.entries.public = "register-http.ts";
+    expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ field: "applications.api.architecture.entries.public" }));
     architecture.entries = { assembly: "index.ts", application: "application/index.ts" };
     expect(validateRepositoryModelConfig(config)).not.toEqual([]);
     architecture.entries = { public: "index.ts" };
-    for (const invalid of [undefined, ["default"], ["chargeOrder", "chargeOrder"]]) {
-      architecture.modules.billing.applicationExports = invalid;
-      expect(validateRepositoryModelConfig(config)).not.toEqual([]);
-    }
+    architecture.modules.billing.applicationExports = [];
+    expect(validateRepositoryModelConfig(config)).not.toEqual([]);
   });
 });

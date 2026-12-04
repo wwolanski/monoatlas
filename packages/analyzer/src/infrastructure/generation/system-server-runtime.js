@@ -1,8 +1,10 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
-import { serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
+import { runtimeHandlerFacadeExports, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
+import { backgroundLauncher, backgroundModuleExports, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/infrastructure/generation/server-runtime-process.js";
+import { createBackgroundHandlerEntries, createBackgroundRuntimeEntries } from "#src/infrastructure/generation/server-runtime.js";
 import {
   renderCreateNoteCommandTypesSource,
   renderCreateNoteUseCaseSource,
@@ -314,10 +316,8 @@ function notesRepositoryFactory(postgres, ports, adapters) {
   return source(lines);
 }
 
-function notesModuleFacade(postgres, ports) {
+function notesModuleFacade(postgres, ports, runtimeExports) {
   return source([
-    "export { default } from \"./composition/fastify-plugin.ts\";",
-    "export { default as registerNotesModule } from \"./composition/fastify-plugin.ts\";",
     "export type { NotesModuleOptions } from \"./notes-module.types.ts\";",
     `export type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "./application/${ports}notes-repository.types.ts";`,
     "export type { Note } from \"./domain/note.types.ts\";",
@@ -325,7 +325,12 @@ function notesModuleFacade(postgres, ports) {
     "export { IdempotencyConflictError, InvalidNoteError, RequestAbortedError } from \"./domain/note.ts\";",
     "export { createMemoryNotesRepository } from \"./composition/repository.ts\";",
     ...(postgres ? ["export { createPostgresNotesRepository } from \"./composition/repository.ts\";"] : []),
+    ...runtimeHandlerFacadeExports(runtimeExports),
   ]);
+}
+
+function notesModuleHttpEntry() {
+  return source(["export { default } from \"./composition/fastify-plugin.ts\";"]);
 }
 
 function healthPlugin(publicEntry) {
@@ -383,8 +388,8 @@ function buildAppSource(selection, extraModules, publicEntry) {
     "import Fastify, { type FastifyInstance, type FastifyServerOptions } from \"fastify\";",
     "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
     "import type { ErrorDto } from \"@example/contracts/v1\";",
-    ...extraModules.map((id, index) => `import registerModule${index} from "../../modules/${id}/${publicEntry}";`),
-    `import registerNotesModule from "../../modules/notes/${publicEntry}";`,
+    ...extraModules.map((id, index) => `import registerModule${index} from "../../modules/${id}/register-http.ts";`),
+    `import registerNotesModule from "../../modules/notes/register-http.ts";`,
     `import { createMemoryNotesRepository, IdempotencyConflictError, InvalidNoteError, PersistenceUnavailableError, type NotesRepository } from "../../modules/notes/${publicEntry}";`,
     "import healthPlugin from \"../plugins/health.ts\";",
   ];
@@ -615,11 +620,26 @@ function buildAppSource(selection, extraModules, publicEntry) {
   ].filter((line) => line !== ""));
 }
 
-function bootstrapSource() {
+function bootstrapSource(architecture, filename) {
+  const background = backgroundStartup(architecture, filename, "startServer");
+  const closing = background.startup.length ? [
+    "  const resources: Array<{ close(): Promise<void> }> = [];",
+    "  const closeResources = async () => {",
+    "    const results = await Promise.allSettled([app.close(), ...resources.map((resource) => resource.close())]);",
+    "    const failures = results.flatMap((result) => result.status === \"rejected\" ? [result.reason] : []);",
+    "    if (failures.length) throw new AggregateError(failures, \"Server shutdown failed.\");",
+    "  };",
+  ] : [];
+  const close = closing.length ? "closeResources()" : "app.close()";
+  const launch = "startServer(readRuntimeConfig(process.env))";
+  const launchLines = background.startupCalls.length || background.hasTopLevel
+    ? backgroundLauncher([launch, ...background.startupCalls], filename, background.hasTopLevel).map((line) => `    ${line}`)
+    : [`    await ${launch};`];
   return source([
     "import { pathToFileURL } from \"node:url\";",
     "",
     "import { buildApp } from \"../assembly/build-app.ts\";",
+    ...background.imports,
     "",
     "interface RuntimeConfig {",
     "  host: string;",
@@ -642,10 +662,12 @@ function bootstrapSource() {
     "",
     "export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {",
     "  const app = buildApp();",
+    ...closing,
     "  try {",
+    ...background.startup.map((line) => `    ${line}`),
     "    await app.listen(config);",
     "  } catch {",
-    "    try { await app.close(); } catch { /* cleanup is best effort after startup failure */ }",
+    `    try { await ${close}; } catch { /* cleanup is best effort after startup failure */ }`,
     "    throw new Error(\"Server startup failed.\");",
     "  }",
     "  let closing: Promise<void> | null = null;",
@@ -654,7 +676,7 @@ function bootstrapSource() {
     "    process.removeListener(\"SIGTERM\", onSignal);",
     "  };",
     "  const close = () => {",
-    "    closing ??= app.close().finally(removeSignalHandlers);",
+    `    closing ??= ${close}.finally(removeSignalHandlers);`,
     "    return closing;",
     "  };",
     "  const onSignal = () => {",
@@ -668,10 +690,12 @@ function bootstrapSource() {
     "  return { app, close };",
     "}",
     "",
+    ...background.definitions,
+    ...background.topLevel,
     "const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;",
     "if (isMain) {",
     "  try {",
-    "    await startServer(readRuntimeConfig(process.env));",
+    ...launchLines,
     "  } catch {",
     "    process.stderr.write(\"Server startup failed.\\n\");",
     "    process.exitCode = 1;",
@@ -681,16 +705,20 @@ function bootstrapSource() {
 }
 
 /** Render the API application boundary and persistence adapters for the system seed. */
-export function createSystemServerRuntime(design, architecture = { entries: { public: "index.ts" }, modules: { notes: { portsAndAdapters: true, applicationExports: [] } } }) {
+export function createSystemServerRuntime(design, architecture = { entries: { public: "index.ts" }, modules: { notes: { portsAndAdapters: true } } }, fastifyModules) {
   const { entries: architectureEntries, modules } = architecture;
   const publicEntry = architectureEntries.public;
   const extraModules = Object.keys(modules).filter((id) => id !== "notes");
+  const httpModules = extraModules.filter((id) => !fastifyModules || Object.hasOwn(fastifyModules, id));
   const layout = serverModuleLayout(modules.notes.portsAndAdapters);
   const { ports, adapters } = layout;
   const selection = resolveDesign(design);
   const dependencies = dependencyContributions(selection);
+  const notesRuntime = backgroundModuleExports(architecture, "notes");
+  const main = "src/app/bootstrap/main.ts";
   const entries = [
-    ...extraModules.flatMap((id, index) => serverModuleFiles(API_ROOT, id, index, { example: false, publicEntry })),
+    ...extraModules.flatMap((id, index) => serverModuleFiles(API_ROOT, id, index, { example: false, publicEntry,
+      runtimeExports: backgroundModuleExports(architecture, id), httpRegistration: httpModules.includes(id) })),
     file(`${NOTE_MODULE}/domain/note.ts`, renderDomainNoteSource()),
     file(`${NOTE_MODULE}/domain/note.types.ts`, renderDomainNoteTypesSource()),
     file(`${NOTE_MODULE}/application/${ports}notes-repository.ts`, renderRepositoryPortSource()),
@@ -704,11 +732,16 @@ export function createSystemServerRuntime(design, architecture = { entries: { pu
     file(`${NOTE_MODULE}/composition/fastify-plugin.ts`, notesComposition(ports)),
     file(`${NOTE_MODULE}/notes-module.types.ts`, notesModuleTypes(ports)),
     file(`${NOTE_MODULE}/composition/repository.ts`, notesRepositoryFactory(selection.persistence === "postgres", ports, adapters)),
-    file(`${NOTE_MODULE}/${publicEntry}`, notesModuleFacade(selection.persistence === "postgres", ports)),
+    file(`${NOTE_MODULE}/${publicEntry}`, notesModuleFacade(selection.persistence === "postgres", ports, notesRuntime)),
+    file(`${NOTE_MODULE}/register-http.ts`, notesModuleHttpEntry()),
     file(`${API_ROOT}/src/app/assembly/fastify.types.d.ts`, fastifyTypes(selection.integrations.auth, publicEntry)),
     file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin(publicEntry)),
-    file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, extraModules, publicEntry)),
-    file(`${API_ROOT}/src/app/bootstrap/main.ts`, bootstrapSource()),
+    file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, httpModules, publicEntry)),
+    file(`${API_ROOT}/${main}`, bootstrapSource(architecture, main)),
+    ...backgroundProcessFiles(architecture).filter((file) => file !== main)
+      .map((filename) => file(`${API_ROOT}/${filename}`, renderBackgroundProcess(architecture, filename))),
+    ...createBackgroundRuntimeEntries(API_ROOT, architecture),
+    ...createBackgroundHandlerEntries(API_ROOT, architecture),
     file(`${API_ROOT}/tests/support/notes-repository-contract.ts`, renderRepositoryContractTestsSource(selection.persistence === "postgres", publicEntry)),
     file(`${API_ROOT}/tests/integration/notes-api.integration.test.ts`, renderNotesTestsSource(selection, publicEntry)),
   ];

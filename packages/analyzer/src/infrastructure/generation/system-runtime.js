@@ -6,6 +6,7 @@ import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprin
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import { systemRuntimePluginIds } from "#src/domain/architecture/system-seed.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { backgroundProcessFiles, backgroundProcessScripts } from "#src/infrastructure/generation/server-runtime-process.js";
 import { createSystemClientRuntime } from "#src/infrastructure/generation/system-client-runtime.js";
 import { developmentSource } from "#src/infrastructure/generation/system-development.js";
 import { createSystemPackageRuntime, systemContractSource, systemSchemas } from "#src/infrastructure/generation/system-package-runtime.js";
@@ -51,7 +52,7 @@ function packagePolicy(sourceEntrypoints, allowedDependencies) {
   } } } }).packagePolicy.packages["@example/seed"];
 }
 
-function repositoryConfig(design, serverArchitecture, clientArchitecture, serverDependencies) {
+function repositoryConfig(design, serverArchitecture, clientArchitecture, serverDependencies, fastifyModules) {
   const packageProjects = [
     "packages/contracts/tsconfig.json", "packages/contracts/tsconfig.tests.json",
     "packages/core/tsconfig.json", "packages/core/tsconfig.tests.json",
@@ -77,7 +78,7 @@ function repositoryConfig(design, serverArchitecture, clientArchitecture, server
     method, url: "/api/v1/notes", body, query: false, success: [response(success)], errors: [response(400), response(500)] });
   const architecture = { ...serverArchitecture, fastify: { version: 1, registration: "explicit",
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: Object.fromEntries(Object.keys(serverArchitecture.modules).map((id) => [id, `src/modules/${id}/${serverArchitecture.entries.public}`])), autoloadEntries: [],
+    modules: fastifyModules ?? Object.fromEntries(Object.keys(serverArchitecture.modules).map((id) => [id, `src/modules/${id}/register-http.ts`])), autoloadEntries: [],
     routes: fastifySeedRoutes([{ file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/health", body: false, query: false,
       success: [response(200)], errors: [] },
     { file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/ready", body: false, query: false,
@@ -141,9 +142,14 @@ console.log("Generated contract-document.json; expected system.artifacts.contrac
 `;
 }
 
-export function createSystemRuntime(design, serverArchitecture, clientArchitecture) {
-  const backend = createSystemServerRuntime(design, serverArchitecture);
-  const config = repositoryConfig(design, serverArchitecture, clientArchitecture, backend.dependencies);
+export function createSystemRuntime(design, serverArchitecture, clientArchitecture, { fastifyModules, schedule, workers } = {}) {
+  const architecture = { ...serverArchitecture, ...(schedule ? { schedule } : {}), ...(workers ? { workers } : {}) };
+  if (fastifyModules && !Object.hasOwn(fastifyModules, "notes")) {
+    throw new TypeError("The Notes system seed requires the notes module to register its declared HTTP routes.");
+  }
+  const backend = createSystemServerRuntime(design, architecture, fastifyModules);
+  const config = repositoryConfig(design, architecture, clientArchitecture, backend.dependencies, fastifyModules);
+  const separateProcesses = backgroundProcessFiles(architecture).filter((file) => file !== "src/app/bootstrap/main.ts");
   const apiTs = { compilerOptions: { target: "ES2022", lib: ["ES2023"], module: "NodeNext", moduleResolution: "NodeNext",
     types: ["node"], rootDir: ".", outDir: "dist", noEmit: true, strict: true, exactOptionalPropertyTypes: true,
     noUncheckedIndexedAccess: true, verbatimModuleSyntax: true, skipLibCheck: true, esModuleInterop: true,
@@ -164,6 +170,7 @@ export function createSystemRuntime(design, serverArchitecture, clientArchitectu
       exports: { ".": "./dist/src/app/assembly/build-app.js" }, engines: { node: runtimeCatalog.node.engines }, scripts: {
         build: "tsc -p tsconfig.build.json", start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
         dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
+        ...backgroundProcessScripts(architecture, "src/app/bootstrap/main.ts"),
         test: "npm run build && node --test tests/integration/notes-api.integration.test.ts",
         ...(design.persistence === "postgres" ? { "test:postgres": "npm run build && node --test tests/integration/postgres-repository.integration.test.ts",
           migrate: "node --env-file-if-exists=.env --import tsx scripts/migrate.ts" } : {}), typecheck: "tsc --noEmit -p tsconfig.json" },
@@ -177,7 +184,7 @@ export function createSystemRuntime(design, serverArchitecture, clientArchitectu
     file(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
     file(".repoatlas/knip.json", json({ workspaces: {
       ".": { entry: ["scripts/dev.mjs", "scripts/generate.ts"], project: ["scripts/**/*.{mjs,ts}"] },
-      "apps/api": { entry: ["src/app/bootstrap/main.ts", ...Object.values(config.applications.api.architecture.fastify.modules), "tests/integration/notes-api.integration.test.ts",
+      "apps/api": { entry: ["src/app/bootstrap/main.ts", ...separateProcesses, ...Object.values(config.applications.api.architecture.fastify.modules), "tests/integration/notes-api.integration.test.ts",
         ...(design.persistence === "postgres" ? ["tests/integration/postgres-repository.integration.test.ts", "scripts/migrate.ts"] : [])],
         project: ["src/**/*.ts", "tests/**/*.ts", ...(design.persistence === "postgres" ? ["scripts/**/*.ts"] : [])] },
       "apps/client": { entry: ["src/app/main.tsx", "tests/src/**/*.unit.test.ts"], project: ["src/**/*.{ts,tsx}", "tests/src/**/*.unit.test.ts"] },

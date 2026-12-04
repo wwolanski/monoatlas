@@ -5,9 +5,31 @@ export interface ServerArchitectureConfig {
   readonly profile: "module-layered"; readonly version: 1;
   readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
-  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly applicationExports: readonly string[] }>>;
+  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean }>>;
   readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;
+  readonly schedule?: ServerScheduleConfig;
+  readonly workers?: ServerWorkersConfig;
+}
+
+export interface ServerRuntimeEntry { readonly file: string; readonly export: string }
+export interface ServerRuntimeBootstrap { readonly file: string; readonly export: string | null }
+export interface ServerRuntimeHandler { readonly module: string; readonly export: string }
+export type ServerJobSchedule = { readonly everyMs: number } | { readonly time: string; readonly timeZone: string };
+export interface ServerScheduleConfig {
+  readonly version: 1;
+  readonly bootstrap: ServerRuntimeBootstrap;
+  readonly entry: ServerRuntimeEntry;
+  readonly jobs: readonly { readonly id: string; readonly handler: ServerRuntimeHandler; readonly schedule: ServerJobSchedule }[];
+}
+export interface ServerWorkersConfig {
+  readonly version: 1;
+  readonly bootstrap: ServerRuntimeBootstrap;
+  readonly entry: ServerRuntimeEntry;
+  readonly queues: readonly string[];
+  readonly consumers: readonly { readonly id: string; readonly queue: string; readonly handler: ServerRuntimeHandler }[];
+  readonly adapter: { readonly kind: "memory" } | ({ readonly kind: "custom" } & ServerRuntimeEntry);
+  readonly libraries: readonly string[];
 }
 
 export interface FastifyArchitectureConfig {
@@ -187,13 +209,13 @@ export interface ServerArchitectureEffect {
 }
 export interface ServerArchitectureOptions {
   readonly apiVersion: "repoatlas.server-architecture-options/v1";
-  readonly decisions: readonly { readonly id: "portsAndAdapters"; readonly label: string; readonly description: string;
-    readonly module: string; readonly scope: "business-unit"; readonly current: { readonly value: boolean; readonly source: "architecture" };
-    readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean; readonly available: true;
-      readonly reasons: readonly [] }[] }[];
+  readonly decisions: readonly { readonly id: "portsAndAdapters" | "fastify" | "schedule" | "workers"; readonly label: string; readonly description: string;
+    readonly module: string; readonly scope: "business-unit" | "application"; readonly current: { readonly value: boolean; readonly source: "architecture" };
+    readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean; readonly available: boolean;
+      readonly reasons: readonly { readonly code: string; readonly message: string }[] }[] }[];
   readonly options: {
     readonly scope: RepositoryScope;
-    readonly choices: readonly { readonly id: "portsAndAdapters"; readonly label: string; readonly description: string;
+    readonly choices: readonly { readonly id: "portsAndAdapters" | "fastify" | "schedule" | "workers"; readonly label: string; readonly description: string;
       readonly current: boolean; readonly source: "architecture";
       readonly options: readonly { readonly value: boolean; readonly source: "architecture"; readonly description: string;
         readonly ruleApplications: readonly Pick<RepositoryRuleApplication, "id" | "ruleId" | "controls" | "applicability">[] }[] }[];
@@ -226,7 +248,7 @@ export interface RepositoryModelInspection extends RepositoryLocation {
 }
 export interface ServerInspectionNode {
   readonly id: string; readonly owner: string; readonly module: string | null; readonly path: string;
-  readonly role: string | null; readonly kind: "directory"; readonly rules: readonly string[];
+  readonly role: string | null; readonly kind: "directory" | "file"; readonly rules: readonly string[];
 }
 export interface RepositoryDesign {
   readonly apiVersion: "repoatlas.repository-design/v1"; readonly catalogVersion: 1;

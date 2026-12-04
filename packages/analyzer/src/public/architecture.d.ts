@@ -59,7 +59,7 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig } from "#src/domain/architecture/repository-model.js";
+import type { FastifyArchitectureConfig, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/domain/architecture/repository-model.js";
 import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
@@ -73,12 +73,16 @@ export const repositoryModelCatalog: { readonly version: 1; readonly profiles: R
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): { ports: string; adapters: string };
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
-export type { FastifyArchitectureConfig, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
+export type { FastifyArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
+export function createServerHttp(architecture: ServerArchitectureConfig): FastifyArchitectureConfig;
+export function createServerSchedule(architecture: ServerArchitectureConfig): ServerScheduleConfig;
+export function createServerWorkers(architecture: ServerArchitectureConfig): ServerWorkersConfig;
 export interface ServerSeedOptions {
   readonly modules?: ServerArchitectureConfig["modules"];
   readonly exposeHeadRoutes?: boolean;
   readonly applicationId?: string; readonly root?: string; readonly units?: readonly string[];
   readonly starters?: boolean; readonly example?: boolean; readonly registration?: "explicit" | "autoload";
+  readonly http?: boolean; readonly schedule?: boolean; readonly workers?: boolean;
 }
 export interface ServerSeedDesign extends Required<Omit<ServerSeedOptions, "modules" | "exposeHeadRoutes">> {
   readonly modules?: ServerArchitectureConfig["modules"];
@@ -118,7 +122,7 @@ export function createSystemIntegrationPlan(before: SystemSeedDesign, after: Sys
   readonly tasks: readonly string[]; readonly execution: "not-run"; readonly limitations: readonly string[];
 };
 export const systemIntegrationCatalog: Readonly<Record<string, unknown>>;
-export function createServerSeedProject(input: ServerSeedDesign): {
+export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime?: Pick<ServerArchitectureConfig, "fastify" | "schedule" | "workers">): {
   readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;

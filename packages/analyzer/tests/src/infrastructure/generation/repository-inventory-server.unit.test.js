@@ -51,8 +51,10 @@ describe("repository inventory server entries", () => {
     expect(composition).toContain("app.register(stockAvailabilityPlugin, { readStock:");
     expect(composition).toContain("app.register(stockReservationPlugin, { reserve })");
     expect(composition).not.toContain("new Map");
-    expect(entryAt(entries, "apps/api/src/modules/inventory/index.ts").content)
+    expect(entryAt(entries, "apps/api/src/modules/inventory/register-http.ts").content)
       .toContain('export { default } from "./composition/fastify-plugin.ts";');
+    expect(entryAt(entries, "apps/api/src/modules/inventory/index.ts").content)
+      .toContain("createStockReservationUseCase");
   });
 
   it("uses application and infrastructure layer roots when dedicated ports and adapters are disabled", () => {
@@ -64,6 +66,25 @@ describe("repository inventory server entries", () => {
       .toContain('"../application/stock-reservation-port.types.ts"');
     expect(entryAt(entries, "apps/api/src/modules/inventory/composition/fastify-plugin.ts").content)
       .toContain('../infrastructure/in-memory-stock.ts');
+  });
+
+  it("preserves configured runtime handlers in the inventory module facade", () => {
+    const configured = architecture();
+    configured.schedule = { jobs: [{ handler: { module: "inventory", export: "reconcileStock" } }] };
+    configured.workers = { consumers: [{ handler: { module: "inventory", export: "processReservation" } }] };
+    const entries = createInventoryServerEntries({ root: "apps/api", architecture: configured, operations });
+    const facade = entryAt(entries, "apps/api/src/modules/inventory/index.ts").content;
+
+    expect(facade).toContain('export { runtimeHandler0 as reconcileStock } from "./application/runtime-handlers.ts";');
+    expect(facade).toContain('export { runtimeHandler1 as processReservation } from "./application/runtime-handlers.ts";');
+  });
+
+  it("rejects runtime handler names that collide with inventory public exports", () => {
+    const configured = architecture();
+    configured.schedule = { jobs: [{ handler: { module: "inventory", export: "createStockReservationUseCase" } }] };
+
+    expect(() => createInventoryServerEntries({ root: "apps/api", architecture: configured, operations }))
+      .toThrow(/conflicts with an inventory public export/);
   });
 
   it("does not render a partial integration and requires declared Fastify routes", () => {

@@ -1,7 +1,10 @@
+import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
-import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
-import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
+import { serverArchitectureSchema, serverModuleBoundaryPaths, validateServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
+import { normalizeServerSeedDesign, validateServerSeedRuntimePaths } from "#src/domain/architecture/server-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const technicalReason = (path) => ({
@@ -24,14 +27,34 @@ function fastifyArchitecture(design, architecture) {
       { status: 415, contentType: "application/json" },
     ]));
   return {
-    version: 1,
+    ...createServerHttp(architecture),
     registration: design.registration,
-    entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: Object.fromEntries(design.units.map((unit) => [unit, `src/modules/${unit}/${architecture.entries.public}`])),
+    modules: Object.fromEntries(design.units.map((unit) => [unit, `src/modules/${unit}/register-http.ts`])),
     autoloadEntries: design.registration === "autoload"
-      ? ["src/app/plugins/health.ts", ...(design.units.length ? [`src/modules/*/${architecture.entries.public}`] : [])]
+      ? ["src/app/plugins/health.ts", ...(design.units.length ? ["src/modules/*/register-http.ts"] : [])]
       : [],
     routes: fastifySeedRoutes(routes, design.exposeHeadRoutes),
+  };
+}
+
+function scheduleArchitecture(design, architecture, declared) {
+  if (declared) return declared;
+  if (!design.units.length) return createServerSchedule(architecture);
+  const module = design.units[0];
+  return {
+    ...createServerSchedule(architecture),
+    jobs: [{ id: "example-maintenance", handler: { module, export: "runScheduledExample" }, schedule: { everyMs: 60_000 } }],
+  };
+}
+
+function workersArchitecture(design, architecture, declared) {
+  if (declared) return declared;
+  if (!design.units.length) return createServerWorkers(architecture);
+  const module = design.units[0];
+  return {
+    ...createServerWorkers(architecture),
+    queues: ["example-messages"],
+    consumers: [{ id: "example-message-consumer", queue: "example-messages", handler: { module, export: "handleExampleMessage" } }],
   };
 }
 
@@ -39,8 +62,22 @@ function directoryEntry(path) {
   return { kind: "directory", path, technical: true, contentKind: "structural", role: "directory", reason: technicalReason(path) };
 }
 
+function validateAuthoredHttp(architecture, design) {
+  const { fastify } = architecture;
+  const supported = new Set(fastifyArchitecture(design, architecture).routes.map((route) => canonicalJson(route)));
+  for (const route of fastify.routes) {
+    if (!supported.has(canonicalJson(route))) throw new TypeError(`The server seed has no implementation template for ${route.method} ${route.url} at ${route.file}.`);
+    if (route.method === "HEAD" && !fastify.routes.some(({ method, url }) => method === "GET" && url === route.url)) {
+      throw new TypeError(`Declare GET ${route.url} to generate its Fastify HEAD route.`);
+    }
+  }
+  if (design.example && (!Object.hasOwn(fastify.modules, design.units[0]) || !fastify.routes.some(({ kind }) => kind === "business"))) {
+    throw new TypeError("Declare the example route and select its module for HTTP before generating the server example.");
+  }
+}
+
 /** Render a validated server design into the deterministic seed-project contract. */
-export function createServerSeedProject(input, operations) {
+export function createServerSeedProject(input, operations, declaredRuntime = {}) {
   if (!operations || typeof operations !== "object" || typeof operations.createServerArchitecture !== "function" ||
       typeof operations.createServerRuntime !== "function") {
     throw new TypeError("Server seed project operations require createServerArchitecture and createServerRuntime.");
@@ -50,7 +87,21 @@ export function createServerSeedProject(input, operations) {
   if (!baseArchitecture || typeof baseArchitecture !== "object" || Array.isArray(baseArchitecture)) {
     throw new TypeError("createServerArchitecture must return a server architecture object.");
   }
-  const architecture = { ...baseArchitecture, fastify: fastifyArchitecture(design, baseArchitecture) };
+  const runtime = declaredRuntime && typeof declaredRuntime === "object" ? declaredRuntime : {};
+  const http = runtime.fastify ?? (design.http ? fastifyArchitecture(design, baseArchitecture) : null);
+  const schedule = runtime.schedule ?? (design.schedule ? scheduleArchitecture(design, baseArchitecture) : null);
+  const workers = runtime.workers ?? (design.workers ? workersArchitecture(design, baseArchitecture) : null);
+  const architecture = {
+    ...baseArchitecture,
+    ...(http ? { fastify: http } : {}),
+    ...(schedule ? { schedule } : {}),
+    ...(workers ? { workers } : {}),
+  };
+  const structural = validateDeclarations(serverArchitectureSchema, architecture);
+  const issues = structural.length ? structural : validateServerArchitecture(architecture, design.units);
+  if (issues.length) throw new TypeError(`Invalid server seed architecture ${issues[0].field}: ${issues[0].message}`);
+  validateServerSeedRuntimePaths(architecture);
+  if (runtime.fastify) validateAuthoredHttp(architecture, design);
   const rendered = operations.createServerRuntime(design, architecture);
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 

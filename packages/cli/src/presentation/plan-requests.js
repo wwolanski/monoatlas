@@ -19,7 +19,7 @@ export const planRequestTopics = {
     summary: "Add a Node server application using a complete server design.",
     examples: [{ name: "@example/api", design: {
       apiVersion: "repoatlas.server-seed-design/v1", applicationId: "api", root: "apps/api",
-      units: ["orders"], starters: true, example: false, registration: "explicit",
+      units: ["orders"], starters: true, example: false, registration: "explicit", http: true, schedule: false, workers: false,
     } }],
     notes: ["Use an unused application ID, package name and workspace root."],
   },
@@ -46,10 +46,14 @@ export const planRequestTopics = {
   "configure-server": {
     summary: "Replace a declared Node server's architecture contract.",
     examples: async () => {
-      const { createServerArchitecture } = await import("@repoatlas/analyzer/architecture");
-      return [{ application: "api", architecture: createServerArchitecture({ units: ["orders"] }) }];
+      const { createServerArchitecture, createServerHttp, createServerSchedule } = await import("@repoatlas/analyzer/architecture");
+      const architecture = createServerArchitecture({ units: ["orders"] });
+      return [{ application: "api", architecture: { ...architecture,
+        fastify: createServerHttp(architecture), schedule: createServerSchedule(architecture) } }];
     },
-    notes: ["Supply a complete server architecture and match the units already declared for that application."],
+    notes: ["Supply a complete server architecture and match the units already declared for that application.",
+      "Keep each existing mechanism you intend to use. Omitting fastify, schedule or workers disables that mechanism for analysis.",
+      "Review the plan's source wiring tasks before applying."],
   },
   "rename-owner": {
     summary: "Rename a package, application or business unit.",

@@ -487,7 +487,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         if (binding.specifier === "fastify") return binding.name === "default" || binding.name === "fastify" ? { kind: "fastify-factory" } : null;
         const target = importedSymbol(binding);
         return target ? expressionBinding(target.node, { ...state, file: target.file, env: moduleEnvironment(target.file) }, seen, target) :
-          { kind: "import-function", file: importTarget(binding.file, binding.specifier), name: binding.name };
+          { kind: "import-function", file: importTarget(binding.file, binding.specifier), name: binding.name, specifier: binding.specifier };
       }
       const resolved = resolveLocal(state.file, node.text);
       if (resolved?.node) return expressionBinding(resolved.node, { ...state, file: resolved.file, env: moduleEnvironment(resolved.file) }, seen);
@@ -775,16 +775,177 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return value.known && typeof value.value === "string" ? { known: true, value: value.value } : { known: false };
   }
 
+  function importedAs(node, state, specifier, name) {
+    node = unwrap(node);
+    if (!node || !ts.isIdentifier(node)) return false;
+    const binding = state.env.get(node.text);
+    return binding?.kind === "import" && binding.specifier === specifier && binding.name === name;
+  }
+
+  function importedNodePathCall(node, state, name, arity) {
+    node = unwrap(node);
+    if (!node || !ts.isCallExpression(node) || node.arguments.length !== arity ||
+        !ts.isPropertyAccessExpression(unwrap(node.expression)) || unwrap(node.expression).name.text !== name) return false;
+    return importedAs(unwrap(node.expression).expression, state, "node:path", "default");
+  }
+
+  function isImportMetaUrl(node) {
+    node = unwrap(node);
+    return ts.isPropertyAccessExpression(node) && node.name.text === "url" &&
+      ts.isMetaProperty(unwrap(node.expression)) && unwrap(node.expression).keywordToken === ts.SyntaxKind.ImportKeyword &&
+      unwrap(node.expression).name.text === "meta";
+  }
+
+  function isGeneratedAssemblyDirectory(node, state) {
+    node = unwrap(node);
+    if (!ts.isIdentifier(node)) return false;
+    const local = resolveLocal(state.file, node.text);
+    if (!local?.node || !ts.isVariableDeclaration(local.node) || !local.node.initializer) return false;
+    const localState = { ...state, file: local.file, env: moduleEnvironment(local.file) };
+    const initializer = unwrap(local.node.initializer);
+    if (!importedNodePathCall(initializer, localState, "dirname", 1)) return false;
+    const urlCall = unwrap(initializer.arguments[0]);
+    if (!ts.isCallExpression(urlCall) || urlCall.arguments.length !== 1 ||
+        !importedAs(unwrap(urlCall.expression), localState, "node:url", "fileURLToPath") ||
+        !isImportMetaUrl(urlCall.arguments[0])) return false;
+    return true;
+  }
+
+  function regexText(node) {
+    node = unwrap(node);
+    return node && ts.isRegularExpressionLiteral(node) ? node.text : null;
+  }
+
+  function generatedFilterPattern(node) {
+    node = unwrap(node);
+    if (!node || (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) || node.parameters.length !== 1 ||
+        !ts.isIdentifier(node.parameters[0].name)) return null;
+    const parameter = node.parameters[0].name.text;
+    let body = unwrap(node.body);
+    if (ts.isBlock(body)) {
+      if (body.statements.length !== 1 || !ts.isReturnStatement(body.statements[0]) || !body.statements[0].expression) return null;
+      body = unwrap(body.statements[0].expression);
+    }
+    if (!ts.isCallExpression(body) || body.arguments.length !== 1 || !ts.isPropertyAccessExpression(unwrap(body.expression)) ||
+        unwrap(body.expression).name.text !== "test") return null;
+    const argument = unwrap(body.arguments[0]);
+    return ts.isIdentifier(argument) && argument.text === parameter ? regexText(unwrap(body.expression).expression) : null;
+  }
+
+  function generatedModuleSelection(pattern) {
+    if (pattern === String.raw`/^\/[^/]+\/register-http\.(?:[cm]?[jt]s)$/`) return { units: null };
+    const start = String.raw`/^\/(?:`;
+    const end = String.raw`)\/register-http\.(?:[cm]?[jt]s)$/`;
+    if (!pattern?.startsWith(start) || !pattern.endsWith(end)) return null;
+    const units = pattern.slice(start.length, -end.length).split("|");
+    return units.every((unit) => /^[A-Za-z][A-Za-z0-9_-]*$/.test(unit)) ? { units } : null;
+  }
+
+  function generatedAutoloadOptions(call, state) {
+    const options = unwrap(call.arguments[1]);
+    if (!options || !ts.isObjectLiteralExpression(options) || options.properties.some((property) =>
+      !ts.isPropertyAssignment(property) || propertyName(property.name) === null)) return null;
+    const properties = new Set(options.properties.map((property) => propertyName(property.name)));
+    const moduleKeys = ["dir", "dirNameRoutePrefix", "scriptPattern", "indexPattern", "maxDepth", "matchFilter"];
+    const healthKeys = ["dir", "dirNameRoutePrefix", "scriptPattern", "indexPattern", "maxDepth", "matchFilter"];
+    const keysMatch = (keys) => keys.length === properties.size && keys.every((key) => properties.has(key));
+    const field = (key) => propertyExpression(options, key, state);
+    const getValue = (key) => {
+      const property = field(key);
+      return property.found && property.known ? staticValue(property.node, property.state) : { known: false };
+    };
+    const directory = field("dir");
+    const dir = directory.found && directory.known ? unwrap(directory.node) : null;
+    if (!dir || !ts.isCallExpression(dir) || dir.arguments.length !== 2 ||
+        !importedNodePathCall(dir, directory.state, "resolve", 2) ||
+        !isGeneratedAssemblyDirectory(dir.arguments[0], directory.state)) return null;
+    const relativeDirectory = staticValue(dir.arguments[1], directory.state);
+    if (!relativeDirectory.known || typeof relativeDirectory.value !== "string") return null;
+    const assemblyDirectory = path.dirname(path.resolve(repositoryRoot, state.file));
+    const resolvedDirectory = path.resolve(assemblyDirectory, relativeDirectory.value);
+    const moduleDirectory = path.resolve(repositoryRoot, application.root ?? "", application.architecture?.directories?.units ?? "src/modules");
+    const pluginsDirectory = path.resolve(repositoryRoot, application.root ?? "", application.architecture?.directories?.plugins ?? "src/app/plugins");
+    const shared = getValue("dirNameRoutePrefix");
+    const script = field("scriptPattern");
+    const scriptPattern = script.found && script.known ? regexText(script.node) : null;
+    const baseMatches = shared.known && shared.value === false && scriptPattern === String.raw`/\.(?:[cm]?[jt]s)$/`;
+    if (!baseMatches) return null;
+    if (resolvedDirectory === moduleDirectory && keysMatch(moduleKeys)) {
+      const index = field("indexPattern");
+      const depth = getValue("maxDepth");
+      const filter = field("matchFilter");
+      const selection = filter.found && filter.known ? generatedModuleSelection(generatedFilterPattern(filter.node)) : null;
+      if (index.found && index.known && regexText(index.node) === String.raw`/^register-http\.(?:[cm]?[jt]s)$/` &&
+          depth.known && depth.value === 1 && selection) {
+        return { kind: "module-registrations", units: selection.units };
+      }
+      return { kind: "unresolved-module-directory", directory: moduleDirectory };
+    }
+    if (resolvedDirectory === pluginsDirectory && keysMatch(healthKeys)) {
+      const filter = field("matchFilter");
+      const index = field("indexPattern");
+      const depth = getValue("maxDepth");
+      if (index.found && index.known && regexText(index.node) === String.raw`/^health\.(?:[cm]?[jt]s)$/` &&
+          depth.known && depth.value === 0 && filter.found && filter.known &&
+          generatedFilterPattern(filter.node) === String.raw`/^\/health\.(?:[cm]?[jt]s)$/`) {
+        return { kind: "health-plugin", directory: pluginsDirectory };
+      }
+      return { kind: "unresolved-plugin-directory", directory: pluginsDirectory };
+    }
+    return null;
+  }
+
+  function registerAutoloadFile(targetFile, call, state, receiver) {
+    const target = path.resolve(targetFile);
+    const resolved = resolveExport(target, "default");
+    const plugin = resolved ? findFunction(resolved.node, resolved.file) : null;
+    if (!plugin) {
+      emitUnknown(state.file, call, `Autoload selected ${relative(target)}, but its default Fastify plugin could not be resolved.`,
+        ["HTTP-007", "HTTP-008"], state.context.reachable);
+      return;
+    }
+    registerResolvedPlugin(call, state, receiver, { ...plugin, registrationTarget: target }, { known: true, value: "" }, relative(target));
+  }
+
+  function processGeneratedAutoload(call, state, receiver) {
+    const loader = expressionBinding(call.arguments[0], state);
+    if (loader?.kind !== "import-function" || loader.specifier !== "@fastify/autoload" || loader.name !== "default") return false;
+    const options = generatedAutoloadOptions(call, state);
+    if (!options || options.kind.startsWith("unresolved-")) {
+      emitUnknown(state.file, call, "Fastify autoload uses unsupported discovery options.", ["HTTP-007", "HTTP-008", "HTTP-011"], state.context.reachable);
+      return true;
+    }
+    if (options.kind === "module-registrations") {
+      for (const unit of application.units ?? []) {
+        if (options.units && !options.units.includes(unit.id)) continue;
+        const entry = path.resolve(repositoryRoot, unit.path, "register-http.ts");
+        if (knownFiles.has(entry)) registerAutoloadFile(entry, call, state, receiver);
+      }
+      return true;
+    }
+    if (options.kind === "health-plugin") {
+      const entry = path.resolve(options.directory, "health.ts");
+      if (knownFiles.has(entry)) registerAutoloadFile(entry, call, state, receiver);
+      return true;
+    }
+    return false;
+  }
+
   function registerCall(call, state, receiver) {
     const args = call.arguments;
     const pluginExpr = args[0];
     const options = args[1];
+    if (processGeneratedAutoload(call, state, receiver)) return;
     const prefix = staticPrefix(options, state);
     const plugin = functionFromExpression(pluginExpr, state);
     if (!plugin || plugin.unresolvedExport) {
       emitUnknown(state.file, call, "A Fastify register target is dynamic or cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
       return;
     }
+    registerResolvedPlugin(call, state, receiver, plugin, prefix);
+  }
+
+  function registerResolvedPlugin(call, state, receiver, plugin, prefix, discoveredPath = "") {
     const targetFile = path.resolve(plugin.registrationTarget ?? plugin.file);
     const implementationFile = path.resolve(plugin.file);
     if (!targetFile.startsWith(`${repositoryRoot}${path.sep}`) || !implementationFile.startsWith(`${repositoryRoot}${path.sep}`)) {
@@ -798,9 +959,9 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const key = `${row.path}:${row.line}:${row.column}:${row.target}:${row.implementationTarget ?? ""}:${row.prefix}:${row.scope}:${state.context.staticIteration ?? ""}`;
     if (!registrationKeys.has(key)) { registrationKeys.add(key); registrations.push(row); }
     if (!prefix.known) emitUnknown(state.file, call, "A statically resolved Fastify plugin has a dynamic registration prefix, so full route URLs and duplicate coverage are unresolved.", ["HTTP-007"], state.context.reachable);
-    const registrationId = `${state.context.registrationId ?? "application"}>${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}`;
+    const registrationId = `${state.context.registrationId ?? "application"}>${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}${discoveredPath ? `:${discoveredPath}` : ""}`;
     const childPrefix = prefix.known ? joinUrl(state.context.prefix, prefix.value) : state.context.prefix;
-    const expansionKey = `${implementationFile}:${plugin.node?.pos ?? plugin.name}:${prefix.known ? childPrefix : "<dynamic-prefix>"}:${state.context.reachable}:${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}`;
+    const expansionKey = `${implementationFile}:${plugin.node?.pos ?? plugin.name}:${prefix.known ? childPrefix : "<dynamic-prefix>"}:${state.context.reachable}:${location.path}:${location.line}:${location.column}:${state.context.staticIteration ?? ""}:${discoveredPath}`;
     if (activePlugins.has(expansionKey)) {
       emitUnknown(state.file, call, "A Fastify plugin registration cycle prevents complete route expansion.", ["HTTP-007", "HTTP-008"], state.context.reachable);
       return;
@@ -1278,8 +1439,14 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     ? path.resolve(repositoryRoot, application.root ?? "", appEntry.file)
     : null;
   let entryFunction = null;
-  if (!entryFile || !entryFile.startsWith(`${repositoryRoot}${path.sep}`) || typeof appEntry?.export !== "string" || !appEntry.export) {
+  if (!appEntry) {
+    // With HTTP inactive, still collect concrete local route and registration facts below.
+    // A missing entry is not itself an uncertainty unless a Fastify contract was declared.
+  } else if (!entryFile || !entryFile.startsWith(`${repositoryRoot}${path.sep}`) || typeof appEntry?.export !== "string" || !appEntry.export) {
     emitEntryUnknown("The Fastify application entry file/export is missing or invalid; registration and duplicate-route coverage is incomplete.");
+  } else if (!knownFiles.has(entryFile)) {
+    // HTTP-010 owns missing-file presence. Keep startup and route reachability unresolved
+    // without producing a duplicate source-read error for the absent declaration.
   } else {
     loadSource(entryFile);
     const resolved = resolveExport(entryFile, appEntry.export);
@@ -1356,5 +1523,5 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const fact = lifecycle[index];
     if (!fact.reachable && reachableLifecycleSites.has(`${fact.path}:${fact.line}:${fact.column}:${fact.kind}:${fact.signal ?? ""}`)) lifecycle.splice(index, 1);
   }
-  return { routes, registrations, lifecycle, unknown, errors };
+  return { routes, registrations, lifecycle, unknown, errors, entryObserved: entryFunction !== null };
 }

@@ -18,7 +18,7 @@ import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixture
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
 
 const rules = ["BOUNDARY-047", "BOUNDARY-048", "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051",
-  "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056"];
+  "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058"];
 const appRoot = "services/api";
 const sourceRoot = `${appRoot}/src/modules`;
 const files = {
@@ -32,15 +32,18 @@ const files = {
   "BOUNDARY-054": `${sourceRoot}/orders/domain/presentation.ts`,
   "BOUNDARY-055": `${sourceRoot}/orders/application/presentation.ts`,
   "BOUNDARY-056": `${sourceRoot}/orders/infrastructure/server.ts`,
+  "BOUNDARY-057": `${sourceRoot}/orders/index.ts`,
+  "BOUNDARY-058": `${sourceRoot}/billing/register-http.ts`,
 };
 const targets = {
   "BOUNDARY-047": `${sourceRoot}/orders/infrastructure/db.ts`,
   "BOUNDARY-048": `${sourceRoot}/orders/presentation/route.ts`,
-  "BOUNDARY-051": `${sourceRoot}/billing/index.ts`,
+  "BOUNDARY-051": `${sourceRoot}/billing/register-http.ts`,
   "BOUNDARY-052": `${sourceRoot}/orders/domain/order.ts`,
   "BOUNDARY-053": `${appRoot}/src/app/assembly/index.ts`,
   "BOUNDARY-054": `${sourceRoot}/orders/presentation/view.ts`,
   "BOUNDARY-055": `${sourceRoot}/orders/presentation/view.ts`,
+  "BOUNDARY-057": `${sourceRoot}/orders/register-http.ts`,
 };
 
 let root;
@@ -59,11 +62,21 @@ describe("workspace server rule controls", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-controls-"));
     const raw = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing"] }], packages: [], unmanaged: [] });
     raw.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
+    raw.applications.api.architecture.fastify = {
+      version: 1,
+      registration: "explicit",
+      entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
+      modules: { billing: "src/modules/billing/register-http.ts" },
+      autoloadEntries: [],
+      routes: [],
+    };
     application = resolveRepositoryModel(raw).applications[0];
     const owner = (unitId) => ({ kind: "business-unit", applicationId: "api", unitId, workspaceId: "api" });
-    inventory = { files: Object.values(files).map((file) => ({ path: file, workspaceId: "api",
+    inventory = { files: Object.values(files).filter((file) => file !== files["BOUNDARY-058"])
+      .concat(`${sourceRoot}/orders/register-http.ts`).map((file) => ({ path: file, workspaceId: "api",
       owner: file.includes("/shared/") ? owner("orders") : owner(file.includes("/billing/") ? "billing" : "orders") })) };
-    for (const file of Object.values(files)) {
+    for (const file of Object.values(files).filter((entry) => entry !== files["BOUNDARY-058"])
+      .concat(`${sourceRoot}/orders/register-http.ts`)) {
       const absolute = path.join(root, file);
       fs.mkdirSync(path.dirname(absolute), { recursive: true });
       const source = file === files["BOUNDARY-049"]
@@ -72,12 +85,18 @@ describe("workspace server rule controls", () => {
           ? "export const retries = process.env.RETRY_COUNT;\n"
           : file === files["BOUNDARY-056"]
             ? 'import fastify from "fastify";\nexport const server = fastify();\n'
+            : file === files["BOUNDARY-057"]
+              ? 'export { default } from "./register-http.js";\n'
+              : file === `${sourceRoot}/orders/register-http.ts`
+                ? "export default async function registerOrders() {}\n"
             : "export const value = 1;\n";
       fs.writeFileSync(absolute, source);
     }
     graph = { edges: [
       ...Object.entries(targets).map(([ruleId, target]) => ({ path: files[ruleId], sourceTarget: target, target,
         specifier: "./target.js", status: "resolved", kind: "value", runtime: "value", line: 1, column: 1 })),
+      { path: files["BOUNDARY-057"], sourceTarget: targets["BOUNDARY-057"], target: targets["BOUNDARY-057"],
+        specifier: "./register-http.js", form: "re-export", status: "resolved", kind: "value", runtime: "value", line: 1, column: 1 },
       { path: files["BOUNDARY-056"], specifier: "fastify", status: "resolved", kind: "value", runtime: "value", line: 1, column: 1 },
     ], unknown: [] };
   });
@@ -102,7 +121,8 @@ describe("workspace server rule controls", () => {
     const warning = run({ [ruleId]: { severity: "warning" } });
     expect(warning.diagnostics.find((diagnostic) => diagnostic.ruleId === ruleId)?.severity).toBe("warning");
 
-    const excepted = run({ [ruleId]: { exceptions: [files[ruleId]] } });
+    const exceptionPaths = ruleId === "BOUNDARY-051" ? [files[ruleId], files["BOUNDARY-057"]] : [files[ruleId]];
+    const excepted = run({ [ruleId]: { exceptions: exceptionPaths } });
     expect(excepted.diagnostics.some((diagnostic) => diagnostic.ruleId === ruleId)).toBe(false);
     expect(excepted.diagnostics.some((diagnostic) => diagnostic.ruleId !== ruleId)).toBe(true);
   });

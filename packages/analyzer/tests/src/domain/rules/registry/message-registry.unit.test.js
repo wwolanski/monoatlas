@@ -92,7 +92,7 @@ describe("lint message registry", () => {
       selectorExternalEffects: "PURITY-001",
       selectorInputMutation: "PURITY-002",
     };
-    const publicFamilies = new Set(["API", "ARTIFACT", "AUTH", "BOUNDARY", "ENV", "HTTP", "PLACEMENT", "PURITY", "SERVER", "STATE", "STYLE", "TOOLING"]);
+    const publicFamilies = new Set(["API", "ARTIFACT", "AUTH", "BOUNDARY", "ENV", "HTTP", "PLACEMENT", "PURITY", "SCHEDULE", "SERVER", "STATE", "STYLE", "TOOLING", "WORKER"]);
     for (const [name, definition] of Object.entries(lintMessageRegistry.architecture)) {
       const selectorCode = selectorCodes[name];
       const family = definition.code.split("-")[0];
@@ -164,11 +164,13 @@ describe("lint message registry", () => {
     const exceptions = new Set([
       "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046", "DEPS-015", "DEPS-016",
       "BOUNDARY-047", "BOUNDARY-048", "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051",
-      "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056",
+      "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "BOUNDARY-057",
       "BOUNDARY-033", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006", "API-007",
       "BOUNDARY-034",
       "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038",
-      "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008",
+      "HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006", "HTTP-007", "HTTP-008", "HTTP-009", "HTTP-011",
+      "SCHEDULE-002", "SCHEDULE-003", "SCHEDULE-004", "SCHEDULE-005", "SCHEDULE-006", "SCHEDULE-007", "SCHEDULE-008", "SCHEDULE-009", "SCHEDULE-010",
+      "WORKER-002", "WORKER-003", "WORKER-004", "WORKER-005", "WORKER-006", "WORKER-007", "WORKER-008", "WORKER-009", "WORKER-010", "WORKER-013",
       "API-008", "API-009", "ENV-002",
       "SERVER-001", "SERVER-002", "TOOLING-010",
       "DEAD-001", "DEAD-002", "DEAD-003", "DEAD-004", "DEAD-005",

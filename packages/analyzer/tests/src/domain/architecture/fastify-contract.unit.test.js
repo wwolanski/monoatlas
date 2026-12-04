@@ -26,7 +26,7 @@ function application(fastify = {}) {
         source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
         bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins",
       },
-      modules: { orders: { portsAndAdapters: false, applicationExports: [] }, billing: { portsAndAdapters: false, applicationExports: [] } },
+      modules: { orders: { portsAndAdapters: false }, billing: { portsAndAdapters: false } },
       entries: { public: "index.ts" },
       fastify: fastify === null ? null : {
         version: 1,
@@ -72,12 +72,12 @@ const evaluate = (app, facts, options = {}) => evaluateFastifyArchitecture({ app
 const ids = (result) => result.findings.map(({ ruleId }) => ruleId);
 
 describe("Fastify architecture contract", () => {
-  it("does not activate any checks when the application has no explicit Fastify contract", () => {
-    expect(fastifyRuleApplications(application(null))).toEqual([]);
+  it("observes concrete HTTP use when the application has no explicit Fastify contract", () => {
+    expect(fastifyRuleApplications(application(null)).map(({ ruleId }) => ruleId)).toEqual(["HTTP-009"]);
     expect(evaluate(application(null), {
-      routes: [routeFact()],
+      routes: [routeFact({ reachable: false })],
       lifecycle: [{ path: `${source}/app/assembly/index.ts`, kind: "listen" }],
-    })).toEqual({ findings: [], unknown: [] });
+    }).findings.map(({ ruleId }) => ruleId)).toEqual(["HTTP-009"]);
   });
 
   it("exports the fixed Fastify rule family and assigns route applications to the owning module", () => {
@@ -91,7 +91,7 @@ describe("Fastify architecture contract", () => {
     })] });
     const applications = fastifyRuleApplications(app);
 
-    expect(fastifyRuleIds).toHaveLength(11);
+    expect(fastifyRuleIds).toHaveLength(14);
     for (const ruleId of ["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"]) {
       const entry = applications.find((candidate) => candidate.ruleId === ruleId);
       expect(entry).toMatchObject({
@@ -108,6 +108,27 @@ describe("Fastify architecture contract", () => {
     expect(applications).toContainEqual(expect.objectContaining({
       ruleId: "HTTP-001", paths: [source], repositoryOwner: "platform",
     }));
+  });
+
+  it("requires the configured factory only when inventory proves it is absent", () => {
+    const app = application({});
+    const expected = `${root}/src/app/assembly/index.ts`;
+    expect(evaluate(app, { routes: [] }).findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-010");
+    expect(evaluate(app, { routes: [] }, { files: [] }).findings)
+      .toContainEqual(expect.objectContaining({ ruleId: "HTTP-010", path: expected }));
+    const ignored = evaluate(app, { routes: [] }, { files: [], ignored: [expected] });
+    expect(ignored.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-010");
+    expect(ignored.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-010"], path: expected }));
+  });
+
+  it("requires reachable module registrations to appear in the Fastify module map", () => {
+    const app = application({});
+    const registration = { path: `${source}/app/assembly/build-app.ts`, target: `${unitPath("orders")}/register-http.ts`,
+      reachable: true, scope: "application", line: 8, column: 3 };
+    expect(evaluate(app, { registrations: [registration] }).findings)
+      .toContainEqual(expect.objectContaining({ ruleId: "HTTP-011", path: registration.path }));
+    app.architecture.fastify.modules.orders = "src/modules/orders/register-http.ts";
+    expect(evaluate(app, { registrations: [registration] }).findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-011");
   });
 
   it("allows route declarations only in module presentation and application assembly/plugins", () => {
@@ -408,6 +429,8 @@ describe("Fastify architecture contract", () => {
     const unavailable = evaluate(app, { registrations: [] });
     expect(ids(unavailable)).not.toContain("HTTP-008");
     expect(unavailable.unknown.map(({ ruleIds }) => ruleIds[0])).toEqual(["HTTP-008", "HTTP-008", "TOOLING-010"]);
+    const disconnected = evaluate(app, { registrations: [], entryObserved: true });
+    expect(ids(disconnected).filter((id) => id === "HTTP-008")).toEqual(["HTTP-008", "HTTP-008"]);
 
     const missing = evaluate(app, { registrations: [] }, { knipEntries: [] });
     expect(ids(missing)).toContain("TOOLING-010");

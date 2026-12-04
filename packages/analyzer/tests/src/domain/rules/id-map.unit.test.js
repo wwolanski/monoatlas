@@ -135,7 +135,7 @@ describe("M1 reserved public rule ID map", () => {
       expect(definition.subject, mapping.id).toBe(mapping.subject);
       expect(definition.kind, mapping.id).toBe(mapping.id === "TYPECHECK-001" ? "project-validation" : "rule");
     }
-    expect(definitionsById.size).toBe(263);
+    expect(definitionsById.size).toBe(292);
     expect(systemRuleIds).toHaveLength(6);
     for (const id of systemRuleIds) expect(definitionsById.has(id), id).toBe(true);
     expect(idMap.mappings.find(({ id }) => id === "WEB-001")).toMatchObject({

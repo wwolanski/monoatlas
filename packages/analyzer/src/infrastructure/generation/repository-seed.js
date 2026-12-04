@@ -2,6 +2,7 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { repositorySystemDevelopment } from "#src/infrastructure/generation/system-development.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
@@ -245,15 +246,6 @@ function linkSystemPackages(config, owners, projected, manifests) {
   }
 }
 
-function relativeConfigPath(fromFile, toFile) {
-  const from = fromFile.split("/").slice(0, -1);
-  const to = toFile.split("/");
-  let common = 0;
-  while (common < from.length && common < to.length && from[common] === to[common]) common += 1;
-  const result = [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
-  return result.startsWith(".") ? result : "./" + result;
-}
-
 function placeTypeProject(project, target, baseProjectPath = null) {
   if (target === ".") throw new TypeError("Repository tooling TypeScript path cannot be the repository directory; choose a configuration file path.");
   const parentDepth = target.split("/").length - 1;
@@ -268,7 +260,7 @@ function placeTypeProject(project, target, baseProjectPath = null) {
     placed.compilerOptions = { ...project.compilerOptions, paths: Object.fromEntries(Object.entries(project.compilerOptions.paths)
       .map(([alias, values]) => [alias, values.map((value) => aliasPrefix + value)])) };
   }
-  if (baseProjectPath && Object.hasOwn(placed, "extends")) placed.extends = relativeConfigPath(target, baseProjectPath);
+  if (baseProjectPath && Object.hasOwn(placed, "extends")) placed.extends = relativeSeedPath(target, baseProjectPath);
   return placed;
 }
 

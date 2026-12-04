@@ -1,4 +1,4 @@
-import { generatedEntry } from "#src/infrastructure/generation/server-module-files.js";
+import { generatedEntry, runtimeHandlerFacadeExports } from "#src/infrastructure/generation/server-module-files.js";
 
 const operationIds = ["stock-availability", "stock-reservation"];
 
@@ -152,6 +152,16 @@ export function createInventoryServerEntries({ root, architecture, operations, c
   if (declared.some((operation, index) => operation.source !== expectedSources[index])) {
     throw new TypeError("Inventory operation sources must use their declared module presentation/http filenames.");
   }
+  const runtimeExports = {
+    scheduled: (architecture.schedule?.jobs ?? []).filter(({ handler }) => handler.module === moduleId).map(({ handler }) => handler.export),
+    worker: (architecture.workers?.consumers ?? []).filter(({ handler }) => handler.module === moduleId).map(({ handler }) => handler.export),
+  };
+  const inventoryExports = new Set(["createStockReservationUseCase", "StockReservationPort"]);
+  const conflictingExport = [...new Set([...runtimeExports.scheduled, ...runtimeExports.worker])]
+    .find((name) => inventoryExports.has(name));
+  if (conflictingExport) {
+    throw new TypeError(`The runtime handler export "${conflictingExport}" conflicts with an inventory public export in module "${moduleId}".`);
+  }
 
   const entries = [];
   for (const [index, operation] of declared.entries()) {
@@ -170,7 +180,13 @@ export function createInventoryServerEntries({ root, architecture, operations, c
     [`${modulePath}/${appLayer}/stock-reservation.ts`, useCaseSource(corePackage, contractsPackage, appPortSpecifier), "application"],
     [`${modulePath}/${adapterRelative}`, adapterSource(adapterPortSpecifier), "infrastructure"],
     [`${modulePath}/${architecture.layers.composition}/fastify-plugin.ts`, compositionSource(moduleId, architecture), "composition"],
-    [`${modulePath}/${architecture.entries.public}`, `export { default } from "./${architecture.layers.composition}/fastify-plugin.ts";\n`, "composition"],
+    [`${modulePath}/${architecture.entries.public}`, [
+      `export { createStockReservationUseCase } from "./${appLayer}/stock-reservation.ts";`,
+      `export type { StockReservationPort } from "./${portRelative}";`,
+      ...runtimeHandlerFacadeExports(runtimeExports, appLayer),
+      "",
+    ].join("\n"), "application"],
+    [`${modulePath}/register-http.ts`, `export { default } from "./${architecture.layers.composition}/fastify-plugin.ts";\n`, "presentation"],
   ];
   for (const [path, content, role] of generated) entries.push({
     ...generatedEntry(path, content, "example"), technical: role === "composition", module: role, role, owner: moduleId,

@@ -15,7 +15,11 @@ function inspectionText(inspection) {
     `Role: ${inspection.role ?? "unclassified"}; catalog module: ${inspection.module ?? "none"}`,
   ];
   if (inspection.existence) lines.push(`Existence: ${inspection.existence.exists ? "present" : "missing"} (${inspection.existence.kind})`);
-  if (inspection.node) lines.push(`Boundary: ${inspection.node.path}`, `Presence: ${inspection.node.presence}; kind: ${inspection.node.kind}`);
+  if (inspection.node) {
+    lines.push(`Boundary: ${inspection.node.path}`);
+    const presence = inspection.node.presence;
+    lines.push(`${presence ? `Presence: ${presence}; kind` : "Kind"}: ${inspection.node.kind}`);
+  }
   lines.push(...portsAndAdaptersText("Declared ports and adapters relations", inspection.portsAndAdapters));
   for (const application of inspection.ruleApplications) {
     lines.push(`Requirement: ${application.ruleId}; ${application.applicability}; enabled: ${application.controls.enabled}; owner: ${JSON.stringify(application.repositoryOwner)}`);
@@ -32,6 +36,7 @@ function inspectionText(inspection) {
   for (const review of inspection.context?.reviews ?? []) lines.push(`Review: ${review.label} — ${review.description}`);
   for (const decision of inspection.options?.decisions ?? []) {
     lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${(decision.affects ?? []).join(", ")})`);
+    if (inspection.server) lines.push(`  Current: ${decision.current.value} (${decision.current.source})`);
     for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
   }
   for (const preset of inspection.options?.presets ?? []) {

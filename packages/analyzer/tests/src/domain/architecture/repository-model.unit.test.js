@@ -99,6 +99,15 @@ describe("explicit repository ownership model", () => {
     expect(resolveRepositoryOwner(model, "packages/money/server/index.js").scope).toEqual({ kind: "package", packageId: "money" });
   });
 
+  it("keeps module directories separate from the public and reserved HTTP files", () => {
+    const config = repositoryModelConfig();
+    const architecture = config.applications.api.architecture;
+    architecture.layers.composition = "register-http.ts/wiring";
+    architecture.layers.domain = "index.ts/domain";
+    invalid(config, "invalid-server-architecture", "applications.api.architecture.layers.composition");
+    invalid(config, "invalid-server-architecture", "applications.api.architecture.entries.public");
+  });
+
   it("keeps same-named units' local choices and controls isolated by application", () => {
     const config = repositoryModelConfig();
     config.applications.storefront.architecture.features.orders.decisions["ui-local-state"] = "components";

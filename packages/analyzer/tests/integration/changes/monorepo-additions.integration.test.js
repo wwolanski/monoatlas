@@ -38,15 +38,18 @@ function fixture({ server = null } = {}) {
     serverProject = createServerSeedProject(createServerSeedDesign({
       applicationId: "api", root: "services/api", units: server.units,
       starters: true, example: false, registration: server.registration ?? "explicit",
+      http: server.http ?? true, schedule: server.schedule ?? false, workers: server.workers ?? false,
     }));
     config.applications.api.architecture = structuredClone(serverProject.architecture);
+    if (server.compositionLayer) config.applications.api.architecture.layers.composition = server.compositionLayer;
+    if (server.autoloadEntries) config.applications.api.architecture.fastify.autoloadEntries = server.autoloadEntries;
     if (server.publicEntry) {
       const architecture = config.applications.api.architecture;
       architecture.entries.public = server.publicEntry;
       architecture.fastify.modules = Object.fromEntries(server.units.map((unit) => [unit,
-        `${architecture.directories.units}/${unit}/${server.publicEntry}`]));
+        `${architecture.directories.units}/${unit}/register-http.ts`]));
       architecture.fastify.autoloadEntries = architecture.fastify.autoloadEntries.map((entry) =>
-        entry === "src/modules/*/index.ts" ? `src/modules/*/${server.publicEntry}` : entry);
+        entry.startsWith(`${architecture.directories.units}/*/`) ? `${architecture.directories.units}/*/register-http.ts` : entry);
       serverProject.entries = serverProject.entries.map((entry) => ({
         ...entry,
         path: entry.path.replace(/\/modules\/([^/]+)\/index\.ts$/, `/modules/$1/${server.publicEntry}`),
@@ -152,9 +155,9 @@ describe("add-module monorepo planning", () => {
     expect(result.status).toBe("requires-work");
     expect(result.scope).toMatchObject({ kind: "application", application: "api", module: "billing", path: "services/api/src/modules/billing" });
     expect(result.targetContract.applications.api.units).toEqual(["billing", "orders"]);
-    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
-    expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/index.ts");
-    expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/index.ts" }));
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
+    expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/build-app.ts" }));
     expect(result.operations.some((entry) => entry.path.startsWith("services/api/src/modules/billing/") && entry.kind === "create-file")).toBe(true);
     expect(result.operations.some((entry) => entry.path.includes("/billing/") && entry.path.endsWith("README.md"))).toBe(false);
     expect(result.operations.some((entry) => entry.path === "services/api/src/app/assembly/index.ts")).toBe(false);
@@ -167,7 +170,8 @@ describe("add-module monorepo planning", () => {
 
     const index = result.operations.find((entry) => entry.path === "services/api/src/modules/billing/index.ts");
     expect(index).toMatchObject({ kind: "create-file" });
-    expect(index.contents).toContain("registerModule");
+    expect(index.contents).toContain("export {};");
+    expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/register-http.ts")).toBe(true);
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/application/ports")).toBe(true);
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/infrastructure/adapters")).toBe(true);
     expect(result.operations.some((entry) => entry.path.includes("/billing/") && entry.path.endsWith("README.md"))).toBe(false);
@@ -178,11 +182,47 @@ describe("add-module monorepo planning", () => {
     const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: false });
 
     expect(result.targetContract.applications.api.architecture.entries.public).toBe("module-api.ts");
-    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
-    expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/module-api.ts");
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/module-api.ts")).toBe(true);
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/index.ts")).toBe(false);
-    expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/index.ts" }));
+    expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/build-app.ts" }));
+  });
+
+  it("adds a business module to a background-only server without creating runtime registrations", () => {
+    const root = fixture({ server: { units: ["orders"], http: false, schedule: true, workers: true } });
+    const before = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).applications.api.architecture;
+    const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: true });
+    const after = result.targetContract.applications.api.architecture;
+
+    expect(result.blockers).toEqual([]);
+    expect(after.fastify).toBeUndefined();
+    expect(after.schedule).toEqual(before.schedule);
+    expect(after.workers).toEqual(before.workers);
+    expect(result.tasks.some(({ code }) => code === "wire-server-module")).toBe(false);
+    const source = result.operations.filter(({ kind, path }) => kind === "create-file" && path.includes("/billing/"));
+    expect(source.map(({ path, contents }) => [path, contents])).toEqual([
+      ["services/api/src/modules/billing/index.ts", "export {};\n"],
+    ]);
+  });
+
+  it("uses the declared layer path and limits autoload additions to the new registration file", () => {
+    const root = fixture({ server: { units: ["orders"], compositionLayer: "wiring", registration: "autoload",
+      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/orders/register-http.ts"] } });
+    const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: false });
+
+    expect(result.blockers).toEqual([]);
+    expect(result.targetContract.applications.api.architecture.fastify.autoloadEntries).toEqual([
+      "src/app/plugins/health.ts", "src/modules/orders/register-http.ts", "src/modules/billing/register-http.ts",
+    ]);
+    expect(result.operations).toContainEqual(expect.objectContaining({
+      path: "services/api/src/modules/billing/register-http.ts",
+      contents: 'export { default } from "./wiring/fastify-plugin.ts";\n',
+    }));
+    expect(result.operations).toContainEqual(expect.objectContaining({ path: "services/api/src/modules/billing/wiring/fastify-plugin.ts" }));
+    expect(result.tasks).toContainEqual(expect.objectContaining({
+      code: "wire-server-module", message: expect.stringContaining("Verify that the autoload registration"),
+    }));
   });
 
   it("dry-runs and applies the public monorepo plan while persisting the YAML contract", async () => {
@@ -212,8 +252,8 @@ describe("add-module monorepo planning", () => {
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     const persisted = parse(fs.readFileSync(configPath, "utf8"));
     expect(persisted.applications.api.units).toEqual(["billing", "orders"]);
-    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, applicationExports: [] });
-    expect(persisted.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/index.ts");
+    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(persisted.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(fs.existsSync(moduleEntry)).toBe(true);
   });
 

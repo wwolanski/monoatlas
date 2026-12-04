@@ -22,7 +22,7 @@ const rules = new Set([
   "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-012", "BOUNDARY-036", "BOUNDARY-039",
   "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-047", "BOUNDARY-048",
   "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053",
-  "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "API-006", "DEPS-005",
+  "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "HTTP-009", "API-006", "DEPS-005",
   "TEST-001", "TYPE-001", "TYPE-003", "TYPE-004",
 ]);
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
@@ -30,7 +30,7 @@ let passed = false;
 const scenarioIds = [
   "server-boundary-positives", "server-port-adapter-observation", "server-module-boundaries",
   "server-cross-module-public-export-allowlist", "server-api-006-control", "server-extension-off", "server-inspect-options-read-only",
-  "server-optional-catch-binding", "server-test-ownership-and-controls",
+  "server-optional-catch-binding", "server-test-ownership-and-controls", "http-use-requires-explicit-declaration",
 ];
 const assertions = [];
 
@@ -124,8 +124,8 @@ try {
   assert.equal(architectureEntry, path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js"));
   const { createServerArchitecture } = await import(pathToFileURL(architectureEntry).href);
   const architecture = createServerArchitecture({ units: ["orders", "billing"], modules: {
-    orders: { portsAndAdapters: true, applicationExports: ["placeOrder", "PublicOrderRequest"] },
-    billing: { portsAndAdapters: true, applicationExports: ["chargeOrder"] },
+    orders: { portsAndAdapters: true },
+    billing: { portsAndAdapters: true },
   } });
   const config = repositoryModelConfig({
     apps: [],
@@ -182,8 +182,18 @@ try {
     export { runOrders } from "./composition/orders.ts";
     export { placeOrder } from "./application/place-order.ts";
     export interface PublicOrderRequest { orderId: string; }
-    export default function registerOrders(): void {}
+    export default function createOrderFacade(): void {}
     export type { PublicTypesRequest } from "./public.types.ts";
+    export { default as registerHttp } from "./register-http.ts";
+  `);
+  const orderHttpEntry = write(`${orders}/register-http.ts`, `export default async function registerOrders(): Promise<void> {}\n`);
+  const serverFactory = write(`${appRoot}/src/app/assembly/build-app.ts`, `
+    import type { FastifyInstance } from "fastify";
+    import registerOrders from "../../modules/orders/register-http.ts";
+    export async function buildApp(app: FastifyInstance): Promise<FastifyInstance> {
+      await app.register(registerOrders);
+      return app;
+    }
   `);
   write(`${orders}/application/index.ts`, `export { placeOrder } from "./place-order.ts";\n`);
   const dedicatedPublicTypes = write(`${orders}/public.types.ts`, `export interface PublicTypesRequest { traceId: string; }\n`);
@@ -191,7 +201,6 @@ try {
   write(`${billing}/index.ts`, `
     export { chargeOrder } from "./application/charge-order.ts";
     export function runBilling(): string { return "ok"; }
-    export default function registerBilling(): void {}
   `);
 
   const domainFastify = write(`${orders}/domain/fastify.ts`, `import type { FastifyRequest } from "fastify"; export type Request = FastifyRequest;\n`);
@@ -207,7 +216,7 @@ try {
   const infrastructureImportsApplication = write(`${orders}/infrastructure/adapters/leaky-adapter.ts`, `import { placeOrder } from "../../application/place-order.ts"; export const useCase = placeOrder;\n`);
   const technicalHelper = write(`${orders}/infrastructure/storage/database-helper.ts`, `import { placeOrder } from "../../application/place-order.ts"; export const useCase = placeOrder;\n`);
   const sharedImportsModule = write(`${appRoot}/src/shared/order-helper.ts`, `import { runOrders } from "../modules/orders/index.ts"; export const useCase = runOrders;\n`);
-  const assemblyImportsModule = write(`${appRoot}/src/app/assembly/register.ts`, `import registerOrders, { placeOrder, runOrders } from "../../modules/orders/index.ts"; export const register = runOrders; void placeOrder; registerOrders();\n`);
+  const assemblyImportsModule = write(`${appRoot}/src/app/assembly/register.ts`, `import registerOrders from "../../modules/orders/register-http.ts"; import { placeOrder, runOrders } from "../../modules/orders/index.ts"; export const register = runOrders; void placeOrder; registerOrders();\n`);
   const moduleImportsApp = write(`${orders}/application/app-import.ts`, `import { register } from "../../../app/assembly/register.ts"; export const bootstrap = register;\n`);
   const domainImportsPresentation = write(`${orders}/domain/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
   const applicationImportsPresentation = write(`${orders}/application/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
@@ -225,6 +234,8 @@ try {
   const crossModuleWildcard = write(`${billing}/infrastructure/adapters/private-order-wildcard.ts`, `export * from "../../../orders/index.ts";\n`);
   const crossModuleDynamic = write(`${billing}/infrastructure/adapters/private-order-dynamic.ts`, `void import("../../../orders/index.ts");\n`);
   const crossModuleRegularSource = write(`${billing}/application/cross-order-import.ts`, `import { placeOrder } from "../../orders/index.ts"; export const operation = placeOrder;\n`);
+  const moduleImportsHttpEntry = write(`${billing}/infrastructure/adapters/import-http-registration.ts`, `import registerOrders from "../../../orders/register-http.ts"; export const register = registerOrders;\n`);
+  const publicHttpReexport = write(`${billing}/application/public-http-reexport.ts`, `export { default as registerOrders } from "../../orders/register-http.ts";\n`);
   const crossModuleLegacyDeepImport = write(`${billing}/infrastructure/adapters/legacy-order-import.ts`, `import { placeOrder } from "../../../orders/application/index.ts"; export const operation = placeOrder;\n`);
   const missingPortAdapter = write(`${orders}/infrastructure/adapters/untyped.ts`, `export function createUntypedAdapter() { return { load() { return null; } }; }\n`);
   write(`${orders}/infrastructure/adapters/dynamic.ts`, `
@@ -265,6 +276,8 @@ try {
   const result = command(["repo"], 1);
   assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
   assert.deepEqual(result.diagnostics.filter(({ ruleId }) => !rules.has(ruleId)), [], "fixtures must avoid unrelated diagnostics");
+  includesRules(result, serverFactory, ["HTTP-009"]);
+  assertions.push("recognized-module-http-use-requires-explicit-fastify-declaration");
   assert.deepEqual(diagnosticsAt(result, ownModuleTest), [], "a module-owned test may inspect its own adapter");
   assert.deepEqual(diagnosticsAt(result, customMirroredTest), [], "a configured mirrored test root maps its module directory to ownership");
   includesRules(result, foreignModuleTest, ["TEST-001", "BOUNDARY-008", "BOUNDARY-042"]);
@@ -348,33 +361,27 @@ try {
     [crossModulePrivate, "BOUNDARY-007"],
     [portImportsApplication, "BOUNDARY-040"],
   ]) oneRule(violations, file, rule);
-  includesRules(violations, sharedImportsModule, ["BOUNDARY-051", "BOUNDARY-052"]);
+  oneRule(violations, sharedImportsModule, "BOUNDARY-052");
   includesRules(violations, presentationAdapter, ["BOUNDARY-042", "BOUNDARY-047"]);
   includesRules(violations, technicalHelper, ["BOUNDARY-039", "BOUNDARY-041"]);
-  oneRule(violations, adapterImportsAssembly, "BOUNDARY-051");
+  assert.deepEqual(diagnosticsAt(violations, adapterImportsAssembly).map(({ ruleId }) => ruleId), []);
   includesRules(violations, applicationImportsAdapter, ["BOUNDARY-004", "BOUNDARY-042"]);
   includesRules(violations, crossModuleAdapter, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
   includesRules(violations, crossModulePrivateType, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
   assert.ok(!diagnosticsAt(violations, crossModulePrivateType).some(({ ruleId }) => ruleId === "DEPS-005"),
     "type-only imports must not create runtime module cycles");
   assert.deepEqual(diagnosticsAt(violations, crossModuleFacade).map(({ ruleId }) => ruleId), [],
-    "an eligible module adapter may use a sibling's allowlisted named export from the one public entry");
+    "a module adapter may use a named export from its sibling's public index.ts");
   assert.deepEqual(diagnosticsAt(violations, crossModuleType).map(({ ruleId }) => ruleId), [],
-    "an eligible module adapter may use an allowlisted type export from the one public entry");
+    "a module adapter may use a type from its sibling's public index.ts");
   for (const file of [crossModuleWiringExport, crossModuleDefaultExport, crossModuleNamespace, crossModuleWildcard, crossModuleDynamic, crossModuleInlineType]) {
-    const finding = oneRule(violations, file, "BOUNDARY-051");
-    const message = JSON.stringify(finding);
-    if (file === crossModuleWiringExport) {
-      assert.match(message, /runOrders/, "the finding should name the unlisted operation");
-      assert.match(message, /reserved for application wiring/, "the finding should explain why the operation is not available");
-    } else if (file === crossModuleDefaultExport) {
-      assert.match(message, /default/, "the finding should identify the reserved default export");
-      assert.match(message, /reserved for application wiring/, "the finding should explain why the default export is unavailable");
-    } else {
-      assert.match(message, /Use a named application export/, "unbounded entry access should direct the caller to a named API export");
-    }
+    assert.deepEqual(diagnosticsAt(violations, file).map(({ ruleId }) => ruleId), [],
+      "all public API imports use the same module-root index.ts contract");
   }
-  includesRules(violations, crossModuleRegularSource, ["BOUNDARY-051", "DEPS-005"]);
+  oneRule(violations, moduleImportsHttpEntry, "BOUNDARY-051");
+  oneRule(violations, publicHttpReexport, "BOUNDARY-051");
+  includesRules(violations, orderIndex, ["BOUNDARY-051", "BOUNDARY-057"]);
+  includesRules(violations, crossModuleRegularSource, ["DEPS-005"]);
   oneRule(violations, crossModuleLegacyDeepImport, "BOUNDARY-007");
   assert.deepEqual(diagnosticsAt(violations, assemblyImportsModule).map(({ ruleId }) => ruleId), [],
     "application assembly may import the module's single public entry");
@@ -388,34 +395,43 @@ try {
     "only statically recognized port relations count as edges");
   assert.ok(applicationImplementation);
   assertions.push("server-layer-import-environment-and-entry-boundaries-enforced");
-  assertions.push("cross-module-export-allowlist-and-private-path-boundaries-enforced");
+  assertions.push("cross-module-public-index-and-private-path-boundaries-enforced");
   assertions.push("runtime-module-cycle-reported-by-DEPS-005");
 
   saveConfig((config) => { config.tooling.rules["BOUNDARY-051"] = false; });
   const disabledPublicEntryRule = command(["repo"], 1);
-  assert.deepEqual(diagnosticsAt(disabledPublicEntryRule, crossModuleWiringExport), [],
-    "disabling BOUNDARY-051 should suppress only its public-entry access finding");
+  assert.deepEqual(diagnosticsAt(disabledPublicEntryRule, moduleImportsHttpEntry), [],
+    "disabling BOUNDARY-051 should suppress only its HTTP registration import finding");
   oneRule(disabledPublicEntryRule, sharedImportsModule, "BOUNDARY-052");
   saveConfig((config) => {
-    config.tooling.rules["BOUNDARY-051"] = { enabled: true, severity: "error", options: {}, exceptions: [crossModuleWiringExport] };
+    config.tooling.rules["BOUNDARY-051"] = { enabled: true, severity: "error", options: {}, exceptions: [moduleImportsHttpEntry] };
   });
   const exceptedPublicEntryRule = command(["repo"], 1);
-  assert.deepEqual(diagnosticsAt(exceptedPublicEntryRule, crossModuleWiringExport), [],
-    "a BOUNDARY-051 exception should suppress the named file's public-entry finding");
-  oneRule(exceptedPublicEntryRule, crossModuleDefaultExport, "BOUNDARY-051");
+  assert.deepEqual(diagnosticsAt(exceptedPublicEntryRule, moduleImportsHttpEntry), [],
+    "a BOUNDARY-051 exception should suppress the selected HTTP registration import finding");
   saveConfig((config) => { config.tooling.rules["BOUNDARY-051"] = true; });
   assertions.push("single-public-entry-rule-disabled-and-exception-controls-are-independent");
 
+  assertions.push("http-registration-import-rule-controls-are-independent");
+
   saveConfig((config) => {
-    config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], modules: {
-      orders: { portsAndAdapters: true, applicationExports: ["placeOrder", "PublicOrderRequest"] },
-      billing: { portsAndAdapters: false, applicationExports: ["chargeOrder"] },
-    } });
+    config.applications.api.architecture.fastify = {
+      version: 1,
+      registration: "explicit",
+      entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+      modules: { orders: "src/modules/orders/register-http.ts" },
+      autoloadEntries: [],
+      routes: [],
+    };
   });
-  const sourcePortsDisabled = command(["repo"], 1);
-  oneRule(sourcePortsDisabled, crossModuleFacade, "BOUNDARY-051");
-  saveConfig((config) => { config.applications.api.architecture = architecture; });
-  assertions.push("inter-module-public-operation-requires-consuming-module-ports-and-adapters");
+  const httpEntryPath = path.join(consumer, orderHttpEntry);
+  const httpEntrySource = fs.readFileSync(httpEntryPath, "utf8");
+  fs.unlinkSync(httpEntryPath);
+  const missingHttpEntry = command(["repo"], 1);
+  oneRule(missingHttpEntry, orderHttpEntry, "BOUNDARY-058");
+  write(orderHttpEntry, httpEntrySource);
+  saveConfig((config) => { delete config.applications.api.architecture.fastify; });
+  assertions.push("declared-http-module-requires-a-register-http-entry");
 
   const pureOnly = snapshot();
   const inspect = command(["inspect", `${orders}/application/ports/order-port.ts`]);

@@ -67,12 +67,13 @@ describe("server seed project renderer", () => {
     const unitFacade = "server/src/modules/orders/index.ts";
 
     expect(fileAt(project, unitFacade)).toBeDefined();
-    expect(fileAt(project, "server/src/modules/orders/composition/fastify-plugin.ts")).toBeUndefined();
-    expect(contentAt(project, unitFacade)).toContain("registerModule");
+    expect(fileAt(project, "server/src/modules/orders/composition/fastify-plugin.ts")).toBeDefined();
+    expect(contentAt(project, unitFacade)).toBe("export {};\n");
+    expect(contentAt(project, "server/src/modules/orders/register-http.ts")).toContain("export { default }");
     expect(project.entries.some((entry) => entry.kind === "directory" && entry.path === "server/src/modules/orders/application/ports")).toBe(false);
     expect(fileAt(project, "server/src/modules/orders/domain/README.md")).toBeUndefined();
     expect(config.applications.api.architecture.fastify.modules).toEqual({
-      orders: "src/modules/orders/index.ts",
+      orders: "src/modules/orders/register-http.ts",
     });
     expect(config.applications.api.architecture.fastify.entry).toEqual({
       file: "src/app/assembly/build-app.ts",
@@ -97,8 +98,9 @@ describe("server seed project renderer", () => {
   it("keeps valid module facades for hyphenated module IDs", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["stock-items"], starters: false }));
 
-    expect(contentAt(project, "server/src/modules/stock-items/index.ts")).toContain("registerModule");
-    expect(contentAt(project, ".repoatlas/config.yaml")).toContain('"stock-items": "src/modules/stock-items/index.ts"');
+    expect(contentAt(project, "server/src/modules/stock-items/index.ts")).toBe("export {};\n");
+    expect(contentAt(project, "server/src/modules/stock-items/register-http.ts")).toContain("export { default }");
+    expect(contentAt(project, ".repoatlas/config.yaml")).toContain('"stock-items": "src/modules/stock-items/register-http.ts"');
   });
 
   it("renders the optional business example through a declared module and typed schemas", () => {
@@ -140,11 +142,11 @@ describe("server seed project renderer", () => {
     expect(manifest.dependencies["@fastify/autoload"]).toBe("6.5.1");
     expect(fastify.autoloadEntries).toEqual([
       "src/app/plugins/health.ts",
-      "src/modules/*/index.ts",
+      "src/modules/*/register-http.ts",
     ]);
     expect(contentAt(project, "server/src/app/assembly/index.ts")).toContain("matchFilter");
     expect(knip.workspaces.server.entry).toContain("src/app/plugins/health.ts");
-    expect(knip.workspaces.server.entry).toContain("src/modules/*/index.ts");
+    expect(knip.workspaces.server.entry).toContain("src/modules/*/register-http.ts");
   });
 
   it("rejects unknown fields, traversal, explicit nulls, and examples without a declared module", () => {
@@ -153,6 +155,7 @@ describe("server seed project renderer", () => {
     expect(() => createServerSeedDesign({ root: null })).toThrow(/normalized repository-relative path/);
     expect(() => createServerSeedDesign({ units: ["orders"], example: null })).toThrow(/example must be a boolean/);
     expect(() => createServerSeedDesign({ example: true })).toThrow(/requires at least one declared unit/);
+    expect(() => createServerSeedDesign({ units: ["orders"], example: true, http: false })).toThrow(/example requires HTTP/);
 
     const incomplete = { ...createServerSeedDesign(), root: undefined };
     expect(() => createServerSeedProject(incomplete)).toThrow(/server seed design.root/);

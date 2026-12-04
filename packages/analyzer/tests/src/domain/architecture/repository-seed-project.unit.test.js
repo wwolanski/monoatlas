@@ -7,6 +7,7 @@ import { createSystemSeedProject } from "#src/composition/system-seed.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
 import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -166,7 +167,7 @@ describe("repository design seed project", () => {
   it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
     const direct = createSystemSeedProject(createSystemSeedDesign({ http: "cors", persistence: "postgres",
       integrations: { auth: true, openapi: true, rateLimit: true, headers: true, logger: true },
-      modules: { notes: { portsAndAdapters: true, applicationExports: [] }, billing: { portsAndAdapters: false, applicationExports: [] } } }));
+      modules: { notes: { portsAndAdapters: true }, billing: { portsAndAdapters: false } } }));
     const config = structuredClone(direct.config);
     const project = () => createRepositorySeedProject(createRepositoryDesign(config));
     const original = project();
@@ -178,7 +179,7 @@ describe("repository design seed project", () => {
     const files = new Map(edited.entries.map((entry) => [entry.path, entry]));
     expect(files.has("apps/api/src/modules/notes/infrastructure/adapters")).toBe(false);
     expect(files.get("apps/api/src/modules/notes/infrastructure/postgres-notes-repository.ts").content).toContain('from "../application/notes-repository.ts"');
-    expect(files.get("apps/api/src/app/assembly/build-app.ts").content).toContain('from "../../modules/billing/index.ts"');
+    expect(files.get("apps/api/src/app/assembly/build-app.ts").content).toContain('from "../../modules/billing/register-http.ts"');
     expect(JSON.parse(files.get("apps/api/package.json").content).dependencies).toHaveProperty("@fastify/rate-limit");
     edit(true);
     expect(project().fingerprint).toBe(original.fingerprint);
@@ -193,6 +194,66 @@ describe("repository design seed project", () => {
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts").content).toContain('from "../../../../shared/http/client.ts"');
     expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
     expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(config);
+  });
+
+  it("generates opted-in background mechanisms from the same editable server declarations", () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders", "inventory"] }] });
+    const architecture = config.applications.api.architecture;
+    architecture.fastify = { ...createServerHttp(architecture), modules: { orders: "src/modules/orders/register-http.ts" },
+      entry: { file: "src/app/assembly/custom-http.ts", export: "createHttpServer" } };
+    architecture.schedule = { ...createServerSchedule(architecture),
+      jobs: [{ id: "expire", handler: { module: "inventory", export: "expireOrders" }, schedule: { time: "07:00", timeZone: "UTC" } }] };
+    architecture.workers = { ...createServerWorkers(architecture), queues: ["orders"],
+      consumers: [{ id: "process-order", queue: "orders", handler: { module: "orders", export: "processOrder" } }],
+      adapter: { kind: "custom", file: "src/app/plugins/local-worker-adapter.ts", export: "createLocalWorkers" } };
+    const project = createRepositorySeedProject(createRepositoryDesign(config));
+    const files = new Map(project.entries.map((entry) => [entry.path, entry.content]));
+    expect(project.config.applications.api.architecture).toEqual(architecture);
+    expect(files.get("services/api/src/app/assembly/schedule-jobs.ts")).toMatch(/expireOrders[\s\S]*07:00[\s\S]*UTC/);
+    expect(files.get("services/api/src/app/assembly/start-workers.ts")).toMatch(/processOrder[\s\S]*process-order[\s\S]*orders/);
+    expect(files.get("services/api/src/modules/orders/index.ts")).toContain("processOrder");
+    expect(files.get("services/api/src/modules/inventory/index.ts")).toContain("expireOrders");
+    expect(files.get("services/api/src/app/plugins/local-worker-adapter.ts")).toContain("createLocalWorkers");
+    expect(files.has("services/api/src/modules/orders/register-http.ts")).toBe(true);
+    expect(files.has("services/api/src/modules/inventory/register-http.ts")).toBe(false);
+    expect(files.get("services/api/src/app/assembly/custom-http.ts")).toContain("export { buildApp as createHttpServer }");
+    expect(files.get("services/api/src/app/bootstrap/main.ts")).toContain('import { createHttpServer as buildApp } from "../assembly/custom-http.ts"');
+    architecture.fastify.registration = "autoload";
+    architecture.fastify.autoloadEntries = ["src/modules/orders/register-http.ts"];
+    const autoload = createRepositorySeedProject(createRepositoryDesign(config));
+    const registrations = autoload.entries.find(({ path }) => path === "services/api/src/app/assembly/index.ts").content;
+    expect(registrations).toContain('"../../modules"');
+    expect(registrations).not.toContain('"../plugins"');
+  });
+
+  it("adds a scheduled job and a separate worker process to the Notes system without replacing HTTP", () => {
+    const config = structuredClone(createSystemSeedProject(createSystemSeedDesign()).config);
+    const architecture = config.applications.api.architecture;
+    architecture.schedule = { ...createServerSchedule(architecture),
+      jobs: [{ id: "archive", handler: { module: "notes", export: "archiveNotes" }, schedule: { everyMs: 120000 } }] };
+    architecture.workers = { ...createServerWorkers(architecture), queues: ["exports"],
+      bootstrap: { file: "src/app/bootstrap/export-worker.ts", export: "startExportWorker" },
+      consumers: [{ id: "export", queue: "exports", handler: { module: "notes", export: "exportNotes" } }] };
+    const project = createRepositorySeedProject(createRepositoryDesign(config));
+    const files = new Map(project.entries.map((entry) => [entry.path, entry.content]));
+    expect(project.config.applications.api.architecture).toEqual(architecture);
+    expect(files.get("apps/api/src/app/bootstrap/main.ts")).toContain("registerScheduledJobs(scheduler)");
+    expect(files.get("apps/api/src/app/bootstrap/main.ts")).not.toContain("registerWorkers(workers)");
+    expect(files.get("apps/api/src/app/bootstrap/export-worker.ts")).toContain("as startExportWorker");
+    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('export { runtimeHandler0 as archiveNotes }');
+    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('export { runtimeHandler1 as exportNotes }');
+    expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "../../modules/notes/register-http.ts"');
+    delete architecture.fastify;
+    expect(() => createRepositoryDesign(config)).toThrow(/requires HTTP/);
+  });
+
+  it("reports a background bootstrap that the Notes seed cannot emit", () => {
+    const config = structuredClone(createSystemSeedProject(createSystemSeedDesign()).config);
+    const architecture = config.applications.api.architecture;
+    architecture.workers = createServerWorkers(architecture);
+    architecture.workers.bootstrap.file = "src/app/bootstrap/worker.js";
+    expect(() => createRepositorySeedProject(createRepositoryDesign(config))).toThrow(/Server seed source uses \.ts/);
   });
 
   it("rejects stale designs, unrenderable ownership, missing package contracts, and custom system contracts", () => {

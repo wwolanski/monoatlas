@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
+import { createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -85,6 +86,33 @@ describe("bounded monorepo migration", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(fs.readFileSync(path.join(root, "frontends/storefront/src/_money.example.ts"), "utf8")).toBe(contents);
     expect(fs.existsSync(path.join(root, "apps/shop/src/_money.example.ts"))).toBe(false);
+  });
+
+  it("keeps HTTP and background handlers linked after a server module rename", () => {
+    const root = fixture();
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "apps/api", units: ["orders"] }] });
+    const architecture = config.applications.api.architecture;
+    architecture.fastify = { ...createServerHttp(architecture), registration: "autoload",
+      modules: { orders: "src/modules/orders/register-http.ts" }, autoloadEntries: ["src/modules/orders/register-http.ts"] };
+    architecture.schedule = { ...createServerSchedule(architecture),
+      jobs: [{ id: "maintenance", handler: { module: "orders", export: "maintain" }, schedule: { everyMs: 1000 } }] };
+    architecture.workers = { ...createServerWorkers(architecture), queues: ["orders"],
+      consumers: [{ id: "worker", queue: "orders", handler: { module: "orders", export: "consume" } }] };
+    write(root, ".repoatlas/config.yaml", stringify(config));
+    write(root, "apps/api/package.json", JSON.stringify({ name: "@shop/api", type: "module", private: true }));
+    write(root, "apps/api/src/modules/orders/index.ts", "export function maintain() {}\nexport function consume() {}\n");
+    write(root, "apps/api/src/modules/orders/register-http.ts", "export default async function registerOrders() {}\n");
+    const plan = planRepositoryChange({ root, change: { kind: "rename-owner", owner: { kind: "unit", id: "orders", application: "api" }, id: "sales" } });
+    expect(plan.blockers).toEqual([]);
+    const declarations = plan.targetContract.applications.api.architecture;
+    expect(declarations.fastify.modules).toEqual({ sales: "src/modules/sales/register-http.ts" });
+    expect(declarations.fastify.autoloadEntries).toEqual(["src/modules/sales/register-http.ts"]);
+    expect(plan.tasks).toContainEqual(expect.objectContaining({
+      code: "review-server-autoload", path: "apps/api/src/app/assembly/build-app.ts",
+    }));
+    expect(declarations.schedule.jobs[0].handler.module).toBe("sales");
+    expect(declarations.workers.consumers[0].handler.module).toBe("sales");
   });
 
   it("refuses unknown references, case-only rename, collisions and traversal before writes", async () => {

@@ -1,6 +1,7 @@
 import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-contract.js";
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
+import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/domain/architecture/server-runtime-contract.js";
 import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
 
 // Fixed meanings are owned by registry. This catalog owns server activation and paths.
@@ -12,18 +13,20 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds])]);
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds, ...serverRuntimeRuleIds])]);
 
 /** Executable applications and inspection derive their activation from this one catalog. */
 export function serverRuleApplications(app) {
   const entries = [];
-  const add = (ruleId, paths, unit = null, activation = "module-layered") => entries.push({ ruleId, paths,
+  const add = (ruleId, paths, unit = null, activation = "module-layered", filePresence = false) => entries.push({ ruleId, paths,
     activation, repositoryOwner: unit?.owner ?? app.owner,
-    repositoryScope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id } });
+    repositoryScope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id },
+    ...(filePresence ? { filePresence: true } : {}) });
   for (const unit of app.units) {
     for (const [role, rules] of Object.entries(roleRules)) for (const ruleId of rules) add(ruleId, [`${unit.path}/${app.roles[role]}`], unit, role);
     for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-053"]) add(ruleId, [unit.path], unit);
-    add("API-001", [`${unit.path}/${app.architecture.entries.public}`], unit);
+    const publicEntry = `${unit.path}/${app.architecture.entries.public}`;
+    for (const ruleId of ["API-001", "BOUNDARY-057"]) add(ruleId, [publicEntry], unit);
     if (app.architecture.modules[unit.id].portsAndAdapters) {
       add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
       add("BOUNDARY-040", [`${unit.path}/${app.roles.application}/ports`], unit, "ports-and-adapters");
@@ -31,31 +34,23 @@ export function serverRuleApplications(app) {
       add("API-006", [`${unit.path}/${app.roles.infrastructure}/adapters`], unit, "ports-and-adapters");
     }
   }
+  for (const unitId of Object.keys(app.architecture.fastify?.modules ?? {})) {
+    const unit = app.units.find((candidate) => candidate.id === unitId);
+    if (unit) add("BOUNDARY-058", [`${unit.path}/register-http.ts`], unit, "declared-http-registration", true);
+  }
   for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-051", "BOUNDARY-056", "TEST-001"]) add(ruleId, [app.paths.source, app.paths.tests]);
   if (app.units.some((unit) => app.architecture.modules[unit.id].portsAndAdapters)) add("BOUNDARY-042", [app.paths.source, app.paths.tests], null, "ports-and-adapters");
   for (const ruleId of ["BOUNDARY-020", "BOUNDARY-052"]) add(ruleId, [app.paths.shared]);
   if (app.units.length > 1) add("DEPS-005", [app.paths.units]);
-  return [...entries, ...fastifyRuleApplications(app)];
+  return [...entries, ...fastifyRuleApplications(app), ...serverRuntimeRuleApplications(app)];
 }
 
 const fastify = (name) => name === "fastify" || name?.startsWith("fastify/") || name === "fastify-plugin" || name?.startsWith("@fastify/");
 const finding = (ruleId, fact, details) => ({ ruleId, path: fact.path, line: fact.line, column: fact.column, details });
+const normalizedPath = (value) => String(value ?? "").replaceAll("\\", "/").split("/").filter((part) => part && part !== ".").join("/");
 const sameUnit = (left, right) => left.unit && right.unit && left.unit.id === right.unit.id;
 const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
 const applicationWiringRoles = new Set(["app-bootstrap", "app-assembly", "app-plugins"]);
-
-function publicAccessViolation(source, names, applicationExports) {
-  if (!source.isAdapter || !source.portsAndAdapters) {
-    return "Only application wiring and inter-module adapters with ports and adapters enabled can use the module public API.";
-  }
-  if (names === undefined) return null;
-  if (!names?.length) {
-    return "Use a named application export. Whole-module and side-effect access to the public entry are reserved for application wiring.";
-  }
-  const restricted = [...new Set(names.filter((name) => !applicationExports.includes(name)))];
-  if (!restricted.length) return null;
-  return `Public exports reserved for application wiring: ${restricted.map((name) => JSON.stringify(name)).join(", ")}.`;
-}
 
 function edgeOwnerMatches(edge, app, direction) {
   const from = direction === "from";
@@ -67,11 +62,12 @@ function edgeOwnerMatches(edge, app, direction) {
 }
 
 /** Evaluate independent requirements against resolved imports, effects and adapter points. */
-export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [], testOwners = {} }) {
+export function evaluateServerArchitecture({ application: app, graph, effects = [], portsAndAdapters = {}, testPaths = [], testOwners = {}, files, ignored = [] }) {
   const findings = [];
   const unknown = [];
   const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
   const tests = new Set([...testPaths, ...edges.filter((edge) => edge.testOnly).map((edge) => edge.path)]);
+  const fileSet = new Set(files ?? []);
   const add = (id, fact, detail, templateData) => findings.push({ ...finding(id, fact, detail), ...(templateData ? { templateData } : {}) });
   const dependency = (fact, source, specifier) => {
     const category = classifyCoreDependency(specifier);
@@ -99,21 +95,21 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
           { entrypoint: `${target.unit.path}/${app.architecture.entries.public}` });
       }
       if (cross && target.role === "infrastructure") add("BOUNDARY-008", edge, "Infrastructure belongs to another module.");
-      if (!isTest && target.entryRole) {
-        if (own) add("BOUNDARY-016", edge, "Module internals import their own facade; use the underlying owned contract.");
-        else if (!applicationWiringRoles.has(source.role)) {
-          const names = edge.inlineTypes && edge.runtime === "value" ? null : edge.importedNames;
-          const violation = publicAccessViolation(source, names, app.architecture.modules[target.unit.id].applicationExports);
-          if (violation) add("BOUNDARY-051", edge, violation);
-          else if (names === undefined || edge.runtime === "unknown") unknown.push({
-            ...edge, ruleId: "BOUNDARY-051", reason: "server-public-export-access-unobserved",
-          });
-        }
+      if (target.entryRole === "http-registration" && !applicationWiringRoles.has(source.role)) {
+        if (edge.runtime === "unknown" || edge.status === "unknown") unknown.push({
+          ...edge, ruleId: "BOUNDARY-051", reason: "server-http-registration-importer-unobserved",
+        });
+        else add("BOUNDARY-051", edge, "Only declared application bootstrap, assembly or plugin code may import a module HTTP registration file.");
+      } else if (!isTest && target.entryRole === "public" && own) {
+        add("BOUNDARY-016", edge, "Module internals import their own facade; use the underlying owned contract.");
       }
       if (target.isAdapter && target.portsAndAdapters && (!own || !source.isAdapter && source.role !== "composition") &&
           !(isTest && own)) add("BOUNDARY-042", edge, "Keep concrete adapters private to their owning adapters, composition and tests.");
     }
     if (isTest) continue;
+    if (source.entryRole === "public" && edge.form === "re-export" && target?.entryRole === "http-registration") {
+      add("BOUNDARY-057", edge, "The public module entry must not expose the HTTP registration function.");
+    }
     if (target) {
       if (source.role === "shared" && target.unit) add("BOUNDARY-052", edge, "Server shared code must not depend on a business module.");
       if (source.role === "shared" && target.role?.startsWith("app-")) add("BOUNDARY-020", edge, "Shared code must not depend on application wiring.");
@@ -135,17 +131,33 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       }
     }
     dependency(edge, source, edge.specifier ?? edge.packageName);
-    if (source.entryRole && edge.form === "re-export" && target?.role === "infrastructure") add("API-001", edge, "The public facade exposes infrastructure; export an operation assembled by composition.");
+    if (source.entryRole === "public" && edge.form === "re-export" && target?.role === "infrastructure") add("API-001", edge, "The public facade exposes infrastructure; export an operation assembled by composition.");
+  }
+  for (const [unitId, file] of Object.entries(app.architecture.fastify?.modules ?? {})) {
+    const unit = app.units.find((candidate) => candidate.id === unitId);
+    const expected = normalizedPath(unit ? `${unit.path}/register-http.ts` : `${app.root}/${file}`);
+    if (Array.isArray(files) && !fileSet.has(expected)) {
+      if (ignored.map(normalizedPath).includes(expected)) {
+        unknown.push({ ruleId: "BOUNDARY-058", path: expected, reason: "The declared HTTP registration file is excluded from analysis by an ignore rule." });
+      } else add("BOUNDARY-058", { path: expected },
+        "The declared HTTP module must contain its register-http.ts entry file.");
+    }
   }
   const scopedEffects = effects.filter((effect) => inside(app.root, effect.path) && edgeOwnerMatches(effect, app, "from"));
   for (const effect of scopedEffects) {
     if (tests.has(effect.path)) continue;
     const source = resolveServerLocation(app, effect.path);
     if (effect.dependencyPackage) dependency(effect, source, effect.dependencyPackage);
-    if (source.entryRole && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
+    if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
         inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
         resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
       add("API-001", effect, "The public facade exposes infrastructure through a recognized re-export chain.");
+    }
+    if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
+        inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
+        resolveServerLocation(app, effect.dependencyPath).entryRole === "http-registration" &&
+        !findings.some((item) => item.ruleId === "BOUNDARY-057" && item.path === effect.path)) {
+      add("BOUNDARY-057", effect, "The public module entry must not expose the HTTP registration function through a recognized re-export chain.");
     }
     if (effect.directIo && source.role === "domain") add("BOUNDARY-037", effect, `Domain performs direct I/O through ${effect.api}.`);
     if (effect.directIo && source.role === "application") add("BOUNDARY-038", effect, `Application performs direct I/O through ${effect.api}; inject the operation.`);

@@ -31,11 +31,10 @@ export function validateFastifyConfig(architecture, units) {
   for (const [unit, file] of Object.entries(config.modules)) {
     if (!units.includes(unit)) issue(`modules.${unit}`, "Registration must belong to a declared business module.");
     if (!relative(file)) issue(`modules.${unit}`, "Use a normalized application-relative registration file.");
-    if (units.includes(unit) && file !== `${architecture.directories.units}/${unit}/${architecture.entries.public}`) {
-      issue(`modules.${unit}`, "Register the module through its declared public assembly entry.");
+    if (units.includes(unit) && file !== `${architecture.directories.units}/${unit}/register-http.ts`) {
+      issue(`modules.${unit}`, "Register the module through its reserved register-http.ts entry.");
     }
   }
-  for (const unit of units) if (!Object.hasOwn(config.modules, unit)) issue(`modules.${unit}`, "Declare the registration entry for every owned module.");
   for (const [index, file] of config.autoloadEntries.entries()) if (!relative(file, true)) issue(`autoloadEntries.${index}`, "Discovery entries must stay inside the application.");
   if (config.registration === "explicit" && config.autoloadEntries.length) issue("autoloadEntries", "Explicit registration does not declare autoload entries.");
   if (config.registration === "autoload" && !config.autoloadEntries.length) issue("autoloadEntries", "Autoload requires explicit discovery entries for the tool graph.");

@@ -1,5 +1,6 @@
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
 import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
+import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
 const configPath = ".repoatlas/config.yaml";
@@ -272,21 +273,19 @@ function planServer(context, change, operations) {
   });
 }
 
-function remapModuleEntry(entry, design, unit, application) {
-  const defaultBase = `${design.root}/src/modules/${unit}`;
-  const targetBase = `${design.root}/${application.architecture.directories.units}/${unit}`;
+function remapModuleEntry(entry, defaultBase, targetBase, architecture) {
   if (entry.path !== defaultBase && !entry.path.startsWith(`${defaultBase}/`)) return null;
   const suffix = entry.path.slice(defaultBase.length).replace(/^\//, "");
   const parts = suffix ? suffix.split("/") : [];
-  if (parts[0] === "index.ts") parts[0] = application.architecture.entries.public;
-  else if (parts[0] && Object.hasOwn(application.architecture.layers, parts[0])) {
-    parts[0] = application.architecture.layers[parts[0]];
+  if (parts[0] === "index.ts") parts[0] = architecture.entries.public;
+  else if (parts[0] && Object.hasOwn(architecture.layers, parts[0])) {
+    parts[0] = architecture.layers[parts[0]];
   }
   const relative = parts.join("/");
   const targetPath = relative ? `${targetBase}/${relative}` : targetBase;
   let contents = entry.content;
-  if (entry.kind === "file" && suffix === "index.ts") {
-    contents = contents.replace("./composition/fastify-plugin.js", `./${application.architecture.layers.composition}/fastify-plugin.js`);
+  if (entry.kind === "file" && suffix === "register-http.ts") {
+    contents = contents.replace("./composition/fastify-plugin.ts", `./${architecture.layers.composition}/fastify-plugin.ts`);
   }
   return { ...entry, path: targetPath, content: contents };
 }
@@ -302,8 +301,8 @@ function planModule(context, change, operations) {
       summary: { kind: "add-module", application: change.application, unit: change.unit, starters: change.starters },
     });
   }
-  if (application.profile?.id !== "node-server" || application.architecture?.profile !== "module-layered" || !application.architecture.fastify) {
-    context.block("application-not-server", `applications.${change.application}`, "add-module requires an application with the declared Node server architecture and Fastify registration contract.");
+  if (application.profile?.id !== "node-server" || application.architecture?.profile !== "module-layered") {
+    context.block("application-not-server", `applications.${change.application}`, "add-module requires an application with the declared Node server architecture.");
     return finishMonorepoPlan(context, {
       change,
       scope: { kind: "application", application: change.application, module: change.unit, path: workspace.root },
@@ -313,15 +312,20 @@ function planModule(context, change, operations) {
   const design = normalizeServerSeedDesign({
     apiVersion: "repoatlas.server-seed-design/v1",
     applicationId: change.application,
-    root: workspace.root,
+    root: workspace.root === "." ? "server" : workspace.root,
     units: [change.unit],
     starters: change.starters,
     example: false,
-    registration: application.architecture.fastify.registration,
+    http: Boolean(application.architecture.fastify),
+    schedule: false,
+    workers: false,
+    registration: application.architecture.fastify?.registration ?? "explicit",
   });
   if (application.units.includes(change.unit)) context.block("module-exists", `applications.${change.application}.units`, `Module ${change.unit} is already declared; preserve its files and choose an unused module ID.`);
   if (Object.hasOwn(application.architecture.modules, change.unit)) context.block("module-architecture-exists", `applications.${change.application}.architecture.modules.${change.unit}`, "Preserve the existing module architecture declaration and resolve its ownership before planning.");
-  const targetRoot = `${workspace.root}/${application.architecture.directories.units}/${change.unit}`;
+  const { architecture } = application;
+  const modulePath = `${architecture.directories.units}/${change.unit}`;
+  const targetRoot = workspace.root === "." ? modulePath : `${workspace.root}/${modulePath}`;
   const rootState = context.observe(targetRoot);
   if (rootState.kind !== "missing") {
     context.block(rootState.kind === "symlink" ? "symlink-target" : "module-path-collision", targetRoot,
@@ -338,27 +342,35 @@ function planModule(context, change, operations) {
   const generated = operations.createServerSeedProject(design);
   const generatedArchitecture = generated.architecture;
   const moduleDeclaration = generatedArchitecture.modules[change.unit];
-  const moduleEntry = generatedArchitecture.fastify.modules[change.unit];
-  if (!moduleDeclaration || !moduleEntry) throw new TypeError("The server seed renderer did not return the requested module contract.");
+  const moduleEntry = generatedArchitecture.fastify?.modules?.[change.unit];
+  if (!moduleDeclaration || application.architecture.fastify && !moduleEntry) throw new TypeError("The server seed renderer did not return the requested module contract.");
 
   application.units = [...new Set([...application.units, change.unit])].sort();
-  application.architecture.modules[change.unit] = structuredClone(moduleDeclaration);
-  application.architecture.fastify.modules[change.unit] = `${application.architecture.directories.units}/${change.unit}/${application.architecture.entries.public}`;
-  if (application.architecture.fastify.registration === "autoload") {
-    const autoloadPath = `${application.architecture.directories.units}/*/${application.architecture.entries.public}`;
-    application.architecture.fastify.autoloadEntries ??= [];
-    if (!application.architecture.fastify.autoloadEntries.includes(autoloadPath)) application.architecture.fastify.autoloadEntries.push(autoloadPath);
+  architecture.modules[change.unit] = structuredClone(moduleDeclaration);
+  const { fastify } = architecture;
+  if (fastify) {
+    const registrationFile = `${modulePath}/register-http.ts`;
+    fastify.modules[change.unit] = registrationFile;
+    if (fastify.registration === "autoload" && !fastify.autoloadEntries.some((glob) => matchesPathGlob(registrationFile, glob))) {
+      fastify.autoloadEntries.push(registrationFile);
+    }
   }
 
-  const entries = generated.entries.map((entry) => remapModuleEntry(entry, design, change.unit, application)).filter(Boolean)
+  const generatedModule = `${design.root}/${generatedArchitecture.directories.units}/${change.unit}`;
+  const entries = generated.entries.map((entry) => remapModuleEntry(entry, generatedModule, targetRoot, architecture)).filter(Boolean)
     .sort((left, right) => left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path));
   for (const entry of entries) {
     if (entry.kind === "directory") context.mkdir(entry.path);
     else context.create(entry.path, entry.content, "server-seed-module");
   }
-  const wiringPath = `${workspace.root}/${application.architecture.directories.assembly}/index.ts`;
-  context.task("wire-server-module", wiringPath,
-    `Register the new module through the existing Fastify application assembly, or verify that the declared autoload configuration discovers ${change.unit}.`);
+  if (fastify) {
+    const { entry, registration } = fastify;
+    const wiringPath = workspace.root === "." ? entry.file : `${workspace.root}/${entry.file}`;
+    const message = registration === "autoload"
+      ? `Verify that the autoload registration reached from this factory discovers ${change.unit}/register-http.ts.`
+      : `Register ${change.unit}/register-http.ts in the application assembly reached from this factory.`;
+    context.task("wire-server-module", wiringPath, message);
+  }
 
   return finishMonorepoPlan(context, {
     change,

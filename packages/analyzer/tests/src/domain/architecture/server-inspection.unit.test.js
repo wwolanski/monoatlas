@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
 
-import { createServerArchitecture, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 describe("server repository inspection", () => {
+  it("distinguishes the HTTP registration file from the configured public business entry", () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });
+    const architecture = createServerArchitecture({ units: ["orders"], entries: { public: "business.ts" } });
+    architecture.fastify = { ...createServerHttp(architecture), modules: { orders: "src/modules/orders/register-http.ts" } };
+    config.applications.api.architecture = architecture;
+    const unit = "services/api/src/modules/orders";
+
+    for (const [file, role, rule] of [["business.ts", "public", "API-001"], ["register-http.ts", "http-registration", "BOUNDARY-058"]]) {
+      const path = `${unit}/${file}`;
+      expect(inspectRepositoryModelPath(config, path)).toMatchObject({
+        unitId: "orders", role, boundaryPath: path, node: { path, role, kind: "file", rules: expect.arrayContaining([rule]) },
+        analysis: { status: "not-run" },
+      });
+    }
+    expect(inspectRepositoryModelPath(config, `${unit}/business.ts`).node.rules).toContain("BOUNDARY-057");
+    expect(inspectRepositoryModelPath(config, `${unit}/register-http.ts`).node.rules).not.toContain("BOUNDARY-057");
+  });
+
   it("exposes explicit server roles, requirements, controls, and module-scoped port activation", () => {
     const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
       servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });

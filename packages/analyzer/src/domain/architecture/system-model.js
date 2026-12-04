@@ -45,6 +45,10 @@ export function validateRepositorySystemConfig(config) {
     const profile = applicationProfile(config, operation.owner);
     if (!profile) add(`${field}.owner`, "unknown-operation-application", `Operation owner ${operation.owner} must name a declared application.`);
     else if (profile !== "node-server") add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
+    else if (system.scaffolding && !config.applications[operation.owner].architecture?.fastify) {
+      const ownerField = `applications.${operation.owner}.architecture.fastify`;
+      add(ownerField, "system-http-required", `The system scaffold requires HTTP for operation ${id}.`, [`${field}.owner`]);
+    }
     pathIssue(`${field}.source`, operation.source, ownerRoot(config, "applications", operation.owner));
     if (operation.path.split("/").some((part) => part === "." || part === "..")) add(`${field}.path`, "invalid-operation-path", "Use a normalized absolute route path without dot segments.");
     const responseStatuses = operation.contract.responseStatuses;

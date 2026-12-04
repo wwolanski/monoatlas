@@ -3,8 +3,11 @@ import { generatedServerPackageContracts } from "#src/domain/architecture/genera
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
+import { backgroundLauncher, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/infrastructure/generation/server-runtime-process.js";
+import { workerExampleProducerEntries, workerExampleProducerUnit } from "#src/infrastructure/generation/server-runtime-producer.js";
 import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -24,25 +27,33 @@ function rootManifest(design, packageName) {
   };
 }
 
-function serverManifest(design, packageName) {
-  const dependencies = { ...runtimeCatalog.dependencies };
-  if (design.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
+function serverManifest(design, packageName, architecture = {}) {
+  const dependencies = architecture.fastify ? { ...runtimeCatalog.dependencies } : {};
+  if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
+  const devDependencies = { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
+  if (!architecture.fastify) delete devDependencies["@fastify/type-provider-json-schema-to-ts"];
+  const scripts = {
+    build: "tsc -p tsconfig.build.json",
+    dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
+    start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
+    test: "node --env-file-if-exists=.env --import tsx --test \"tests/**/*.integration.test.ts\"",
+    typecheck: "tsc --noEmit -p tsconfig.json",
+  };
+  for (const [name, runtime] of [["schedule", architecture.schedule], ["workers", architecture.workers]]) {
+    const file = runtime?.bootstrap.file;
+    if (file && file !== "src/app/bootstrap/main.ts") scripts[`start:${name}`] = `node dist/${file.replace(/\.[cm]?ts$/, ".js")}`;
+  }
   return {
     name: packageName,
     version: "1.0.0",
     private: true,
     type: "module",
-    exports: { ".": "./dist/src/app/assembly/build-app.js", "./bootstrap": "./dist/src/app/bootstrap/main.js" },
+    exports: { ...(architecture.fastify ? { ".": `./dist/${architecture.fastify.entry.file.replace(/\.ts$/, ".js")}` } : {}),
+      "./bootstrap": "./dist/src/app/bootstrap/main.js" },
     engines: { node: runtimeCatalog.node.engines },
-    scripts: {
-      build: "tsc -p tsconfig.build.json",
-      dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
-      start: "node --env-file-if-exists=.env dist/src/app/bootstrap/main.js",
-      test: "node --env-file-if-exists=.env --import tsx --test \"tests/**/*.integration.test.ts\"",
-      typecheck: "tsc --noEmit -p tsconfig.json",
-    },
+    scripts,
     dependencies,
-    devDependencies: { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
+    devDependencies,
   };
 }
 
@@ -92,11 +103,11 @@ function serverConfig(design, architecture, dependencies) {
 }
 
 function knipConfig(design, architecture) {
-  const autoloadEntries = design.registration === "autoload"
-    ? architecture.fastify.autoloadEntries
+  const autoloadEntries = architecture.fastify?.registration === "autoload"
+    ? architecture.fastify?.autoloadEntries ?? []
     : [];
   const moduleConfig = {
-    entry: ["src/app/bootstrap/main.ts", "tests/**/*.integration.test.ts", ...autoloadEntries],
+    entry: ["src/app/bootstrap/main.ts", ...backgroundProcessFiles(architecture), "tests/**/*.integration.test.ts", ...autoloadEntries],
     project: ["src/**/*.ts", "tests/**/*.ts"],
   };
   return {
@@ -142,10 +153,25 @@ function buildTsconfig() {
   };
 }
 
-function bootstrapSource() {
+function appFactoryImport(architecture, from) {
+  const { entry } = architecture.fastify;
+  const binding = entry.export === "buildApp" ? "buildApp" : `${entry.export} as buildApp`;
+  return `import { ${binding} } from ${JSON.stringify(relativeSeedPath(from, entry.file))};`;
+}
+
+function bootstrapSource(architecture) {
+  const background = backgroundStartup(architecture, "src/app/bootstrap/main.ts", "startServer");
+  const runtimeImports = [
+    ...(architecture.fastify ? [appFactoryImport(architecture, "src/app/bootstrap/main.ts")] : []),
+    ...background.imports,
+  ].join("\n");
+  const runtimeStartup = background.startup.map((line) => `    ${line}`).join("\n");
+  const runtimeListen = architecture.fastify ? "    await app.listen(config);" : "    void config;";
+  const runtimeCloseApp = architecture.fastify ? "...(app ? [app.close()] : [])," : "";
+  const launch = backgroundLauncher(["startServer(readRuntimeConfig(process.env))", ...background.startupCalls], "src/app/bootstrap/main.ts", background.hasTopLevel);
   return String.raw`import { pathToFileURL } from "node:url";
 
-import { buildApp } from "../assembly/build-app.ts";
+${runtimeImports}
 
 interface RuntimeConfig {
   host: string;
@@ -167,11 +193,23 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
 }
 
 export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {
-  const app = buildApp();
+  const resources: Array<{ close(): Promise<void> }> = [];
+  const app = ${architecture.fastify ? "buildApp()" : "null"};
+  const closeResources = async () => {
+    const results = await Promise.allSettled([
+${runtimeCloseApp}
+      ...resources.map((resource) => resource.close()),
+    ]);
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map((result) => result.reason);
+    if (failures.length) throw new AggregateError(failures, "Application shutdown failed.");
+  };
   try {
-    await app.listen(config);
+${runtimeStartup}
+${runtimeListen}
   } catch (error) {
-    await app.close();
+    await closeResources().catch((cleanupError: unknown) => {
+      throw new AggregateError([error, cleanupError], "Application startup and cleanup failed.");
+    });
     throw error;
   }
 
@@ -181,7 +219,7 @@ export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {
     process.removeListener("SIGTERM", onSignal);
   };
   const close = () => {
-    closing ??= app.close().finally(removeSignalHandlers);
+    closing ??= closeResources().finally(removeSignalHandlers);
     return closing;
   };
   const onSignal = () => {
@@ -195,14 +233,12 @@ export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {
   return { app, close };
 }
 
+${background.definitions.join("\n")}
+${background.topLevel.join("\n")}
+
 const isMain = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  try {
-    await startServer(readRuntimeConfig(process.env));
-  } catch (error) {
-    console.error("Server startup failed.", error);
-    process.exitCode = 1;
-  }
+${launch.map((line) => `  ${line}`).join("\n")}
 }
 `;
 }
@@ -227,11 +263,210 @@ export default async function healthPlugin(app: FastifyInstance): Promise<void> 
 `;
 }
 
-function appAssemblySource(design, architecture) {
-  const publicEntryBase = architecture.entries.public.replace(/\.[cm]?[jt]s$/, "");
-  const publicEntryPattern = publicEntryBase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function sharedRuntimeContractFile(workspaceRoot, architecture) {
+  if (!architecture.schedule && !architecture.workers) return [];
+  const sharedRoot = architecture.directories.shared;
+  const declarations = [];
+  if (architecture.schedule) declarations.push(`export interface ScheduledJob {
+  id: string;
+  schedule: { everyMs: number } | { time: string; timeZone: string };
+  handler: () => Promise<void>;
+}
+
+export interface Scheduler {
+  schedule(job: ScheduledJob): void | Promise<void>;
+  close(): Promise<void>;
+}`);
+  if (architecture.workers) declarations.push(`export interface QueueMessage {
+  id: string;
+  text: string;
+}
+
+export interface WorkerRegistration {
+  id: string;
+  queue: string;
+  handler: (message: QueueMessage) => Promise<unknown>;
+}
+
+export interface WorkerRegistry {
+  register(consumer: WorkerRegistration): void | Promise<void>;
+}
+
+export interface WorkerRuntime extends WorkerRegistry {
+  close(): Promise<void>;
+}`);
+  return [generatedEntry(`${workspaceRoot}/${sharedRoot}/server-runtime.types.ts`, `${declarations.join("\n\n")}\n`)];
+}
+
+function scheduleRuntimeFiles(workspaceRoot, configuration, architecture) {
+  const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
+  const imports = configuration.jobs.map(({ handler }, index) =>
+    `import { ${handler.export} as scheduledHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
+  imports.unshift(`import type { Scheduler } from "${contractPath}";`);
+  const registrations = configuration.jobs.map((job, index) =>
+    `  await scheduler.schedule({ id: ${JSON.stringify(job.id)}, schedule: ${json(job.schedule).trim()}, handler: scheduledHandler${index} });`).join("\n");
+  const registrationExport = `export { registerSchedule as ${configuration.entry.export} };`;
+  const adapterContractImport = relativeSeedPath("src/app/infrastructure/in-memory-scheduler.ts", `${architecture.directories.shared}/server-runtime.types.ts`);
+  return [
+    generatedEntry(`${workspaceRoot}/${configuration.entry.file}`, `${imports.join("\n")}\n\n
+async function registerSchedule(scheduler: Scheduler): Promise<void> {
+${registrations}
+}
+\n${registrationExport}
+`),
+    generatedEntry(`${workspaceRoot}/src/app/infrastructure/in-memory-scheduler.ts`, `import type { Scheduler, ScheduledJob } from "${adapterContractImport}";\n\n
+
+export class InMemoryScheduler implements Scheduler {
+  readonly #timers = new Set<NodeJS.Timeout>();
+  readonly #lastRun = new Map<string, string>();
+  readonly #running = new Map<string, Promise<void>>();
+  #closed = false;
+
+  schedule(job: ScheduledJob): void {
+    if (this.#closed) throw new Error("The scheduler is closed.");
+    const timer = setInterval(() => this.#tick(job), "everyMs" in job.schedule ? job.schedule.everyMs : 30_000);
+    this.#timers.add(timer);
+  }
+
+  #tick(job: ScheduledJob): void {
+    if (this.#closed || this.#running.has(job.id)) return;
+    if ("time" in job.schedule) {
+      const current = new Date();
+      const time = new Intl.DateTimeFormat("en-GB", { timeZone: job.schedule.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(current);
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: job.schedule.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(current);
+      const key = day + "T" + time;
+      if (time !== job.schedule.time || this.#lastRun.get(job.id) === key) return;
+      this.#lastRun.set(job.id, key);
+    }
+    const running = job.handler().catch((error: unknown) => console.error("Scheduled job failed.", error)).finally(() => {
+      this.#running.delete(job.id);
+    });
+    this.#running.set(job.id, running);
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    for (const timer of this.#timers) clearInterval(timer);
+    this.#timers.clear();
+    await Promise.allSettled([...this.#running.values()]);
+    this.#running.clear();
+    this.#lastRun.clear();
+  }
+}
+`),
+  ];
+}
+
+function workerRuntimeFiles(workspaceRoot, configuration, architecture) {
+  const contractPath = relativeSeedPath(configuration.entry.file, `${architecture.directories.shared}/server-runtime.types.ts`);
+  const imports = configuration.consumers.map(({ handler }, index) =>
+    `import { ${handler.export} as workerHandler${index} } from "${relativeSeedPath(configuration.entry.file, `${architecture.directories.units}/${handler.module}/${architecture.entries.public}`)}";`);
+  imports.unshift(`import type { WorkerRegistry } from "${contractPath}";`);
+  const registrations = configuration.consumers.map((consumer, index) =>
+    `  await workers.register({ id: ${JSON.stringify(consumer.id)}, queue: ${JSON.stringify(consumer.queue)}, handler: workerHandler${index} });`).join("\n");
+  return [
+    generatedEntry(`${workspaceRoot}/${configuration.entry.file}`, `${imports.join("\n")}\n\nasync function registerConfiguredWorkers(workers: WorkerRegistry): Promise<void> {
+${registrations}
+}
+\nexport { registerConfiguredWorkers as ${configuration.entry.export} };
+`),
+    generatedEntry(`${workspaceRoot}/src/app/infrastructure/in-memory-worker-runtime.ts`, String.raw`import type { QueueMessage, WorkerRegistration, WorkerRuntime } from "../../shared/server-runtime.types.ts";
+
+const MAX_ATTEMPTS = 3;
+
+export class InMemoryWorkerRuntime implements WorkerRuntime {
+  readonly #consumers = new Map<string, WorkerRegistration[]>();
+  readonly #active = new Set<Promise<unknown[]>>();
+  #closed = false;
+
+  register(consumer: WorkerRegistration): void {
+    if (this.#closed) throw new Error("The worker runtime is closed.");
+    const consumers = this.#consumers.get(consumer.queue) ?? [];
+    consumers.push(consumer);
+    this.#consumers.set(consumer.queue, consumers);
+  }
+
+  async enqueue(queue: string, message: QueueMessage): Promise<unknown[]> {
+    if (this.#closed) throw new Error("The worker runtime is closed.");
+    const operation = this.#deliver(queue, message);
+    this.#active.add(operation);
+    try {
+      return await operation;
+    } finally {
+      this.#active.delete(operation);
+    }
+  }
+
+  async #deliver(queue: string, message: QueueMessage): Promise<unknown[]> {
+    const consumers = this.#consumers.get(queue);
+    if (!consumers?.length) throw new Error("No worker is registered for queue " + queue + ".");
+    const results: unknown[] = [];
+    for (const consumer of consumers) {
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+        try {
+          results.push(await consumer.handler(message));
+          break;
+        } catch (error) {
+          if (attempt === MAX_ATTEMPTS) throw error;
+        }
+      }
+    }
+    return results;
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    await Promise.allSettled([...this.#active]);
+    this.#consumers.clear();
+  }
+}
+`),
+  ];
+}
+
+function runtimeHandlerFile(workspaceRoot, unit, scheduled, workers, architecture) {
+  const exports = [...new Set([...scheduled, ...workers])];
+  if (!exports.length) return [];
+  const declarations = exports.map((name, index) => {
+    const localName = `runtimeHandler${index}`;
+    if (scheduled.includes(name) && workers.includes(name)) return `export async function ${localName}(message?: unknown): Promise<void> {\n  void message;\n  // Add the business action for the scheduled task or queue message here.\n}`;
+    if (workers.includes(name) && name === "handleExampleMessage") return `const completedMessages = new Set<string>();\n\nexport async function ${localName}(message: { id: string; text: string }): Promise<"handled" | "duplicate"> {\n  if (completedMessages.has(message.id)) return "duplicate";\n  completedMessages.add(message.id);\n  // Add the business action for the queue message here.\n  return "handled";\n}`;
+    if (workers.includes(name)) return `export async function ${localName}(message: unknown): Promise<void> {\n  void message;\n  // Add the business action for the queue message here.\n}`;
+    return `export async function ${localName}(): Promise<void> {\n  // Add the business action for the scheduled task here.\n}`;
+  });
+  return [generatedEntry(`${workspaceRoot}/${architecture.directories.units}/${unit}/${architecture.layers.application}/runtime-handlers.ts`, `${declarations.join("\n\n")}\n`)];
+}
+
+export function createBackgroundRuntimeEntries(root, architecture) {
+  return [
+    ...sharedRuntimeContractFile(root, architecture),
+    ...(architecture.schedule ? scheduleRuntimeFiles(root, architecture.schedule, architecture) : []),
+    ...(architecture.workers ? workerRuntimeFiles(root, architecture.workers, architecture) : []),
+    ...customWorkerAdapterFile(root, architecture.workers),
+  ];
+}
+
+export function createBackgroundHandlerEntries(root, architecture) {
+  const jobs = architecture.schedule?.jobs ?? [];
+  const consumers = architecture.workers?.consumers ?? [];
+  return Object.keys(architecture.modules).flatMap((unit) => runtimeHandlerFile(root, unit,
+    jobs.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export),
+    consumers.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export), architecture));
+}
+
+function customWorkerAdapterFile(workspaceRoot, configuration) {
+  if (configuration?.adapter?.kind !== "custom") return [];
+  const adapterPath = configuration.adapter.file;
+  const importPath = relativeSeedPath(adapterPath, "src/app/infrastructure/in-memory-worker-runtime.ts");
+  return [generatedEntry(`${workspaceRoot}/${adapterPath}`, `import { InMemoryWorkerRuntime } from "${importPath}";\n\nasync function createConfiguredWorkerAdapter() {\n  return new InMemoryWorkerRuntime();\n}\n\nexport { createConfiguredWorkerAdapter as ${configuration.adapter.export} };\n`)];
+}
+
+function appAssemblySource(architecture) {
   const imports = [];
-  if (design.registration === "autoload") {
+  const registeredModules = Object.keys(architecture.fastify.modules);
+  const hasHealth = architecture.fastify.routes.some(({ method, url }) => method === "GET" && url === "/health");
+  const moduleRegistrationPattern = `/^\\/(?:${registeredModules.join("|")})\\/register-http\\.(?:[cm]?[jt]s)$/`;
+  if (architecture.fastify.registration === "autoload" && (hasHealth || registeredModules.length)) {
     imports.push(
       `import autoload from "@fastify/autoload";`,
       `import path from "node:path";`,
@@ -239,39 +474,44 @@ function appAssemblySource(design, architecture) {
     );
     return `${imports.join("\n")}\nimport type { FastifyInstance } from "fastify";\n\n` +
       String.raw`const assemblyDirectory = path.dirname(fileURLToPath(import.meta.url));
-
 export default async function registerApplication(app: FastifyInstance): Promise<void> {
-  await app.register(autoload, {
+` + (hasHealth ? String.raw`  await app.register(autoload, {
     dir: path.resolve(assemblyDirectory, "../plugins"),
     dirNameRoutePrefix: false,
     scriptPattern: /\.(?:[cm]?[jt]s)$/,
+    indexPattern: /^health\.(?:[cm]?[jt]s)$/,
+    maxDepth: 0,
+    matchFilter: (filePath) => /^\/health\.(?:[cm]?[jt]s)$/.test(filePath),
   });
-` + (design.units.length ? String.raw`  await app.register(autoload, {
+` : "") + (registeredModules.length ? String.raw`  await app.register(autoload, {
     dir: path.resolve(assemblyDirectory, "../../modules"),
     dirNameRoutePrefix: false,
     scriptPattern: /\.(?:[cm]?[jt]s)$/,
-    matchFilter: (filePath) => /^\/?[^/]+\/${publicEntryPattern}\.(?:[cm]?[jt]s)$/.test(filePath),
+    indexPattern: /^register-http\.(?:[cm]?[jt]s)$/,
+    maxDepth: 1,
+    matchFilter: (filePath) => ${moduleRegistrationPattern}.test(filePath),
   });
 ` : "") + `}\n`;
   }
 
-  imports.push(`import type { FastifyInstance } from "fastify";`,
-    `import healthPlugin from "../plugins/health.ts";`);
-  design.units.forEach((unit, index) => {
-    imports.push(`import registerModule${index} from "../../modules/${unit}/${architecture.entries.public}";`);
+  imports.push(`import type { FastifyInstance } from "fastify";`);
+  if (hasHealth) imports.push(`import healthPlugin from "../plugins/health.ts";`);
+  registeredModules.forEach((unit, index) => {
+    imports.push(`import registerModule${index} from "../../modules/${unit}/register-http.ts";`);
   });
   return `${imports.join("\n")}\n\nexport default async function registerApplication(app: FastifyInstance): Promise<void> {\n` +
-    `  await app.register(healthPlugin);\n` +
-    design.units.map((_unit, index) => `  await app.register(registerModule${index});\n`).join("") +
+    (hasHealth ? `  await app.register(healthPlugin);\n` : "") +
+    registeredModules.map((_unit, index) => `  await app.register(registerModule${index});\n`).join("") +
     `}\n`;
 }
 
-function buildAppSource(design) {
+function buildAppSource(design, { entry }, registrations) {
+  const standardExport = entry.export === "buildApp";
   return String.raw`import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
-import registerApplication from "./index.ts";
+import registerApplication from ${JSON.stringify(relativeSeedPath(entry.file, registrations))};
 
 const DEFAULT_BODY_LIMIT = 1_048_576;
 
@@ -300,7 +540,7 @@ function errorMessage(value: unknown): string {
   return value.message;
 }
 
-export function buildApp(options: AppOptions = {}): FastifyInstance {
+${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): FastifyInstance {
   const bodyLimit = options.bodyLimit ?? DEFAULT_BODY_LIMIT;
   if (!Number.isSafeInteger(bodyLimit) || bodyLimit < 1) {
     throw new TypeError("bodyLimit must be a positive safe integer.");
@@ -321,6 +561,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.register(registerApplication);
   return app;
 }
+${standardExport ? "" : `\nexport { buildApp as ${entry.export} };\n`}
 `;
 }
 
@@ -441,7 +682,35 @@ export default async function registerExampleModule(app: FastifyInstance): Promi
   ];
 }
 
-function testSource(design) {
+function testSource(design, architecture) {
+  const hasTopLevelBackground = [architecture.schedule, architecture.workers]
+    .some((runtime) => runtime?.bootstrap.file === "src/app/bootstrap/main.ts" && runtime.bootstrap.export === null);
+  if (!architecture.fastify) return String.raw`/*
+ * @scenario-id server-runtime-${design.applicationId}
+ * @targets application:${design.applicationId}
+ * @scenario Serwer uruchamia zadeklarowane procesy i zwalnia ich zasoby.
+ * @flow Bootstrap aplikacji → zadeklarowane mechanizmy → poprawne zamknięcie.
+ * @expect Proces zamyka swoje zasoby i usuwa tylko własne nasłuchiwacze.
+ */
+import assert from "node:assert/strict";
+import { ${hasTopLevelBackground ? "after, " : ""}test } from "node:test";
+import { startServer${hasTopLevelBackground ? ", closeTopLevelBackground" : ""} } from "../../src/app/bootstrap/main.ts";
+${hasTopLevelBackground ? "after(async () => closeTopLevelBackground());" : ""}
+
+test("server runtime removes the signal listeners it owns", async () => {
+  const beforeInt = process.listenerCount("SIGINT");
+  const beforeTerm = process.listenerCount("SIGTERM");
+  const runtime = await startServer();
+  try {
+    assert.equal(process.listenerCount("SIGINT"), beforeInt + 1);
+    assert.equal(process.listenerCount("SIGTERM"), beforeTerm + 1);
+  } finally {
+    await runtime.close();
+  }
+  assert.equal(process.listenerCount("SIGINT"), beforeInt);
+  assert.equal(process.listenerCount("SIGTERM"), beforeTerm);
+});
+`;
   const exampleAssertions = design.example ? String.raw`
 test("declared example validates input and returns the module use case result", async (context) => {
   const app = buildApp();
@@ -466,6 +735,14 @@ test("declared example validates input and returns the module use case result", 
     "{ type: \"object\", properties: { value: { type: \"string\" } }, required: [\"value\"], additionalProperties: false } as const";
   const requestPayload = design.example ? "{ label: \"12345678901234567890\" }" : "{ value: \"12345678901234567890\" }";
   const url = design.example ? "/examples/probe" : "/__test/validation";
+  const healthAssertions = architecture.fastify?.routes?.some(({ method, url }) => method === "GET" && url === "/health")
+    ? `test("health endpoint returns a typed JSON response", async () => {
+  const response = await app.inject({ method: "GET", url: "/health" });
+  assert.equal(response.statusCode, 200);
+  assert.equal(String(response.headers["content-type"] ?? "").split(";")[0], "application/json");
+  assert.deepEqual(response.json(), { status: "ok" });
+});\n\n`
+    : "";
   return String.raw`/*
  * @scenario-id server-runtime-${design.applicationId}
  * @targets application:${design.applicationId}
@@ -479,8 +756,8 @@ import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
-import { buildApp } from "../../src/app/assembly/build-app.ts";
-import { readRuntimeConfig, startServer } from "../../src/app/bootstrap/main.ts";
+${appFactoryImport(architecture, "tests/integration/server-runtime.integration.test.ts")}
+import { readRuntimeConfig, startServer${hasTopLevelBackground ? ", closeTopLevelBackground" : ""} } from "../../src/app/bootstrap/main.ts";
 
 const app = buildApp();
 const bodySchema = ${body};
@@ -491,16 +768,12 @@ before(async () => {
   await app.ready();
 });
 
-after(async () => app.close());
-
-test("health endpoint returns a typed JSON response", async () => {
-  const response = await app.inject({ method: "GET", url: "/health" });
-  assert.equal(response.statusCode, 200);
-  assert.equal(String(response.headers["content-type"] ?? "").split(";")[0], "application/json");
-  assert.deepEqual(response.json(), { status: "ok" });
+after(async () => {
+  await app.close();
+  ${hasTopLevelBackground ? "await closeTopLevelBackground();" : ""}
 });
 
-test("unknown routes use the stable JSON error contract", async () => {
+${healthAssertions}test("unknown routes use the stable JSON error contract", async () => {
   const response = await app.inject({ method: "GET", url: "/missing" });
   assert.equal(response.statusCode, 404);
   assert.deepEqual(response.json(), { statusCode: 404, error: "Not Found", message: "Route not found." });
@@ -563,13 +836,89 @@ test("server shutdown removes the signal listeners it owns", async () => {
 ${exampleAssertions}`;
 }
 
-function readme(design, packageName) {
-  const registration = design.registration === "autoload"
+function backgroundTestSource(architecture, applicationId) {
+  if (!architecture.schedule && !architecture.workers) return null;
+  const testFile = "tests/integration/server-background-runtime.integration.test.ts";
+  const imports = [
+    'import assert from "node:assert/strict";',
+    'import { test } from "node:test";',
+  ];
+  const scheduleJobsImport = architecture.schedule ? relativeSeedPath(testFile, architecture.schedule.entry.file) : null;
+  const workerEntryImport = architecture.workers ? relativeSeedPath(testFile, architecture.workers.entry.file) : null;
+  const schedulerImport = relativeSeedPath(testFile, "src/app/infrastructure/in-memory-scheduler.ts");
+  const workerRuntimeImport = relativeSeedPath(testFile, "src/app/infrastructure/in-memory-worker-runtime.ts");
+  const producerUnit = workerExampleProducerUnit(architecture);
+  if (architecture.schedule) imports.push(`import { ${architecture.schedule.entry.export} as scheduleJobs } from "${scheduleJobsImport}";`, `import { InMemoryScheduler } from "${schedulerImport}";`);
+  if (architecture.workers) imports.push(`import { ${architecture.workers.entry.export} as startWorkers } from "${workerEntryImport}";`, `import { InMemoryWorkerRuntime } from "${workerRuntimeImport}";`);
+  const idempotentHandler = architecture.workers?.consumers.find(({ handler }) => handler.export === "handleExampleMessage");
+  if (producerUnit) imports.push(`import { publishExampleMessage } from "${relativeSeedPath(testFile, `${architecture.directories.units}/${producerUnit}/${architecture.entries.public}`)}";`);
+  const tests = [];
+  if (architecture.schedule) tests.push(`test("schedule entry connects the declared handlers and the timer stops after close", async () => {
+  const registrations: Array<{ id: string; handler: () => Promise<void> }> = [];
+  await scheduleJobs({ schedule: (job) => { registrations.push(job); }, close: async () => {} });
+  assert.deepEqual(registrations.map(({ id }) => id), ${JSON.stringify(architecture.schedule.jobs.map(({ id }) => id))});
+  await Promise.all(registrations.map(({ handler }) => handler()));
+
+  const scheduler = new InMemoryScheduler();
+  let runs = 0;
+  scheduler.schedule({ id: "shutdown-probe", schedule: { everyMs: 2 }, handler: async () => { runs += 1; } });
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  await scheduler.close();
+  const runsAtClose = runs;
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(runsAtClose > 0);
+  assert.equal(runs, runsAtClose);
+});`);
+  if (architecture.workers) tests.push(`test("worker entry registers declared queues, retries failures and drains on shutdown", async () => {
+  const registrations: Array<{ id: string; queue: string }> = [];
+  await startWorkers({ register: ({ id, queue, handler }) => { registrations.push({ id, queue }); assert.equal(typeof handler, "function"); } });
+  assert.deepEqual(registrations, ${JSON.stringify(architecture.workers.consumers.map(({ id, queue }) => ({ id, queue })))});
+
+  const runtime = new InMemoryWorkerRuntime();
+  let attempts = 0;
+  runtime.register({ id: "retry-probe", queue: "retry-probe", handler: async () => {
+    attempts += 1;
+    if (attempts < 3) throw new Error("retry");
+  } });
+  await runtime.enqueue("retry-probe", { id: "message-1", text: "test" });
+  assert.equal(attempts, 3);
+  await runtime.close();
+  await assert.rejects(runtime.enqueue("retry-probe", { id: "message-2", text: "test" }), /closed/);
+});`);
+  if (idempotentHandler) tests.push(`test("the example worker safely acknowledges a duplicate message", async () => {
+  const runtime = new InMemoryWorkerRuntime();
+  await startWorkers(runtime);
+  const message = { id: "duplicate-probe", text: "confirmation" };
+  let outcome: unknown[] = [];
+  const publish = () => publishExampleMessage({ enqueue: async (queuedMessage) => {
+    outcome = await runtime.enqueue(${JSON.stringify(idempotentHandler.queue)}, queuedMessage);
+  } }, message);
+  await publish();
+  assert.deepEqual(outcome, ["handled"]);
+  await publish();
+  assert.deepEqual(outcome, ["duplicate"]);
+  await runtime.close();
+});`);
+  return `/*
+ * @scenario-id server-background-runtime-${applicationId}
+ * @targets application:${applicationId}
+ * @scenario Harmonogram i worker uruchamiają zadeklarowane funkcje i zamykają zasoby.
+ * @flow Bootstrap → wpisy harmonogramu i workerów → obsługa wiadomości oraz shutdown.
+ * @expect Zadeklarowane funkcje są połączone, ponowienie działa, a zamknięcie zatrzymuje zasoby.
+ */
+${imports.join("\n")}
+
+${tests.join("\n\n")}
+`;
+}
+
+function readme(design, packageName, architecture) {
+  const registration = !architecture.fastify ? "HTTP routes are not enabled for this application." : architecture.fastify.registration === "autoload"
     ? "The app loads the health plugin and declared module assembly plugins with `@fastify/autoload`."
     : "The app registers the health plugin and declared module assembly plugins explicitly.";
   const guidePath = "../".repeat(design.root.split("/").length) + ".repoatlas/AGENTS.md";
   return `# ${design.applicationId} Node server\n\n` +
-    `This is a Node.js ${design.applicationId} server using Fastify 5 and TypeScript ESM. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
+    `This is a Node.js ${design.applicationId} server using TypeScript ESM${architecture.fastify ? " and Fastify 5" : ""}. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
     `- Build: \`npm run build --workspace ${packageName}\`\n` +
     `- Development: \`npm run dev --workspace ${packageName}\`\n` +
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
@@ -577,14 +926,25 @@ function readme(design, packageName) {
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
     `\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
     `${registration}\n\n` +
-    `The technical health route is \`GET /health\`. Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
+    `${architecture.fastify ? "The technical health route is `GET /health`. " : ""}Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
 }
 
 /** Render Node-only source and workspace metadata for the server seed design. */
 export function createServerRuntime(design, architecture) {
   const root = design.root;
   const packageName = `@repoatlas/${design.applicationId}`;
-  const manifest = serverManifest(design, packageName);
+  const scheduledHandlers = architecture.schedule?.jobs ?? [];
+  const workerHandlers = architecture.workers?.consumers ?? [];
+  const producerUnit = workerExampleProducerUnit(architecture);
+  const runtimeExports = Object.fromEntries(design.units.map((unit) => [unit, {
+    scheduled: scheduledHandlers.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export),
+    worker: workerHandlers.filter(({ handler }) => handler.module === unit).map(({ handler }) => handler.export),
+  }]));
+  const manifest = serverManifest(design, packageName, architecture);
+  const defaultRegistrations = `${architecture.directories.assembly}/index.ts`;
+  const httpRegistrationPaths = [architecture.fastify?.entry.file, architecture.workers?.adapter.file];
+  const registrations = httpRegistrationPaths.includes(defaultRegistrations)
+    ? `${architecture.directories.assembly}/register-application-http.ts` : defaultRegistrations;
   const entries = [
     generatedEntry("package.json", json(rootManifest(design, packageName))),
     generatedEntry(".repoatlas/config.yaml", json(serverConfig(design, architecture, manifest.dependencies))),
@@ -595,20 +955,36 @@ export function createServerRuntime(design, architecture) {
     generatedEntry(`${root}/tsconfig.build.json`, json(buildTsconfig())),
     generatedEntry(`${root}/.env.example`, "HOST=127.0.0.1\nPORT=3000\n", "structural"),
     generatedEntry(`${root}/.node-version`, `${runtimeCatalog.node.reference}\n`),
-    generatedEntry(`${root}/README.md`, readme(design, packageName), "structural"),
-    generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource()),
-    generatedEntry(`${root}/src/app/assembly/build-app.ts`, buildAppSource(design)),
-    generatedEntry(`${root}/src/app/assembly/index.ts`, appAssemblySource(design, architecture)),
-    generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource()),
-    generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design)),
+    generatedEntry(`${root}/README.md`, readme(design, packageName, architecture), "structural"),
+    generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource(architecture)),
+    ...backgroundProcessFiles(architecture).filter((file) => file !== "src/app/bootstrap/main.ts")
+      .map((file) => generatedEntry(`${root}/${file}`, renderBackgroundProcess(architecture, file))),
+    ...(architecture.fastify ? [
+      generatedEntry(`${root}/${architecture.fastify.entry.file}`, buildAppSource(design, architecture.fastify, registrations)),
+      generatedEntry(`${root}/${registrations}`, appAssemblySource(architecture)),
+      ...(architecture.fastify.routes.some(({ method, url }) => method === "GET" && url === "/health")
+        ? [generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource())] : []),
+    ] : []),
+    ...sharedRuntimeContractFile(root, architecture),
+    ...(architecture.schedule ? scheduleRuntimeFiles(root, architecture.schedule, architecture) : []),
+    ...(architecture.workers ? workerRuntimeFiles(root, architecture.workers, architecture) : []),
+    ...customWorkerAdapterFile(root, architecture.workers),
+    ...workerExampleProducerEntries(root, architecture, producerUnit),
+    generatedEntry(`${root}/tests/integration/server-runtime.integration.test.ts`, testSource(design, architecture)),
+    ...(architecture.schedule || architecture.workers ? [generatedEntry(`${root}/tests/integration/server-background-runtime.integration.test.ts`, backgroundTestSource(architecture, design.applicationId))] : []),
   ];
 
   design.units.forEach((unit, index) => {
     entries.push(...serverModuleFiles(root, unit, index, {
       example: design.example,
-      moduleRoot: architecture.directories.units, compositionLayer: architecture.layers.composition, publicEntry: architecture.entries.public,
+      runtimeProducer: unit === producerUnit,
+      runtimeExports: runtimeExports[unit],
+      httpRegistration: Boolean(architecture.fastify?.modules?.[unit]),
+      moduleRoot: architecture.directories.units, applicationLayer: architecture.layers.application,
+      compositionLayer: architecture.layers.composition, publicEntry: architecture.entries.public,
     }));
   });
+  entries.push(...createBackgroundHandlerEntries(root, architecture));
   if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]].portsAndAdapters)));
   return { entries };
 }

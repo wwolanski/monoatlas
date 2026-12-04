@@ -30,7 +30,16 @@ const definitions = [
     "Remove the duplicate registration or give the distinct operation its own method and URL.", "api-call"],
   ["HTTP-008", "Each declared business module must occur in the recognized registration plan.",
     "A module declaration and source files do not make its routes reachable.",
-    "Register the module's declared assembly entry from application wiring and verify readiness with an inject test.", "api-call"],
+    "Register the module's register-http.ts entry from application wiring and verify readiness with an inject test.", "api-call"],
+  ["HTTP-009", "Recognized HTTP route use requires an explicit Fastify declaration.",
+    "An application that registers HTTP routes needs one declared configuration so route ownership and startup checks can run.",
+    "Declare the Fastify application entry, selected module registrations and route policies in the server configuration.", "api-call"],
+  ["HTTP-010", "The declared Fastify application factory file must exist.",
+    "A complete HTTP declaration must point to a real application factory source file.",
+    "Create the configured application factory file at the declared path.", "source-code"],
+  ["HTTP-011", "Each reachable module HTTP registration must be selected by the Fastify declaration.",
+    "A registration call can make a module's HTTP routes reachable even when its entry is absent from the declared module map.",
+    "Add the registered module's register-http.ts path under architecture.fastify.modules, or remove the registration call.", "api-call"],
   ["SERVER-001", "Fastify listen must belong to application bootstrap.",
     "An app factory must be importable and testable without opening a network listener.",
     "Move listen into the declared bootstrap and return the configured instance from the app factory.", "external-effect"],
@@ -43,7 +52,7 @@ const definitions = [
 ];
 
 export const fastifyMessages = Object.fromEntries(definitions.map(([code, summary, reason, fix, subject]) => [code, defineMessage({
-  code, summary, reason, fix, subject, certainty: "static-approximation",
+  code, summary, reason, fix, subject, certainty: code === "HTTP-010" ? "deterministic" : "static-approximation",
   parametersSchema: { type: "object", properties: { activation: { type: "string" }, routes: { type: "array", items: routeContext } }, required: ["activation"], additionalProperties: false },
   details: ["Only explicit module-layered Fastify policy activates this requirement. Recognized syntax and bindings provide bounded static evidence; dynamic factories, runtime plugin visibility, validator behavior, serializer behavior and graceful shutdown require execution tests."],
   configuration: {
@@ -52,6 +61,9 @@ export const fastifyMessages = Object.fromEntries(definitions.map(([code, summar
       { path: "applications.<id>.architecture.fastify", role: "requirement-activation", description: "Complete local route contracts and registration/discovery entries activate independent transport requirements; missing policy is not synthesized." },
       { path: "fastify.routes/registrations/lifecycle", role: "checker-facts", description: "Bounded static Fastify bindings, composed prefixes and schema references; unresolved values remain unknown and parse/read errors remain failures." },
       ...(code === "TOOLING-010" ? [{ path: "tools.knip.config#workspaces.entry", role: "tool-input", description: "Explicit JSON Knip entries in the owning workspace; executable configs are not evaluated during this observation." }] : []),
+      ...(code === "HTTP-009" ? [{ path: "fastify.routes/registrations", role: "checker-facts", description: "Recognized reachable HTTP route and module registration calls activate the requirement; imports alone are not evidence of HTTP use." }] : []),
+      ...(code === "HTTP-010" ? [{ path: "applications.<id>.architecture.fastify.entry.file", role: "requirement-activation", description: "The configured application factory path must identify an existing source file." }] : []),
+      ...(code === "HTTP-011" ? [{ path: "fastify.registrations", role: "checker-facts", description: "Reachable registrations to a recognized module register-http.ts file must be present in architecture.fastify.modules." }] : []),
     ],
   },
   executors: [{ provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],

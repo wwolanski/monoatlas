@@ -1,5 +1,5 @@
 const DESIGN_API_VERSION = "repoatlas.server-seed-design/v1";
-const OPTION_KEYS = ["applicationId", "root", "units", "starters", "example", "registration"];
+const OPTION_KEYS = ["applicationId", "root", "units", "starters", "example", "registration", "http", "schedule", "workers"];
 const DESIGN_KEYS = ["apiVersion", ...OPTION_KEYS];
 const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype", "repository", "feature-template"]);
 const RESERVED_PATHS = new Set([".git", "node_modules", "dist", "coverage"]);
@@ -65,15 +65,10 @@ export function normalizeSeedModules(modules, unitIds, label) {
   closedRecord(modules, `${label}.modules`, declared, declared);
   return Object.fromEntries(declared.map((unit) => {
     const module = modules[unit];
-    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "applicationExports"], ["portsAndAdapters", "applicationExports"]);
+    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters"], ["portsAndAdapters"]);
     if (typeof module.portsAndAdapters !== "boolean") throw new TypeError(`${label}.modules.${unit}.portsAndAdapters must be boolean.`);
-    if (!Array.isArray(module.applicationExports) || Object.getPrototypeOf(module.applicationExports) !== Array.prototype ||
-        Reflect.ownKeys(module.applicationExports).length !== module.applicationExports.length + 1 ||
-        !module.applicationExports.every((name) => typeof name === "string" && /^[A-Za-z_$][\w$]*$/.test(name) && name !== "default") ||
-        new Set(module.applicationExports).size !== module.applicationExports.length) {
-      throw new TypeError(`${label}.modules.${unit}.applicationExports must be a unique array of named export identifiers, excluding default.`);
-    }
-    return [unit, { portsAndAdapters: module.portsAndAdapters, applicationExports: [...module.applicationExports] }];
+
+    return [unit, { portsAndAdapters: module.portsAndAdapters }];
   }));
 }
 
@@ -90,6 +85,9 @@ function normalizeOptions(value, label, { requireAll = false } = {}) {
     starters: true,
     example: false,
     registration: "explicit",
+    http: true,
+    schedule: false,
+    workers: false,
   };
   const field = (key) => Object.hasOwn(value, key) ? value[key] : defaults[key];
   const normalized = {
@@ -99,12 +97,16 @@ function normalizeOptions(value, label, { requireAll = false } = {}) {
     starters: field("starters"),
     example: field("example"),
     registration: field("registration"),
+    http: field("http"),
+    schedule: field("schedule"),
+    workers: field("workers"),
   };
-  for (const key of ["starters", "example"]) {
+  for (const key of ["starters", "example", "http", "schedule", "workers"]) {
     if (typeof normalized[key] !== "boolean") throw new TypeError(`${label}.${key} must be a boolean.`);
   }
-  if (normalized.example && normalized.units.length === 0) {
-    throw new TypeError(`${label}.example requires at least one declared unit.`);
+  if (normalized.example) {
+    if (!normalized.http) throw new TypeError(`${label}.example requires HTTP.`);
+    if (normalized.units.length === 0) throw new TypeError(`${label}.example requires at least one declared unit.`);
   }
   if (!new Set(["explicit", "autoload"]).has(normalized.registration)) {
     throw new TypeError(`${label}.registration must be "explicit" or "autoload".`);
@@ -127,4 +129,17 @@ export function createServerSeedDesign(options = {}) {
 /** Revalidate an imported design and return its canonical, sorted form. */
 export function normalizeServerSeedDesign(input) {
   return { apiVersion: DESIGN_API_VERSION, ...normalizeOptions(input, "server seed design", { requireAll: true }) };
+}
+
+/** The TypeScript seed build emits the generated process, factory and adapter sources. */
+export function validateServerSeedRuntimePaths({ fastify, schedule, workers, directories }) {
+  const adapter = workers?.adapter.kind === "custom" ? workers.adapter : null;
+  const files = [fastify?.entry.file, schedule?.bootstrap.file, workers?.bootstrap.file, adapter?.file].filter(Boolean);
+  for (const file of files) repositoryPath(file, "Server seed runtime file");
+  if (files.some((file) => !file.endsWith(".ts") || file.endsWith(".d.ts"))) {
+    throw new TypeError("Server seed source uses .ts for factory, process and custom adapter files.");
+  }
+  if (fastify && !fastify.entry.file.startsWith(`${directories.assembly}/`)) {
+    throw new TypeError("The server seed places the HTTP factory in the declared assembly directory.");
+  }
 }

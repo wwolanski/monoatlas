@@ -29,8 +29,8 @@ const operations = {
   createInventoryReservationTestEntry,
   createInventoryReservationE2EEntries,
   createInventoryClientEntries,
-  renderSystemSeed(options, clientArchitecture) {
-    return renderRepositorySystem(createSystemSeedDesign(options), clientArchitecture);
+  renderSystemSeed(options, clientArchitecture, authoredRuntime) {
+    return renderRepositorySystem(createSystemSeedDesign(options), clientArchitecture, authoredRuntime);
   },
   composeRepositorySeed,
 };

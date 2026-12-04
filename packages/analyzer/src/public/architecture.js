@@ -37,6 +37,7 @@ export { getSeedPresets } from "#src/application/seed/seed-presets.js";
 export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
 export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
 export { createServerArchitecture, serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
+export { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
 export { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 export { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";

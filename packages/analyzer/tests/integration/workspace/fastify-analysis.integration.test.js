@@ -31,9 +31,9 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
 
   for (const app of apps) {
     const { id, root: appRoot, routeSource } = app;
-    const moduleFile = `${appRoot}/src/modules/orders/index.ts`;
+    const moduleFile = `${appRoot}/src/modules/orders/register-http.ts`;
     const assemblyFile = `${appRoot}/src/app/assembly/index.ts`;
-    const moduleImport = "../../modules/orders/index.js";
+    const moduleImport = "../../modules/orders/register-http.js";
     const routeFixtures = app.routeSources ?? [{ file: "src/modules/orders/presentation/routes.ts", source: routeSource,
       kind: "business", method: "POST", url: "/orders/:id" }];
     const routeContracts = routeFixtures.map(({ file, kind = "business", method, url, body = true, query = true,
@@ -43,8 +43,8 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
       version: 1,
       registration,
       entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
-      modules: { orders: "src/modules/orders/index.ts" },
-      autoloadEntries: registration === "autoload" ? ["src/modules/orders/index.ts"] : [],
+      modules: { orders: "src/modules/orders/register-http.ts" },
+      autoloadEntries: registration === "autoload" ? ["src/modules/orders/register-http.ts"] : [],
       routes: routeContracts,
     };
     config.applications[id].architecture = {
@@ -87,7 +87,7 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
   if (registration === "autoload") {
     config.tooling.tools.knip = { ...config.tooling.tools.knip, enabled: true, config: "knip.json" };
     const workspaces = Object.fromEntries(apps.map(({ id, root: appRoot }) => [appRoot, {
-      entry: knipEntries.includes(id) ? ["src/modules/orders/index.ts"] : [],
+      entry: knipEntries.includes(id) ? ["src/modules/orders/register-http.ts"] : [],
     }]));
     fs.writeFileSync(path.join(root, "knip.json"), JSON.stringify({ workspaces }));
   }
@@ -182,7 +182,10 @@ describe("workspace Fastify analysis", () => {
       inventory: { files: [{ path: "services/api/src/modules/orders/presentation/routes.ts", workspaceId: "api",
         owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } }] },
       graph: { edges: [], unknown: [] }, command: "repo" });
-    expect(absent.execution.some(({ ruleId }) => ruleId.startsWith("HTTP-") || ["SERVER-001", "SERVER-002", "TOOLING-010"].includes(ruleId))).toBe(false);
+    expect(absent.execution.filter(({ ruleId }) => /^(?:HTTP|SERVER)-/.test(ruleId) || ruleId === "TOOLING-010"))
+      .toMatchObject([{ ruleId: "HTTP-009", status: "completed" }]);
+    expect(absent.diagnostics).toContainEqual(expect.objectContaining({ ruleId: "HTTP-009",
+      location: expect.objectContaining({ file: "services/api/src/modules/orders/presentation/routes.ts" }) }));
   });
 
   it("keeps matching unit IDs isolated across server applications", () => {

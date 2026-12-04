@@ -2229,7 +2229,7 @@ async function main() {
   }
   stopPostgres(cluster);
   record("S147", { missing: "401", malformed: "401", valid: "200", otherTenant: "isolated" });
-  record("S152", { unsupportedWrappers: ["ORM", "queue", "WebSocket", "streaming"], status: "outside generated runtime support", coreArchitectureBoundaries: "still checked" });
+  record("S152", { unsupportedWrappers: ["ORM", "undeclared queue wrappers", "WebSocket", "streaming"], status: "outside generated runtime support", coreArchitectureBoundaries: "still checked" });
 
   successful = true;
   evidence.scratch = keepScratch ? scratch : "removed-on-exit";

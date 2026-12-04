@@ -41,6 +41,7 @@ import { publicApiWildcardExport } from "#src/domain/rules/registry/architecture
 import { publicInfrastructureExport } from "#src/domain/rules/registry/architecture/public-infrastructure-export.js";
 import { selfPublicEntrypointImport } from "#src/domain/rules/registry/architecture/self-public-entrypoint-import.js";
 import { serverBoundaryMessages } from "#src/domain/rules/registry/architecture/server-boundaries.js";
+import { serverRuntimeMessages } from "#src/domain/rules/registry/architecture/server-runtime.js";
 import { sharedToApp } from "#src/domain/rules/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-to-feature.js";
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
@@ -222,6 +223,7 @@ export const architectureMessages = {
   sharedToApp: configured(sharedToApp),
   ...stateRequirementMessages,
   ...fastifyMessages,
+  ...serverRuntimeMessages,
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
   selectorInputMutation: configured(selectorInputMutation),

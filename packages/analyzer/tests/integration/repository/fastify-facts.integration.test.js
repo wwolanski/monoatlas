@@ -459,9 +459,9 @@ describe("collectFastifyFacts", () => {
       units: [{ id: "orders", path: "apps/api/src/modules/orders", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "workspace-api" } }],
       architecture: {
         ...app().architecture,
-        modules: { orders: { portsAndAdapters: false, applicationExports: [] } },
+        modules: { orders: { portsAndAdapters: false } },
         fastify: { version: 1, registration: "explicit", entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
-          modules: { orders: "src/modules/orders/index.ts" }, autoloadEntries: [], routes: [] },
+          modules: { orders: "src/modules/orders/register-http.ts" }, autoloadEntries: [], routes: [] },
       },
       roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
     };
@@ -728,7 +728,100 @@ describe("collectFastifyFacts", () => {
     const facts = collect(root, [assembly], application);
 
     expect(facts.routes.filter(({ method }) => method === "GET")).toEqual([expect.objectContaining({ url: "/local", reachable: false })]);
-    expect(facts.unknown).toEqual([expect.objectContaining({ ruleIds: ["HTTP-007", "HTTP-008"], reachable: true })]);
+    expect(facts.unknown).toEqual([]);
+  });
+
+  it("recognizes the generated autoload module and health blocks only from reachable app registration", () => {
+    const root = repository();
+    const application = app();
+    application.roles = { presentation: "presentation", composition: "composition", application: "application", infrastructure: "infrastructure" };
+    application.architecture.directories = { ...application.architecture.directories,
+      source: "src", units: "src/modules", plugins: "src/app/plugins" };
+    application.units = [{ id: "orders", path: "apps/api/src/modules/orders", owner: { kind: "business-unit", applicationId: "api", unitId: "orders" } }];
+    application.architecture.modules = { orders: { portsAndAdapters: false } };
+    application.architecture.fastify = {
+      version: 1,
+      registration: "autoload",
+      entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
+      modules: { orders: "src/modules/orders/register-http.ts" },
+      autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/register-http.ts"],
+      routes: [],
+    };
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import autoload from "@fastify/autoload";
+      import path from "node:path";
+      import { fileURLToPath } from "node:url";
+      const assemblyDirectory = path.dirname(fileURLToPath(import.meta.url));
+      export async function buildApp() {
+        const app = Fastify();
+        await app.register(autoload, {
+          dir: path.resolve(assemblyDirectory, "../plugins"),
+          dirNameRoutePrefix: false,
+          scriptPattern: /\\.(?:[cm]?[jt]s)$/,
+          indexPattern: /^health\\.(?:[cm]?[jt]s)$/,
+          maxDepth: 0,
+          matchFilter: (filePath) => /^\\/health\\.(?:[cm]?[jt]s)$/.test(filePath),
+        });
+        await app.register(autoload, {
+          dir: path.resolve(assemblyDirectory, "../../modules"),
+          dirNameRoutePrefix: false,
+          scriptPattern: /\\.(?:[cm]?[jt]s)$/,
+          indexPattern: /^register-http\\.(?:[cm]?[jt]s)$/,
+          maxDepth: 1,
+          matchFilter: (filePath) => /^\\/[^/]+\\/register-http\\.(?:[cm]?[jt]s)$/.test(filePath),
+        });
+        return app;
+      }
+    `);
+    const health = write(root, "apps/api/src/app/plugins/health.ts", `export default async function healthPlugin() {}`);
+    const registration = write(root, "apps/api/src/modules/orders/register-http.ts", `export { default } from "./composition/fastify-plugin.ts";`);
+    const plugin = write(root, "apps/api/src/modules/orders/composition/fastify-plugin.ts", `
+      import type { FastifyInstance } from "fastify";
+      export default async function ordersRoutes(app: FastifyInstance) { app.get("/orders"); }
+    `);
+    const files = [assembly, health, registration, plugin];
+    const facts = collect(root, files, application);
+    expect(facts.registrations.filter(({ reachable }) => reachable).map(({ target }) => target)).toEqual([
+      "apps/api/src/app/plugins/health.ts",
+      "apps/api/src/modules/orders/register-http.ts",
+    ]);
+    expect(facts.routes).toContainEqual(expect.objectContaining({ path: plugin, url: "/orders", reachable: true }));
+    const evaluated = evaluateFastifyArchitecture({ application, facts, files });
+    expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-008");
+    expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds ?? [])).not.toContain("HTTP-008");
+
+    const noRegistration = write(root, "apps/api/src/app/assembly/unused.ts", `
+      import Fastify from "fastify";
+      export async function buildApp() { return Fastify(); }
+    `);
+    const disconnectedApplication = {
+      ...application,
+      architecture: { ...application.architecture, fastify: { ...application.architecture.fastify,
+        entry: { file: "src/app/assembly/unused.ts", export: "buildApp" } } },
+    };
+    const disconnectedFiles = [...files, noRegistration];
+    const noCall = collect(root, disconnectedFiles, disconnectedApplication);
+    expect(noCall.registrations.some(({ target, reachable }) => target === "apps/api/src/modules/orders/register-http.ts" && reachable)).toBe(false);
+    expect(evaluateFastifyArchitecture({ application: disconnectedApplication, facts: noCall, files: disconnectedFiles }).findings)
+      .toContainEqual(expect.objectContaining({ ruleId: "HTTP-008", path: registration }));
+
+    const authoredAssembly = fs.readFileSync(path.join(root, assembly), "utf8");
+    application.units.push({ id: "billing", path: "apps/api/src/modules/billing", owner: { kind: "business-unit", applicationId: "api", unitId: "billing" } });
+    application.architecture.modules.billing = { portsAndAdapters: false };
+    const unselected = write(root, "apps/api/src/modules/billing/register-http.ts", "export default async function registerBilling() {}");
+    const discovered = [...files, unselected];
+    expect(collect(root, discovered, application).registrations).toContainEqual(expect.objectContaining({ target: unselected, reachable: true }));
+    write(root, assembly, authoredAssembly.replace("[^/]+", "(?:orders|stock-items)"));
+    const selected = collect(root, discovered, application);
+    expect(selected.registrations).toContainEqual(expect.objectContaining({ target: registration, reachable: true }));
+    expect(selected.registrations.some(({ target }) => target === unselected)).toBe(false);
+    expect(selected.unknown).toEqual([]);
+
+    write(root, assembly, authoredAssembly.replace("maxDepth: 1", "maxDepth: Number(process.env.DISCOVERY_DEPTH)"));
+    const unresolved = collect(root, files, application);
+    expect(unresolved.unknown).toContainEqual(expect.objectContaining({ reachable: true, ruleIds: expect.arrayContaining(["HTTP-008", "HTTP-011"]) }));
+    expect(unresolved.registrations.some(({ target, reachable }) => target === registration && reachable)).toBe(false);
   });
 
   it("recognizes SIGINT and SIGTERM handler registration without proving cleanup behavior", () => {
@@ -761,7 +854,7 @@ describe("collectFastifyFacts", () => {
     const application = {
       ...app(),
       units: [{ id: "orders", path: "apps/api/src/modules/orders", owner }],
-      architecture: { ...app().architecture, modules: { orders: { portsAndAdapters: false, applicationExports: [] } } },
+      architecture: { ...app().architecture, modules: { orders: { portsAndAdapters: false } } },
       roles: { domain: "domain", application: "application", infrastructure: "infrastructure", composition: "composition", presentation: "presentation" },
     };
 

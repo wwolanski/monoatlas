@@ -14,7 +14,7 @@ const fastify = (overrides = {}) => ({
   version: 1,
   registration: "explicit",
   entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
-  modules: { orders: "src/modules/orders/index.ts" },
+  modules: { orders: "src/modules/orders/register-http.ts" },
   autoloadEntries: [],
   routes: [{
     kind: "business",
@@ -46,26 +46,19 @@ const invalidAt = (config, fieldPart) => {
 };
 
 describe("Fastify architecture configuration", () => {
-  it("accepts one configurable module-root public entry and explicit application exports", () => {
+  it("accepts the reserved module-root HTTP entry and a separate business index", () => {
     const architecture = {
-      ...createServerArchitecture({
-        units: ["orders"],
-        modules: { orders: { portsAndAdapters: true, applicationExports: ["readOrder"] } },
-        entries: { public: "module-api.ts" },
-      }),
-      fastify: fastify({ modules: { orders: "src/modules/orders/module-api.ts" } }),
+      ...createServerArchitecture({ units: ["orders"], entries: { public: "module-api.ts" } }),
+      fastify: fastify({ modules: { orders: "src/modules/orders/register-http.ts" } }),
     };
     valid(configWithServer({ architecture }));
 
-    const missingExports = structuredClone(architecture);
-    delete missingExports.modules.orders.applicationExports;
-    invalidAt(configWithServer({ architecture: missingExports }), "applicationExports");
+    const invalid = structuredClone(architecture);
+    invalid.fastify.modules.orders = "src/modules/orders/module-api.ts";
+    invalidAt(configWithServer({ architecture: invalid }), "modules.orders");
 
-    for (const applicationExports of [["default"], ["readOrder", "readOrder"], ["not an identifier"]]) {
-      const invalid = structuredClone(architecture);
-      invalid.modules.orders.applicationExports = applicationExports;
-      invalidAt(configWithServer({ architecture: invalid }), "applicationExports");
-    }
+    const withoutHttpSelection = { ...createServerArchitecture({ units: ["orders"] }), fastify: fastify({ modules: {} }) };
+    valid(configWithServer({ architecture: withoutHttpSelection }));
   });
 
   it("accepts complete explicit route and module contracts and preserves them in inspection", () => {
@@ -97,11 +90,11 @@ describe("Fastify architecture configuration", () => {
     expect(inspection.analysis).toEqual({ status: "not-run" });
   });
 
-  it("requires explicit module declarations and application-relative paths", () => {
-    const missingUnit = configWithServer({ architecture: {
+  it("allows an empty module selection and validates selected module paths", () => {
+    const emptySelection = configWithServer({ architecture: {
       ...createServerArchitecture({ units: ["orders"] }), fastify: fastify({ modules: {} }),
     } });
-    invalidAt(missingUnit, "modules.orders");
+    valid(emptySelection);
 
     const traversal = configWithServer({ architecture: {
       ...createServerArchitecture({ units: ["orders"] }),
@@ -211,7 +204,7 @@ describe("Fastify architecture configuration", () => {
       "services/api/src/modules/orders/presentation/routes.ts");
     expect(app.architecture.fastify).toBeUndefined();
     expect(app.ruleApplications.map(({ ruleId }) => ruleId).filter((id) => id.startsWith("HTTP-") ||
-      ["SERVER-001", "SERVER-002", "TOOLING-010"].includes(id))).toEqual([]);
+      ["SERVER-001", "SERVER-002", "TOOLING-010"].includes(id))).toEqual(["HTTP-009"]);
     expect(inspection.analysis).toEqual({ status: "not-run" });
   });
 });

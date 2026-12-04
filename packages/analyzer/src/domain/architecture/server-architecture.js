@@ -1,4 +1,5 @@
 import { fastifyConfigSchema, validateFastifyConfig } from "#src/domain/architecture/fastify-config.js";
+import { scheduleConfigSchema, workersConfigSchema, validateRuntimeConfig } from "#src/domain/architecture/server-runtime-config.js";
 
 /** Explicit server proposal. Readers validate it; they never supply these values. */
 export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {}, entries = {} } = {}) {
@@ -9,7 +10,6 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
       composition: "composition", presentation: "presentation" },
     modules: Object.fromEntries(units.map((id) => [id, {
       portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters,
-      applicationExports: modules[id]?.applicationExports ?? [],
     }])),
     entries: { public: entries.public ?? "index.ts" } };
 }
@@ -22,11 +22,12 @@ export const serverArchitectureSchema = object({ profile: { const: "module-layer
   layers: paths(["domain", "application", "infrastructure", "composition", "presentation"]),
   modules: { type: "object", additionalProperties: object({
     portsAndAdapters: { type: "boolean" },
-    applicationExports: { type: "array", uniqueItems: true, items: { type: "string", pattern: "^[A-Za-z_$][\\w$]*$", not: { const: "default" } } },
   }) },
   entries: paths(["public"]),
 });
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
+serverArchitectureSchema.properties.schedule = scheduleConfigSchema;
+serverArchitectureSchema.properties.workers = workersConfigSchema;
 
 export const serverPathInside = (parent, child) => typeof child === "string" && typeof parent === "string" &&
   (child === parent || (parent === "."
@@ -60,16 +61,17 @@ export function validateServerArchitecture(architecture, units) {
   disjoint(Object.entries(dirs).filter(([key]) => key !== "source"), "directories");
   disjoint(Object.entries(architecture.layers), "layers");
   if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
-      Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters and applicationExports for every owned module, and only declared modules.");
-  if (Object.values(architecture.modules).some(({ applicationExports }) => !Array.isArray(applicationExports) ||
-      new Set(applicationExports).size !== applicationExports.length || applicationExports.some((name) =>
-        typeof name !== "string" || !/^[A-Za-z_$][\w$]*$/.test(name) || name === "default"))) {
-    issue("modules", "applicationExports must be a unique list of valid named export identifiers and cannot include default.");
+      Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
+  if (Object.values(architecture.layers).some((layer) => overlaps(layer, architecture.entries.public))) {
+    issue("entries.public", "The public entry must be a root-level file outside private layer directories.");
   }
-  if (Object.values(architecture.layers).some((layer) => serverPathInside(layer, architecture.entries.public))) issue("entries.public", "The public entry must be a root-level file outside private layer directories.");
   if (architecture.entries.public.includes("/")) issue("entries.public", "The public entry must be a root-level file name.");
   if (!/\.[cm]?[jt]s$/.test(architecture.entries.public)) issue("entries.public", "The public entry must be a concrete JavaScript or TypeScript file.");
-  return [...issues, ...validateFastifyConfig(architecture, units)];
+  if (architecture.entries.public === "register-http.ts") issue("entries.public", "register-http.ts is reserved for application HTTP registration.");
+  for (const [layer, path] of Object.entries(architecture.layers)) {
+    if (serverPathInside("register-http.ts", path)) issue(`layers.${layer}`, "Keep layer directories separate from the reserved register-http.ts entry.");
+  }
+  return [...issues, ...validateFastifyConfig(architecture, units), ...validateRuntimeConfig(architecture, units)];
 }
 
 /** Role resolution is shared by inspection, graph evaluation and port observation. */
@@ -77,7 +79,8 @@ export function resolveServerLocation(app, path) {
   const unit = app.units.find((entry) => serverPathInside(entry.path, path));
   if (unit) {
     const role = Object.entries(app.roles).find(([, directory]) => serverPathInside(`${unit.path}/${directory}`, path))?.[0] ?? null;
-    const entryRole = Object.entries(app.architecture.entries).find(([, entry]) => path === `${unit.path}/${entry}`)?.[0] ?? null;
+    const entryRole = path === `${unit.path}/${app.architecture.entries.public}` ? "public" :
+      path === `${unit.path}/register-http.ts` ? "http-registration" : null;
     return { unit, role, entryRole, portsAndAdapters: app.architecture.modules[unit.id].portsAndAdapters,
       isPort: serverPathInside(`${unit.path}/${app.roles.application}/ports`, path),
       isAdapter: serverPathInside(`${unit.path}/${app.roles.infrastructure}/adapters`, path),

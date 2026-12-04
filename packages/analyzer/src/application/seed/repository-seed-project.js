@@ -4,6 +4,7 @@ import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
+import { validateServerSeedRuntimePaths } from "#src/domain/architecture/server-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const same = (left, right) => canonicalJson(left) === canonicalJson(right);
@@ -69,22 +70,23 @@ function validateClient(owner, operations, inventoryIntegration = null) {
 
 function validateServer(owner, operations, systemOperations = null, packageNames = {}) {
   const { id, app, root } = owner;
-  const { modules, fastify } = app.architecture;
+  const { modules, fastify, schedule, workers } = app.architecture;
+  const authoredHttp = systemOperations ? { ...fastify, routes: fastify.routes.filter(({ kind }) => kind !== "business") } : fastify;
   const project = operations.createServerSeedProject({
     apiVersion: "repoatlas.server-seed-design/v1", applicationId: id, root, units: app.units, modules,
     starters: true, example: systemOperations ? false : fastify?.routes.some((route) => route.kind === "business") ?? false,
     exposeHeadRoutes: fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
-    registration: fastify?.registration ?? "explicit",
-  });
-  const expected = fastify ? project.architecture : operations.createServerArchitecture({ units: app.units, modules });
-  const actualArchitecture = structuredClone(app.architecture);
-  if (systemOperations) actualArchitecture.fastify.routes = actualArchitecture.fastify.routes.filter(({ kind }) => kind !== "business");
-  const field = firstDifference(actualArchitecture, expected, `applications.${id}.architecture`);
+    registration: fastify?.registration ?? "explicit", http: Boolean(fastify), schedule: Boolean(schedule), workers: Boolean(workers),
+  }, { fastify: authoredHttp, schedule, workers });
+  const actualArchitecture = { ...app.architecture, ...(authoredHttp ? { fastify: authoredHttp } : {}) };
+  const field = firstDifference(actualArchitecture, project.architecture, `applications.${id}.architecture`);
   if (field) unsupported(field, "this declaration differs from the generated Node server.",
     "Use the conventional server layout and its declared Fastify entries and routes.");
   if (app.scaffolding !== null) unsupported("applications." + id + ".scaffolding", "server scaffolding options are not represented by the server renderer.",
     "Set scaffolding to null or use the system preset.");
-  const generatedTests = systemOperations ? ["tests/integration/server-runtime.integration.test.ts", "tests/integration/stock-reservation.integration.test.ts"] : ["tests/integration/server-runtime.integration.test.ts"];
+  const generatedTests = project.entries.filter(({ kind, path }) => kind === "file" && path.startsWith(root + "/tests/") &&
+    path.endsWith(".integration.test.ts")).map(({ path }) => path.slice(root.length + 1));
+  if (systemOperations) generatedTests.push("tests/integration/stock-reservation.integration.test.ts");
   if (app.testing !== null && (!app.testing.files.length || !generatedTests.every((path) => app.testing.files.some((pattern) => matchesPathGlob(path, pattern))))) {
     unsupported("applications." + id + ".testing.files", "the generated integration tests are " + generatedTests.join(" and ") + ".",
       "Select this file or the generated tests/**/*.integration.test.ts pattern.");
@@ -171,6 +173,7 @@ function validateInventorySystemConfig(config) {
 
 function renderSystemProject(config, design, operations) {
   const api = config.applications.api;
+  if (api?.profile.id === "node-server") validateServerSeedRuntimePaths(api.architecture);
   const runtime = config.system.scaffolding;
   const rendered = operations.renderSystemSeed({
     exposeHeadRoutes: api?.architecture?.fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
@@ -178,7 +181,11 @@ function renderSystemProject(config, design, operations) {
     ...(runtime ? { http: runtime.http, persistence: runtime.persistence } : {}),
     integrations: { ...runtime?.plugins, auth: config.system.authentication.applications.api?.active ?? false,
       openapi: api?.architecture?.fastify?.routes.some((route) => route.url === "/openapi.json") ?? false },
-  }, config.applications.client?.architecture);
+  }, config.applications.client?.architecture, {
+    fastifyModules: api?.architecture?.fastify?.modules,
+    schedule: api?.architecture?.schedule,
+    workers: api?.architecture?.workers,
+  });
   // These controls configure analysis of the emitted sources. They do not select runtime templates.
   const expected = structuredClone(rendered.config);
   if (!runtime) delete expected.system.scaffolding;
