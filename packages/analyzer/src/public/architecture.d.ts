@@ -94,6 +94,7 @@ export type SystemIntegrationId = "auth" | "cors" | "rateLimit" | "headers" | "m
 export interface SystemSeedOptions {
   readonly modules?: ServerArchitectureConfig["modules"];
   readonly exposeHeadRoutes?: boolean;
+  readonly exposeOpenApi?: boolean;
   readonly http?: "proxy" | "cors";
   readonly persistence?: "memory" | "postgres";
   readonly integrations?: Partial<Readonly<Record<SystemIntegrationId, boolean>>>;
@@ -101,6 +102,7 @@ export interface SystemSeedOptions {
 export interface SystemSeedDesign {
   readonly modules?: ServerArchitectureConfig["modules"];
   readonly exposeHeadRoutes?: boolean;
+  readonly exposeOpenApi?: boolean;
   readonly apiVersion: "repoatlas.system-seed-design/v1";
   readonly http: "proxy" | "cors";
   readonly persistence: "memory" | "postgres";

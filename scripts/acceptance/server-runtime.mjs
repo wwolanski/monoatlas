@@ -317,6 +317,26 @@ function buildFixtureArtifacts(fixture) {
   run(npm, ["run", "build"], fixture.root);
 }
 
+function verifyOpenApiArtifact(fixture) {
+  const documentPath = path.join(fixture.appRoot, "dist/openapi.json");
+  assert.ok(fs.existsSync(documentPath), "the normal server build should write dist/openapi.json");
+  run(npm, ["run", "openapi:export"], fixture.root);
+  assert.ok(fs.existsSync(documentPath), "the artifact command should leave dist/openapi.json available");
+  const document = readJson(documentPath);
+  assert.ok(document.paths?.["/health"]?.get, "the generated artifact should contain the real Fastify health route");
+  assert.equal(document.paths["/health"].head, undefined, "synthetic HEAD routes should not be duplicated in OpenAPI");
+  assert.equal(document.paths["/openapi.json"], undefined, "artifact export must not add an OpenAPI HTTP endpoint");
+  const runtime = runAppProbe(fixture, [
+    "const app = buildApp();",
+    "await app.ready();",
+    "assert.equal((await app.inject({ method: 'GET', url: '/health' })).statusCode, 200);",
+    "assert.equal((await app.inject({ method: 'HEAD', url: '/health' })).statusCode, 200);",
+    "assert.equal((await app.inject({ method: 'GET', url: '/openapi.json' })).statusCode, 404);",
+    "await app.close();",
+  ]);
+  return { documentPath: path.relative(fixture.root, documentPath).split(path.sep).join("/"), runtime };
+}
+
 function appAssemblyPath(fixture) {
   const relative = fixture.config.applications[fixture.design.applicationId].architecture.fastify.entry?.file;
   assert.equal(typeof relative, "string", "the generated Fastify contract must declare the buildApp entry file");
@@ -857,6 +877,9 @@ async function main() {
   const minimalDeps = installWorkspace(minimal);
   assert.equal(minimalDeps.installedFastify, "5.12.7");
   const minimalChecks = buildAndTest(minimal);
+  const openApi = verifyOpenApiArtifact(minimal);
+  record("standalone-openapi-artifact", { output: openApi.documentPath,
+    includesHealth: true, excludesSyntheticHead: true, noHttpEndpoint: true });
   const minimalAnalysis = cliCommand(installed.cli, minimal.root, ["repo"], [0, 1]);
   assert.deepEqual(minimalAnalysis.errors, [], "installed CLI repo analysis should load the generated minimal server config");
   assertNoFastifyDiagnostics(minimalAnalysis);

@@ -196,6 +196,19 @@ describe("repository design seed project", () => {
     expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(config);
   });
 
+  it.each([true, false])("reproduces authored Notes designs with HTTP OpenAPI exposure %s", (exposeOpenApi) => {
+    const direct = createSystemSeedProject(createSystemSeedDesign({ exposeOpenApi, integrations: { openapi: exposeOpenApi } }));
+    const config = structuredClone(direct.config);
+    for (const includePluginChoice of [true, false]) {
+      if (!includePluginChoice) delete config.system.scaffolding.plugins.openapi;
+      const rendered = createRepositorySeedProject(createRepositoryDesign(config));
+      const files = new Map(rendered.entries.map(({ path, content }) => [path, content]));
+      expect(rendered.config).toEqual(config);
+      expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(exposeOpenApi);
+      expect(files.get("apps/api/src/app/assembly/build-app.ts").includes('app.get("/openapi.json"')).toBe(exposeOpenApi);
+    }
+  });
+
   it("generates opted-in background mechanisms from the same editable server declarations", () => {
     const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
       servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders", "inventory"] }] });

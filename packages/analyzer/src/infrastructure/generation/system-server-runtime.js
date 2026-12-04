@@ -54,7 +54,8 @@ function resolveDesign(design) {
   if (design.http === "cors" && !integrations.cors) {
     throw new TypeError("HTTP CORS mode requires the CORS integration.");
   }
-  return { integrations, persistence: design.persistence, http: design.http, exposeHeadRoutes: design.exposeHeadRoutes ?? true };
+  return { integrations, persistence: design.persistence, http: design.http,
+    exposeHeadRoutes: design.exposeHeadRoutes ?? true, exposeOpenApi: design.exposeOpenApi ?? false };
 }
 
 function dependencyContributions(selection) {
@@ -536,7 +537,7 @@ function buildAppSource(selection, extraModules, publicEntry) {
     "  return origin;",
     "}",
   ];
-  const openApiRoute = integrations.openapi ? [
+  const openApiRoute = selection.exposeOpenApi ? [
     "  app.get(\"/openapi.json\", { schema: { hide: true } }, async () => app.swagger());",
   ] : [];
   const notesRegistration = auth ? [
@@ -715,9 +716,8 @@ function openApiExportSource(selection, publicEntry) {
     `import { createMemoryNotesRepository } from "../modules/notes/${publicEntry.replace(/\.ts$/, ".js")}";`,
     '',
     'const environment = {',
-    '  ...process.env,',
-    ...(selection.integrations.auth ? ['  JWT_SECRET: process.env.JWT_SECRET ?? "repoatlas-openapi-export-placeholder-secret-32-bytes",'] : []),
-    ...(selection.integrations.cors ? ['  CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:3000",'] : []),
+    ...(selection.integrations.auth ? ['  JWT_SECRET: "repoatlas-openapi-export-placeholder-secret-32-bytes",'] : []),
+    ...(selection.integrations.cors ? ['  CORS_ORIGIN: "http://localhost:3000",'] : []),
     '};',
     'const app = buildApp({ repository: createMemoryNotesRepository(), environment });',
     'const outputPath = resolve(process.cwd(), "openapi.json");',

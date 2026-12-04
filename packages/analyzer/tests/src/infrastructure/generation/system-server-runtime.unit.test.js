@@ -388,6 +388,7 @@ describe("system server runtime renderer", () => {
     const output = render(design({
       persistence: "postgres",
       http: "cors",
+      exposeOpenApi: true,
       integrations: {
         auth: true,
         cors: true,
@@ -421,9 +422,11 @@ describe("system server runtime renderer", () => {
     }
     expect(app).toContain('redact: { paths: LOGGER_REDACTIONS');
     expect(app).toContain('app.get("/openapi.json"');
-    expect(rootPackage.scripts["openapi:export"]).toBe("npm run build:packages && npm run build --workspace @example/api && npm run openapi:export --workspace @example/api");
+    expect(rootPackage.scripts["openapi:export"]).toBe("npm run build:packages && npm run build --workspace @example/api");
+    expect(apiPackage.scripts.postbuild).toBe("npm run openapi:export");
     expect(apiPackage.scripts["openapi:export"]).toBe("node dist/src/scripts/export-openapi.js");
     expect(exporter).toContain("createMemoryNotesRepository");
+    expect(exporter).not.toContain("process.env");
     expect(exporter).toContain("await app.ready()");
     expect(exporter).toContain("app.swagger()");
     expect(exporter).toContain('"openapi.json"');

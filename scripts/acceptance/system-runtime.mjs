@@ -342,6 +342,10 @@ function runGeneratedSuite(fixture, suite, environment, minimumCases = 1) {
 
 function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}) {
   npmRun(fixture, ["run", "build"], { env: environment });
+  if (fixture.design.integrations.openapi) {
+    const output = readJson(path.join(fixture.root, "apps/api/openapi.json"));
+    assert.ok(output.paths?.["/api/v1/notes"]?.get, "the standard build must generate an OpenAPI document");
+  }
   npmRun(fixture, ["test"], { env: environment });
   npmRun(fixture, ["run", "typecheck"], { env: environment });
   npmRun(fixture, ["run", "generate"], { env: environment });
@@ -366,22 +370,25 @@ function verifyOpenApiExport(fixture) {
   assert.equal(fixture.design.integrations.openapi, true);
   const rootManifest = readJson(path.join(fixture.root, "package.json"));
   const apiManifest = readJson(path.join(fixture.root, "apps/api/package.json"));
-  assert.equal(rootManifest.scripts["openapi:export"],
-    "npm run build:packages && npm run build --workspace @example/api && npm run openapi:export --workspace @example/api");
+  assert.equal(rootManifest.scripts["openapi:export"], "npm run build:packages && npm run build --workspace @example/api");
+  assert.equal(apiManifest.scripts.postbuild, "npm run openapi:export");
   assert.equal(apiManifest.scripts["openapi:export"], "node dist/src/scripts/export-openapi.js");
   const outputPath = path.join(fixture.root, "apps/api/openapi.json");
-  assert.equal(fs.existsSync(outputPath), false, "the exporter must not leave a checked-in output before invocation");
+  const builtDocument = readJson(outputPath);
+  fs.rmSync(outputPath);
   const result = npmRun(fixture, ["run", "openapi:export"]);
   assert.ok(fs.existsSync(outputPath), "the public export command must write apps/api/openapi.json");
   const document = readJson(outputPath);
+  assert.deepEqual(document, builtDocument, "the build and standalone export must produce the same spec");
   assert.match(document.openapi, /^3\./);
   assert.ok(document.paths?.["/api/v1/notes"]?.get);
   assert.ok(document.paths?.["/api/v1/notes"]?.post);
   assert.equal(document.paths?.["/api/v1/notes"]?.head, undefined,
     "OpenAPI export must not invent an explicit HEAD operation for Fastify's automatic HEAD sibling");
   assert.doesNotMatch(result.stdout, /repoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
+  assert.doesNotMatch(JSON.stringify(document), /repoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
   fs.rmSync(outputPath);
-  record("S153", { command: "npm run openapi:export", output: "apps/api/openapi.json", format: document.openapi,
+  record("S153", { command: "npm run build", regeneration: "npm run openapi:export", output: "apps/api/openapi.json", format: document.openapi,
     handlers: "built app initialized with in-memory repository", databaseAccess: false, automaticHead: "served by Fastify, omitted from OpenAPI" });
 }
 
@@ -2120,12 +2127,10 @@ async function cleanup() {
 
 async function main() {
   const installed = installToolTarballs();
-  const base = await createFixture("proxy-memory", {
-    http: "proxy", persistence: "memory", integrations: makeIntegrations(),
-  }, installed);
+  const base = await createFixture("proxy-memory", {}, installed);
   await verifyDefaultProfile(installed);
   installWorkspace(base, installed);
-  const basePackages = assertIntegrationManifest(base, makeIntegrations());
+  const basePackages = assertIntegrationManifest(base, makeIntegrations({ openapi: true }));
   assert.ok(!Object.hasOwn(basePackages, "@fastify/jwt"));
   runBuildChecks(base);
   await verifyProductionArtifact(base);
@@ -2187,7 +2192,8 @@ async function main() {
   await verifyStartProcess(base);
 
   const active = await createFixture("cors-postgres-integrations", {
-    http: "cors", persistence: "postgres", integrations: makeIntegrations(Object.fromEntries(integrationIds.map((id) => [id, true]))),
+    http: "cors", persistence: "postgres", exposeOpenApi: true,
+    integrations: makeIntegrations(Object.fromEntries(integrationIds.map((id) => [id, true]))),
   }, installed);
   installWorkspace(active, installed);
   assertIntegrationManifest(active, makeIntegrations(Object.fromEntries(integrationIds.map((id) => [id, true]))));

@@ -175,12 +175,14 @@ function renderSystemProject(config, design, operations) {
   const api = config.applications.api;
   if (api?.profile.id === "node-server") validateServerSeedRuntimePaths(api.architecture);
   const runtime = config.system.scaffolding;
+  const exposeOpenApi = api?.architecture?.fastify?.routes.some(({ method, url }) => method === "GET" && url === "/openapi.json") ?? false;
   const rendered = operations.renderSystemSeed({
     exposeHeadRoutes: api?.architecture?.fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
+    exposeOpenApi,
     ...(api?.architecture?.modules ? { modules: api.architecture.modules } : {}),
     ...(runtime ? { http: runtime.http, persistence: runtime.persistence } : {}),
     integrations: { ...runtime?.plugins, auth: config.system.authentication.applications.api?.active ?? false,
-      openapi: api?.architecture?.fastify?.routes.some((route) => route.url === "/openapi.json") ?? false },
+      openapi: runtime?.plugins.openapi ?? exposeOpenApi },
   }, config.applications.client?.architecture, {
     fastifyModules: api?.architecture?.fastify?.modules,
     schedule: api?.architecture?.schedule,
@@ -189,6 +191,7 @@ function renderSystemProject(config, design, operations) {
   // These controls configure analysis of the emitted sources. They do not select runtime templates.
   const expected = structuredClone(rendered.config);
   if (!runtime) delete expected.system.scaffolding;
+  else if (!Object.hasOwn(runtime.plugins, "openapi")) delete expected.system.scaffolding.plugins.openapi;
   if (config.externalPackages) expected.externalPackages = config.externalPackages;
   else delete expected.externalPackages;
   expected.tooling.rules = config.tooling.rules;

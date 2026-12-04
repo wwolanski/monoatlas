@@ -37,9 +37,13 @@ describe("full system seed", () => {
     expect(manifest.exports["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies.pg).toBeUndefined();
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
+    expect(project.design.integrations.openapi).toBe(true);
+    expect(project.config.system.scaffolding.plugins.openapi).toBe(true);
+    expect(JSON.parse(files.get("apps/api/package.json")).scripts.postbuild).toBe("npm run openapi:export");
+    expect(files.get(".gitignore")).toContain("/apps/api/openapi.json");
     expect(project.config.system.authentication.applications.api.active).toBe(false);
     expect(project.config.applications.api.architecture.fastify.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
-    const documented = createSystemSeedProject(createSystemSeedDesign({ integrations: { openapi: true } }));
+    const documented = createSystemSeedProject(createSystemSeedDesign({ exposeOpenApi: true }));
     expect(validateRepositoryModelConfig(documented.config)).toEqual([]);
     expect(documented.config.applications.api.architecture.fastify.routes).toContainEqual({
       file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
@@ -47,6 +51,17 @@ describe("full system seed", () => {
     });
     expect(project.entries.map(({ path }) => path).length).toBe(new Set(project.entries.map(({ path }) => path)).size);
     expect(createSystemSeedProject(JSON.parse(JSON.stringify(project.design)))).toEqual(project);
+  });
+
+  it("can omit the exporter and dependency and requires an explicit integration before serving OpenAPI", () => {
+    const options = { integrations: { openapi: false } };
+    const project = createSystemSeedProject(createSystemSeedDesign(options));
+    const files = new Map(project.entries.map(({ path, content }) => [path, content]));
+    const manifest = JSON.parse(files.get("apps/api/package.json"));
+    expect(manifest.scripts).not.toHaveProperty("postbuild");
+    expect(manifest.dependencies).not.toHaveProperty("@fastify/swagger");
+    expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
+    expect(() => createSystemSeedDesign({ ...options, exposeOpenApi: true })).toThrow(/requires the OpenAPI integration/);
   });
 
   it("rejects incomplete or executable imported designs instead of inferring selections", () => {

@@ -80,8 +80,10 @@ export const repositorySystemSchema = object({
   authentication: authenticationSchema,
 });
 
+const runtimePlugins = Object.fromEntries(systemRuntimePluginIds.map((id) => [id, { type: "boolean" }]));
+
 repositorySystemSchema.properties.scaffolding = object({
   http: { enum: ["proxy", "cors"] },
   persistence: { enum: ["memory", "postgres"] },
-  plugins: object(Object.fromEntries(systemRuntimePluginIds.map((id) => [id, { type: "boolean" }]))),
+  plugins: object(runtimePlugins, { required: systemRuntimePluginIds.filter((id) => id !== "openapi") }),
 });

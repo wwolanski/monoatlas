@@ -2,6 +2,7 @@ import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src
 import { generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
+import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
@@ -15,6 +16,7 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 function rootManifest(design, packageName) {
   const script = (name) => `npm run ${name} --workspace ${packageName}`;
   const scripts = Object.fromEntries(["build", "dev", "start", "test", "typecheck"].map((name) => [name, script(name)]));
+  if (design.http) scripts["openapi:export"] = `npm run build --workspace ${packageName}`;
   return {
     name: `repoatlas-${design.applicationId}-workspace`,
     version: "1.0.0",
@@ -29,6 +31,7 @@ function rootManifest(design, packageName) {
 
 function serverManifest(design, packageName, architecture = {}) {
   const dependencies = architecture.fastify ? { ...runtimeCatalog.dependencies } : {};
+  if (architecture.fastify) dependencies["@fastify/swagger"] = systemIntegrationCatalog.integrations.openapi.dependencies["@fastify/swagger"];
   if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
   const devDependencies = { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
   if (!architecture.fastify) delete devDependencies["@fastify/type-provider-json-schema-to-ts"];
@@ -39,6 +42,10 @@ function serverManifest(design, packageName, architecture = {}) {
     test: "node --env-file-if-exists=.env --import tsx --test \"tests/**/*.integration.test.ts\"",
     typecheck: "tsc --noEmit -p tsconfig.json",
   };
+  if (architecture.fastify) {
+    scripts.postbuild = "npm run openapi:export";
+    scripts["openapi:export"] = "node dist/src/scripts/export-openapi.js";
+  }
   for (const [name, runtime] of [["schedule", architecture.schedule], ["workers", architecture.workers]]) {
     const file = runtime?.bootstrap.file;
     if (file && file !== "src/app/bootstrap/main.ts") scripts[`start:${name}`] = `node dist/${file.replace(/\.[cm]?ts$/, ".js")}`;
@@ -107,7 +114,8 @@ function knipConfig(design, architecture) {
     ? architecture.fastify?.autoloadEntries ?? []
     : [];
   const moduleConfig = {
-    entry: ["src/app/bootstrap/main.ts", ...backgroundProcessFiles(architecture), "tests/**/*.integration.test.ts", ...autoloadEntries],
+    entry: ["src/app/bootstrap/main.ts", ...backgroundProcessFiles(architecture), ...(architecture.fastify ? ["src/scripts/export-openapi.ts"] : []),
+      "tests/**/*.integration.test.ts", ...autoloadEntries],
     project: ["src/**/*.ts", "tests/**/*.ts"],
   };
   return {
@@ -510,6 +518,7 @@ function buildAppSource(design, { entry }, registrations) {
   return String.raw`import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
+${design.http ? 'import fastifySwagger from "@fastify/swagger";\n' : ""}
 
 import registerApplication from ${JSON.stringify(relativeSeedPath(entry.file, registrations))};
 
@@ -558,10 +567,41 @@ ${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): F
     error: "Not Found",
     message: "Route not found.",
   }));
+${design.http ? `  app.register(fastifySwagger, {
+    mode: "dynamic",
+    openapi: { openapi: "3.0.3", info: { title: ${JSON.stringify(`${design.applicationId} API`)}, version: "1.0.0" } },
+    exposeHeadRoutes: false,
+  });
+` : ""}
   app.register(registerApplication);
   return app;
 }
 ${standardExport ? "" : `\nexport { buildApp as ${entry.export} };\n`}
+`;
+}
+
+function openApiExportSource(architecture) {
+  const scriptPath = "src/scripts/export-openapi.ts";
+  return String.raw`import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+${appFactoryImport(architecture, scriptPath)}
+
+const app = buildApp();
+const outputPath = resolve(process.cwd(), "dist/openapi.json");
+
+try {
+  await app.ready();
+  const document = app.swagger();
+  if (!document || typeof document !== "object" || !document.paths) {
+    throw new Error("Fastify did not produce an OpenAPI paths document.");
+  }
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, JSON.stringify(document, null, 2) + "\n", { encoding: "utf8" });
+  process.stdout.write("Wrote " + outputPath + "\n");
+} finally {
+  await app.close();
+}
 `;
 }
 
@@ -923,6 +963,7 @@ function readme(design, packageName, architecture) {
     `- Development: \`npm run dev --workspace ${packageName}\`\n` +
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
     `- Tests: \`npm test --workspace ${packageName}\`\n\n` +
+    `${architecture.fastify ? `- OpenAPI export: \`npm run openapi:export\` (writes \`dist/openapi.json\`)\n\n` : ""}` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
     `\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
     `${registration}\n\n` +
@@ -962,6 +1003,7 @@ export function createServerRuntime(design, architecture) {
     ...(architecture.fastify ? [
       generatedEntry(`${root}/${architecture.fastify.entry.file}`, buildAppSource(design, architecture.fastify, registrations)),
       generatedEntry(`${root}/${registrations}`, appAssemblySource(architecture)),
+      generatedEntry(`${root}/src/scripts/export-openapi.ts`, openApiExportSource(architecture)),
       ...(architecture.fastify.routes.some(({ method, url }) => method === "GET" && url === "/health")
         ? [generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource())] : []),
     ] : []),

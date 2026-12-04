@@ -110,7 +110,7 @@ export interface ExternalPackageContract {
 export interface RepositorySystemConfig {
   readonly scaffolding?: {
     readonly http: "proxy" | "cors"; readonly persistence: "memory" | "postgres";
-    readonly plugins: Readonly<Record<"cors" | "rateLimit" | "headers" | "multipart" | "logger", boolean>>;
+    readonly plugins: Readonly<Record<"cors" | "rateLimit" | "headers" | "multipart" | "logger", boolean> & { openapi?: boolean }>;
   };
   readonly version: 1;
   readonly contracts: Readonly<Record<string, { readonly owner: string; readonly publicEntry: string; readonly version: string;
