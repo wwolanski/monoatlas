@@ -362,6 +362,29 @@ function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}
   });
 }
 
+function verifyOpenApiExport(fixture) {
+  assert.equal(fixture.design.integrations.openapi, true);
+  const rootManifest = readJson(path.join(fixture.root, "package.json"));
+  const apiManifest = readJson(path.join(fixture.root, "apps/api/package.json"));
+  assert.equal(rootManifest.scripts["openapi:export"],
+    "npm run build:packages && npm run build --workspace @example/api && npm run openapi:export --workspace @example/api");
+  assert.equal(apiManifest.scripts["openapi:export"], "node dist/src/scripts/export-openapi.js");
+  const outputPath = path.join(fixture.root, "apps/api/openapi.json");
+  assert.equal(fs.existsSync(outputPath), false, "the exporter must not leave a checked-in output before invocation");
+  const result = npmRun(fixture, ["run", "openapi:export"]);
+  assert.ok(fs.existsSync(outputPath), "the public export command must write apps/api/openapi.json");
+  const document = readJson(outputPath);
+  assert.match(document.openapi, /^3\./);
+  assert.ok(document.paths?.["/api/v1/notes"]?.get);
+  assert.ok(document.paths?.["/api/v1/notes"]?.post);
+  assert.equal(document.paths?.["/api/v1/notes"]?.head, undefined,
+    "OpenAPI export must not invent an explicit HEAD operation for Fastify's automatic HEAD sibling");
+  assert.doesNotMatch(result.stdout, /repoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
+  fs.rmSync(outputPath);
+  record("S153", { command: "npm run openapi:export", output: "apps/api/openapi.json", format: document.openapi,
+    handlers: "built app initialized with in-memory repository", databaseAccess: false, automaticHead: "served by Fastify, omitted from OpenAPI" });
+}
+
 function cliAnalysis(installed, fixture, args = ["check"], acceptedStatuses = [0, 1], env = {}) {
   const command = run(process.execPath, [installed.cli, ...args, "--format", "json", "--full"], fixture.root, { acceptedStatuses, env });
   return parseCommandJson(command, `installed CLI ${args.join(" ")}`);
@@ -2171,6 +2194,7 @@ async function main() {
   const activeBuildEnv = { JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001", DATABASE_URL: "postgresql://private.acceptance.marker/not-for-browser",
     CORS_ORIGIN: "http://127.0.0.1:5173" };
   runBuildChecks(active, { environment: activeBuildEnv });
+  verifyOpenApiExport(active);
   verifyAuthDeclarationRule(installed, active);
   const activeBundles = fs.readdirSync(path.join(active.root, "apps/client/dist/assets"))
     .map((name) => path.join(active.root, "apps/client/dist/assets", name)).filter((filename) => fs.statSync(filename).isFile());

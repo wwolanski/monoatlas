@@ -160,6 +160,7 @@ export function createSystemRuntime(design, serverArchitecture, clientArchitectu
       workspaces: ["packages/*", "apps/*"], scripts: {
         "build:packages": "npm run build --workspace @example/contracts && npm run build --workspace @example/core",
         build: "npm run build:packages && npm run build --workspace @example/api && npm run build --workspace @example/client",
+        ...(design.integrations.openapi ? { "openapi:export": "npm run build:packages && npm run build --workspace @example/api && npm run openapi:export --workspace @example/api" } : {}),
         test: "npm run build:packages && npm test --workspaces --if-present",
         typecheck: "npm run build:packages && npm run typecheck --workspace @example/contracts && npm run typecheck --workspace @example/core && npm run typecheck --workspace @example/api && npm run typecheck --workspace @example/client && tsc --noEmit -p tsconfig.tools.json",
         dev: "node scripts/dev.mjs", start: "npm start --workspace @example/api", generate: "npm run build --workspace @example/contracts && node --import tsx scripts/generate.ts",
@@ -172,6 +173,7 @@ export function createSystemRuntime(design, serverArchitecture, clientArchitectu
         dev: "node --env-file-if-exists=.env --import tsx --watch src/app/bootstrap/main.ts",
         ...backgroundProcessScripts(architecture, "src/app/bootstrap/main.ts"),
         test: "npm run build && node --test tests/integration/notes-api.integration.test.ts",
+        ...(design.integrations.openapi ? { "openapi:export": "node dist/src/scripts/export-openapi.js" } : {}),
         ...(design.persistence === "postgres" ? { "test:postgres": "npm run build && node --test tests/integration/postgres-repository.integration.test.ts",
           migrate: "node --env-file-if-exists=.env --import tsx scripts/migrate.ts" } : {}), typecheck: "tsc --noEmit -p tsconfig.json" },
       dependencies: backend.dependencies, devDependencies: backend.devDependencies })),

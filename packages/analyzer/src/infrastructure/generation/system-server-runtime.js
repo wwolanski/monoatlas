@@ -449,6 +449,7 @@ function buildAppSource(selection, extraModules, publicEntry) {
   const options = [
     "interface AppOptions {",
     "  repository?: NotesRepository;",
+    ...(integrations.openapi ? ["  routeObserver?: (route: unknown) => void;"] : []),
     "  environment?: NodeJS.ProcessEnv;",
     "  logger?: FastifyServerOptions[\"logger\"];",
     "  rateLimit?: { max?: number; timeWindow?: number | string };",
@@ -592,6 +593,7 @@ function buildAppSource(selection, extraModules, publicEntry) {
       "  };",
     ].join("\n") : "  const logger = false;",
     `  const app = Fastify({ bodyLimit, logger,${selection.exposeHeadRoutes ? "" : " exposeHeadRoutes: false,"} ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();`,
+    ...(integrations.openapi ? ["  app.addHook(\"onRoute\", (route) => options.routeObserver?.(route));"] : []),
     ...repositorySetup,
     "  app.decorate(\"notesRepository\", repository);",
     "  app.decorateRequest(\"tenantId\", null);",
@@ -704,6 +706,36 @@ function bootstrapSource(architecture, filename) {
   ]);
 }
 
+function openApiExportSource(selection, publicEntry) {
+  return source([
+    'import { writeFile } from "node:fs/promises";',
+    'import { resolve } from "node:path";',
+    '',
+    'import { buildApp } from "../app/assembly/build-app.js";',
+    `import { createMemoryNotesRepository } from "../modules/notes/${publicEntry.replace(/\.ts$/, ".js")}";`,
+    '',
+    'const environment = {',
+    '  ...process.env,',
+    ...(selection.integrations.auth ? ['  JWT_SECRET: process.env.JWT_SECRET ?? "repoatlas-openapi-export-placeholder-secret-32-bytes",'] : []),
+    ...(selection.integrations.cors ? ['  CORS_ORIGIN: process.env.CORS_ORIGIN ?? "http://localhost:3000",'] : []),
+    '};',
+    'const app = buildApp({ repository: createMemoryNotesRepository(), environment });',
+    'const outputPath = resolve(process.cwd(), "openapi.json");',
+    '',
+    'try {',
+    '  await app.ready();',
+    '  const document = app.swagger();',
+    '  if (!document || typeof document !== "object" || !document.paths) {',
+    '    throw new Error("Fastify did not produce an OpenAPI paths document.");',
+    '  }',
+    '  await writeFile(outputPath, `${JSON.stringify(document, null, 2)}\\n`, { encoding: "utf8" });',
+    '  process.stdout.write(`Wrote ${outputPath}\\n`);',
+    '} finally {',
+    '  await app.close();',
+    '}',
+  ]);
+}
+
 /** Render the API application boundary and persistence adapters for the system seed. */
 export function createSystemServerRuntime(design, architecture = { entries: { public: "index.ts" }, modules: { notes: { portsAndAdapters: true } } }, fastifyModules) {
   const { entries: architectureEntries, modules } = architecture;
@@ -738,6 +770,7 @@ export function createSystemServerRuntime(design, architecture = { entries: { pu
     file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin(publicEntry)),
     file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, httpModules, publicEntry)),
     file(`${API_ROOT}/${main}`, bootstrapSource(architecture, main)),
+    ...(selection.integrations.openapi ? [file(`${API_ROOT}/src/scripts/export-openapi.ts`, openApiExportSource(selection, publicEntry))] : []),
     ...backgroundProcessFiles(architecture).filter((file) => file !== main)
       .map((filename) => file(`${API_ROOT}/${filename}`, renderBackgroundProcess(architecture, filename))),
     ...createBackgroundRuntimeEntries(API_ROOT, architecture),

@@ -42,6 +42,7 @@ describe("system server runtime renderer", () => {
     expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain("../../modules/notes/register-http.ts");
     expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("../../src/modules/notes/module-api.ts");
     expect(files.has("apps/api/src/modules/notes/register-http.ts")).toBe(true);
+    expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
     expect(config.applications.api.architecture.fastify.modules.notes).toBe("src/modules/notes/register-http.ts");
   });
 
@@ -170,7 +171,7 @@ describe("system server runtime renderer", () => {
     expect(testCallbacks.every(containsAssertion)).toBe(true);
     expect(notesTests.match(/await app\.close\(\);/g) ?? []).toHaveLength(8);
     for (const title of ["rejects notes access without a bearer identity", "allows only the configured CORS origin",
-      "adds baseline security response headers", "publishes OpenAPI only when enabled", "registers bounded multipart parsing",
+      "adds baseline security response headers", "exports OpenAPI from registered route schemas and keeps automatic HEAD behavior explicit", "registers bounded multipart parsing",
       "returns the stable rate-limit error body", "registers health and notes routes with shared DTOs and stable errors"]) {
       expect(notesTests).toContain(`test("${title}`);
     }
@@ -398,6 +399,10 @@ describe("system server runtime renderer", () => {
       },
     }));
     const app = output.files.get("apps/api/src/app/assembly/build-app.ts");
+    const fullSystem = createSystemRuntime(design({ integrations: { openapi: true } }), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const rootPackage = JSON.parse(fullSystem.entries.find(({ path }) => path === "package.json").content);
+    const apiPackage = JSON.parse(fullSystem.entries.find(({ path }) => path === "apps/api/package.json").content);
+    const exporter = output.files.get("apps/api/src/scripts/export-openapi.ts");
 
     expect(output.dependencies).toMatchObject({
       "@fastify/jwt": "10.2.6",
@@ -416,8 +421,16 @@ describe("system server runtime renderer", () => {
     }
     expect(app).toContain('redact: { paths: LOGGER_REDACTIONS');
     expect(app).toContain('app.get("/openapi.json"');
+    expect(rootPackage.scripts["openapi:export"]).toBe("npm run build:packages && npm run build --workspace @example/api && npm run openapi:export --workspace @example/api");
+    expect(apiPackage.scripts["openapi:export"]).toBe("node dist/src/scripts/export-openapi.js");
+    expect(exporter).toContain("createMemoryNotesRepository");
+    expect(exporter).toContain("await app.ready()");
+    expect(exporter).toContain("app.swagger()");
+    expect(exporter).toContain('"openapi.json"');
+    expect(exporter).toContain("await app.close()");
     expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("registers bounded multipart parsing");
-    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("publishes OpenAPI only when enabled");
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("onRoute");
+    expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("Fastify's automatic HEAD sibling by default");
     expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("unknownField.statusCode, 400");
   });
 
