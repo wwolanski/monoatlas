@@ -79,7 +79,8 @@ export const outputTopic = {
     "repoatlas report /tmp/check.json --select /diagnostics --offset 10 --limit 10",
   ],
   notes: [
-    "Large responses use a bounded preview by default, including with --format json. Use --full for the entire response in the selected format.",
+    "Check shows all findings and analysis errors in text and returns the complete report in JSON.",
+    "Other commands can preview large responses. Use --full for the entire response in the selected format.",
     "Choose one of --output, --full or selection/paging. Use JSON format with --output, --select or paging.",
     "Use --output to capture the complete JSON at an unused path. Capture reports outside the repository when comparing revisions.",
     "For commands that write files or execute tests, capture with --output and browse with repoatlas report. Choose a path separate from files the plan or test runner creates.",

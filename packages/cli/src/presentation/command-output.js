@@ -56,6 +56,7 @@ function overview(command, source) {
 
 export function createCommandOutput({ root, command, output, write, writeOutput }) {
   const target = output.output && newReportPath(root, output.output);
+  const completeCheck = command === "check";
   let bytesLeft = outputBytes;
   let linesLeft = 100;
   let omitted = false;
@@ -63,7 +64,7 @@ export function createCommandOutput({ root, command, output, write, writeOutput 
   let source;
   function textChunk(message, sink) {
     const text = String(message);
-    if (output.full || !text) { sink(text); return; }
+    if (output.full || completeCheck || !text) { sink(text); return; }
     if (bytesLeft <= 0 || linesLeft <= 0) { omitted = true; return; }
     let chunk = text.slice(0, bytesLeft);
     if (Buffer.byteLength(chunk) > bytesLeft) chunk = Buffer.from(chunk).subarray(0, bytesLeft).toString("utf8");
@@ -98,13 +99,15 @@ export function createCommandOutput({ root, command, output, write, writeOutput 
           ok: result.ok, status: source?.status, hint: "Use repoatlas report FILE to browse the saved result." }));
       } else if (hasJson) {
         const summarize = (value) => command === "report" ? undefined : overview(command, value);
+        const paged = output.select !== undefined || output.offset !== undefined || output.limit !== undefined;
+        const defaultView = completeCheck ? { full: true } : {};
         let view;
         try {
-          view = jsonView(source, output, command, summarize);
+          view = jsonView(source, paged || output.full ? output : defaultView, command, summarize);
         } catch (error) {
           // An error result may have a different shape from the successful response.
           if (result.ok || error.code !== "UNKNOWN_JSON_POINTER") throw error;
-          view = jsonView(source, {}, command, summarize);
+          view = jsonView(source, defaultView, command, summarize);
         }
         write(view);
       } else if (omitted) {

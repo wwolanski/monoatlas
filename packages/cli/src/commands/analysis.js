@@ -104,8 +104,9 @@ export async function runAnalysisCommand({
   }
 
   const showDetails = command !== "check" || detailed || full;
+  const unlimited = command === "check" || full;
   const events = [];
-  let providerBudget = full ? Infinity : 1200;
+  let providerBudget = unlimited ? Infinity : 1200;
   let providerOutputClipped = false;
   const collect = (message, stream) => {
     const text = String(message);
@@ -154,7 +155,7 @@ export async function runAnalysisCommand({
     return result;
   }
 
-  const detailLimit = full ? Infinity : 4;
+  const detailLimit = unlimited ? Infinity : 4;
   const records = result.execution.records;
   const unknownExecutionRecords = records.filter((record) => record.status === "unknown").length;
   write(`RepoAtlas workspace analysis — ${result.status}`);
@@ -174,7 +175,7 @@ export async function runAnalysisCommand({
   writeAnalysisRows({ items: result.errors, limit: detailLimit, label: "analysis errors", pointer: "/errors",
     render: ({ stage, field, project, message, hint }) =>
       `ERROR ${[stage, field ?? project].filter(Boolean).join(" ")}\n${message}${hint ? `\nHint: ${hint}` : ""}`, write });
-  outputDiagnostics({ diagnostics: result.diagnostics, limit: full ? Infinity : 10, write });
+  outputDiagnostics({ diagnostics: result.diagnostics, limit: unlimited ? Infinity : 10, write });
   outputScope(result.scope, detailLimit, write);
   if (showDetails) {
     outputOtherExecutionOutcomes({ records, limit: detailLimit, write });

@@ -5,11 +5,11 @@ export function clipAnalysisText(text, limit = 360) {
   return `${text.slice(0, endsWithHighSurrogate ? cut - 1 : cut)}…`;
 }
 
-export function writeAnalysisRows({ items, limit, total = items.length, label, pointer, render, write }) {
+export function writeAnalysisRows({ items, limit, total = items.length, label, pointer, render, write, clip = limit !== Infinity }) {
   let clipped = false;
   for (const item of items.slice(0, limit)) {
     const text = render(item);
-    const preview = limit === Infinity ? text : clipAnalysisText(text);
+    const preview = clip ? clipAnalysisText(text) : text;
     clipped ||= preview !== text;
     write(preview);
   }

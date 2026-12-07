@@ -308,7 +308,7 @@ describe("analysis CLI preparation", () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it("summarizes many typecheck findings and pages the original diagnostics", async () => {
+  it("prints all check findings, summarizes typecheck findings and pages the original diagnostics", async () => {
     const root = temporaryRoot();
     const config = repositoryModelConfig({
       apps: [], servers: [], unmanaged: [],
@@ -320,9 +320,17 @@ describe("analysis CLI preparation", () => {
     fs.mkdirSync(path.join(root, ".repoatlas"));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     linkConsumerTypeScript(root);
-    fs.writeFileSync(path.join(root, "tsconfig.json"), '{"include":["src/**/*.ts"]}\n');
+    fs.writeFileSync(path.join(root, "tsconfig.json"), '{"compilerOptions":{"noErrorTruncation":true},"include":["src/**/*.ts"]}\n');
+    const invalidValue = `${"long-type-".repeat(40)}end-of-type`;
     fs.writeFileSync(path.join(root, "src/failures.ts"), Array.from({ length: 40 }, (_, index) =>
-      `export const value${index}: number = "value";`).join("\n"));
+      `export const value${index}: "expected" = "${index === 0 ? invalidValue : "value"}";`).join("\n"));
+
+    const longMessage = `Type '"${invalidValue}"' is not assignable to type '"expected"'.`;
+    const checked = spawnSync(process.execPath, [cliPath, "check"], { cwd: root, encoding: "utf8" });
+    expect(checked.status, checked.stdout + checked.stderr).toBe(1);
+    expect(checked.stdout).toContain(longMessage);
+    expect(checked.stdout).toContain("src/failures.ts:40:");
+    expect(checked.stdout).toContain("Analysis scope: full (scope omitted)");
 
     const text = spawnSync(process.execPath, [cliPath, "typecheck"], { cwd: root, encoding: "utf8" });
     expect(text.status, text.stdout + text.stderr).toBe(1);
@@ -330,6 +338,7 @@ describe("analysis CLI preparation", () => {
     expect(text.stdout).toContain("Showing 10 of 40 findings");
     expect(text.stdout).toContain("--select /diagnostics");
     expect(text.stdout).toContain("src/failures.ts:1:");
+    expect(text.stdout).toContain(longMessage);
     expect(text.stdout).not.toContain("src/failures.ts:40:");
 
     const output = [];
@@ -342,7 +351,7 @@ describe("analysis CLI preparation", () => {
     expect(preview.overview.diagnostics[0]).toMatchObject({ ruleId: "TYPECHECK-001", location: { file: "src/failures.ts", line: 1 } });
     expect(preview.overview.diagnostics.length).toBeLessThan(report.diagnostics.length);
 
-    const selected = spawnSync(process.execPath, [cliPath, "typecheck", "--select", "/diagnostics", "--offset", "20", "--limit", "2"],
+    const selected = spawnSync(process.execPath, [cliPath, "check", "--select", "/diagnostics", "--offset", "20", "--limit", "2"],
       { cwd: root, encoding: "utf8" });
     expect(selected.status).toBe(1);
     expect(JSON.parse(selected.stdout)).toMatchObject({ apiVersion: "repoatlas.output-page/v1",

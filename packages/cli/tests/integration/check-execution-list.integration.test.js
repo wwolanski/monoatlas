@@ -1,7 +1,7 @@
 /*
  * @scenario-id repoatlas-cli-complete-check-list
  * @targets package:cli
- * @scenario Show concise check findings by default and execution details on request.
+ * @scenario Show complete check findings by default and execution details on request.
  * @flow Analyze a consumer through the CLI and render execution records independently of legacy provider headings.
  * @expect Default text retains findings and errors; --detailed includes execution outcomes; JSON retains the complete report.
  */
@@ -97,26 +97,56 @@ describe("check execution list", () => {
     expect(analyzeRepository.mock.calls[0][0].eslintArgs).toEqual([]);
   });
 
-  it("bounds detailed provider logs across both output streams", async () => {
+  it("prints every finding and analysis error with its full text by default", async () => {
+    const report = result();
+    const [diagnostic] = report.diagnostics;
+    const reason = "detail ".repeat(70).trimEnd();
+    report.diagnostics = Array.from({ length: 282 }, (_, index) => ({
+      ...diagnostic,
+      location: { file: "server/main.js", line: index + 1 },
+      message: `Finding ${index + 1}\nReason: ${reason}\nFix: Apply the suggested edit.`,
+    }));
+    report.summary = { problems: 282, errors: 282, warnings: 0, info: 0 };
+    report.errors = Array.from({ length: 14 }, (_, index) => ({
+      stage: "eslint", field: `server/project-${index + 1}`, message: reason, hint: "Repair provider configuration.",
+    }));
+    analyzeRepository.mockResolvedValue(report);
+    const lines = [];
+
+    await runRepoAtlas({ root, argv: ["check"], write: (line) => lines.push(line) });
+
+    expect(lines).toContain("\n282 problems (282 errors, 0 warnings, 0 info)");
+    const findings = lines.filter((line) => line.startsWith("\nERROR BOUNDARY-007\n"));
+    expect(findings).toHaveLength(report.diagnostics.length);
+    expect(findings).toEqual(
+      report.diagnostics.map(({ location, message }) =>
+        `\nERROR BOUNDARY-007\n${location.file}:${location.line}\n${message}\ncertainty: deterministic | provider: repoatlas`),
+    );
+    expect(lines.filter((line) => line.startsWith("ERROR eslint "))).toEqual(
+      report.errors.map(({ field, message, hint }) => `ERROR eslint ${field}\n${message}\nHint: ${hint}`),
+    );
+    expect(lines).toContain("Analysis scope: full (scope omitted)");
+    expect(lines.join("\n")).not.toMatch(/Output limited|Showing \d+ of/);
+  });
+
+  it("prints complete detailed provider logs across both output streams", async () => {
+    const providerError = `Provider stderr ${"details ".repeat(2_000)}`;
     analyzeRepository.mockImplementation(async ({ write, writeOutput }) => {
       write("Provider output");
-      writeOutput(`Provider stderr ${"details ".repeat(2_000)}`, "stderr");
+      writeOutput(providerError, "stderr");
       write("Late provider output");
       return result();
     });
     const lines = [];
     const writeOutput = vi.fn();
     await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (line) => lines.push(line), writeOutput });
-    expect(lines.join("\n")).toContain("Provider output was shortened");
-    expect(lines.join("\n")).not.toContain("Late provider output");
-    expect(writeOutput).toHaveBeenCalledOnce();
-    expect(writeOutput.mock.calls[0][0]).toMatch(/^Provider stderr /);
-    expect(writeOutput.mock.calls[0][0].length).toBeLessThan(1200);
-    expect(writeOutput.mock.calls[0][1]).toBe("stderr");
+    expect(lines.join("\n")).toContain("Late provider output");
+    expect(writeOutput).toHaveBeenCalledExactlyOnceWith(providerError, "stderr");
   });
 
   it.each([{ flags: [] }, { flags: ["--detailed"] }])("keeps JSON a single unmodified analysis report with $flags", async ({ flags }) => {
     const report = result();
+    report.diagnostics[0].message = "Server finding. ".repeat(1_000);
     const before = JSON.stringify(report);
     analyzeRepository.mockImplementation(async ({ write }) => { write("\n=== eslint (renderer) ==="); return report; });
     const lines = [];

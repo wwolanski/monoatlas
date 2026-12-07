@@ -85,7 +85,7 @@ export function outputDiagnosticSummary({ diagnostics, summary, write }) {
 export function outputDiagnostics({ diagnostics, limit, write }) {
   const sample = diagnosticSample(diagnostics, limit);
   writeAnalysisRows({ items: sample, limit, total: diagnostics.length, label: "findings", pointer: "/diagnostics",
-    render: (diagnostic) => `\n${formatDiagnostic(diagnostic)}`, write });
+    render: (diagnostic) => `\n${formatDiagnostic(diagnostic)}`, write, clip: false });
 }
 
 export function configurationFailure({ command, root, format, issues, write }) {
