@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const coverage = path.join(repository, "coverage/analyzer");
-const destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m6");
+const destination = path.join(repository, "tmp/restructuring/coverage");
 const summary = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-summary.json"), "utf8"));
 const details = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-final.json"), "utf8"));
 const relative = (file) => path.relative(repository, file).split(path.sep).join("/");
@@ -47,7 +47,7 @@ fs.writeFileSync(path.join(destination, "coverage-summary.json"), `${JSON.string
   files,
 }, null, 2)}\n`);
 fs.writeFileSync(path.join(destination, "transaction-branches.json"), `${JSON.stringify({
-  methodology: "Uncovered V8 branch paths from coverage-final.json. Includes subprocess coverage gaps; these are not assertions that the associated behavioral scenarios are untested. See analyzer-m6.md for test evidence and limitations.",
+  methodology: "Uncovered V8 branch paths from coverage-final.json. Child-process coverage is not collected.",
   files: transactions,
 }, null, 2)}\n`);
 console.log(`Recorded coverage for ${Object.keys(files).length} source files and branch gaps in ${Object.keys(transactions).length} transaction modules.`);

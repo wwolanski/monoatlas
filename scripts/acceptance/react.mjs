@@ -206,18 +206,13 @@ export default defineRepoExtension({
     const mismatch = command(["check"], 1);
     assert.ok(mismatch.errors.some(({ message }) => /CUSTOM-ACCEPTANCE-002.*packed-extension-probe/.test(message)));
 
-    const authoringGuide = fs.readFileSync(path.join(repository, "docs/rule-authoring.md"), "utf8");
-    const sampleMatch = authoringGuide.match(/```js\s*\r?\n([\s\S]*?)\r?\n```/);
-    assert.ok(sampleMatch, "rule-authoring guide must contain a JavaScript extension sample");
-    const consumerScopedSample = sampleMatch[1].replace('files: ["src/**/*.js"]', 'files: ["client/src/**/*.js"]');
-    assert.notEqual(consumerScopedSample, sampleMatch[1], "the documented extension sample must declare its source files");
-    write(".repoatlas/index.js", consumerScopedSample);
+    fs.copyFileSync(new URL("./fixtures/no-legacy-call.mjs", import.meta.url), extensionPath);
 
     const configApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
     const eslintApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
     const registryApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/registry")).href);
-    const documentedExtension = (await import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)).default;
-    const mergedRegistry = registryApi.mergeRuleRegistries(registryApi.lintMessageRegistry, documentedExtension.registry);
+    const customExtension = (await import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)).default;
+    const mergedRegistry = registryApi.mergeRuleRegistries(registryApi.lintMessageRegistry, customExtension.registry);
     const inspection = registryApi.inspectRule(mergedRegistry, "CUSTOM-001");
     assert.equal(inspection.rule.summary, "Direct calls to the legacyCall identifier are forbidden.");
     assert.equal(inspection.rule.subject, "api-call");
@@ -240,46 +235,46 @@ export default defineRepoExtension({
       delete candidate.model;
       return candidate;
     };
-    const lintDocumentedSample = async (source, rules = {}) => {
+    const lintCustomRule = async (source, rules = {}) => {
       write(customRuleFile, source);
       const eslint = new ESLint({
         cwd: consumer,
         overrideConfigFile: true,
         overrideConfig: eslintApi.createConfig({
           config: withRuleControls(controlsFor(rules["CUSTOM-001"] ?? {})),
-          extension: documentedExtension,
+          extension: customExtension,
         }),
       });
       const [result] = await eslint.lintText(source, { filePath: path.join(consumer, customRuleFile) });
       return result.messages;
     };
-    const directCall = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n");
+    const directCall = await lintCustomRule("function legacyCall() {}\nlegacyCall();\n");
     assert.deepEqual(directCall.map(({ ruleId }) => ruleId), ["repoatlas-custom/no-legacy-call"]);
     assert.match(directCall[0].message, /CUSTOM-001/);
-    assert.deepEqual(await lintDocumentedSample("function currentCall() {}\ncurrentCall();\n"), []);
-    assert.deepEqual(await lintDocumentedSample("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n"), []);
+    assert.deepEqual(await lintCustomRule("function currentCall() {}\ncurrentCall();\n"), []);
+    assert.deepEqual(await lintCustomRule("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n"), []);
 
-    const disabled = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", { "CUSTOM-001": { enabled: false } });
+    const disabled = await lintCustomRule("function legacyCall() {}\nlegacyCall();\n", { "CUSTOM-001": { enabled: false } });
     assert.deepEqual(disabled, []);
-    const warning = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", {
+    const warning = await lintCustomRule("function legacyCall() {}\nlegacyCall();\n", {
       "CUSTOM-001": { severity: "warning" },
     });
     assert.equal(warning.length, 1);
     assert.equal(warning[0].severity, 1);
-    const excepted = await lintDocumentedSample("function legacyCall() {}\nlegacyCall();\n", {
+    const excepted = await lintCustomRule("function legacyCall() {}\nlegacyCall();\n", {
       "CUSTOM-001": { exceptions: [customRuleFile] },
     });
     assert.deepEqual(excepted, []);
     fs.rmSync(path.join(consumer, customRuleFile), { force: true });
     assert.throws(() => eslintApi.createConfig({
       config: withRuleControls({ ...repositoryConfig.tooling.rules, "ARCH-028": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
-      extension: documentedExtension,
+      extension: customExtension,
     }), /Retired RepoAtlas rule ID/);
     assert.throws(() => eslintApi.createConfig({
       config: withRuleControls({ ...repositoryConfig.tooling.rules, "CUSTOM-999": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
-      extension: documentedExtension,
+      extension: customExtension,
     }), /Unknown or retired RepoAtlas rule ID/);
-    console.log("PASS installed analyzer executes and inspects the documented custom rule sample");
+    console.log("PASS installed analyzer executes and inspects a custom ESLint rule");
   } finally {
     if (hadExtension) {
       fs.writeFileSync(extensionPath, originalExtension);

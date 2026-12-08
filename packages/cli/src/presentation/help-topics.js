@@ -60,7 +60,7 @@ export const testingTopics = {
     notes: [
       "Omit --profile to show all configurations. Works without repository configuration.",
       ...Object.entries(testingExamples).map(([name, { description }]) => `${name} — ${description}`),
-      "The native Node runner uses its built-in TypeScript loader. Custom runners use the repoatlas.test-bridge/v1 protocol described in docs/testing.md.",
+      "The native Node runner uses its built-in TypeScript loader. Custom runners use the repoatlas.test-bridge/v1 protocol.",
     ],
   },
 };

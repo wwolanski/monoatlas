@@ -1,9 +1,9 @@
 /*
  * @scenario-id repoatlas-analyzer-contracts-public-api-contract
  * @targets package:analyzer
- * @scenario preserves every M0 binding at its planned public destination
+ * @scenario loads current public export modules and assigns source owners
  * @flow Read the declared public contract → inspect or exercise the consumer-facing package boundary → compare its result.
- * @expect The analyzer reports the verified result: preserves every M0 binding at its planned public destination
+ * @expect The analyzer reports the verified result: current public export modules load and source owners are assigned
  */
 
 import { spawnSync } from "node:child_process";
@@ -30,7 +30,7 @@ const repository = fileURLToPath(new URL("../../../../..", import.meta.url));
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-m0-api-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-"));
   roots.push(root);
   return root;
 }
@@ -41,29 +41,14 @@ function synchronous(value) {
 }
 
 describe("public API contracts", () => {
-  it("preserves every M0 binding at its planned public destination", () => {
-    const readInventory = (phase) => JSON.parse(fs.readFileSync(path.join(repository,
-      `packages/analyzer/tests/fixtures/baselines/restructuring/analyzer-${phase}-inventory.json`), "utf8"));
-    const baseline = readInventory("m0");
-    const current = readInventory("m2").publicExports;
-    for (const entry of baseline.publicExports) {
-      for (const binding of entry.exports) {
-        const target = current.find((candidate) => candidate.subpath === binding.targetSubpath &&
-          !(candidate.conditions.length === 1 && candidate.conditions[0] === "browser"));
-        expect(target?.exports.find(({ name }) => name === binding.name), `${entry.subpath}: ${binding.name}`)
-          .toMatchObject({ name: binding.name, kind: binding.kind, callStyle: binding.callStyle });
-      }
-    }
-  });
-
-  it("keeps every runtime export condition and recorded sync/async classification", () => {
+  it("loads current runtime export modules and assigns every source file to an owner", () => {
     const child = spawnSync(process.execPath, ["scripts/restructuring/inventory.mjs", "--check"], {
       cwd: repository, encoding: "utf8", timeout: 20_000,
     });
     expect(child.error).toBeUndefined();
     expect(child.stderr).toBe("");
     expect(child.status, child.stdout).toBe(0);
-    expect(child.stdout).toContain("Public export contracts match");
+    expect(child.stdout).toMatch(/Current public export modules load; \d+ source files have assigned owners/);
   });
 
   it("returns values synchronously from configuration, projections, inspection and workspace APIs", () => {

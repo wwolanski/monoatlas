@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(import.meta.url);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const m0Destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m0/measurements.json");
-const m6Destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m6/measurements.json");
+const m0Destination = path.join(repository, "tmp/restructuring/baseline-measurements.json");
+const m6Destination = path.join(repository, "tmp/restructuring/measurements.json");
 const entrypoints = ["", "/architecture", "/config", "/core", "/eslint", "/extension", "/providers", "/registry", "/workspace", "/eslint/config"];
 const mib = (bytes) => Math.round(bytes / 1024 / 1024 * 100) / 100;
 const milliseconds = (value) => Math.round(value * 100) / 100;

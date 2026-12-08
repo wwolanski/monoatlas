@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readinessRegistryPath, readinessRequirementsDirectory } from "./baseline-paths.mjs";
+import { readinessRegistryPath } from "./baseline-paths.mjs";
 import { inputEvidence } from "./input-evidence.mjs";
 
 export const READINESS_SCHEMA = "repoatlas.r11-readiness/v1";
@@ -25,11 +25,6 @@ const REQUIRED_LANE_COMMANDS = {
   "windows-node24": ["check:contract", "check:readiness", "build:web", "test:acceptance:workspace-graph", "test:acceptance:beta"],
 };
 const laneScope = (laneId) => laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke";
-const REQUIRED_SOURCE_DOCUMENTS = [
-  "07-macierz-scenariuszy.md",
-  "09-testy-ci-release.md",
-  "r0-support-and-release.md",
-].map((filename) => `${readinessRequirementsDirectory}/${filename}`);
 const REQUIRED_TRIAGE_IDS = [
   "R11-BLOCK-PLATFORM-MATRIX",
   "R11-BLOCK-CLEAN-CLONE",
@@ -129,29 +124,14 @@ export function validateReadinessRegistry(registry) {
   if (!isRecord(registry)) return ["registry must be an object"];
   if (registry.schema !== READINESS_SCHEMA) errors.push(`schema must be ${READINESS_SCHEMA}`);
 
-  if (!Array.isArray(registry.sourceDocuments)) errors.push("sourceDocuments must be an array");
-  else {
-    const sourceDocuments = new Set(registry.sourceDocuments);
-    if (sourceDocuments.size !== registry.sourceDocuments.length) errors.push("sourceDocuments contains duplicate references");
-    for (const reference of REQUIRED_SOURCE_DOCUMENTS) if (!sourceDocuments.has(reference)) {
-      errors.push(`sourceDocuments is missing ${reference}`);
-    }
-    for (const reference of sourceDocuments) if (!isRepositoryReference(reference)) {
-      errors.push(`sourceDocuments contains an unsafe path reference: ${reference}`);
-    }
-  }
-
-  const sourceIds = new Set((registry.sources?.historicalReports ?? []).map((source) => source?.id));
+  const sourceIds = new Set();
   if (!Array.isArray(registry.sources?.historicalReports)) errors.push("sources.historicalReports must be an array");
   else {
-    const seen = new Set();
-    for (const source of registry.sources.historicalReports) {
-      if (!isRecord(source) || !isNonEmptyString(source.id) || !isNonEmptyString(source.path)) {
-        errors.push("historicalReports entries require id and path");
-      } else if (!isRepositoryReference(source.path)) {
-        errors.push(`historicalReports path must be a safe repository-relative path: ${source.path}`);
-      } else if (seen.has(source.id)) errors.push(`historicalReports contains duplicate id ${source.id}`);
-      else seen.add(source.id);
+    for (const sourceId of registry.sources.historicalReports) {
+      if (typeof sourceId !== "string" || !/^R\d+$/.test(sourceId)) {
+        errors.push(`historicalReports contains an invalid source identifier: ${String(sourceId)}`);
+      } else if (sourceIds.has(sourceId)) errors.push(`historicalReports contains duplicate id ${sourceId}`);
+      else sourceIds.add(sourceId);
     }
   }
 
@@ -191,7 +171,7 @@ export function validateReadinessRegistry(registry) {
     if (!isNonEmptyString(must.title) || !isNonEmptyString(must.requirement)) errors.push(`${label} requires title and requirement`);
     if (!Array.isArray(must.scenarios) || must.scenarios.length === 0) errors.push(`${label}.scenarios must reference at least one S-*`);
     else for (const id of must.scenarios) if (!SCENARIO_IDS.includes(id)) errors.push(`${label} references unknown scenario ${id}`);
-    if (!Array.isArray(must.existingSuites) || must.existingSuites.length === 0) errors.push(`${label}.existingSuites must map existing suites or documents`);
+    if (!Array.isArray(must.existingSuites) || must.existingSuites.length === 0) errors.push(`${label}.existingSuites must map existing suites or evidence`);
     else for (const reference of must.existingSuites) if (!isRepositoryReference(reference)) {
       errors.push(`${label}.existingSuites contains an unsafe or empty path reference`);
     }
@@ -465,8 +445,6 @@ export function validateEvidenceArtifacts(registry, repositoryRoot, { mode = "re
 
 export function validateRepositoryReferences(registry, repositoryRoot) {
   const references = [
-    ...(registry.sourceDocuments ?? []),
-    ...(registry.sources?.historicalReports ?? []).map((source) => source.path),
     ...(registry.musts ?? []).flatMap((must) => must.existingSuites ?? []),
   ];
   const errors = [];

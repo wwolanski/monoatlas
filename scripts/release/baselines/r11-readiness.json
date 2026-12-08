@@ -1,63 +1,18 @@
 {
   "schema": "repoatlas.r11-readiness/v1",
   "title": "R11 release-readiness evidence register",
-  "sourceDocuments": [
-    "scripts/release/baselines/r11-requirements/07-macierz-scenariuszy.md",
-    "scripts/release/baselines/r11-requirements/09-testy-ci-release.md",
-    "scripts/release/baselines/r11-requirements/r0-support-and-release.md"
-  ],
   "sources": {
     "historicalReports": [
-      {
-        "id": "R1",
-        "path": "scripts/release/baselines/r11-history/monorepo-r1.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R2",
-        "path": "scripts/release/baselines/r11-history/monorepo-r2.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R3",
-        "path": "scripts/release/baselines/r11-history/monorepo-r3.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R4",
-        "path": "scripts/release/baselines/r11-history/monorepo-r4.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R5",
-        "path": "scripts/release/baselines/r11-history/monorepo-r5.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R6",
-        "path": "scripts/release/baselines/r11-history/monorepo-r6.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R7",
-        "path": "scripts/release/baselines/r11-history/monorepo-r7.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R8",
-        "path": "scripts/release/baselines/r11-history/monorepo-r8.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R9",
-        "path": "scripts/release/baselines/r11-history/monorepo-r9.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      },
-      {
-        "id": "R10",
-        "path": "scripts/release/baselines/r11-history/monorepo-r10.md",
-        "authority": "historical evidence only; never a current R11 pass"
-      }
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R6",
+      "R7",
+      "R8",
+      "R9",
+      "R10"
     ]
   },
   "resultSemantics": {
@@ -2239,9 +2194,7 @@
       ],
       "existingSuites": [
         "scripts/acceptance/repository-model.mjs",
-        "scripts/acceptance/server-architecture.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r1.md",
-        "scripts/release/baselines/r11-history/monorepo-r4.md"
+        "scripts/acceptance/server-architecture.mjs"
       ],
       "gap": "Repeat full client/server-only and multi-owner regression on R11 lanes, including the current installed tarballs and explicit negative configuration cases.",
       "status": "history-only",
@@ -2262,9 +2215,7 @@
       ],
       "existingSuites": [
         "scripts/acceptance/workspace-graph.mjs",
-        "scripts/acceptance/analysis-scaling.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r2.md",
-        "scripts/release/baselines/r11-history/monorepo-r10.md"
+        "scripts/acceptance/analysis-scaling.mjs"
       ],
       "gap": "R11 must repeat installed consumers from clean inputs on required OS/runtime lanes; R10 full gates used existing workspace install and Linux Node 24.",
       "status": "history-only",
@@ -2286,9 +2237,7 @@
       ],
       "existingSuites": [
         "scripts/acceptance/package-lifecycle.mjs",
-        "scripts/acceptance/monorepo-changes.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r3.md",
-        "scripts/release/baselines/r11-history/monorepo-r8.md"
+        "scripts/acceptance/monorepo-changes.mjs"
       ],
       "gap": "R11 needs current tarball evidence and adoption/change-cycle confirmation; historical consumer receipts do not establish current release readiness.",
       "status": "history-only",
@@ -2307,9 +2256,7 @@
       ],
       "existingSuites": [
         "scripts/acceptance/lifecycle.mjs",
-        "scripts/acceptance/quality-knip.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r0.md",
-        "scripts/release/baselines/r11-history/monorepo-r7.md"
+        "scripts/acceptance/quality-knip.mjs"
       ],
       "gap": "Run the full Linux regression lanes at the supported Node lines and record exact clean checkout and installed consumer fingerprints.",
       "status": "history-only",
@@ -2331,8 +2278,7 @@
       "existingSuites": [
         "scripts/acceptance/server-architecture.mjs",
         "scripts/acceptance/server-runtime.mjs",
-        "scripts/acceptance/system-runtime.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r5.md"
+        "scripts/acceptance/system-runtime.mjs"
       ],
       "gap": "Repeat current seed/runtime and shutdown proof through R11 clean installed consumers and Node lanes; existing runtime proofs are Linux Node 24 history.",
       "status": "history-only",
@@ -2352,9 +2298,7 @@
         "S-100"
       ],
       "existingSuites": [
-        "scripts/acceptance/system-runtime.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r5.md",
-        "scripts/release/baselines/r11-history/monorepo-r6.md"
+        "scripts/acceptance/system-runtime.mjs"
       ],
       "gap": "Confirm exact current tarballs and complete release lanes; behavior tests prove selected contract cases rather than arbitrary business semantics.",
       "status": "history-only",
@@ -2373,9 +2317,7 @@
         "S-151"
       ],
       "existingSuites": [
-        "scripts/acceptance/system-runtime.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r6.md",
-        "scripts/release/baselines/r11-history/r6-cancel-probe-receipt.json"
+        "scripts/acceptance/system-runtime.mjs"
       ],
       "gap": "R6 is an automated reference PostgreSQL fixture, not an adoption pilot. R11 must record the planned human participation and the durable adapter scenario exercised.",
       "status": "history-only",
@@ -2395,9 +2337,7 @@
         "S-116"
       ],
       "existingSuites": [
-        "scripts/acceptance/quality-knip.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r7.md",
-        "scripts/release/baselines/r11-history/r7-tooling-pilot.json"
+        "scripts/acceptance/quality-knip.mjs"
       ],
       "gap": "R7 pilots and controls are historical; rerun mandatory controls on R11 lanes and retain the no-go status unless parity is freshly established.",
       "status": "history-only",
@@ -2420,8 +2360,7 @@
       "existingSuites": [
         "scripts/acceptance/monorepo-changes.mjs",
         "scripts/acceptance/repository-review.mjs",
-        "scripts/acceptance/package-lifecycle.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r8.md"
+        "scripts/acceptance/package-lifecycle.mjs"
       ],
       "gap": "No current R11 evidence yet. Include a human-participating adoption/change cycle, clean installed tarballs, and lossless recovery assertion.",
       "status": "history-only",
@@ -2439,8 +2378,7 @@
         "S-140"
       ],
       "existingSuites": [
-        "scripts/acceptance/repository-review.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r9.md"
+        "scripts/acceptance/repository-review.mjs"
       ],
       "gap": "Historical Linux Chromium proof only; R11 must capture the current build and required platform smoke where applicable.",
       "status": "history-only",
@@ -2460,9 +2398,7 @@
         "S-155"
       ],
       "existingSuites": [
-        "scripts/acceptance/workspace-graph.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r10.md",
-        "scripts/release/baselines/r11-requirements/09-testy-ci-release.md"
+        "scripts/acceptance/workspace-graph.mjs"
       ],
       "gap": "No macOS/Windows receipts and no Linux Node 26 receipts in R0–R10. S-154 and S-155 remain history-only until the four required lanes pass.",
       "status": "history-only",
@@ -2486,9 +2422,7 @@
       ],
       "existingSuites": [
         "scripts/acceptance/analysis-scaling.mjs",
-        "scripts/performance/benchmark.mjs",
-        "scripts/release/baselines/r11-history/monorepo-r10.md",
-        "scripts/release/baselines/r11-requirements/09-testy-ci-release.md"
+        "scripts/performance/benchmark.mjs"
       ],
       "gap": "R10 establishes Linux Node 24 performance and partial clean-install evidence, not the required full clean clone or registry RC/publication rollback. Carry publication/recovery to R12.",
       "status": "history-only",

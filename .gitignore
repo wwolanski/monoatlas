@@ -7,3 +7,7 @@ coverage/
 *.tgz
 .kilo/
 tmp/
+.agents/
+*.[mM][dD]
+*.[lL][oO][gG]
+/docs/

@@ -9,9 +9,6 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const IMPLEMENTATION_DOCS = path.join(ROOT, "docs/archive/vision/implementation");
-const EVIDENCE_JSON = path.join(IMPLEMENTATION_DOCS, "r7-tooling-pilot.json");
-const EVIDENCE_MD = path.join(IMPLEMENTATION_DOCS, "r7-tooling-pilot.md");
 const RULE_SOURCE = path.join(ROOT, "packages/analyzer/src/infrastructure/eslint/rules/types/type-file-requires-export.js");
 const PINNED = Object.freeze({
   oxlint: "1.90.0",
@@ -24,6 +21,7 @@ const PINNED = Object.freeze({
 const MAX_CAPTURE_BYTES = 8 * 1024 * 1024;
 
 const args = process.argv.slice(2);
+const EVIDENCE_JSON = path.resolve(readOption("--output") ?? path.join(ROOT, "tmp/experiments/r7-tooling-pilot.json"));
 const validateOnlyIndex = args.indexOf("--validate-evidence");
 if (validateOnlyIndex !== -1) {
   const evidencePath = path.resolve(args[validateOnlyIndex + 1] ?? EVIDENCE_JSON);
@@ -142,19 +140,17 @@ async function main() {
     evidence.decisions = decide(evidence);
     evidence.finishedAt = new Date().toISOString();
     evidence.validation = validateEvidence(evidence);
-    fs.mkdirSync(IMPLEMENTATION_DOCS, { recursive: true });
+    fs.mkdirSync(path.dirname(EVIDENCE_JSON), { recursive: true });
     fs.writeFileSync(EVIDENCE_JSON, `${JSON.stringify(evidence, null, 2)}\n`);
-    fs.writeFileSync(EVIDENCE_MD, renderMarkdown(evidence));
-    process.stdout.write(`Wrote ${path.relative(ROOT, EVIDENCE_JSON)} and ${path.relative(ROOT, EVIDENCE_MD)}\n`);
+    process.stdout.write(`Wrote ${EVIDENCE_JSON}\n`);
     process.stdout.write(`${evidence.validation.ok ? "PASS" : "FAIL"} ${evidence.validation.message}\n`);
     if (!evidence.validation.ok) process.exitCode = 1;
   } catch (error) {
     evidence.finishedAt = new Date().toISOString();
     evidence.failures.push({ stage: "pilot-runner", outcome: "error", message: error instanceof Error ? error.stack ?? error.message : String(error) });
     evidence.validation = validateEvidence(evidence);
-    fs.mkdirSync(IMPLEMENTATION_DOCS, { recursive: true });
+    fs.mkdirSync(path.dirname(EVIDENCE_JSON), { recursive: true });
     fs.writeFileSync(EVIDENCE_JSON, `${JSON.stringify(evidence, null, 2)}\n`);
-    fs.writeFileSync(EVIDENCE_MD, renderMarkdown(evidence));
     process.stderr.write(`Pilot runner stopped: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;
   } finally {
@@ -1110,110 +1106,6 @@ function decide(evidence) {
   };
 }
 
-function renderMarkdown(evidence) {
-  const measureRows = evidence.measurements.map((item) => {
-    const cold = median(item.coldSamples.map(({ durationMs }) => durationMs));
-    const warm = median(item.warmSamples.map(({ durationMs }) => durationMs));
-    const rss = max(item.coldSamples.concat(item.warmSamples).map(({ rssPeakProcessTreeBytesSampled }) => rssPeakProcessTreeBytesSampled));
-    const statuses = [...item.coldSamples, ...item.warmSamples].map(({ exitCode, spawnError }) => spawnError ? "spawn-error" : exitCode === 0 ? "exit-0" : `exit-${exitCode}`).join(", ");
-    return `| ${item.id} | ${item.coldSamples.length}/${item.warmSamples.length} | ${fmt(cold)} | ${fmt(warm)} | ${rss === null ? "unavailable" : `${Math.round(rss / 1024)} KiB sampled`} | ${statuses} |`;
-  }).join("\n");
-  const decisions = Object.entries(evidence.decisions).filter(([key]) => key !== "defaultCheck").map(([key, value]) => `- **${key}: ${value.promotion}; ${value.pilot ?? "no pilot status"}** — ${value.reason}`).join("\n");
-  const parityRows = evidence.parity.map(({ id, comparedEngine, status, leftParse, rightParse }) => `| ${id} | ${comparedEngine ?? "unavailable"} | ${status} | ${leftParse} / ${rightParse} |`).join("\n");
-  const fullSystemParity = evidence.parity.filter(({ id }) => id.startsWith("native-full-system-no-console-"));
-  const parityCounts = Object.entries(fullSystemParity.reduce((counts, item) => {
-    counts[item.status] = (counts[item.status] ?? 0) + 1;
-    return counts;
-  }, {})).map(([status, count]) => `${status}: ${count}`).join(", ") || "no comparisons";
-  const tsgolintProbe = evidence.pinnedToolchain.tools["oxlint-tsgolint"]?.versionProbe;
-  const failureRows = (evidence.failureObservations ?? []).map(({ id, expectedOutcome, passed, observed }) => {
-    const ansiEscapePattern = new RegExp(`${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]`, "g");
-    const excerpt = (observed.stderrExcerpt || observed.stdoutExcerpt || "no output").replace(ansiEscapePattern, "").replace(/\s+/g, " ").trim();
-    return `| ${id} | ${expectedOutcome} | ${passed ? "captured" : "missing"} | ${observed.exitCode ?? "none"} | ${observed.signal ?? "none"} | ${observed.spawnError ?? "none"} | ${clip(excerpt, 160)} |`;
-  }).join("\n");
-  const typeAnalysisRows = evidence.typeAnalysis ? [
-    `| Biome rule availability probe | ${evidence.typeAnalysis.biomeRule.availabilityProbe.ruleAvailableInTypesDomain ? "noFloatingPromises found in types domain" : "rule unavailable or probe failed"} (exit ${evidence.typeAnalysis.biomeRule.availabilityProbe.exitCode ?? "none"}) |`,
-    `| Biome types domain | ${evidence.typeAnalysis.biomeRule.domainMode}; ${evidence.typeAnalysis.biomeRule.rule}; ${evidence.typeAnalysis.biomeRule.diagnosticCount} diagnostic(s) |`,
-    `| Direct Promise parity with ESLint TYPESCRIPT-001 | ${evidence.typeAnalysis.biomeRule.parityStatus} |`,
-    `| Pinned TypeScript compiler negative | ${evidence.typeAnalysis.compilerNegative.detectedErrorCode ?? "no compiler diagnostic"}; expected TS2322: ${evidence.typeAnalysis.compilerNegative.detectedExpectedTypeError ? "detected" : "not detected"} |`,
-    `| Biome lint on that compiler-negative file | ${evidence.typeAnalysis.biomeCompilerNegative.diagnosticCount} diagnostic(s); no type-check equivalence signal: ${evidence.typeAnalysis.biomeCompilerNegative.doesNotReportCompilerTypeError ? "observed" : "not established"} |`,
-  ].join("\n") : "| unavailable | no Biome type-domain evidence recorded |";
-  const formatterRows = evidence.formatterEvidence.map((entry) => {
-    if (entry.lane === "idempotence") return `| ${entry.formatter} | idempotence | ${entry.idempotentAfterFirstPass ? "pass" : "failed or changed"} | ${entry.firstPass.exitCode} / ${entry.secondPass.exitCode} |`;
-    if (entry.lane === "line-ending-control") return `| ${entry.formatter} | CRLF | ${entry.applied ? "pass" : "failed"} | ${entry.outputEndings.crlfPairs} CRLF pairs |`;
-    if (entry.lane === "pairwise-round-trip") return `| Biome→Prettier→Oxfmt | round trip | ${entry.allStepsSucceeded ? "completed" : "tool error"} | ${entry.steps.map(({ formatter, changedFilesOrConfig }) => `${formatter}:${changedFilesOrConfig ? "changed" : "same"}`).join(", ")} |`;
-    return "";
-  }).filter(Boolean).join("\n");
-  return `# R7 experimental tooling pilot
-
-Generated: ${evidence.startedAt}  
-Repository revision: ${evidence.repository.gitRevision ?? "unavailable"}
-
-The runner is [r7-tooling-pilot.mjs](../../../../scripts/experiments/r7-tooling-pilot.mjs). It pins tools in an isolated temporary npm project and writes all fixtures and tool configs outside the repository. The generated corpus comes from the public RepoAtlas CLI command \`repoatlas seed --profile full-system\`; it contains ${evidence.corpus?.generatedEntryCount ?? 0} seed entries and ${evidence.corpus?.sourceTree?.fileCount ?? 0} files. Dependencies were not installed in the generated consumer.
-
-Pinned versions: Oxlint ${toolVersion(evidence, "oxlint")}, tsgolint ${toolVersion(evidence, "oxlint-tsgolint")}, Biome ${toolVersion(evidence, "@biomejs/biome")}, Prettier ${toolVersion(evidence, "prettier")}, Oxfmt ${toolVersion(evidence, "oxfmt")}, TypeScript ${toolVersion(evidence, "typescript")}, ESLint baseline ${toolVersion(evidence, "eslint")}, typescript-eslint parser ${toolVersion(evidence, "typescriptEslint")}. The experimental tool manifest/lock SHA-256 values are recorded as ${evidence.pinnedToolchain.manifestSha256} / ${evidence.pinnedToolchain.lockSha256}; the workspace package-lock SHA-256 is ${evidence.pinnedToolchain.workspacePackageLockSha256 ?? "unavailable"}. The tsgolint wrapper's \`--version\` probe exited ${tsgolintProbe?.exitCode ?? "unavailable"}; its package version and native backend fingerprint are recorded in JSON.
-
-## Decisions
-
-${decisions}
-
-${evidence.decisions.defaultCheck}.
-
-## Biome Types-domain canary
-
-The pinned Biome 2.6.4 config sets **linter.domains.types** to **all** and runs the built-in **noFloatingPromises** rule on the same direct Promise fixture used for TYPESCRIPT-001. A separate **tsc --noEmit** negative checks an assignment type error, while Biome lints that file independently. This is a single-rule capability probe; it does not claim complete project type checking.
-
-| Check | Observed result |
-| --- | --- |
-${typeAnalysisRows}
-
-## Measurements
-
-Cold means a fresh CLI process with no in-process state. The host page cache was not flushed. Warm samples use fresh processes after one discarded preheat invocation. RSS is the maximum sampled total for the process tree, polled every 10 ms; very short process peaks can be missed. Each row below should contain at least three cold and three warm samples, including tool failures. ESLint is the canonical full-system no-console timing baseline. All three no-console lanes use the same explicitly enumerated JS/JSX/TS/TSX file set; ESLint uses the workspace typescript-eslint parser for those files, while Oxlint and Biome use their native parsers.
-
-| Scenario | Cold/warm samples | Median cold | Median warm | Peak RSS | Outcomes |
-| --- | ---: | ---: | ---: | ---: | --- |
-${measureRows}
-
-## Failure observations
-
-These bounded probes exercise expected failure paths; they are not failures of the pilot itself. An unexpected or missing outcome is reported by the structural evidence validator.
-
-| Probe | Expected | Captured | Exit | Signal | Spawn error | Output excerpt |
-| --- | --- | --- | ---: | --- | --- | --- |
-${failureRows}
-
-## Parity and controls
-
-Controls were manually translated into each tool config for this pilot: enabled/error, disabled, warning, and a file-specific exception/scope exclusion. This does not implement RepoAtlas control resolution. Native no-console comparisons use ESLint core as the canary baseline and are not mapped to a public RepoAtlas rule ID. TYPE-007 and TYPESCRIPT-001 use their current public rule IDs in the comparison; output remains shadow evidence. Full-system no-console comparisons are per cold/warm sample, with result counts: ${parityCounts}. Observed mismatches and parse failures stay visible in the result rows and JSON; evidence validation checks that they are captured and labelled, not that candidates pass parity.
-
-| Comparison | Candidate | Result | Parse status (canonical / candidate) |
-| --- | --- | --- | --- |
-${parityRows}
-
-The JSON evidence records exact commands, config and corpus fingerprints, normalized diagnostics, stdout/stderr hashes and excerpts, exit status, time, sampled RSS, and observed failures.
-
-## Formatter checks
-
-| Formatter | Check | Result | Detail |
-| --- | --- | --- | --- |
-${formatterRows}
-
-Biome, Prettier, and Oxfmt were run on separate copies for idempotence. The line-ending canary explicitly requested CRLF. The round trip ran one formatter at a time on a single disposable copy; any changed fingerprint indicates style conflict. The generated seed tree is code produced by RepoAtlas, but this pilot does not establish a consumer-wide policy for ignored or hand-edited generated files.
-
-## Limitations
-
-- This is a capability and parity sample, not a broad rule inventory. Native parity is not claimed for any public RepoAtlas requirement.
-- The comparison is only a full-system no-console performance/parity canary, not a whole-registry comparison or recommendation.
-- Oxlint JS plugin evidence is from one existing AST-only custom rule; alpha API maturity remains a separate blocker from behavior parity.
-- Oxlint typed evidence is one single-project promise fixture. It does not replace TypeScript or the sole delegated TYPECHECK-001 validation.
-- Biome GritQL is a syntax-pattern canary with no RepoAtlas public rule mapping or shared exception/severity/activation resolver.
-- Formatter results are version-pinned experiments. They do not choose a default or promote multiple formatters for one file.
-- Exit failures and parse errors are retained as observed outcomes in the machine-readable JSON; an empty diagnostic list with a nonzero command is not treated as pass.
-- Narrow evidence validation: ${evidence.validation?.ok ? "PASS" : "FAIL"} — ${evidence.validation?.message ?? "not run"}.
-`;
-}
-
 function validateEvidence(evidence) {
   const expected = ["eslint-native-full-system", "oxlint-native-full-system", "oxlint-js-plugin-full-system", "biome-native-full-system", "biome-gritql-full-system", "biome-format-full-system", "prettier-format-full-system", "oxfmt-format-full-system", "oxlint-type-aware-canary", "biome-types-domain-canary"];
   const byId = new Map((evidence.measurements ?? []).map((item) => [item.id, item]));
@@ -1468,21 +1360,6 @@ function sha256(value) {
 function clip(value, limit = 4_000) {
   const string = String(value ?? "");
   return string.length > limit ? `${string.slice(0, limit)}\n...[truncated ${string.length - limit} chars]` : string;
-}
-
-function median(values) {
-  const filtered = values.filter((value) => typeof value === "number").sort((a, b) => a - b);
-  if (!filtered.length) return null;
-  return filtered[Math.floor(filtered.length / 2)];
-}
-
-function max(values) {
-  const filtered = values.filter((value) => typeof value === "number");
-  return filtered.length ? Math.max(...filtered) : null;
-}
-
-function fmt(value) {
-  return typeof value === "number" ? `${value.toFixed(1)} ms` : "unavailable";
 }
 
 function toolVersion(evidence, name) {

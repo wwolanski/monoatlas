@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const destination = path.join(repository, "docs/vision/implementation/analyzer/analyzer-m6/performance-profile.json");
+const destination = path.join(repository, "tmp/restructuring/performance-profile.json");
 const instrumentation = path.join(repository, "scripts/restructuring/profile-filesystem.mjs");
 const milliseconds = (value) => Math.round(value * 100) / 100;
 

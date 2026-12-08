@@ -165,12 +165,12 @@ describe("R11 readiness registry", () => {
     expect(errors).toContain("scenarios is missing S-002");
   });
 
-  test("rejects unsafe evidence and report path references", () => {
+  test("rejects unsafe suite references and invalid historical report identifiers", () => {
     const registry = loadRegistry();
     registry.musts[0].existingSuites[0] = "../outside.mjs";
-    registry.sources.historicalReports[0].path = "/tmp/report.md";
+    registry.sources.historicalReports[0] = "../outside.md";
     const errors = validateReadinessRegistry(registry).join("\n");
-    expect(errors).toContain("historicalReports path must be a safe repository-relative path");
+    expect(errors).toContain("historicalReports contains an invalid source identifier: ../outside.md");
     expect(errors).toContain("MUST-01.existingSuites contains an unsafe or empty path reference");
   });
 

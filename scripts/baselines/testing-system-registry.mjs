@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildBaseline, serializeBaseline } from "./monorepo-r0-registry.mjs";
+import { buildRegistrySnapshot, serializeRegistrySnapshot } from "./registry-snapshot.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const destination = path.join(root, "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
 const args = process.argv.slice(2);
 if (args.length > 1 || args.length === 1 && args[0] !== "--write") throw new Error("Usage: testing-system-registry.mjs [--write]");
-const baseline = serializeBaseline(buildBaseline({ expectedCounts: { total: 293, rule: 292, "project-validation": 1 },
+const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts: { total: 293, rule: 292, "project-validation": 1 },
   apiVersion: "repoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
     ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],
   ] })) + "\n";
