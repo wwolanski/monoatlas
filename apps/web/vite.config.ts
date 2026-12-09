@@ -63,5 +63,7 @@ export default defineConfig({
   server: {
     open: false,
     port: Number(process.env.REPOATLAS_WEB_PORT ?? 5555),
+    // On Linux, linked workspace sources share the user's inotify quota with the editor.
+    watch: process.platform === "linux" ? { usePolling: true, interval: 500 } : undefined,
   },
 });
