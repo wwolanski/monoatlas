@@ -114,7 +114,7 @@ try {
     });
   });
 
-  // Baseline at b00a603a21dae79167225384cb9cded8d5f5b1da: only domain React
+  // Baseline at cdb4eeff92af307c177ee8be18ef5e2299d59348: only domain React
   // produced BOUNDARY-011. Application React, domain fetch, domain storage, and
   // application fetch had no RepoAtlas boundary diagnostic. All five runs had
   // errors: []; files had explicit return types to avoid incidental lint findings.

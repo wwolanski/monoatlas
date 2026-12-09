@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const defaultExecbook = path.resolve(repository, "../execbook");
-const pinnedRepoAtlas = "82ca5df7647370f0d8b114378b23ada09d86b892";
+const pinnedRepoAtlas = "0f50022d2f53f67d8fc9b105f1b1b366831338bf";
 const pinnedExecbook = "7e74e1efc6a61183bc2fb4bd38c4c9570668f70e";
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
