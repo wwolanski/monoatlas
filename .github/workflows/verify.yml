@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Validate repository contracts
+        run: |
+          npm run check:contract
+          npm run check:readiness
+          npm run check:registry-coverage
+          npm run check:baseline:testing
+          npm run typecheck:web
+      - name: Check repository policy
+        run: |
+          mkdir -p coverage
+          status=0
+          npm run --silent check:repoatlas -- --output coverage/repoatlas-check.json || status=$?
+          node --input-type=module - "$status" <<'NODE'
+          import { readFileSync } from "node:fs";
+          const exitCode = Number(process.argv[2]);
+          const report = JSON.parse(readFileSync("coverage/repoatlas-check.json", "utf8"));
+          console.log(`Policy analysis: ${report.status}, ${report.summary.problems} findings, ${report.errors.length} analysis errors.`);
+          for (const { stage, message, hint } of report.errors) {
+            console.error([`ERROR ${stage}`, message, hint].filter(Boolean).join("\n"));
+          }
+          for (const { severity, ruleId, location, message } of report.diagnostics) {
+            const path = [location?.file, location?.line, location?.column].filter(Boolean).join(":");
+            console.log([`${severity.toUpperCase()} ${ruleId}`, path, message].filter(Boolean).join("\n"));
+          }
+          if (exitCode === 1 && report.status === "unknown" && report.summary.errors === 0 && report.errors.length === 0) {
+            console.log("::warning::RepoAtlas reported unknown policy coverage. See the analysis report in the verification artifacts.");
+          } else {
+            process.exitCode = exitCode;
+          }
+          NODE
+      - name: Test packages and measure analyzer coverage
+        run: npm run test:coverage:analyzer
+      - name: Summarize analyzer coverage
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from "node:fs";
+          const { total } = JSON.parse(readFileSync("coverage/analyzer/coverage-summary.json", "utf8"));
+          const metrics = ["lines", "statements", "functions", "branches"];
+          const rows = metrics.map((name) => `| ${name} | ${total[name].pct}% | ${total[name].covered} / ${total[name].total} |`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            "## Analyzer test coverage", "", "| Metric | Coverage | Covered |", "| --- | ---: | ---: |",
+            ...rows, "",
+          ].join("\n"));
+          NODE
+      - name: Test web, server, and workspace routes
+        run: npm test -- --project web --project server --project workspace-routes
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Build and test the web client
+        run: npm run test:web
+      - name: Test the installed CLI
+        run: npm run test:acceptance:lifecycle
+      - name: Upload verification reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verification-reports
+          path: |
+            coverage/repoatlas-check.json
+            coverage/analyzer/
+      - name: Package verified outputs
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/delivery"
+          npm pack --workspace @repoatlas/analyzer --workspace @repoatlas/cli --pack-destination "$RUNNER_TEMP/delivery"
+          tar -czf "$RUNNER_TEMP/delivery/repoatlas-web.tar.gz" -C dist/web .
+      - name: Deliver build artifacts
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: repoatlas-${{ github.sha }}
+          path: ${{ runner.temp }}/delivery/
+          if-no-files-found: error
