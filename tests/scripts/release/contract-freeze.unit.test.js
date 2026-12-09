@@ -38,11 +38,11 @@ describe("candidate public contract freeze", () => {
       analysis: "repoatlas.analysis/v2",
       execution: "repoatlas.execution/v2",
       repositoryModel: "repoatlas.repository-model/v1",
-      repositoryDesign: "repoatlas.repository-design/v1",
+      repositoryDesign: "repoatlas.repository-design/v2",
       repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
       changePlan: "repoatlas.change-plan/v3",
     });
-    expect(first.modelVersions.declaredInPublicTypes).toContain("repoatlas.server-seed-design/v1");
+    expect(first.modelVersions.declaredInPublicTypes).toContain("repoatlas.server-seed-design/v2");
   });
 
   it.each([

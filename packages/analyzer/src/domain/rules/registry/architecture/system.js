@@ -52,6 +52,14 @@ const descriptions = {
     inputs: [input("system.authentication.applications.<id>.active", "integration-activation", "Activates access-policy declarations for operations owned by this application."),
       input("system.authentication.routes.<operationId>.access", "route-access-declaration", "Declares public, authenticated, or role-based access intent; it is not evidence of runtime enforcement.")],
   },
+  "AUTH-002": {
+    summary: "Each authenticated HTTP operation in a JWT-enabled application must verify the request token before its handler runs.",
+    reason: "A declared authenticated access policy is not enforced unless the route is registered beneath a bounded JWT verification hook.",
+    fix: "Register the route beneath a Fastify preHandler that awaits request.jwtVerify(), and keep custom wrappers or role-based authorization covered by runtime tests.",
+    certainty: "static-approximation",
+    inputs: [input("system.authentication.routes.<operationId>.access and Fastify JWT options", "authenticated-operation", "Selects operations explicitly declared authenticated or role-based in an active JWT-enabled Node server application."),
+      input("route registration and authenticated Notes or Inventory scope source", "checker-facts", "Recognizes direct route preHandlers and generated authenticated scope shapes. Wrappers, role checks, dynamic registration, and other middleware remain unknown.")],
+  },
 };
 
 const executor = { provider: "repoatlas", integration: "native", rule: "system-contract", file: "src/composition/workspace-system-analysis.js" };
@@ -60,7 +68,7 @@ export const systemMessages = Object.fromEntries(systemRuleIds.map((code) => {
   const definition = descriptions[code];
   return [code, defineMessage({
     code,
-    subject: code === "API-008" || code === "AUTH-001" ? "api-call"
+    subject: code === "API-008" || code === "AUTH-001" || code === "AUTH-002" ? "api-call"
       : code === "API-009" || code === "ENV-001" ? "package-manifest" : "source-code",
     summary: definition.summary,
     reason: definition.reason,
@@ -74,6 +82,7 @@ export const systemMessages = Object.fromEntries(systemRuleIds.map((code) => {
       inputs: definition.inputs,
     },
     details: code === "AUTH-001" ? ["This rule checks declared access intent only. It does not verify authentication middleware, authorization decisions, or runtime route behavior."]
+      : code === "AUTH-002" ? ["Only direct JWT verification hooks and the generated authenticated Notes and Inventory scopes are recognized. This rule does not assess role-based authorization; unrecognized wrappers remain unknown."]
       : code === "API-008" ? ["Only bounded named imports and direct route schema bindings are recognized. Dynamic wrappers and runtime validation behavior require separate tests."]
         : code === "ENV-002" ? ["Computed import.meta.env access remains unknown; recognized built-in Vite environment keys are not project keys."] : [],
     executors: [executor],

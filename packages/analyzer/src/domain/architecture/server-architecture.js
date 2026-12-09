@@ -10,6 +10,7 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
       composition: "composition", presentation: "presentation" },
     modules: Object.fromEntries(units.map((id) => [id, {
       portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters,
+      ...(modules[id]?.storage === undefined ? {} : { storage: modules[id].storage }),
     }])),
     entries: { public: entries.public ?? "index.ts" } };
 }
@@ -17,15 +18,16 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
 const text = { type: "string", minLength: 1 };
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const paths = (keys) => object(Object.fromEntries(keys.map((key) => [key, text])));
+const moduleSchema = object({ portsAndAdapters: { type: "boolean" } });
+moduleSchema.properties.storage = { enum: ["memory", "postgres"] };
 export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
   directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
   layers: paths(["domain", "application", "infrastructure", "composition", "presentation"]),
-  modules: { type: "object", additionalProperties: object({
-    portsAndAdapters: { type: "boolean" },
-  }) },
+  modules: { type: "object", additionalProperties: moduleSchema },
   entries: paths(["public"]),
 });
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
+serverArchitectureSchema.properties.logging = object({ requests: { type: "boolean" }, redact: { type: "array", uniqueItems: true, items: text } });
 serverArchitectureSchema.properties.schedule = scheduleConfigSchema;
 serverArchitectureSchema.properties.workers = workersConfigSchema;
 
@@ -62,6 +64,7 @@ export function validateServerArchitecture(architecture, units) {
   disjoint(Object.entries(architecture.layers), "layers");
   if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
       Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
+  if (architecture.logging?.requests && !architecture.fastify) issue("logging.requests", "Enable HTTP before configuring request logging.");
   if (Object.values(architecture.layers).some((layer) => overlaps(layer, architecture.entries.public))) {
     issue("entries.public", "The public entry must be a root-level file outside private layer directories.");
   }

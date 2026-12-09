@@ -1,6 +1,7 @@
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 import { validateExternalPackageContracts } from "#src/domain/architecture/external-package-contract.js";
+import { authoredConfigurationPath, hasAuthoredArchitecture, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import catalog from "#src/domain/architecture/repository-model-catalog.json" with { type: "json" };
 import { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
@@ -33,8 +34,25 @@ export class RepositoryModelError extends TypeError {
   }
 }
 
-/** Pure validation. No defaults, discovery, filesystem access or writes. */
 export function validateRepositoryModelConfig(config) {
+  if (!hasAuthoredArchitecture(config)) return validateProfileConfig(config);
+  const issues = validateAuthoredArchitecture(config);
+  if (issues.length) return issues;
+  return validateProfileConfig(projectRepositoryArchitecture(config)).map(({ field, relatedFields, ...issue }) => ({
+    ...issue, field: authoredConfigurationPath(field.split(".")).join("."),
+    ...(relatedFields === undefined ? {} : { relatedFields: relatedFields.map((related) => authoredConfigurationPath(related.split(".")).join(".")) }),
+  }));
+}
+
+/** Validate public configuration before supplying its isolated profile projections to a consumer. */
+export function readRepositoryConfiguration(config) {
+  const issues = validateRepositoryModelConfig(config);
+  if (issues.length) throw new RepositoryModelError(issues);
+  return structuredClone(hasAuthoredArchitecture(config) ? projectRepositoryArchitecture(config) : config);
+}
+
+/** Pure validation. No defaults, discovery, filesystem access or writes. */
+function validateProfileConfig(config) {
   const structuralIssues = validateDeclarations(repositoryModelConfigSchema, config);
   if (structuralIssues.length) return structuralIssues;
   const issues = [];
@@ -66,6 +84,16 @@ export function validateRepositoryModelConfig(config) {
   for (const [id] of workspaces) if (!assignments.has(id)) issue(`workspaces.${id}`, "unassigned-workspace", "Assign this workspace to an application, package, technical owner, or an explicit unmanaged declaration.");
   for (const [id, app] of Object.entries(config.applications)) {
     const field = `applications.${id}`;
+    if (app.transport) {
+      const { api, mode } = app.transport;
+      const apiHttp = config.applications[api]?.architecture?.fastify;
+      if (app.profile.id !== "react-client") issue(`${field}.transport`, "invalid-transport-owner", "Client transport belongs to a react-client application.");
+      else if (config.applications[api]?.profile.id !== "node-server" || !apiHttp) {
+        issue(`${field}.transport.api`, "transport-http-required", "Choose a node-server application with HTTP enabled.", [`applications.${api}.architecture.fastify`]);
+      } else if (mode === "cors" && !apiHttp.options.cors) {
+        issue(`${field}.transport.mode`, "transport-cors-required", "Enable CORS on the selected API to use direct client transport.", [`applications.${api}.architecture.fastify.options.cors`]);
+      }
+    }
     if (app.profile.id === "node-server") {
       issues.push(...validateServerArchitecture(app.architecture, app.units).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
       if (app.testing !== null && (app.testing.runner !== "node-test" || app.testing.environment !== "node")) {
@@ -78,6 +106,12 @@ export function validateRepositoryModelConfig(config) {
         }
       }
       if (app.scaffolding !== null) issue(`${field}.scaffolding`, "inactive-declaration", "Server generation is represented by the complete server seed design; scaffolding remains null.");
+      const jwtKey = app.architecture?.fastify?.options.jwt?.secretEnv;
+      const key = jwtKey && config.system?.environment.keys[jwtKey];
+      if (key && key.classification !== "secret") {
+        issue(`${field}.architecture.fastify.options.jwt.secretEnv`, "jwt-secret-classification",
+          "Choose an environment key classified as secret.", [`system.environment.keys.${jwtKey}.classification`]);
+      }
     } else {
       if (app.testing?.runner === "node-test") issue(`${field}.testing`, "incompatible-testing", "React client requires the client testing contract.");
       if (app.architecture === null) issue(`${field}.architecture`, "missing-profile", "React client must explicitly declare its complete feature-layered architecture.");
@@ -145,9 +179,10 @@ export function validateRepositoryModelConfig(config) {
 }
 
 /** Identity is independent of root; catalog module is never a business unit ID. */
-export function resolveRepositoryModel(config) {
-  const issues = validateRepositoryModelConfig(config);
+export function resolveRepositoryModel(declaration) {
+  const issues = validateRepositoryModelConfig(declaration);
   if (issues.length) throw new RepositoryModelError(issues);
+  const config = hasAuthoredArchitecture(declaration) ? projectRepositoryArchitecture(declaration) : declaration;
   const applications = Object.entries(config.applications).map(([applicationId, app]) => {
     const workspace = config.workspaces[app.workspaceId];
     const profile = catalog.profiles[app.profile.id];

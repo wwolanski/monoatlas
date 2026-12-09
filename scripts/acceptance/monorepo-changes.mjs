@@ -75,6 +75,13 @@ function writeJson(root, relative, value) {
   return write(root, relative, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function writeCanonicalConfig(root, config, architecture) {
+  const authored = architecture.authorRepositoryConfiguration(config);
+  assert.deepEqual(architecture.readRepositoryConfiguration(authored), config,
+    "canonical fixture configuration must preserve its private profile projection on read");
+  writeJson(root, ".repoatlas/config.yaml", authored);
+}
+
 function snapshot(root) {
   const entries = [];
   const visit = (directory) => {
@@ -125,7 +132,7 @@ function packAndInstall() {
   return { workspaceEntry, analyzerEntry, architectureEntry, cliPath };
 }
 
-function writeRepositoryFixture(root) {
+function writeRepositoryFixture(root, architecture) {
   const config = repositoryModelConfig({
     apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
     servers: [],
@@ -138,7 +145,7 @@ function writeRepositoryFixture(root) {
     entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" } },
   };
   config.tooling.tools.knip.config = ".repoatlas/knip.json";
-  writeJson(root, ".repoatlas/config.yaml", config);
+  writeCanonicalConfig(root, config, architecture);
   writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
   writeJson(root, "package.json", {
     name: "existing-shop", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
@@ -156,7 +163,7 @@ function writeRepositoryFixture(root) {
   write(root, "packages/contracts/src/http.ts", "export const httpContract = true;\n");
 }
 
-function writeScopedFeatureFixture(root) {
+function writeScopedFeatureFixture(root, architecture) {
   const config = repositoryModelConfig({
     apps: [
       { id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },
@@ -173,7 +180,7 @@ function writeScopedFeatureFixture(root) {
     entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" } },
   };
   config.tooling.tools.knip.config = ".repoatlas/knip.json";
-  writeJson(root, ".repoatlas/config.yaml", config);
+  writeCanonicalConfig(root, config, architecture);
   writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
   writeJson(root, "package.json", {
     name: "scoped-feature-consumer", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
@@ -239,7 +246,7 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   config.tooling.typescript.manifest = ["packages/**/*.ts"];
   config.packages.domain.contract = renderedDomain.contract;
   config.packages.domain.policy = renderedDomain.policy;
-  writeJson(root, ".repoatlas/config.yaml", config);
+  writeCanonicalConfig(root, config, architecture);
   writeJson(root, ".repoatlas/tsconfig.json", { files: [], references: [{ path: "../packages/domain" }] });
   writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {
     "packages/domain": { entry: ["src/index.ts"], project: ["src/**/*.ts", "tests/**/*.mjs"] },
@@ -371,7 +378,7 @@ await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSO
     recovery: recovered.status, fullTreeRestored: true });
 }
 
-async function verifyScopedStateLifecycle(api, root, parseYaml) {
+async function verifyScopedStateLifecycle(api, root, parseYaml, architecture) {
   const change = {
     kind: "configure-state",
     scope: { kind: "application", applicationId: "storefront" },
@@ -389,7 +396,10 @@ async function verifyScopedStateLifecycle(api, root, parseYaml) {
   assert.equal(plan.scope.application, "storefront");
   assert.equal(plan.targetContract.catalogVersion, 1);
   assert.equal(Object.hasOwn(plan.targetContract, "configVersion"), false);
+  assert.equal(plan.targetContract.architectureVersion, 2);
   assert.equal(plan.targetContract.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
+  assert.equal(Object.hasOwn(plan.targetContract.applications.storefront, "units"), false,
+    "canonical target applications omit the private top-level units projection");
   assert.deepEqual(plan.targetContract.applications.admin, configBefore.applications.admin);
   assert.deepEqual(plan.targetContract.packages, configBefore.packages);
   assert.equal(api.validateRepositoryChangePlan({ root, plan }).valid, true,
@@ -446,10 +456,14 @@ async function verifyScopedStateLifecycle(api, root, parseYaml) {
   assert.equal(applied.ok, true);
   assert.equal(applied.status, "requires-work");
   const configAfter = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(configAfter.architectureVersion, 2);
   assert.equal(configAfter.catalogVersion, 1);
   assert.equal(Object.hasOwn(configAfter, "configVersion"), false);
   assert.equal(configAfter.applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
   assert.equal(configAfter.applications.storefront.architecture.features.orders.extensions["ui-state"], true);
+  assert.equal(Object.hasOwn(configAfter.applications.storefront, "units"), false,
+    "canonical client application config must omit its private unit projection");
+  assert.equal(architecture.readRepositoryConfiguration(configAfter).applications.storefront.architecture.features.orders.decisions["ui-local-state"], "components");
   assert.deepEqual(configAfter.applications.admin, configBefore.applications.admin);
   assert.deepEqual(configAfter.packages, configBefore.packages);
   assert.equal(fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8"), adminManifestBefore);
@@ -502,6 +516,9 @@ async function verifyApplicationStateLifecycle(api, root, parseYaml) {
   assert.deepEqual(plan.change, change);
   assert.equal(Object.hasOwn(plan.change, "feature"), false, "the request must target the application-wide catalog owner");
   assert.equal(plan.scope.application, "storefront");
+  assert.equal(plan.targetContract.architectureVersion, 2);
+  assert.equal(Object.hasOwn(plan.targetContract.applications.storefront, "units"), false,
+    "canonical target applications omit the private top-level units projection");
   const expectedStorefront = structuredClone(before.applications.storefront);
   expectedStorefront.architecture.extensions["global-state"] = true;
   Object.assign(expectedStorefront.architecture.decisions, change.decisions);
@@ -563,7 +580,7 @@ async function main() {
   await verifyCleanExtraction({ workspace: changes, architecture, cliPath: installed.cliPath });
   const featureRoot = path.join(scratch, "scoped-feature-repository");
   fs.mkdirSync(featureRoot, { recursive: true });
-  writeScopedFeatureFixture(featureRoot);
+  writeScopedFeatureFixture(featureRoot, architecture);
   const featureConfigBefore = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
   const adminManifestBefore = fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8");
   const rootManifestBefore = fs.readFileSync(path.join(featureRoot, "package.json"), "utf8");
@@ -587,15 +604,21 @@ async function main() {
   assert.equal(featureApplied.status, "requires-work");
   const featureConfigAfter = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
   const storefrontManifestAfter = JSON.parse(fs.readFileSync(path.join(featureRoot, "apps/storefront/package.json"), "utf8"));
-  assert.ok(featureConfigAfter.applications.storefront.units.includes("billing"));
+  assert.equal(featureConfigAfter.architectureVersion, 2);
+  assert.equal(Object.hasOwn(featureConfigAfter.applications.storefront, "units"), false,
+    "canonical client application config must omit its private unit projection");
   assert.equal(featureConfigAfter.applications.storefront.architecture.features.billing.decisions["ui-state-engine"], "zustand");
+  assert.ok(architecture.readRepositoryConfiguration(featureConfigAfter).applications.storefront.units.includes("billing"),
+    "the installed reader retains the private units projection for application consumers");
+  assert.equal(architecture.readRepositoryConfiguration(featureConfigAfter)
+    .applications.storefront.architecture.features.billing.decisions["ui-state-engine"], "zustand");
   assert.deepEqual(featureConfigAfter.applications.admin, featureConfigBefore.applications.admin);
   assert.deepEqual(featureConfigAfter.packages, featureConfigBefore.packages);
   assert.deepEqual(fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8"), adminManifestBefore);
   assert.deepEqual(fs.readFileSync(path.join(featureRoot, "package.json"), "utf8"), rootManifestBefore);
   assert.equal(storefrontManifestAfter.dependencies.zustand, "5.0.15");
   assert.ok(fs.existsSync(path.join(featureRoot, "apps/storefront/src/features/billing")));
-  await verifyScopedStateLifecycle(changes, featureRoot, parseYaml);
+  await verifyScopedStateLifecycle(changes, featureRoot, parseYaml, architecture);
   await verifyApplicationStateLifecycle(changes, featureRoot, parseYaml);
   evidence.outcomes.push({ id: "installed-scoped-add-feature-application", status: featurePlan.status,
     selectedApplication: "storefront", validate: "passed", preview: featurePreview.status, apply: featureApplied.status,
@@ -626,7 +649,7 @@ async function main() {
 
   const changeRoot = path.join(scratch, "monorepo-consumer");
   fs.mkdirSync(changeRoot, { recursive: true });
-  writeRepositoryFixture(changeRoot);
+  writeRepositoryFixture(changeRoot, architecture);
   const serverDesign = architecture.createServerSeedDesign({
     applicationId: "api", root: "services/api", units: ["orders"], starters: true, example: false, registration: "explicit",
   });
@@ -644,7 +667,7 @@ async function main() {
   assert.throws(() => changes.planRepositoryChange({ root: changeRoot,
     change: { kind: "add-module", application: "api", unit: "billing", starters: false, force: true } }), /unsupported add-module change field/);
   assert.throws(() => changes.planRepositoryChange({ root: changeRoot,
-    change: { kind: "add-server", design: { apiVersion: "repoatlas.server-seed-design/v1" }, name: "@example/incomplete" } }), /requires "applicationId"/);
+    change: { kind: "add-server", design: { apiVersion: "repoatlas.server-seed-design/v2" }, name: "@example/incomplete" } }), /requires "applicationId"/);
   evidence.outcomes.push({ id: "unknown-and-incomplete", blockedStatus: unknownOwner.status, incompleteServerRejected: true });
 
   await applyChange(changes, changeRoot, { kind: "rename-owner", owner: { kind: "application", id: "storefront" },

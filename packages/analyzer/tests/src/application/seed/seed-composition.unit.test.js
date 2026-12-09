@@ -27,6 +27,8 @@ const applicationOperations = {
     createSeedRuntime(design, references, entries, tooling, seedRuntimeAdapters),
 };
 
+const toolingOnlyConfig = { tooling: {}, applications: {}, packages: {} };
+
 describe("seed application composition", () => {
   it("uses the injected renderer output and forwards the declared template identity and version", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
@@ -125,7 +127,7 @@ describe("seed application composition", () => {
   it("allows native TypeScript extension imports in the shared no-emit project for generated server owners", () => {
     const server = createServerSeedProject(createServerSeedDesign({ units: ["orders"] }));
     const repository = composeRepositorySeed({
-      config: { tooling: {} },
+      config: toolingOnlyConfig,
       owners: [{ kind: "server", id: "api", workspaceId: "api", root: "server", profile: "node-server", entries: server.entries }],
     });
     const sharedProject = JSON.parse(repository.entries.find((entry) => entry.path === ".repoatlas/tsconfig.json").content);
@@ -139,7 +141,7 @@ describe("seed application composition", () => {
   it("preserves both supported Node lines when composing client and server workspaces", () => {
     const client = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const server = createServerSeedProject(createServerSeedDesign({ units: ["orders"] }));
-    const repository = composeRepositorySeed({ config: { tooling: {} }, owners: [
+    const repository = composeRepositorySeed({ config: toolingOnlyConfig, owners: [
       { kind: "application", id: "client", workspaceId: "client", root: "client", entries: client.entries.filter(({ path }) => path === "client/package.json") },
       { kind: "server", id: "api", workspaceId: "api", root: "server", entries: server.entries },
     ] });
@@ -149,7 +151,7 @@ describe("seed application composition", () => {
   });
 
   it("intersects alternative Node ranges across owners and rejects disjoint requirements", () => {
-    const compose = (ranges) => composeRepositorySeed({ config: { tooling: {} }, owners: ranges.map((node, index) => ({
+    const compose = (ranges) => composeRepositorySeed({ config: toolingOnlyConfig, owners: ranges.map((node, index) => ({
       kind: "package", id: `owner-${index}`, workspaceId: `owner-${index}`, root: `packages/owner-${index}`,
       entries: [{ kind: "file", path: `packages/owner-${index}/package.json`, content: JSON.stringify({ name: `owner-${index}`, engines: { node } }) }],
     })) });

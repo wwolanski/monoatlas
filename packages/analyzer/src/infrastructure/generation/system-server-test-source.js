@@ -1,3 +1,5 @@
+import { httpNewClientTestHelper, isolateHttpTestRequests, rateLimitBehaviorTest } from "#src/infrastructure/generation/http-rate-limit-test.js";
+
 function source(lines) {
   return lines.join("\n") + "\n";
 }
@@ -95,7 +97,38 @@ export function renderRepositoryContractTestsSource(postgres, publicEntry = "ind
 }
 
 
+const notesHttpBehaviors = {
+  rateLimit: ["HTTP-RUNTIME-RATE-LIMIT", "HTTP requests report and honor the configured rate limit and renew the budget within the supported test range."],
+  cors: ["HTTP-RUNTIME-CORS", "HTTP responses and preflight apply the configured origin, credentials and rejection policy."],
+  helmet: ["HTTP-RUNTIME-HELMET", "HTTP responses include the supported security headers."],
+  multipart: ["HTTP-RUNTIME-MULTIPART", "The application accepts a multipart upload that fits the configured limits."],
+  jwt: ["HTTP-RUNTIME-JWT", "The API verifies credentials on protected operations and keeps its public health endpoint available."],
+  openapiExport: ["HTTP-RUNTIME-OPENAPI-EXPORT", "OpenAPI contains the schema-bound Notes HTTP operations."],
+  openapiPublication: ["HTTP-RUNTIME-OPENAPI-PUBLICATION", "The declared public route returns the generated OpenAPI document."],
+};
+
+export function notesHttpBehaviorRequirements(options) {
+  return Object.entries(notesHttpBehaviors).filter(([option]) => options[option]).map(([, [id, description]]) => ({
+    id, owner: "application:api", description, critical: false, variants: ["default"],
+    review: { required: false, reviewer: null, reviewedAt: null, scope: null },
+  }));
+}
+
+export function notesStorageBehaviorRequirement(storage) {
+  return {
+    id: `NOTES-STORAGE-${storage.toUpperCase()}`, owner: "application:api",
+    description: `The Notes ${storage} adapter preserves isolation, idempotency and cancellation under the repository contract.`,
+    critical: false, variants: ["default"], review: { required: false, reviewer: null, reviewedAt: null, scope: null },
+  };
+}
+
 export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
+  const { cors, jwt, multipart, rateLimit, openapiPublication } = selection.httpOptions;
+  const covered = notesHttpBehaviorRequirements(selection.httpOptions).map(({ id }) => id);
+  if (selection.persistence === "memory") covered.push(notesStorageBehaviorRequirement("memory").id);
+  const corsOrigin = cors?.origin.value ?? "https://client.example.test";
+  const rejectedOrigin = corsOrigin === "https://unknown.example.test" ? "https://unlisted.example.test" : "https://unknown.example.test";
+  const publicationRoute = JSON.stringify(openapiPublication?.route);
   const secret = "0123456789abcdef0123456789abcdef";
   const authSetup = selection.integrations.auth
     ? [
@@ -112,6 +145,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
     "/*",
     " * @scenario-id system-server-notes-api",
     " * @targets application:api",
+    ...(covered.length ? [` * @covers ${covered.join(", ")}`] : []),
     " * @scenario API serwera zapisuje, odczytuje i izoluje notatki dla dzierżawców.",
     " * @flow Żądanie HTTP → trasy Fastify → repozytorium pamięciowe → odpowiedź API.",
     " * @expect Poprawne operacje zachowują kontrakt, a błędne żądania nie zmieniają danych.",
@@ -120,7 +154,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
     "import { request as httpRequest } from \"node:http\";",
     ...(selection.integrations.auth ? ["import { createHmac } from \"node:crypto\";"] : []),
     "import test from \"node:test\";",
-    "import type { FastifyInstance } from \"fastify\";",
+    `import type { FastifyInstance${rateLimit ? ", InjectOptions" : ""} } from "fastify";`,
     "",
     "import { buildApp } from \"../../src/app/assembly/build-app.ts\";",
     `import { createMemoryNotesRepository } from "../../src/modules/notes/${publicEntry}";`,
@@ -129,8 +163,8 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
   const environment = [
     "const environment: NodeJS.ProcessEnv = {",
     "  ...process.env,",
-    ...(selection.integrations.auth ? [`  JWT_SECRET: ${JSON.stringify(secret)},`] : []),
-    ...(selection.integrations.cors ? ["  CORS_ORIGIN: \"https://client.example.test\","] : []),
+    ...(jwt ? [`  [${JSON.stringify(jwt.secretEnv)}]: ${JSON.stringify(secret)},`] : []),
+    ...(cors?.origin.env ? [`  [${JSON.stringify(cors.origin.env)}]: ${JSON.stringify(corsOrigin)},`] : []),
     "};",
   ];
   const authHeaders = selection.integrations.auth
@@ -144,6 +178,8 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "      const response = await app.inject({ method: \"GET\", url: \"/api/v1/notes\" });",
       "      assert.equal(response.statusCode, 401);",
       "      assert.equal(response.json().code, \"UNAUTHORIZED\");",
+      "      const invalid = await app.inject({ method: \"GET\", url: \"/api/v1/notes\", headers: { authorization: \"Bearer invalid.test.signature\" } });",
+      "      assert.equal(invalid.statusCode, 401);",
       "    } finally {",
       "      await app.close();",
       "    }",
@@ -151,18 +187,27 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "",
     ]
     : [];
-  const corsTests = selection.integrations.cors
+  const corsTests = cors
     ? [
-      "  test(\"allows only the configured CORS origin without credentials\", async () => {",
+      "  test(\"applies the configured CORS policy to requests and preflight\", async () => {",
       "    const app = await createApp();",
       "    try {",
-      "      const allowed = await app.inject({ method: \"GET\", url: \"/health\", headers: { origin: \"https://client.example.test\" } });",
+      `      const origin = ${JSON.stringify(corsOrigin)};`,
+      "      const allowed = await app.inject({ method: \"GET\", url: \"/health\", headers: { origin } });",
       "      assert.equal(allowed.statusCode, 200);",
-      "      assert.equal(allowed.headers[\"access-control-allow-origin\"], \"https://client.example.test\");",
-      "      assert.equal(allowed.headers[\"access-control-allow-credentials\"], undefined);",
-      "      const denied = await app.inject({ method: \"GET\", url: \"/health\", headers: { origin: \"https://unknown.example.test\" } });",
-      "      assert.equal(denied.statusCode, 403);",
-      "      assert.equal(denied.json().code, \"CORS_ORIGIN_DENIED\");",
+      "      assert.equal(allowed.headers[\"access-control-allow-origin\"], origin);",
+      `      assert.equal(allowed.headers["access-control-allow-credentials"], ${cors.credentials ? '"true"' : "undefined"});`,
+      "      const preflight = await app.inject({ method: \"OPTIONS\", url: \"/health\", headers: { origin, \"access-control-request-method\": \"GET\" } });",
+      "      assert.equal(preflight.statusCode, 204);",
+      "      assert.equal(preflight.headers[\"access-control-allow-origin\"], origin);",
+      `      const unlisted = await app.inject({ method: "GET", url: "/health", headers: { origin: ${JSON.stringify(rejectedOrigin)} } });`,
+      ...(cors.rejectInvalidOrigin ? [
+        "      assert.equal(unlisted.statusCode, 403);",
+        "      assert.equal(unlisted.json().code, \"CORS_ORIGIN_DENIED\");",
+      ] : [
+        "      assert.equal(unlisted.statusCode, 200);",
+        `      assert.notEqual(unlisted.headers["access-control-allow-origin"], ${JSON.stringify(rejectedOrigin)});`,
+      ]),
       "    } finally {",
       "      await app.close();",
       "    }",
@@ -188,7 +233,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
     ? [
       "  test(\"exports OpenAPI from registered route schemas and keeps automatic HEAD behavior explicit\", async () => {",
       "    const registered: Array<{ method: string | string[]; url: string; schema?: { body?: unknown; response?: Record<string, unknown> } }> = [];",
-      "    const app = await createApp(undefined, (observation) => {",
+      "    const app = await createApp((observation) => {",
       "      if (typeof observation !== \"object\" || observation === null) return;",
       "      const route = observation as { method: string | string[]; url: string; schema?: { body?: unknown; response?: Record<string, unknown> } };",
       "      registered.push(route);",
@@ -197,11 +242,11 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "      await app.ready();",
       "      const document = app.swagger();",
       "      assert.ok(document.paths);",
-      "      const response = await app.inject({ method: \"GET\", url: \"/openapi.json\" });",
-      ...(selection.exposeOpenApi ? [
+      ...(openapiPublication ? [
+        `      const response = await app.inject({ method: "GET", url: ${publicationRoute} });`,
         "      assert.equal(response.statusCode, 200);",
         "      assert.deepEqual(response.json(), document);",
-      ] : ["      assert.equal(response.statusCode, 404);"]),
+      ] : []),
       "      const getRoute = registered.find((route) => route.url === \"/api/v1/notes\" && (Array.isArray(route.method) ? route.method.includes(\"GET\") : route.method === \"GET\"));",
       "      const postRoute = registered.find((route) => route.url === \"/api/v1/notes\" && (Array.isArray(route.method) ? route.method.includes(\"POST\") : route.method === \"POST\"));",
       "      assert.ok(getRoute?.schema?.response?.[200], \"onRoute must observe the registered GET response schema\");",
@@ -210,7 +255,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "      assert.ok(document.paths[\"/api/v1/notes\"]?.get);",
       "      assert.ok(document.paths[\"/api/v1/notes\"]?.post);",
       "      assert.equal(document.paths[\"/api/v1/notes\"]?.head, undefined, \"generated OpenAPI excludes Fastify's automatic HEAD sibling by default\");",
-      "      assert.equal(document.paths[\"/openapi.json\"], undefined, \"the OpenAPI endpoint must stay out of its own document\");",
+      ...(openapiPublication ? [`      assert.equal(document.paths[${publicationRoute}], undefined, "the OpenAPI endpoint must stay out of its own document");`] : []),
       "      assert.equal((await app.inject({ method: \"GET\", url: \"/api/v1/notes\", headers: tenantHeaders(\"openapi-tenant\") })).statusCode, 200);",
       "      const head = await app.inject({ method: \"HEAD\", url: \"/api/v1/notes\", headers: tenantHeaders(\"openapi-tenant\") });",
       ...(selection.exposeHeadRoutes ? [
@@ -224,7 +269,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "",
     ]
     : [];
-  const multipartTests = selection.integrations.multipart
+  const multipartTests = multipart
     ? [
       "  test(\"registers bounded multipart parsing\", async () => {",
       "    const app = await createApp();",
@@ -236,7 +281,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "        return { filename: part.filename };",
       "      });",
       "      const boundary = \"notes-test-boundary\";",
-      "      const payload = `--${boundary}\\r\\nContent-Disposition: form-data; name=\"file\"; filename=\"probe.txt\"\\r\\nContent-Type: text/plain\\r\\n\\r\\nprobe\\r\\n--${boundary}--\\r\\n`;",
+      "      const payload = `--${boundary}\\r\\nContent-Disposition: form-data; name=\"f\"; filename=\"probe.txt\"\\r\\nContent-Type: text/plain\\r\\n\\r\\n\\r\\n--${boundary}--\\r\\n`;",
       "      const response = await app.inject({ method: \"POST\", url: \"/_test/multipart\", headers: { \"content-type\": `multipart/form-data; boundary=${boundary}` }, payload });",
       "      assert.equal(response.statusCode, 200);",
       "      assert.equal(response.json().filename, \"probe.txt\");",
@@ -247,23 +292,9 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
       "",
     ]
     : [];
-  const rateLimitTests = selection.integrations.rateLimit
-    ? [
-      "  test(\"returns the stable rate-limit error body\", async () => {",
-      "    const app = await createApp({ max: 1, timeWindow: \"1 minute\" });",
-      "    try {",
-      "      const headers = tenantHeaders(\"rate-limit-tenant\");",
-      "      assert.equal((await app.inject({ method: \"GET\", url: \"/api/v1/notes\", headers })).statusCode, 200);",
-      "      const limited = await app.inject({ method: \"GET\", url: \"/api/v1/notes\", headers });",
-      "      assert.equal(limited.statusCode, 429);",
-      "      assert.equal(limited.json().code, \"RATE_LIMITED\");",
-      "    } finally {",
-      "      await app.close();",
-      "    }",
-      "  });",
-      "",
-    ]
-    : [];
+  const rateLimitTests = rateLimit ? rateLimitBehaviorTest(rateLimit, {
+    setup: ["const app = await createApp();"], requestPath: "/health", errorCode: "RATE_LIMITED",
+  }) : [];
   const lines = [
     ...imports,
     "",
@@ -274,10 +305,11 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
     `  ${authHeaders}`,
     "}",
     "",
-    "async function createApp(rateLimit?: { max: number; timeWindow: string }, routeObserver?: (route: unknown) => void): Promise<FastifyInstance> {",
-    "  return buildApp({ repository: createMemoryNotesRepository(), environment, ...(rateLimit ? { rateLimit } : {}), ...(routeObserver ? { routeObserver } : {}) });",
+    `async function createApp(${selection.integrations.openapi ? "routeObserver?: (route: unknown) => void" : ""}): Promise<FastifyInstance> {`,
+    `  return buildApp({ repository: createMemoryNotesRepository(), environment${selection.integrations.openapi ? ", ...(routeObserver ? { routeObserver } : {})" : ""} });`,
     "}",
     "",
+    ...(rateLimit ? httpNewClientTestHelper : []),
     "registerNotesRepositoryContract(\"Memory\", createMemoryNotesRepository);",
     "",
     "test(\"registers health and notes routes with shared DTOs and stable errors\", async () => {",
@@ -362,7 +394,7 @@ export function renderNotesTestsSource(selection, publicEntry = "index.ts") {
     ...multipartTests,
     ...rateLimitTests,
   ];
-  return source(lines);
+  return rateLimit ? isolateHttpTestRequests(source(lines)) : source(lines);
 }
 
 
@@ -371,6 +403,7 @@ export function renderPostgresContractTestsSource(publicEntry = "index.ts") {
     "/*",
     " * @scenario-id system-server-postgres-repository",
     " * @targets application:api",
+    ` * @covers ${notesStorageBehaviorRequirement("postgres").id}`,
     " * @scenario PostgreSQL realizuje kontrakt repozytorium notatek.",
     " * @flow Żądanie repozytorium → adapter PostgreSQL → baza danych.",
     " * @expect Adapter zachowuje izolację dzierżawców, idempotencję oraz rollback.",

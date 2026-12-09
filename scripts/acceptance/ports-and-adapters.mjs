@@ -195,7 +195,6 @@ try {
     "the default seed must not add a ports directory while ports-and-adapters is off");
   write(`${billing}/index.ts`, `/** Public entrypoint for the opted-out sibling feature. */\nexport {};\n`);
   saveConfig((config) => {
-    config.applications.client.units = [...new Set([...config.applications.client.units, "billing"])].sort();
     config.applications.client.architecture.features.billing = structuredClone(config.applications.client.architecture.features.orders);
     config.applications.client.architecture.features.billing.extensions["ports-and-adapters"] = false;
     const importControl = config.tooling.rules["IMPORT-002"] ?? {};
@@ -549,8 +548,10 @@ export const adapter = billingAdapter;
   ],
     "port configuration changes only the architecture declaration; it does not move or rewrite implementation files");
   const targetClient = plan.targetContract.applications.client;
-  assert.ok(targetClient.units.includes("orders") && targetClient.units.includes("billing"),
-    "the target contract must retain both explicitly declared application units");
+  assert.deepEqual(Object.keys(targetClient.architecture.features).sort(), ["billing", "orders"],
+    "the target contract must retain both explicitly declared application features");
+  assert.equal(Object.hasOwn(targetClient, "units"), false,
+    "the canonical target must omit the private top-level application units projection");
   assert.equal(targetClient.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the application-wide default");
   assert.equal(targetClient.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -568,8 +569,8 @@ export const adapter = billingAdapter;
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
   const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.deepEqual(appliedConfig.applications.client.units, ["billing", "orders"],
-    "applying one feature transition must preserve the application's declared units");
+  assert.equal(Object.hasOwn(appliedConfig.applications.client, "units"), false,
+    "applying a feature transition must keep canonical config free of private top-level units");
   assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(appliedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -606,7 +607,7 @@ export const adapter = billingAdapter;
     config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
   const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.deepEqual(enabledConfig.applications.client.units, ["billing", "orders"]);
+  assert.equal(Object.hasOwn(enabledConfig.applications.client, "units"), false);
   assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(enabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
@@ -680,7 +681,7 @@ export const adapter = billingAdapter;
   assert.equal(disableApplication.status, "requires-work");
   assert.equal(disableApplication.verification.status, "not-run");
   const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
-  assert.deepEqual(disabledConfig.applications.client.units, ["billing", "orders"]);
+  assert.equal(Object.hasOwn(disabledConfig.applications.client, "units"), false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
   assert.equal(disabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));

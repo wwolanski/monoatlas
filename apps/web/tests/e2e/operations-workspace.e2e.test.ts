@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { ownerArchitectureEntries } from "./helpers.js";
+
 const repositoryRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const serverEntry = fileURLToPath(new URL("../../../server/src/app/bootstrap/start.ts", import.meta.url));
 const legacyDraft = readFileSync(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
@@ -215,7 +217,7 @@ test("previews a seed, lets the user cancel review, then writes only after confi
     const designDownload = page.waitForEvent("download");
     await page.getByRole("link", { name: "Export design JSON", exact: true }).click();
     const exported = JSON.parse(await readFile(await (await designDownload).path(), "utf8")) as RepositoryDesign;
-    expect(exported.config.applications.client.units).toEqual(["dispatch"]);
+    expect(Object.keys(ownerArchitectureEntries(exported.config.applications.client, "features"))).toEqual(["dispatch"]);
     const expected = createRepositorySeedProject(exported);
     await page.getByRole("button", { name: "Expand all", exact: true }).click();
     const rows = page.locator("[data-tree-path]:enabled").filter({ visible: true });

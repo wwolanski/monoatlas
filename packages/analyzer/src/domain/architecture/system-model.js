@@ -3,7 +3,7 @@ const issueRecord = (field, code, message, relatedFields = []) => ({ field, code
 
 const normalizedPath = (value) => typeof value === "string" && value.length > 0 && !value.startsWith("/") &&
   !value.includes("\\") && value.split("/").every((part) => part && part !== "." && part !== "..");
-const inside = (root, candidate) => candidate === root || candidate.startsWith(`${root}/`);
+const inside = (root, candidate) => root === "." || candidate === root || candidate.startsWith(`${root}/`);
 const ownerRoot = (config, kind, id) => {
   const entry = config[kind]?.[id];
   return entry ? config.workspaces[entry.workspaceId]?.root : null;
@@ -45,9 +45,9 @@ export function validateRepositorySystemConfig(config) {
     const profile = applicationProfile(config, operation.owner);
     if (!profile) add(`${field}.owner`, "unknown-operation-application", `Operation owner ${operation.owner} must name a declared application.`);
     else if (profile !== "node-server") add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
-    else if (system.scaffolding && !config.applications[operation.owner].architecture?.fastify) {
+    else if (!config.applications[operation.owner].architecture?.fastify) {
       const ownerField = `applications.${operation.owner}.architecture.fastify`;
-      add(ownerField, "system-http-required", `The system scaffold requires HTTP for operation ${id}.`, [`${field}.owner`]);
+      add(ownerField, "system-http-required", `Enable HTTP to serve declared operation ${id}.`, [`${field}.owner`]);
     }
     pathIssue(`${field}.source`, operation.source, ownerRoot(config, "applications", operation.owner));
     if (operation.path.split("/").some((part) => part === "." || part === "..")) add(`${field}.path`, "invalid-operation-path", "Use a normalized absolute route path without dot segments.");
@@ -86,13 +86,11 @@ export function validateRepositorySystemConfig(config) {
 
   for (const [id, artifact] of Object.entries(system.artifacts)) {
     const field = `system.artifacts.${id}`;
-    const appRoot = ownerRoot(config, "applications", artifact.owner);
-    const packageRoot = ownerRoot(config, "packages", artifact.owner);
-    if (appRoot && packageRoot) add(`${field}.owner`, "ambiguous-artifact-owner", `Owner ${artifact.owner} names both an application and a package.`);
-    const root = appRoot ?? packageRoot;
-    if (!root) add(`${field}.owner`, "unknown-artifact-owner", `Artifact owner ${artifact.owner} must name a declared application or package.`);
+    const ownerCollection = artifact.owner.kind === "application" ? "applications" : "packages";
+    const root = ownerRoot(config, ownerCollection, artifact.owner.id);
+    if (!root) add(`${field}.owner`, "unknown-artifact-owner", `Artifact owner ${artifact.owner.kind} ${artifact.owner.id} must name a declared owner.`);
     pathIssue(`${field}.path`, artifact.path, root);
-    for (const [index, source] of artifact.sources.entries()) pathIssue(`${field}.sources.${index}`, source);
+    for (const [index, source] of artifact.sources.entries()) pathIssue(`${field}.sources.${index}`, source, root);
   }
 
   for (const [name, key] of Object.entries(system.environment.keys)) {

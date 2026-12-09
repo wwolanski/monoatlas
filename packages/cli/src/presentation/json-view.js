@@ -114,6 +114,7 @@ export function jsonView(source, options, command, overviewFor) {
   const overview = overviewFor?.(source);
   return JSON.stringify({ apiVersion: "repoatlas.output-overview/v1", command,
     ...(typeof source?.apiVersion === "string" ? { sourceVersion: source.apiVersion.slice(0, 160) } : {}),
+    ...(command === "options" && source?.ownerChoices ? { ownerChoices: source.ownerChoices } : {}),
     ...(overview && smallJson(overview, 5600) !== undefined ? { overview } : {}),
     fields, totalFields: total,
     hint: command === "report"

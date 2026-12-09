@@ -24,12 +24,13 @@ export function RepositoryUnitList({ units, label, onSelect, selectedPath }: {
 
 interface RepositoryUnitsEditorProps {
   application: RepositoryModelReference["applications"][number];
+  config: RepositoryModelConfig;
   unitId: string | null;
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
   onSelect: (path: string) => void;
 }
 
-export function RepositoryUnitsEditor({ application, unitId, onEdit, onSelect }: RepositoryUnitsEditorProps): ReactElement {
+export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onSelect }: RepositoryUnitsEditorProps): ReactElement {
   const [name, setName] = useState("");
 
   const isServer = application.profile.id === "node-server";
@@ -57,7 +58,7 @@ export function RepositoryUnitsEditor({ application, unitId, onEdit, onSelect }:
   };
   if (unit) return <section ref={panel} className={styles.section} aria-label={isServer ? "Modules" : "Features"}>
     <button data-unit-back className={styles.back} type="button" onClick={() => navigate(application.root)}><ArrowLeft size={14} />All {label}s</button>
-    <RepositoryUnitDetail key={unit.id} application={application} unitId={unit.id} onEdit={onEdit} />
+      <RepositoryUnitDetail key={unit.id} application={application} config={config} unitId={unit.id} onEdit={onEdit} />
   </section>;
   return <section ref={panel} className={styles.section} aria-label={isServer ? "Modules" : "Features"}>
     <div className={styles.line}><h3>{isServer ? "Modules" : "Features"}<span>{units.length}</span></h3>
@@ -73,10 +74,16 @@ export function RepositoryUnitsEditor({ application, unitId, onEdit, onSelect }:
   </section>;
 }
 
-function RepositoryUnitDetail({ application, unitId, onEdit }: Pick<RepositoryUnitsEditorProps, "application" | "onEdit"> & { unitId: string }): ReactElement {
+function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<RepositoryUnitsEditorProps, "application" | "config" | "onEdit"> & { unitId: string }): ReactElement {
   const [removing, setRemoving] = useState(false);
   const label = application.profile.id === "node-server" ? "module" : "feature";
   const architecture = application.server?.architecture;
+  const module = architecture?.modules[unitId];
+  const storageSupport = config.system && unitId === "notes"
+    ? "The Notes system seed supports memory and PostgreSQL. PostgreSQL adds DATABASE_URL, migration, readiness, and dedicated integration-test requirements."
+    : config.system && unitId === "inventory"
+      ? "The Inventory reservation seed currently supports memory storage only; it does not generate a PostgreSQL adapter."
+      : "Storage is an optional module declaration. A selected adapter is generated only when the owning server seed supports it.";
   return <div className={styles.moduleDetail}>
       <div className={styles.line}><h4>{unitId}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unitId}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
@@ -89,6 +96,20 @@ function RepositoryUnitDetail({ application, unitId, onEdit }: Pick<RepositoryUn
         if (contract?.profile !== "module-layered") return config;
         return { ...config, applications: { ...config.applications, [application.id]: { ...app, architecture: { ...contract, modules: { ...contract.modules, [unitId]: { ...contract.modules[unitId], portsAndAdapters: enabled } } } } } };
       })} /></label>}
+      {architecture && module && <label className={styles.field}>Storage adapter<select aria-label={`${unitId} storage adapter`} value={module.storage ?? ""} onChange={(event) => onEdit((config) => {
+        const app = config.applications[application.id];
+        const contract = app.architecture;
+        if (contract?.profile !== "module-layered") return config;
+        const nextModule = { ...contract.modules[unitId] };
+        if (event.target.value === "") delete nextModule.storage;
+        else nextModule.storage = event.target.value as "memory" | "postgres";
+        return { ...config, applications: { ...config.applications, [application.id]: { ...app, architecture: {
+          ...contract, modules: { ...contract.modules, [unitId]: nextModule },
+        } } } };
+      })}>
+        <option value="">Not declared</option><option value="memory">Memory</option>
+        <option value="postgres" disabled={Boolean(config.system && unitId === "inventory")}>PostgreSQL</option>
+      </select><small>{storageSupport}</small></label>}
       {removing && <div className={styles.confirm}><span>Remove {unitId} and its settings from the design?</span><Button variant="soft" color="gray" size="1" onClick={() => setRemoving(false)}>Cancel</Button><Button color="red" size="1" onClick={() => onEdit((config) => updateRepositoryUnits(config, application.id, application.units.filter((entry) => entry.id !== unitId).map((entry) => entry.id)), application.root)}>Remove</Button></div>}
     </div>;
 }

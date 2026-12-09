@@ -13,12 +13,13 @@ function model(value = "components", owner = "orders", explicit = false) {
 }
 
 function portTransition() {
-  const design = (enabled: boolean) => createSeedDesign({ featureNames: ["orders"], architecture: {
-    features: { orders: { extensions: { "ports-and-adapters": enabled } } },
-  } });
+  const design = (enabled: boolean) => {
+    const architecture = { features: { orders: { extensions: { "ports-and-adapters": enabled } } } };
+    return { design: createSeedDesign({ featureNames: ["orders"], architecture }), architecture };
+  };
   const before = design(false), after = design(true);
-  const contract = (value: typeof before) => ({ architecture: value.architecture, applications: value.applications,
-    paths: value.paths, scaffolding: { version: 1, selection: value.selection } });
+  const contract = (value: typeof before) => ({ architecture: value.architecture, applications: value.design.applications,
+    paths: value.design.paths, scaffolding: { version: 1, selection: value.design.selection } });
   return compareArchitectureTransitions({ before: contract(before), after: contract(after), featureNames: ["orders"] });
 }
 

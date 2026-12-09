@@ -1,3 +1,5 @@
+import { getDisabledHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
+
 const text = { type: "string", minLength: 1 };
 const identifier = { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" };
 const symbol = { type: "string", pattern: "^[A-Za-z_$][\\w$]*$", not: { const: "default" } };
@@ -31,9 +33,9 @@ const serverRuntimeEntries = Object.freeze({
   workers: Object.freeze({ file: "start-workers.ts", export: "startWorkers" }),
 });
 
-export function createServerHttp({ directories }) {
+export function createServerHttp({ directories }, options = getDisabledHttpRuntimeOptions()) {
   return { version: 1, registration: "explicit", entry: { file: `${directories.assembly}/build-app.ts`, export: "buildApp" },
-    modules: {}, autoloadEntries: [], routes: [] };
+    modules: {}, autoloadEntries: [], routes: [], options: structuredClone(options) };
 }
 
 function runtimeEntry({ directories }, kind) {

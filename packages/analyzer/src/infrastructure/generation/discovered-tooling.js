@@ -6,6 +6,7 @@ import { parseDocument, stringify } from "yaml";
 
 import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
 import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
+import { authorRepositoryConfiguration } from "#src/domain/architecture/owner-architecture-config.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
@@ -456,5 +457,5 @@ rules:
   }
   const canonical = materializeRepositoryConfig({ workspaces, applications, packages: {}, unmanaged: {}, tooling: flat });
   canonical.testingSystem = generatedTestingSystemProposal(canonical);
-  return stringify(canonical);
+  return stringify(authorRepositoryConfiguration(canonical));
 }

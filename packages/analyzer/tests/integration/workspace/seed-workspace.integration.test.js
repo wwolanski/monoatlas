@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { seedWorkspace } from "#src/composition/seed-workspace.js";
 import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
+import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
 
@@ -28,6 +29,9 @@ function createRoot() {
   roots.push(root);
   return root;
 }
+
+const authoredConfig = (content) => JSON.parse(content);
+const projectedConfig = (content) => readRepositoryConfiguration(authoredConfig(content));
 
 function interceptSeedWrites(onWrite) {
   const filenames = new Map();
@@ -54,6 +58,9 @@ describe("seedWorkspace", () => {
     const second = seedWorkspace(root, { dryRun: true });
 
     expect(first).toEqual(second);
+    expect(first.design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(first.design.architecture.features).toHaveProperty("example");
+    expect(first.design.architecture).not.toHaveProperty("units");
     expect(first.files).toContain(".repoatlas/config.yaml");
     expect(first.files.filter((file) => file.endsWith("/.repoatlas/AGENTS.md") || file === ".repoatlas/AGENTS.md"))
       .toEqual([".repoatlas/AGENTS.md"]);
@@ -73,6 +80,10 @@ describe("seedWorkspace", () => {
     expect(first.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/example", reason: expect.objectContaining({ code: "selected-feature" }) }));
     expect(first.entries.every((entry) => entry.reason.message.length > 0)).toBe(true);
     const sourceFiles = first.projection.filter((entry) => !entry.technical && entry.kind === "file");
+    const rawConfig = authoredConfig(first.projection.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    expect(rawConfig.applications.client.architecture.version).toBe(2);
+    expect(rawConfig.applications.client.architecture.features).toHaveProperty("example");
+    expect(projectedConfig(JSON.stringify(rawConfig)).applications.client.architecture.features).toHaveProperty("example");
     expect(sourceFiles.length).toBeGreaterThan(10);
     const metadataByPath = new Map(first.entries.map((entry) => [entry.path, entry]));
     expect(sourceFiles.map(({ path }) => [path, metadataByPath.get(path)?.content]))
@@ -89,7 +100,10 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root);
     const repeated = seedWorkspace(root);
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
-    const config = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const rawConfig = authoredConfig(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    expect(rawConfig.applications.client.architecture.version).toBe(2);
+    expect(rawConfig.applications.client.architecture.features).toHaveProperty("example");
+    const config = readRepositoryConfiguration(rawConfig);
     const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
 
     expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
@@ -132,7 +146,7 @@ describe("seedWorkspace", () => {
     expect(result.files).not.toContain("web/client/src/features/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
     expect(fs.existsSync(path.join(root, "web/client/src/app/main.ts"))).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
+    expect(projectedConfig(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
       .applications.storefront.architecture.layers.domain).toBe("core");
     const readme = fs.readFileSync(path.join(root, "web/client/README.md"), "utf8");
     const change = JSON.parse(readme.match(/```json\n([\s\S]*?)```/)[1]);
@@ -154,7 +168,7 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root, options);
     const repeated = seedWorkspace(root, options);
     const byPath = new Map(created.projection.map((entry) => [entry.path, entry.content]));
-    const config = JSON.parse(byPath.get(".repoatlas/config.yaml"));
+    const config = projectedConfig(byPath.get(".repoatlas/config.yaml"));
     const knip = JSON.parse(byPath.get(".repoatlas/knip.json"));
     const tsconfig = JSON.parse(byPath.get("tsconfig.json"));
 

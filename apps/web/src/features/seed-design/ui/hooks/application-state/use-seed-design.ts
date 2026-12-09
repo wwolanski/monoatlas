@@ -3,10 +3,10 @@ import { useStore } from "zustand";
 
 import { selectActions, selectActiveFeatureName, selectApplications, selectDesign, selectFeatureNames, selectLastChange, selectOptions, selectPaths, selectProject, selectProjectionError, selectSelection, selectSelectionNotice, selectValid } from "@web/features/seed-design/application/state/selectors/seed-design-selectors.js";
 import type { SeedDesignActions, SeedDesignChange } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
-import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
+import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureSelections, SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureSelections, SeedProject } from "@repoatlas/analyzer/architecture";
 
 interface SeedDesignView extends SeedDesignActions {
   featureNames: string[];
@@ -16,7 +16,7 @@ interface SeedDesignView extends SeedDesignActions {
   selectionNotice: string | null;
   applications: SeedDocument["applications"];
   paths: SeedDocument["paths"];
-  design: SeedDesign;
+  design: SeedProjection["design"];
   project: SeedProject;
   projectionError: string | null;
   valid: boolean;

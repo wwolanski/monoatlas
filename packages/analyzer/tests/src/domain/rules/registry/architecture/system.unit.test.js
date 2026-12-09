@@ -5,11 +5,12 @@ import { validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
 describe("system contract rule registry", () => {
-  it("registers separate public contracts for canonical imports, consumer versions, artifact drift, environment and auth intent", () => {
+  it("registers separate contracts for system boundaries, access declarations and JWT verification", () => {
     expect(Object.keys(systemMessages).sort()).toEqual([
-      "API-008", "API-009", "ARTIFACT-001", "AUTH-001", "ENV-001", "ENV-002",
+      "API-008", "API-009", "ARTIFACT-001", "AUTH-001", "AUTH-002", "ENV-001", "ENV-002",
     ]);
     expect(systemMessages["AUTH-001"].details.join(" ")).toMatch(/does not verify authentication middleware/i);
+    expect(systemMessages["AUTH-002"].summary).toMatch(/verify the request token/i);
     expect(systemMessages["API-008"].summary).toMatch(/canonical schema exports/i);
     expect(systemMessages["API-009"].summary).toMatch(/supported contract version/i);
     expect(systemMessages["ARTIFACT-001"].summary).toMatch(/current fingerprint/i);

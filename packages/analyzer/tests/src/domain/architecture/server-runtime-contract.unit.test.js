@@ -59,7 +59,7 @@ describe("Node server runtime declarations", () => {
       .toEqual(first.filter((id) => id.startsWith("SCHEDULE-") || id.startsWith("WORKER-")));
     const rootInspection = inspectRepositoryModelPath(config, root);
     expect(rootInspection.options.decisions.map(({ id, current }) => [id, current.value]))
-      .toEqual([["fastify", true], ["schedule", true], ["workers", true]]);
+      .toEqual([["http", true], ["schedule", true], ["workers", true]]);
     const worker = inspectRepositoryModelPath(config, `${root}/${architecture.workers.entry.file}`);
     expect(worker.analysis.status).toBe("not-run");
     expect(worker.ruleApplications).toContainEqual(expect.objectContaining({ ruleId: "WORKER-005",

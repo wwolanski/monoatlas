@@ -11,7 +11,7 @@ describe("server runtime rule contracts", () => {
       executors: [expect.objectContaining({ integration: "native", rule: "server-architecture" })] });
     const field = id.startsWith("SCHEDULE-") ? "schedule" : "workers";
     expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: `applications.<id>.architecture.${field}`, role: "requirement-activation" }),
+      expect.objectContaining({ path: `applications.<id>.architecture.extensions.${field}`, role: "requirement-activation" }),
     ]));
   });
 

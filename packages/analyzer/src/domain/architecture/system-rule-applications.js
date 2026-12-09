@@ -1,5 +1,5 @@
 export const systemRuleIds = Object.freeze([
-  "API-008", "API-009", "ARTIFACT-001", "ENV-001", "ENV-002", "AUTH-001",
+  "API-008", "API-009", "ARTIFACT-001", "ENV-001", "ENV-002", "AUTH-001", "AUTH-002",
 ]);
 
 const applicationPath = (model, id) => model.applications.find((app) => app.id === id)?.root;
@@ -26,6 +26,11 @@ export function systemRuleApplicationSources(model) {
     if (model.applications.find(({ id: appId }) => appId === operation.owner)?.profile.id === "node-server" &&
         system.authentication.applications[operation.owner]?.active) {
       sources.push(source("AUTH-001", "operation-access", id, operation.owner, [operation.source]));
+      const app = model.applications.find(({ id: appId }) => appId === operation.owner);
+      if (["authenticated", "role-based"].includes(system.authentication.routes[id]?.access) &&
+          app?.architecture?.fastify?.options?.jwt) {
+        sources.push(source("AUTH-002", "operation-authentication", id, operation.owner, [operation.source]));
+      }
     }
   }
   for (const [id, consumer] of Object.entries(system.consumers)) {
@@ -36,11 +41,13 @@ export function systemRuleApplicationSources(model) {
       [owner?.root, contractPackage?.root]));
   }
   for (const [id, artifact] of Object.entries(system.artifacts)) {
-    const app = model.applications.find(({ id: appId }) => appId === artifact.owner);
-    const pkg = model.packages.find(({ id: packageId }) => packageId === artifact.owner);
-    const ownerKind = app ? "application" : "package";
-    sources.push(source("ARTIFACT-001", "artifact", id, artifact.owner,
-      [artifact.path, ...artifact.sources, app?.root, pkg?.root], ownerKind));
+    const ownerKind = artifact.owner.kind;
+    const ownerId = artifact.owner.id;
+    const ownerRoot = ownerKind === "application"
+      ? model.applications.find(({ id: appId }) => appId === ownerId)?.root
+      : model.packages.find(({ id: packageId }) => packageId === ownerId)?.root;
+    sources.push(source("ARTIFACT-001", "artifact", id, ownerId,
+      [artifact.path, ...artifact.sources, ownerRoot], ownerKind));
   }
   for (const [name, key] of Object.entries(system.environment.keys)) {
     for (const appId of key.classification === "secret" ? key.browserExports : []) {

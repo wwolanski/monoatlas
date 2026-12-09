@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelReference, projectOwnerArchitecture, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { applicationTestingOwnerId, updateGeneratedClientTests, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
@@ -10,7 +10,7 @@ import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, Se
 export function seedProjectConfig(project: SeedProject): RepositoryModelConfig {
   const entry = project.entries.find(({ path }) => path === ".repoatlas/config.yaml");
   if (!entry?.content) throw new Error("The seed has no repository configuration.");
-  return JSON.parse(entry.content) as RepositoryModelConfig;
+  return readRepositoryConfiguration(JSON.parse(entry.content) as unknown);
 }
 
 /** The rich React editor is a projection of one owner, never another repository document. */
@@ -31,17 +31,18 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
       applications: { [applicationId]: { kind: "react-client", root: config.workspaces[app.workspaceId].root, testing: app.testing as ClientTestingOptions | null } },
       featureNames: [...app.units],
       selection: app.scaffolding?.selection as SeedDocument["selection"] | undefined,
-      runtime: app.scaffolding?.runtime as "react-vite" | undefined,
       paths: { packages: null },
     });
+    const projected = projectOwnerArchitecture("react-client", design.architecture).architecture;
+    const featureNames = Object.keys(design.architecture.features);
     const baseline = architectureDecisionCatalog.blueprints["feature-layered"];
     return {
-      featureNames: [...design.featureNames], activeFeatureName: activeFeature && app.units.includes(activeFeature) ? activeFeature : design.featureNames[0],
+      featureNames, activeFeatureName: activeFeature && app.units.includes(activeFeature) ? activeFeature : featureNames[0],
       configuration: {
         options: {
-          decisions: { ...baseline.decisions, ...Object.fromEntries(Object.entries(design.architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)) },
-          extensions: { ...baseline.extensions, ...design.architecture.extensions } },
-        featureConfigurations: Object.fromEntries(Object.entries(design.architecture.features).map(([id, feature]) => [id, {
+          decisions: { ...baseline.decisions, ...Object.fromEntries(Object.entries(projected.decisions).filter((entry): entry is [string, string] => entry[1] !== null)) },
+          extensions: { ...baseline.extensions, ...projected.extensions } },
+        featureConfigurations: Object.fromEntries(Object.entries(projected.features).map(([id, feature]) => [id, {
           presets: { ...feature.presets },
           decisions: Object.fromEntries(Object.entries(feature.decisions ?? {}).filter((entry): entry is [string, string] => entry[1] !== null)),
           ...(feature.extensions ? { extensions: { ...feature.extensions } } : {}),
@@ -49,7 +50,7 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
       },
       applications: structuredClone(design.applications), paths: { packages: null },
       selection: { starters: design.selection.starters !== false, excluded: design.selection.excluded.map((item) => ({ ...item })), examples: design.selection.examples.map((item) => ({ ...item })) }, selectionNotice: null,
-      layers: { ...design.architecture.layers },
+      layers: { ...projected.layers },
     };
   } catch {
     // Valid declarations with no supported React renderer remain editable through their owner contract.
@@ -58,13 +59,13 @@ export function repositoryClientDocument(config: RepositoryModelConfig, applicat
 }
 
 export function repositoryEditor(config: RepositoryModelConfig, selectedPath: string, baseline = config): RepositoryEditorState {
-  const reference = getRepositoryModelReference(config);
+  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion: 2 });
   const location = inspectRepositoryModelReference(reference, selectedPath);
   let seedProject: RepositoryEditorState["seedProject"] = null;
   let seedError: string | null = null;
   try { seedProject = createRepositorySeedProject(createRepositoryDesign(config)); }
   catch (error) { seedError = error instanceof Error ? error.message : String(error); }
-  return { config, reference, inspection: location, baseline, text: JSON.stringify(config, null, 2), error: null, notice: null,
+  return { config, reference, inspection: location, baseline, text: JSON.stringify(authorRepositoryConfiguration(config), null, 2), error: null, notice: null,
     selectedPath, activeApplicationId: location.applicationId, clientEditable: repositoryClientDocument(config, location.applicationId) !== null,
     seedProject, seedError };
 }

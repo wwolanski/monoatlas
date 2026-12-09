@@ -9,11 +9,17 @@ const tagged = (path, content, { owner = "inventory", module, role, technical = 
   reason: { code: "selected-example", message: "Inventory client adapter connected to the declared stock API contract." },
 });
 
-function transportSource() {
+function transportSource(mode) {
+  const target = mode === "cors" ? `const apiBaseUrl = import.meta.env.VITE_API_URL;
+  if (typeof apiBaseUrl !== "string" || apiBaseUrl.length === 0) {
+    throw new TypeError("VITE_API_URL is required for direct inventory transport.");
+  }
+  const url = new URL(path, apiBaseUrl).toString();` : "const url = path;";
   return `export async function fetchJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (options.body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json");
-  const response = await fetch(path, { ...options, headers });
+  ${target}
+  const response = await fetch(url, { ...options, headers });
   if (!response.ok) {
     const failure = await response.json().catch(() => null) as { message?: string } | null;
     throw new Error(failure?.message ?? "Request failed with status " + response.status + ".");
@@ -171,13 +177,16 @@ function featureEntry(path, content, { nodeId, module, role, technical = false }
 }
 
 /** Connect the inventory feature through the transport selected by its repository architecture. */
-export function createInventoryClientEntries({ root, entries, operations, contractsPackage }) {
+export function createInventoryClientEntries({ root, entries, operations, contractsPackage, transport: transportConfig }) {
   const availability = operations?.["stock-availability"];
   const reservation = operations?.["stock-reservation"];
   if (!availability || !reservation || availability.method !== "GET" || availability.path !== availabilityPath ||
       availability.routeExport !== "stockAvailabilityPlugin" || reservation.method !== "POST" ||
       reservation.path !== reservationPath || reservation.routeExport !== "stockReservationPlugin") {
     throw new TypeError("The inventory client requires the declared stock availability GET and reservation POST operations.");
+  }
+  if (!transportConfig || transportConfig.api !== reservation.owner || !["proxy", "cors"].includes(transportConfig.mode)) {
+    throw new TypeError("The inventory client requires an explicit proxy or CORS transport targeting its declared API.");
   }
   const adapterPath = findNode(entries, "feature.example.inventory-reservation.adapter");
   const portPath = findNode(entries, "feature.example.inventory-reservation.port");
@@ -201,8 +210,8 @@ export function createInventoryClientEntries({ root, entries, operations, contra
   const transport = findNode(entries, "transport.shared-http-client", "repository") ?? findNode(entries, "feature.http-client");
   const output = new Map(entries.map((entry) => [entry.path, entry]));
   const transportPath = transport?.path ?? `${infrastructure.path}/http/client.ts`;
-  const transportEntry = transport ? { ...transport, content: transportSource() } : featureEntry(transportPath,
-    transportSource(), { owner: "inventory", module: "transport", role: "infrastructure", technical: true });
+  const transportEntry = transport ? { ...transport, content: transportSource(transportConfig.mode) } : featureEntry(transportPath,
+    transportSource(transportConfig.mode), { owner: "inventory", module: "transport", role: "infrastructure", technical: true });
   output.set(transportEntry.path, transportEntry);
   const transportSpecifier = `@/${transportEntry.path.slice(`${root}/src/`.length).replace(/\.tsx?$/, ".js")}`;
 

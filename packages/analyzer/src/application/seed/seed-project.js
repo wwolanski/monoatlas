@@ -1,7 +1,10 @@
 import { applicationCatalog, normalizeApplications, resolveApplicationPaths } from "#src/domain/architecture/applications.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { normalizeClientTesting } from "#src/domain/architecture/client-testing.js";
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
+import { materializeArchitecture } from "#src/domain/architecture/explicit-architecture.js";
 import { resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
+import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture, projectRepositoryArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
 import { normalizeSeedSelection, mapping, featureName } from "#src/domain/architecture/scaffolding.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
@@ -18,6 +21,12 @@ import { getSeedExampleAvailability, selectActiveSeedSelection } from "#src/doma
  */
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
+const seedDesignVersion = "repoatlas.seed-design/v2";
+const historicalSeedDesignVersion = "repoatlas.seed-design/v1";
+const isAuthoredReactArchitecture = (value) => value !== null && typeof value === "object" && !Array.isArray(value) &&
+  value.profile === "feature-layered" && Object.hasOwn(value, "version") && Object.hasOwn(value, "blueprint") &&
+  Object.hasOwn(value, "layers") && Object.hasOwn(value, "extensions") && Object.hasOwn(value, "decisions") &&
+  Object.hasOwn(value, "features");
 
 function normalizePaths(value = {}, applications) {
   mapping(value, "paths", ["packages"]);
@@ -58,9 +67,13 @@ function sourceProjection(design, { getArchitectureSeedPlan }) {
 export function createSeedDesign(options = {}, operations) {
   const { getSeedCatalogFingerprint } = operations;
   mapping(options, "seed design options", ["architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
-  for (const name of Object.keys(options.architecture?.features ?? {})) featureName(name, "architecture.features key");
-  const featureNames = options.featureNames === undefined ? ["example"] : options.featureNames;
-  if (!Array.isArray(featureNames) || featureNames.length === 0) throw new TypeError("featureNames must contain at least one feature.");
+  const canonicalOwner = isAuthoredReactArchitecture(options.architecture)
+    ? projectOwnerArchitecture("react-client", options.architecture) : null;
+  const architectureInput = canonicalOwner?.architecture ?? options.architecture;
+  const transport = canonicalOwner?.transport;
+  const featureNames = options.featureNames === undefined
+    ? architectureInput?.features ? Object.keys(architectureInput.features) : ["example"] : options.featureNames;
+  if (!Array.isArray(featureNames)) throw new TypeError("featureNames must be an array of feature identifiers.");
   const names = featureNames.map((name) => featureName(name, "featureNames[]")).sort(lexical);
   if (new Set(names).size !== names.length) throw new TypeError("featureNames contains duplicate instances.");
   const selection = normalizeSeedSelection(options.selection);
@@ -73,8 +86,8 @@ export function createSeedDesign(options = {}, operations) {
   const applications = Object.fromEntries(Object.entries(declared).map(([id, entry]) =>
     [id, { ...entry, testing: entry.testing === null ? null : normalizeClientTesting(entry.testing) }]));
   const design = {
-    apiVersion: "repoatlas.seed-design/v1", catalogFingerprint: getSeedCatalogFingerprint(),
-    architecture: JSON.parse(canonicalJson(normalizeArchitecture(options.architecture === undefined ? {} : options.architecture))), applications, paths: normalizePaths(options.paths, applications),
+    apiVersion: historicalSeedDesignVersion, catalogFingerprint: getSeedCatalogFingerprint(),
+    architecture: JSON.parse(canonicalJson(normalizeArchitecture(architectureInput === undefined ? {} : architectureInput))), applications, paths: normalizePaths(options.paths, applications),
     featureNames: names, selection, runtime: normalizeSeedRuntime(options.runtime),
   };
   if (!design.architecture) throw new TypeError("A seed design requires a feature-layered architecture mapping.");
@@ -92,7 +105,28 @@ export function createSeedDesign(options = {}, operations) {
   design.selection = { ...selection, excluded: selection.excluded.filter((entry, index) =>
     !excludedNodes.some((parent, parentIndex) => parentIndex !== index && parent?.owner === entry.owner &&
       excludedNodes[index]?.path.startsWith(`${parent.path}/`))) };
-  return design;
+  return { apiVersion: seedDesignVersion, catalogFingerprint: design.catalogFingerprint,
+    architecture: authorOwnerArchitecture("react-client", materializeArchitecture(design.architecture, { featureNames: design.featureNames }), transport), applications: design.applications,
+    paths: design.paths, selection: design.selection };
+}
+
+function seedOptions(input, getSeedCatalogFingerprint) {
+  const required = ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "selection"];
+  if (input?.apiVersion === historicalSeedDesignVersion) required.push("featureNames", "runtime");
+  mapping(input, "seed design", required);
+  for (const key of required) {
+    if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
+  }
+  if (input.apiVersion === historicalSeedDesignVersion) {
+    return { architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages },
+      featureNames: input.featureNames, selection: input.selection, runtime: input.runtime };
+  }
+  if (input.apiVersion !== seedDesignVersion) throw new TypeError(`Expected ${seedDesignVersion}. Export a new seed design.`);
+  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
+  const issues = validateDeclarations(ownerArchitectureSchemas["react-client"], input.architecture);
+  if (issues.length) throw new TypeError(`Invalid seed architecture ${issues[0].field}: ${issues[0].message}`);
+  return { architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages },
+    featureNames: Object.keys(input.architecture.features), selection: input.selection, runtime: "react-vite" };
 }
 
 /**
@@ -100,19 +134,23 @@ export function createSeedDesign(options = {}, operations) {
  * @param {object} input
  * @param {SeedOperations} operations
  */
-export function createSeedProject(input, operations, { compose = true, connectedInventory = false } = {}) {
+export function createSeedProject(input, operations, { compose = true, connectedInventory = false, allowEmptyFeatures = false } = {}) {
   const { getSeedCatalogFingerprint, createSeedRuntime, createSeedTooling, composeRepositorySeed } = operations;
-  mapping(input, "seed design", ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]);
-  for (const key of ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "featureNames", "selection", "runtime"]) {
-    if (!Object.hasOwn(input, key)) throw new TypeError(`Seed design requires "${key}". Export the complete design again.`);
-  }
-  if (input.apiVersion !== "repoatlas.seed-design/v1") throw new TypeError("Expected repoatlas.seed-design/v1. Export a new seed design.");
+  const options = seedOptions(input, getSeedCatalogFingerprint);
   if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
-  const design = createSeedDesign({ architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages }, featureNames: input.featureNames, selection: input.selection, runtime: input.runtime }, operations);
+  const design = createSeedDesign(options, operations);
+  if (design.architecture.decisions.transport) {
+    throw new TypeError("The standalone React seed renderer does not implement application transport. Use a repository or system design with an API owner.");
+  }
+  if (!allowEmptyFeatures && design.architecture.features && Object.keys(design.architecture.features).length === 0) {
+    throw new TypeError("A rendered React seed project requires at least one declared feature.");
+  }
   if (canonicalJson(input.paths) !== canonicalJson(design.paths)) throw new TypeError("Seed paths are a derived application projection. Export the design again instead of editing source, features or tests independently.");
-  const source = sourceProjection(design, operations);
-  const seedTooling = createSeedTooling(design, source.entries);
-  const runtime = createSeedRuntime(design, source.references, source.entries, seedTooling, connectedInventory);
+  const profileDesign = { ...design, architecture: projectOwnerArchitecture("react-client", design.architecture).architecture,
+    featureNames: Object.keys(design.architecture.features), runtime: "react-vite" };
+  const source = sourceProjection(profileDesign, operations);
+  const seedTooling = createSeedTooling(profileDesign, source.entries);
+  const runtime = createSeedRuntime(profileDesign, source.references, source.entries, seedTooling, connectedInventory);
   const byPath = new Map([...source.entries, ...runtime.entries].map((entry) => [entry.path, entry]));
   const declared = new Map(source.references.flatMap((reference) => reference.nodes).map((node) => [node.path, node]));
   const technicalNode = (name, kind) => ({
@@ -148,7 +186,7 @@ export function createSeedProject(input, operations, { compose = true, connected
   if (!compose) return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
     references: source.references, entries: ownerEntries, fingerprint: seedDataFingerprint(ownerEntries) };
   if (typeof composeRepositorySeed !== "function") throw new TypeError("Seed project operations require composeRepositorySeed.");
-  const configuration = JSON.parse(runtime.tooling[".repoatlas/config.yaml"]);
+  const configuration = projectRepositoryArchitecture(JSON.parse(runtime.tooling[".repoatlas/config.yaml"]));
   const [[id, application]] = Object.entries(design.applications);
   const projection = composeRepositorySeed({ config: configuration, owners: [{ kind: "application", id, workspaceId: id,
     root: application.root, profile: "react-client", entries: ownerEntries }] });

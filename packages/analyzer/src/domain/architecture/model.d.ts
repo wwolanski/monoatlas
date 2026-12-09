@@ -1,3 +1,6 @@
+import type { AuthoredClientArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+import type { OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId } from "#src/domain/architecture/repository-model.js";
+
 export type ArchitectureRequirement = string | readonly string[];
 export type ArchitectureLayer = "domain" | "application" | "infrastructure" | "ui" | "composition";
 export type ArchitectureScope = "repository" | "feature";
@@ -399,6 +402,13 @@ export interface RuleArchitectureMetadata {
   readonly status: "declared" | "unmapped";
   readonly reason: string;
   readonly projection: PolicyEffectProjectionSupport;
+  readonly httpOption?: {
+    readonly id: OwnerHttpRuntimeOptionId;
+    readonly module: "http";
+    readonly scope: "application";
+    readonly path: string;
+    readonly definition: OwnerHttpRuntimeOptionDefinition;
+  };
   readonly effects: readonly (Omit<PolicyEffectDefinition, "projection"> & {
     readonly projection: PolicyEffectProjectionSupport;
     readonly inputs: readonly (PolicyEffectInput & {
@@ -880,14 +890,12 @@ export interface SeedRuntimeAdapter {
 }
 
 export interface SeedDesign {
-  readonly runtime: SeedRuntime;
-  readonly apiVersion: "repoatlas.seed-design/v1";
+  readonly apiVersion: "repoatlas.seed-design/v2";
   readonly catalogFingerprint: string;
-  readonly architecture: NormalizedDecisionArchitecture;
+  readonly architecture: AuthoredClientArchitecture;
   readonly applications: Applications;
   /** Resolved projection; configure an application's root instead of editing these paths. */
   readonly paths: SeedPaths;
-  readonly featureNames: readonly string[];
   readonly selection: SeedSelection;
 }
 
@@ -906,7 +914,7 @@ export interface SeedProject {
 }
 export interface SeedDesignOptions {
   readonly runtime?: SeedRuntime;
-  readonly architecture?: ArchitectureInput;
+  readonly architecture?: ArchitectureInput | AuthoredClientArchitecture;
   readonly applications?: Applications;
   readonly paths?: { readonly packages?: string | null };
   readonly featureNames?: readonly string[];

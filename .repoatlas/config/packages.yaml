@@ -2,48 +2,56 @@ analyzer:
   workspaceId: analyzer
   name: "@repoatlas/analyzer"
   capabilities: [ browser, node, tooling ]
-  policy:
-    enabled: true
-    layout: layered
-    layers: &package-layers
-      domain: src/domain
-      application: src/application
-      infrastructure: src/infrastructure
-      ui: src/ui
-      composition: src/composition
-    sourceEntrypoints: [ src/public/index.js, src/public/architecture.d.ts, src/public/testing.d.ts ]
-    allowedDependencies: []
-    enforcePublicImports: true
-    typeLocality: false
+  architecture:
+    extensions:
+      package-policy: true
+      public-imports: true
+      type-locality: false
+    decisions:
+      layout: layered
+      layers: &package-layers
+        domain: src/domain
+        application: src/application
+        infrastructure: src/infrastructure
+        ui: src/ui
+        composition: src/composition
+      source-entrypoints: [ src/public/index.js, src/public/architecture.d.ts, src/public/testing.d.ts ]
+      allowed-dependencies: []
+      contract: null
 cli:
   workspaceId: cli
   name: "@repoatlas/cli"
   capabilities: [ node, tooling ]
-  policy:
-    enabled: true
-    layout: layered
-    layers: *package-layers
-    sourceEntrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
-    allowedDependencies: [ "@repoatlas/analyzer" ]
-    enforcePublicImports: true
-    typeLocality: false
+  architecture:
+    extensions:
+      package-policy: true
+      public-imports: true
+      type-locality: false
+    decisions:
+      layout: layered
+      layers: *package-layers
+      source-entrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
+      allowed-dependencies: [ "@repoatlas/analyzer" ]
+      contract: null
 workspace-routes:
   workspaceId: workspace-routes
   name: "@repoatlas/workspace-routes"
   capabilities: [ browser, node ]
-  contract:
-    kind: pure
-    distribution: source
-    entries:
-      ".":
-        source: src/index.ts
-        capabilities: [ browser, node ]
-        kind: runtime
-  policy:
-    enabled: true
-    layout: flat
-    layers: *package-layers
-    sourceEntrypoints: [ src/index.ts ]
-    allowedDependencies: []
-    enforcePublicImports: true
-    typeLocality: false
+  architecture:
+    extensions:
+      package-policy: true
+      public-imports: true
+      type-locality: false
+    decisions:
+      layout: flat
+      layers: *package-layers
+      source-entrypoints: [ src/index.ts ]
+      allowed-dependencies: []
+      contract:
+        kind: pure
+        distribution: source
+        entries:
+          ".":
+            source: src/index.ts
+            capabilities: [ browser, node ]
+            kind: runtime

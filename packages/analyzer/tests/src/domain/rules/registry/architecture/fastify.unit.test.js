@@ -9,7 +9,7 @@ describe("Fastify independent public obligations", () => {
     const result = inspectRule(lintMessageRegistry, id);
     expect(result.rule.kind).toBe("rule");
     expect(result.rule.executors).toContainEqual(expect.objectContaining({ integration: "native", rule: "server-architecture" }));
-    expect(result.configuration.inputs).toContainEqual(expect.objectContaining({ path: "applications.<id>.architecture.fastify", role: "requirement-activation" }));
+    expect(result.configuration.inputs).toContainEqual(expect.objectContaining({ path: "applications.<id>.architecture.extensions.http", role: "requirement-activation" }));
   });
   it("keeps body, path, query, success and error as separate fixed obligations", () => {
     expect(new Set(ids.map((id) => inspectRule(lintMessageRegistry, id).rule.summary)).size).toBe(ids.length);

@@ -15,6 +15,7 @@ import { parse } from "yaml";
 
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
+import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { planRepositoryChange, seedWorkspace } from "@repoatlas/analyzer/workspace";
 
@@ -67,7 +68,7 @@ describe("plans preserve explicit architecture configuration", () => {
     expect(await applyRepositoryChangePlan({ root, plan: testingPlan })).toMatchObject({ ok: true });
 
     expect(() => loadConfig(root)).not.toThrow();
-    const loaded = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const loaded = readRepositoryConfiguration(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")));
     expect(loaded.applications.client.architecture.features).toHaveProperty("orders");
     expect(loaded.applications.client.architecture.features).toHaveProperty("billing");
     expect(loaded.applications.client.architecture.features.billing.extensions).toHaveProperty("server-cache", false);

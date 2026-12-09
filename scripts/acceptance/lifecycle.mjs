@@ -46,6 +46,14 @@ function readJsonOutput(args, { expectedStatus = 0, full = true } = {}) {
   }
 }
 
+function projectInstalledConfiguration(config) {
+  const program = `import process from "node:process";
+import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+const model = readRepositoryConfiguration(JSON.parse(process.argv[1]));
+process.stdout.write(JSON.stringify({ model, authored: authorRepositoryConfiguration(model) }));`;
+  return JSON.parse(run(process.execPath, ["--input-type=module", "-e", program, JSON.stringify(config)], toolsRoot));
+}
+
 function installCli() {
   const npm = resolvePackageManager("npm");
   fs.mkdirSync(toolsRoot);
@@ -295,7 +303,10 @@ function checkSelfArchitectureExtension() {
   });
   write("packages/workspace-routes/src/index.js", "export const workspaceRoutes = {};");
   write("apps/web/package.json", { name: "fixture-web", private: true });
-  write(".repoatlas/config.yaml", config);
+  const { authored: authoredConfig } = projectInstalledConfiguration(config);
+  assert.deepEqual(projectInstalledConfiguration(authoredConfig).model, config,
+    "self-architecture fixture must round-trip through the canonical owner config projection");
+  write(".repoatlas/config.yaml", authoredConfig);
   fs.cpSync(path.join(repositoryRoot, ".repoatlas/rules/architecture"), path.join(root, ".repoatlas/rules/architecture"), { recursive: true });
   write(".repoatlas/index.js", [
     'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
@@ -325,11 +336,11 @@ function checkSelfArchitectureExtension() {
   assert.match(violation.diagnostics[0].message, /domain owner architecture cannot depend on domain owner diagnostics/);
 
   config.tooling.rules["SELF-001"] = { enabled: true, severity: null, options: {}, exceptions: [model] };
-  write(".repoatlas/config.yaml", config);
+  write(".repoatlas/config.yaml", projectInstalledConfiguration(config).authored);
   assert.deepEqual(command(["check"]).diagnostics, []);
 
   config.tooling.rules["SELF-001"] = false;
-  write(".repoatlas/config.yaml", config);
+  write(".repoatlas/config.yaml", projectInstalledConfiguration(config).authored);
   assert.ok(command(["check"]).execution.records.some(({ ruleId, status }) => ruleId === "SELF-001" && status === "disabled"));
   console.log("PASS installed check enforces the self-architecture owner matrix and honors rule controls");
 }
@@ -345,6 +356,16 @@ try {
   assert.equal(seed.apiVersion, "repoatlas.seed/v2");
   assert.equal(seed.dryRun, false);
   assert.ok(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")));
+  const authoredConfig = JSON.parse(fs.readFileSync(path.join(temporaryRoot, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(authoredConfig.architectureVersion, 2, "installed seed must persist owner architecture v2");
+  assert.ok(authoredConfig.applications.client.architecture.features.orders,
+    "canonical client architecture must declare its features in the features map");
+  assert.equal(Object.hasOwn(authoredConfig.applications.client, "units"), false,
+    "canonical config must not persist the private top-level application units projection");
+  assert.ok(projectInstalledConfiguration(authoredConfig).model.applications.client.architecture.features.orders,
+    "the installed reader must project the canonical owner config back to its feature model");
+  assert.ok(projectInstalledConfiguration(authoredConfig).model.applications.client.units.includes("orders"),
+    "the installed reader must retain the private top-level unit projection");
   fs.symlinkSync(path.join(repositoryRoot, "node_modules"), path.join(temporaryRoot, "node_modules"), "junction");
   checkProjectGuide();
   console.log("PASS seed created the configured orders repository");

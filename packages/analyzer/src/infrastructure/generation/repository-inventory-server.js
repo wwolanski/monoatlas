@@ -23,7 +23,7 @@ function declaredRoute(operation, root, architecture) {
   return { ...operation, route };
 }
 
-function routeSource(operation, contractsPackage, corePackage, kind) {
+function routeSource(operation, contractsPackage, corePackage, kind, authenticated) {
   const availability = kind === "availability";
   const responseType = availability ? "StockAvailability" : "StockReservationResult";
   const schemaExport = availability ? "StockAvailabilitySchema" : "StockReservationResultSchema";
@@ -35,6 +35,7 @@ function routeSource(operation, contractsPackage, corePackage, kind) {
     ? `params: { type: "object", additionalProperties: false, required: ["sku"], properties: { sku: { type: "string", minLength: 1 } } },\n  `
     : "";
   const body = availability ? "" : "body: StockReservationRequestSchema,\n  ";
+  const unauthorized = authenticated ? ", 401: errorResponse" : "";
   const implementation = availability
     ? `const available = readStock(request.params.sku);
       if (available === undefined) return reply.code(404).send({ statusCode: 404, error: "Not Found", message: "SKU is not present in inventory." });
@@ -62,8 +63,8 @@ export async function ${operation.routeExport}(
 ): Promise<void> {
   const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();
   typedApp.${method}(${JSON.stringify(operation.path)}, {
-    schema: {
-      ${params}${body}response: { 200: ${schemaExport}, 400: errorResponse, 404: errorResponse${availability ? "" : ", 409: errorResponse"} },
+      schema: {
+      ${params}${body}response: { 200: ${schemaExport}, 400: errorResponse, 404: errorResponse${availability ? "" : ", 409: errorResponse"}${unauthorized} },
     },
   }, async (request, reply) => {
     const { ${availability ? "readStock" : "reserve"} } = options;
@@ -114,7 +115,22 @@ export function createInMemoryStockAdapter(initial: Readonly<Record<string, numb
 function compositionSource(moduleId, architecture) {
   const layer = architecture.layers;
   const dedicated = architecture.modules[moduleId].portsAndAdapters;
+  const authenticated = Boolean(architecture.fastify.options.jwt);
   const adapterPath = dedicated ? `../${layer.infrastructure}/adapters/in-memory-stock.ts` : `../${layer.infrastructure}/in-memory-stock.ts`;
+  const registrations = authenticated
+    ? `  await app.register(async function authenticatedInventoryScope(scope: FastifyInstance) {
+    scope.addHook("preHandler", async (request, reply) => {
+      try {
+        await request.jwtVerify();
+      } catch {
+        return reply.code(401).send({ statusCode: 401, error: "Unauthorized", message: "Authentication is required." });
+      }
+    });
+    await scope.register(stockAvailabilityPlugin, { readStock: (sku) => stock.getAvailableStock(sku) });
+    await scope.register(stockReservationPlugin, { reserve });
+  });`
+    : `  await app.register(stockAvailabilityPlugin, { readStock: (sku) => stock.getAvailableStock(sku) });
+  await app.register(stockReservationPlugin, { reserve });`;
   return `import type { FastifyInstance } from "fastify";
 import { stockAvailabilityPlugin } from "../${layer.presentation}/http/stock-availability.ts";
 import { stockReservationPlugin } from "../${layer.presentation}/http/stock-reservation.ts";
@@ -126,8 +142,7 @@ const initialStock: Readonly<Record<string, number>> = { "SKU-001": 24 };
 export default async function register${moduleId[0].toUpperCase() + moduleId.slice(1)}Module(app: FastifyInstance): Promise<void> {
   const stock = createInMemoryStockAdapter(initialStock);
   const reserve = createStockReservationUseCase(stock);
-  await app.register(stockAvailabilityPlugin, { readStock: (sku) => stock.getAvailableStock(sku) });
-  await app.register(stockReservationPlugin, { reserve });
+${registrations}
 }
 `;
 }
@@ -147,6 +162,10 @@ export function createInventoryServerEntries({ root, architecture, operations, c
   const moduleId = moduleIds[0];
   const dedicated = architecture.modules[moduleId]?.portsAndAdapters;
   if (typeof dedicated !== "boolean") throw new TypeError(`Inventory API module "${moduleId}" must declare its ports-and-adapters layout.`);
+  if (!architecture.fastify?.options) throw new TypeError("Inventory server generation requires complete Fastify HTTP options.");
+  if (architecture.modules[moduleId].storage !== "memory") {
+    throw new TypeError(`Inventory API module "${moduleId}" requires memory storage; the stock example does not generate a PostgreSQL adapter.`);
+  }
   const expectedSources = ["stock-availability.ts", "stock-reservation.ts"].map((filename) =>
     `${root}/${modulesRoot}/${moduleId}/${architecture.layers.presentation}/http/${filename}`);
   if (declared.some((operation, index) => operation.source !== expectedSources[index])) {
@@ -165,7 +184,8 @@ export function createInventoryServerEntries({ root, architecture, operations, c
 
   const entries = [];
   for (const [index, operation] of declared.entries()) {
-    entries.push({ ...generatedEntry(operation.source, routeSource(operation, contractsPackage, corePackage, index === 0 ? "availability" : "reservation"), "example"),
+    entries.push({ ...generatedEntry(operation.source, routeSource(operation, contractsPackage, corePackage,
+      index === 0 ? "availability" : "reservation", Boolean(architecture.fastify.options.jwt)), "example"),
       technical: false, module: "presentation", role: "presentation", owner: moduleId });
   }
   const modulePath = `${root}/${modulesRoot}/${moduleId}`;

@@ -75,7 +75,8 @@ describe("atomic selector execution evidence", () => {
     expect(result.map(({ status }) => status)).toEqual(["out-of-scope", "disabled", "unknown"]);
     expect(coverage({ ruleApplications: applications(["out-of-scope", "unknown"]) })[0].status).toBe("not-run");
     expect(coverage({ ruleApplications: applications(["out-of-scope", "applicable"]) })[0].status).toBe("not-run");
-    expect(coverage({ ruleApplications: applications(["out-of-scope"], ["src/features/other"]) })[0].status).toBe("not-run");
+    expect(coverage({ ruleApplications: applications(["out-of-scope"], ["src/features/other"]) })[0].status).toBe("out-of-scope");
+    expect(coverage({ ruleApplications: applications(["applicable"], ["src/features/other"]) })[0].status).toBe("out-of-scope");
   });
 
   it("carries application scope through the runtime coverage adapter", () => {

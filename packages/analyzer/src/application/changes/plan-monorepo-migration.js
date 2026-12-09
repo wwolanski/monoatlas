@@ -114,6 +114,7 @@ function rename(context, change) {
         app.units = app.units.map((id) => id === change.owner.id ? change.id : id);
         const units = app.architecture[app.profile.id === "node-server" ? "modules" : "features"];
         units[change.id] = units[change.owner.id]; delete units[change.owner.id];
+        app.units = Object.keys(units).sort();
         if (app.profile.id === "node-server") {
           const offset = source.workspace.root === "." ? 0 : source.workspace.root.length + 1;
           const { fastify } = app.architecture;

@@ -1,5 +1,6 @@
 import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
@@ -95,6 +96,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
   if (configState.kind !== "file") throw new TypeError("Package creation requires .repoatlas/config.yaml as a regular file.");
   const configuration = operations.loadConfigurationFiles(repositoryRoot);
   const { parsed } = configuration;
+  const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
   const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
     Array.isArray(application.architecture?.fastify?.openapiEvidence?.importedRoutes));
   const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection;
@@ -413,7 +415,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
     executable: false,
     change: structuredClone(change),
     scope: { kind: "package", packageId: change.packageId, workspaceId: change.workspaceId, module: "package", path: targetRoot },
-    targetContract,
+    targetContract: canonicalOrigin ? authorRepositoryConfiguration(targetContract) : targetContract,
     packageCreation,
     status: blockers.length ? "blocked" : tasks.length && operationsList.length ? "requires-work" : tasks.length ? "manual" : "reviewable",
     operations: operationsList,

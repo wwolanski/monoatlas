@@ -38,6 +38,6 @@ describe("package rule applications", () => {
       parameters: { activation: "domain" },
       target: { owner: "@acme/domain-kit", paths: [packageRole.path], selector: { role: ["domain"] }, excludedPaths: packageRole.excludedPaths } });
     expect(rootCoverage.rules[0].status).toBe("out-of-scope");
-    expect(nestedCoverage.rules[0].status).toBe("unavailable");
+    expect(nestedCoverage.rules[0].status).toBe("out-of-scope");
   });
 });

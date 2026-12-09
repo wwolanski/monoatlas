@@ -4,6 +4,8 @@ import path from "node:path";
 import { loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
+import { projectFastifyOptions } from "#src/infrastructure/generation/fastify-option-projection.js";
+import { projectServerRuntimeRegistration } from "#src/infrastructure/generation/server-runtime.js";
 import { contentFingerprint, observeArchitectureChange, observeChangePath, dependencyLiterals } from "#src/infrastructure/repository/change-observation.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 import { planMigrationReferences } from "#src/infrastructure/repository/migration-references.js";
@@ -84,6 +86,8 @@ export function createChangePlanningOperations() {
     planMonorepoMigrationReferences,
     contentFingerprint,
     createClientTestingSeed,
+    projectFastifyOptions,
+    projectServerRuntimeRegistration,
     planMigrationReferences,
     dependencyLiterals,
     repositoryLibraryIntegrations,

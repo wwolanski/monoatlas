@@ -70,6 +70,48 @@ describe("POS and WMS repository example", () => {
     }
   });
 
+  it("renders direct Inventory transport from the client transport and declared API CORS origin", () => {
+    const source = createPosWmsExample();
+    const api = source.applications.api;
+    const client = source.applications.client;
+    const architecture = api.architecture;
+    if (architecture?.profile !== "module-layered" || !architecture.fastify) throw new Error("Expected a layered HTTP API.");
+    const config: ReturnType<typeof createPosWmsExample> = { ...source, applications: { ...source.applications,
+      api: { ...api, architecture: { ...architecture, fastify: {
+        ...architecture.fastify, options: { ...architecture.fastify.options,
+        cors: { origin: { env: "WEB_ORIGIN" }, credentials: false, rejectInvalidOrigin: true } },
+      } } },
+      client: { ...client, transport: { api: "api", mode: "cors" } },
+    } };
+
+    const project = seed(config);
+    const files = new Map(project.entries.map(({ path, content }) => [path, content]));
+    const transport = [...files].find(([path, content]) => path.endsWith("/client.ts") && content?.includes("VITE_API_URL"))?.[1];
+    expect(transport).toContain("new URL(path, apiBaseUrl)");
+    expect(files.get("apps/client/vite.config.js")).not.toContain('proxy: { "/api"');
+    expect(files.get("apps/client/playwright.config.js")).toContain('"WEB_ORIGIN":"http://127.0.0.1:45173"');
+    expect(files.get("apps/client/playwright.config.js")).toContain('"VITE_API_URL":"http://127.0.0.1:43129"');
+  });
+
+  it("keeps Vite proxy transport when API CORS is enabled but the client selects proxy", () => {
+    const source = createPosWmsExample();
+    const api = source.applications.api;
+    const architecture = api.architecture;
+    if (architecture?.profile !== "module-layered" || !architecture.fastify) throw new Error("Expected a layered HTTP API.");
+    const config: ReturnType<typeof createPosWmsExample> = { ...source, applications: { ...source.applications, api: { ...api, architecture: {
+      ...architecture, fastify: { ...architecture.fastify, options: { ...architecture.fastify.options,
+        cors: { origin: { env: "WEB_ORIGIN" }, credentials: false, rejectInvalidOrigin: true } } },
+    } } } };
+
+    const project = seed(config);
+    const files = new Map(project.entries.map(({ path, content }) => [path, content]));
+    expect(config.applications.client.transport).toEqual({ api: "api", mode: "proxy" });
+    expect(files.get("apps/client/vite.config.js")).toContain('proxy: { "/api"');
+    expect(files.get("apps/client/playwright.config.js")).toContain('"API_PROXY_TARGET":"http://127.0.0.1:43129"');
+    expect(files.get("apps/client/playwright.config.js")).toContain('"WEB_ORIGIN":"http://127.0.0.1:45173"');
+    expect([...files.values()].filter((content) => typeof content === "string").some((content) => content.includes("VITE_API_URL"))).toBe(false);
+  });
+
   it("keeps ordinary API additions and client architecture edits renderable", () => {
     let config = createPosWmsExample();
     config = updateRepositoryUnits(config, "api", [...config.applications.api.units, "billing"]);
@@ -87,7 +129,7 @@ describe("POS and WMS repository example", () => {
     const architecture = api.architecture;
     if (architecture?.profile !== "module-layered") throw new Error("Expected a layered API.");
     config = { ...config, applications: { ...config.applications, api: { ...api, architecture: {
-      ...architecture, modules: { ...architecture.modules, inventory: { portsAndAdapters: false } },
+      ...architecture, modules: { ...architecture.modules, inventory: { ...architecture.modules.inventory, portsAndAdapters: false } },
     } } } };
     const files = seed(config).entries.filter(({ kind }) => kind === "file");
     expect(files.find(({ path }) => path === "apps/client/src/features/inventory/index.ts")?.content).toContain("StockReservationScreen");
@@ -96,13 +138,12 @@ describe("POS and WMS repository example", () => {
     expect(files.some(({ path }) => path.endsWith("inventory/infrastructure/in-memory-stock.ts"))).toBe(true);
   });
 
-  it("reports an unsupported system edit before the preview can export misleading source", () => {
+  it("rejects the removed system scaffolding field before preview export", () => {
     const config = createPosWmsExample();
     const system = config.system!;
     expect(() => seed(updateRepositoryChoice(config, "client", "inventory", "extensions", "backend-integration", false))).toThrow("backend-integration");
-    expect(() => seed({ ...config, system: { ...system, scaffolding: {
-      ...system.scaffolding!, persistence: "postgres",
-    } } })).toThrow("system.scaffolding.persistence");
+    const legacySystem = { ...system, scaffolding: { persistence: "postgres" } } as unknown as typeof system;
+    expect(() => seed({ ...config, system: legacySystem })).toThrow("scaffolding");
   });
 
   it.each([false, true])("keeps the standalone stock example usable for a custom feature (ports %s)", (enabled) => {

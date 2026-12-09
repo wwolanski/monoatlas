@@ -13,7 +13,7 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 
-import { createActiveClientSeedDesign, readRepositoryDesign, setSwitchState } from "./helpers.js";
+import { createActiveClientSeedDesign, ownerArchitectureEntries, projectActiveClientSeedArchitecture, readRepositoryDesign, setSwitchState } from "./helpers.js";
 
 const STRUCTURE_URL = "/structure";
 const RULES_URL = "/rules";
@@ -186,7 +186,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    const reference = createReferenceArchitecture({ architecture: projectActiveClientSeedArchitecture(design), paths: design.paths, featureName: "orders" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-engine"))
       .toMatchObject({ value: "react", active: true, source: "feature" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-binding"))
@@ -341,7 +341,7 @@ test.describe("repository structure explorer", () => {
     const design = createActiveClientSeedDesign(repositoryConfig);
     expect(design.architecture.features.orders.decisions["ui-state-engine"]).toBe("zustand");
     expect(design.architecture.features.orders.decisions["ui-state-subscriptions"]).toBe("atomic");
-    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    const reference = createReferenceArchitecture({ architecture: projectActiveClientSeedArchitecture(design), paths: design.paths, featureName: "orders" });
     expect(reference.decisionRecord.find(({ id }) => id === "ui-state-selectors"))
       .toMatchObject({ value: "directory", active: true });
 
@@ -423,7 +423,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    const reference = createReferenceArchitecture({ architecture: projectActiveClientSeedArchitecture(design), paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions).toMatchObject({
       "ui-model": "colocated",
       "ui-model-mappers": "colocated",
@@ -457,7 +457,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    const reference = createReferenceArchitecture({ architecture: design.architecture, paths: design.paths, featureName: "orders" });
+    const reference = createReferenceArchitecture({ architecture: projectActiveClientSeedArchitecture(design), paths: design.paths, featureName: "orders" });
     expect(design.architecture.features.orders.decisions).toMatchObject({
       "ui-local-state": "components-and-hooks",
       "ui-state-engine": "zustand",
@@ -632,7 +632,7 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.repository-design/v1"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.repository-design/v2"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"backend-integration": {');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"preset": "simple"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"api-operations": "read-write"');
@@ -748,7 +748,7 @@ test.describe("repository structure explorer", () => {
     await inspector.getByRole("tab", { name: "Decisions", exact: true }).click();
     await selectConfigurationCategory(page, "Application");
     await expect(configuration).toContainText("Use-case organization");
-    await expect(inspector).toContainText("Blueprint default");
+    await expect(inspector).toContainText("Feature override");
     await selectConfigurationCategory(page, "Project");
     await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
     await expect(explorer.getByRole("heading", { name: "Repository structure", level: 1 })).toBeVisible();
@@ -919,7 +919,7 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("button", { name: "Preview seed" }).click();
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
-    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.repository-design/v1"');
+    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.repository-design/v2"');
     await expect(seedDialog).toContainText('"billing"');
     await expect(seedDialog).toContainText('"backend-integration": true');
     await expect(seedDialog).toContainText('"api-contracts": "dto"');
@@ -1005,7 +1005,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    expect(design.featureNames).toEqual(["billing", "orders"]);
+    expect(Object.keys(design.architecture.features)).toEqual(["billing", "orders"]);
     expect(design.applications.client).toMatchObject({ kind: "react-client", root: "client", testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } });
     expect(design.selection.excluded).toContainEqual({ nodeId: "feature.storage-file", owner: "orders" });
     expect(design.selection.examples).toContainEqual({ id: "inventory-reservation", owner: "billing" });
@@ -1095,13 +1095,16 @@ test.describe("repository structure explorer", () => {
     await dialog.getByRole("button", { name: "Download design JSON" }).click();
     const download = await downloadPromise;
     const { document, config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
+    expect(document.config.architectureVersion).toBe(2);
+    expect(document.config.applications.client.profile.id).toBe("react-client");
+    expect(ownerArchitectureEntries(document.config.applications.client, "features")).toHaveProperty("orders");
     const design = createActiveClientSeedDesign(repositoryConfig);
     await dialog.getByText("Run from the terminal", { exact: true }).click();
     const command = await dialog.getByTestId("seed-command-preview").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
     expect(JSON.parse(commandDesign)).toEqual(document);
-    expect(design.runtime).toBe("react-vite");
-    expect(design.featureNames).toEqual(["orders"]);
+    expect(design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(Object.keys(design.architecture.features)).toEqual(["orders"]);
     expect(design.architecture.blueprint).toBe("feature-layered");
 
     await page.keyboard.press("Escape");
@@ -1126,7 +1129,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    expect(design.runtime).toBe("react-vite");
+    expect(design.apiVersion).toBe("repoatlas.seed-design/v2");
     expect(design.architecture.features.orders.decisions["server-cache-library"]).toBe("tanstack-query");
     expect(design.architecture.extensions["client-state"]).not.toBe(true);
     expect(design.selection.examples).toEqual([]);

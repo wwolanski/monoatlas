@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createServerArchitecture, getRepositoryModelReference, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, getDisabledHttpRuntimeOptions, getRepositoryModelReference, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
@@ -43,6 +43,7 @@ function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
       version: 1,
       registration,
       entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
+      options: { ...getDisabledHttpRuntimeOptions(), ...app.httpOptions },
       modules: { orders: "src/modules/orders/register-http.ts" },
       autoloadEntries: registration === "autoload" ? ["src/modules/orders/register-http.ts"] : [],
       routes: routeContracts,
@@ -188,11 +189,14 @@ describe("workspace Fastify analysis", () => {
       location: expect.objectContaining({ file: "services/api/src/modules/orders/presentation/routes.ts" }) }));
   });
 
-  it("keeps matching unit IDs isolated across server applications", () => {
+  it("keeps matching unit IDs and different limiter declarations isolated across server applications", () => {
+    const assemblySource = 'import Fastify from "fastify";\nimport rateLimit from "@fastify/rate-limit";\n' +
+      'import routes from "../../modules/orders/register-http.js";\n' +
+      'export function buildApp() { const app = Fastify(); app.register(rateLimit, { max: 4, timeWindow: 1000 }); app.register(routes); return app; }\n';
     const workspace = makeWorkspace({ apps: [
-      { id: "api", root: "services/api", routeSource:
+      { id: "api", root: "services/api", assemblySource, httpOptions: { rateLimit: { max: 4, timeWindowMs: 1000 } }, routeSource:
         'import type { FastifyInstance } from "fastify";\nexport default async function routes(app: FastifyInstance) { app.post("/orders/:id", (request, reply) => reply.send({})); }\n' },
-      { id: "worker", root: "services/worker", routeSource:
+      { id: "worker", root: "services/worker", assemblySource, httpOptions: { rateLimit: { max: 8, timeWindowMs: 1000 } }, routeSource:
         'import type { FastifyInstance } from "fastify";\nexport default async function routes(app: FastifyInstance) { app.post("/orders/:id", (request, reply) => reply.send({})); }\n' },
     ] });
     const result = workspace.run();
@@ -204,6 +208,11 @@ describe("workspace Fastify analysis", () => {
       .toEqual(["services/worker/src/modules/orders/presentation/routes.ts"]);
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "HTTP-002").map(({ location }) => location.file).sort())
       .toEqual(["services/api/src/modules/orders/presentation/routes.ts", "services/worker/src/modules/orders/presentation/routes.ts"]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "HTTP-014").map(({ location }) => location.file))
+      .toEqual(["services/worker/src/app/assembly/index.ts"]);
+    const limiterExecutions = result.execution.filter(({ ruleId }) => ruleId === "HTTP-014");
+    expect(limiterExecutions.map(({ owner }) => owner.applicationId).sort()).toEqual(["api", "worker"]);
+    expect(new Set(limiterExecutions.map(({ ruleApplicationId }) => ruleApplicationId)).size).toBe(2);
   });
 
   it("checks declared autoload discovery against explicit Knip workspace entries", () => {
@@ -242,7 +251,7 @@ describe("workspace Fastify analysis", () => {
     const activeContracts = getRepositoryModelReference(workspace.config).applications[0].ruleApplications
       .filter(({ ruleId }) => ruleId === "HTTP-002");
     expect(activeContracts.map(({ target }) => target.paths), JSON.stringify(activeContracts)).toEqual(
-      [expect.arrayContaining([dynamicPath, knownPath])]);
+      [[dynamicPath], [knownPath]]);
     const result = workspace.run();
     expect(result.diagnostics.filter(({ ruleId }) => ruleId === "HTTP-002").map(({ location }) => location.file))
       .toEqual([knownPath]);

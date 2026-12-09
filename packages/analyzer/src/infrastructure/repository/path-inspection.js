@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { readRepositoryConfig } from "#src/infrastructure/configuration/load-config.js";
 import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/infrastructure/repository/inspect-path.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
@@ -16,8 +17,10 @@ export function observeInspectionTarget({ root, target }) {
   if (configExistence.exists && configExistence.kind !== "file") {
     throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);
   }
-  const { directory, parsed } = readRepositoryConfig(repositoryRoot);
-  return { repositoryRoot, absoluteTarget, existence, directory, parsed, relativePath: path.relative(repositoryRoot, absoluteTarget).split(path.sep).join("/") || "." };
+  const { directory, parsed, authored } = readRepositoryConfig(repositoryRoot);
+  return { repositoryRoot, absoluteTarget, existence, directory, parsed,
+    ...(hasAuthoredArchitecture(authored) ? { ownerConfigurationVersion: authored.architectureVersion } : {}),
+    relativePath: path.relative(repositoryRoot, absoluteTarget).split(path.sep).join("/") || "." };
 }
 
 /** Inspect declared role directories only; a file with a role's name is insufficient. */

@@ -34,6 +34,12 @@ packageDeclaration.properties.scaffolding = object({ examples: { type: "boolean"
 // A contract is explicit when present; readers never synthesize a blueprint.
 packageDeclaration.properties.contract = packageContract;
 
+export const architectureConfigSchemas = Object.freeze({
+  "react-client": architectureConfigSchema,
+  "node-server": serverArchitectureSchema,
+  package: packageDeclaration,
+});
+
 export const repositoryModelConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "RepoAtlas explicit repository configuration",
@@ -56,6 +62,7 @@ export const repositoryModelConfigSchema = {
   }),
 };
 repositoryModelConfigSchema.properties.system = repositorySystemSchema;
+repositoryModelConfigSchema.properties.applications.additionalProperties.properties.transport = object({ api: id, mode: { enum: ["proxy", "cors"] } });
 // Technical owners use the same workspace boundaries without inventing npm manifests.
 repositoryModelConfigSchema.properties.technical = record(object({ workspaceId: id, language: text, reason: text }));
 repositoryModelConfigSchema.properties.testingSystem = testingSystemConfigSchema;

@@ -20,7 +20,7 @@ export function generatedTestSuite({ id, owner, kind, runner, runnerVersion, cwd
 }
 
 /** Publish the seed's explicit owner mirror and gate every generated primary suite. */
-export function generatedTestingSystem(config, suites, sourceRootsByOwner = {}) {
+export function generatedTestingSystem(config, suites, sourceRootsByOwner = {}, requirements = []) {
   // Seed projections can intentionally contain a staged architecture delta
   // (for example a new feature) that is not yet reflected in the owner list.
   // Test ownership needs only identity and physical roots, so do not reject
@@ -42,5 +42,5 @@ export function generatedTestingSystem(config, suites, sourceRootsByOwner = {}) 
     gates: primary.length ? [{ id: "generated-primary", requiredSuites: primary,
       scopeOwners, requiredCapabilities: commonCapabilities,
       policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }] : [],
-    requirements: [], quarantine: [], deviations: [] });
+    requirements, quarantine: [], deviations: [] });
 }

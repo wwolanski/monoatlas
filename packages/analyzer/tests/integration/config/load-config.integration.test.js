@@ -15,7 +15,7 @@ import { parse, stringify } from "yaml";
 
 import { readConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
-import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -51,6 +51,35 @@ function packageFixture() {
 }
 
 describe("physical repository configuration files", () => {
+  it("retains the canonical owner architecture version in the resolved runtime configuration", () => {
+    const root = writeConfig(authorRepositoryConfiguration(packageFixture()));
+    expect(loadConfig(root).ownerConfigurationVersion).toBe(2);
+  });
+
+  it("loads canonical owner choices and patches their authored paths through included YAML", () => {
+    const authored = authorRepositoryConfiguration(packageFixture());
+    const { packages, ...rootContract } = authored;
+    const sources = {
+      ".repoatlas/config.yaml": `# canonical choices stay at the repository boundary\n${stringify(rootContract)}packages: !include config/packages.yaml\n`,
+      ".repoatlas/config/packages.yaml": `# package declarations remain in their owning fragment\n${stringify(packages)}`,
+    };
+    const loaded = readConfigurationFiles((file) => sources[file]);
+
+    expect(loaded.authored).toMatchObject({ architectureVersion: 2, packages: { phaser: { architecture: { extensions: { "type-locality": true } } } } });
+    expect(loaded.parsed).toStrictEqual(packageFixture());
+    const target = structuredClone(loaded.parsed);
+    target.packages.phaser.policy.typeLocality = false;
+
+    const writes = patchConfigurationFiles(loaded, target);
+
+    expect(writes.map(({ path }) => path)).toEqual([".repoatlas/config/packages.yaml"]);
+    expect(writes[0].contents).toContain("# package declarations remain in their owning fragment");
+    expect(writes[0].contents).toContain("type-locality: false");
+    const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
+    expect(patched.parsed).toStrictEqual(target);
+    expect(patched.authored.packages.phaser.architecture.extensions["type-locality"]).toBe(false);
+  });
+
   it("assembles nested fragments before resolving the unchanged explicit contract", () => {
     const config = packageFixture();
     const root = writeConfig(config);

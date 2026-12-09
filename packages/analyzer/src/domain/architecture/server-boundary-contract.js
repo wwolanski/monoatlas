@@ -2,6 +2,7 @@ import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-c
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/domain/architecture/server-runtime-contract.js";
+import { serverStorageRuleIds } from "#src/domain/architecture/server-storage-contract.js";
 import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
 
 // Fixed meanings are owned by registry. This catalog owns server activation and paths.
@@ -13,15 +14,15 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds, ...serverRuntimeRuleIds])]);
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
 
 /** Executable applications and inspection derive their activation from this one catalog. */
 export function serverRuleApplications(app) {
   const entries = [];
-  const add = (ruleId, paths, unit = null, activation = "module-layered", filePresence = false) => entries.push({ ruleId, paths,
+  const add = (ruleId, paths, unit = null, activation = "module-layered", filePresence = false, module) => entries.push({ ruleId, paths,
     activation, repositoryOwner: unit?.owner ?? app.owner,
     repositoryScope: unit ? { kind: "business-unit", applicationId: app.id, unitId: unit.id } : { kind: "application", applicationId: app.id },
-    ...(filePresence ? { filePresence: true } : {}) });
+    ...(filePresence ? { filePresence: true } : {}), ...(module ? { module } : {}) });
   for (const unit of app.units) {
     for (const [role, rules] of Object.entries(roleRules)) for (const ruleId of rules) add(ruleId, [`${unit.path}/${app.roles[role]}`], unit, role);
     for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-053"]) add(ruleId, [unit.path], unit);
@@ -33,15 +34,30 @@ export function serverRuleApplications(app) {
       add("BOUNDARY-041", ["api", "storage"].map((part) => `${unit.path}/${app.roles.infrastructure}/${part}`), unit, "ports-and-adapters");
       add("API-006", [`${unit.path}/${app.roles.infrastructure}/adapters`], unit, "ports-and-adapters");
     }
+    const storage = app.architecture.modules[unit.id].storage;
+    if (storage !== undefined) entries.push({ ruleId: "SERVER-003", paths: [unit.path], activation: "module-storage",
+      parameters: { storage }, module: "storage", affects: [app.roles.composition], repositoryOwner: unit.owner ?? app.owner,
+      repositoryScope: { kind: "business-unit", applicationId: app.id, unitId: unit.id } });
   }
   for (const unitId of Object.keys(app.architecture.fastify?.modules ?? {})) {
     const unit = app.units.find((candidate) => candidate.id === unitId);
-    if (unit) add("BOUNDARY-058", [`${unit.path}/register-http.ts`], unit, "declared-http-registration", true);
+    if (unit) add("BOUNDARY-058", [`${unit.path}/register-http.ts`], unit, "declared-http-registration", true, "http");
   }
   for (const ruleId of ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-051", "BOUNDARY-056", "TEST-001"]) add(ruleId, [app.paths.source, app.paths.tests]);
   if (app.units.some((unit) => app.architecture.modules[unit.id].portsAndAdapters)) add("BOUNDARY-042", [app.paths.source, app.paths.tests], null, "ports-and-adapters");
   for (const ruleId of ["BOUNDARY-020", "BOUNDARY-052"]) add(ruleId, [app.paths.shared]);
   if (app.units.length > 1) add("DEPS-005", [app.paths.units]);
+  const logging = app.architecture.logging;
+  if (logging?.requests === true) {
+    const factory = app.architecture.fastify?.entry?.file;
+    const path = factory ? app.root === "." ? factory : `${app.root}/${factory}` : app.paths.source;
+    entries.push({ ruleId: "HTTP-034", paths: [path], activation: "application-logging",
+      parameters: { activation: "application-logging" }, module: "logging", affects: ["app-assembly"],
+      repositoryOwner: app.owner, repositoryScope: { kind: "application", applicationId: app.id } });
+    if (logging.redact?.length) entries.push({ ruleId: "HTTP-035", paths: [path], activation: "application-logging",
+      parameters: { activation: "application-logging", redact: logging.redact }, module: "logging", affects: ["app-assembly"],
+      repositoryOwner: app.owner, repositoryScope: { kind: "application", applicationId: app.id } });
+  }
   return [...entries, ...fastifyRuleApplications(app), ...serverRuntimeRuleApplications(app)];
 }
 

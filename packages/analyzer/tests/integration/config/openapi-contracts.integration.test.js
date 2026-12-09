@@ -11,10 +11,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { parseDocument } from "yaml";
+import { parse, parseDocument } from "yaml";
 
-import { loadConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
+import { loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { resolveOpenApiContracts } from "#src/infrastructure/configuration/openapi-contracts.js";
+import { authorRepositoryConfiguration, getDisabledHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 
@@ -38,7 +41,8 @@ function configuration(openapi, routes = []) {
       workspaceId: "api",
       architecture: {
         directories: { source: "src" },
-        fastify: { routes, openapi },
+        fastify: { version: 1, registration: "explicit", entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+          modules: {}, autoloadEntries: [], routes, openapi, options: getDisabledHttpRuntimeOptions() },
       },
     } },
   };
@@ -80,6 +84,49 @@ afterEach(() => {
 });
 
 describe("OpenAPI Fastify contract input", () => {
+  it("round-trips canonical OpenAPI choices without persisting imported route evidence", () => {
+    const root = repository();
+    const config = repositoryModelConfig({
+      apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }],
+      packages: [], unmanaged: [],
+    });
+    config.applications.api.architecture.fastify = {
+      version: 1,
+      registration: "explicit",
+      options: getDisabledHttpRuntimeOptions(),
+      entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+      modules: { orders: "src/modules/orders/register-http.ts" },
+      autoloadEntries: [],
+      routes: [],
+      openapi: mappings(),
+    };
+    const authored = authorRepositoryConfiguration(config);
+    const configPath = path.join(root, ".repoatlas/config.yaml");
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify(authored));
+    const specPath = path.join(root, "services/api/openapi/api.yaml");
+    fs.mkdirSync(path.dirname(specPath), { recursive: true });
+    fs.writeFileSync(specPath, JSON.stringify(document("3.1.1")));
+
+    const loaded = loadConfigurationFiles(root);
+    const target = structuredClone(loaded.parsed);
+    const manual = { file: "src/modules/orders/presentation/routes.ts", kind: "business", method: "GET", url: "/health",
+      body: false, query: false, success: [], errors: [] };
+    target.applications.api.architecture.fastify.routes.push(manual);
+    const writes = patchConfigurationFiles(loaded, target);
+
+    expect(writes.map(({ path: file }) => file)).toEqual([".repoatlas/config.yaml"]);
+    const persisted = parse(writes[0].contents);
+    const authoredHttp = persisted.applications.api.architecture.extensions.http;
+    expect(authoredHttp.decisions["openapi-import"]).toEqual(mappings());
+    expect(authoredHttp.openapiEvidence).toBeUndefined();
+    expect(authoredHttp.routes).toEqual([manual]);
+    const updated = readConfigurationFiles((file) => file === ".repoatlas/config.yaml" ? writes[0].contents : undefined, { root });
+    expect(updated.parsed.applications.api.architecture.fastify.routes.map(({ url }) => url)).toEqual(["/health", "/orders/:orderId"]);
+    expect(updated.parsed.applications.api.architecture.fastify.routes[0]).toEqual(manual);
+    expect(updated.authored.applications.api.architecture.extensions.http.openapiEvidence).toBeUndefined();
+  });
+
   it.each(["3.0.3", "3.1.1"])("imports OpenAPI %s request and exact response requirements", (version) => {
     const root = repository();
     write(root, "openapi/api.yaml", JSON.stringify(document(version)));

@@ -17,7 +17,7 @@ import { parse, parseDocument, stringify } from "yaml";
 
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -46,7 +46,7 @@ function write(root, relative, contents) {
   return target;
 }
 
-function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false } = {}) {
+function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false, canonical = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-creation-"));
   roots.push(root);
   const config = repositoryModelConfig({
@@ -76,7 +76,7 @@ function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false
       deviations: [],
     };
   }
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".repoatlas/config.yaml", stringify(canonical ? authorRepositoryConfiguration(config) : config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, workspaces }, null, 2)}\n`);
   write(root, "apps/storefront/package.json", `${JSON.stringify({ name: "@shop/storefront", private: true }, null, 2)}\n`);
   write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: [{ path: "./apps/storefront" }] }, null, 2)}\n`);
@@ -153,6 +153,24 @@ describe("package blueprint matrix", () => {
 });
 
 describe("add-package change planning", () => {
+  it("returns and applies an owner-shaped target for canonical repository configuration", () => {
+    const root = fixture({ canonical: true });
+    const planned = plan(root, { examples: false, consumers: [] });
+
+    expect(planned.targetContract.architectureVersion).toBe(2);
+    expect(planned.targetContract.packages.money.architecture).toMatchObject({
+      extensions: { "package-policy": true, "public-imports": true, "type-locality": false },
+      decisions: { layout: expect.any(String), contract: expect.objectContaining({ kind: "pure" }) },
+    });
+    expect(planned.targetContract.packages.money).not.toHaveProperty("policy");
+    expect(validateRepositoryChangePlan({ root, plan: planned }).valid).toBe(true);
+    const configStep = makeSteps(root, planned).find(({ path: target }) => target === ".repoatlas/config.yaml");
+    const after = parse(configStep.after);
+    expect(after.architectureVersion).toBe(2);
+    expect(after.packages.money.architecture.extensions["package-policy"]).toBe(true);
+    expect(after.packages.money.architecture.decisions.contract.kind).toBe("pure");
+  });
+
   it.each(["pure", "contracts", "browser", "node", "tooling"])("renders the %s contract and public files", (blueprint) => {
     const root = fixture();
     const planned = plan(root, { blueprint });

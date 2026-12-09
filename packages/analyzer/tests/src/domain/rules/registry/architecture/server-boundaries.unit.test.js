@@ -24,7 +24,7 @@ describe("independent server boundary requirements", () => {
       expect.objectContaining({ path: "applications.<id>.architecture", role: "requirement-activation" }),
       expect.objectContaining({ path: "serverArchitecture.imports", role: "checker-facts" }),
     ]));
-    expect(inputs("BOUNDARY-051").map(({ path }) => path)).not.toContain("applications.<id>.architecture.fastify.modules");
+    expect(inputs("BOUNDARY-051").map(({ path }) => path)).not.toContain("applications.<id>.architecture.extensions.http.modules");
     expect(inputs("BOUNDARY-051").map(({ path }) => path)).not.toContain("serverArchitecture.imports.importedNames");
 
     expect(inputs("BOUNDARY-057")).toEqual(expect.arrayContaining([
@@ -36,7 +36,7 @@ describe("independent server boundary requirements", () => {
       .not.toContain("index.ts");
 
     expect(inputs("BOUNDARY-058")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ path: "applications.<id>.architecture.fastify.modules", role: "requirement-activation" }),
+      expect.objectContaining({ path: "applications.<id>.architecture.extensions.http.modules", role: "requirement-activation" }),
       expect.objectContaining({ path: "serverArchitecture.files", role: "checker-facts" }),
     ]));
     expect(inputs("BOUNDARY-058").map(({ path }) => path)).not.toContain("serverArchitecture.imports/effects");

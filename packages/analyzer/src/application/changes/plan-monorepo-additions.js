@@ -1,6 +1,8 @@
 import { createMonorepoPlanContext, finishMonorepoPlan } from "#src/application/changes/monorepo-plan.js";
 import { addTestingOwnerScope } from "#src/application/changes/testing-owner-scope.js";
+import { getDisabledHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
 import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
+import { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
 import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
 const configPath = ".repoatlas/config.yaml";
@@ -219,7 +221,9 @@ function planServer(context, change, operations) {
   const configEntry = project.entries.find((entry) => entry.path === configPath && entry.kind === "file");
   const knipEntry = project.entries.find((entry) => entry.path === ".repoatlas/knip.json" && entry.kind === "file");
   if (!configEntry || !knipEntry) throw new TypeError("The server seed renderer must include its complete config and Knip workspace declarations.");
-  const generatedConfig = jsonObject(configEntry.content, configPath);
+  const generatedConfig = readRepositoryConfiguration(jsonObject(configEntry.content, configPath));
+  const generatedApplication = generatedConfig.applications[design.applicationId];
+  if (!generatedApplication) throw new TypeError("The server seed renderer must declare the requested application.");
   const generatedKnip = jsonObject(knipEntry.content, ".repoatlas/knip.json");
   checkServerCollisions(context, design, name);
   const rootState = context.observe(design.root);
@@ -231,7 +235,7 @@ function planServer(context, change, operations) {
     return finishMonorepoPlan(context, {
       change,
       scope: { kind: "application", application: design.applicationId, module: null, path: design.root },
-      summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: design.units },
+      summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: generatedApplication.units },
     });
   }
 
@@ -239,7 +243,7 @@ function planServer(context, change, operations) {
     context.target.workspaces[design.applicationId] = structuredClone(generatedConfig.workspaces[design.applicationId]);
   }
   if (!Object.hasOwn(context.target.applications, design.applicationId)) {
-    context.target.applications[design.applicationId] = structuredClone(generatedConfig.applications[design.applicationId]);
+    context.target.applications[design.applicationId] = structuredClone(generatedApplication);
   }
   addTestingOwnerScope(context.target, { owner: `application:${design.applicationId}`,
     generatedSystem: generatedConfig.testingSystem });
@@ -269,7 +273,7 @@ function planServer(context, change, operations) {
   return finishMonorepoPlan(context, {
     change,
     scope: { kind: "application", application: design.applicationId, module: null, path: design.root },
-    summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: design.units },
+    summary: { kind: "add-server", application: design.applicationId, name, root: design.root, units: generatedApplication.units },
   });
 }
 
@@ -317,6 +321,9 @@ function planModule(context, change, operations) {
     starters: change.starters,
     example: false,
     http: Boolean(application.architecture.fastify),
+    httpOptions: structuredClone(application.architecture.fastify?.options ?? {
+      ...getDisabledHttpRuntimeOptions(), openapiExport: { artifact: "dist/openapi.json" },
+    }),
     schedule: false,
     workers: false,
     registration: application.architecture.fastify?.registration ?? "explicit",

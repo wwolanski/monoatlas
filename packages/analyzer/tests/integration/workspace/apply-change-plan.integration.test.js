@@ -94,14 +94,14 @@ describe("applying a reviewed repository change plan", () => {
     const stale = await applyRepositoryChangePlan({ root, plan, dryRun: true });
     expect(stale).toMatchObject({ ok: false });
     expect(stale.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
-    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.units).not.toContain("billing");
+    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.architecture.features).not.toHaveProperty("billing");
 
     const currentPlan = planFor(root);
     const result = await applyRepositoryChangePlan({ root, plan: currentPlan });
     expect(result).toMatchObject({ ok: true, status: "completed" });
     expect(fs.readFileSync(configPath, "utf8")).toContain("applications: !include config/applications.yaml");
     expect(fs.readFileSync(configPath, "utf8")).toContain("tooling: !include config/tooling.yaml");
-    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.units).toContain("billing");
+    expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
   }, 30000);
 
@@ -135,7 +135,6 @@ describe("applying a reviewed repository change plan", () => {
     expect(result.verification.diagnostics.filter((entry) => entry.ruleId !== "DEAD-001")).toEqual([]);
     const appliedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
     const expectedConfig = parse(config);
-    expectedConfig.applications.client.units.push("billing");
     expectedConfig.applications.client.architecture.features.billing = plan.targetContract.applications.client.architecture.features.billing;
     expect(appliedConfig).toEqual(expectedConfig);
     expect(appliedConfig.applications.client.architecture.features).toHaveProperty("billing");

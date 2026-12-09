@@ -2,11 +2,17 @@ import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 
 import {
+  authoredRepositoryConfigSchema,
+  authorRepositoryConfiguration,
   createRepositoryDesign,
+  createServerHttp,
+  createServerSchedule,
   getRepositoryModelReference,
   inspectRepositoryModelPath,
   inspectRepositoryModelReference,
+  previewRepositoryHttpRuntimeOptions,
   readRepositoryDesign,
+  readRepositoryConfiguration,
   repositoryModelConfigSchema,
   resolveRepositoryModel,
   resolveRepositoryOwner,
@@ -22,6 +28,145 @@ const invalid = (config, code, field) => {
 };
 
 describe("explicit repository ownership model", () => {
+  it("round-trips the same authored owner convention across React, Node and packages", () => {
+    const config = repositoryModelConfig();
+    const api = config.applications.api.architecture;
+    api.fastify = createServerHttp(api);
+    api.fastify.options.rateLimit = { max: 4, timeWindowMs: 2000 };
+    api.schedule = createServerSchedule(api);
+    api.modules.orders.storage = "memory";
+    config.applications.storefront.transport = { api: "api", mode: "proxy" };
+    config.packages.domain.policy.layout = "auto";
+
+    const authored = authorRepositoryConfiguration(config);
+    expect(authored.architectureVersion).toBe(2);
+    expect(authored.applications.storefront).not.toHaveProperty("units");
+    expect(authored.applications.api).not.toHaveProperty("units");
+    expect(authored.applications.storefront.architecture).toMatchObject({
+      decisions: { transport: { api: "api", mode: "proxy" } },
+      features: { orders: { extensions: { "ports-and-adapters": false } } },
+    });
+    expect(authored.applications.api.architecture.directories.modules).toBe("src/modules");
+    expect(authored.applications.api.architecture).toMatchObject({ modules: { orders: {
+      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory" },
+    } }, extensions: { schedule: { jobs: [] }, http: { engine: "fastify", decisions: { "rate-limit": { max: 4, timeWindowMs: 2000 } } } } });
+    expect(authored.packages.domain.architecture).toMatchObject({ extensions: { "package-policy": true }, decisions: { layout: "auto", contract: null } });
+    expect(readRepositoryConfiguration(authored)).toEqual(config);
+    expect(resolveRepositoryModel(authored)).toEqual(resolveRepositoryModel(config));
+    expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
+    expect(createRepositoryDesign(config)).toMatchObject({ apiVersion: "repoatlas.repository-design/v2", config: authored });
+  });
+
+  it("keeps design fingerprints stable when feature and module maps are serialized in a different key order", () => {
+    const config = repositoryModelConfig({
+      apps: [{ id: "client", workspaceId: "client", root: "client", units: ["returns", "billing"] }],
+      servers: [{ id: "api", workspaceId: "api", root: "api", units: ["orders", "billing"] }],
+      packages: [], unmanaged: [],
+    });
+    const design = createRepositoryDesign(config);
+    const { client, api } = design.config.applications;
+    client.architecture.features = Object.fromEntries(Object.entries(client.architecture.features).reverse());
+    api.architecture.modules = Object.fromEntries(Object.entries(api.architecture.modules).reverse());
+    const projected = readRepositoryDesign(JSON.parse(JSON.stringify(design)));
+    expect(projected.applications.client.units).toEqual(["billing", "returns"]);
+    expect(projected.applications.api.units).toEqual(["billing", "orders"]);
+  });
+
+  it("projects canonical owner choice IDs and source paths across colliding application and package identities", () => {
+    const config = repositoryModelConfig({ apps: [],
+      servers: [{ id: "api", workspaceId: "api-server", root: "services/api", units: ["orders"] }],
+      packages: [{ id: "api", workspaceId: "api-package", root: "packages/api", name: "@example/api", capabilities: ["node"] }],
+      unmanaged: [] });
+    const architecture = config.applications.api.architecture;
+    architecture.fastify = createServerHttp(architecture);
+    architecture.fastify.options.rateLimit = { max: 4, timeWindowMs: 2000 };
+    const authored = authorRepositoryConfiguration(config);
+    const reference = getRepositoryModelReference(authored);
+    const server = reference.applications.find(({ id }) => id === "api");
+    const pkg = reference.packages.find(({ id }) => id === "api");
+    expect(server.ownerChoices).toMatchObject({ apiVersion: "repoatlas.owner-architecture-choices/v1",
+      owner: { kind: "application", applicationId: "api", workspaceId: "api-server" } });
+    expect(server.ownerChoices.choices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "extension", id: "http", value: expect.objectContaining({ engine: "fastify" }),
+        path: "applications.api.architecture.extensions.http", source: { kind: "repository-configuration",
+          path: "applications.api.architecture.extensions.http", declared: true } }),
+      expect.objectContaining({ kind: "decision", id: "rate-limit", value: { max: 4, timeWindowMs: 2000 },
+        path: "applications.api.architecture.extensions.http.decisions.rate-limit" }),
+      expect.objectContaining({ kind: "extension", id: "ports-and-adapters",
+        owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api-server" } }),
+    ]));
+    expect(pkg.ownerChoices).toMatchObject({ owner: { kind: "package", packageId: "api", workspaceId: "api-package" } });
+    expect(pkg.ownerChoices.choices).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "extension", id: "package-policy", value: true }),
+      expect.objectContaining({ kind: "decision", id: "layout" }),
+      expect.objectContaining({ kind: "decision", id: "contract", value: null,
+        path: "packages.api.architecture.decisions.contract", source: expect.objectContaining({ declared: true }) }),
+    ]));
+
+    const inspection = inspectRepositoryModelPath(authored, "services/api/src/modules/orders/application/service.ts");
+    expect(inspection.options.decisions[0].id).toBe("ports-and-adapters");
+    expect(inspection.ownerChoices.choices.find(({ id }) => id === "ports-and-adapters")).toMatchObject({
+      path: "applications.api.architecture.modules.orders.extensions.ports-and-adapters",
+      source: { path: "applications.api.architecture.modules.orders.extensions.ports-and-adapters", declared: true },
+    });
+    const applicationInspection = inspectRepositoryModelPath(authored, "services/api/src");
+    expect(applicationInspection.options.options.httpRuntime.definition.options["rate-limit"]).toMatchObject({
+      id: "rate-limit", path: "applications.<id>.architecture.extensions.http.decisions.rate-limit",
+    });
+    expect(applicationInspection.options.options.httpRuntime.definition.options["openapi-publication"].requires).toEqual(["openapi-export"]);
+    expect(applicationInspection.options.options.httpRuntime.current["rate-limit"]).toEqual({ max: 4, timeWindowMs: 2000 });
+
+    const proposed = { ...applicationInspection.options.options.httpRuntime.current };
+    proposed["rate-limit"] = { max: 8, timeWindowMs: 4000 };
+    const preview = previewRepositoryHttpRuntimeOptions(authored, "api", proposed);
+    expect(preview).toMatchObject({ apiVersion: "repoatlas.owner-http-runtime-preview/v1",
+      changes: [expect.objectContaining({ id: "rate-limit",
+        path: "applications.api.architecture.extensions.http.decisions.rate-limit" })] });
+
+    const legacy = getRepositoryModelReference(config).applications[0].ownerChoices.choices.find(({ id }) => id === "rate-limit");
+    expect(legacy).toMatchObject({ path: "applications.api.architecture.extensions.http.decisions.rate-limit",
+      source: { path: "applications.api.architecture.fastify.options.rateLimit", declared: true } });
+  });
+
+  it("reports malformed choices and misplaced profile aliases at their authored paths", () => {
+    const config = repositoryModelConfig();
+    const api = config.applications.api.architecture;
+    api.fastify = createServerHttp(api);
+    const authored = authorRepositoryConfiguration(config);
+    authored.applications.api.architecture.extensions.http.decisions["rate-limit"] = { max: 0, timeWindowMs: 5 };
+    invalid(authored, "minimum", "applications.api.architecture.extensions.http.decisions.rate-limit.max");
+    authored.applications.api.architecture.extensions.http.decisions["rate-limit"] = null;
+    authored.applications.api.architecture.units = {};
+    invalid(authored, "additionalProperties", "applications.api.architecture.units");
+    delete authored.applications.api.architecture.units;
+    authored.applications.storefront.units = ["orders"];
+    invalid(authored, "additionalProperties", "applications.storefront.units");
+    delete authored.applications.storefront.units;
+    authored.applications.api.architecture.directories.units = "src/modules";
+    invalid(authored, "additionalProperties", "applications.api.architecture.directories.units");
+    delete authored.applications.api.architecture.directories.units;
+    authored.applications.api.architecture.extensions.http.decisions.cors = {
+      origin: { value: "https://example.test:443" }, credentials: false, rejectInvalidOrigin: false,
+    };
+    invalid(authored, "invalid-http-option", "applications.api.architecture.extensions.http.decisions.cors.origin.value");
+  });
+
+  it("keeps OpenAPI input separate from observed route projections when saving authored architecture", () => {
+    const config = repositoryModelConfig();
+    const api = config.applications.api.architecture;
+    api.fastify = createServerHttp(api);
+    const local = { method: "GET", url: "/health", file: "src/app/plugins/health.ts", kind: "technical", body: false, query: false, success: [], errors: [] };
+    const imported = { method: "GET", url: "/orders", file: "src/modules/orders/presentation/http/routes.ts", kind: "business" };
+    api.fastify.routes = [local, { ...local, ...imported }];
+    api.fastify.openapi = { file: "openapi.json", prefix: "", operations: [imported] };
+    api.fastify.openapiEvidence = { file: "openapi.json", fingerprint: "sha256:test", limitations: [], importedRoutes: [imported] };
+
+    const { http } = authorRepositoryConfiguration(config).applications.api.architecture.extensions;
+    expect(http.decisions["openapi-import"]).toEqual(api.fastify.openapi);
+    expect(http.routes).toEqual([local]);
+    expect(http).not.toHaveProperty("openapiEvidence");
+  });
+
   it("does not expose the reference catalog's illustrative feature for an empty client", () => {
     const config = repositoryModelConfig({ apps: [{ id: "empty", workspaceId: "empty", root: "apps/empty", units: [] }], servers: [], packages: [], unmanaged: [] });
     const reference = getRepositoryModelReference(config);
@@ -97,6 +242,26 @@ describe("explicit repository ownership model", () => {
       id: "money", root: "packages/money", owner: { kind: "package", packageId: "money", workspaceId: "money" },
     }]);
     expect(resolveRepositoryOwner(model, "packages/money/server/index.js").scope).toEqual({ kind: "package", packageId: "money" });
+  });
+
+  it("reports package auto-role resolution as unknown until directories are observed", () => {
+    const config = repositoryModelConfig({
+      apps: [], servers: [],
+      packages: [{ id: "shared", workspaceId: "shared", root: "packages/shared", name: "@example/shared", capabilities: ["node"] }],
+      unmanaged: [],
+    });
+    config.packages.shared.policy.layout = "auto";
+    const unknown = inspectRepositoryModelPath(config, "packages/shared/src/domain/index.ts");
+    expect(unknown.package.roleResolution).toMatchObject({ status: "unknown", layout: "auto", roles: {}, observedRoles: [] });
+    expect(unknown.package.roleResolution.reason).toContain("directory observations");
+
+    const observed = inspectRepositoryModelPath(config, "packages/shared/src/domain/index.ts", {
+      directories: ["packages/shared/src/domain", "packages/shared/src/application"],
+    });
+    expect(observed.package.roleResolution).toMatchObject({
+      status: "resolved", layout: "auto", roles: { domain: "src/domain", application: "src/application" },
+      observedRoles: ["domain", "application"],
+    });
   });
 
   it("keeps module directories separate from the public and reserved HTTP files", () => {

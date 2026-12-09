@@ -51,7 +51,7 @@ it("materializes a complete server design through stdin and preserves its exact 
   expect(seed.design).toEqual(design);
   const resultOptions = options(root, "services/backend", "--format", "text");
   expect(resultOptions.status, resultOptions.stderr).toBe(0);
-  expect(resultOptions.stdout).toContain("fastify = false");
+  expect(resultOptions.stdout).toContain("http = false");
   expect(resultOptions.stdout).toContain("schedule = true");
   expect(resultOptions.stdout).toContain("workers = true");
 });
@@ -61,7 +61,7 @@ it("explains the HTTP requirement of a system scaffold and points preview reques
   seedWorkspace(root, { design: createSystemSeedDesign() });
   const result = options(root, "apps/api", "--format", "text", "--full");
   expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toContain("system-http-required: The system scaffold requires HTTP for operations owned by this application.");
+  expect(result.stdout).toContain("system-http-required: HTTP serves system operations owned by this application.");
   expect(result.stdout).not.toContain("undefined");
 
   const preview = options(root, "apps/api", "--decision", "fastify", "--value", "false", "--format", "json", "--full");

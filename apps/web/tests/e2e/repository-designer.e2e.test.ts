@@ -9,12 +9,12 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
 import type { Page } from "@playwright/test";
 import type { RepositoryDesign } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { closeRepositoryActions, openRepositoryActions, openRepositoryConfiguration, repositoryDesignExportLink } from "./helpers.js";
+import { closeRepositoryActions, openRepositoryActions, openRepositoryConfiguration, ownerArchitectureEntries, repositoryDesignExportLink } from "./helpers.js";
 
 function decodeDataUrl(href: string | null): unknown {
   return JSON.parse(decodeURIComponent(href?.split(",").slice(1).join(",") ?? "null")) as unknown;
@@ -97,7 +97,7 @@ test("edits isolated React owners and exports one canonical repository seed", as
   expect(canonical.applications.storefront.architecture).not.toMatchObject({ features: { orders: { decisions: { "use-case-organization": "read-write" } } } });
   const configuration = await openRepositoryConfiguration(page);
   const editorConfig = JSON.parse(await configuration.inputValue()) as typeof canonical;
-  expect(editorConfig).toEqual(canonical);
+  expect(editorConfig).toEqual(authorRepositoryConfiguration(canonical));
   expect(canonical.packages.money.contract).toMatchObject({ kind: "pure" });
   await page.getByRole("button", { name: "Done", exact: true }).click();
 
@@ -162,7 +162,7 @@ test("keeps imported report evidence across Structure edits and shows the reposi
 });
 
 test("filters a large owner tree and preserves the last valid document through invalid drafts and imports", async ({ page }) => {
-  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: Array.from({ length: 80 }, (_, index) => `unit-${index}`) }], packages: [], unmanaged: [] });
+  const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: Array.from({ length: 80 }, (_, index) => `unit-${index}`).sort() }], packages: [], unmanaged: [] });
   const design = createRepositoryDesign(config);
   await page.goto("/structure");
   await importDesign(page, design);
@@ -323,7 +323,7 @@ test("creates a server and changes a package distribution through the owner pane
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(owner).toHaveValue("apps/billing");
   await expect(sidebar.getByText("Advanced settings", { exact: true })).toHaveCount(0);
-  await expect(sidebar.locator("textarea")).toHaveCount(0);
+  await expect(sidebar.getByRole("textbox", { name: "Repository configuration", exact: true })).toHaveCount(0);
   const modules = page.getByRole("region", { name: "Modules", exact: true });
   await modules.getByRole("button", { name: "orders", exact: true }).click();
   await expect(page.getByRole("button", { name: "Inspect apps/billing/src/modules/orders", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -333,7 +333,7 @@ test("creates a server and changes a package distribution through the owner pane
   await editor.fill(JSON.stringify({ ...config, applications: { ...config.applications, billing: { ...config.applications.billing, rules } } }));
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await modules.getByRole("switch", { name: "Ports and adapters" }).uncheck();
-  expect((await visibleDesignExport(page)).config.applications.billing.architecture).toMatchObject({ modules: { orders: { portsAndAdapters: false } } });
+  expect(ownerArchitectureEntries((await visibleDesignExport(page)).config.applications.billing, "modules")).toMatchObject({ orders: { extensions: { "ports-and-adapters": false } } });
   await expect(page.getByRole("button", { name: "Preview seed", exact: true })).toBeEnabled();
   await modules.getByRole("switch", { name: "Ports and adapters" }).check();
 
@@ -344,13 +344,13 @@ test("creates a server and changes a package distribution through the owner pane
   await dialog.getByLabel("New owner ID").fill("api-types");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(owner).toHaveValue("packages/api-types");
-  await expect(sidebar.locator("textarea")).toHaveCount(0);
+  await expect(sidebar.getByRole("textbox", { name: "Repository configuration", exact: true })).toHaveCount(0);
   await sidebar.getByRole("tab", { name: "Project", exact: true }).click();
   await page.getByRole("combobox", { name: "Distribution" }).selectOption("source");
   await page.getByRole("button", { name: "Save package", exact: true }).click();
   const design = await visibleDesignExport(page);
   expect(design.config.applications.billing.rules).toEqual(rules);
-  expect(design.config.packages["api-types"].contract).toMatchObject({ kind: "contracts", distribution: "source" });
+  expect(design.config.packages["api-types"].architecture.decisions.contract).toMatchObject({ kind: "contracts", distribution: "source" });
   const manifest = createRepositorySeedProject(design).entries.find((entry) => entry.path === "packages/api-types/package.json");
   expect(JSON.parse(manifest?.content ?? "null") as unknown).toMatchObject({ private: true, exports: { ".": { import: "./src/index.ts" } } });
 });

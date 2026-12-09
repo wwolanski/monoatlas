@@ -1,21 +1,30 @@
-import { resolveRepositoryModel, RepositoryModelError } from "#src/domain/architecture/repository-model.js";
+import { authorRepositoryConfiguration, hasAuthoredArchitecture, projectRepositoryArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+import { readRepositoryConfiguration, RepositoryModelError } from "#src/domain/architecture/repository-model.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 
 /** Authored design of repository ownership, distinct from a runnable seed design. */
 export function createRepositoryDesign(config) {
-  const model = resolveRepositoryModel(config);
-  return { apiVersion: "repoatlas.repository-design/v1", catalogVersion: model.catalogVersion,
-    fingerprint: model.fingerprint, config: structuredClone(config) };
+  const authored = authorRepositoryConfiguration(readRepositoryConfiguration(config));
+  return { apiVersion: "repoatlas.repository-design/v2", catalogVersion: authored.catalogVersion,
+    fingerprint: seedDataFingerprint(projectRepositoryArchitecture(authored)), config: authored };
 }
 
+export const isRepositoryDesign = (value) => ["repoatlas.repository-design/v1", "repoatlas.repository-design/v2"].includes(value?.apiVersion);
+
 export function readRepositoryDesign(design) {
-  if (design?.apiVersion !== "repoatlas.repository-design/v1" || design.catalogVersion !== 1) {
-    throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-design/v1 and catalogVersion 1." }]);
+  if (!isRepositoryDesign(design) || design.catalogVersion !== 1) {
+    throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-design/v2 or a versioned v1 design with catalogVersion 1." }]);
+  }
+  if (hasAuthoredArchitecture(design.config) !== (design.apiVersion === "repoatlas.repository-design/v2")) {
+    throw new RepositoryModelError([{ field: "config.architectureVersion", code: "unsupported-version", message: "Use the architecture format specified by the repository design version." }]);
   }
   const expectedKeys = ["apiVersion", "catalogVersion", "fingerprint", "config"];
-  if (Object.keys(design).some((key) => !expectedKeys.includes(key)) || design.fingerprint !== seedDataFingerprint(design.config)) {
+  if (Object.keys(design).some((key) => !expectedKeys.includes(key))) {
     throw new RepositoryModelError([{ field: "fingerprint", code: "invalid-design", message: "Design fields or configuration fingerprint are invalid; create a fresh design after editing the configuration." }]);
   }
-  resolveRepositoryModel(design.config);
-  return structuredClone(design.config);
+  const config = readRepositoryConfiguration(design.config);
+  if (design.fingerprint !== seedDataFingerprint(config)) {
+    throw new RepositoryModelError([{ field: "fingerprint", code: "invalid-design", message: "Configuration fingerprint is invalid; create a fresh design after editing the configuration." }]);
+  }
+  return config;
 }

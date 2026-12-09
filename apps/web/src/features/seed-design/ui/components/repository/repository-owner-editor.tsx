@@ -1,4 +1,4 @@
-import { Button } from "@radix-ui/themes";
+import { Button, Switch } from "@radix-ui/themes";
 import { Folder } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
@@ -26,6 +26,81 @@ interface RepositoryOwnerEditorProps {
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
 }
 
+function ServerLoggingEditor({ application, onEdit }: Pick<RepositoryOwnerEditorProps, "application" | "onEdit">): ReactElement | null {
+  if (!application || application.profile.id !== "node-server") return null;
+  const server = application.server;
+  if (!server) return null;
+  const configApplication = application;
+  const architecture = server.architecture;
+  const initial = architecture.logging ?? { requests: false, redact: [] };
+  return <ServerLoggingForm key={`${configApplication.id}:${JSON.stringify(initial)}`} applicationId={configApplication.id}
+    requests={initial.requests} redact={initial.redact} onEdit={onEdit} />;
+}
+
+function ServerLoggingForm({ applicationId, requests, redact, onEdit }: {
+  applicationId: string;
+  requests: boolean;
+  redact: readonly string[];
+  onEdit: RepositoryOwnerEditorProps["onEdit"];
+}): ReactElement {
+  const [enabled, setEnabled] = useState(requests);
+  const [paths, setPaths] = useState(redact.join("\n"));
+  const [error, setError] = useState<string | null>(null);
+  const save = (): void => {
+    const redactionPaths = paths.split("\n").map((path) => path.trim()).filter(Boolean);
+    setError(onEdit((config) => {
+      const app = config.applications[applicationId];
+      if (app?.architecture?.profile !== "module-layered") return config;
+      return { ...config, applications: { ...config.applications, [applicationId]: { ...app,
+        architecture: { ...app.architecture, logging: { requests: enabled, redact: redactionPaths } } } } };
+    }));
+  };
+  return <section className={styles.section} aria-label="Request logging policy">
+    <h3>Request logging</h3>
+    <p className={styles.note}>This application policy records whether request logging is enabled and which paths are redacted. HTTP cannot be disabled while request logging is enabled.</p>
+    <label className={styles.check}><Switch checked={enabled} aria-label="Log HTTP requests" onCheckedChange={setEnabled} />Log HTTP requests</label>
+    <label className={styles.field}>Redaction paths<textarea rows={3} value={paths} placeholder="req.headers.authorization" onChange={(event) => setPaths(event.target.value)} />
+      <small>Enter one structured log path per line.</small></label>
+    {error && <p role="alert" className={styles.note}>{error}</p>}
+    <Button size="1" variant="soft" onClick={save}>Save logging policy</Button>
+  </section>;
+}
+
+function ClientTransportEditor({ config, application, onEdit }: Pick<RepositoryOwnerEditorProps, "config" | "application" | "onEdit">): ReactElement | null {
+  if (!application || application.profile.id !== "react-client") return null;
+  const apis = Object.entries(config.applications).filter(([, candidate]) => candidate.profile.id === "node-server");
+  return <ClientTransportForm key={`${application.id}:${JSON.stringify(application.transport ?? null)}:${apis.map(([id]) => id).join(",")}`}
+    application={application} apis={apis} onEdit={onEdit} />;
+}
+
+function ClientTransportForm({ application, apis, onEdit }: {
+  application: NonNullable<RepositoryOwnerEditorProps["application"]>;
+  apis: readonly [string, RepositoryModelConfig["applications"][string]][];
+  onEdit: RepositoryOwnerEditorProps["onEdit"];
+}): ReactElement {
+  const [api, setApi] = useState(application.transport?.api ?? "");
+  const [mode, setMode] = useState(application.transport?.mode ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const save = (): void => {
+    if (!api || !mode) { setError("Choose a server application and transport mode."); return; }
+    setError(onEdit((config) => {
+      const app = config.applications[application.id];
+      if (!app || app.profile.id !== "react-client") return config;
+      return { ...config, applications: { ...config.applications, [application.id]: { ...app, transport: { api, mode: mode as "proxy" | "cors" } } } };
+    }));
+  };
+  return <section className={styles.section} aria-label="Client API transport">
+    <h3>API transport</h3>
+    <p className={styles.note}>Proxy uses the development server proxy. Direct CORS connects to the selected API and requires that server to allow this client origin.</p>
+    <label className={styles.field}>API application<select value={api} disabled={!apis.length} onChange={(event) => setApi(event.target.value)}>
+      <option value="">Select a server</option>{apis.map(([id]) => <option key={id} value={id}>{id}</option>)}</select></label>
+    <label className={styles.field}>Connection mode<select value={mode} onChange={(event) => setMode(event.target.value)}>
+      <option value="">Select a mode</option><option value="proxy">Development proxy</option><option value="cors">Direct CORS</option></select></label>
+    {error && <p role="alert" className={styles.note}>{error}</p>}
+    <Button size="1" variant="soft" disabled={!api || !mode || !apis.length} onClick={save}>Save transport</Button>
+  </section>;
+}
+
 export function RepositoryOwnerEditor({ config, application: app, owner, section = "project", inspection, onEdit, onSelect }: RepositoryOwnerEditorProps): ReactElement {
   const { unitId } = inspection;
   const id = owner.id;
@@ -46,7 +121,9 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
       <h2>{workspaceKindLabels[owner.kind]}</h2>
       <code>{owner.root}</code>
     </div></header>
-    {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
+    {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
+    {app && section === "project" && <ServerLoggingEditor application={app} onEdit={onEdit} />}
+    {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
     {pkg && (section === "project" || section === "dependencies") && <RepositoryPackageEditor section={section} value={pkg} onSave={(value) => onEdit((current) => ({ ...current, packages: { ...current.packages, [id]: value } }))} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();

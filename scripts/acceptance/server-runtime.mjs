@@ -233,7 +233,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const root = path.join(scratch, "projects", name);
   fs.mkdirSync(root, { recursive: true });
   const design = seedApi.createServerSeedDesign(makeSeedOptions(options));
-  assert.equal(design.apiVersion, "repoatlas.server-seed-design/v1");
+  assert.equal(design.apiVersion, "repoatlas.server-seed-design/v2");
   const project = seedApi.createServerSeedProject(design);
   assert.equal(project.apiVersion, "repoatlas.seed-project/v1");
   assert.equal(project.design.apiVersion, design.apiVersion);
@@ -261,17 +261,26 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const rootManifest = readJson(path.join(root, "package.json"));
   const manifest = readJson(path.join(appRoot, "package.json"));
   const configPath = path.join(root, ".repoatlas/config.yaml");
-  const config = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  const authoredConfig = yaml.parse(fs.readFileSync(configPath, "utf8"));
+  assert.equal(authoredConfig.architectureVersion, 2, "server seeds must author the canonical owner architecture version");
+  const authoredServerArchitecture = authoredConfig.applications[design.applicationId].architecture;
+  assert.ok(authoredServerArchitecture.extensions && authoredServerArchitecture.modules,
+    "server owner architecture must author extensions and units");
+  assert.equal(Object.hasOwn(authoredServerArchitecture, "fastify"), false,
+    "canonical server configuration must not persist the private Fastify projection");
+  const config = seedApi.readRepositoryConfiguration(authoredConfig);
   assert.equal(config.workspaces?.[design.applicationId]?.root, design.root);
   assert.ok(config.applications[design.applicationId].architecture?.fastify,
     "generated complete config must activate the Fastify architecture model");
-  assert.deepEqual(Object.keys(config.applications[design.applicationId].architecture.fastify.modules).sort(), [...design.units].sort());
+  assert.deepEqual(Object.keys(config.applications[design.applicationId].architecture.fastify.modules).sort(), Object.keys(design.architecture.modules).sort());
+  assert.equal(Object.hasOwn(authoredConfig.applications[design.applicationId], "units"), false,
+    "canonical server application config must omit its private top-level unit projection");
   for (const script of ["build", "test", "start"]) {
     assert.equal(typeof manifest.scripts?.[script], "string", `server manifest must declare ${script}`);
   }
   assert.ok(Array.isArray(rootManifest.workspaces), "root workspace must declare its server package");
 
-  return { name, root, appRoot, design, project, seeded, rootManifest, manifest, config, configPath, yaml };
+  return { name, root, appRoot, design, project, seeded, rootManifest, manifest, config, authoredConfig, configPath, yaml, seedApi };
 }
 
 function cliCommand(cli, root, args, acceptedStatuses = [0]) {
@@ -300,6 +309,14 @@ function addFastifyPluginProbeDependency(fixture) {
   jsonFile(fixture.appRoot, "package.json", manifest);
   fixture.manifest = manifest;
   return manifest.devDependencies["fastify-plugin"];
+}
+
+function disableOpenApiExport(fixture) {
+  const manifest = readJson(path.join(fixture.appRoot, "package.json"));
+  delete manifest.scripts.postbuild;
+  delete manifest.scripts["openapi:export"];
+  jsonFile(fixture.appRoot, "package.json", manifest);
+  fixture.manifest = manifest;
 }
 
 function buildAndTest(fixture) {
@@ -364,7 +381,7 @@ async function runAppProbe(fixture, statements) {
 }
 
 function saveYaml(fixture, value) {
-  fs.writeFileSync(fixture.configPath, `${JSON.stringify(value, null, 2)}\n`);
+  fs.writeFileSync(fixture.configPath, `${JSON.stringify(fixture.seedApi.authorRepositoryConfiguration(value), null, 2)}\n`);
   fixture.config = value;
 }
 
@@ -383,12 +400,12 @@ function ruleControl(fixture, ruleId, control) {
 }
 
 function assertNoFastifyDiagnostics(result) {
-  const found = result.diagnostics.filter(({ ruleId }) => /^HTTP-00[1-8]$/.test(ruleId));
+  const found = result.diagnostics.filter(({ ruleId }) => /^HTTP-(?:00[1-8]|01[3-5])$/.test(ruleId));
   assert.deepEqual(found, [], `expected clean Fastify diagnostics; got ${JSON.stringify(found)}`);
 }
 
 function assertOnlyHttpRule(result, ruleId, file) {
-  const diagnostics = result.diagnostics.filter(({ ruleId: id }) => /^HTTP-00[1-8]$/.test(id));
+  const diagnostics = result.diagnostics.filter(({ ruleId: id }) => /^HTTP-(?:00[1-8]|01[3-5])$/.test(id));
   assert.deepEqual(diagnostics.map(({ ruleId: id, location, path: directPath }) => ({
     ruleId: id,
     file: location?.file ?? directPath,
@@ -421,7 +438,7 @@ function generatedRouteSchema({ body = true, params = true, querystring = true, 
 }
 
 function writeStaticRoute(fixture, schema, { duplicate = false, dynamic = false } = {}) {
-  const unitRoot = `src/modules/${fixture.design.units[0]}`;
+  const unitRoot = `src/modules/${Object.keys(fixture.design.architecture.modules)[0]}`;
   const routeFile = `${unitRoot}/presentation/http/routes.ts`;
   const pluginFile = `${unitRoot}/composition/fastify-plugin.ts`;
   write(fixture.appRoot, `${unitRoot}/presentation/http/route-schema.ts`,
@@ -476,7 +493,7 @@ function routePolicyWorkflow(fixture, cli) {
   const main = fixture.yaml.parseDocument(fs.readFileSync(fixture.configPath, "utf8"));
   const include = main.createNode("config/server-routes.yaml");
   include.tag = "!include";
-  main.setIn(["applications", "api", "architecture", "fastify", "routes"], include);
+  main.setIn(["applications", "api", "architecture", "extensions", "http", "routes"], include);
   const originalYaml = main.toString();
   fs.writeFileSync(fixture.configPath, originalYaml);
 
@@ -530,7 +547,7 @@ function routePolicyWorkflow(fixture, cli) {
     } } },
   });
   fs.writeFileSync(fragment, fragmentBefore);
-  main.setIn(["applications", "api", "architecture", "fastify", "openapi"], {
+  main.setIn(["applications", "api", "architecture", "extensions", "http", "decisions", "openapi-import"], {
     file: specification, prefix: "/v1", operations: [{
       method: contract.method, url: contract.url, file: routeFile, kind: "business",
     }],
@@ -546,7 +563,7 @@ function routePolicyWorkflow(fixture, cli) {
   assertDiagnostic(openapiCheck, "HTTP-006", source);
   assert.ok(!openapiCheck.diagnostics.some(({ ruleId }) => ruleId === "HTTP-012"));
   const configProposal = cliCommand(cli, fixture.root, ["config", "--proposal"]);
-  const authored = configProposal.proposal.applications.api.architecture.fastify;
+  const authored = configProposal.proposal.applications.api.architecture.extensions.http;
   assert.ok(!authored.openapiEvidence && !authored.routes.some(({ url }) => url === contract.url));
   assert.ok(configProposal.model.applications.find(({ id }) => id === "api").architecture.fastify.routes
     .some(({ url }) => url === contract.url));
@@ -557,7 +574,8 @@ function routePolicyWorkflow(fixture, cli) {
 }
 
 async function staticContractAcceptance(fixture, cli, analyzer) {
-  const file = `server/src/modules/${fixture.design.units[0]}/presentation/http/routes.ts`;
+  disableOpenApiExport(fixture);
+  const file = `server/src/modules/${Object.keys(fixture.design.architecture.modules)[0]}/presentation/http/routes.ts`;
   const schema = generatedRouteSchema();
   const { routeFile } = writeStaticRoute(fixture, schema);
   buildFixtureArtifacts(fixture);
@@ -643,6 +661,131 @@ async function staticContractAcceptance(fixture, cli, analyzer) {
   assert.ok(analysis.unknown.some((item) => (item.ruleIds ?? []).includes("HTTP-005")) || unknown.ruleIds.includes("HTTP-005"),
     "dynamic HTTP-005 coverage must be unknown, not reported as verified");
   record("S089", { path: routeFile, ruleIds: unknown.ruleIds, executionRecords: relevantExecution.length });
+}
+
+async function rateLimitAcceptance(fixture, cli) {
+  const fastify = fixture.config.applications.api.architecture.fastify;
+  assert.deepEqual(fastify.options.rateLimit, { max: 2, timeWindowMs: 500 },
+    "the imported seed must retain the explicitly selected rate limit");
+  const manifest = readJson(path.join(fixture.appRoot, "package.json"));
+  assert.equal(typeof manifest.dependencies?.["@fastify/rate-limit"], "string",
+    "the generated manifest must declare the selected rate-limit plugin");
+
+  buildFixtureArtifacts(fixture);
+  let result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assert.deepEqual(result.errors, [], "rate-limit analysis must complete without setup errors");
+  assertNoFastifyDiagnostics(result);
+  const rateLimitRecords = result.execution.records.filter(({ ruleId }) => ["HTTP-013", "HTTP-014", "HTTP-015"].includes(ruleId));
+  for (const ruleId of ["HTTP-013", "HTTP-014", "HTTP-015"]) {
+    assert.ok(rateLimitRecords.some(({ ruleId: id, status }) => id === ruleId && status === "completed"),
+      `${ruleId} must execute against the generated rate-limit registration: ${JSON.stringify(rateLimitRecords)}`);
+  }
+  record("http-rate-limit-positive", {
+    application: "api", rules: ["HTTP-013", "HTTP-014", "HTTP-015"],
+    parameters: fastify.options.rateLimit, dependency: manifest.dependencies["@fastify/rate-limit"],
+  });
+
+  const generatedEntry = path.join(fixture.appRoot, fastify.entry.file);
+  const originalSource = fs.readFileSync(generatedEntry, "utf8");
+  const registration = /app\.register\(fastifyRateLimit,\s*\{[\s\S]*?\n\s*\}\);?/;
+  assert.match(originalSource, registration, "the factory must register the configured request budget and window");
+  assert.match(originalSource, /max: 2,/);
+  assert.match(originalSource, /timeWindow: 500,/);
+  const source = `server/${fastify.entry.file}`;
+
+  fs.writeFileSync(generatedEntry, originalSource.replace(registration, ""));
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assertDiagnostic(result, "HTTP-013", source);
+  fs.writeFileSync(generatedEntry, originalSource);
+
+  fs.writeFileSync(generatedEntry, originalSource.replace("max: 2", "max: 3"));
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assertDiagnostic(result, "HTTP-014", source);
+  fs.writeFileSync(generatedEntry, originalSource.replace("timeWindow: 500", "timeWindow: 1000"));
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assertDiagnostic(result, "HTTP-015", source);
+  fs.writeFileSync(generatedEntry, originalSource);
+
+  fs.writeFileSync(generatedEntry, originalSource.replace("max: 2", "max: 3"));
+  ruleControl(fixture, "HTTP-014", { enabled: false });
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId === "HTTP-014"), "disabled HTTP-014 must suppress its finding");
+  ruleControl(fixture, "HTTP-014", { enabled: true, exceptions: [source] });
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assert.ok(!result.diagnostics.some(({ ruleId }) => ruleId === "HTTP-014"), "the owner-scoped exception must suppress its finding");
+  ruleControl(fixture, "HTTP-014", { enabled: true, exceptions: [] });
+  fs.writeFileSync(generatedEntry, originalSource);
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assertNoFastifyDiagnostics(result);
+  record("http-rate-limit-controls", { disabled: "HTTP-014", exception: source });
+
+  const planRequest = path.join(fixture.root, "rate-limit-change.json");
+  const planFile = path.join(fixture.root, "rate-limit-plan.json");
+  const changedArchitecture = structuredClone(fixture.config.applications.api.architecture);
+  changedArchitecture.fastify.options.rateLimit.max = 3;
+  jsonFile(fixture.root, path.basename(planRequest), {
+    kind: "configure-server", application: "api", architecture: changedArchitecture,
+  });
+  const planned = cliCommand(cli, fixture.root, ["plan", path.basename(planRequest), "--save", path.basename(planFile)], [0, 1]);
+  assert.ok(["requires-work", "reviewable"].includes(planned.status), JSON.stringify(planned));
+  const plannedPaths = planned.operations.map(({ path: operationPath }) => operationPath);
+  for (const expectedPath of [
+    ".repoatlas/config.yaml",
+    `server/${fastify.entry.file}`,
+    "server/tests/integration/server-runtime.integration.test.ts",
+  ]) {
+    assert.ok(plannedPaths.includes(expectedPath),
+      `rate-limit changes must plan config, factory, and generated-test updates; got ${JSON.stringify(plannedPaths)}`);
+  }
+  const plannedSource = fs.readFileSync(generatedEntry, "utf8");
+  fs.writeFileSync(generatedEntry, `${plannedSource}\n// Changed after review.\n`);
+  const staleApply = cliCommand(cli, fixture.root, ["apply", path.basename(planFile)], [1]);
+  assert.equal(staleApply.status, "rejected", "apply must reject a factory changed after the plan was reviewed");
+  assert.equal(fixture.seedApi.readRepositoryConfiguration(fixture.yaml.parse(fs.readFileSync(fixture.configPath, "utf8")))
+    .applications.api.architecture.fastify.options.rateLimit.max, 2,
+  "a rejected stale plan must leave the declared limiter value unchanged");
+  fs.writeFileSync(generatedEntry, plannedSource);
+  const applied = cliCommand(cli, fixture.root, ["apply", path.basename(planFile)], [0, 1]);
+  assert.ok(applied.ok && ["completed", "requires-work"].includes(applied.status),
+    JSON.stringify({ status: applied.status, issues: applied.issues, verification: applied.verification }));
+  const changedConfig = fixture.seedApi.readRepositoryConfiguration(fixture.yaml.parse(fs.readFileSync(fixture.configPath, "utf8")));
+  assert.equal(changedConfig.applications.api.architecture.fastify.options.rateLimit.max, 3,
+    "plan apply must update the declared request budget");
+  const changedSource = fs.readFileSync(generatedEntry, "utf8");
+  assert.match(changedSource, /app\.register\(fastifyRateLimit,\s*\{\s*max:\s*3,/,
+    "plan apply must update the recognized factory registration");
+  const generatedTestPath = path.join(fixture.appRoot, "tests/integration/server-runtime.integration.test.ts");
+  const changedTest = fs.readFileSync(generatedTestPath, "utf8");
+  const rateLimitTest = changedTest.match(/\/\/ repoatlas:managed-rate-limit-test:v1\n([\s\S]*?)\n\/\/ repoatlas:managed-rate-limit-test:v1:end/)?.[1];
+  assert.ok(rateLimitTest, "plan apply must retain the managed rate-limit integration test");
+  assert.match(rateLimitTest, /x-ratelimit-limit.*"3"/,
+    "the generated test must assert the updated budget");
+  assert.match(rateLimitTest, /context\.mock\.timers\.setTime\(501\)/,
+    "the generated test must retain the configured 500ms renewal window");
+  const updatedChecks = buildAndTest(fixture);
+  const reapplied = cliCommand(cli, fixture.root, ["apply", path.basename(planFile)], [0, 1]);
+  assert.ok(reapplied.ok && ["completed", "requires-work"].includes(reapplied.status),
+    "reapplying a completed plan must remain safe");
+  assert.equal(reapplied.alreadyApplied, true, "applying the completed plan again must be a no-op");
+  record("http-rate-limit-plan-apply", { changedParameter: "max", before: 2, after: 3,
+    updatedOperations: [".repoatlas/config.yaml", `server/${fastify.entry.file}`, "server/tests/integration/server-runtime.integration.test.ts"],
+    updatedGeneratedTest: updatedChecks.test, stalePreconditionRejected: true, retryAfterRestore: true, reapplied: true });
+
+  buildFixtureArtifacts(fixture);
+  await runAppProbe(fixture, [
+    'const app = buildApp();',
+    'assert.equal((await app.inject("/health")).statusCode, 200);',
+    'assert.equal((await app.inject("/health")).statusCode, 200);',
+    'assert.equal((await app.inject("/health")).statusCode, 200);',
+    'assert.equal((await app.inject("/health")).statusCode, 429);',
+    'await new Promise((resolve) => setTimeout(resolve, 1_100));',
+    'assert.equal((await app.inject("/health")).statusCode, 200);',
+    'await app.close();',
+  ]);
+  result = cliCommand(cli, fixture.root, ["repo"], [0, 1]);
+  assert.deepEqual(result.errors, []);
+  assertNoFastifyDiagnostics(result);
+  record("http-rate-limit-runtime", { accepted: 3, rejectedStatus: 429, renewalAfterMs: 1_100 });
 }
 
 async function verifyRuntimeContract(fixture) {
@@ -898,6 +1041,20 @@ async function main() {
   const noStarterDeps = installWorkspace(noStarters);
   const noStarterChecks = buildAndTest(noStarters);
   assert.ok(noStarterDeps.installedFastify);
+  const rateLimit = await seedFixture({ name: "rate-limit", options: {
+    httpOptions: { ...seedApi.getDisabledHttpRuntimeOptions(), rateLimit: { max: 2, timeWindowMs: 500 } },
+  }, cli: installed.cli, seedApi, yaml });
+  installWorkspace(rateLimit);
+  const rateLimitBuildAndTest = buildAndTest(rateLimit);
+  record("http-rate-limit-generated-tests", {
+    build: rateLimitBuildAndTest.build,
+    test: rateLimitBuildAndTest.test,
+    configuredMax: rateLimit.config.applications.api.architecture.fastify.options.rateLimit.max,
+    configuredWindowMs: rateLimit.config.applications.api.architecture.fastify.options.rateLimit.timeWindowMs,
+    assertions: ["budget-exhaustion", "429", "window-renewal"],
+    beforePlanAndSourceEdits: true,
+  });
+  await rateLimitAcceptance(rateLimit, installed.cli);
   record("S081", {
     design: "default-explicit",
     ...minimalChecks,

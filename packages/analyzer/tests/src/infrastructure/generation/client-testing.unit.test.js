@@ -146,6 +146,23 @@ describe("application and package testing contracts", () => {
     expect(generated.owners[testPath]).toBe("inventory");
   });
 
+  it("mirrors the selected example test under its configured domain layer", () => {
+    const generated = createClientTestingSeed({
+      paths,
+      architecture: { layers: { domain: "business" } },
+      applications: { client: { kind: "react-client", root: "client" } },
+    }, [], { coverage: "none" }, {
+      examples: [{ id: "inventory-reservation", owner: "inventory" }],
+      sourceEntries: [{ nodeId: "feature.example.inventory-reservation.reserve-stock", owner: "inventory",
+        path: "client/src/features/inventory/business/examples/reserve-stock.ts" }],
+    });
+    const testPath = "client/tests/src/features/inventory/business/examples/_inventory-reservation.example.unit.test.ts";
+
+    expect(generated.files[testPath]).toContain('@targets application:client');
+    expect(generated.owners[testPath]).toBe("inventory");
+    expect(generated.files).not.toHaveProperty("client/tests/src/features/inventory/domain/examples/_inventory-reservation.example.unit.test.ts");
+  });
+
   it("generates a component test for the integrated inventory example", () => {
     const generated = createClientTestingSeed({
       paths,

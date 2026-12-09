@@ -31,7 +31,7 @@ export function describeSeedEdit(change: SeedDesignChange | null): ArchitectureE
     case "preset": {
       const module = catalog.modules[command.module];
       const value = (projection: typeof before): string => {
-        const preset = projection.design.architecture.features[owner]?.presets?.[command.module];
+        const preset = projection.design.architecture.features?.[owner]?.presets?.[command.module];
         return preset ? catalog.presets[command.module]?.options[preset.preset]?.label ?? preset.preset : "No profile";
       };
       return { label: `${module.label} profile`, identity: module.identity, owner, summary: `${value(before)} → ${value(after)}` };

@@ -37,10 +37,11 @@ export function getControlCoverage({
   }
   const items = [...new Set(rules)].sort().map((ruleId) => {
     const definition = byId.get(ruleId);
-    const applications = ruleApplications?.applications.filter((application) => application.ruleId === ruleId &&
-      (path === null || application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)) &&
-        !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)))) ?? [];
-    const outOfScope = applications.length > 0 && applications.every((application) => application.applicability === "out-of-scope");
+    const ruleSources = ruleApplications?.applications.filter((application) => application.ruleId === ruleId) ?? [];
+    const applications = ruleSources.filter((application) => path === null || application.target.paths.some((target) =>
+      target === "." || path === target || path.startsWith(`${target}/`)) &&
+      !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)));
+    const outOfScope = ruleSources.length > 0 && (applications.length === 0 || applications.every((application) => application.applicability === "out-of-scope"));
     const unresolved = applications.some((application) => application.applicability === "unknown" || application.unresolvedInputs?.length);
     const control = controls?.[ruleId];
     const configuration = {

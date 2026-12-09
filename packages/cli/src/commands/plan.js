@@ -20,6 +20,14 @@ function planText(plan) {
     `${plan.scope.kind === "feature" ? "Feature" : plan.scope.kind}: ${identity} (${plan.scope.path ?? "declared contract"})`;
   const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
+  for (const task of plan.tasks) {
+    lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
+    for (const location of task.locations ?? []) {
+      const owner = [location.module, location.responsibility].filter(Boolean).join(" ");
+      lines.push(`  ${location.phase} ${owner}: ${location.path} (${location.kind}; role: ${location.role})`);
+    }
+    for (const file of task.files ?? []) lines.push(`  Review file: ${file}`);
+  }
   if (plan.comparison) lines.push(comparisonText(plan.comparison));
   if (plan.contractTransition) {
     lines.push(`Contract transition: ${plan.contractTransition.id}; analysis: not-run`);
@@ -51,14 +59,6 @@ function planText(plan) {
   for (const consumer of plan.impact.consumers ?? []) lines.push(`Affected consumer: ${consumer}`);
   for (const command of plan.monorepoChange?.verification.commands ?? []) lines.push(`Verify explicitly: ${command}`);
   for (const blocker of plan.blockers) lines.push(`Blocker: ${blocker.code} ${blocker.path ?? ""} — ${blocker.message}`);
-  for (const task of plan.tasks) {
-    lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
-    for (const location of task.locations ?? []) {
-      const owner = [location.module, location.responsibility].filter(Boolean).join(" ");
-      lines.push(`  ${location.phase} ${owner}: ${location.path} (${location.kind}; role: ${location.role})`);
-    }
-    for (const file of task.files ?? []) lines.push(`  Review file: ${file}`);
-  }
   for (const [field, fingerprint] of Object.entries(plan.fingerprints)) lines.push(`Fingerprint ${field}: ${fingerprint}`);
   for (const condition of plan.preconditions) lines.push(`Precondition: ${condition.path} (${condition.kind})${condition.fingerprint ? ` ${condition.fingerprint}` : ""}`);
   for (const limitation of plan.limitations) lines.push(`Limitation: ${limitation.code} ${limitation.path ?? ""}${limitation.specifier ? ` [specifier: ${JSON.stringify(limitation.specifier)}]` : ""} ${limitation.message ?? ""}`);

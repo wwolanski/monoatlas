@@ -51,8 +51,8 @@ describe("seed preset CLI", () => {
     expect(preview.status, preview.stderr).toBe(0);
     const seed = JSON.parse(preview.stdout);
     expect(seed.dryRun).toBe(true);
-    expect(seed.design.apiVersion).toBe("repoatlas.seed-design/v1");
-    expect(seed.design.featureNames).toEqual(["inventory"]);
+    expect(seed.design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(Object.keys(seed.design.architecture.features)).toEqual(["inventory"]);
     expect(seed.design.selection.examples.map(({ id }) => id)).toEqual(expect.arrayContaining(["inventory-reservation", "order-fulfillment"]));
     expect(fs.readdirSync(root)).toEqual([]);
   }, 30000);

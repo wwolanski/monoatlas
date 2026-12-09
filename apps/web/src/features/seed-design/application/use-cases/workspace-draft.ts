@@ -1,8 +1,9 @@
+import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+
 import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import type { RestoredRepositoryDraft } from "@web/features/seed-design/application/use-cases/repository-workspace.types.js";
-import type { WorkspaceDraft, WorkspaceDraftRead, WorkspaceDraftStorage } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
-import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
+import type { PersistedWorkspaceDraft, WorkspaceDraft, WorkspaceDraftRead, WorkspaceDraftStorage } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
 export const WORKSPACE_DRAFT_STORAGE_KEY = "repoatlas.structure.draft.v1";
@@ -13,16 +14,15 @@ export function parseWorkspaceDraft(serialized: string): WorkspaceDraft | null {
     if (!isRecord(value) || value.version !== 1 || typeof value.tabId !== "string" || typeof value.savedAt !== "string" ||
       !isSeedDocument(value.document) ||
       !isRepositoryDraft(value.repository)) return null;
-    const configResult = projectRepositoryDraft(JSON.stringify(value.repository.config));
-    const baselineResult = projectRepositoryDraft(JSON.stringify(value.repository.baseline));
-    if (!configResult.config || !baselineResult.config) return null;
+    const config = readRepositoryConfiguration(value.repository.config);
+    const baseline = readRepositoryConfiguration(value.repository.baseline);
     projectSeedDesign(value.document);
     return {
       version: 1,
       tabId: value.tabId,
       savedAt: value.savedAt,
       document: value.document,
-      repository: value.repository,
+      repository: { ...value.repository, config, baseline },
     };
   } catch { return null; }
 }
@@ -44,7 +44,7 @@ function isSeedDocument(value: unknown): value is SeedDocument {
   return value.paths.packages === null || typeof value.paths.packages === "string";
 }
 
-function isRepositoryDraft(value: unknown): value is RestoredRepositoryDraft {
+function isRepositoryDraft(value: unknown): value is Record<string, unknown> & Omit<RestoredRepositoryDraft, "config" | "baseline"> & { config: unknown; baseline: unknown } {
   if (!isRecord(value) || !isRecord(value.config) || !isRecord(value.baseline)) return false;
   return typeof value.text === "string" && nullableString(value.error) && nullableString(value.notice) && typeof value.selectedPath === "string";
 }
@@ -62,9 +62,9 @@ export function readWorkspaceDraft(storage: WorkspaceDraftStorage, key = WORKSPA
     : { draft: null, issue: "invalid", message: "The saved workspace is incomplete or could not be validated.", source: serialized };
 }
 
-export function createWorkspaceDraft(state: SeedDesignState, tabId: string): WorkspaceDraft {
+export function createWorkspaceDraft(state: SeedDesignState, tabId: string): PersistedWorkspaceDraft {
   const repository = state.repository;
-  return {
+  return authorWorkspaceDraft({
     version: 1,
     tabId,
     savedAt: new Date().toISOString(),
@@ -77,11 +77,18 @@ export function createWorkspaceDraft(state: SeedDesignState, tabId: string): Wor
       notice: repository.notice,
       selectedPath: repository.selectedPath,
     },
-  };
+  });
 }
 
-export function saveWorkspaceDraft(storage: WorkspaceDraftStorage, draft: WorkspaceDraft, key = WORKSPACE_DRAFT_STORAGE_KEY): string {
-  const source = JSON.stringify(draft);
+function authorWorkspaceDraft(draft: WorkspaceDraft | PersistedWorkspaceDraft): PersistedWorkspaceDraft {
+  return { ...draft, repository: { ...draft.repository,
+    config: authorRepositoryConfiguration(readRepositoryConfiguration(draft.repository.config)),
+    baseline: authorRepositoryConfiguration(readRepositoryConfiguration(draft.repository.baseline)),
+  } };
+}
+
+export function saveWorkspaceDraft(storage: WorkspaceDraftStorage, draft: WorkspaceDraft | PersistedWorkspaceDraft, key = WORKSPACE_DRAFT_STORAGE_KEY): string {
+  const source = JSON.stringify(authorWorkspaceDraft(draft));
   storage.setItem(key, source);
   return source;
 }

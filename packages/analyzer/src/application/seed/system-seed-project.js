@@ -1,14 +1,17 @@
+import { authorRepositoryConfiguration } from "#src/domain/architecture/owner-architecture-config.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
-import { normalizeSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+import { normalizeSystemSeedDesign, projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 
 /** One projection is used by browser preview, CLI dry-run and the workspace writer. */
 export function createSystemSeedProject(input, { createSystemRuntime, createServerArchitecture }) {
-  const design = normalizeSystemSeedDesign(input);
+  const publicDesign = normalizeSystemSeedDesign(input);
+  const design = projectSystemSeedDesign(publicDesign);
   const architecture = createServerArchitecture({ units: Object.keys(design.modules ?? { notes: {} }), modules: design.modules });
-  const runtime = createSystemRuntime(design, architecture);
+  const runtime = createSystemRuntime(design, design.apiArchitecture ?? architecture, design.clientArchitecture,
+    { fastifyModules: design.apiArchitecture?.fastify?.modules, schedule: design.apiArchitecture?.schedule, workers: design.apiArchitecture?.workers });
   const byPath = new Map();
   for (const entry of runtime.entries) {
     if (entry.kind !== "file" || typeof entry.content !== "string" || typeof entry.path !== "string" ||
@@ -37,8 +40,9 @@ export function createSystemSeedProject(input, { createSystemRuntime, createServ
     }
   }
   const entries = [...byPath.values()].sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
-  return { apiVersion: "repoatlas.seed-project/v1", design, architecture: { profile: "full-system", version: 1 },
-    config: runtime.config, entries, fingerprint: seedDataFingerprint(entries) };
+  const config = authorRepositoryConfiguration(runtime.config);
+  return { apiVersion: "repoatlas.seed-project/v1", design: publicDesign, architecture: { profile: "full-system", version: 1 },
+    config, entries, fingerprint: seedDataFingerprint(entries) };
 }
 
 /** Reviewable proposal only; environment tasks and installation are never executed. */
@@ -56,8 +60,14 @@ export function createSystemIntegrationPlan(before, after, operations) {
   });
   const tasks = changes.length ? ["Review each proposed file against existing consumer edits.", "Install the reviewed dependency changes explicitly.",
     "Build, run contract tests and verify the enabled integrations in the deployment environment."] : [];
-  if (candidate.design.integrations.auth && !previous.design.integrations.auth) tasks.push("Provision JWT_SECRET and issue tenant-scoped credentials outside the plan.");
-  if (candidate.design.persistence === "postgres" && previous.design.persistence !== "postgres") tasks.push("Provision DATABASE_URL and run the explicit database migration as a deployment task.");
+  const beforeDesign = projectSystemSeedDesign(previous.design);
+  const afterDesign = projectSystemSeedDesign(candidate.design);
+  const beforeJwt = beforeDesign.applications.api.architecture.fastify.options.jwt;
+  const afterJwt = afterDesign.applications.api.architecture.fastify.options.jwt;
+  if (afterJwt && !beforeJwt) tasks.push(`Provision ${afterJwt.secretEnv} and issue tenant-scoped credentials outside the plan.`);
+  if (afterDesign.modules.notes.storage === "postgres" && beforeDesign.modules.notes.storage !== "postgres") {
+    tasks.push("Provision DATABASE_URL and run the explicit database migration as a deployment task.");
+  }
   return { apiVersion: "repoatlas.system-integration-plan/v1", beforeFingerprint: previous.fingerprint, afterFingerprint: candidate.fingerprint,
     status: changes.length ? "requires-work" : "unchanged", operations: changes, tasks,
     execution: "not-run", limitations: ["Template comparison does not read a consumer filesystem; reconcile user edits before applying changes.",

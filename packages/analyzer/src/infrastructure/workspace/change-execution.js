@@ -5,6 +5,7 @@ import { isMap, parseDocument, stringify } from "yaml";
 
 import { expandOperations } from "#src/application/changes/change-execution-policy.js";
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 import { patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
@@ -64,10 +65,15 @@ function appendPackageTestingScope(document, targetContract, packageId) {
 }
 
 function setTargetConfiguration(document, plan) {
+  const documentAuthored = hasAuthoredArchitecture(document.toJS());
+  const planAuthored = hasAuthoredArchitecture(plan.targetContract);
+  const targetContract = planAuthored ? plan.targetContract
+    : documentAuthored ? authorRepositoryConfiguration(plan.targetContract) : plan.targetContract;
   if (plan.monorepoChange?.apiVersion === "repoatlas.monorepo-change/v1") {
-    for (const keys of plan.monorepoChange.configurationPaths) {
+    for (const projectedKeys of plan.monorepoChange.configurationPaths) {
+      const keys = documentAuthored && !planAuthored ? authoredConfigurationPath(projectedKeys) : projectedKeys;
       if (!Array.isArray(keys) || !keys.length || keys.some((key) => typeof key !== "string" || ["__proto__", "constructor", "prototype"].includes(key))) throw new TypeError("Invalid reviewed configuration path.");
-      let value = plan.targetContract;
+      let value = targetContract;
       for (const key of keys) value = value?.[key];
       if (value === undefined) document.deleteIn(keys);
       else document.setIn(keys, value);
@@ -75,8 +81,8 @@ function setTargetConfiguration(document, plan) {
     return;
   }
   if (plan.change.kind === "add-package") {
-    document.setIn(["workspaces", plan.change.workspaceId], plan.targetContract.workspaces[plan.change.workspaceId]);
-    document.setIn(["packages", plan.change.packageId], plan.targetContract.packages[plan.change.packageId]);
+    document.setIn(["workspaces", plan.change.workspaceId], targetContract.workspaces[plan.change.workspaceId]);
+    document.setIn(["packages", plan.change.packageId], targetContract.packages[plan.change.packageId]);
     const tsconfigPath = `${plan.change.root}/tsconfig.json`;
     appendReviewedSequence(document, ["tooling", "typescript", "projects"],
       plan.targetContract.tooling.typescript.projects, tsconfigPath);
@@ -125,13 +131,19 @@ function renderTargetConfiguration(source, document, plan) {
     paths.every((keys) => keys[0] === "testingSystem");
   const localUpdate = testingOnly ? renderTestingConfiguration(source, document.contents, plan.targetContract.testingSystem) : null;
   setTargetConfiguration(document, plan);
-  if (testingOnly && canonicalJson(document.toJS()) !== canonicalJson(plan.targetContract)) throw new Error(outsideConfigurationScope);
+  const expected = hasAuthoredArchitecture(plan.targetContract) ? plan.targetContract
+    : hasAuthoredArchitecture(document.toJS()) ? authorRepositoryConfiguration(plan.targetContract) : plan.targetContract;
+  if (testingOnly && canonicalJson(document.toJS()) !== canonicalJson(expected)) throw new Error(outsideConfigurationScope);
   return localUpdate ?? document.toString();
 }
 
 function configurationMatches(source, target) {
   const document = parseDocument(source);
-  return !document.errors.length && canonicalJson(document.toJS()) === canonicalJson(target);
+  if (document.errors.length) return false;
+  const current = document.toJS();
+  const expected = hasAuthoredArchitecture(target) ? target
+    : hasAuthoredArchitecture(current) ? authorRepositoryConfiguration(target) : target;
+  return canonicalJson(current) === canonicalJson(expected);
 }
 
 function baselineFile(root, relative) {
@@ -276,7 +288,7 @@ export function assertJournal(root, plan, state) {
         }
       } else {
         const document = parseDocument(step.before);
-        if (contentFingerprint(canonicalJson(document.toJS())) !== plan.fingerprints.configuration) throw new Error("Journal configuration baseline differs from the plan.");
+        assertConfigurationBaseline(root, plan, new Map([[configPath, step.before]]));
         const expected = renderTargetConfiguration(step.before, document, plan);
         // Existing journals may contain the former whole-document rendering.
         if ((step.after !== expected && step.after !== document.toString()) || !configurationMatches(step.after, plan.targetContract)) {

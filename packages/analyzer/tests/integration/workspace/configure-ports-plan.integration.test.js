@@ -82,6 +82,8 @@ describe("ports-and-adapters architecture transition", () => {
     expect(plan.targetContract).toEqual(legacy.targetContract);
     expect(plan.tasks).toEqual(legacy.tasks);
     expect(plan.targetContract.applications.client.architecture.features.orders.extensions["ports-and-adapters"]).toBe(true);
+    expect(plan.choices.explicit).toContainEqual(expect.objectContaining({ field: "architecture.features.orders.extensions.ports-and-adapters" }));
+    expect(plan.comparison.configurationChanges).toContainEqual(expect.objectContaining({ path: "architecture.features.orders.extensions.ports-and-adapters" }));
     expect(plan.portTransition).toMatchObject({
       direction: "off-to-on",
       targetEnabled: true,

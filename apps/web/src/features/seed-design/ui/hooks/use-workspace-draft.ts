@@ -4,7 +4,7 @@ import type { createSeedDesignStore } from "@web/features/seed-design/applicatio
 import { ensureBrowserProject, projectDraftKey } from "@web/features/seed-design/application/use-cases/browser-projects.js";
 import type { ProjectStorage } from "@web/features/seed-design/application/use-cases/browser-projects.types.js";
 import { createWorkspaceDraft, parseWorkspaceDraft, readWorkspaceDraft, removeWorkspaceDraft, saveWorkspaceDraft } from "@web/features/seed-design/application/use-cases/workspace-draft.js";
-import type { WorkspaceDraft } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
+import type { PersistedWorkspaceDraft, WorkspaceDraft } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
 import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hooks/workspace-draft.types.js";
 
 function createTabId(): string {
@@ -29,7 +29,7 @@ export function useWorkspaceDraft(
   const conflictRef = useRef<WorkspaceDraft | null>(null);
   const dirty = useRef(false);
   const lastSource = useRef(initial.source);
-  const persist = useCallback((draft: WorkspaceDraft): void => {
+  const persist = useCallback((draft: PersistedWorkspaceDraft): void => {
     try {
       ensureBrowserProject(storage, projectId);
       const source = storage.getItem(key);

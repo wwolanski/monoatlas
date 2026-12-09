@@ -40,6 +40,16 @@ function ruleInspectionText(inspection) {
     `Architecture support: ${inspection.architecture.status} — ${inspection.architecture.reason}`,
     `Projection: ${inspection.architecture.projection.support} — ${inspection.architecture.projection.reason}`,
   );
+  if (inspection.architecture.httpOption) {
+    const option = inspection.architecture.httpOption;
+    const executors = inspection.rule.executors.map(({ provider, integration, rule }) => `${provider}/${integration}/${rule}`).join(", ") || "unavailable";
+    const facts = inspection.configuration.inputs.filter(({ role }) => role === "checker-facts").map(({ path }) => path);
+    lines.push(
+      `HTTP runtime option: ${option.id}; module: ${option.module}; scope: ${option.scope}; path: ${option.path}`,
+      `HTTP runtime option definition: ${JSON.stringify(option.definition)}`,
+      `HTTP option evidence mode: static; executors: ${executors}; recognized facts: ${facts.join(", ") || "none"}`,
+    );
+  }
   for (const effect of inspection.architecture.effects) {
     lines.push(`Effect: ${effect.id} (${effect.kind}; scope: ${effect.scope}; module: ${effect.module})`);
     for (const input of effect.inputs) {

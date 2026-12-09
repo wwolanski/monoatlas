@@ -178,7 +178,7 @@ describe("portable seed projection", () => {
 
   it("validates complete design documents and independently versioned scaffolding", () => {
     const design = createSeedDesign();
-    for (const key of ["architecture", "featureNames", "paths", "selection"]) {
+    for (const key of ["apiVersion", "catalogFingerprint", "architecture", "applications", "paths", "selection"]) {
       const incomplete = structuredClone(design);
       delete incomplete[key];
       expect(() => createSeedProject(incomplete)).toThrow("requires");
@@ -195,6 +195,16 @@ describe("portable seed projection", () => {
       { nodeId: "repository.shared-domain-dir", owner: "repository" }, { nodeId: "repository.shared-domain", owner: "repository" },
     ] } });
     expect(canonical.selection.excluded).toEqual([{ nodeId: "repository.shared-domain-dir", owner: "repository" }]);
+    const multiFeature = createSeedDesign({ featureNames: ["billing", "orders"] });
+    const reopened = createSeedDesign({ architecture: multiFeature.architecture, applications: multiFeature.applications,
+      paths: { packages: multiFeature.paths.packages }, selection: multiFeature.selection });
+    expect(Object.keys(reopened.architecture.features)).toEqual(["billing", "orders"]);
+    const reopenedProject = createSeedProject(reopened);
+    expect(reopenedProject.references).toHaveLength(2);
+    expect(reopenedProject.entries.some(({ path }) => path === "client/src/features/billing/index.ts")).toBe(true);
+    expect(reopenedProject.entries.some(({ path }) => path === "client/src/features/orders/index.ts")).toBe(true);
+    expect(() => createSeedProject({ ...multiFeature, apiVersion: "repoatlas.seed-design/v999" }))
+      .toThrow("Expected repoatlas.seed-design/v2. Export a new seed design.");
     const root = repository();
     seedWorkspace(root);
     const file = path.join(root, ".repoatlas/config.yaml");

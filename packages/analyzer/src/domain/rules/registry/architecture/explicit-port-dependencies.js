@@ -19,7 +19,8 @@ export const explicitPortDependencies = defineMessage({
       reason: "The ports-and-adapters extension establishes this dependency boundary for the owning feature's adapters.",
     },
     inputs: [
-      { path: "architecture.features.<feature>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this dependency requirement for the owning feature; it does not make adapter or port files mandatory." },
+      { path: "architecture.features.<feature>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this dependency requirement for the owning React feature; it does not make adapter or port files mandatory." },
+      { path: "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this dependency requirement for the owning Node business module; it does not make adapter or port files mandatory." },
       { path: "resolved source and target feature roles", role: "resolved-role", description: "Identifies dependencies from the owning feature Infrastructure into its own Application." },
       { path: "resolved target path and feature.ports-dir boundary", role: "checker-facts", description: "Determines whether the local application dependency is inside the declared application ports boundary." },
       { path: "static module dependency syntax", role: "checker-facts", description: "Recognizes imports, import types, re-exports, literal dynamic imports and unshadowed require with a resolved local target." },

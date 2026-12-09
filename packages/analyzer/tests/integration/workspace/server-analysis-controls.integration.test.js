@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createServerArchitecture, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, getDisabledHttpRuntimeOptions, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
@@ -66,6 +66,7 @@ describe("workspace server rule controls", () => {
       version: 1,
       registration: "explicit",
       entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
+      options: getDisabledHttpRuntimeOptions(),
       modules: { billing: "src/modules/billing/register-http.ts" },
       autoloadEntries: [],
       routes: [],

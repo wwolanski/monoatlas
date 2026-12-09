@@ -4,6 +4,9 @@ import { isDeepStrictEqual as equal } from "node:util";
 
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
+import { authoredFastifyDeclaration } from "#src/domain/architecture/fastify-config.js";
+import { authorRepositoryConfiguration, hasAuthoredArchitecture, authoredConfigurationPath } from "#src/domain/architecture/owner-architecture-config.js";
+import { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
 import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 import { resolveOpenApiContracts } from "#src/infrastructure/configuration/openapi-contracts.js";
 
@@ -79,9 +82,11 @@ export function readConfigurationFiles(readSource, { root } = {}) {
     }
     return file === CONFIG_FILE_NAME ? parsed ?? {} : parsed;
   }
-  const parsed = read(CONFIG_FILE_NAME, []);
+  const authored = read(CONFIG_FILE_NAME, []);
+  const canonical = hasAuthoredArchitecture(authored);
+  const parsed = canonical ? readRepositoryConfiguration(authored) : authored;
   if (root) resolveOpenApiContracts(parsed, root);
-  return { parsed, files, ...(root ? { root } : {}) };
+  return { parsed, ...(canonical ? { authored } : {}), files, ...(root ? { root } : {}) };
 }
 
 export function loadConfigurationFiles(root) {
@@ -113,9 +118,11 @@ export function loadConfigurationFiles(root) {
 }
 
 export function configurationFileForPath(configuration, keys) {
+  const lookup = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed)
+    ? authoredConfigurationPath(keys) : keys;
   let owner = CONFIG_FILE_NAME;
   for (const [file, entry] of configuration.files) {
-    if (entry.keys.every((key, index) => key === keys[index])) owner = file;
+    if (entry.keys.every((key, index) => key === lookup[index])) owner = file;
   }
   return owner;
 }
@@ -188,20 +195,33 @@ export function stripOpenApiProjection(configuration) {
   for (const application of Object.values(output.applications ?? {})) {
     if (!record(application) || !record(application.architecture)) continue;
     const fastify = application.architecture.fastify;
-    const importedRoutes = fastify?.openapiEvidence?.importedRoutes;
-    if (!Array.isArray(importedRoutes)) continue;
-    const imported = new Set(importedRoutes.filter(record).map(({ method, url, file, kind }) => JSON.stringify([method, url, file, kind])));
-    fastify.routes = (fastify.routes ?? []).filter((route) => !imported.has(JSON.stringify([
-      route?.method, route?.url, route?.file, route?.kind,
-    ])));
-    delete fastify.openapiEvidence;
+    if (record(fastify)) application.architecture.fastify = authoredFastifyDeclaration(fastify);
+  }
+  return output;
+}
+
+function normalizeOpenApiProjectionOrder(configuration) {
+  const output = copyValue(configuration);
+  for (const application of Object.values(output.applications ?? {})) {
+    const fastify = application?.architecture?.fastify;
+    if (!record(fastify) || !Array.isArray(fastify.openapiEvidence?.importedRoutes)) continue;
+    const imported = new Set(fastify.openapiEvidence.importedRoutes.map(({ method, url, file, kind }) => JSON.stringify([method, url, file, kind])));
+    const projected = fastify.routes.filter((route) => imported.has(JSON.stringify([route.method, route.url, route.file, route.kind])));
+    fastify.routes = [...authoredFastifyDeclaration(fastify).routes, ...projected];
   }
   return output;
 }
 
 /** Route reviewed values to their physical files and prove the resulting contract. */
 export function patchConfigurationFiles(configuration, target) {
-  const targetForWrites = stripOpenApiProjection(target);
+  const canonical = hasAuthoredArchitecture(configuration.authored ?? configuration.parsed);
+  const targetIsAuthored = hasAuthoredArchitecture(target);
+  let targetForWrites = stripOpenApiProjection(target);
+  if (canonical) targetForWrites = targetIsAuthored ? target : authorRepositoryConfiguration(targetForWrites);
+  const expected = targetIsAuthored ? readRepositoryConfiguration(target) : target;
+  const hasResolvedOpenApi = Object.values(expected.applications ?? {}).some((application) =>
+    Array.isArray(application.architecture?.fastify?.openapiEvidence?.importedRoutes));
+  if (configuration.root && !hasResolvedOpenApi) resolveOpenApiContracts(expected, configuration.root);
   const writes = [];
   for (const [file, entry] of configuration.files) {
     const value = valueAtPath(targetForWrites, entry.keys);
@@ -218,6 +238,8 @@ export function patchConfigurationFiles(configuration, target) {
   const patched = new Map(writes.map(({ path, contents }) => [path, contents]));
   const { parsed } = readConfigurationFiles((file) => patched.get(file) ?? configuration.files.get(file)?.source,
     configuration.root ? { root: configuration.root } : {});
-  if (!equal(parsed, target)) throw new Error("Configuration update would change fields outside the selected scope.");
+  if (!equal(normalizeOpenApiProjectionOrder(parsed), normalizeOpenApiProjectionOrder(expected))) {
+    throw new Error("Configuration update would change fields outside the selected scope.");
+  }
   return writes;
 }

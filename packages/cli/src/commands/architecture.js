@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, createSystemSeedDesign, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
 import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { architectureConfigSchema } from "@repoatlas/analyzer/architecture";
+import { ownerArchitectureSchemas } from "@repoatlas/analyzer/architecture";
 import { validateArchitectureCatalog } from "@repoatlas/analyzer/architecture";
 import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
@@ -113,11 +113,45 @@ function readDesign(root, filename) {
   catch { throw new Error("Seed design must contain valid JSON exported by the repository designer."); }
 }
 
+function currentSeedDesign(root, filename) {
+  const design = readDesign(root, filename);
+  if (typeof design?.apiVersion === "string" && design.apiVersion.startsWith("repoatlas.system-seed-design/")) {
+    const legacyFields = ["http", "persistence", "integrations", "exposeOpenApi"].filter((field) => Object.hasOwn(design, field));
+    if (legacyFields.length) {
+      throw new TypeError(`Legacy system seed fields are no longer supported: ${legacyFields.join(", ")}. Export the current complete design with owner-scoped application runtime options.`);
+    }
+  }
+  return design;
+}
+
 export function runArchitectureCommand({ command, root, repositoryRoot, forwarded, format, reportPath, write }) {
   if (command === "decisions") {
-    if (forwarded.some((flag) => flag !== "--schema")) throw new Error("Usage: repoatlas decisions [--schema] [--format json|text]");
-    const discovery = forwarded.includes("--schema") ? architectureConfigSchema : { apiVersion: "repoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
-    if (forwarded.includes("--schema") || format !== "text") writeJson(write, discovery, 2);
+    let schema = false;
+    let profile = "react-client";
+    let profileSpecified = false;
+    for (let index = 0; index < forwarded.length; index += 1) {
+      const [flag, inline] = forwarded[index].split(/=(.*)/s);
+      if (flag === "--schema" && inline === undefined) {
+        if (schema) throw new Error("--schema may only be specified once.");
+        schema = true;
+      } else if (flag === "--profile") {
+        if (profileSpecified) throw new Error("--profile may only be specified once.");
+        profileSpecified = true;
+        profile = inline ?? forwarded[++index];
+        if (!profile || profile.startsWith("--")) throw new Error("--profile requires a supported architecture profile.");
+      } else throw new Error("Usage: repoatlas decisions [--schema [--profile react-client|node-server|package]] [--format json|text]");
+    }
+    if (!schema && profileSpecified) throw new Error("--profile is only available with --schema.");
+    if (schema && !Object.hasOwn(ownerArchitectureSchemas, profile)) {
+      throw new Error(`Unsupported architecture schema profile ${profile}. Choose ${Object.keys(ownerArchitectureSchemas).join(", ")}.`);
+    }
+    const profileSchema = ownerArchitectureSchemas[profile] ?? ownerArchitectureSchemas["react-client"];
+    const discovery = schema ? {
+      $schema: profileSchema.$schema ?? "http://json-schema.org/draft-07/schema#",
+      title: profileSchema.title ?? `RepoAtlas ${profile} owner architecture choices`,
+      ...profileSchema,
+    } : { apiVersion: "repoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
+    if (schema || format !== "text") writeJson(write, discovery, 2);
     else write(Object.entries(architectureDecisionCatalog.modules)
       .filter(([id, module]) => module.extension || Object.values(architectureDecisionCatalog.decisions).some((decision) => decision.module === id))
       .map(([id, module]) => {
@@ -144,7 +178,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     } else if (options.profile === "node-server") {
       seedOptions = { design: createServerSeedDesign(), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
     } else if (options.designFile !== undefined) {
-      seedOptions = { design: readDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
+      seedOptions = { design: currentSeedDesign(root, options.designFile), ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun }) };
     } else if (options.seedPreset) {
       const presetId = options.seedPreset;
       const preset = getSeedPresets().find(({ id, version }) => presetId === id || presetId === `${id}@${version}`);
@@ -175,11 +209,11 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     if (format === "json") writeJson(write, { command, ...seed });
     else write(`${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
-      (seed.design.apiVersion === "repoatlas.system-seed-design/v1"
+      (seed.design.apiVersion === "repoatlas.system-seed-design/v3"
         ? "\nNext: npm install; npm run build; npm test; npm run dev. Verify: npm run check. Provision selected integrations and run any database migration as explicit deployment tasks. Dependencies are not installed by seed."
-        : seed.design.apiVersion === "repoatlas.server-seed-design/v1"
+        : seed.design.apiVersion === "repoatlas.server-seed-design/v2"
         ? "\nNext: npm install; npm run build; npm test; npm start. Development: npm run dev. Dependencies are not installed by seed."
-        : seed.design.apiVersion === "repoatlas.repository-design/v1"
+        : seed.design.apiVersion === "repoatlas.repository-design/v2"
         ? "\nNext: npm install; npm run build; npm test. Each application has an owner-specific dev script in the root package.json. Dependencies are not installed by seed."
         : "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed."));
     return { ok: true, command, diagnostics: [], errors: [], seed };
@@ -187,7 +221,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   const state = readRepositoryConfig(repositoryRoot);
   if (state.parsed !== undefined) {
     if (forwarded.length) throw new TypeError("Repository reference uses each declared application and unit. Edit their explicit choices in the repository design instead of supplying unqualified feature overrides.");
-    const reference = getRepositoryModelReference(state.parsed);
+    const reference = getRepositoryModelReference(state.parsed, { ownerConfigurationVersion: state.authored?.architectureVersion });
     if (format === "json") writeJson(write, reference);
     else write([
       `RepoAtlas repository — ${reference.fingerprint}`,

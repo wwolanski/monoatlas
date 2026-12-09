@@ -56,10 +56,10 @@ export const serverBoundaryMessages = Object.fromEntries(definitions.map(([code,
         { path: "applications.<id>.architecture.entries.public", role: "requirement-activation", description: "The configured public entry identifies each module's business API file." },
         { path: "serverArchitecture.imports/effects", role: "checker-facts", description: "Resolved imports and recognized re-export origins identify paths from the configured public entry to its register-http.ts file." },
       ] : code === "BOUNDARY-058" ? [
-        { path: "applications.<id>.architecture.fastify.modules", role: "requirement-activation", description: "Declared module IDs activate the requirement for their reserved HTTP registration files." },
+        { path: "applications.<id>.architecture.extensions.http.modules", role: "requirement-activation", description: "Declared module IDs activate the requirement for their reserved HTTP registration files." },
         { path: "serverArchitecture.files", role: "checker-facts", description: "Owned source inventory paths establish whether each declared module's register-http.ts file exists." },
       ] : [
-        { path: "applications.<id>.architecture", role: "requirement-activation", description: "Explicit server paths, layer roles, public entry and per-module portsAndAdapters determine activation independently of controls." },
+        { path: "applications.<id>.architecture", role: "requirement-activation", description: "Explicit server paths, layer roles, public entry and per-unit ports-and-adapters declarations determine activation independently of controls." },
         { path: "serverArchitecture.imports/effects", role: "checker-facts", description: "Resolved workspace imports, bounded direct I/O and process environment facts; unknowns remain explicit." },
       ]),
     ],

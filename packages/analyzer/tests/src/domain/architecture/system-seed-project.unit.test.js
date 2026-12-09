@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan,
   validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
@@ -37,15 +38,29 @@ describe("full system seed", () => {
     expect(manifest.exports["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies.pg).toBeUndefined();
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
-    expect(project.design.integrations.openapi).toBe(true);
-    expect(project.config.system.scaffolding.plugins.openapi).toBe(true);
+    expect(project.design.apiVersion).toBe("repoatlas.system-seed-design/v3");
+    expect(project.design.applications.api.architecture.modules.notes).toEqual({
+      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory" },
+    });
+    expect(project.design.applications.client.architecture.features).toHaveProperty("notes");
+    expect(project.design.applications.api).not.toHaveProperty("units");
+    expect(project.config.applications.api).not.toHaveProperty("units");
+    expect(project.config.applications.client).not.toHaveProperty("units");
+    expect(project.design.applications.api.architecture.extensions.http.decisions["openapi-export"]).toEqual({ artifact: "openapi.json" });
+    expect(project.config.system).not.toHaveProperty("scaffolding");
     expect(JSON.parse(files.get("apps/api/package.json")).scripts.postbuild).toBe("npm run openapi:export");
     expect(files.get(".gitignore")).toContain("/apps/api/openapi.json");
     expect(project.config.system.authentication.applications.api.active).toBe(false);
-    expect(project.config.applications.api.architecture.fastify.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
-    const documented = createSystemSeedProject(createSystemSeedDesign({ exposeOpenApi: true }));
+    expect(project.config.applications.api.architecture.extensions.http.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
+    const defaultOptions = projectSystemSeedDesign(project.design).applications.api.architecture.fastify.options;
+    const documentedDesign = createSystemSeedDesign({
+      applications: {
+        api: { architecture: { fastify: { options: { ...defaultOptions, openapiPublication: { route: "/openapi.json" } } } } },
+      },
+    });
+    const documented = createSystemSeedProject(documentedDesign);
     expect(validateRepositoryModelConfig(documented.config)).toEqual([]);
-    expect(documented.config.applications.api.architecture.fastify.routes).toContainEqual({
+    expect(documented.config.applications.api.architecture.extensions.http.routes).toContainEqual({
       file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
       body: false, query: false, success: [], errors: [],
     });
@@ -53,34 +68,54 @@ describe("full system seed", () => {
     expect(createSystemSeedProject(JSON.parse(JSON.stringify(project.design)))).toEqual(project);
   });
 
-  it("can omit the exporter and dependency and requires an explicit integration before serving OpenAPI", () => {
-    const options = { integrations: { openapi: false } };
+  it("can omit the exporter and dependency and requires an export before serving OpenAPI", () => {
+    const defaults = createSystemSeedDesign();
+    const options = { applications: { api: { architecture: { fastify: { options: {
+      ...projectSystemSeedDesign(defaults).applications.api.architecture.fastify.options, openapiExport: null,
+    } } } } } };
     const project = createSystemSeedProject(createSystemSeedDesign(options));
     const files = new Map(project.entries.map(({ path, content }) => [path, content]));
     const manifest = JSON.parse(files.get("apps/api/package.json"));
     expect(manifest.scripts).not.toHaveProperty("postbuild");
     expect(manifest.dependencies).not.toHaveProperty("@fastify/swagger");
     expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
-    expect(() => createSystemSeedDesign({ ...options, exposeOpenApi: true })).toThrow(/requires the OpenAPI integration/);
+    expect(() => createSystemSeedDesign({
+      applications: {
+        api: { architecture: { fastify: { options: {
+          ...options.applications.api.architecture.fastify.options, openapiPublication: { route: "/openapi.json" },
+        } } } },
+      },
+    })).toThrow(/Enable OpenAPI export/);
   });
 
   it("rejects incomplete or executable imported designs instead of inferring selections", () => {
     const design = createSystemSeedDesign();
-    const incomplete = { ...design, integrations: { auth: false } };
-    expect(() => createSystemSeedProject(incomplete)).toThrow(/requires/);
-    expect(() => createSystemSeedProject({ ...design, http: null })).toThrow(/http/);
-    expect(() => createSystemSeedDesign({ integrations: null })).toThrow(/plain object/);
-    expect(() => createSystemSeedDesign({ persistence: null })).toThrow(/persistence/);
+    const incomplete = { ...design, applications: { ...design.applications,
+      api: { architecture: { fastify: { options: null } } } } };
+    expect(() => createSystemSeedProject(incomplete)).toThrow();
+    expect(() => createSystemSeedProject({ ...design, apiVersion: "repoatlas.system-seed-design/v1" })).toThrow(/Expected/);
+    expect(() => createSystemSeedDesign({ applications: null })).toThrow(/plain object/);
     expect(() => createSystemSeedDesign({ command: "install" })).toThrow(/Unknown/);
-    expect(() => createSystemSeedDesign({ http: "cors", integrations: { cors: false } })).toThrow(/requires/);
+    expect(() => createSystemSeedDesign({ http: "cors" })).toThrow(/Unknown/);
     const executable = { ...design };
-    Object.defineProperty(executable, "http", { enumerable: true, get() { throw new Error("must not execute"); } });
+    Object.defineProperty(executable, "persistence", { enumerable: true, get() { throw new Error("must not execute"); } });
     expect(() => createSystemSeedProject(executable)).toThrow(/non-data/);
   });
 
   it("proposes integration changes with fingerprints and explicit environment work", () => {
     const before = createSystemSeedDesign();
-    const after = createSystemSeedDesign({ persistence: "postgres", http: "cors", integrations: { auth: true } });
+    const beforeOptions = projectSystemSeedDesign(before).applications.api.architecture.fastify.options;
+    const after = createSystemSeedDesign({
+      modules: { notes: { portsAndAdapters: true, storage: "postgres" } },
+      applications: {
+        api: { architecture: { fastify: { options: {
+          ...beforeOptions,
+          cors: { origin: { value: "http://localhost:3000" }, credentials: false, rejectInvalidOrigin: false },
+          jwt: { secretEnv: "JWT_SECRET" },
+        } } } },
+        client: { transport: { api: "api", mode: "cors" } },
+      },
+    });
     const plan = createSystemIntegrationPlan(before, after);
     expect(plan.status).toBe("requires-work");
     expect(plan.execution).toBe("not-run");

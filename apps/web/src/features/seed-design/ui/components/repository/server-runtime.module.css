@@ -41,5 +41,16 @@
 .fieldHelp > :last-child { position: absolute; top: -3px; right: 0; }
 .field :is(input, select, textarea):focus-visible { outline: 2px solid var(--accent-8); outline-offset: 1px; }
 .fieldPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.option { display: grid; width: 100%; gap: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; }
+.optionHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.optionHeading h4 { margin: 0; font-size: 12px; font-weight: 600; }
+.optionHeading p, .optionSummary, .optionRules { margin: 3px 0 0; color: var(--gray-11); font-size: 11px; }
+.optionBody { display: grid; gap: 9px; }
+.optionRules { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.optionRules code, .preview code { padding: 1px 4px; border-radius: 3px; background: var(--gray-3); }
+.checkField { display: flex; align-items: center; gap: 7px; color: var(--gray-12); font-size: 12px; }
+.preview { display: grid; width: 100%; gap: 5px; padding: 9px 10px; border-radius: 6px; background: var(--blue-2); color: var(--gray-12); }
+.preview p { margin: 0; overflow-wrap: anywhere; }
+.saveOptions { justify-self: end; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 5px; background: var(--accent-9); color: white; font: 600 12px var(--default-font-family); cursor: pointer; }
 .dialogActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .error { margin: 0; padding: 8px 10px; border: 1px solid var(--red-a5); border-radius: 6px; background: var(--red-a2); color: var(--red-11); font-size: 12px; overflow-wrap: anywhere; }

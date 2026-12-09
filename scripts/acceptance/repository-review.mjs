@@ -345,8 +345,9 @@ try {
   fs.mkdirSync(seedRoot);
   const seedConfig = configForSeed(api);
   const design = api.createRepositoryDesign(seedConfig);
-  assert.equal(design.apiVersion, "repoatlas.repository-design/v1");
-  const declaredGraphs = api.getRepositoryDesignGraphs(seedConfig);
+  assert.equal(design.apiVersion, "repoatlas.repository-design/v2");
+  assert.equal(design.config.architectureVersion, 2);
+  const declaredGraphs = api.getRepositoryDesignGraphs(design.config);
   assert.equal(declaredGraphs.imports.status, "not-run");
   assert.equal(declaredGraphs.execution.status, "not-run");
   const changedConfig = structuredClone(seedConfig);
@@ -355,7 +356,8 @@ try {
   assert.equal(comparison.status, "changed");
   assert.equal(comparison.consumers.before.status, "unknown");
   const apiProject = api.createRepositorySeedProject(design);
-  assert.deepEqual(apiProject.config, seedConfig);
+  assert.deepEqual(apiProject.config, design.config);
+  assert.deepEqual(api.readRepositoryConfiguration(apiProject.config), seedConfig);
   assert.ok(apiProject.fingerprint);
   assert.ok(apiProject.entries.some(({ repositoryOwners }) => repositoryOwners?.some(({ kind }) => kind === "application")));
   assert.ok(apiProject.entries.some(({ repositoryOwners }) => repositoryOwners?.some(({ kind }) => kind === "server")));

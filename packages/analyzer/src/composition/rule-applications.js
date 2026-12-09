@@ -1,8 +1,18 @@
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
+import { isBackendPolicyEffect } from "#src/domain/architecture/backend-policy-contract.js";
 import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
+
+function ruleParameters(parametersSchema, parameters) {
+  if (parametersSchema.additionalProperties !== false) return parameters;
+  const allowed = new Set(Object.keys(parametersSchema.properties ?? []));
+  for (const candidate of parametersSchema.anyOf ?? []) {
+    for (const key of Object.keys(candidate.properties ?? {})) allowed.add(key);
+  }
+  return Object.fromEntries(Object.entries(parameters).filter(([key]) => allowed.has(key)));
+}
 
 /** The architecture/rules join is browser safe and shared by analysis and inspection. */
 export function resolveRuleApplications({ references = [], packageRoles = [], rules = {}, registry = lintMessageRegistry } = {}) {
@@ -18,7 +28,8 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     const spatial = getPolicyEffectProjection(effect.definitionId).support === "spatial";
     const nodes = model.boundaries.filter((node) => {
       if (node.owner !== effect.owner || selectorEffect && (node.stateRole !== "selector" || node.statePolicy?.module !== effect.module)) return false;
-      if (targetSelector.role && !targetSelector.role.includes(node.role)) return false;
+      if (targetSelector.role && !targetSelector.role.includes(node.role) &&
+        !(targetSelector.role.includes("entrypoint") && (node.role === "public-api" || node.nodeId === "feature.public-entry"))) return false;
       // UI roles and state responsibilities are alternative refinements of a layer.
       const refinements = ["uiRole", "stateRole"].filter((role) => targetSelector[role]);
       if (refinements.length && !refinements.some((role) => targetSelector[role].includes(node[role]))) return false;
@@ -28,15 +39,26 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     });
     const coreRoots = new Set(getCorePolicyEffectTargetRootIds(effect.definitionId));
     const targetNodes = coreRoots.size ? nodes.filter(({ nodeId }) => coreRoots.has(nodeId)) : nodes;
+    const sharedBackendRequirement = isBackendPolicyEffect(effect.definitionId);
     return {
       ruleId: rule, scope: effect.scope, owner: effect.owner,
-      target: { id: effect.definitionId, owner: effect.owner, module: effect.module, selector: targetSelector, paths: targetNodes.map(({ path }) => path).sort() },
-      parameters: effect.parameters, conditions: effect.conditions,
+      target: { id: sharedBackendRequirement ? `backend-requirement:${effect.owner}:${rule}` : effect.definitionId,
+        owner: effect.owner, module: sharedBackendRequirement ? rule : effect.module, selector: targetSelector,
+        paths: targetNodes.map(({ path }) => path).sort() },
+      parameters: ruleParameters(definitions.find(({ code }) => code === rule).parametersSchema, effect.parameters),
+      conditions: sharedBackendRequirement
+        ? effect.conditions.filter(({ id }) => !["behavior-review", "cache-behavior-review"].includes(id))
+        : effect.conditions,
       origins: [{ effectId: effect.definitionId, owner: effect.owner, inputs: effect.origins }],
       applicability: effect.applicability, unresolvedInputs: effect.unresolvedInputs,
     };
   }));
-  const mapped = new Set(model.effects.flatMap((effect) => effect.checks.map(({ rule }) => rule)));
+  const mapped = new Set(model.effects.filter((effect) => effect.applicability !== "out-of-scope")
+    .flatMap((effect) => effect.checks.map(({ rule }) => rule)));
+  // API-001 is a feature-entry contract: when the optional backend effect is
+  // inactive, preserve its declared feature scope instead of adding a broad
+  // repository fallback application.
+  for (const effect of model.effects) if (effect.checks.some(({ rule }) => rule === "API-001")) mapped.add("API-001");
   for (const context of packageRoles) {
     for (const ruleId of packageCoreBoundaryRuleIds(context.role)) {
       sources.push({ ruleId, scope: "repository", owner: "repository",

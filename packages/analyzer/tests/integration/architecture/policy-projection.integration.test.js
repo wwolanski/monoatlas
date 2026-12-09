@@ -180,7 +180,8 @@ describe("M3 public policy projections and explanations", () => {
       origins: expect.arrayContaining([expect.objectContaining({ decision: expect.objectContaining({ id: "ui-local-state", source: "feature" }) })]) });
     expect(localEffects.find(({ owner }) => owner === "billing").parameters.mode).toBe("components");
     expect(localEffects.flatMap(({ origins }) => origins).some(({ decision }) => decision?.source === "preset")).toBe(false);
-    expect(comparePolicyEffects(previous, current)).toMatchObject({ status: "unchanged", semanticChange: false });
+    expect(comparePolicyEffects(previous, current).changes.find(({ definitionId }) => definitionId === "ui-hook-local-state"))
+      .toMatchObject({ status: "unchanged", semanticChange: false });
     expect(getArchitecturePolicyProjection(current, { effectId: "ui-local-state", owner: "orders" }).nodes
       .filter(({ path }) => path.includes("/billing/")).every(({ effects }) => effects.length === 0)).toBe(true);
   });

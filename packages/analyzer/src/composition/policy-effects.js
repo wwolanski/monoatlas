@@ -1,3 +1,4 @@
+import { getHttpRuntimeRuleOption, validateHttpRuntimeOptionRegistry } from "#src/composition/http-runtime-options.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { validatePolicyEffectDefinitions } from "#src/domain/architecture/policy-effect-definitions.js";
@@ -41,6 +42,7 @@ function validateRuleEffectMappings(catalog, registry, definitions, { complete =
 /** The join belongs to composition, keeping both domain owners independent. */
 export function validatePolicyEffectRegistry(catalog = architectureDecisionCatalog, registry = lintMessageRegistry) {
   const { definitions } = validatePolicyEffectDefinitions(catalog, { ruleIds: Object.values(registry).flatMap((category) => Object.values(category).map(({ code }) => code)) });
+  if (registry === lintMessageRegistry) validateHttpRuntimeOptionRegistry(registry);
   return validateRuleEffectMappings(catalog, registry, definitions);
 }
 
@@ -66,6 +68,7 @@ export function getRuleArchitectureMetadata(ruleId) {
     projection: getPolicyEffectProjection(id),
   }));
   const supported = effects.length > 0 && effects.every(({ projection }) => projection.support === "spatial");
+  const httpOption = getHttpRuntimeRuleOption(rule.code);
   return {
     apiVersion: "repoatlas.rule-architecture-metadata/v3", ruleId: rule.code,
     status: descriptor.status, reason: descriptor.reason,
@@ -73,5 +76,6 @@ export function getRuleArchitectureMetadata(ruleId) {
       ? { support: "spatial", reason: "Policy effects use the shared responsibility evaluator; recognition conditions and execution are separate." }
       : { support: "unsupported", reason: effects.length ? "At least one referenced effect has no spatial evaluator; inspect each effect's support and reason." : descriptor.reason },
     effects,
+    ...(httpOption ? { httpOption } : {}),
   };
 }

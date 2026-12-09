@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, getHttpRuntimeOptionsDefinition, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@repoatlas/analyzer/architecture";
 import { lintMessageRegistry, collectRuleDefinitions } from "@repoatlas/analyzer/registry";
 import { contractBaselinePath } from "./baseline-paths.mjs";
 
@@ -180,6 +180,7 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
       seedRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json")),
       serverRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/server-runtime-catalog.json")),
       systemIntegration: readJson(path.join(root, "packages/analyzer/src/domain/architecture/system-integration-catalog.json")),
+      httpRuntime: getHttpRuntimeOptionsDefinition(),
     },
     schemas: {
       architectureConfigSchema,
@@ -204,7 +205,7 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
         cliOutputPage: "repoatlas.output-page/v1",
         repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
         repositoryModel: "repoatlas.repository-model/v1",
-        repositoryDesign: "repoatlas.repository-design/v1",
+        repositoryDesign: "repoatlas.repository-design/v2",
         changePlan: "repoatlas.change-plan/v3",
         planValidation: "repoatlas.plan-validation/v1",
         workspaceAnalysisScope: "repoatlas.workspace-analysis-scope/v1",

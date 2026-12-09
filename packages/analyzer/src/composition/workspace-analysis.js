@@ -1,5 +1,6 @@
 import { analyzeWorkspace } from "#src/application/analysis/analyze-workspace.js";
 import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
+import { projectOwnerArchitectureChoices } from "#src/composition/owner-architecture-choices.js";
 import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
 import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
@@ -179,5 +180,11 @@ export function analyzeRepositoryWorkspace(context) {
     runExtensionChecks: runWorkspaceExtensionChecks,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
     validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),
-    evidenceFingerprint: fingerprintAnalysisEvidence }, context);
+    evidenceFingerprint: fingerprintAnalysisEvidence }, context).then((report) => {
+      const choices = projectOwnerArchitectureChoices({ applications: context.config.model.applications,
+        packages: context.config.model.packages, config: context.config,
+        authored: context.config.ownerConfigurationVersion === 2 });
+      return { ...report, ownerChoices: { apiVersion: "repoatlas.owner-architecture-choices-report/v1",
+        applications: choices.applications, packages: choices.packages } };
+    });
 }

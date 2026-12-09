@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, resolveRepositoryModel, resolveRepositoryOwner,
+import { authorRepositoryConfiguration, createSeedDesign, createSeedProject, createSystemSeedDesign, createSystemSeedProject, getRepositoryDesignCoverage, readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner,
   validateRepositoryModelConfig, getRepositoryModelReference, renderPackageBlueprint,
   inspectRepositoryModelPath } from "../../../src/public/architecture.js";
 import { resolveRepositoryConfig } from "../../../src/public/config.js";
@@ -26,6 +26,7 @@ const addTestingOwner = (config, { owner, root }) => {
 describe("one explicit repository configuration", () => {
   it("uses the owner model for a single generated application without a format selector", () => {
     const config = seedConfig();
+    expect(config.architectureVersion).toBe(2);
     expect(config).not.toHaveProperty("configVersion");
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     const resolved = resolveRepositoryConfig(config, "/repository");
@@ -90,14 +91,15 @@ describe("one explicit repository configuration", () => {
   });
 
   it.each(["layered", "auto"])("resolves %s package roles at the repository root without capturing a nested application", (layout) => {
-    const config = seedConfig();
+    const config = readRepositoryConfiguration(seedConfig());
     const blueprint = renderPackageBlueprint({ name: "@example/core", blueprint: "pure", distribution: "source", examples: false });
     config.workspaces.core = { root: "packages/core", manifest: "packages/core/package.json" };
     config.packages.core = { workspaceId: "core", name: "@example/core", capabilities: blueprint.capabilities,
       contract: blueprint.contract, policy: { ...blueprint.policy, layout } };
     addTestingOwner(config, { owner: "package:core", root: "packages/core" });
-    expect(validateRepositoryModelConfig(config)).toEqual([]);
-    const inspection = inspectRepositoryModelPath(config, "packages/core/src/domain/value.ts", {
+    const authored = authorRepositoryConfiguration(config);
+    expect(validateRepositoryModelConfig(authored)).toEqual([]);
+    const inspection = inspectRepositoryModelPath(authored, "packages/core/src/domain/value.ts", {
       directories: ["packages/core/src/domain", "packages/core/src/application"],
     });
     expect(inspection).toMatchObject({ packageId: "core", role: "domain", boundaryPath: "packages/core" });

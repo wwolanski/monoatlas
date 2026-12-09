@@ -15,7 +15,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { seedWorkspace } from "#src/composition/seed-workspace.js";
+import { authorRepositoryConfiguration } from "#src/domain/architecture/owner-architecture-config.js";
 import { repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
+import { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
@@ -38,9 +40,9 @@ function read(root, file) {
 }
 
 function editConfig(root, edit) {
-  const config = parse(read(root, "config.yaml"));
+  const config = readRepositoryConfiguration(parse(read(root, "config.yaml")));
   edit(config);
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".repoatlas/config.yaml", stringify(authorRepositoryConfiguration(config)));
 }
 
 function createRoot({ fallback = false } = {}) {
@@ -117,8 +119,9 @@ describe("workspace synchronization", () => {
     expect(before.applications.storefront).toMatchObject({
       workspaceId: "storefront",
       profile: { id: "react-client", version: 1 },
-      units: ["orders"],
+      architecture: { features: { orders: expect.any(Object) } },
     });
+    expect(before.applications.storefront).not.toHaveProperty("units");
     expect(before.tooling.paths).toMatchObject({
       source: "apps/storefront/src",
       features: "apps/storefront/src/features",

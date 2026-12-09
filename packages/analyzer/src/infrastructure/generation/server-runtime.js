@@ -2,8 +2,10 @@ import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src
 import { generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import runtimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
-import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { authoredRepositoryConfigJson } from "#src/infrastructure/generation/authored-repository-config.js";
+import { projectFastifyOptions, projectFastifyTestEnvironment } from "#src/infrastructure/generation/fastify-option-projection.js";
+import { httpNewClientTestHelper, isolateHttpTestRequests } from "#src/infrastructure/generation/http-rate-limit-test.js";
 import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
@@ -13,10 +15,10 @@ import { generatedTestSuite, generatedTestingSystem } from "#src/infrastructure/
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-function rootManifest(design, packageName) {
+function rootManifest(design, packageName, architecture) {
   const script = (name) => `npm run ${name} --workspace ${packageName}`;
   const scripts = Object.fromEntries(["build", "dev", "start", "test", "typecheck"].map((name) => [name, script(name)]));
-  if (design.http) scripts["openapi:export"] = `npm run build --workspace ${packageName}`;
+  if (architecture.fastify?.options.openapiExport) scripts["openapi:export"] = `npm run build --workspace ${packageName}`;
   return {
     name: `repoatlas-${design.applicationId}-workspace`,
     version: "1.0.0",
@@ -31,7 +33,7 @@ function rootManifest(design, packageName) {
 
 function serverManifest(design, packageName, architecture = {}) {
   const dependencies = architecture.fastify ? { ...runtimeCatalog.dependencies } : {};
-  if (architecture.fastify) dependencies["@fastify/swagger"] = systemIntegrationCatalog.integrations.openapi.dependencies["@fastify/swagger"];
+  Object.assign(dependencies, projectFastifyOptions(architecture.fastify?.options).dependencies);
   if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
   const devDependencies = { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
   if (!architecture.fastify) delete devDependencies["@fastify/type-provider-json-schema-to-ts"];
@@ -42,7 +44,7 @@ function serverManifest(design, packageName, architecture = {}) {
     test: "node --env-file-if-exists=.env --import tsx --test \"tests/**/*.integration.test.ts\"",
     typecheck: "tsc --noEmit -p tsconfig.json",
   };
-  if (architecture.fastify) {
+  if (architecture.fastify?.options?.openapiExport) {
     scripts.postbuild = "npm run openapi:export";
     scripts["openapi:export"] = "node dist/src/scripts/export-openapi.js";
   }
@@ -114,7 +116,7 @@ function knipConfig(design, architecture) {
     ? architecture.fastify?.autoloadEntries ?? []
     : [];
   const moduleConfig = {
-    entry: ["src/app/bootstrap/main.ts", ...backgroundProcessFiles(architecture), ...(architecture.fastify ? ["src/scripts/export-openapi.ts"] : []),
+    entry: ["src/app/bootstrap/main.ts", ...backgroundProcessFiles(architecture), ...(architecture.fastify?.options?.openapiExport ? ["src/scripts/export-openapi.ts"] : []),
       "tests/**/*.integration.test.ts", ...autoloadEntries],
     project: ["src/**/*.ts", "tests/**/*.ts"],
   };
@@ -200,9 +202,9 @@ export function readRuntimeConfig(environment: NodeJS.ProcessEnv = process.env):
   return { host, port };
 }
 
-export async function startServer(config: RuntimeConfig = readRuntimeConfig()) {
+export async function startServer(config: RuntimeConfig = readRuntimeConfig()${architecture.fastify ? ", environment: NodeJS.ProcessEnv = process.env" : ""}) {
   const resources: Array<{ close(): Promise<void> }> = [];
-  const app = ${architecture.fastify ? "buildApp()" : "null"};
+  const app = ${architecture.fastify ? "buildApp({ environment })" : "null"};
   const closeResources = async () => {
     const results = await Promise.allSettled([
 ${runtimeCloseApp}
@@ -432,6 +434,14 @@ export class InMemoryWorkerRuntime implements WorkerRuntime {
   ];
 }
 
+/** Return the generated registration source for one background mechanism. */
+export function projectServerRuntimeRegistration(kind, workspaceRoot, configuration, architecture) {
+  const entries = kind === "schedule"
+    ? scheduleRuntimeFiles(workspaceRoot, configuration, architecture)
+    : kind === "workers" ? workerRuntimeFiles(workspaceRoot, configuration, architecture) : [];
+  return entries.find(({ path: file }) => file === `${workspaceRoot}/${configuration.entry.file}`) ?? null;
+}
+
 function runtimeHandlerFile(workspaceRoot, unit, scheduled, workers, architecture) {
   const exports = [...new Set([...scheduled, ...workers])];
   if (!exports.length) return [];
@@ -513,12 +523,15 @@ export default async function registerApplication(app: FastifyInstance): Promise
     `}\n`;
 }
 
-function buildAppSource(design, { entry }, registrations) {
+function buildAppSource(design, fastify, registrations, logging) {
+  const { entry } = fastify;
   const standardExport = entry.export === "buildApp";
+  const options = projectFastifyOptions(fastify.options, { environmentExpression: "environment" });
+  const logger = logging?.requests ? `{ redact: { paths: ${JSON.stringify(logging.redact)}, censor: "[Redacted]" } }` : "false";
   return String.raw`import Fastify from "fastify";
 import type { FastifyInstance } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
-${design.http ? 'import fastifySwagger from "@fastify/swagger";\n' : ""}
+${options.imports.join("\n")}
 
 import registerApplication from ${JSON.stringify(relativeSeedPath(entry.file, registrations))};
 
@@ -526,6 +539,7 @@ const DEFAULT_BODY_LIMIT = 1_048_576;
 
 interface AppOptions {
   bodyLimit?: number;
+  environment?: NodeJS.ProcessEnv;
 }
 
 const errorLabels: Record<number, string> = {
@@ -533,6 +547,7 @@ const errorLabels: Record<number, string> = {
   404: "Not Found",
   413: "Payload Too Large",
   415: "Unsupported Media Type",
+  429: "Too Many Requests",
 };
 
 function errorStatusCode(value: unknown): number | null {
@@ -550,12 +565,13 @@ function errorMessage(value: unknown): string {
 }
 
 ${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): FastifyInstance {
+  const environment = options.environment ?? process.env;
   const bodyLimit = options.bodyLimit ?? DEFAULT_BODY_LIMIT;
   if (!Number.isSafeInteger(bodyLimit) || bodyLimit < 1) {
     throw new TypeError("bodyLimit must be a positive safe integer.");
   }
 
-  const app = Fastify({ bodyLimit, logger: false${design.exposeHeadRoutes === false ? ", exposeHeadRoutes: false" : ""} }).withTypeProvider<JsonSchemaToTsProvider>();
+  const app = Fastify({ bodyLimit, logger: ${logger}${design.exposeHeadRoutes === false ? ", exposeHeadRoutes: false" : ""} }).withTypeProvider<JsonSchemaToTsProvider>();
   app.setErrorHandler((error, _request, reply) => {
     const statusCode = errorStatusCode(error) ?? 500;
     const label = errorLabels[statusCode] ?? "Internal Server Error";
@@ -567,12 +583,10 @@ ${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): F
     error: "Not Found",
     message: "Route not found.",
   }));
-${design.http ? `  app.register(fastifySwagger, {
-    mode: "dynamic",
-    openapi: { openapi: "3.0.3", info: { title: ${JSON.stringify(`${design.applicationId} API`)}, version: "1.0.0" } },
-    exposeHeadRoutes: false,
-  });
-` : ""}
+  // repoatlas:managed-http-options:v1
+${options.setup.join("\n")}
+${options.registrations.join("\n")}
+  // repoatlas:managed-http-options:v1:end
   app.register(registerApplication);
   return app;
 }
@@ -582,13 +596,14 @@ ${standardExport ? "" : `\nexport { buildApp as ${entry.export} };\n`}
 
 function openApiExportSource(architecture) {
   const scriptPath = "src/scripts/export-openapi.ts";
+  const artifact = architecture.fastify.options.openapiExport.artifact;
   return String.raw`import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 ${appFactoryImport(architecture, scriptPath)}
 
-const app = buildApp();
-const outputPath = resolve(process.cwd(), "dist/openapi.json");
+const app = buildApp({ environment: Object.fromEntries(${JSON.stringify(Object.entries(projectFastifyTestEnvironment(architecture.fastify.options)))}) });
+const outputPath = resolve(process.cwd(), ${JSON.stringify(artifact)});
 
 try {
   await app.ready();
@@ -751,9 +766,10 @@ test("server runtime removes the signal listeners it owns", async () => {
   assert.equal(process.listenerCount("SIGTERM"), beforeTerm);
 });
 `;
+  const { testFixtures } = projectFastifyOptions(architecture.fastify.options);
   const exampleAssertions = design.example ? String.raw`
 test("declared example validates input and returns the module use case result", async (context) => {
-  const app = buildApp();
+  const app = buildApp({ environment });
   context.after(() => app.close());
 
   const invalid = await app.inject({ method: "POST", url: "/examples/record-1", payload: {} });
@@ -783,7 +799,7 @@ test("declared example validates input and returns the module use case result", 
   assert.deepEqual(response.json(), { status: "ok" });
 });\n\n`
     : "";
-  return String.raw`/*
+  const content = String.raw`/*
  * @scenario-id server-runtime-${design.applicationId}
  * @targets application:${design.applicationId}
  * @scenario Serwer udostępnia stabilny kontrakt HTTP i poprawnie zamyka zasoby.
@@ -793,14 +809,17 @@ test("declared example validates input and returns the module use case result", 
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, InjectOptions } from "fastify";
 import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-to-ts";
 
 ${appFactoryImport(architecture, "tests/integration/server-runtime.integration.test.ts")}
 import { readRuntimeConfig, startServer${hasTopLevelBackground ? ", closeTopLevelBackground" : ""} } from "../../src/app/bootstrap/main.ts";
 
-const app = buildApp();
+// repoatlas:managed-http-test-environment:v1
+const environment = Object.fromEntries(${JSON.stringify(Object.entries(testFixtures.environment))});
+const app = buildApp({ environment });
 const bodySchema = ${body};
+${httpNewClientTestHelper.join("\n")}
 
 before(async () => {
   const typedApp = app.withTypeProvider<JsonSchemaToTsProvider>();
@@ -835,8 +854,8 @@ test("malformed JSON and unsupported content types return JSON errors", async ()
 });
 
 test("body limits are isolated between app instances", async (context) => {
-  const smallApp = buildApp({ bodyLimit: 16 });
-  const largerApp = buildApp({ bodyLimit: 128 });
+  const smallApp = buildApp({ bodyLimit: 16, environment });
+  const largerApp = buildApp({ bodyLimit: 128, environment });
   context.after(async () => Promise.all([smallApp.close(), largerApp.close()]));
   const registerProbe = (instance: FastifyInstance) => {
     const typedApp = instance.withTypeProvider<JsonSchemaToTsProvider>();
@@ -863,7 +882,7 @@ test("runtime configuration validates HOST and PORT without opening listeners", 
 test("server shutdown removes the signal listeners it owns", async () => {
   const beforeInt = process.listenerCount("SIGINT");
   const beforeTerm = process.listenerCount("SIGTERM");
-  const server = await startServer({ host: "127.0.0.1", port: 0 });
+  const server = await startServer({ host: "127.0.0.1", port: 0 }, environment);
   try {
     assert.equal(process.listenerCount("SIGINT"), beforeInt + 1);
     assert.equal(process.listenerCount("SIGTERM"), beforeTerm + 1);
@@ -873,7 +892,12 @@ test("server shutdown removes the signal listeners it owns", async () => {
   assert.equal(process.listenerCount("SIGINT"), beforeInt);
   assert.equal(process.listenerCount("SIGTERM"), beforeTerm);
 });
-${exampleAssertions}`;
+${exampleAssertions}
+// repoatlas:managed-rate-limit-test:v1
+${testFixtures.rateLimit}
+// repoatlas:managed-rate-limit-test:v1:end
+`;
+  return isolateHttpTestRequests(content);
 }
 
 function backgroundTestSource(architecture, applicationId) {
@@ -963,7 +987,7 @@ function readme(design, packageName, architecture) {
     `- Development: \`npm run dev --workspace ${packageName}\`\n` +
     `- Start: \`npm run start --workspace ${packageName}\`\n` +
     `- Tests: \`npm test --workspace ${packageName}\`\n\n` +
-    `${architecture.fastify ? `- OpenAPI export: \`npm run openapi:export\` (writes \`dist/openapi.json\`)\n\n` : ""}` +
+    `${architecture.fastify?.options?.openapiExport ? `- OpenAPI export: \`npm run openapi:export\` (writes \`${architecture.fastify.options.openapiExport.artifact}\`)\n\n` : ""}` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
     `\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
     `${registration}\n\n` +
@@ -987,23 +1011,25 @@ export function createServerRuntime(design, architecture) {
   const registrations = httpRegistrationPaths.includes(defaultRegistrations)
     ? `${architecture.directories.assembly}/register-application-http.ts` : defaultRegistrations;
   const entries = [
-    generatedEntry("package.json", json(rootManifest(design, packageName))),
-    generatedEntry(".repoatlas/config.yaml", json(serverConfig(design, architecture, manifest.dependencies))),
+    generatedEntry("package.json", json(rootManifest(design, packageName, architecture))),
+    generatedEntry(".repoatlas/config.yaml", authoredRepositoryConfigJson(serverConfig(design, architecture, manifest.dependencies))),
     generatedEntry(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
     generatedEntry(".repoatlas/knip.json", json(knipConfig(design, architecture))),
     generatedEntry(`${root}/package.json`, json(manifest)),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),
     generatedEntry(`${root}/tsconfig.build.json`, json(buildTsconfig())),
-    generatedEntry(`${root}/.env.example`, "HOST=127.0.0.1\nPORT=3000\n", "structural"),
+    generatedEntry(`${root}/.env.example`, ["HOST=127.0.0.1", "PORT=3000",
+      ...(architecture.fastify?.options.cors?.origin.env ? [`${architecture.fastify.options.cors.origin.env}=https://client.example.test`] : []),
+      ...(architecture.fastify?.options.jwt ? [`${architecture.fastify.options.jwt.secretEnv}=replace-with-at-least-32-bytes`] : [])].join("\n") + "\n", "structural"),
     generatedEntry(`${root}/.node-version`, `${runtimeCatalog.node.reference}\n`),
     generatedEntry(`${root}/README.md`, readme(design, packageName, architecture), "structural"),
     generatedEntry(`${root}/src/app/bootstrap/main.ts`, bootstrapSource(architecture)),
     ...backgroundProcessFiles(architecture).filter((file) => file !== "src/app/bootstrap/main.ts")
       .map((file) => generatedEntry(`${root}/${file}`, renderBackgroundProcess(architecture, file))),
     ...(architecture.fastify ? [
-      generatedEntry(`${root}/${architecture.fastify.entry.file}`, buildAppSource(design, architecture.fastify, registrations)),
+      generatedEntry(`${root}/${architecture.fastify.entry.file}`, buildAppSource(design, architecture.fastify, registrations, architecture.logging)),
       generatedEntry(`${root}/${registrations}`, appAssemblySource(architecture)),
-      generatedEntry(`${root}/src/scripts/export-openapi.ts`, openApiExportSource(architecture)),
+      ...(architecture.fastify.options.openapiExport ? [generatedEntry(`${root}/src/scripts/export-openapi.ts`, openApiExportSource(architecture))] : []),
       ...(architecture.fastify.routes.some(({ method, url }) => method === "GET" && url === "/health")
         ? [generatedEntry(`${root}/src/app/plugins/health.ts`, healthSource())] : []),
     ] : []),

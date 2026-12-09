@@ -98,8 +98,20 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
     workspaceId: packageId,
     name: packageName,
     capabilities: [...renderedPackage.capabilities],
-    policy: renderedPackage.policy,
-    contract: renderedPackage.contract,
+    architecture: {
+      extensions: {
+        "package-policy": renderedPackage.policy.enabled,
+        "public-imports": renderedPackage.policy.enforcePublicImports,
+        "type-locality": renderedPackage.policy.typeLocality,
+      },
+      decisions: {
+        layout: renderedPackage.policy.layout,
+        layers: renderedPackage.policy.layers,
+        "source-entrypoints": renderedPackage.policy.sourceEntrypoints,
+        "allowed-dependencies": renderedPackage.policy.allowedDependencies,
+        contract: renderedPackage.contract,
+      },
+    },
   };
   authored.testingSystem.owners.push({
     owner: `package:${packageId}`,

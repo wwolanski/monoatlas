@@ -1,3 +1,4 @@
+import { authorRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { createBrowserProject, deleteBrowserProject, ensureBrowserProject, isProjectListChange, listBrowserProjects, projectDraftKey, renameBrowserProject, resetBrowserProject, selectBrowserProject } from "@web/features/seed-design/application/use-cases/browser-projects.js";
@@ -61,7 +62,7 @@ export function BrowserProjects({ renderStart, children }: BrowserProjectsProps)
     const owner = Object.entries(config.applications).find(([, app]) => config.workspaces[app.workspaceId].root === path);
     const document = repositoryClientDocument(config, owner?.[0] ?? null) ?? createSeedDocument();
     start({ version: 1, tabId: "initial", savedAt: new Date().toISOString(), document,
-      repository: { config, baseline: config, text: JSON.stringify(config, null, 2), selectedPath: path, error: null, notice: null } });
+      repository: { config, baseline: config, text: JSON.stringify(authorRepositoryConfiguration(config), null, 2), selectedPath: path, error: null, notice: null } });
   };
   const importDesign = (source: string): void => {
     const backup = parseWorkspaceDraft(source);

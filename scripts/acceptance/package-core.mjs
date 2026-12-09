@@ -108,7 +108,20 @@ function configurePackage(config, relativePath, entry) {
     workspaceId: id,
     name: packageNames[id] ?? `@acceptance/${id}`,
     capabilities: ["browser", "node"],
-    policy: entry,
+    architecture: {
+      extensions: {
+        "package-policy": entry.enabled,
+        "public-imports": entry.enforcePublicImports,
+        "type-locality": entry.typeLocality,
+      },
+      decisions: {
+        layout: entry.layout,
+        layers: entry.layers,
+        "source-entrypoints": entry.sourceEntrypoints,
+        "allowed-dependencies": entry.allowedDependencies,
+        contract: null,
+      },
+    },
   };
   const testingOwner = {
     owner: `package:${id}`,
@@ -408,10 +421,11 @@ export function nextAction(event) {
   assert.equal(inspectedDomain.node.owner, "@example/layered");
   assert.equal(inspectedDomain.node.path, `${packagePaths.layered}/src/core`);
   const inspectionText = textCommand(["inspect", domainIo]);
-  assert.match(inspectionText, /Owner: \{"kind":"package","packageId":"layered","workspaceId":"layered"\}/);
-  assert.match(inspectionText, /Role: domain; catalog module: none/);
-  assert.match(inspectionText, /Boundary: packages\/layered\/src\/core/);
-  assert.match(inspectionText, /Checks: not run/);
+  assert.match(inspectionText, /Owner: package:layered/);
+  assert.match(inspectionText, /Role: domain/);
+  assert.match(inspectionText, /Boundary: packages\/layered/);
+  assert.match(inspectionText, /Architecture node: packages\/layered\/src\/core/);
+  assert.match(inspectionText, /Checks: not-run/);
 
   const inspectedAuto = command(["inspect", autoLayerViolation]);
   assert.equal(inspectedAuto.package.layout, "auto");

@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
 export const monorepoChangeKinds = ["add-server", "add-module", "add-feature", "rename-owner", "extract-package", "add-subpath", "configure-package", "configure-server", "configure-tests", "configure-testing-system", "configure-fastify-routes", "configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"];
@@ -89,11 +90,26 @@ function needsInstallation(context, operation) {
   } catch { return true; }
 }
 
+function authoredApplicationReview(review, application) {
+  const ownerPath = (field) => {
+    const parts = field.split(".");
+    if (parts[0] === "applications") return authoredConfigurationPath(parts).join(".");
+    if (!["architecture", "rules", "scaffolding", "testing", "transport"].includes(parts[0])) return field;
+    return authoredConfigurationPath(["applications", application, ...parts]).slice(2).join(".");
+  };
+  return { ...review,
+    choices: { ...review.choices, explicit: review.choices.explicit.map((choice) => ({ ...choice, field: ownerPath(choice.field) })) },
+    comparison: { ...review.comparison, configurationChanges: review.comparison.configurationChanges
+      .map((change) => ({ ...change, path: ownerPath(change.path) })) },
+  };
+}
+
 export function finishMonorepoPlan(context, { change, scope, summary = {}, impact, limitations = [], verification = {},
   observation: observedChange, architectureReview, clientTesting, policies, configurationAutomatic = true, limitationsRequireReview = true,
   configurationFirst = false, forceConfigurationFilePatch = false }) {
   if (!change || typeof change !== "object" || !monorepoChangeKinds.includes(change.kind)) throw new TypeError("A monorepo plan must retain its complete change request.");
   const { adapter, parsed, configuration, target, root, operations, tasks, blockers, observed } = context;
+  const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
   const hasOpenApiProjection = Object.values(parsed.applications ?? {}).some((application) =>
     Array.isArray(application.architecture?.fastify?.openapiEvidence?.importedRoutes));
   const patchConfigurationFiles = configuration.files.size > 1 || hasOpenApiProjection || forceConfigurationFilePatch;
@@ -104,7 +120,11 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   }
   try { resolveRepositoryConfig(target, root); }
   catch (error) { context.block("target-contract-invalid", ".repoatlas/config.yaml", error.message); }
-  const configurationPaths = configurationChanges(parsed, target);
+  const targetContract = canonicalOrigin ? authorRepositoryConfiguration(target) : target;
+  const review = canonicalOrigin && architectureReview ? authoredApplicationReview(architectureReview, scope.application) : architectureReview;
+  const configurationPaths = canonicalOrigin
+    ? configurationChanges(configuration.authored, targetContract)
+    : configurationChanges(parsed, target);
   if (configurationPaths.length) {
     const operation = { kind: "update-config", path: ".repoatlas/config.yaml",
       automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
@@ -132,21 +152,21 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
   const digest = (value) => adapter.contentFingerprint(canonicalJson(value));
   const body = {
-    apiVersion: "repoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract: target,
+    apiVersion: "repoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract,
     monorepoChange: { ...summary, apiVersion: "repoatlas.monorepo-change/v1", kind: change.kind, configurationPaths,
       consumers, verification: { commands: [...new Set([...(observation.verification?.commands ?? []), ...(verification.commands ?? [])])] } },
     status: blockers.length ? "blocked" : operations.some((operation) => operation.automatic !== true) ? "manual"
       : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",
     operations, tasks, blockers,
-    choices: architectureReview?.choices ?? { effective: [] },
-    boundaries: architectureReview?.boundaries ?? [],
-    moduleBoundaries: architectureReview?.moduleBoundaries ?? { before: [], after: [] },
-    ...(architectureReview?.comparison ? { comparison: architectureReview.comparison } : {}),
-    ...(architectureReview?.stateChange ? { stateChange: architectureReview.stateChange } : {}),
-    ...(architectureReview?.contractTransition ? { contractTransition: architectureReview.contractTransition } : {}),
-    ...(architectureReview?.portTransition ? { portTransition: architectureReview.portTransition } : {}),
-    ...(architectureReview?.libraryIntegration ? { libraryIntegration: architectureReview.libraryIntegration } : {}),
-    ...(architectureReview ? { architectureReview } : {}),
+    choices: review?.choices ?? { effective: [] },
+    boundaries: review?.boundaries ?? [],
+    moduleBoundaries: review?.moduleBoundaries ?? { before: [], after: [] },
+    ...(review?.comparison ? { comparison: review.comparison } : {}),
+    ...(review?.stateChange ? { stateChange: review.stateChange } : {}),
+    ...(review?.contractTransition ? { contractTransition: review.contractTransition } : {}),
+    ...(review?.portTransition ? { portTransition: review.portTransition } : {}),
+    ...(review?.libraryIntegration ? { libraryIntegration: review.libraryIntegration } : {}),
+    ...(review ? { architectureReview: review } : {}),
     ...(clientTesting ? { clientTesting } : {}),
     policies: policies ?? { controls: [], requiresSeparateReview: false },
     impact: { ...impact, publicEntrypoints: impact?.publicEntrypoints ?? [], imports: observation.imports, consumers, analysis: "not-run" },

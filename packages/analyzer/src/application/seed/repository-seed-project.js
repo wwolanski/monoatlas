@@ -1,7 +1,8 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { configureInventoryReservationExample } from "#src/domain/architecture/inventory-reservation-system.js";
+import { authoredConfigurationPath, authorOwnerArchitecture, authorRepositoryConfiguration, projectRepositoryArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
-import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+import { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { validateServerSeedRuntimePaths } from "#src/domain/architecture/server-seed.js";
@@ -32,8 +33,6 @@ function unsupported(field, message, remedy) {
 
 function validateClient(owner, operations, inventoryIntegration = null) {
   const { id, app, root } = owner;
-  if (app.units.length === 0) unsupported("applications." + id, "a React client with no declared units has no generic renderer projection.",
-    "Add at least one unit and declare its complete feature architecture.");
   const scaffolding = app.scaffolding === null ? null : normalizeScaffolding(app.scaffolding);
   if (scaffolding && scaffolding.runtime !== "react-vite") unsupported("applications." + id + ".scaffolding.runtime",
     "the React renderer supports only the react-vite runtime.", "Select react-vite or add a renderer for the declared runtime.");
@@ -45,23 +44,37 @@ function validateClient(owner, operations, inventoryIntegration = null) {
   const project = operations.createClientSeedProject({ id, root, units: app.units, architecture: app.architecture,
     testing: app.testing, scaffolding, connectedInventory: Boolean(inventoryIntegration) });
   if (inventoryIntegration) {
-    project.entries = operations.createInventoryClientEntries({ root, entries: project.entries,
-      operations: inventoryIntegration.operations, contractsPackage: inventoryIntegration.contractsPackage });
+    const transport = app.transport;
     const apiId = inventoryIntegration.operations["stock-reservation"].owner;
+    if (!transport || transport.api !== apiId || !["proxy", "cors"].includes(transport.mode)) {
+      unsupported("applications." + id + ".architecture.decisions.transport", "the Inventory example requires an explicit proxy or CORS transport to its declared API.",
+        "Set the client transport to { api: " + JSON.stringify(apiId) + ", mode: \"proxy\" } or configure CORS on that API and select mode \"cors\".");
+    }
+    const corsOrigin = inventoryIntegration.apiOptions?.cors?.origin;
+    if (transport.mode === "cors" && !corsOrigin) {
+      unsupported("applications." + id + ".architecture.decisions.transport.mode", "direct Inventory transport requires an explicitly enabled CORS origin on its API.",
+        "Enable the API CORS option with a literal origin or a named environment key.");
+    }
+    project.entries = operations.createInventoryClientEntries({ root, entries: project.entries,
+      operations: inventoryIntegration.operations, contractsPackage: inventoryIntegration.contractsPackage, transport });
     const browserEntries = operations.createInventoryReservationE2EEntries({ root, manifestEntry: project.entries.find(({ path }) => path === "package.json"),
-      clientWorkspaceName: "@repoatlas/" + id, apiWorkspaceName: "@repoatlas/" + apiId });
+      clientWorkspaceName: "@repoatlas/" + id, apiWorkspaceName: "@repoatlas/" + apiId, transport, corsOrigin });
     const replaced = new Set(["playwright.config.js", ...browserEntries.map(({ path }) => path)]);
     project.entries = [...project.entries.filter((entry) => !replaced.has(entry.path)), ...browserEntries];
-    project.entries = project.entries.map((entry) => entry.path === "vite.config.js" ? { ...entry, content: entry.content.replace(
-      "  esbuild: { jsx: \"automatic\" },",
-      `  server: {
+    const server = transport.mode === "proxy" ? `  server: {
     port: Number(process.env.CLIENT_PORT ?? 5173),
     proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? \`http://127.0.0.1:\${process.env.PORT ?? "3000"}\`, changeOrigin: true } },
-  },
+  },` : `  server: { port: Number(process.env.CLIENT_PORT ?? 5173) },`;
+    project.entries = project.entries.map((entry) => entry.path === "vite.config.js" ? { ...entry, content: entry.content.replace(
+      "  esbuild: { jsx: \"automatic\" },",
+      `${server}
   esbuild: { jsx: "automatic" },`,
     ).replace('import { URL, fileURLToPath } from "node:url";', 'import process from "node:process";\nimport { URL, fileURLToPath } from "node:url";') } : entry);
+  } else if (app.transport) {
+    unsupported("applications." + id + ".architecture.decisions.transport", "this React seed renderer does not connect to a declared API outside the Inventory system template.",
+      "Use the full-system seed renderer or add an explicit transport generator.");
   }
-  if (!same(project.design.architecture, app.architecture)) {
+  if (!same(project.design.architecture, authorOwnerArchitecture("react-client", app.architecture))) {
     unsupported("applications." + id + ".architecture", "the React renderer would normalize or discard part of the explicit architecture.",
       "Use the architecture generated by materializeArchitecture and keep each declared decision explicit.");
   }
@@ -70,17 +83,17 @@ function validateClient(owner, operations, inventoryIntegration = null) {
 
 function validateServer(owner, operations, systemOperations = null, packageNames = {}) {
   const { id, app, root } = owner;
-  const { modules, fastify, schedule, workers } = app.architecture;
+  const { fastify, schedule, workers } = app.architecture;
   const authoredHttp = systemOperations ? { ...fastify, routes: fastify.routes.filter(({ kind }) => kind !== "business") } : fastify;
+  const serverArchitecture = { ...app.architecture, ...(authoredHttp ? { fastify: authoredHttp } : {}) };
   const project = operations.createServerSeedProject({
-    apiVersion: "repoatlas.server-seed-design/v1", applicationId: id, root, units: app.units, modules,
-    starters: true, example: systemOperations ? false : fastify?.routes.some((route) => route.kind === "business") ?? false,
+    apiVersion: "repoatlas.server-seed-design/v2", applicationId: id, root, starters: true,
+    example: systemOperations ? false : fastify?.routes.some((route) => route.kind === "business") ?? false,
     exposeHeadRoutes: fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
-    registration: fastify?.registration ?? "explicit", http: Boolean(fastify), schedule: Boolean(schedule), workers: Boolean(workers),
-  }, { fastify: authoredHttp, schedule, workers });
-  const actualArchitecture = { ...app.architecture, ...(authoredHttp ? { fastify: authoredHttp } : {}) };
-  const field = firstDifference(actualArchitecture, project.architecture, `applications.${id}.architecture`);
-  if (field) unsupported(field, "this declaration differs from the generated Node server.",
+    architecture: authorOwnerArchitecture("node-server", serverArchitecture),
+  }, { fastify: authoredHttp, schedule, workers, logging: app.architecture.logging });
+  const field = firstDifference(serverArchitecture, project.architecture, ["applications", id, "architecture"]);
+  if (field) unsupported(authoredConfigurationPath(field).join("."), "this declaration differs from the generated Node server.",
     "Use the conventional server layout and its declared Fastify entries and routes.");
   if (app.scaffolding !== null) unsupported("applications." + id + ".scaffolding", "server scaffolding options are not represented by the server renderer.",
     "Set scaffolding to null or use the system preset.");
@@ -102,14 +115,14 @@ function validateServer(owner, operations, systemOperations = null, packageNames
 
 function validatePackage(owner, operations) {
   const { id, pkg, root } = owner;
-  if (!pkg.contract) unsupported("packages." + id + ".contract", "a package without an explicit contract has no safe generator selection.",
+  if (!pkg.contract) unsupported("packages." + id + ".architecture.decisions.contract", "a package without an explicit contract has no safe generator selection.",
     "Choose a package blueprint and persist its contract before seeding.");
   const generated = operations.renderPackageBlueprint({
     name: pkg.name, blueprint: pkg.contract.kind, distribution: pkg.contract.distribution,
     examples: pkg.scaffolding?.examples ?? false,
   });
   if (!same(generated.contract, pkg.contract)) {
-    unsupported("packages." + id + ".contract", "the declared entries do not exactly match a supported single-entry package blueprint.",
+    unsupported("packages." + id + ".architecture.decisions.contract", "the declared entries do not exactly match a supported single-entry package blueprint.",
       "Use a contract returned by renderPackageBlueprint or add a renderer for the declared entries.");
   }
   if (!same(generated.capabilities, pkg.capabilities)) {
@@ -118,7 +131,7 @@ function validatePackage(owner, operations) {
   }
   for (const field of ["layout", "layers", "sourceEntrypoints"]) {
     if (!same(generated.policy[field], pkg.policy[field])) {
-      unsupported("packages." + id + ".policy." + field, "the declared source layout conflicts with the package renderer's emitted files.",
+      unsupported(authoredConfigurationPath(["packages", id, "policy", field]).join("."), "the declared source layout conflicts with the package renderer's emitted files.",
         "Use the rendered " + field + " declaration or add a renderer for the declared source layout.");
     }
   }
@@ -140,11 +153,11 @@ function systemOwners(config) {
   };
 }
 
-function firstDifference(actual, expected, path = "") {
+function firstDifference(actual, expected, path = []) {
   if (same(actual, expected)) return null;
   if (actual && expected && typeof actual === "object" && typeof expected === "object") {
     for (const key of new Set([...Object.keys(expected), ...Object.keys(actual)])) {
-      const field = firstDifference(actual[key], expected[key], path ? path + "." + key : key);
+      const field = firstDifference(actual[key], expected[key], [...path, key]);
       if (field) return field;
     }
   }
@@ -163,35 +176,25 @@ function validateInventorySystemConfig(config) {
       "Select Inventory reservation for the inventory feature.");
   }
   const expected = configureInventoryReservationExample({ ...config, system: undefined });
-  const field = firstDifference(system, expected.system, "system");
-  if (field) unsupported(field, "the inventory example cannot implement this declaration.", "Use the supplied stock contract or implement a renderer for the additional behavior.");
+  const field = firstDifference(system, expected.system, ["system"]);
+  if (field) unsupported(field.join("."), "the inventory example cannot implement this declaration.", "Use the supplied stock contract or implement a renderer for the additional behavior.");
   const apiRoutes = config.applications.api.architecture.fastify?.routes;
   const expectedRoutes = expected.applications.api.architecture.fastify.routes;
-  const routeField = firstDifference(apiRoutes, expectedRoutes, "applications.api.architecture.fastify.routes");
-  if (routeField) unsupported(routeField, "the route declarations differ from the stock API implementation.", "Align their schemas, methods and paths with the inventory operations.");
+  const routeField = firstDifference(apiRoutes, expectedRoutes, ["applications", "api", "architecture", "extensions", "http", "routes"]);
+  if (routeField) unsupported(routeField.join("."), "the route declarations differ from the stock API implementation.", "Align their schemas, methods and paths with the inventory operations.");
 }
 
-function renderSystemProject(config, design, operations) {
+function renderSystemProject(config, operations) {
   const api = config.applications.api;
   if (api?.profile.id === "node-server") validateServerSeedRuntimePaths(api.architecture);
-  const runtime = config.system.scaffolding;
-  const exposeOpenApi = api?.architecture?.fastify?.routes.some(({ method, url }) => method === "GET" && url === "/openapi.json") ?? false;
-  const rendered = operations.renderSystemSeed({
-    exposeHeadRoutes: api?.architecture?.fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
-    exposeOpenApi,
-    ...(api?.architecture?.modules ? { modules: api.architecture.modules } : {}),
-    ...(runtime ? { http: runtime.http, persistence: runtime.persistence } : {}),
-    integrations: { ...runtime?.plugins, auth: config.system.authentication.applications.api?.active ?? false,
-      openapi: runtime?.plugins.openapi ?? exposeOpenApi },
-  }, config.applications.client?.architecture, {
-    fastifyModules: api?.architecture?.fastify?.modules,
-    schedule: api?.architecture?.schedule,
-    workers: api?.architecture?.workers,
-  });
+  const systemDesign = { apiVersion: "repoatlas.system-seed-design/v3", applications: {
+    api: { architecture: authorOwnerArchitecture("node-server", api.architecture) },
+    client: { architecture: authorOwnerArchitecture("react-client", config.applications.client.architecture,
+      config.applications.client.transport) },
+  }, exposeHeadRoutes: api?.architecture?.fastify?.routes.some(({ method }) => method === "HEAD") ?? true };
+  const rendered = operations.renderSystemSeed(systemDesign);
   // These controls configure analysis of the emitted sources. They do not select runtime templates.
-  const expected = structuredClone(rendered.config);
-  if (!runtime) delete expected.system.scaffolding;
-  else if (!Object.hasOwn(runtime.plugins, "openapi")) delete expected.system.scaffolding.plugins.openapi;
+  const expected = projectRepositoryArchitecture(rendered.config);
   if (config.externalPackages) expected.externalPackages = config.externalPackages;
   else delete expected.externalPackages;
   expected.tooling.rules = config.tooling.rules;
@@ -204,16 +207,16 @@ function renderSystemProject(config, design, operations) {
     for (const key of ["enabled", "allowedDependencies", "enforcePublicImports", "typeLocality"]) pkg.policy[key] = config.packages[id].policy[key];
   }
   const field = firstDifference(config, expected);
-  if (field) unsupported(field, "the Notes system template cannot emit this declaration.",
+  if (field) unsupported(authoredConfigurationPath(field).join("."), "the Notes system template cannot emit this declaration.",
     "Review this field in the architecture contract.");
   const ownersFor = systemOwners(config);
   const entries = rendered.entries.map((entry) => {
     const repositoryOwners = ownersFor(entry);
     if (entry.kind !== "file") return { ...entry, repositoryOwners };
-    const content = entry.path === ".repoatlas/config.yaml" && !same(config, rendered.config) ? canonicalJson(config, 2) + "\n" : entry.content;
+    const content = entry.path === ".repoatlas/config.yaml" ? canonicalJson(authorRepositoryConfiguration(config), 2) + "\n" : entry.content;
     return { ...entry, content, repositoryOwners, contentFingerprint: seedContentFingerprint(content) };
   });
-  return { apiVersion: "repoatlas.seed-project/v1", design: structuredClone(design), config: structuredClone(config),
+  return { apiVersion: "repoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
     architecture: { profile: "full-system", version: 1 }, entries,
     fingerprint: seedDataFingerprint(entries) };
 }
@@ -223,7 +226,7 @@ export function createRepositorySeedProject(input, operations) {
   assertOperations(operations);
   const config = readRepositoryDesign(input);
   const hasInventoryExample = Boolean(config.system?.contracts.inventory || config.system?.operations["stock-reservation"]);
-  if (config.system !== undefined && !hasInventoryExample) return renderSystemProject(config, input, operations);
+  if (config.system !== undefined && !hasInventoryExample) return renderSystemProject(config, operations);
   if (hasInventoryExample) validateInventorySystemConfig(config);
   const technical = Object.entries(config.technical ?? {});
   if (technical.length) {
@@ -245,7 +248,10 @@ export function createRepositorySeedProject(input, operations) {
       unsupported("packages", "stock reservations use example exports from the contracts and core packages.",
         "Enable examples on the inventory contract package and the pure core package.");
     }
-    stock = { operations: config.system.operations, contractsPackage: contracts.name, corePackage: core.name };
+    const apiId = config.system.operations["stock-reservation"].owner;
+    stock = { operations: config.system.operations, contractsPackage: contracts.name, corePackage: core.name,
+      transport: config.applications.client.transport,
+      apiOptions: config.applications[apiId]?.architecture?.fastify?.options };
   }
   const owners = ownerRecords(config).map((owner) => {
     if (owner.kind === "package") return { ...owner, entries: validatePackage(owner, operations).entries };
@@ -259,6 +265,6 @@ export function createRepositorySeedProject(input, operations) {
     return { ...owner, entries: project.entries, packageDependencies: provider ? [stock.corePackage] : [] };
   });
   const projection = operations.composeRepositorySeed({ config, owners });
-  return { apiVersion: "repoatlas.seed-project/v1", design: structuredClone(input), config: structuredClone(config),
+  return { apiVersion: "repoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
     architecture: { profile: "repository-model" }, entries: projection.entries, fingerprint: projection.fingerprint };
 }

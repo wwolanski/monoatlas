@@ -12,7 +12,7 @@ import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
 
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 import type { Page } from "@playwright/test";
 
 const backend = "services/api";
@@ -37,6 +37,11 @@ async function openServer(page: Page, narrow = false): Promise<void> {
 async function savedArchitecture(page: Page): Promise<RepositoryModelConfig["applications"][string]["architecture"]> {
   const href = await repositoryDesignExportLink(page).getAttribute("href");
   return readRepositoryDesign(decodeURIComponent(href!.split(",")[1])).config.applications.api.architecture;
+}
+
+async function savedDesign(page: Page): Promise<RepositoryDesign> {
+  const href = await repositoryDesignExportLink(page).getAttribute("href");
+  return readRepositoryDesign(decodeURIComponent(href!.split(",")[1])).document;
 }
 
 test("keeps the server overview compact and edits HTTP in its own settings panel", async ({ page }) => {
@@ -84,12 +89,30 @@ test("keeps the server overview compact and edits HTTP in its own settings panel
   await expect(setup).toBeHidden();
   await expect(panel).toContainText("services/api/src/app/assembly/create-http.ts");
 
+  const rateLimit = panel.locator('[data-option-id="rate-limit"]');
+  await rateLimit.getByRole("switch").check();
+  await rateLimit.getByRole("spinbutton", { name: "Maximum requests" }).fill("12");
+  await rateLimit.getByRole("spinbutton", { name: "Window in milliseconds" }).fill("30000");
+  await expect(panel.getByRole("region", { name: "HTTP option effects" })).toContainText("Change preview");
+  await expect(panel.getByRole("region", { name: "HTTP option effects" })).toContainText("rate-limit");
+  await panel.getByRole("button", { name: "Save HTTP options" }).click();
+  await expect(panel.getByText("HTTP options saved.")).toBeVisible();
+
   await panel.getByRole("button", { name: "Close HTTP settings" }).click();
   await expect(configure).toBeFocused();
+  await configure.click();
+  await expect(configuration.getByRole("complementary", { name: "HTTP settings", exact: true }).locator('[data-option-id="rate-limit"]')).toContainText("12 requests per 30000 ms");
+  await configuration.getByRole("button", { name: "Close HTTP settings" }).click();
   expect(await savedArchitecture(page)).toMatchObject({ fastify: {
     registration: "autoload", entry: { file: "src/app/assembly/create-http.ts", export: "default" },
     modules: { inventory: "src/modules/inventory/register-http.ts" },
+    options: { rateLimit: { max: 12, timeWindowMs: 30000 } },
   } });
+  const exported = await savedDesign(page);
+  expect(exported.config.architectureVersion).toBe(2);
+  const httpExtension = exported.config.applications.api.architecture.extensions.http;
+  if (!httpExtension || typeof httpExtension !== "object") throw new Error("Expected the canonical HTTP extension.");
+  expect(httpExtension.decisions["rate-limit"]).toEqual({ max: 12, timeWindowMs: 30000 });
   await page.getByRole("combobox", { name: "Active owner", exact: true }).selectOption("services/admin");
   await expect(tabs.getByRole("tab", { name: "Project" })).toHaveAttribute("aria-selected", "true");
   await tabs.getByRole("tab", { name: "Runtime" }).click();

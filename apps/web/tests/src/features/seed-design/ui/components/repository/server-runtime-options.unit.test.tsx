@@ -2,7 +2,7 @@ import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { createServerSchedule, createServerWorkers, getRepositoryModelReference, type RepositoryModelConfig, type ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
+import { createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig, type ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { addRepositoryApplication, repositoryNavigation, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import { ServerRuntimeDetails, ServerRuntimeOptions } from "@web/features/seed-design/ui/components/repository/server-runtime-options.js";
@@ -71,6 +71,29 @@ describe("server runtime options", () => {
     fireEvent.click(screen.getByRole("button", { name: "Edit adapter" }));
     expect(screen.getByRole("textbox", { name: "Adapter file" })).toHaveValue("src/app/plugins/redis-queue.ts");
     expect(screen.getByRole("textbox", { name: "Adapter export" })).toHaveValue("redisQueueAdapter");
+  });
+
+  it("keeps HTTP enabled and explains when request logging requires it", () => {
+    let config = addRepositoryApplication(createSeedDesignStore().getState().repository.config, "api", "node-server");
+    const app = config.applications.api;
+    if (app.architecture?.profile !== "module-layered") throw new Error("Expected a server architecture.");
+    config = { ...config, applications: { ...config.applications, api: { ...app, architecture: {
+      ...app.architecture, fastify: createServerHttp(app.architecture), logging: { requests: true, redact: [] },
+    } } } };
+    const inspection = inspectRepositoryModelPath(config, "apps/api");
+    if (inspection.options?.apiVersion !== "repoatlas.server-architecture-options/v1") throw new Error("Expected server options.");
+    const application = getRepositoryModelReference(config).applications.find(({ id }) => id === "api")!;
+    const onEdit = (update: (current: RepositoryModelConfig) => RepositoryModelConfig) => {
+      config = update(config);
+      return null;
+    };
+    render(<ServerRuntimeOptions application={application} onEdit={onEdit} options={inspection.options} target={null} onOpen={vi.fn()} onClose={vi.fn()} />,
+      { wrapper: Theme });
+
+    fireEvent.click(screen.getByRole("switch", { name: "HTTP (Fastify)" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Request logging uses this application's HTTP runtime.");
+    expect(config.applications.api.architecture?.profile === "module-layered" && config.applications.api.architecture.fastify).toBeTruthy();
   });
 
 });

@@ -40,6 +40,7 @@ describe("M5 architecture inventory declarations", () => {
       const referencedDecisions = inputs.map(({ path }) =>
         path.match(/^architecture(?:\.features\.<feature>)?\.decisions\.([^.]+)$/)?.[1]).filter(Boolean);
       expect(referencedDecisions.every((decision) => Object.hasOwn(architectureDecisionCatalog.decisions, decision)), id).toBe(true);
+      expect(inputs.some(({ path }) => path.includes(".units.")), id).toBe(false);
     }
   });
 
@@ -70,6 +71,17 @@ describe("M5 architecture inventory declarations", () => {
       ["IMPORT-001", "paths.source"],
       ["TEST-005", "testing"],
       ["TYPE-001", "typeLocality.ignoredPrefixes"],
+      ["TYPE-004", "packages.<id>.architecture.extensions.type-locality"],
+      ["TYPE-004", "applications.<id>.architecture.features.<feature>.extensions.ports-and-adapters"],
+      ["TYPE-004", "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters"],
+      ["BOUNDARY-039", "architecture.features.<feature>.extensions.ports-and-adapters"],
+      ["BOUNDARY-039", "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters"],
+      ["HTTP-013", "applications.<id>.architecture.extensions.http.decisions.rate-limit"],
+      ["SCHEDULE-001", "applications.<id>.architecture.extensions.schedule"],
+      ["WORKER-001", "applications.<id>.architecture.extensions.workers"],
+      ["SERVER-003", "applications.<id>.architecture.modules.<module>.decisions.storage"],
+      ["BOUNDARY-017", "packages.<id>.architecture.extensions.public-imports"],
+      ["BOUNDARY-018", "packages.<id>.architecture.decisions.allowed-dependencies"],
       ["VITEST-001", "testingSystem.suites[].runner"],
       ...["TYPESCRIPT-001", "TYPESCRIPT-003", "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007"]
         .flatMap((id) => ["typescript.manifest", "typescript.lintProject", "typescript.projects", "paths.tsconfig"]

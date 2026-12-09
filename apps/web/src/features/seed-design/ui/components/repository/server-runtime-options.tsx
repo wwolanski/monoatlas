@@ -88,7 +88,14 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
           <Switch className={styles.toggle} size="1" type="button" checked={enabled} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
             setError(null);
             if (checked) setError(editArchitecture(props, (current) => enableMechanism(current, kind)));
-            else setDisabling(kind);
+            else {
+              const disabledChoice = kind === "fastify"
+                ? props.options?.decisions.find(({ id }) => id === "http")?.options.find(({ value }) => !value)
+                : undefined;
+              const reasons = disabledChoice?.available === false ? disabledChoice.reasons.map(({ message }) => message) : [];
+              if (reasons.length) setError(reasons.join(" "));
+              else setDisabling(kind);
+            }
           }} />
         </div>
         <div className={styles.cardFooter}>
@@ -139,7 +146,7 @@ export function ServerRuntimeDetails({ target, onClose, ...props }: ServerRuntim
   useLayoutEffect(() => { panel.current?.focus({ preventScroll: true }); }, [kind]);
   if (!architecture?.[kind]) return null;
   const { label } = mechanisms[kind];
-  const shared = { application: props.application, architecture };
+  const shared = { application: props.application, architecture, config: props.config, options: props.options };
   return <aside ref={panel} tabIndex={-1} className={`${layout["configuration-detail"]} ${styles.panel}`} aria-label={`${label} settings`} onKeyDown={(event) => {
     if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
       event.stopPropagation();

@@ -5,10 +5,11 @@ import { createRepositorySeedProject } from "#src/composition/repository-seed.js
 import { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 import { createSystemSeedProject } from "#src/composition/system-seed.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
+import { authorOwnerArchitecture, projectRepositoryArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
-import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
+import { createSystemSeedDesign, projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -82,12 +83,12 @@ describe("repository design seed project", () => {
     expect(second).toEqual(first);
     expect(new Set(first.entries.map((entry) => entry.path)).size).toBe(first.entries.length);
     expect(first.architecture).toEqual({ profile: "repository-model" });
-    expect(first.config).toEqual(config);
+    expect(first.config).toEqual(createRepositoryDesign(config).config);
     expect(JSON.parse(byPath.get("package.json").content)).toMatchObject({
       overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     });
     expect(JSON.parse(byPath.get("package.json").content)).not.toHaveProperty("devDependencies");
-    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(config);
+    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(first.config);
     expect(first.entries.filter(({ path }) => path.endsWith(".repoatlas/AGENTS.md")).map(({ path }) => path))
       .toEqual([".repoatlas/AGENTS.md"]);
     expect(byPath.has("apps/storefront/src/app/main.ts")).toBe(true);
@@ -103,7 +104,8 @@ describe("repository design seed project", () => {
       kind: "application", id: "storefront", workspaceId: "storefront",
     });
     expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content).applications.storefront.rules).toEqual(config.applications.storefront.rules);
-    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content).packages.contracts.policy).toEqual(config.packages.contracts.policy);
+    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content).packages.contracts.architecture)
+      .toEqual(createRepositoryDesign(config).config.packages.contracts.architecture);
     for (const entry of first.entries.filter((item) => item.kind === "file")) {
       expect(entry.contentFingerprint).toEqual(expect.any(String));
       expect(entry.contentFingerprint).toMatch(/^[0-9a-f]{64}$/);
@@ -116,9 +118,10 @@ describe("repository design seed project", () => {
     expect(source).not.toHaveProperty("configVersion");
     expect(source).toMatchObject({ catalogVersion: 1,
       workspaces: { client: { root: "client", manifest: "client/package.json" } },
-      applications: { client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, units: ["example"] } },
+      applications: { client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, architecture: { features: { example: expect.any(Object) } } } },
       packages: {}, unmanaged: {},
     });
+    expect(source.applications.client).not.toHaveProperty("units");
     expect(source.applications.client.scaffolding).toEqual({ version: 1,
       selection: { starters: true, excluded: [], examples: [] }, runtime: "react-vite" });
 
@@ -147,12 +150,12 @@ describe("repository design seed project", () => {
     const blueprint = renderPackageBlueprint({ name: "@example/contracts", blueprint: "contracts", distribution: "publishable", examples: false });
     config.packages.contracts.contract = blueprint.contract;
     config.packages.contracts.policy.sourceEntrypoints = ["src/public.ts"];
-    expect(() => createRepositorySeedProject(createRepositoryDesign(config))).toThrow(/policy\.sourceEntrypoints.*source layout conflicts/i);
+    expect(() => createRepositorySeedProject(createRepositoryDesign(config))).toThrow(/architecture\.decisions\.source-entrypoints.*source layout conflicts/i);
   });
 
   it("projects independent server module boundaries and the declared Fastify runtime", () => {
     const source = createServerSeedProject(createServerSeedDesign({ units: ["billing", "jobs"], example: true, registration: "autoload" }));
-    const config = JSON.parse(source.entries.find(({ path }) => path === ".repoatlas/config.yaml").content);
+    const config = projectRepositoryArchitecture(JSON.parse(source.entries.find(({ path }) => path === ".repoatlas/config.yaml").content));
     config.applications.api.architecture.modules.billing.portsAndAdapters = false;
     const project = createRepositorySeedProject(createRepositoryDesign(config));
     const files = new Map(project.entries.map((entry) => [entry.path, entry]));
@@ -161,14 +164,24 @@ describe("repository design seed project", () => {
     expect(files.get("server/src/modules/billing/infrastructure/in-memory-example-repository.ts").content).toContain('from "../application/example-repository.ts"');
     expect(files.get("server/src/modules/billing/composition/fastify-plugin.ts").content).toContain('from "../infrastructure/in-memory-example-repository.ts"');
     expect(files.get("server/src/app/assembly/index.ts").content).toContain("@fastify/autoload");
-    expect(JSON.parse(files.get(".repoatlas/config.yaml").content)).toEqual(config);
+    expect(JSON.parse(files.get(".repoatlas/config.yaml").content)).toEqual(project.config);
   });
 
   it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
-    const direct = createSystemSeedProject(createSystemSeedDesign({ http: "cors", persistence: "postgres",
-      integrations: { auth: true, openapi: true, rateLimit: true, headers: true, logger: true },
-      modules: { notes: { portsAndAdapters: true }, billing: { portsAndAdapters: false } } }));
-    const config = structuredClone(direct.config);
+    const defaults = createSystemSeedDesign();
+    const direct = createSystemSeedProject(createSystemSeedDesign({
+      applications: {
+        api: { architecture: {
+          fastify: { options: { ...projectSystemSeedDesign(defaults).applications.api.architecture.fastify.options, cors: {
+            origin: { env: "CORS_ORIGIN" }, credentials: false, rejectInvalidOrigin: true,
+          }, jwt: { secretEnv: "JWT_SECRET" }, rateLimit: { max: 100, timeWindowMs: 60_000 }, helmet: true } },
+          logging: { requests: true, redact: ["*.token", "*.secret"] },
+        } },
+        client: { transport: { api: "api", mode: "cors" } },
+      },
+      modules: { notes: { portsAndAdapters: true, storage: "postgres" }, billing: { portsAndAdapters: false, storage: "memory" } },
+    }));
+    const config = projectRepositoryArchitecture(direct.config);
     const project = () => createRepositorySeedProject(createRepositoryDesign(config));
     const original = project();
     for (const [i, entry] of original.entries.entries()) expect(entry.content).toBe(direct.entries[i].content);
@@ -193,20 +206,23 @@ describe("repository design seed project", () => {
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http.ts").content).toContain('from "../api/notes-request.ts"');
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts").content).toContain('from "../../../../shared/http/client.ts"');
     expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
-    expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(config);
+    expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(createRepositoryDesign(config).config);
   });
 
   it.each([true, false])("reproduces authored Notes designs with HTTP OpenAPI exposure %s", (exposeOpenApi) => {
-    const direct = createSystemSeedProject(createSystemSeedDesign({ exposeOpenApi, integrations: { openapi: exposeOpenApi } }));
-    const config = structuredClone(direct.config);
-    for (const includePluginChoice of [true, false]) {
-      if (!includePluginChoice) delete config.system.scaffolding.plugins.openapi;
-      const rendered = createRepositorySeedProject(createRepositoryDesign(config));
-      const files = new Map(rendered.entries.map(({ path, content }) => [path, content]));
-      expect(rendered.config).toEqual(config);
-      expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(exposeOpenApi);
-      expect(files.get("apps/api/src/app/assembly/build-app.ts").includes('app.get("/openapi.json"')).toBe(exposeOpenApi);
-    }
+    const defaults = createSystemSeedDesign();
+    const options = { ...projectSystemSeedDesign(defaults).applications.api.architecture.fastify.options,
+      openapiExport: exposeOpenApi ? { artifact: "openapi.json" } : null,
+      openapiPublication: exposeOpenApi ? { route: "/openapi.json" } : null };
+    const direct = createSystemSeedProject(createSystemSeedDesign({ applications: {
+      api: { architecture: { fastify: { options } } },
+    } }));
+    const config = projectRepositoryArchitecture(direct.config);
+    const rendered = createRepositorySeedProject(createRepositoryDesign(config));
+    const files = new Map(rendered.entries.map(({ path, content }) => [path, content]));
+    expect(rendered.config).toEqual(createRepositoryDesign(config).config);
+    expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(exposeOpenApi);
+    expect(files.get("apps/api/src/app/assembly/build-app.ts").includes('app.get("/openapi.json"')).toBe(exposeOpenApi);
   });
 
   it("generates opted-in background mechanisms from the same editable server declarations", () => {
@@ -222,7 +238,7 @@ describe("repository design seed project", () => {
       adapter: { kind: "custom", file: "src/app/plugins/local-worker-adapter.ts", export: "createLocalWorkers" } };
     const project = createRepositorySeedProject(createRepositoryDesign(config));
     const files = new Map(project.entries.map((entry) => [entry.path, entry.content]));
-    expect(project.config.applications.api.architecture).toEqual(architecture);
+    expect(project.config.applications.api.architecture).toEqual(authorOwnerArchitecture("node-server", architecture));
     expect(files.get("services/api/src/app/assembly/schedule-jobs.ts")).toMatch(/expireOrders[\s\S]*07:00[\s\S]*UTC/);
     expect(files.get("services/api/src/app/assembly/start-workers.ts")).toMatch(/processOrder[\s\S]*process-order[\s\S]*orders/);
     expect(files.get("services/api/src/modules/orders/index.ts")).toContain("processOrder");
@@ -241,7 +257,7 @@ describe("repository design seed project", () => {
   });
 
   it("adds a scheduled job and a separate worker process to the Notes system without replacing HTTP", () => {
-    const config = structuredClone(createSystemSeedProject(createSystemSeedDesign()).config);
+    const config = projectRepositoryArchitecture(createSystemSeedProject(createSystemSeedDesign()).config);
     const architecture = config.applications.api.architecture;
     architecture.schedule = { ...createServerSchedule(architecture),
       jobs: [{ id: "archive", handler: { module: "notes", export: "archiveNotes" }, schedule: { everyMs: 120000 } }] };
@@ -250,7 +266,7 @@ describe("repository design seed project", () => {
       consumers: [{ id: "export", queue: "exports", handler: { module: "notes", export: "exportNotes" } }] };
     const project = createRepositorySeedProject(createRepositoryDesign(config));
     const files = new Map(project.entries.map((entry) => [entry.path, entry.content]));
-    expect(project.config.applications.api.architecture).toEqual(architecture);
+    expect(project.config.applications.api.architecture).toEqual(authorOwnerArchitecture("node-server", architecture));
     expect(files.get("apps/api/src/app/bootstrap/main.ts")).toContain("registerScheduledJobs(scheduler)");
     expect(files.get("apps/api/src/app/bootstrap/main.ts")).not.toContain("registerWorkers(workers)");
     expect(files.get("apps/api/src/app/bootstrap/export-worker.ts")).toContain("as startExportWorker");
@@ -258,11 +274,11 @@ describe("repository design seed project", () => {
     expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('export { runtimeHandler1 as exportNotes }');
     expect(files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "../../modules/notes/register-http.ts"');
     delete architecture.fastify;
-    expect(() => createRepositoryDesign(config)).toThrow(/requires HTTP/);
+    expect(() => createRepositoryDesign(config)).toThrow(/HTTP/);
   });
 
   it("reports a background bootstrap that the Notes seed cannot emit", () => {
-    const config = structuredClone(createSystemSeedProject(createSystemSeedDesign()).config);
+    const config = projectRepositoryArchitecture(createSystemSeedProject(createSystemSeedDesign()).config);
     const architecture = config.applications.api.architecture;
     architecture.workers = createServerWorkers(architecture);
     architecture.workers.bootstrap.file = "src/app/bootstrap/worker.js";

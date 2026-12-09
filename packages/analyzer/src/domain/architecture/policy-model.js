@@ -14,7 +14,9 @@ function boundaryRecord(node) {
 }
 
 function matchesSelector(node, selector) {
-  return Object.entries(selector).every(([field, values]) => values.includes(node[field]));
+  return Object.entries(selector).every(([field, values]) => field === "role" && values.includes("entrypoint")
+    ? node.role === "entrypoint" || node.role === "public-api" || node.nodeId === "feature.public-entry"
+    : values.includes(node[field]));
 }
 
 function mergedProvenance(left = [], right = []) {
@@ -70,7 +72,12 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
     const definition = catalog.policyEffects.definitions.find(({ id }) => id === effect.definitionId);
     const affectedNodes = effect.affects?.length ? [...boundaries.values()].filter((node) =>
       node.owner !== effect.owner && effect.affects.includes(node.module) && matchesSelector(node, effect.targets)) : [];
-    const targetNodes = [...(byOwner.get(effect.owner) ?? []), ...affectedNodes];
+    const ownerNodes = byOwner.get(effect.owner) ?? [];
+    const targetNodes = [
+      ...(effect.definitionId.includes("backend-") || effect.definitionId.includes("remote-cache-")
+        ? ownerNodes.filter((node) => matchesSelector(node, effect.targets)) : ownerNodes),
+      ...affectedNodes,
+    ];
     const locations = targetNodes.map((node) => {
       const reference = { nodes: byOwner.get(node.owner) ?? [] };
       return {

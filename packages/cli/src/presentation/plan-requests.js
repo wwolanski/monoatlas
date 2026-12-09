@@ -17,10 +17,13 @@ export const planRequestTopics = {
   },
   "add-server": {
     summary: "Add a Node server application using a complete server design.",
-    examples: [{ name: "@example/api", design: {
-      apiVersion: "repoatlas.server-seed-design/v1", applicationId: "api", root: "apps/api",
-      units: ["orders"], starters: true, example: false, registration: "explicit", http: true, schedule: false, workers: false,
-    } }],
+    examples: async () => {
+      const { createServerSeedDesign } = await import("@repoatlas/analyzer/architecture");
+      return [{ name: "@example/api", design: createServerSeedDesign({
+        applicationId: "api", root: "apps/api", units: ["orders"], starters: true,
+        example: false, http: true, schedule: false, workers: false,
+      }) }];
+    },
     notes: ["Use an unused application ID, package name and workspace root."],
   },
   "add-module": {
@@ -41,18 +44,27 @@ export const planRequestTopics = {
   },
   "configure-package": {
     summary: "Change a package's declared capabilities, public contract or policy.",
-    examples: [{ packageId: "contracts", capabilities: ["browser", "node", "tooling"] }],
+    examples: async () => {
+      const { repositoryConfigurationCatalog } = await import("@repoatlas/analyzer/architecture");
+      const defaults = repositoryConfigurationCatalog.defaults.packagePolicy;
+      return [{ packageId: "contracts", capabilities: ["browser", "node", "tooling"], architecture: {
+        extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
+        decisions: { layout: defaults.defaultLayout, layers: repositoryConfigurationCatalog.packageLayers,
+          "source-entrypoints": [], "allowed-dependencies": null, contract: null },
+      } }];
+    },
   },
   "configure-server": {
     summary: "Replace a declared Node server's architecture contract.",
     examples: async () => {
-      const { createServerArchitecture, createServerHttp, createServerSchedule } = await import("@repoatlas/analyzer/architecture");
+      const { authorOwnerArchitecture, createServerArchitecture, createServerHttp, createServerSchedule } = await import("@repoatlas/analyzer/architecture");
       const architecture = createServerArchitecture({ units: ["orders"] });
-      return [{ application: "api", architecture: { ...architecture,
-        fastify: createServerHttp(architecture), schedule: createServerSchedule(architecture) } }];
+      const complete = { ...architecture, fastify: createServerHttp(architecture), schedule: createServerSchedule(architecture) };
+      return [{ application: "api", architecture: authorOwnerArchitecture("node-server", complete) }];
     },
-    notes: ["Supply a complete server architecture and match the units already declared for that application.",
-      "Keep each existing mechanism you intend to use. Omitting fastify, schedule or workers disables that mechanism for analysis.",
+    notes: ["Supply the canonical node-server owner architecture and match the units already declared for that application.",
+      "HTTP declarations use extensions.http and canonical decision IDs such as rate-limit; see repoatlas decisions --schema --profile node-server.",
+      "Keep each existing mechanism you intend to use. Omit an extension only to disable that mechanism for analysis.",
       "Review the plan's source wiring tasks before applying."],
   },
   "configure-fastify-routes": {

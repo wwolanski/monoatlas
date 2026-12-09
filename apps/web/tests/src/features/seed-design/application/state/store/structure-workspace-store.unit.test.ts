@@ -11,7 +11,7 @@ import {
 
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
-import { createRepositoryDesign, createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
@@ -20,7 +20,7 @@ const addedOwnerReason = "The owner was added by the repository editor without a
 function configurationFromEntries(entries: readonly { path: string; content?: string }[]): RepositoryModelConfig {
   const config = entries.find(({ path }) => path === ".repoatlas/config.yaml")?.content;
   if (!config) throw new Error("The seed project has no repository configuration.");
-  return JSON.parse(config) as RepositoryModelConfig;
+  return readRepositoryConfiguration(JSON.parse(config) as unknown);
 }
 
 function addReactApplication(config: RepositoryModelConfig, id: string): RepositoryModelConfig {
@@ -43,7 +43,7 @@ describe("Structure workspace seed design store", () => {
     } });
     const removed = updateRepositoryUnits(added, "api", []);
     expect(removed).toEqual(initial);
-    const system = createSystemSeedProject(createSystemSeedDesign()).config;
+    const system = readRepositoryConfiguration(createSystemSeedProject(createSystemSeedDesign()).config);
     expect(() => updateRepositoryUnits(system, "api", [])).toThrow(/implements.*list-notes.*create-note/);
   });
 
@@ -87,7 +87,7 @@ describe("Structure workspace seed design store", () => {
     expect(state.repository.config.testingSystem?.owners.map(({ owner }) => owner)).toContain("application:admin");
     expect(state.repository.config.testingSystem?.owners.map(({ owner }) => owner)).toContain("application:client");
     expect(state.repository.config.testingSystem?.owners.map(({ owner }) => owner)).not.toContain("application:storefront");
-    expect(state.repository.seedProject?.config).toEqual(state.repository.config);
+    expect(state.repository.seedProject?.config).toEqual(authorRepositoryConfiguration(state.repository.config));
   });
 
   it("starts from the canonical orders config and exposes its full repository seed", () => {
@@ -97,9 +97,9 @@ describe("Structure workspace seed design store", () => {
 
     expect(state.document.featureNames).toEqual(["orders"]);
     expect(state.repository.config).toEqual(seedConfig);
-    expect(JSON.parse(state.repository.text)).toEqual(seedConfig);
+    expect(JSON.parse(state.repository.text)).toEqual(authorRepositoryConfiguration(seedConfig));
     expect(repositorySeed).not.toBeNull();
-    expect(repositorySeed?.config).toEqual(seedConfig);
+    expect(repositorySeed?.config).toEqual(authorRepositoryConfiguration(seedConfig));
     expect(repositorySeed?.entries.some(({ path }) => path === "client/src/features/orders")).toBe(true);
     expect(repositoryNavigation(state.repository.reference)).toContainEqual({
       path: "client/src/features/orders/domain", label: "domain", kind: "role", depth: 3,
@@ -116,11 +116,12 @@ describe("Structure workspace seed design store", () => {
     actions.setApplicationRoot("apps/storefront");
 
     const { repository } = store.getState();
-    const canonical = JSON.parse(repository.text) as RepositoryModelConfig;
+    const canonical = readRepositoryConfiguration(JSON.parse(repository.text) as unknown);
     expect(repository.config).toEqual(canonical);
     expect(repository.baseline).toEqual(baseline);
     expect(canonical.applications.storefront.workspaceId).toBe("client");
-    expect(canonical.applications.storefront.units).toEqual(["orders"]);
+    expect(canonical.applications.storefront.architecture && "features" in canonical.applications.storefront.architecture
+      ? Object.keys(canonical.applications.storefront.architecture.features) : []).toEqual(["orders"]);
     expect(canonical.applications.storefront.architecture).toMatchObject({
       profile: "feature-layered",
       features: { orders: { decisions: { "ui-hooks": "directory" } } },
@@ -129,7 +130,7 @@ describe("Structure workspace seed design store", () => {
     expect(canonical.testingSystem?.owners.map(({ owner }) => owner)).toContain("application:storefront");
     expect(canonical.testingSystem?.owners.map(({ owner }) => owner)).not.toContain("application:client");
     expect(repository.seedProject).not.toBeNull();
-    expect(repository.seedProject?.config).toEqual(canonical);
+    expect(repository.seedProject?.config).toEqual(authorRepositoryConfiguration(canonical));
     expect(repository.seedProject?.entries.some(({ path }) => path === "apps/storefront/src/app/main.ts")).toBe(true);
   });
 
@@ -176,7 +177,7 @@ describe("Structure workspace seed design store", () => {
     store.getState().actions.reset();
     const resetState = store.getState();
     expect(resetState.repository.baseline).toEqual(resetState.repository.config);
-    expect(resetState.repository.seedProject?.config).toEqual(resetState.repository.config);
+    expect(resetState.repository.seedProject?.config).toEqual(authorRepositoryConfiguration(resetState.repository.config));
   });
 
   it("keeps repeated unit IDs isolated and retains each owner’s changes across selection", () => {
@@ -238,8 +239,8 @@ describe("Structure workspace seed design store", () => {
     expect(repository.config.testingSystem?.owners.map(({ owner }) => owner)).toContain("package:contracts");
     expect(repository.config.applications.api).toEqual(before.applications.api);
     expect(repository.config.packages.contracts).toEqual(before.packages.contracts);
-    expect(repository.seedProject?.config.applications.api).toEqual(before.applications.api);
-    expect(repository.seedProject?.config.packages.contracts).toEqual(before.packages.contracts);
+    expect(repository.seedProject?.config.applications.api).toEqual(authorRepositoryConfiguration(before).applications.api);
+    expect(repository.seedProject?.config.packages.contracts).toEqual(authorRepositoryConfiguration(before).packages.contracts);
     expect(repository.seedProject?.entries.some(({ path }) => path === "apps/api/src/app/bootstrap/main.ts")).toBe(true);
     expect(repository.seedProject?.entries.some(({ path }) => path === "packages/contracts/src/index.ts")).toBe(true);
   });
@@ -366,7 +367,7 @@ describe("Structure workspace seed design store", () => {
       profile: "feature-layered",
       extensions: { "ui-state": true },
     });
-    expect(state.repository.seedProject?.config).toEqual(state.repository.config);
+    expect(state.repository.seedProject?.config).toEqual(authorRepositoryConfiguration(state.repository.config));
     expect(configurationFromEntries(state.repository.seedProject?.entries ?? [])).toEqual(state.repository.config);
   });
 
@@ -399,7 +400,7 @@ describe("Structure workspace seed design store", () => {
 
 describe("workspace location edits", () => {
   it("moves server API sources and tooling paths while retaining public route and package identities", () => {
-    const original = createSystemSeedProject(createSystemSeedDesign()).config;
+    const original = readRepositoryConfiguration(createSystemSeedProject(createSystemSeedDesign()).config);
     const updated = relocateWorkspace(original, "api", "services/http");
     expect(updated.workspaces.api).toEqual({ root: "services/http", manifest: "services/http/package.json" });
     expect(updated.system?.operations["create-note"]).toMatchObject({

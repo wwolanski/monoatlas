@@ -19,7 +19,7 @@ function filesFor(options = {}) {
 
 describe("standalone server seed OpenAPI artifact", () => {
   it.each(["explicit", "autoload"])("exports the registered %s routes without exposing a documentation endpoint", (registration) => {
-    const files = filesFor({ registration });
+    const files = filesFor({ registration, exposeHeadRoutes: false });
     const manifest = JSON.parse(files.get("server/package.json"));
     const rootManifest = JSON.parse(files.get("package.json"));
     const config = parse(files.get(".repoatlas/config.yaml"));

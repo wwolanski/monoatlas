@@ -1,12 +1,5 @@
 workspaceId: web
 profile: { id: react-client, version: 1 }
-units:
-  - architecture-explorer
-  - contract-changes
-  - operations
-  - registry
-  - seed-design
-  - test-system
 architecture:
   profile: feature-layered
   version: 2

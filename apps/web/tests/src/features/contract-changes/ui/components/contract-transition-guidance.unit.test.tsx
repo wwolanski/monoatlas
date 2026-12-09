@@ -13,13 +13,13 @@ function design(architecture: ArchitectureInput): SeedDesign {
 function comparisons(beforeArchitecture: ArchitectureInput, afterArchitecture: ArchitectureInput) {
   const before = design(beforeArchitecture);
   const after = design(afterArchitecture);
-  const contract = (projection: SeedDesign) => ({
-    architecture: projection.architecture,
+  const contract = (projection: SeedDesign, architecture: ArchitectureInput) => ({
+    architecture,
     applications: projection.applications,
     paths: projection.paths,
     scaffolding: { version: 1, selection: projection.selection },
   });
-  return compareArchitectureTransitions({ before: contract(before), after: contract(after), featureNames: ["orders"] });
+  return compareArchitectureTransitions({ before: contract(before, beforeArchitecture), after: contract(after, afterArchitecture), featureNames: ["orders"] });
 }
 
 describe("contract transition guidance", () => {

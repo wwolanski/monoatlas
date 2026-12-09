@@ -1,4 +1,5 @@
 import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
+import { createServerHttp } from "#src/domain/architecture/server-runtime-config.js";
 
 const STOCK_AVAILABILITY_PATH = "/api/v1/inventory/:sku/availability";
 const STOCK_RESERVATION_PATH = "/api/v1/inventory/reservations";
@@ -28,6 +29,12 @@ export function configureInventoryReservationExample(config) {
   const reservationFile = `${apiRoot}/src/modules/inventory/presentation/http/stock-reservation.ts`;
   const inventoryContractFile = `${contractRoot}/src/contracts/inventory.ts`;
   const fastify = api.architecture.fastify;
+  // This helper authors a new example proposal when HTTP has not been selected.
+  // Existing declarations remain strict: an incomplete Fastify declaration is not repaired here.
+  const http = fastify === undefined ? createServerHttp(api.architecture) : fastify;
+  if (!http.options) throw new TypeError("The stock example requires complete Fastify HTTP options.");
+  const inventoryModule = api.architecture.modules.inventory;
+  if (inventoryModule.storage === undefined) inventoryModule.storage = "memory";
   const routes = [
     {
       file: "src/app/plugins/health.ts", kind: "technical", method: "GET", url: "/health",
@@ -35,32 +42,35 @@ export function configureInventoryReservationExample(config) {
     },
     {
       file: availabilityFile.slice(apiRoot.length + 1), kind: "business", method: "GET", url: STOCK_AVAILABILITY_PATH,
-      body: false, query: false, success: [response(200)], errors: [response(404)],
+      body: false, query: false, success: [response(200)], errors: [response(404), ...(http.options.jwt ? [response(401)] : [])],
     },
     {
       file: reservationFile.slice(apiRoot.length + 1), kind: "business", method: "POST", url: STOCK_RESERVATION_PATH,
-      body: true, query: false, success: [response(200)], errors: [response(400), response(404), response(409)],
+      body: true, query: false, success: [response(200)], errors: [response(400), response(404), response(409), ...(http.options.jwt ? [response(401)] : [])],
     },
+    ...(http.options.openapiPublication ? [{
+      file: http.entry.file, kind: "technical", method: "GET", url: http.options.openapiPublication.route,
+      body: false, query: false, success: [], errors: [],
+    }] : []),
   ];
 
   api.architecture.fastify = {
-    version: 1,
-    registration: fastify?.registration ?? "explicit",
-    entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
-    modules: { inventory: "src/modules/inventory/register-http.ts" },
-    autoloadEntries: fastify?.registration === "autoload"
-      ? ["src/app/plugins/health.ts", "src/modules/*/register-http.ts"] : [],
+    ...http,
+    registration: http.registration ?? "explicit",
+    options: structuredClone(http.options),
+    modules: { ...http.modules, inventory: "src/modules/inventory/register-http.ts" },
+    autoloadEntries: http.registration === "autoload"
+      ? [...new Set([...http.autoloadEntries, "src/app/plugins/health.ts", "src/modules/*/register-http.ts"])] : [],
     routes: fastifySeedRoutes(routes),
   };
+
+  if (!client.transport) client.transport = { api: "api", mode: "proxy" };
 
   contracts.scaffolding = { examples: true };
   core.scaffolding = { examples: true };
   next.system = {
     ...next.system,
     version: 1,
-    scaffolding: { http: "proxy", persistence: "memory", plugins: {
-      cors: false, rateLimit: false, headers: false, multipart: false, logger: false,
-    } },
     contracts: {
       ...next.system?.contracts,
       inventory: {
@@ -97,8 +107,10 @@ export function configureInventoryReservationExample(config) {
     artifacts: next.system?.artifacts ?? {},
     environment: next.system?.environment ?? { keys: {} },
     authentication: {
-      applications: { ...next.system?.authentication?.applications, api: { active: false } },
-      routes: { ...next.system?.authentication?.routes, "stock-availability": { access: "public" }, "stock-reservation": { access: "public" } },
+      applications: { ...next.system?.authentication?.applications, api: { active: Boolean(http.options.jwt) } },
+      routes: { ...next.system?.authentication?.routes,
+        "stock-availability": { access: http.options.jwt ? "authenticated" : "public" },
+        "stock-reservation": { access: http.options.jwt ? "authenticated" : "public" } },
     },
   };
   return next;

@@ -2,11 +2,13 @@ import path from "node:path";
 
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { composeServerRuleApplications } from "#src/composition/server-rule-applications.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
 import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
-import { serverRuleApplications, evaluateServerArchitecture } from "#src/domain/architecture/server-boundary-contract.js";
+import { evaluateServerArchitecture } from "#src/domain/architecture/server-boundary-contract.js";
 import { evaluateServerRuntime, serverRuntimeRuleIds } from "#src/domain/architecture/server-runtime-contract.js";
+import { evaluateServerStorage, serverStorageRuleIds } from "#src/domain/architecture/server-storage-contract.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
@@ -21,6 +23,7 @@ import { createResolverContext } from "#src/infrastructure/repository/resolver-c
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { collectServerRuntimeFacts } from "#src/infrastructure/repository/server-runtime-facts.js";
 import { selectServerSourceFiles } from "#src/infrastructure/repository/server-source-files.js";
+import { collectServerStorageFacts } from "#src/infrastructure/repository/server-storage-facts.js";
 import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 
 function selectedApplications(applications, analysisScope) {
@@ -35,13 +38,13 @@ const inside = (parent, child) => child === parent || (parent === "."
   : typeof child === "string" && child.startsWith(`${parent}/`));
 const joinWorkspacePath = (parent, child) => parent === "." ? child : `${parent}/${child}`;
 
-function record({ ruleId, owner, status, paths, description, error, executor = { provider: "repoatlas", integration: "native", rule: "server-architecture" } }) {
+function record({ ruleId, ruleApplicationId, owner, status, paths, description, error, executor = { provider: "repoatlas", integration: "native", rule: "server-architecture" } }) {
   return { ...createExecutionRecord({
     executor,
     ruleId, status,
     scope: { kind: "paths", paths, coverage: status === "completed" ? "observed" : "unknown", description },
     ...(error ? { error: { message: error } } : {}),
-  }), owner };
+  }), owner, ...(ruleApplicationId ? { ruleApplicationId } : {}) };
 }
 
 function mergePortGraphs(graphs) {
@@ -93,7 +96,7 @@ function renderFix(template, templateData = {}) {
   });
 }
 
-function asDiagnostic(finding, control) {
+function asDiagnostic(finding, control, ruleApplicationId) {
   const definition = definitions.get(finding.ruleId);
   if (!definition) throw new TypeError(`Unregistered server architecture finding: ${finding.ruleId}`);
   const details = typeof finding.details === "string" ? finding.details : definition.summary;
@@ -108,7 +111,7 @@ function asDiagnostic(finding, control) {
     certainty: definition.certainty ?? "static-approximation",
     ...(location ? { location } : {}),
     message: `${details} ${renderFix(definition.fix, finding.templateData)}`,
-    evidence: finding,
+    evidence: { ...finding, ...(ruleApplicationId ? { ruleApplicationId } : {}) },
     fix: { available: false, automatic: false },
   });
 }
@@ -140,7 +143,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     const { ownerFiles, files, testPaths, testOwners, testFiles, productionFiles } = selectServerSourceFiles({
       root: repositoryRoot, app, inventory, tooling, testingSystem,
     });
-    const applicationsForRules = serverRuleApplications(app);
+    const applicationsForRules = composeServerRuleApplications({ ...model, tooling }, app);
     const eligibleFiles = new Set(files);
     const appUnknown = relevantGraphUnknown(graph, app, eligibleFiles).map((entry) => ({ ...entry, applicationId: app.id }));
     let portsAndAdapters = { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
@@ -149,6 +152,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     let fastifyFacts = { routes: [], registrations: [], lifecycle: [], unknown: [], errors: [] };
     let fastifyEvaluation = { findings: [], unknown: [] };
     let knipFacts = { entries: undefined, unknown: [], errors: [] };
+    let storageFacts = { facts: [], unknown: [] };
+    let storageEvaluation = { findings: [], unknown: [] };
     const requiredFiles = applicationsForRules.filter(({ filePresence }) => filePresence).flatMap(({ paths }) => paths);
     const ignoredRequiredFiles = requiredFiles.filter((file) => isIgnoredPath(file, tooling.ignores ?? []));
 
@@ -207,7 +212,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     if (!selected) {
       for (const application of applicationsForRules) {
         const paths = files.filter((file) => (application.paths ?? []).some((scopePath) => inside(scopePath, file)));
-        execution.push(record({ ruleId: application.ruleId, owner: application.repositoryOwner ?? owner,
+        execution.push(record({ ruleId: application.ruleId, ruleApplicationId: application.id, owner: application.repositoryOwner ?? owner,
           status: "not-selected", paths, description: `Server architecture was not selected for command "${command}".` }));
       }
       appResults.push({ id: app.id, owner, status: "not-run", findings: [], unknown: appUnknown });
@@ -244,15 +249,26 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         knipEntries: knipFacts.entries, files: productionFiles, ignored: ignoredRequiredFiles });
       const runtime = evaluateServerRuntime({ application: app, facts: { ...runtimeFacts, files: productionFiles }, graph: relevantGraph,
         ignored: ignoredRequiredFiles });
-      const findings = [...evaluation.findings, ...fastifyEvaluation.findings, ...runtime.findings];
-      diagnostics.push(...findings.flatMap((finding) => {
-        const ruleApplication = applicationsForRules.find((entry) => entry.ruleId === finding.ruleId &&
+      storageFacts = collectServerStorageFacts({ root: repositoryRoot, files: productionFiles, application: app });
+      storageEvaluation = evaluateServerStorage({ application: app, facts: storageFacts });
+      const findings = [...evaluation.findings, ...fastifyEvaluation.findings, ...runtime.findings, ...storageEvaluation.findings];
+      const applicationForFinding = (finding) => {
+        const candidates = applicationsForRules.filter((entry) => entry.ruleId === finding.ruleId &&
           (entry.paths ?? []).some((target) => inside(target, finding.path)));
+        return candidates.find((entry) => finding.method && finding.url && entry.parameters?.routes?.some((route) =>
+          route.method === finding.method && route.url === finding.url && joinWorkspacePath(app.root, route.file) === finding.path)) ?? candidates[0];
+      };
+      const findingsWithApplications = findings.map((finding) => {
+        const application = applicationForFinding(finding);
+        return { ...finding, ...(application?.id ? { ruleApplicationId: application.id } : {}) };
+      });
+      diagnostics.push(...findingsWithApplications.flatMap((finding) => {
+        const ruleApplication = applicationForFinding(finding);
         if (!ruleApplication) return [];
         const rules = { ...tooling.rules, ...app.rules };
         const control = getRuleControl(rules, finding.ruleId);
         if (!isRuleEnabled(rules, finding.ruleId, finding.path ?? app.root, { root: repositoryRoot })) return [];
-        return [asDiagnostic(finding, control)];
+        return [asDiagnostic(finding, control, ruleApplication.id)];
       }));
       const observedFileErrors = new Set(effectFacts.errors.map(({ field }) => field).filter((file) => eligibleFiles.has(file)));
       const additionalSourceErrors = [...fastifyFacts.errors, ...runtimeFacts.errors.map((error) => ({ stage: "server-runtime", ...error }))]
@@ -269,6 +285,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
       for (const application of applicationsForRules) {
         const isFastify = fastifyRuleIds.includes(application.ruleId);
         const isRuntime = serverRuntimeRuleIds.includes(application.ruleId);
+        const isStorage = serverStorageRuleIds.includes(application.ruleId);
         const transportErrors = isFastify && !application.filePresence ? [...fastifyFacts.errors, ...knipFacts.errors].filter((error) =>
           !error.ruleIds || error.ruleIds.includes(application.ruleId)) : [];
         const declaredPaths = application.paths ?? [];
@@ -289,6 +306,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
           .filter((entry) => unknownAppliesToRule(entry, application) && activePaths.includes(entry.path ?? entry.file))
           : isRuntime ? runtime.unknown.filter((entry) =>
           unknownAppliesToRule(entry, application) && isRuleEnabled(rules, application.ruleId, entry.path, { root: repositoryRoot }))
+          : isStorage ? storageEvaluation.unknown.filter((entry) => unknownAppliesToRule(entry, application) &&
+            isRuleEnabled(rules, application.ruleId, entry.path, { root: repositoryRoot }))
           : [...appUnknown.filter((entry) => unknownAppliesToRule(entry, application)), ...sourceUnknown,
           ...(application.activation === "ports-and-adapters" ? (portsAndAdapters.unknown ?? []).filter((entry) => unknownAppliesToRule(entry, application)) : []),
           ...(effectFacts.unknown ?? []).filter((entry) => {
@@ -303,7 +322,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
             unknownAppliesToRule(entry, application) && (!(entry.path ?? entry.file) ||
               activePaths.some((file) => inside(entry.path ?? entry.file, file) || inside(file, entry.path ?? entry.file)))) : [])];
         const finalStatus = status === "completed" && scopedUnknown.length ? "unknown" : status;
-        execution.push(record({ ruleId: application.ruleId, owner: application.repositoryOwner ?? owner, status: finalStatus,
+        execution.push(record({ ruleId: application.ruleId, ruleApplicationId: application.id, owner: application.repositoryOwner ?? owner, status: finalStatus,
           paths: scopedFiles, description: `Server architecture ${application.activation} for ${app.id}.`,
           ...(finalStatus === "failed" ? { error: "One or more owned source files could not be read or parsed." } : {}) }));
       }
@@ -316,6 +335,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         ...sourceUnknown,
         ...(effectFacts.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
         ...(portsAndAdapters.unknown ?? []).map((entry) => ({ ...entry, applicationId: app.id })),
+        ...storageEvaluation.unknown,
         ...evaluationUnknown.map((entry) => ({ ...entry, applicationId: app.id })),
         ...runtime.unknown.filter((entry) => isRuleEnabled({ ...tooling.rules, ...app.rules }, entry.ruleId, entry.path, { root: repositoryRoot }))
           .map((entry) => ({ ...entry, applicationId: app.id })),
@@ -325,14 +345,15 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
       unknown.push(...appEvidenceUnknown);
       appResults.push({ id: app.id, owner, status: effectFacts.errors.length || fastifyFacts.errors.length || knipFacts.errors.length || runtimeFacts.errors.length ? "error"
         : appEvidenceUnknown.length || portsAndAdapters.status === "unknown" ? "unknown" : "observed",
-        findings, unknown: appEvidenceUnknown,
+        findings: findingsWithApplications, unknown: appEvidenceUnknown,
+        storage: storageFacts,
         ...(app.architecture.fastify ? { fastify: { ...fastifyFacts, ...(openapi ? { openapi } : {}) } } : {}),
         ...(app.architecture.schedule || runtimeFacts.schedule.registrations.length ? { schedule: runtimeFacts.schedule } : {}),
         ...(app.architecture.workers || runtimeFacts.workers.registrations.length ? { workers: runtimeFacts.workers } : {}) });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push({ stage: "server-architecture", code: "provider-error", message, owner });
-      for (const application of applicationsForRules) execution.push(record({ ruleId: application.ruleId,
+      for (const application of applicationsForRules) execution.push(record({ ruleId: application.ruleId, ruleApplicationId: application.id,
         owner: application.repositoryOwner ?? owner,
         status: "failed", paths: files.filter((file) => (application.paths ?? []).some((scopePath) => inside(scopePath, file))),
         description: `Server architecture evaluation failed for ${app.id}.`, error: message }));

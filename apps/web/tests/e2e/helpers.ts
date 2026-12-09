@@ -1,18 +1,34 @@
 import { expect } from "@playwright/test";
-import { createSeedDesign, readRepositoryDesign as validateRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, projectOwnerArchitecture, readRepositoryDesign as validateRepositoryDesign } from "@repoatlas/analyzer/architecture";
 
 import type { Locator, Page } from "@playwright/test";
-import type { ArchitectureInput, ClientTestingOptions, RepositoryDesign, RepositoryModelConfig, SeedDesign, SeedRuntime, SeedSelection } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, ClientTestingOptions, RepositoryDesign, RepositoryModelConfig, SeedDesign, SeedSelection } from "@repoatlas/analyzer/architecture";
 
 export interface ReadRepositoryDesignResult {
   document: RepositoryDesign;
   config: RepositoryModelConfig;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function ownerArchitectureEntries(owner: { architecture: unknown }, key: "features" | "modules"): object {
+  const architecture = owner.architecture;
+  if (!isRecord(architecture)) {
+    throw new Error("Expected an authored owner architecture.");
+  }
+  const entries = architecture[key];
+  if (!isRecord(entries)) {
+    throw new Error(`Expected authored architecture.${key}.`);
+  }
+  return entries;
+}
+
 export function readRepositoryDesign(source: string): ReadRepositoryDesignResult {
   const document = JSON.parse(source) as RepositoryDesign;
   expect(document).toMatchObject({
-    apiVersion: "repoatlas.repository-design/v1",
+    apiVersion: "repoatlas.repository-design/v2",
     catalogVersion: 1,
     config: expect.any(Object),
   });
@@ -29,16 +45,29 @@ export function createActiveClientSeedDesign(config: RepositoryModelConfig, appl
   }
   const workspace = config.workspaces[application.workspaceId];
   if (!workspace) throw new Error(`React client "${id}" has no declared workspace.`);
-  const scaffolding = application.scaffolding as { runtime?: SeedRuntime; selection?: SeedSelection } | null;
+  const scaffolding = application.scaffolding as { selection?: SeedSelection } | null;
   const tooling = config.tooling as { paths?: { packages?: string | null } };
   return createSeedDesign({
-    runtime: scaffolding?.runtime ?? "react-vite",
     featureNames: [...application.units],
     architecture: (application.architecture ?? {}) as ArchitectureInput,
     applications: { [id]: { kind: "react-client", root: workspace.root, testing: application.testing as ClientTestingOptions | null } },
     paths: { packages: tooling.paths?.packages ?? null },
     ...(scaffolding?.selection ? { selection: scaffolding.selection } : {}),
   });
+}
+
+export function projectActiveClientSeedArchitecture(design: SeedDesign): ArchitectureInput {
+  const { architecture } = projectOwnerArchitecture("react-client", design.architecture);
+  return {
+    blueprint: architecture.blueprint,
+    extensions: architecture.extensions,
+    decisions: Object.fromEntries(Object.entries(architecture.decisions).filter((entry): entry is [string, string] => entry[1] !== null)),
+    features: Object.fromEntries(Object.entries(architecture.features ?? {}).map(([id, feature]) => [id, {
+      presets: feature.presets,
+      extensions: feature.extensions,
+      decisions: Object.fromEntries(Object.entries(feature.decisions).filter((entry): entry is [string, string] => entry[1] !== null)),
+    }])),
+  };
 }
 
 export async function openRepositoryActions(page: Page): Promise<void> {

@@ -59,7 +59,8 @@ import type {
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
 } from "#src/domain/architecture/model.js";
-import type { FastifyArchitectureConfig, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/domain/architecture/repository-model.js";
+import type { AuthoredClientArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/domain/architecture/repository-model.js";
 import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
@@ -68,13 +69,33 @@ export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, Te
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/domain/architecture/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
+export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
+export const ownerArchitectureSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
+export const authoredRepositoryConfigSchema: ArchitectureJsonSchema;
+export { authorOwnerArchitecture, authorRepositoryConfiguration, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+export type { AuthoredRepositoryConfig, AuthoredClientArchitecture, AuthoredServerArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
+export function isRepositoryDesign(input: unknown): boolean;
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): { ports: string; adapters: string };
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
-export type { FastifyArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
-export function createServerHttp(architecture: ServerArchitectureConfig): FastifyArchitectureConfig;
+export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
+export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/domain/architecture/http-runtime-options.js";
+export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
+export interface OwnerHttpRuntimeOptionPreview {
+  readonly apiVersion: "repoatlas.owner-http-runtime-preview/v1";
+  readonly version: 1;
+  readonly changes: readonly { readonly id: OwnerHttpRuntimeOptionId; readonly path: string;
+    readonly before: unknown; readonly after: unknown; readonly source: "application-declaration" | "explicitly-disabled";
+    readonly definition: OwnerHttpRuntimeOptionDefinition }[];
+  readonly issues: readonly RepositoryModelIssue[];
+  readonly ruleApplications: RuleApplicationComparison | null;
+  readonly target: { readonly owner: RepositoryOwner; readonly entry: string; readonly manifest: string | null } | null;
+}
+export function previewRepositoryHttpRuntimeOptions(config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown): OwnerHttpRuntimeOptionPreview;
+export function createServerHttp(architecture: ServerArchitectureConfig, options?: FastifyRuntimeOptions): FastifyArchitectureConfig;
 export function createServerSchedule(architecture: ServerArchitectureConfig): ServerScheduleConfig;
 export function createServerWorkers(architecture: ServerArchitectureConfig): ServerWorkersConfig;
 export interface ServerSeedOptions {
@@ -83,36 +104,46 @@ export interface ServerSeedOptions {
   readonly applicationId?: string; readonly root?: string; readonly units?: readonly string[];
   readonly starters?: boolean; readonly example?: boolean; readonly registration?: "explicit" | "autoload";
   readonly http?: boolean; readonly schedule?: boolean; readonly workers?: boolean;
+  readonly httpOptions?: NonNullable<ServerArchitectureConfig["fastify"]>["options"];
 }
-export interface ServerSeedDesign extends Required<Omit<ServerSeedOptions, "modules" | "exposeHeadRoutes">> {
-  readonly modules?: ServerArchitectureConfig["modules"];
-  readonly exposeHeadRoutes?: boolean;
-  readonly apiVersion: "repoatlas.server-seed-design/v1";
+export interface ServerSeedDesign {
+  readonly applicationId: string;
+  readonly root: string;
+  readonly starters: boolean;
+  readonly example: boolean;
+  readonly exposeHeadRoutes: boolean;
+  readonly architecture: AuthoredServerArchitecture;
+  readonly apiVersion: "repoatlas.server-seed-design/v2";
 }
-export function createServerSeedDesign(input?: ServerSeedOptions): ServerSeedDesign;
-export type SystemIntegrationId = "auth" | "cors" | "rateLimit" | "headers" | "multipart" | "openapi" | "logger";
+export function createServerSeedDesign(input?: ServerSeedOptions | ServerSeedDesign |
+  (Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)): ServerSeedDesign;
 export interface SystemSeedOptions {
-  readonly modules?: ServerArchitectureConfig["modules"];
+  readonly modules?: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" }>>;
+  readonly applications?: {
+    readonly api?: { readonly architecture?: { readonly fastify?: { readonly options?: FastifyRuntimeOptions };
+      readonly logging?: { readonly requests: boolean; readonly redact: readonly string[] } } };
+    readonly client?: { readonly transport?: { readonly api?: string; readonly mode?: "proxy" | "cors" } };
+  };
   readonly exposeHeadRoutes?: boolean;
-  readonly exposeOpenApi?: boolean;
-  readonly http?: "proxy" | "cors";
-  readonly persistence?: "memory" | "postgres";
-  readonly integrations?: Partial<Readonly<Record<SystemIntegrationId, boolean>>>;
 }
+export type SystemSeedModule = { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" };
+export type SystemSeedModules = Readonly<Record<string, SystemSeedModule> & {
+  readonly notes: SystemSeedModule & { readonly storage: "memory" | "postgres" };
+}>;
 export interface SystemSeedDesign {
-  readonly modules?: ServerArchitectureConfig["modules"];
-  readonly exposeHeadRoutes?: boolean;
-  readonly exposeOpenApi?: boolean;
-  readonly apiVersion: "repoatlas.system-seed-design/v1";
-  readonly http: "proxy" | "cors";
-  readonly persistence: "memory" | "postgres";
-  readonly integrations: Readonly<Record<SystemIntegrationId, boolean>>;
+  readonly applications: {
+    readonly api: { readonly architecture: AuthoredServerArchitecture };
+    readonly client: { readonly architecture: AuthoredClientArchitecture };
+  };
+  readonly exposeHeadRoutes: boolean;
+  readonly apiVersion: "repoatlas.system-seed-design/v3";
 }
-export function createSystemSeedDesign(input?: SystemSeedOptions): SystemSeedDesign;
+export function createSystemSeedDesign(input?: SystemSeedOptions | SystemSeedDesign |
+  (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)): SystemSeedDesign;
 export function createSystemSeedProject(input: SystemSeedDesign): {
   readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
   readonly architecture: { readonly profile: "full-system"; readonly version: 1 };
-  readonly config: RepositoryModelConfig;
+  readonly config: AuthoredRepositoryConfig;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string; readonly content?: string; readonly contentFingerprint?: string; readonly technical: true; readonly reason: { readonly code: string; readonly message: string } }[];
   readonly fingerprint: string;
 };
@@ -124,7 +155,12 @@ export function createSystemIntegrationPlan(before: SystemSeedDesign, after: Sys
   readonly tasks: readonly string[]; readonly execution: "not-run"; readonly limitations: readonly string[];
 };
 export const systemIntegrationCatalog: Readonly<Record<string, unknown>>;
-export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime?: Pick<ServerArchitectureConfig, "fastify" | "schedule" | "workers">): {
+export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime?: {
+  readonly fastify?: ServerArchitectureConfig["fastify"] | null;
+  readonly schedule?: ServerArchitectureConfig["schedule"] | null;
+  readonly workers?: ServerArchitectureConfig["workers"] | null;
+  readonly logging?: ServerArchitectureConfig["logging"];
+}): {
   readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
@@ -149,9 +185,9 @@ export function createGeneratedTestingSuite(input: {
 }): TestingSystemDeclaration["suites"][number];
 export function resolveRepositoryModel(config: unknown): RepositoryModel;
 export function resolveRepositoryOwner(model: RepositoryModel, path: string): RepositoryLocation;
-export function getRepositoryModelReference(config: unknown): RepositoryModelReference;
+export function getRepositoryModelReference(config: unknown, options?: { readonly ownerConfigurationVersion?: 2 }): RepositoryModelReference;
 export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspection: RepositoryModelInspection, rules?: readonly string[], reviews?: ArchitectureNodeInspection["reviews"]): ControlCoverage;
-export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
+export function inspectRepositoryModelPath(config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 }): RepositoryModelInspection;
 export function inspectRepositoryModelReference(reference: RepositoryModelReference, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
 export interface AddPackageChangeRequest {
   readonly kind: "add-package";
@@ -175,7 +211,7 @@ export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
 export interface RepositorySeedProject {
   readonly apiVersion: "repoatlas.seed-project/v1";
   readonly design: RepositoryDesign;
-  readonly config: RepositoryModelConfig;
+  readonly config: AuthoredRepositoryConfig;
   readonly architecture: { readonly profile: "repository-model" } | { readonly profile: "full-system" };
   readonly entries: readonly {
     readonly kind: "file" | "directory"; readonly path: string; readonly content?: string;
@@ -623,8 +659,8 @@ export interface RepositoryDesignComparison {
   readonly execution: { readonly status: "not-run" };
 }
 export function compareRepositoryDesigns(
-  before: RepositoryModelConfig | RepositoryDesign,
-  after: RepositoryModelConfig | RepositoryDesign,
+  before: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign,
+  after: RepositoryModelConfig | AuthoredRepositoryConfig | RepositoryDesign,
   options?: { readonly beforeReport?: unknown; readonly afterReport?: unknown; readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
 ): RepositoryDesignComparison;
 export interface RepositoryDesignGraphs {

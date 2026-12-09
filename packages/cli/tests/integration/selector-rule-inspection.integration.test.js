@@ -26,7 +26,7 @@ describe("selector pilot CLI rule inspection", () => {
     fs.mkdirSync(path.join(root, ".repoatlas"));
     // A static description must work independently of repository configuration.
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "invalid: [");
-    const ids = ["PURITY-001", "STATE-010", "TYPECHECK-001", "XSTATE-001"];
+    const ids = ["HTTP-013", "PURITY-001", "STATE-010", "TYPECHECK-001", "XSTATE-001"];
     const discovered = await Promise.all(ids.map(async (id) => {
       const output = [];
       await runRepoAtlas({ root, argv: ["rules", "--search", id, "--format=json"], write: (line) => output.push(line) });
@@ -44,13 +44,23 @@ describe("selector pilot CLI rule inspection", () => {
       expect(listing).toEqual({ id: result.inspection.rule.id, summary: result.inspection.rule.summary });
       const text = [];
       await runRepoAtlas({ root, argv: ["inspect-rule", id, "--format=text", "--full"], write: (line) => text.push(line) });
-      for (const value of [result.inspection.rule.summary, result.inspection.rule.reason, result.inspection.rule.fix, result.inspection.rule.subject])
+      for (const value of [result.inspection.rule.summary, result.inspection.rule.reason, result.inspection.rule.fix, result.inspection.rule.subject]) {
         expect(text[0]).toContain(value);
+      }
       expect(text[0]).toContain("Resolved parameter schema:");
       expect(text[0]).toContain("effective activation requires path inspection");
       expect(result.inspection.rule).toHaveProperty("message", expect.any(String));
       expect(result.inspection.rule).toHaveProperty("details", expect.any(Array));
     }
+    const httpInspection = await runRepoAtlas({ root, argv: ["inspect-rule", "HTTP-013"], write() {} });
+    const httpText = [];
+    await runRepoAtlas({ root, argv: ["inspect-rule", "HTTP-013", "--format=text", "--full"], write: (line) => httpText.push(line) });
+    expect(httpInspection.inspection.architecture.httpOption).toMatchObject({
+      id: "rate-limit", module: "http", scope: "application",
+      path: "applications.<id>.architecture.extensions.http.decisions.rate-limit",
+    });
+    expect(httpText[0]).toContain("HTTP option evidence mode: static");
+    expect(httpText[0]).toContain("extensions.http.decisions.rate-limit");
     const xstateOutput = [];
     const xstateResult = await runRepoAtlas({ root, argv: ["inspect-rule", "XSTATE-001", "--format=text", "--full"], write: (line) => xstateOutput.push(line) });
     const xstateDetails = xstateResult.inspection.rule.details;

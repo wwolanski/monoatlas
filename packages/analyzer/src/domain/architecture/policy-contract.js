@@ -1,3 +1,4 @@
+import { evaluateBackendPolicyEffect, getBackendPolicyEffectProjection, isBackendPolicyEffect } from "#src/domain/architecture/backend-policy-contract.js";
 import { evaluateCorePolicyEffect, getCorePolicyEffectProjection, hasCorePolicyEvaluator } from "#src/domain/architecture/core-boundary-contract.js";
 import { evaluateExplicitPortDependencyEffect, getExplicitPortPolicyProjection, hasExplicitPortPolicyEvaluator } from "#src/domain/architecture/explicit-port-contract.js";
 import { evaluatePortAdapterEffect, getPortAdapterPolicyProjection, hasPortAdapterPolicyEvaluator } from "#src/domain/architecture/port-adapter-contract.js";
@@ -6,6 +7,7 @@ import { evaluateStylePolicyProjection, getStylePolicyProjection, isStylePolicyE
 import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection } from "#src/domain/architecture/ui-policy-contract.js";
 
 export function evaluatePolicyEffect(effect, input) {
+  if (isBackendPolicyEffect(effect?.definitionId)) return evaluateBackendPolicyEffect(effect, input);
   if (isStylePolicyEffect(effect)) return evaluateStylePolicyProjection(effect, input);
   if (hasPortAdapterPolicyEvaluator(effect?.definitionId)) return evaluatePortAdapterEffect(effect, input);
   if (hasExplicitPortPolicyEvaluator(effect?.definitionId)) return evaluateExplicitPortDependencyEffect(effect, input);
@@ -14,6 +16,7 @@ export function evaluatePolicyEffect(effect, input) {
 }
 
 export function getPolicyEffectProjection(id) {
+  if (isBackendPolicyEffect(id)) return getBackendPolicyEffectProjection(id);
   if (isStylePolicyEffectId(id)) return getStylePolicyProjection();
   if (hasPortAdapterPolicyEvaluator(id)) return getPortAdapterPolicyProjection(id);
   if (hasExplicitPortPolicyEvaluator(id)) return getExplicitPortPolicyProjection(id);

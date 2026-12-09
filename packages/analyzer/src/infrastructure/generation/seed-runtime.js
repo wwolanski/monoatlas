@@ -3,6 +3,7 @@ import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import catalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
+import { authoredRepositoryConfigJson } from "#src/infrastructure/generation/authored-repository-config.js";
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
 import { createGlobalStateSeedSource } from "#src/infrastructure/generation/global-state-seed-source.js";
 import { createInjectedOperationSeedSource } from "#src/infrastructure/generation/injected-operation-seed-source.js";
@@ -209,7 +210,7 @@ test("renders the React application", async ({ page }) => {
   return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries,
     ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
     ...tooling,
-    ".repoatlas/config.yaml": json(repositoryConfig),
+    ".repoatlas/config.yaml": authoredRepositoryConfigJson(repositoryConfig),
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),
     ".gitignore": "node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",

@@ -47,6 +47,29 @@ describe("workspace analysis scope", () => {
     expect(scope.fallbackReasons).toEqual([]);
   });
 
+  it.each([
+    ["application:api", "api"],
+    ["contracts", "contracts"],
+  ])("resolves qualified owner selector %s while preserving workspace selectors", (selector, workspaceId) => {
+    const scope = resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: [selector] }, inventory });
+    expect(scope.requested).toEqual({ mode: "selected", owners: [selector] });
+    expect(scope.selectedWorkspaceIds).toEqual(["$root", workspaceId]);
+  });
+
+  it("resolves the package selector separately when its ID matches an application ID", () => {
+    const packageNode = { id: "api-package", root: "packages/api", managed: true, owner: owner("package", "api"),
+      manifest: { name: "@shop/api-contracts", dependencies: {} } };
+    const sharedInventory = { nodes: [...nodes, packageNode] };
+    const applicationScope = resolveWorkspaceAnalysisScope({
+      request: { mode: "selected", owners: ["application:api"] }, inventory: sharedInventory,
+    });
+    const packageScope = resolveWorkspaceAnalysisScope({
+      request: { mode: "selected", owners: ["package:api"] }, inventory: sharedInventory,
+    });
+    expect(applicationScope.selectedWorkspaceIds).toEqual(["$root", "api"]);
+    expect(packageScope.selectedWorkspaceIds).toEqual(["$root", "api-package"]);
+  });
+
   it("closes transitively over type/runtime imports and manifest dependencies", () => {
     const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: ["packages/contracts/src/types.ts"] }, inventory, graph });
     expect(scope.selectedWorkspaceIds).toEqual(["$root", "api", "contracts", "shell", "web"]);
@@ -193,6 +216,8 @@ describe("workspace analysis scope", () => {
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [] }, inventory, graph })).toThrow(/non-empty paths/);
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["api", "api"] }, inventory })).toThrow(/unique/);
     expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["missing"] }, inventory })).toThrow(/unknown managed workspace/);
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["package:missing"] }, inventory })).toThrow(/unknown managed package owner/);
+    expect(() => resolveWorkspaceAnalysisScope({ request: { mode: "selected", owners: ["business-unit:api/orders"] }, inventory })).toThrow(/must use application/);
   });
 
   it("validates and preserves the affected-scope Git base revision", () => {

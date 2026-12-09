@@ -1,9 +1,11 @@
 import { getRepositoryModelReference } from "#src/composition/repository-model.js";
+import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 
 /** Project declared graph facts through the same repository resolver used by inspection. */
 export function getRepositoryDesignGraphs(config) {
   const model = getRepositoryModelReference(config);
+  const declaredPath = (...keys) => `config.${(hasAuthoredArchitecture(config) ? authoredConfigurationPath(keys) : keys).join(".")}`;
   const packages = model.packages.map((pkg) => ({
     owner: pkg.owner,
     packageId: pkg.id,
@@ -11,7 +13,7 @@ export function getRepositoryDesignGraphs(config) {
     allowedDependencies: Array.isArray(pkg.policy?.allowedDependencies) ? pkg.policy.allowedDependencies : null,
     status: Array.isArray(pkg.policy?.allowedDependencies) ? "declared"
       : Object.hasOwn(pkg.policy ?? {}, "allowedDependencies") ? "unrestricted" : "unknown",
-    provenance: `config.packages.${pkg.id}.policy.allowedDependencies`,
+    provenance: declaredPath("packages", pkg.id, "policy", "allowedDependencies"),
   }));
   const unitGraphs = [];
   const serverDeclarations = [];
@@ -22,7 +24,7 @@ export function getRepositoryDesignGraphs(config) {
         applicationId: app.id,
         unitId: unit.id,
         enabled: app.architecture.modules?.[unit.id]?.portsAndAdapters ?? false,
-        provenance: `config.applications.${app.id}.architecture.modules.${unit.id}.portsAndAdapters`,
+        provenance: declaredPath("applications", app.id, "architecture", "modules", unit.id, "portsAndAdapters"),
       });
       continue;
     }
@@ -32,7 +34,7 @@ export function getRepositoryDesignGraphs(config) {
       const examples = (app.scaffolding?.selection?.examples ?? []).filter(({ owner }) => owner === unit.id);
       unitGraphs.push({ owner: unit.owner, applicationId: app.id, unitId: unit.id,
         graph: getDeclaredPortAdapterRelations(reference, { examples }),
-        provenance: `config.applications.${app.id}.architecture.features.${unit.id}` });
+        provenance: declaredPath("applications", app.id, "architecture", "features", unit.id) });
     }
   }
 

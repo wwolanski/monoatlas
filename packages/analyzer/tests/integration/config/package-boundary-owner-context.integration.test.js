@@ -93,8 +93,8 @@ describe("selected package ESLint dependency context", () => {
       expect(dependencyFindings.map(({ filePath, message }) => [path.relative(root, filePath), message])).toEqual([[
         "modules/alpha/src/use-gamma.mjs",
         "BOUNDARY-018: @fixture/alpha depends on @fixture/gamma, which is outside its allowed package dependencies.\n" +
-          "Reason: This package declares an explicit dependency allowlist in packagePolicy.packages.\n" +
-          "Fix: Move the required contract to an allowed package, or update allowedDependencies when the architecture intentionally permits this dependency.",
+          "Reason: This package declares an explicit dependency allowlist in architecture.decisions.allowed-dependencies.\n" +
+          "Fix: Move the required contract to an allowed package, or update architecture.decisions.allowed-dependencies when the architecture intentionally permits this dependency.",
       ]]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

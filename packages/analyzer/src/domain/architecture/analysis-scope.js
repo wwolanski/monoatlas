@@ -72,7 +72,7 @@ function validateRequest(request) {
   if (request.mode === "selected") {
     if (Object.keys(request).some((key) => !["mode", "owners"].includes(key))) fail("selected scope accepts only mode and owners.");
     if (!Array.isArray(request.owners) || request.owners.length === 0 || request.owners.some((id) => typeof id !== "string" || !id)) {
-      fail("selected scope requires a non-empty owners array of workspace IDs.");
+      fail("selected scope requires a non-empty owners array of workspace IDs or qualified application/package owners.");
     }
     if (new Set(request.owners).size !== request.owners.length) fail("selected owners must be unique.");
     return { mode: "selected", owners: [...request.owners].sort(lexical) };
@@ -347,8 +347,22 @@ export function resolveWorkspaceAnalysisScope({ request, inventory, graph, model
   if (parsed.mode === "full") return result({ mode: "full", requested, selected: all, all });
 
   if (parsed.mode === "selected") {
-    for (const id of parsed.owners) if (!ids.has(id)) fail(`unknown managed workspace ID "${id}".`);
-    return result({ mode: "selected", requested, selected: parsed.owners, all });
+    const selected = parsed.owners.flatMap((owner) => {
+      if (ids.has(owner)) return [owner];
+      const separator = owner.indexOf(":");
+      if (separator < 0) fail("unknown managed workspace ID \"" + owner + "\".");
+      const kind = owner.slice(0, separator);
+      const id = owner.slice(separator + 1);
+      if (!["application", "package"].includes(kind) || !id) {
+        fail("owner selector \"" + owner + "\" must use application:<id> or package:<id>.");
+      }
+      const matches = nodes.filter((node) => node.managed === true && node.owner?.kind === kind &&
+        (kind === "application" ? node.owner.applicationId : node.owner.packageId) === id);
+      if (!matches.length) fail("unknown managed " + kind + " owner \"" + id + "\".");
+      if (matches.length > 1) fail("qualified " + kind + " owner \"" + id + "\" maps to multiple managed workspaces.");
+      return [matches[0].id];
+    });
+    return result({ mode: "selected", requested, selected: [...new Set(selected)], all });
   }
 
   const roots = nodeRoots((inventory?.nodes ?? []).filter((node) => typeof node?.id === "string"));

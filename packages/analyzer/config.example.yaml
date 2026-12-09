@@ -1,5 +1,6 @@
 # Complete explicit repository configuration. Paths in tooling are repository-root relative.
 catalogVersion: 1
+architectureVersion: 2
 workspaces:
   client:
     root: client
@@ -10,8 +11,6 @@ applications:
     profile:
       id: react-client
       version: 1
-    units:
-      - orders
     architecture:
       profile: feature-layered
       version: 2

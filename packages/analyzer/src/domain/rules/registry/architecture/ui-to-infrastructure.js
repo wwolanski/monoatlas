@@ -7,6 +7,10 @@ export const uiToInfrastructure = defineMessage({
   reason:
     "Presentation code should use application/domain APIs instead of concrete technical implementations.",
   fix: "Call an Application use case/service or depend on a public contract instead of importing Infrastructure directly.",
+  configuration: { architecture: {
+    status: "declared", effects: ["backend-ui-adapter-privacy", "remote-cache-ui-privacy"],
+    reason: "Feature backend and remote-cache policies keep concrete infrastructure private from UI code.",
+  } },
   executors: [
     {
       provider: "eslint-plugin-boundaries",

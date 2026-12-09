@@ -1,7 +1,7 @@
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 
-import { repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
@@ -11,7 +11,7 @@ const validate = new Ajv({ allErrors: true, strict: false }).compile(repositoryC
 function declaration(analysis) {
   const config = explicitFixtureConfig();
   config.tooling.tools.knip.analysis = analysis;
-  return config;
+  return authorRepositoryConfiguration(config);
 }
 
 describe("explicit Knip analysis mode", () => {
@@ -28,7 +28,7 @@ describe("explicit Knip analysis mode", () => {
   });
 
   it("does not synthesize a mode when the optional declaration is absent", () => {
-    const config = explicitFixtureConfig();
+    const config = authorRepositoryConfiguration(explicitFixtureConfig());
     delete config.tooling.tools.knip.analysis;
     expect(resolveRepositoryConfig(config, process.cwd()).tooling.tools.knip).not.toHaveProperty("analysis");
   });
@@ -53,7 +53,7 @@ describe("explicit Knip analysis mode", () => {
   });
 
   it.each([1, 2])("rejects obsolete configVersion %i at the public reader", (configVersion) => {
-    const config = explicitFixtureConfig();
+    const config = authorRepositoryConfiguration(explicitFixtureConfig());
     config.configVersion = configVersion;
     expect(() => resolveRepositoryConfig(config, process.cwd())).toThrow();
   });
@@ -61,7 +61,7 @@ describe("explicit Knip analysis mode", () => {
 
 describe("Knip configuration hint policy", () => {
   it("defaults to disabled and preserves an explicit failure policy", () => {
-    const config = explicitFixtureConfig();
+    const config = authorRepositoryConfiguration(explicitFixtureConfig());
     const resolved = resolveRepositoryConfig(config, process.cwd());
     expect(resolved.tooling.tools.knip).not.toHaveProperty("treatConfigHintsAsErrors");
 

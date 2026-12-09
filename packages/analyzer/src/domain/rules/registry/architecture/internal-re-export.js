@@ -11,7 +11,7 @@ export const internalReExport = defineMessage({
     "Forwarding file: {{forwardingFile}}",
     "Imported from: {{source}}",
   ],
-  fix: 'Remove the forwarding export and update consumers to import "{{symbol}}" directly from its owner. For an intended public API, use the feature entrypoint or declare the package source entrypoint via package.json exports and its build rootDir/outDir; use packagePolicy.packages.<path>.sourceEntrypoints when that mapping is ambiguous.',
+  fix: 'Remove the forwarding export and update consumers to import "{{symbol}}" directly from its owner. For an intended public API, use the feature entrypoint or declare the package source entrypoint via package.json exports and its build rootDir/outDir; use packages.<id>.architecture.decisions.source-entrypoints when that mapping is ambiguous.',
   executors: [
     {
       provider: "repoatlas",

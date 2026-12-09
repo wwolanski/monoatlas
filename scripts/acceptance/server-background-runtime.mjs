@@ -67,6 +67,12 @@ function cliCheck(cli, expected = [0]) {
 try {
   const { architecture: api, cli } = installTools();
   const design = api.createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"], starters: false, example: false, http: false });
+  assert.equal(design.apiVersion, "repoatlas.server-seed-design/v2");
+  assert.ok(design.architecture.modules.orders,
+    "canonical server owner architecture must declare modules in its named module map");
+  assert.equal(Object.hasOwn(design.architecture.modules.orders, "portsAndAdapters"), false,
+    "private module projection fields must stay out of the canonical module declaration");
+  assert.equal(typeof design.architecture.modules.orders.extensions["ports-and-adapters"], "boolean");
   const server = api.createServerArchitecture({ units: ["orders"], portsAndAdapters: false });
   const schedule = api.createServerSchedule(server);
   schedule.jobs = [{ id: "order-cleanup", handler: { module: "orders", export: "runOrderCleanup" }, schedule: { everyMs: 60_000 } }];
@@ -75,7 +81,13 @@ try {
   workers.queues = ["order-confirmations"];
   workers.consumers = [{ id: "send-confirmation", queue: "order-confirmations", handler: { module: "orders", export: "handleExampleMessage" } }];
   workers.adapter = { kind: "custom", file: "src/app/assembly/custom-worker-adapter.ts", export: "createCustomWorkerAdapter" };
-  materialize(api.createServerSeedProject(design, { schedule, workers }).entries);
+  const ownerArchitecture = api.projectOwnerArchitecture("node-server", design.architecture).architecture;
+  ownerArchitecture.schedule = schedule;
+  ownerArchitecture.workers = workers;
+  design.architecture = api.authorOwnerArchitecture("node-server", ownerArchitecture);
+  assert.ok(design.architecture.extensions.schedule && design.architecture.extensions.workers,
+    "background runtime must be authored under canonical server extensions");
+  materialize(api.createServerSeedProject(design).entries);
   run("git", ["init", "--quiet"], projectRoot);
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund"], projectRoot);
   run(npm, ["run", "typecheck", "--workspace", "@repoatlas/api"], projectRoot);

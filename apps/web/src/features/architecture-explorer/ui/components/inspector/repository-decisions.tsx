@@ -70,7 +70,8 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
     const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))
       .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];
     return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => {
-      const locations = unit ? paths : choice.current ? applicationRuntimeLocations(app, choice.id) : [];
+      const runtimeId = choice.id === "http" ? "fastify" : choice.id === "ports-and-adapters" ? "portsAndAdapters" : choice.id;
+      const locations = unit ? paths : choice.current ? applicationRuntimeLocations(app, runtimeId) : [];
       return <section key={choice.id} className={cx("node-choice")}>
         <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
         <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>

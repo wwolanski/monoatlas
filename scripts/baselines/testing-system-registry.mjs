@@ -7,15 +7,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const destination = path.join(root, "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
 const args = process.argv.slice(2);
 if (args.length > 1 || args.length === 1 && args[0] !== "--write") throw new Error("Usage: testing-system-registry.mjs [--write]");
-const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts: { total: 293, rule: 292, "project-validation": 1 },
+const expectedCounts = { total: 318, rule: 317, "project-validation": 1 };
+const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts,
   apiVersion: "repoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
     ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],
   ] })) + "\n";
 if (args[0] === "--write") {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   fs.writeFileSync(destination, baseline);
-  console.log("Recorded reviewed testing-system registry contract (293 entries).");
+  console.log(`Recorded reviewed testing-system registry contract (${expectedCounts.total} entries).`);
 } else {
   if (!fs.existsSync(destination) || fs.readFileSync(destination, "utf8") !== baseline) throw new Error("Testing-system contract drift. Review before recording a new baseline with --write.");
-  console.log("Testing-system registry contract matches (293 entries).");
+  console.log(`Testing-system registry contract matches (${expectedCounts.total} entries).`);
 }

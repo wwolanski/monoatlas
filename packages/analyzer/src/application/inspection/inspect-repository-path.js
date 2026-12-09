@@ -6,6 +6,7 @@ export function inspectRepositoryPath({ root, target }, {
   resolveRepositoryConfig(observed.parsed, observed.directory);
   return {
     ...inspectRepositoryModelPath(observed.parsed, observed.relativePath, {
+      ...(observed.ownerConfigurationVersion === undefined ? {} : { ownerConfigurationVersion: observed.ownerConfigurationVersion }),
       directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed) ?? null,
       resolveCoverage: resolveCoverage && ((input) => resolveCoverage({ ...input, root: observed.repositoryRoot })),
     }),

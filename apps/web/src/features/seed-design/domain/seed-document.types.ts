@@ -1,6 +1,6 @@
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
-import type { Applications, ClientTestingOptions, SeedDesign, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { Applications, ArchitectureInput, ClientTestingOptions, SeedProject } from "@repoatlas/analyzer/architecture";
 
 
 export interface SeedDocument {
@@ -8,8 +8,8 @@ export interface SeedDocument {
   activeFeatureName: string;
   configuration: SeedConfiguration;
   selection: {
-    excluded: Array<SeedDesign["selection"]["excluded"][number]>;
-    examples: Array<SeedDesign["selection"]["examples"][number]>;
+    excluded: Array<SeedProject["design"]["selection"]["excluded"][number]>;
+    examples: Array<SeedProject["design"]["selection"]["examples"][number]>;
     starters: boolean;
   };
   selectionNotice: string | null;
@@ -19,7 +19,18 @@ export interface SeedDocument {
 }
 
 export interface SeedProjection {
-  design: SeedDesign;
+  /** Private editor projection. Persisted/exported seed designs use project.design's v2 shape. */
+  design: {
+    architecture: ArchitectureInput & {
+      layers?: Record<string, string>;
+      extensions: NonNullable<ArchitectureInput["extensions"]>;
+      features: Record<string, NonNullable<ArchitectureInput["features"]>[string] & { decisions: Record<string, string> }>;
+    };
+    featureNames: string[];
+    applications: Applications;
+    paths: { source: string; features: string; tests: string; packages: string | null };
+    selection: SeedProject["design"]["selection"];
+  };
   project: SeedProject;
   error: string | null;
 }

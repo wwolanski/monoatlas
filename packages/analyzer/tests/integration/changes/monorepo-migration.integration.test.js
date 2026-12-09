@@ -13,8 +13,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
+import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -74,6 +75,33 @@ describe("bounded monorepo migration", () => {
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
     expect(fs.readFileSync(path.join(root, "frontends/storefront/src/consumer.ts"), "utf8")).toContain('"./money.js"');
     expect(fs.existsSync(path.join(root, "apps/shop/src/money.ts"))).toBe(false);
+  });
+
+  it("renames React feature membership in its canonical included owner map", () => {
+    const root = fixture();
+    const config = repositoryModelConfig({ apps: [{ id: "shop", workspaceId: "shop", root: "apps/shop", units: ["orders"] }], servers: [], packages: [], unmanaged: [] });
+    const authored = authorRepositoryConfiguration(config);
+    const { applications, ...rootConfiguration } = authored;
+    write(root, ".repoatlas/config.yaml", `${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
+    write(root, ".repoatlas/config/applications.yaml", `# Feature ownership is explicit.\n${stringify(applications)}`);
+    write(root, "apps/shop/src/features/orders/domain/order.ts", "export const order = true;\n");
+
+    const plan = planRepositoryChange({ root, change: { kind: "rename-owner", owner: { kind: "unit", id: "orders", application: "shop" }, id: "sales" } });
+
+    expect(plan.blockers).toEqual([]);
+    expect(plan.targetContract.applications.shop).not.toHaveProperty("units");
+    expect(plan.targetContract.applications.shop.architecture.features.orders).toBeUndefined();
+    expect(plan.targetContract.applications.shop.architecture.features.sales).toBeDefined();
+    expect(plan.monorepoChange.configurationPaths).toContainEqual(["applications", "shop", "architecture", "features", "orders"]);
+    expect(plan.monorepoChange.configurationPaths).toContainEqual(["applications", "shop", "architecture", "features", "sales"]);
+
+    const steps = makeSteps(root, plan);
+    const configStep = steps.find(({ path: target }) => target === ".repoatlas/config/applications.yaml");
+    expect(configStep.after).toContain("# Feature ownership is explicit.");
+    const updated = parse(configStep.after);
+    expect(updated.shop).not.toHaveProperty("units");
+    expect(updated.shop.architecture.features.orders).toBeUndefined();
+    expect(updated.shop.architecture.features.sales).toBeDefined();
   });
 
   it("applies reviewed moves of generated files with underscore prefixes", async () => {

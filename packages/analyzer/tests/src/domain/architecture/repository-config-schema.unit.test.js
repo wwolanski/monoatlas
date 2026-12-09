@@ -6,7 +6,7 @@ import Ajv from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { repositoryConfigSchema, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace } from "@repoatlas/analyzer/workspace";
 
@@ -28,15 +28,16 @@ const app = (root, units = ["orders"]) => ({
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("repository configuration JSON schema", () => {
-  it("accepts the same explicit owner shape for one or many applications, with no version switch", () => {
+  it("publishes one versioned owner shape for one or many applications", () => {
     const one = explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] });
-    expect(valid(one), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(one)).toBe(false);
+    expect(valid(authorRepositoryConfiguration(one)), JSON.stringify(validate.errors)).toBe(true);
     expect(one).not.toHaveProperty("configVersion");
 
     const many = structuredClone(one);
     many.workspaces.admin = { root: "apps/admin", manifest: "apps/admin/package.json" };
     many.applications.admin = app("apps/admin");
-    expect(valid(many), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorRepositoryConfiguration(many)), JSON.stringify(validate.errors)).toBe(true);
 
     for (const configVersion of [1, 2]) {
       expect(valid({ ...one, configVersion })).toBe(false);
@@ -64,18 +65,19 @@ describe("repository configuration JSON schema", () => {
     expect(seed.files).toContain(".repoatlas/config.yaml");
     const parsed = parse(fs.readFileSync(configPath, "utf8"));
     expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
+    expect(parsed.architectureVersion).toBe(2);
     expect(parsed).not.toHaveProperty("configVersion");
   });
 
   it("requires declared nested fields and rejects unknown declarations", () => {
-    const base = materializeRepositoryConfig();
+    const base = authorRepositoryConfiguration(materializeRepositoryConfig());
     expect(valid(base), JSON.stringify(validate.errors)).toBe(true);
 
     const missingPath = structuredClone(base);
     delete missingPath.tooling.paths.tests;
     expect(valid(missingPath)).toBe(false);
 
-    const missingPackageField = explicitFixtureConfig({ testing: { packages: [{ path: "packages/core", source: "src", tests: "tests", environment: "node", coverage: "v8" }] } });
+    const missingPackageField = authorRepositoryConfiguration(explicitFixtureConfig({ testing: { packages: [{ path: "packages/core", source: "src", tests: "tests", environment: "node", coverage: "v8" }] } }));
     delete missingPackageField.tooling.testing.packages[0].coverage;
     expect(valid(missingPackageField)).toBe(false);
 
@@ -87,7 +89,7 @@ describe("repository configuration JSON schema", () => {
     oldPathProjection.paths = { source: "src" };
     expect(valid(oldPathProjection)).toBe(false);
 
-    const renamedUi = explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] });
+    const renamedUi = authorRepositoryConfiguration(explicitFixtureConfig({ applicationRoot: "client" }, { featureNames: ["orders"] }));
     renamedUi.applications.client.architecture.layers.ui = "presentation";
     expect(valid(renamedUi)).toBe(false);
   });
@@ -95,7 +97,7 @@ describe("repository configuration JSON schema", () => {
   it("round-trips optional reviewed dynamic loader declarations without adding a default", () => {
     const config = explicitFixtureConfig();
     expect(config.tooling).not.toHaveProperty("reviewedDynamicLoads");
-    expect(valid(config), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorRepositoryConfiguration(config)), JSON.stringify(validate.errors)).toBe(true);
 
     const reviewedDynamicLoads = [{
       path: "packages/cli/src/commands/plugin.js",
@@ -109,7 +111,7 @@ describe("repository configuration JSON schema", () => {
       tooling: { ...config.tooling, reviewedDynamicLoads },
     });
     expect(proposed.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
-    expect(valid(proposed), JSON.stringify(validate.errors)).toBe(true);
+    expect(valid(authorRepositoryConfiguration(proposed)), JSON.stringify(validate.errors)).toBe(true);
 
     const resolved = resolveRepositoryConfig(proposed, "/repository");
     expect(resolved.model.tooling.reviewedDynamicLoads).toEqual(reviewedDynamicLoads);
@@ -117,7 +119,7 @@ describe("repository configuration JSON schema", () => {
   });
 
   it("rejects malformed or duplicate reviewed dynamic loader declarations", () => {
-    const base = explicitFixtureConfig();
+    const base = authorRepositoryConfiguration(explicitFixtureConfig());
     const invalidEntries = [
       { path: "packages/cli/src/*.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
       { path: "../outside.js", line: 1, column: 1, code: "await import(pluginPath)", reason: "reviewed" },
@@ -151,7 +153,7 @@ describe("repository configuration JSON schema", () => {
   });
 
   it("matches resolver nullability and ESLint memory limits", () => {
-    const nullable = materializeRepositoryConfig({ tooling: {
+    const nullable = authorRepositoryConfiguration(materializeRepositoryConfig({ tooling: {
       paths: { ...materializeRepositoryConfig().tooling.paths, tsconfig: null },
       tools: {
         eslint: { ...materializeRepositoryConfig().tooling.tools.eslint, maxOldSpaceSizeMb: null },
@@ -159,7 +161,7 @@ describe("repository configuration JSON schema", () => {
         typecheck: materializeRepositoryConfig().tooling.tools.typecheck,
         output: materializeRepositoryConfig().tooling.tools.output,
       },
-    } });
+    } }));
     expect(valid(nullable), JSON.stringify(validate.errors)).toBe(true);
 
     const tooSmall = structuredClone(nullable);

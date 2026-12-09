@@ -1,4 +1,6 @@
 import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
+import { previewRepositoryHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@repoatlas/analyzer/config";
 
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
@@ -67,9 +69,14 @@ function inspectionText(inspection) {
 function pathSummary(command, inspection) {
   const view = discoveryOverview(command, inspection);
   const owner = view.owner;
+  const qualifiedOwner = owner?.applicationId
+    ? `application:${owner.applicationId}${owner.unitId ? ` / ${owner.unitId}` : ""}`
+    : owner?.packageId ? `package:${owner.packageId}`
+      : owner?.technicalId ? `technical:${owner.technicalId}`
+        : owner?.workspaceId ? `workspace:${owner.workspaceId}` : owner?.kind;
   const lines = [
     `${view.path} — ${view.status}`,
-    `Owner: ${[owner?.applicationId ?? owner?.packageId ?? owner?.workspaceId ?? owner?.kind, owner?.unitId].filter(Boolean).join(" / ") || "unassigned"}`,
+    `Owner: ${qualifiedOwner || "unassigned"}`,
   ];
   if (command === "options") {
     for (const choice of view.decisions) {
@@ -97,17 +104,157 @@ function previewArguments(forwarded) {
     const argument = forwarded[index];
     if (!argument.startsWith("-")) { paths.push(argument); continue; }
     const [flag, inline] = argument.split(/=(.*)/s);
-    if (!["--decision", "--value"].includes(flag)) throw new Error(`Unknown options preview flag ${flag}.`);
+    if (!["--decision", "--value", "--owner", "--set"].includes(flag)) throw new Error(`Unknown options preview flag ${flag}.`);
     const key = flag.slice(2);
     if (Object.hasOwn(choices, key)) throw new Error(`Duplicate options preview flag ${flag}.`);
     choices[key] = inline ?? forwarded[++index];
   }
-  if (Object.keys(choices).length && (!choices.decision || !choices.value)) throw new Error("options preview requires both --decision <ID> and --value <OPTION>.");
+  if ((choices.decision || choices.value) && (!choices.decision || !choices.value)) throw new Error("options preview requires both --decision <ID> and --value <OPTION>.");
+  if (choices.owner && choices.decision) throw new Error("--owner and --decision cannot be combined.");
+  if (choices.set && !choices.owner) throw new Error("--set requires --owner application:<id> for an HTTP server.");
+  if (choices.owner && paths.length) throw new Error("--owner cannot be combined with a path.");
+  if (choices.owner && !/^(application|package):[a-zA-Z0-9._-]+$/.test(choices.owner)) {
+    throw new Error("--owner requires application:<id> or package:<id>, for example application:api or package:contracts.");
+  }
   return { paths, ...choices };
+}
+
+function parseHttpOptionAssignment(value) {
+  const separator = value.indexOf("=");
+  if (separator <= 0) throw new Error("--set requires OPTION=JSON, for example --set rate-limit='{\"max\":100,\"timeWindowMs\":60000}'.");
+  const id = value.slice(0, separator);
+  let setting;
+  try { setting = JSON.parse(value.slice(separator + 1)); }
+  catch { throw new Error(`--set ${id} must use a valid JSON value.`); }
+  return { id, setting };
+}
+
+function disabledHttpOptions(definition) {
+  return Object.fromEntries(Object.entries(definition.options).map(([id, option]) => [id, option.schema.type === "boolean" ? false : null]));
+}
+
+function httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection) {
+  const state = readRepositoryConfig(repositoryRoot);
+  if (state.parsed === undefined) throw new Error("No .repoatlas/config.yaml exists to inspect.");
+  const applicationId = owner.slice("application:".length);
+  const application = state.parsed.applications?.[applicationId];
+  if (!application) throw new Error(`Application owner ${owner} is not declared in .repoatlas/config.yaml.`);
+  const runtime = inspection.options?.options?.httpRuntime;
+  if (!runtime) throw new Error(`Application owner ${owner} has no HTTP runtime option reference.`);
+  const { definition } = runtime;
+  const disabled = disabledHttpOptions(definition);
+  const declared = runtime.current ?? {};
+  const before = runtime.current ?? disabled;
+  if (!assignment) {
+    return { apiVersion: "repoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
+      definition, disabledDefaults: disabled, http: runtime.source === "application-declaration" ? "enabled" : "disabled",
+      current: declared, preview: null };
+  }
+  if (runtime.source !== "application-declaration") {
+    throw new Error(`Application owner ${owner} has HTTP disabled. Plan an HTTP architecture change before configuring runtime options.`);
+  }
+  if (!Object.hasOwn(definition.options, assignment.id)) {
+    throw new Error(`Unknown HTTP runtime option ${assignment.id}. Choose ${Object.keys(definition.options).join(", ")}.`);
+  }
+  const after = { ...before, [assignment.id]: assignment.setting };
+  const preview = previewRepositoryHttpRuntimeOptions(state.parsed, applicationId, after);
+  return { apiVersion: "repoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
+    definition, disabledDefaults: disabled, http: "enabled", current: declared, proposed: after, preview };
+}
+
+function repositoryOwnerOptionsResult(repositoryRoot, owner, assignment) {
+  const state = readRepositoryConfig(repositoryRoot);
+  if (state.parsed === undefined) throw new Error("No .repoatlas/config.yaml exists to inspect.");
+  const [kind, id] = owner.split(":");
+  if (kind === "application") {
+    const application = state.parsed.applications?.[id];
+    if (!application) throw new Error(`Application owner ${owner} is not declared in .repoatlas/config.yaml.`);
+    if (application.profile?.id === "node-server") {
+      const workspace = state.parsed.workspaces?.[application.workspaceId];
+      if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
+      const inspection = inspectRepositoryPath({ root: repositoryRoot, target: workspace.root });
+      return { type: "http-runtime-options", result: {
+        ...httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection), ownerChoices: inspection.ownerChoices,
+      } };
+    }
+    if (application.profile?.id !== "react-client") {
+      throw new Error(`Application owner ${owner} has unsupported profile ${application.profile?.id ?? "unknown"}.`);
+    }
+    if (assignment) throw new Error(`--set is only supported for HTTP server options; ${owner} is a React client.`);
+    const workspace = state.parsed.workspaces?.[application.workspaceId];
+    if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
+    return { type: "repository-inspection", result: inspectRepositoryPath({ root: repositoryRoot, target: workspace.root }) };
+  }
+
+  const pkg = state.parsed.packages?.[id];
+  if (!pkg) throw new Error(`Package owner ${owner} is not declared in .repoatlas/config.yaml.`);
+  if (assignment) throw new Error(`--set is only supported for HTTP server options; ${owner} is a package.`);
+  const workspace = state.parsed.workspaces?.[pkg.workspaceId];
+  if (!workspace?.root) throw new Error(`Package owner ${owner} has no declared workspace root.`);
+  return { type: "repository-inspection", result: inspectRepositoryPath({ root: repositoryRoot, target: workspace.root }) };
+}
+
+function httpRuntimeOptionsText(result) {
+  const owner = `${result.owner.kind}:${result.owner.id}`;
+  const lines = [`HTTP runtime options — ${owner}`];
+  if (result.ownerChoices) {
+    lines.push("Owner architecture choices:");
+    for (const choice of result.ownerChoices.choices ?? []) {
+      lines.push(`  ${choice.kind} ${choice.id}: ${JSON.stringify(choice.value)} (${choice.path})`);
+    }
+  }
+  lines.push(`HTTP: ${result.http}`);
+  for (const [id, option] of Object.entries(result.definition.options)) {
+    const current = Object.hasOwn(result.current, id) ? JSON.stringify(result.current[id]) : "unset";
+    lines.push(`${id}: ${current} — ${option.description}`);
+  }
+  const disabled = Object.entries(result.definition.options).filter(([id]) =>
+    !Object.hasOwn(result.current, id) || result.current[id] === null || result.current[id] === false).map(([id]) => id);
+  if (disabled.length) lines.push(`Disabled options: ${disabled.join(", ")}`);
+  if (result.preview) {
+    lines.push(`Preview: ${result.preview.issues.length ? "invalid" : "ready"}`);
+    for (const change of result.preview.changes) lines.push(`${change.id}: ${JSON.stringify(change.before)} -> ${JSON.stringify(change.after)}`);
+    for (const issue of result.preview.issues) lines.push(`ERROR ${issue.code}: ${issue.field}: ${issue.message}`);
+    if (result.preview.target) {
+      lines.push(`Target owner: ${JSON.stringify(result.preview.target.owner)}`);
+      lines.push(`Expected entry: ${result.preview.target.entry}`);
+      if (result.preview.target.manifest) lines.push(`Expected manifest: ${result.preview.target.manifest}`);
+    }
+    const applications = result.preview.ruleApplications;
+    if (applications) {
+      for (const status of ["enable", "disable", "change"]) {
+        for (const item of applications[status]) {
+          const effective = item.after ?? item.before;
+          lines.push(`Rule ${status}: ${item.ruleId} — parameters ${JSON.stringify(effective?.parameters ?? {})}`);
+        }
+      }
+      if (applications.unresolved.length) lines.push(`Rule applications unresolved: ${applications.unresolved.map(({ ruleId }) => ruleId).join(", ")}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function runInspectCommand({ command = "inspect", root, repositoryRoot, forwarded, format = "json", full = false, write }) {
   const args = command === "options" ? previewArguments(forwarded) : { paths: forwarded };
+  if (args.owner) {
+    try {
+      const assignment = args.set ? parseHttpOptionAssignment(args.set) : null;
+      const { type, result } = repositoryOwnerOptionsResult(repositoryRoot, args.owner, assignment);
+      if (type === "http-runtime-options") {
+        if (format === "json") writeJson(write, result);
+        else write(httpRuntimeOptionsText(result));
+        return { ok: result.preview ? result.preview.issues.length === 0 : true, command, diagnostics: [], errors: result.preview?.issues ?? [], options: result };
+      }
+      if (format === "json") writeJson(write, result);
+      else write(full ? inspectionText(result) : pathSummary(command, result));
+      return { ok: true, command, diagnostics: [], errors: [], inspection: result };
+    } catch (error) {
+      const errors = [{ stage: "inspection", code: "HTTP_OPTION_INSPECTION_ERROR", message: error.message }];
+      if (format === "json") writeJson(write, { apiVersion: "repoatlas.http-runtime-options/v1", command, errors });
+      else write(`ERROR ${errors[0].code}\n${errors[0].message}`);
+      return { ok: false, command, diagnostics: [], errors };
+    }
+  }
   if (args.paths.length !== 1 || args.paths[0].startsWith("-")) {
     throw new Error(`Usage: repoatlas ${command} <path> [--format json|text]`);
   }

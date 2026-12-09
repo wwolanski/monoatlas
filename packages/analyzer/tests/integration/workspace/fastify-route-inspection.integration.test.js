@@ -16,6 +16,7 @@ import { parse, stringify } from "yaml";
 import { seedWorkspace } from "#src/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/composition/server-seed.js";
 import { inspectFastifyRoutes } from "#src/public/http.js";
+import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
 
 const temporary = [];
 const routeFile = "server/src/app/plugins/route-probe.ts";
@@ -42,7 +43,7 @@ it("reports reviewed, new, implicit, and unresolved registrations without writin
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
   const local = (file) => path.join(root, file);
   const originalConfig = parse(fs.readFileSync(local(configFile), "utf8"));
-  const entry = originalConfig.applications.api.architecture.fastify.entry;
+  const entry = readRepositoryConfiguration(originalConfig).applications.api.architecture.fastify.entry;
   const source = `import Fastify from "fastify";
 import register from "../plugins/route-probe.js";
 export function ${entry.export}() {
@@ -63,7 +64,7 @@ export function ${entry.export}() {
   expect(inspected.unknown).toContainEqual(expect.objectContaining({ reason: expect.stringContaining("dynamic conditional") }));
   expect(inspectFastifyRoutes({ root, applicationId: "api" }).fingerprint).toBe(inspected.fingerprint);
 
-  originalConfig.applications.api.architecture.fastify.routes.push(first.proposal);
+  originalConfig.applications.api.architecture.extensions.http.routes.push(first.proposal);
   fs.writeFileSync(local(configFile), stringify(originalConfig));
   expect(inspectFastifyRoutes({ root, applicationId: "api" }).routes.find(({ url }) => url === first.url).status).toBe("unchanged");
   fs.writeFileSync(local(routeFile), routeSource(false));

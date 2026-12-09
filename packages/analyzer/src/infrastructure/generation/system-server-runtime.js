@@ -1,6 +1,7 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import serverRuntimeCatalog from "#src/domain/architecture/server-runtime-catalog.json" with { type: "json" };
 import systemIntegrationCatalog from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
+import { projectFastifyOptions } from "#src/infrastructure/generation/fastify-option-projection.js";
 import { runtimeHandlerFacadeExports, serverModuleFiles } from "#src/infrastructure/generation/server-module-files.js";
 import { serverModuleLayout } from "#src/infrastructure/generation/server-module-layout.js";
 import { backgroundLauncher, backgroundModuleExports, backgroundProcessFiles, backgroundStartup, renderBackgroundProcess } from "#src/infrastructure/generation/server-runtime-process.js";
@@ -24,10 +25,8 @@ import {
   renderPostgresContractTestsSource,
   renderRepositoryContractTestsSource,
 } from "#src/infrastructure/generation/system-server-test-source.js";
-
 const API_ROOT = "apps/api";
 const NOTE_MODULE = API_ROOT + "/src/modules/notes";
-const INTEGRATION_IDS = ["auth", "cors", "rateLimit", "headers", "multipart", "openapi", "logger"];
 
 function file(path, content) {
   return { kind: "file", path, content };
@@ -39,23 +38,20 @@ function source(lines) {
 
 function resolveDesign(design) {
   if (!design || typeof design !== "object") throw new TypeError("System server design is required.");
-  if (!["memory", "postgres"].includes(design.persistence)) {
-    throw new TypeError("System server persistence must be memory or postgres.");
+  const httpOptions = design.applications?.api?.architecture?.fastify?.options;
+  const persistence = design.modules?.notes?.storage;
+  const http = design.applications?.client?.transport?.mode;
+  const logging = design.applications?.api?.architecture?.logging ?? null;
+  if (!httpOptions || !["memory", "postgres"].includes(persistence) || !["proxy", "cors"].includes(http)) {
+    throw new TypeError("System server design requires complete HTTP, transport and storage declarations.");
   }
-  if (!["proxy", "cors"].includes(design.http)) {
-    throw new TypeError("System server HTTP mode must be proxy or cors.");
-  }
-  const integrations = {};
-  for (const id of INTEGRATION_IDS) {
-    const enabled = design.integrations?.[id] ?? false;
-    if (typeof enabled !== "boolean") throw new TypeError("System integration selections must be booleans.");
-    integrations[id] = enabled;
-  }
-  if (design.http === "cors" && !integrations.cors) {
-    throw new TypeError("HTTP CORS mode requires the CORS integration.");
-  }
-  return { integrations, persistence: design.persistence, http: design.http,
-    exposeHeadRoutes: design.exposeHeadRoutes ?? true, exposeOpenApi: design.exposeOpenApi ?? false };
+  const integrations = {
+    auth: Boolean(httpOptions.jwt), cors: Boolean(httpOptions.cors), rateLimit: Boolean(httpOptions.rateLimit),
+    headers: Boolean(httpOptions.helmet), multipart: Boolean(httpOptions.multipart), openapi: Boolean(httpOptions.openapiExport),
+    logger: Boolean(logging?.requests),
+  };
+  return { integrations, persistence, http, httpOptions, exposeHeadRoutes: design.exposeHeadRoutes ?? true,
+    exposeOpenApi: Boolean(httpOptions.openapiPublication), logging };
 }
 
 function dependencyContributions(selection) {
@@ -65,16 +61,14 @@ function dependencyContributions(selection) {
     "@example/core": "*",
   };
   const devDependencies = { ...serverRuntimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
-  const active = [
-    ...Object.entries(selection.integrations).filter(([, enabled]) => enabled).map(([id]) => id),
-    selection.persistence,
-  ];
+  const active = [selection.persistence];
   for (const id of active) {
     const definition = systemIntegrationCatalog.integrations[id];
     if (!definition) throw new TypeError("System integration catalog is missing " + id + ".");
     Object.assign(dependencies, definition.dependencies);
     Object.assign(devDependencies, definition.devDependencies);
   }
+  Object.assign(dependencies, projectFastifyOptions(selection.httpOptions).dependencies);
   return {
     dependencies: Object.fromEntries(Object.entries(dependencies).sort(([a], [b]) => a.localeCompare(b))),
     devDependencies: Object.fromEntries(Object.entries(devDependencies).sort(([a], [b]) => a.localeCompare(b))),
@@ -385,6 +379,7 @@ function healthPlugin(publicEntry) {
 function buildAppSource(selection, extraModules, publicEntry) {
   const auth = selection.integrations.auth;
   const integrations = selection.integrations;
+  const httpProjection = projectFastifyOptions(selection.httpOptions, { environmentExpression: "environment" });
   const imports = [
     "import Fastify, { type FastifyInstance, type FastifyServerOptions } from \"fastify\";",
     "import type { JsonSchemaToTsProvider } from \"@fastify/type-provider-json-schema-to-ts\";",
@@ -397,75 +392,18 @@ function buildAppSource(selection, extraModules, publicEntry) {
   if (selection.persistence === "postgres") {
     imports.push(`import { createPostgresNotesRepository } from "../../modules/notes/${publicEntry}";`);
   }
-  if (integrations.auth) imports.push("import fastifyJwt from \"@fastify/jwt\";");
-  if (integrations.cors) imports.push("import fastifyCors from \"@fastify/cors\";");
-  if (integrations.rateLimit) imports.push("import fastifyRateLimit from \"@fastify/rate-limit\";");
-  if (integrations.headers) imports.push("import fastifyHelmet from \"@fastify/helmet\";");
-  if (integrations.multipart) imports.push("import fastifyMultipart from \"@fastify/multipart\";");
-  if (integrations.openapi) imports.push("import fastifySwagger from \"@fastify/swagger\";");
+  imports.push(...httpProjection.imports);
 
-  const pluginRegistration = [];
-  if (integrations.cors) {
-    pluginRegistration.push(
-      "  app.register(fastifyCors, { origin: corsOrigin, credentials: false });",
-      "  app.addHook(\"onRequest\", async (request, reply) => {",
-      "    const origin = request.headers.origin;",
-      "    if (origin !== undefined && origin !== corsOrigin) {",
-      "      return reply.code(403).send({ code: \"CORS_ORIGIN_DENIED\", message: \"The request origin is not allowed.\" });",
-      "    }",
-      "  });",
-    );
-  }
-  if (integrations.rateLimit) {
-    pluginRegistration.push(
-      "  app.register(fastifyRateLimit, {",
-      "    max: options.rateLimit?.max ?? 100,",
-      "    timeWindow: options.rateLimit?.timeWindow ?? \"1 minute\",",
-      "    errorResponseBuilder: () => ({ statusCode: 429, code: \"RATE_LIMITED\", message: \"Too many requests.\" }),",
-      "  });",
-    );
-  }
-  if (integrations.headers) pluginRegistration.push("  app.register(fastifyHelmet);");
-  if (integrations.multipart) {
-    pluginRegistration.push(
-      "  app.register(fastifyMultipart, {",
-      "    throwFileSizeLimit: true,",
-      "    limits: { fileSize: 1_048_576, files: 1, fields: 10, parts: 11, fieldSize: 16_384, fieldNameSize: 100 },",
-      "  });",
-    );
-  }
-  if (integrations.openapi) {
-    pluginRegistration.push(
-      "  app.register(fastifySwagger, {",
-      "    openapi: {",
-      "      info: { title: \"Example API\", version: \"1.0.0\" },",
-      "      components: {",
-      "        securitySchemes: { bearerAuth: { type: \"http\", scheme: \"bearer\" } },",
-      "      },",
-      "    },",
-      "  });",
-    );
-  }
+  const pluginRegistration = [...httpProjection.registrations];
 
   const options = [
     "interface AppOptions {",
     "  repository?: NotesRepository;",
-    ...(integrations.openapi ? ["  routeObserver?: (route: unknown) => void;"] : []),
+    ...(httpProjection.openapiExport ? ["  routeObserver?: (route: unknown) => void;"] : []),
     "  environment?: NodeJS.ProcessEnv;",
     "  logger?: FastifyServerOptions[\"logger\"];",
-    "  rateLimit?: { max?: number; timeWindow?: number | string };",
     "  bodyLimit?: number;",
     "}",
-    "",
-    "const LOGGER_REDACTIONS = [",
-    "  \"req.headers.authorization\",",
-    "  \"req.headers.cookie\",",
-    "  \"req.headers.x-api-key\",",
-    "  \"*.password\",",
-    "  \"*.token\",",
-    "  \"*.secret\",",
-    "  \"*.connectionString\",",
-    "];",
     "",
     "const messages = {",
     "  INVALID_REQUEST: \"The request is invalid.\",",
@@ -513,36 +451,10 @@ function buildAppSource(selection, extraModules, publicEntry) {
     "  return typeof value === \"string\" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);",
     "}",
     "",
-    "function requiredSecret(environment: NodeJS.ProcessEnv): string {",
-    "  const secret = environment.JWT_SECRET;",
-    "  if (typeof secret !== \"string\" || Buffer.byteLength(secret, \"utf8\") < 32) {",
-    "    throw new TypeError(\"JWT_SECRET must contain at least 32 bytes when authentication is enabled.\");",
-    "  }",
-    "  return secret;",
-    "}",
-    "",
-    "function requiredCorsOrigin(environment: NodeJS.ProcessEnv): string {",
-    "  const origin = environment.CORS_ORIGIN;",
-    "  if (typeof origin !== \"string\" || origin.length === 0) {",
-    "    throw new TypeError(\"CORS_ORIGIN is required when CORS is enabled.\");",
-    "  }",
-    "  try {",
-    "    const parsed = new URL(origin);",
-    "    if (![\"http:\", \"https:\"].includes(parsed.protocol) || parsed.origin !== origin || parsed.username || parsed.password) {",
-    "      throw new TypeError();",
-    "    }",
-    "  } catch {",
-    "    throw new TypeError(\"CORS_ORIGIN must be one explicit HTTP or HTTPS origin.\");",
-    "  }",
-    "  return origin;",
-    "}",
   ];
-  const openApiRoute = selection.exposeOpenApi ? [
-    "  app.get(\"/openapi.json\", { schema: { hide: true } }, async () => app.swagger());",
-  ] : [];
+  const openApiRoute = [];
   const notesRegistration = auth ? [
     "  app.register(async function authenticatedNotesScope(scope: FastifyInstance) {",
-    "    await scope.register(fastifyJwt, { secret: jwtSecret });",
     "    scope.addHook(\"preHandler\", async (request, reply) => {",
     "      try {",
     "        await request.jwtVerify();",
@@ -583,18 +495,16 @@ function buildAppSource(selection, extraModules, publicEntry) {
     "  const environment = options.environment ?? process.env;",
     "  const bodyLimit = options.bodyLimit ?? 1_048_576;",
     "  if (!Number.isSafeInteger(bodyLimit) || bodyLimit < 1) throw new TypeError(\"bodyLimit must be a positive safe integer.\");",
-    auth ? "  const jwtSecret = requiredSecret(environment);" : "",
-    integrations.cors ? "  const corsOrigin = requiredCorsOrigin(environment);" : "",
     integrations.logger ? [
       "  const configuredLogger = options.logger && typeof options.logger === \"object\" ? options.logger : {};",
       "  const logger = {",
       "    ...configuredLogger,",
       "    level: environment.LOG_LEVEL ?? configuredLogger.level ?? \"info\",",
-      "    redact: { paths: LOGGER_REDACTIONS, censor: \"[Redacted]\" },",
+      `    redact: { paths: ${JSON.stringify(selection.logging.redact)}, censor: "[Redacted]" },`,
       "  };",
     ].join("\n") : "  const logger = false;",
     `  const app = Fastify({ bodyLimit, logger,${selection.exposeHeadRoutes ? "" : " exposeHeadRoutes: false,"} ajv: { customOptions: { removeAdditional: false } } }).withTypeProvider<JsonSchemaToTsProvider>();`,
-    ...(integrations.openapi ? ["  app.addHook(\"onRoute\", (route) => options.routeObserver?.(route));"] : []),
+    ...(httpProjection.openapiExport ? ["  app.addHook(\"onRoute\", (route) => options.routeObserver?.(route));"] : []),
     ...repositorySetup,
     "  app.decorate(\"notesRepository\", repository);",
     "  app.decorateRequest(\"tenantId\", null);",
@@ -613,9 +523,12 @@ function buildAppSource(selection, extraModules, publicEntry) {
     "    return reply.code(status).send(errorBody(code));",
     "  });",
     "  app.setNotFoundHandler((_request, reply) => reply.code(404).send(errorBody(\"NOT_FOUND\")));",
+    "  // repoatlas:managed-http-options:v1",
+    ...httpProjection.setup,
     ...pluginRegistration,
-    "  app.register(healthPlugin, { repository });",
     ...openApiRoute,
+    "  // repoatlas:managed-http-options:v1:end",
+    "  app.register(healthPlugin, { repository });",
     ...notesRegistration,
     ...extraModules.map((_, index) => `  app.register(registerModule${index});`),
     "  return app;",
@@ -709,18 +622,18 @@ function bootstrapSource(architecture, filename) {
 
 function openApiExportSource(selection, publicEntry) {
   return source([
-    'import { writeFile } from "node:fs/promises";',
-    'import { resolve } from "node:path";',
+    'import { mkdir, writeFile } from "node:fs/promises";',
+    'import { dirname, resolve } from "node:path";',
     '',
     'import { buildApp } from "../app/assembly/build-app.js";',
     `import { createMemoryNotesRepository } from "../modules/notes/${publicEntry.replace(/\.ts$/, ".js")}";`,
     '',
     'const environment = {',
-    ...(selection.integrations.auth ? ['  JWT_SECRET: "repoatlas-openapi-export-placeholder-secret-32-bytes",'] : []),
-    ...(selection.integrations.cors ? ['  CORS_ORIGIN: "http://localhost:3000",'] : []),
+    ...(selection.httpOptions.jwt ? [`  ${selection.httpOptions.jwt.secretEnv}: "repoatlas-openapi-export-placeholder-secret-32-bytes",`] : []),
+    ...(selection.httpOptions.cors?.origin.env ? [`  ${selection.httpOptions.cors.origin.env}: "http://localhost:3000",`] : []),
     '};',
     'const app = buildApp({ repository: createMemoryNotesRepository(), environment });',
-    'const outputPath = resolve(process.cwd(), "openapi.json");',
+    `const outputPath = resolve(process.cwd(), ${JSON.stringify(selection.httpOptions.openapiExport.artifact)});`,
     '',
     'try {',
     '  await app.ready();',
@@ -728,6 +641,7 @@ function openApiExportSource(selection, publicEntry) {
     '  if (!document || typeof document !== "object" || !document.paths) {',
     '    throw new Error("Fastify did not produce an OpenAPI paths document.");',
     '  }',
+    '  await mkdir(dirname(outputPath), { recursive: true });',
     '  await writeFile(outputPath, `${JSON.stringify(document, null, 2)}\\n`, { encoding: "utf8" });',
     '  process.stdout.write(`Wrote ${outputPath}\\n`);',
     '} finally {',
@@ -770,7 +684,7 @@ export function createSystemServerRuntime(design, architecture = { entries: { pu
     file(`${API_ROOT}/src/app/plugins/health.ts`, healthPlugin(publicEntry)),
     file(`${API_ROOT}/src/app/assembly/build-app.ts`, buildAppSource(selection, httpModules, publicEntry)),
     file(`${API_ROOT}/${main}`, bootstrapSource(architecture, main)),
-    ...(selection.integrations.openapi ? [file(`${API_ROOT}/src/scripts/export-openapi.ts`, openApiExportSource(selection, publicEntry))] : []),
+    ...(selection.httpOptions.openapiExport ? [file(`${API_ROOT}/src/scripts/export-openapi.ts`, openApiExportSource(selection, publicEntry))] : []),
     ...backgroundProcessFiles(architecture).filter((file) => file !== main)
       .map((filename) => file(`${API_ROOT}/${filename}`, renderBackgroundProcess(architecture, filename))),
     ...createBackgroundRuntimeEntries(API_ROOT, architecture),

@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, materializeArchitecture, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
@@ -15,7 +15,7 @@ interface RepositoryNavigationEntry {
 export function projectRepositoryDraft(text: string): RepositoryDraftProjection {
   try {
     const input: unknown = JSON.parse(text);
-    const config = input && typeof input === "object" && "apiVersion" in input ? readRepositoryDesign(input) : input as RepositoryModelConfig;
+    const config = isRepositoryDesign(input) ? readRepositoryDesign(input) : readRepositoryConfiguration(input);
     return { config, reference: getRepositoryModelReference(config), error: null };
   } catch (error) {
     return { config: null, reference: null, error: error instanceof Error ? error.message : String(error) };

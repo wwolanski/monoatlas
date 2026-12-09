@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { compareRepositoryDesigns, createRepositoryDesign, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
+import { compareRepositoryDesigns, createRepositoryDesign, createServerHttp, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
 import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -42,6 +42,7 @@ function systemConfig() {
     kind: "contracts", distribution: "source",
     entries: { ".": { kind: "runtime", capabilities: ["browser", "node"], source: "src/index.ts" } },
   };
+  config.applications.api.architecture.fastify = createServerHttp(config.applications.api.architecture);
   config.system = {
     version: 1,
     contracts: { orders: { owner: "contracts", publicEntry: ".", version: "1.0.0",
@@ -367,7 +368,7 @@ describe("browser-safe repository review API", () => {
 
   it("tracks artifacts, environment keys, and authentication changes and gates consumers on matching reports", () => {
     const before = systemConfig();
-    before.system.artifacts["schema-bundle"] = { owner: "contracts", path: "packages/contracts/dist/schema.json",
+    before.system.artifacts["schema-bundle"] = { owner: { kind: "package", id: "contracts" }, path: "packages/contracts/dist/schema.json",
       sources: ["packages/contracts/src/order.ts"], sourceFingerprint: `sha256:${"a".repeat(64)}` };
     before.system.environment.keys.PUBLIC_API = { classification: "public", browserExports: ["storefront"], browserUses: [] };
     before.system.authentication.applications.api = { active: true };

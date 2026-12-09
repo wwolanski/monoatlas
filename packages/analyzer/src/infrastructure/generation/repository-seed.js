@@ -2,6 +2,7 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
+import { authoredRepositoryConfigJson } from "#src/infrastructure/generation/authored-repository-config.js";
 import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { repositorySystemDevelopment } from "#src/infrastructure/generation/system-development.js";
 
@@ -354,7 +355,7 @@ export function composeRepositorySeed({ config, owners }) {
   const allOwners = owners.map(ownerRef);
   if (development) projected.push(entryFor("scripts/dev.mjs", development.launcher, allOwners, "repository-system-dev",
     "Build and watch the shared packages and run the connected client and API."));
-  projected.push(entryFor(".repoatlas/config.yaml", canonicalJson(config, 2) + "\n", allOwners, "repository-design-config",
+  projected.push(entryFor(".repoatlas/config.yaml", authoredRepositoryConfigJson(config), allOwners, "repository-design-config",
     "Complete explicit repository ownership configuration supplied by the repository design."));
   projected.push(entryFor(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE, allOwners, "repository-agent-guide",
     "RepoAtlas command discovery, architecture inspection and verification workflow."));

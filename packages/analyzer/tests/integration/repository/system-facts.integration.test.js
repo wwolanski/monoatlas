@@ -103,7 +103,8 @@ function fixture() {
       { id: "contracts-workspace", root: "packages/contracts" },
     ],
     applications: [
-      { id: "api", root: "apps/api", workspaceId: "api-workspace", profile: { id: "node-server" }, rules: {} },
+      { id: "api", root: "apps/api", workspaceId: "api-workspace", profile: { id: "node-server" },
+        architecture: { fastify: { version: 1, options: { jwt: { secretEnv: "JWT_SECRET" } } } }, rules: {} },
       { id: "client", root: "apps/client", workspaceId: "client-workspace", profile: { id: "react-client" }, rules: {} },
     ],
     packages: [{ id: "contracts", name: "@example/contracts", root: "packages/contracts", workspaceId: "contracts-workspace",
@@ -119,7 +120,7 @@ function fixture() {
             schemas: { body: "createNoteBodySchema", response: "noteResponseSchema" } } },
       },
       consumers: { client: { owner: "client", contract: "notes-v1", publicEntry: "./v1", version: "1.0.0" } },
-      artifacts: { "contract-document": { owner: "contracts", path: artifactPath, sources: [schemaPath], sourceFingerprint: fingerprint } },
+      artifacts: { "contract-document": { owner: { kind: "package", id: "contracts" }, path: artifactPath, sources: [schemaPath], sourceFingerprint: fingerprint } },
       environment: { keys: {
         VITE_API_URL: { classification: "public", browserExports: ["client"], browserUses: ["client"] },
         VITE_SECRET: { classification: "secret", browserExports: ["client"], browserUses: [] },
@@ -136,7 +137,8 @@ function fixture() {
       api: { root: "apps/api" }, client: { root: "apps/client" }, contracts: { root: "packages/contracts" },
     },
     applications: {
-      api: { workspaceId: "api", profile: { id: "node-server" } },
+      api: { workspaceId: "api", profile: { id: "node-server" }, architecture: { fastify: { version: 1,
+        options: { jwt: { secretEnv: "JWT_SECRET" } } } } },
       client: { workspaceId: "client", profile: { id: "react-client" } },
     },
     packages: { contracts: { workspaceId: "contracts", contract: { kind: "contracts", entries: { "./v1": { source: "src/v1.ts" } } } } },
@@ -155,6 +157,9 @@ describe("optional system contract declaration", () => {
     const { authored } = fixture();
     expect(validate(authored.system)).toBe(true);
     expect(validate({ ...authored.system, authentication: undefined })).toBe(false);
+    const legacyArtifactOwner = structuredClone(authored.system);
+    legacyArtifactOwner.artifacts["contract-document"].owner = "contracts";
+    expect(validate(legacyArtifactOwner)).toBe(false);
     expect(validateRepositorySystemConfig(authored)).toEqual([]);
 
     const missingSelector = structuredClone(authored);
@@ -196,6 +201,55 @@ describe("optional system contract declaration", () => {
       expect.objectContaining({ key: "MODE", builtIn: true }),
     ]));
     expect(facts.environment.client.uses.some(({ key }) => key === "VITE_UNKNOWN")).toBe(true);
+  });
+
+  it("creates a separate authenticated-operation obligation for the generated Notes scope and preserves unknown wrappers", () => {
+    const { root, model, inventory } = fixture();
+    model.system.authentication.routes["list-notes"] = { access: "authenticated" };
+    model.applications.find(({ id }) => id === "api").rules = { "AUTH-002": { severity: "warning" } };
+    const scopePath = "apps/api/src/modules/notes/notes-composition.ts";
+    const securedScope = `export function registerNotes(app) {
+  app.register(async function authenticatedNotesScope(scope) {
+    scope.addHook("preHandler", async (request, reply) => {
+      try { await request.jwtVerify(); } catch { return reply.code(401).send(); }
+    });
+    await scope.register(registerNotesModule);
+  });
+}
+`;
+    write(root, scopePath, securedScope);
+    inventory.files.push({ path: scopePath, owner: { applicationId: "api" } });
+
+    let result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    expect(result.ruleApplications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "AUTH-002", repositoryOwner: { kind: "application", applicationId: "api" },
+        target: expect.objectContaining({ id: "system:operation-authentication:list-notes" }),
+        execution: { status: "passed" } }),
+    ]));
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "AUTH-002")).toEqual([]);
+
+    model.system.authentication.routes["list-notes"] = { access: "role-based" };
+    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    expect(result.ruleApplications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "AUTH-002", origins: [{ kind: "system-operation-authentication", id: "list-notes" }],
+        execution: { status: "passed" } }),
+    ]));
+    expect(result.limitations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "AUTH-002", reason: expect.stringContaining("does not verify role-based authorization") }),
+    ]));
+    model.system.authentication.routes["list-notes"] = { access: "authenticated" };
+
+    write(root, scopePath, securedScope.replace("await request.jwtVerify();", "await request.decodeToken();"));
+    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    expect(result.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "AUTH-002", severity: "warning", message: expect.stringContaining("does not call request.jwtVerify()") }),
+    ]));
+
+    write(root, scopePath, securedScope.replace("authenticatedNotesScope", "customNotesWrapper"));
+    result = runWorkspaceSystemAnalysis({ root, config: { model }, inventory, command: "check" });
+    expect(result.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "AUTH-002", reason: expect.stringContaining("Could not statically establish") }),
+    ]));
   });
 
   it("requires the canonical schema at every selected response status instead of any response-map branch", () => {
@@ -303,6 +357,62 @@ describe("optional system contract declaration", () => {
     model.applications.find(({ id }) => id === "api").rules = { "API-009": { severity: "warn" } };
     const applications = composeSystemRuleApplications(model);
     expect(applications.find(({ ruleId, owner }) => ruleId === "API-009" && owner === "api")?.controls.severity).toBe("warning");
+  });
+
+  it("qualifies system rule applications when an application and package share an ID", () => {
+    const { root, model, inventory } = fixture();
+    model.packages.push({ id: "api", name: "@example/api-contracts", root: "packages/api", workspaceId: "api-package",
+      owner: { kind: "package", packageId: "api", workspaceId: "api-package" },
+      contract: { kind: "contracts", entries: { "./v1": { source: "src/v1.ts" } } } });
+    model.system.artifacts.applicationDocument = {
+      owner: { kind: "application", id: "api" }, path: "apps/api/generated/openapi.json", sources: [routePath],
+      sourceFingerprint: model.system.artifacts["contract-document"].sourceFingerprint,
+    };
+    model.system.artifacts.packageDocument = {
+      owner: { kind: "package", id: "api" }, path: "packages/api/generated/contracts.json", sources: ["packages/api/src/v1.ts"],
+      sourceFingerprint: model.system.artifacts["contract-document"].sourceFingerprint,
+    };
+
+    const applications = composeSystemRuleApplications(model).filter(({ ruleId }) => ruleId === "ARTIFACT-001");
+    const applicationDocument = applications.find(({ origins }) => origins[0].id === "applicationDocument");
+    const packageDocument = applications.find(({ origins }) => origins[0].id === "packageDocument");
+    expect(applicationDocument).toMatchObject({ repositoryScope: { kind: "application", applicationId: "api" },
+      repositoryOwner: { kind: "application", applicationId: "api" } });
+    expect(packageDocument).toMatchObject({ repositoryScope: { kind: "package", packageId: "api" },
+      repositoryOwner: { kind: "package", packageId: "api" } });
+    expect(applicationDocument.id).not.toBe(packageDocument.id);
+
+    const authored = structuredClone(fixture().authored);
+    authored.workspaces["api-package"] = { root: "packages/api" };
+    authored.packages.api = { workspaceId: "api-package", contract: { kind: "contracts", entries: { "./v1": { source: "src/v1.ts" } } } };
+    authored.system.artifacts.applicationDocument = structuredClone(model.system.artifacts.applicationDocument);
+    authored.system.artifacts.packageDocument = structuredClone(model.system.artifacts.packageDocument);
+    expect(validateRepositorySystemConfig(authored)).toEqual([]);
+
+    const result = runWorkspaceSystemAnalysis({ root, config: model, inventory });
+    const applicationEvidence = result.execution.find(({ ruleApplicationId }) => ruleApplicationId === applicationDocument.id);
+    const packageEvidence = result.execution.find(({ ruleApplicationId }) => ruleApplicationId === packageDocument.id);
+    expect(applicationEvidence?.owner).toEqual(applicationDocument.repositoryOwner);
+    expect(packageEvidence?.owner).toEqual(packageDocument.repositoryOwner);
+    expect(result.ruleApplications.find(({ id }) => id === applicationDocument.id)?.execution.status).toBe("violations");
+    expect(result.ruleApplications.find(({ id }) => id === packageDocument.id)?.execution.status).toBe("violations");
+    expect(applicationEvidence.status).toBe("completed");
+    expect(packageEvidence.status).toBe("completed");
+  });
+
+  it("accepts a qualified artifact owned by a root workspace", () => {
+    const config = {
+      workspaces: { api: { root: "." } },
+      applications: { api: { workspaceId: "api", profile: { id: "react-client" }, architecture: {} } },
+      packages: {},
+      system: {
+        contracts: {}, operations: {}, consumers: {},
+        artifacts: { bundle: { owner: { kind: "application", id: "api" },
+          path: "src/generated.json", sources: ["src/schema.ts"], sourceFingerprint: `sha256:${"a".repeat(64)}` } },
+        environment: { keys: {} }, authentication: { applications: {}, routes: {} },
+      },
+    };
+    expect(validateRepositorySystemConfig(config)).toEqual([]);
   });
 
   it("reports actual schema-binding drift, generated artifact drift, undeclared browser keys, and missing access declarations", () => {

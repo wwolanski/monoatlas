@@ -11,14 +11,15 @@ describe("versioned seed presets", () => {
     const project = createSeedProject(design);
 
     expect(design).toMatchObject({
-      apiVersion: "repoatlas.seed-design/v1",
-      featureNames: [feature],
+      apiVersion: "repoatlas.seed-design/v2",
       selection: { starters: true, excluded: [], examples: examples.map((example) => ({ id: example, owner: feature }))
         .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0) },
     });
+    expect(Object.keys(design.architecture.features)).toEqual([feature]);
     expect(project.design).toEqual(design);
     expect(project.references).toHaveLength(1);
-    expect(Object.values(design.architecture.features[feature].extensions).every(Boolean)).toBe(true);
+    expect(design.architecture.features[feature].extensions).toMatchObject({ "backend-integration": true, "client-state": true,
+      "server-cache": true, "ui-state": true });
     expect(Object.values(design.architecture.features[feature].decisions)).not.toContain("custom");
     expect(project.entries.some(({ exampleSet }) => exampleSet === "inventory-reservation")).toBe(examples.includes("inventory-reservation"));
   });

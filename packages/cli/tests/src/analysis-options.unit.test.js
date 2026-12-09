@@ -12,6 +12,10 @@ describe("analysis CLI options", () => {
     expect(selected.execution).toEqual({ concurrency: 3 });
     expect(selected.forwarded).toEqual(["--fix"]);
 
+    const qualified = parseArguments(["check", "--owner", "application:api", "--owner=package:api"]);
+    expect(qualified.scope).toEqual({ mode: "selected", owners: ["application:api", "package:api"] });
+    expect(qualified.forwarded).toEqual([]);
+
     const affected = parseArguments(["repo", "--affected", "apps/client/src/a.ts", "--affected=packages/shared/src/b.ts"]);
     expect(affected.scope).toEqual({ mode: "affected", paths: ["apps/client/src/a.ts", "packages/shared/src/b.ts"] });
     expect(affected.forwarded).toEqual([]);

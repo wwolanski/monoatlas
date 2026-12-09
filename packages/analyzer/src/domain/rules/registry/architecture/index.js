@@ -42,6 +42,7 @@ import { publicInfrastructureExport } from "#src/domain/rules/registry/architect
 import { selfPublicEntrypointImport } from "#src/domain/rules/registry/architecture/self-public-entrypoint-import.js";
 import { serverBoundaryMessages } from "#src/domain/rules/registry/architecture/server-boundaries.js";
 import { serverRuntimeMessages } from "#src/domain/rules/registry/architecture/server-runtime.js";
+import { serverStorageMessages } from "#src/domain/rules/registry/architecture/server-storage.js";
 import { sharedToApp } from "#src/domain/rules/registry/architecture/shared-to-app.js";
 import { sharedToFeature } from "#src/domain/rules/registry/architecture/shared-to-feature.js";
 import { stateRequirementMessages } from "#src/domain/rules/registry/architecture/state-requirements.js";
@@ -103,12 +104,7 @@ const packageInputs = [
     description: "Root directory containing package workspaces; null disables package-specific checks.",
   },
   {
-    path: "packagePolicy.enabled",
-    role: "policy-toggle",
-    description: "Enables package-specific architecture checks for the repository.",
-  },
-  {
-    path: "packagePolicy.packages.<path>.enabled",
+    path: "packages.<id>.architecture.extensions.package-policy",
     role: "package-toggle",
     description: "Enables package-specific checks for an individual workspace package.",
   },
@@ -157,7 +153,7 @@ export const architectureMessages = {
   internalReExport: withConfigurationInputs(internalReExport, [
     ...architectureInputs,
     {
-      path: "packagePolicy.packages.<path>.sourceEntrypoints",
+      path: "packages.<id>.architecture.decisions.source-entrypoints",
       role: "public-api",
       description: "Additional source entrypoints when package exports cannot be mapped from build output through rootDir and outDir.",
     },
@@ -166,9 +162,9 @@ export const architectureMessages = {
     "This fixed package export boundary is enforced from declared exports and resolved workspace import visibility; it does not project feature-layer policy effects.", [
     ...packageInputs,
     {
-      path: "packagePolicy.packages.<path>.enforcePublicImports",
+      path: "packages.<id>.architecture.extensions.public-imports",
       role: "package-policy",
-      description: "Requires consumers of this package to import only declared package exports; defaults to true.",
+      description: "Requires consumers of this package to import only declared package exports.",
     },
     {
       path: "package.json#exports",
@@ -181,9 +177,9 @@ export const architectureMessages = {
     "This fixed package allowlist is enforced from package policy and resolved workspace edges; it does not project feature-layer policy effects.", [
     ...packageInputs,
     {
-      path: "packagePolicy.packages.<path>.allowedDependencies",
+      path: "packages.<id>.architecture.decisions.allowed-dependencies",
       role: "package-policy",
-      description: "Optional allowlist of workspace package names; omitted means unrestricted, [] allows none.",
+      description: "Explicit allowlist of workspace package names; null leaves dependencies unrestricted, and [] allows none.",
     },
     ...workspaceGraphInputs,
   ]),
@@ -224,6 +220,7 @@ export const architectureMessages = {
   ...stateRequirementMessages,
   ...fastifyMessages,
   ...serverRuntimeMessages,
+  ...serverStorageMessages,
   selectorRuntimeDependencies: configured(selectorRuntimeDependencies),
   selectorExternalEffects: configured(selectorExternalEffects),
   selectorInputMutation: configured(selectorInputMutation),
@@ -274,8 +271,8 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
 
 const rulesWithoutSpatialProjection = new Set([
   "BOUNDARY-014", "BOUNDARY-015",
-  ...Array.from({ length: 13 }, (_, index) => `BOUNDARY-${String(index + 1).padStart(3, "0")}`),
-  ...Array.from({ length: 5 }, (_, index) => `API-${String(index + 1).padStart(3, "0")}`),
+  ...Array.from({ length: 13 }, (_, index) => `BOUNDARY-${String(index + 1).padStart(3, "0")}`).filter((code) => !["BOUNDARY-004", "BOUNDARY-006"].includes(code)),
+  ...Array.from({ length: 5 }, (_, index) => `API-${String(index + 1).padStart(3, "0")}`).filter((code) => code !== "API-001"),
   ...Array.from({ length: 10 }, (_, index) => `BOUNDARY-${String(index + 16).padStart(3, "0")}`),
 ]);
 for (const [name, definition] of Object.entries(architectureMessages)) {

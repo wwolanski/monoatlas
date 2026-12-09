@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
 import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
-  normalizeArchitecture, seedRuntimeCatalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
+  projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@repoatlas/analyzer/workspace";
 
@@ -47,7 +47,7 @@ describe("React runtime seed", () => {
     expect(project.entries.filter((entry) => entry.contentKind === "starter" || entry.contentKind === "example")).toEqual([]);
 
     const reference = createReferenceArchitecture({
-      architecture: normalizeArchitecture(project.design.architecture),
+      architecture: projectOwnerArchitecture("react-client", project.design.architecture).architecture,
       paths: project.design.paths,
       featureName: "orders",
     });
@@ -162,7 +162,7 @@ describe("React runtime seed", () => {
     expect(queryExampleArtifacts).toEqual(exampleSet === "tanstack-query-orders"
       ? ["_orders-demo-api.example.js", "_orders-orders.example.e2e.test.ts"] : []);
     const reference = createReferenceArchitecture({
-      architecture: normalizeArchitecture(project.design.architecture),
+      architecture: projectOwnerArchitecture("react-client", project.design.architecture).architecture,
       paths: project.design.paths,
       featureName: "orders",
     });
@@ -191,11 +191,17 @@ describe("React runtime seed", () => {
     const preview = seedWorkspace(root, { ...options, dryRun: true });
     expect(fs.readdirSync(root)).toEqual([]);
     const generated = seedWorkspace(root, options);
+    expect(generated.design.apiVersion).toBe("repoatlas.seed-design/v2");
     expect(generated.projection).toEqual(preview.projection);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
     for (const entry of generated.projection.filter((entry) => entry.kind === "file")) {
       expect(fs.readFileSync(path.join(root, entry.path), "utf8")).toBe(entry.content);
     }
+    const authoredConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    expect(authoredConfig.applications.client.architecture.version).toBe(2);
+    expect(authoredConfig.applications.client.architecture.features).toHaveProperty("orders");
+    expect(readRepositoryConfiguration(authoredConfig).applications.client.architecture.features)
+      .toHaveProperty("orders");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
     expect(manifest.dependencies).toEqual(seedRuntimeCatalog["react-vite"].dependencies);
     expect(manifest.devDependencies).toEqual({ ...seedRuntimeCatalog["react-vite"].devDependencies, ...clientTestingCatalog.devDependencies });
@@ -233,7 +239,8 @@ describe("React runtime seed", () => {
         .toContain(`@/features/${name}/ui/components/greeting-form.js`);
       expect(content["web/client/src/app/main.ts"]).toContain(`@/features/${name}/index.js`);
     }
-    expect(JSON.parse(content[".repoatlas/config.yaml"]).applications.client.testing.runner).toBe("vitest");
+    expect(readRepositoryConfiguration(JSON.parse(content[".repoatlas/config.yaml"]))
+      .applications.client.testing.runner).toBe("vitest");
     expect(content["web/client/tests/e2e/application-smoke.e2e.test.ts"]).toContain("renders the React application");
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.react-vite")
       .every((entry) => entry.technical === false && ((entry.contentKind === "base" && entry.required === true) || entry.required === false))).toBe(true);
@@ -312,7 +319,7 @@ describe("TanStack Query runtime seed", () => {
     expect(exampleFile(project, "tanstack-query-orders", "order.types")?.content).not.toContain("function nextOrderStatus");
     expect(exampleFile(project, "tanstack-query-orders", "order")?.content).toContain("nextOrderStatus");
     const reference = createReferenceArchitecture({
-      architecture: normalizeArchitecture(project.design.architecture),
+      architecture: projectOwnerArchitecture("react-client", project.design.architecture).architecture,
       paths: project.design.paths,
       featureName: "orders",
     });

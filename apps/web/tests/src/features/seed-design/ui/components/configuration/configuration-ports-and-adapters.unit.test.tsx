@@ -63,7 +63,7 @@ describe("ports and adapters configuration", () => {
 
     expect(store.getState().document.configuration.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": true });
     expect(store.getState().document.configuration.featureConfigurations.billing?.extensions).toBeUndefined();
-    expect(store.getState().projection.design.architecture.features.orders.extensions).toEqual({ "ports-and-adapters": true });
+    expect(store.getState().projection.design.architecture.features.orders.extensions).toMatchObject({ "ports-and-adapters": true });
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.nodeId === "feature.ports-dir" && node.owner === "orders"))).toBeDefined();
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
 

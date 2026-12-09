@@ -10,6 +10,7 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
+const { authorRepositoryConfiguration, readRepositoryConfiguration, getDisabledHttpRuntimeOptions } = analyzerRequire("@repoatlas/analyzer/architecture");
 const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-architecture-"));
 const startedAt = Date.now();
@@ -60,9 +61,9 @@ function command(args, status = 0) {
 
 function saveConfig(mutator) {
   const target = path.join(consumer, ".repoatlas/config.yaml");
-  const config = parseYaml(fs.readFileSync(target, "utf8"));
+  const config = readRepositoryConfiguration(parseYaml(fs.readFileSync(target, "utf8")));
   mutator(config);
-  fs.writeFileSync(target, stringifyYaml(config));
+  fs.writeFileSync(target, stringifyYaml(authorRepositoryConfiguration(config)));
   return config;
 }
 
@@ -143,7 +144,7 @@ try {
   for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) config.tooling.rules[ruleId] = false;
   config.tooling.rules["DEPS-003"] = false;
   fs.mkdirSync(path.join(consumer, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(config));
+  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
   write(`${appRoot}/tsconfig.json`, JSON.stringify({ compilerOptions: { rootDir: "./src", outDir: "./dist", verbatimModuleSyntax: true }, include: ["src/**/*.ts"] }));
   write(`${appRoot}/tsconfig.public-contract.json`, JSON.stringify({
     extends: "./tsconfig.json", include: ["src/**/*.ts"],
@@ -221,7 +222,7 @@ try {
   const domainImportsPresentation = write(`${orders}/domain/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
   const applicationImportsPresentation = write(`${orders}/application/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
   const applicationImportsAdapter = write(`${orders}/application/adapter-import.ts`, `import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders.ts"; export const adapter = createMemoryOrderAdapter;\n`);
-  const adapterImportsAssembly = write(`${orders}/infrastructure/adapters/wrong-module-entry.ts`, `import { runBilling } from "../../../billing/index.ts"; export const assemble = runBilling;\n`);
+  const adapterImportsAssembly = write(`${orders}/infrastructure/adapters/wrong-module-entry.ts`, `import type { runBilling } from "../../../billing/index.ts"; export type BillingAssembly = typeof runBilling;\n`);
   const crossModulePrivate = write(`${billing}/application/private-order-import.ts`, `import { placeOrder } from "../../orders/application/place-order.ts"; export const imported = placeOrder;\n`);
   const crossModulePrivateType = write(`${billing}/application/private-order-type.ts`, `import type { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export type ImportedAdapter = PostgresOrderAdapter;\n`);
   const crossModuleAdapter = write(`${billing}/application/private-adapter.ts`, `import { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export const adapter = PostgresOrderAdapter;\n`);
@@ -271,7 +272,7 @@ try {
     ...config.tooling.testing.roots.filter(({ path: root }) => root !== `${appRoot}/tests/unit`),
     { path: `${appRoot}/tests/unit`, ownership: "mirrored" },
   ];
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(config));
+  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
 
   const result = command(["repo"], 1);
   assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
@@ -381,7 +382,8 @@ try {
   oneRule(violations, moduleImportsHttpEntry, "BOUNDARY-051");
   oneRule(violations, publicHttpReexport, "BOUNDARY-051");
   includesRules(violations, orderIndex, ["BOUNDARY-051", "BOUNDARY-057"]);
-  includesRules(violations, crossModuleRegularSource, ["DEPS-005"]);
+  assert.ok(!diagnosticsAt(violations, crossModuleRegularSource).some(({ ruleId }) => ruleId === "DEPS-005"),
+    "a one-way runtime dependency between module facades must not be reported as a file cycle");
   oneRule(violations, crossModuleLegacyDeepImport, "BOUNDARY-007");
   assert.deepEqual(diagnosticsAt(violations, assemblyImportsModule).map(({ ruleId }) => ruleId), [],
     "application assembly may import the module's single public entry");
@@ -396,7 +398,6 @@ try {
   assert.ok(applicationImplementation);
   assertions.push("server-layer-import-environment-and-entry-boundaries-enforced");
   assertions.push("cross-module-public-index-and-private-path-boundaries-enforced");
-  assertions.push("runtime-module-cycle-reported-by-DEPS-005");
 
   saveConfig((config) => { config.tooling.rules["BOUNDARY-051"] = false; });
   const disabledPublicEntryRule = command(["repo"], 1);
@@ -419,6 +420,7 @@ try {
       version: 1,
       registration: "explicit",
       entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
+      options: getDisabledHttpRuntimeOptions(),
       modules: { orders: "src/modules/orders/register-http.ts" },
       autoloadEntries: [],
       routes: [],

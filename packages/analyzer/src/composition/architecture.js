@@ -50,7 +50,7 @@ export function createSeedProject(input) {
 
 /** Render owner-local client files for the repository seed composer. */
 export function createClientSeedProject(input, connectedInventory) {
-  return project(input, operations, { compose: false, connectedInventory });
+  return project(input, operations, { compose: false, connectedInventory, allowEmptyFeatures: true });
 }
 
 export function createSeedDesignFromPreset(id, overrides) {

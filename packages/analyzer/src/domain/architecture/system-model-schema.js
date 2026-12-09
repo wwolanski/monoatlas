@@ -1,5 +1,3 @@
-import { systemRuntimePluginIds } from "#src/domain/architecture/system-seed.js";
-
 const object = (properties, extra = {}) => ({
   type: "object",
   additionalProperties: false,
@@ -7,7 +5,6 @@ const object = (properties, extra = {}) => ({
   properties,
   ...extra,
 });
-
 const text = { type: "string", minLength: 1 };
 const id = { type: "string", pattern: "^[a-z][a-z0-9-]*$" };
 const jsIdentifier = { type: "string", pattern: "^[$A-Z_a-z][$A-Z_a-z0-9]*$" };
@@ -46,7 +43,7 @@ const operationSchema = object({
 
 const consumerSchema = object({ owner: id, contract: id, publicEntry: text, version: semver });
 const artifactSchema = object({
-  owner: id,
+  owner: object({ kind: { enum: ["application", "package"] }, id }),
   path: repoPath,
   sources: { type: "array", minItems: 1, uniqueItems: true, items: repoPath },
   sourceFingerprint: { type: "string", pattern: "^sha256:[a-f0-9]{64}$" },
@@ -78,12 +75,4 @@ export const repositorySystemSchema = object({
   artifacts: record(artifactSchema),
   environment: environmentSchema,
   authentication: authenticationSchema,
-});
-
-const runtimePlugins = Object.fromEntries(systemRuntimePluginIds.map((id) => [id, { type: "boolean" }]));
-
-repositorySystemSchema.properties.scaffolding = object({
-  http: { enum: ["proxy", "cors"] },
-  persistence: { enum: ["memory", "postgres"] },
-  plugins: object(runtimePlugins, { required: systemRuntimePluginIds.filter((id) => id !== "openapi") }),
 });

@@ -4,7 +4,7 @@ export { materializeArchitecture, validateExplicitArchitecture } from "#src/doma
 export { materializeRepositoryConfig, repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
 export { validateArchitectureCatalog } from "#src/domain/architecture/validate-catalog.js";
 export { architectureConfigSchema } from "#src/domain/architecture/schema.js";
-export { repositoryModelConfigSchema as repositoryConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
+export { authoredRepositoryConfigSchema as repositoryConfigSchema } from "#src/domain/architecture/owner-architecture-config.js";
 export { getNodeInspection, resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
 export { importBoundaryPolicyCatalog, validateImportBoundaryCatalog, evaluateImportBoundaryPolicies } from "#src/domain/architecture/import-boundary-policies.js";
 export { resolveArchitectureImportModel } from "#src/domain/architecture/import-model.js";
@@ -34,21 +34,25 @@ export { applicationCatalog, applicationsConfigSchema, normalizeApplications, re
 
 export { normalizeSeedSelection, normalizeScaffolding } from "#src/domain/architecture/scaffolding.js";
 export { getSeedPresets } from "#src/application/seed/seed-presets.js";
+export { authoredRepositoryConfigSchema, authorOwnerArchitecture, authorRepositoryConfiguration, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+export { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
 export { repositoryModelCatalog, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
 export { repositoryModelConfigSchema } from "#src/domain/architecture/repository-model-schema.js";
+export { architectureConfigSchemas } from "#src/domain/architecture/repository-model-schema.js";
 export { createServerArchitecture, serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
 export { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
+export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
 export { createServerSeedDesign, createServerSeedProject } from "#src/composition/server-seed.js";
 export { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 export { createSystemSeedProject, createSystemIntegrationPlan } from "#src/composition/system-seed.js";
 export { default as systemIntegrationCatalog } from "#src/domain/architecture/system-integration-catalog.json" with { type: "json" };
-export { createRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+export { createRepositoryDesign, isRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 export { configureInventoryReservationExample } from "#src/domain/architecture/inventory-reservation-system.js";
 export { createRepositorySeedProject } from "#src/composition/repository-seed.js";
 export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/domain/architecture/repository-review.js";
 export { compareAnalysisReports } from "#src/domain/architecture/analysis-comparison.js";
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
-export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference } from "#src/composition/repository-model.js";
+export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export { generatedTestSuite as createGeneratedTestingSuite } from "#src/infrastructure/generation/testing-system-seed.js";

@@ -11,7 +11,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { openRepositoryConfiguration, readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
+import { openRepositoryConfiguration, ownerArchitectureEntries, readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -37,9 +37,9 @@ test("creates, edits, renames, resets and removes isolated browser projects", as
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const href = await repositoryDesignExportLink(page).getAttribute("href");
   const source = decodeURIComponent(href!.split(",")[1]);
-  const { config } = readRepositoryDesign(source);
-  expect(Object.keys(config.workspaces)).toEqual(["register"]);
-  expect(config.applications.register.units).toEqual(["sales"]);
+  const { document } = readRepositoryDesign(source);
+  expect(Object.keys(document.config.workspaces)).toEqual(["register"]);
+  expect(Object.keys(ownerArchitectureEntries(document.config.applications.register, "features"))).toEqual(["sales"]);
 
   const editor = await openRepositoryConfiguration(page);
   await editor.fill("{ unfinished");
@@ -68,9 +68,9 @@ test("creates, edits, renames, resets and removes isolated browser projects", as
   await expect(page.getByRole("heading", { name: "Choose how to begin" })).toBeVisible();
   await page.getByRole("button", { name: /POS\/WMS full-system example/ }).click();
   const example = await repositoryDesignExportLink(page).getAttribute("href");
-  const posWms = readRepositoryDesign(decodeURIComponent(example!.split(",")[1])).config;
-  expect(posWms.applications.client.units).toContain("checkout");
-  expect(posWms.applications.api.units).toContain("inventory");
+  const posWms = readRepositoryDesign(decodeURIComponent(example!.split(",")[1])).document.config;
+  expect(Object.keys(ownerArchitectureEntries(posWms.applications.client, "features"))).toContain("checkout");
+  expect(Object.keys(ownerArchitectureEntries(posWms.applications.api, "modules"))).toContain("inventory");
   expect(Object.keys(posWms.packages)).toContain("contracts");
 
   await page.getByRole("button", { name: "Seed output", exact: true }).click();

@@ -61,7 +61,7 @@ describe("server repository inspection", () => {
       apiVersion: "repoatlas.server-architecture-options/v1",
       options: {
         scope: { kind: "business-unit", applicationId: "api", unitId: "orders" },
-        choices: [expect.objectContaining({ id: "portsAndAdapters", current: true, source: "architecture" })],
+        choices: [expect.objectContaining({ id: "ports-and-adapters", current: true, source: "architecture" })],
       },
       context: { role: "application", module: "application" },
     });
@@ -70,6 +70,12 @@ describe("server repository inspection", () => {
       expect.objectContaining({ value: true, source: "architecture", ruleApplications: expect.any(Array) }),
     ]));
     expect(inspection.options.controls).toEqual(inspection.ruleApplications);
+    expect(inspection.ownerChoices.apiVersion).toBe("repoatlas.owner-architecture-choices/v1");
+    expect(inspection.ownerChoices.choices.find(({ id }) => id === "ports-and-adapters")).toMatchObject({
+      kind: "extension", value: true,
+      owner: { kind: "business-unit", applicationId: "api", unitId: "orders" },
+      path: "applications.api.architecture.modules.orders.extensions.ports-and-adapters",
+    });
     expect(inspection.server.requirements).toEqual(app.ruleApplications);
     expect(inspection.server.effects).toEqual(expect.arrayContaining([
       expect.objectContaining({

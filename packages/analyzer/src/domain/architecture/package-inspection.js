@@ -9,9 +9,9 @@ const layerRules = {
   composition: [],
 };
 
-/** Project observed package ownership without inventing feature choices or execution. */
+/** Project package ownership, policy effects, and the actual scope of role observations. */
 export function inspectPackageContext(packageContext, policies = []) {
-  const { name, path, role, boundary, enabled, enforcePublicImports, allowedDependencies } = packageContext;
+  const { name, path, role, boundary, enabled, enforcePublicImports, allowedDependencies, roleResolution = null } = packageContext;
   const relevant = enabled ? policies.filter((policy) => policy.checks.every((check) => check.kind === "review") &&
     policy.origins.some((origin) => origin.kind === "blueprint") &&
     (policy.modules.includes(role) || policy.nodeIds?.includes(`feature.${role}`)))
@@ -29,5 +29,5 @@ export function inspectPackageContext(packageContext, policies = []) {
   const context = getNodeInspection(node, [], relevant);
   if (enabled) context.reviews.push({ id: "package-consumer-contract", label: "Package consumer contract review",
     description: "Keep the package manifest's public entries aligned with actual consumers. Test root and supported subpath imports from an installed consumer; keep implementation private. Export resolution does not prove runtime behavior or compatibility." });
-  return { node, context };
+  return { node, context, roleResolution };
 }

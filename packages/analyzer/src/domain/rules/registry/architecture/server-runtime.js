@@ -93,7 +93,7 @@ export const serverRuntimeMessages = Object.fromEntries(definitions.map(([
   code, summary, reason, fix, subject, parameters, field,
 ]) => {
   const mechanism = code.startsWith("SCHEDULE-") ? "schedule" : "workers";
-  const configPath = `applications.<id>.architecture.${mechanism}`;
+  const configPath = `applications.<id>.architecture.extensions.${mechanism}`;
   return [code, defineMessage({
     code, summary, reason, fix, subject,
     capability: `architecture.server.${code.toLowerCase()}`,

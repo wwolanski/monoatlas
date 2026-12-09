@@ -329,12 +329,12 @@ describe("repoatlas CLI", () => {
       applications: { defaultclient: {
         workspaceId: "defaultclient",
         profile: { id: "react-client", version: 1 },
-        units: ["orders"],
-        architecture: { version: 2 },
+        architecture: { version: 2, features: { orders: expect.any(Object) } },
       } },
       packages: {},
       unmanaged: {},
     });
+    expect(proposal.configCandidate.applications.defaultclient).not.toHaveProperty("units");
     expect(proposal.configCandidate).not.toHaveProperty("configVersion");
     expect(proposal.candidateStatus).toBe("proposed");
     expect(snapshot(root)).toEqual(before);

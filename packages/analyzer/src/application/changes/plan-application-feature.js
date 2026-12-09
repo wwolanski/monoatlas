@@ -145,8 +145,8 @@ export function planApplicationFeature(input = {}, operations) {
     "Review this application policy change separately from feature creation. The plan does not authorize weakening enforcement.");
 
   const targetApplication = context.target.applications[applicationId];
-  targetApplication.units = [...targetApplication.units, input.change.feature];
   targetApplication.architecture = proposed.architecture;
+  targetApplication.units = Object.keys(proposed.architecture.features ?? {}).sort();
   targetApplication.rules = proposed.rules;
 
   context.operations.push(...work.operations);

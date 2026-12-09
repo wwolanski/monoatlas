@@ -132,6 +132,117 @@ describe("collectFastifyFacts", () => {
     expect(facts.errors).toEqual([]);
   });
 
+  it("collects a direct limiter import and preserves dynamic limiter options as unknown", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import limit from "@fastify/rate-limit";
+      export function buildApp() {
+        const app = Fastify();
+        app.register(limit, { max: 42, timeWindow: 30000, errorResponseBuilder: () => ({ statusCode: 429 }) });
+        return app;
+      }
+    `);
+    const dynamic = write(root, "apps/api/src/app/assembly/dynamic.ts", `
+      import Fastify from "fastify";
+      import limit from "@fastify/rate-limit";
+      export function buildApp() {
+        const app = Fastify();
+        app.register(limit, { max: process.env.LIMIT, timeWindow: 30000 });
+        return app;
+      }
+    `);
+
+    const facts = collect(root, [assembly]);
+    expect(facts.options.filter(({ reachable }) => reachable)).toContainEqual(expect.objectContaining({
+      path: assembly, plugin: "@fastify/rate-limit", reachable: true, scope: "application",
+      optionsKnown: true, options: { max: 42, timeWindow: 30000 }, optionsUnknownFields: ["errorResponseBuilder"],
+    }));
+    expect(facts.errors).toEqual([]);
+
+    const dynamicApp = app();
+    dynamicApp.architecture.fastify.entry.file = "src/app/assembly/dynamic.ts";
+    const dynamicFacts = collect(root, [dynamic], dynamicApp);
+    expect(dynamicFacts.options).toContainEqual(expect.objectContaining({
+      optionsKnown: true, options: { max: { $env: "LIMIT" }, timeWindow: 30000 },
+    }));
+  });
+
+  it("resolves generated injected-environment aliases for CORS and JWT", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import cors from "@fastify/cors";
+      import jwt from "@fastify/jwt";
+      export function buildApp(options: { environment?: NodeJS.ProcessEnv } = {}) {
+        const app = Fastify();
+        const environment = options.environment ?? process.env;
+        const allowedOrigin = environment.CUSTOM_CORS_ORIGIN;
+        if (typeof allowedOrigin !== "string" || allowedOrigin.length === 0) throw new TypeError("origin required");
+        const jwtSecret = environment.CUSTOM_JWT_SECRET;
+        app.register(cors, { origin: allowedOrigin, credentials: true });
+        app.addHook("onRequest", async (request, reply) => {
+          if (request.headers.origin !== undefined && request.headers.origin !== allowedOrigin) {
+            return reply.code(403).send({ code: "CORS_ORIGIN_DENIED" });
+          }
+        });
+        app.register(jwt, { secret: jwtSecret });
+        return app;
+      }
+    `);
+    const application = app();
+    application.architecture.fastify.options = {
+      cors: { origin: { env: "CUSTOM_CORS_ORIGIN" }, credentials: true, rejectInvalidOrigin: true },
+      jwt: { secretEnv: "CUSTOM_JWT_SECRET" },
+    };
+    const facts = collect(root, [assembly], application);
+    expect(facts.options).toContainEqual(expect.objectContaining({ plugin: "@fastify/cors",
+      options: { origin: { $env: "CUSTOM_CORS_ORIGIN" }, credentials: true }, optionsKnown: true }));
+    expect(facts.options).toContainEqual(expect.objectContaining({ plugin: "@fastify/jwt",
+      options: { secret: { $env: "CUSTOM_JWT_SECRET" } }, optionsKnown: true }));
+    expect(facts.corsGuards).toContainEqual(expect.objectContaining({
+      path: assembly, origin: { $env: "CUSTOM_CORS_ORIGIN" }, originKnown: true, statusCode: 403, reachable: true,
+    }));
+    const evaluated = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-019");
+    expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toContain("HTTP-019");
+  });
+
+  it("checks Fastify request logging and declared redaction paths", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export function buildApp(options: { logger?: object; environment?: NodeJS.ProcessEnv; bodyLimit?: number } = {}) {
+        const environment = options.environment ?? process.env;
+        const configuredLogger = options.logger && typeof options.logger === "object" ? options.logger : {};
+        const logger = {
+          ...configuredLogger,
+          level: environment.LOG_LEVEL ?? configuredLogger.level ?? "info",
+          redact: { paths: ["req.headers.authorization", "req.headers.cookie"], censor: "[Redacted]" },
+        };
+        const app = Fastify({ bodyLimit: options.bodyLimit, logger, ajv: { customOptions: { removeAdditional: false } } });
+        return app;
+      }
+    `);
+    const application = app();
+    application.architecture.fastify.version = 1;
+    application.architecture.logging = { requests: true, redact: ["req.headers.authorization", "req.headers.cookie"] };
+    const facts = collect(root, [assembly], application);
+    expect(facts.logging).toContainEqual(expect.objectContaining({
+      path: assembly, reachable: true, loggerKnown: true,
+      logger: { redact: { paths: ["req.headers.authorization", "req.headers.cookie"], censor: "[Redacted]" } },
+      loggerUnknownFields: ["logger.*", "logger.!redact", "logger.level"],
+    }));
+    const evaluated = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    expect(evaluated.findings.map(({ ruleId }) => ruleId)).not.toEqual(expect.arrayContaining(["HTTP-034", "HTTP-035"]));
+    expect(evaluated.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toEqual(expect.arrayContaining(["HTTP-034", "HTTP-035"]));
+    const disabled = evaluateFastifyArchitecture({ application, files: [assembly], facts: {
+      ...facts, logging: [{ ...facts.logging[0], logger: false }],
+    } });
+    expect(disabled.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-034");
+    expect(disabled.unknown.flatMap(({ ruleIds }) => ruleIds)).toContain("HTTP-035");
+  });
+
   it("models Fastify automatic HEAD exposure only when its constructor origin and options are known", () => {
     const root = repository();
     const assembly = write(root, "apps/api/src/app/assembly/index.ts", `

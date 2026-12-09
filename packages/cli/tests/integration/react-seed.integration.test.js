@@ -35,7 +35,8 @@ it("discovers, previews and generates the default React project", async () => {
   expect(result.seed.design.paths).toMatchObject({ source: "client/src", features: "client/src/features" });
   expect(result.seed.projection.map(({ path }) => path)).toContain("client/src/app/main.ts");
   expect(output.at(-1)).toContain("npm run dev");
-  expect(result.seed.design.runtime).toBe("react-vite");
+  expect(result.seed.design.apiVersion).toBe("repoatlas.seed-design/v2");
+  expect(result.seed.design).not.toHaveProperty("runtime");
 });
 
 it.each([

@@ -1,4 +1,4 @@
-import { compareArchitectureTransitions, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureTransitions, inspectRepositoryModelPath, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { useContext } from "react";
 import { useStore } from "zustand";
@@ -102,6 +102,12 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const [repositoryScope, setRepositoryScope] = useState(false);
   const panelOwner = repositoryScope ? undefined : activeOwner;
   const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
+  const serverOptions = useMemo(() => {
+    if (!panelApplication?.server) return undefined;
+    const inspection = inspectRepositoryModelPath(repository.config, panelApplication.root);
+    return inspection.options?.apiVersion === "repoatlas.server-architecture-options/v1"
+      ? inspection.options : undefined;
+  }, [repository.config, panelApplication]);
   const testOwner = !panelOwner ? "repository" : panelOwner.kind === "unmanaged" ? null
     : panelOwner.kind === "package" ? `package:${panelOwner.id}` as const
     : panelOwner.kind === "technical" ? `technical:${panelOwner.id}` as const : `application:${panelOwner.id}` as const;
@@ -129,7 +135,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
       <OwnerConfiguration key={panelOwner?.kind === "node-server" ? panelOwner.root : panelOwner?.kind ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
-        serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit } : undefined}
+        serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit, config: repository.config, options: serverOptions } : undefined}
         hasChoices={Boolean(repository.inspection.options)}
         unitControl={panelApplication && panelApplication.units.length > 1 && repository.inspection.unitId &&
           <ConfigurationUnitSwitcher kind={panelApplication.profile.id === "node-server" ? "module" : "feature"} active={repository.inspection.unitId}

@@ -86,6 +86,420 @@
         }
       },
       {
+        "id": "backend-adapter-privacy",
+        "label": "Private backend adapters",
+        "description": "Backend transport and API adapters stay in feature infrastructure. Application and UI code depend on contracts and do not expose concrete adapters.",
+        "policy": "backend-privacy",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "backend-integration",
+        "subject": "feature-backend-adapter",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "backend-integration",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "operations": {
+            "source": "decision",
+            "id": "api-operations",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "contracts": {
+            "source": "decision",
+            "id": "api-contracts",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "behavior-review",
+            "description": "The import boundary does not prove that adapters implement the intended application contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-004",
+            "evidence": "application-to-infrastructure-imports",
+            "limitations": "Recognizes configured static module dependencies; computed or dynamic loading may require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
+        "id": "backend-ui-adapter-privacy",
+        "label": "Private backend adapters — UI",
+        "description": "Backend transport and API adapters stay in feature infrastructure. Application and UI code depend on contracts and do not expose concrete adapters.",
+        "policy": "backend-privacy",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "backend-integration",
+        "subject": "feature-backend-adapter",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "backend-integration",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "operations": {
+            "source": "decision",
+            "id": "api-operations",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "contracts": {
+            "source": "decision",
+            "id": "api-contracts",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "behavior-review",
+            "description": "The import boundary does not prove that adapters implement the intended application contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-006",
+            "evidence": "ui-to-infrastructure-imports",
+            "limitations": "Recognizes configured static module dependencies; computed or dynamic loading may require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
+        "id": "backend-public-api-privacy",
+        "label": "Private backend adapters — public API",
+        "description": "Backend transport and API adapters stay in feature infrastructure. Application and UI code depend on contracts and do not expose concrete adapters.",
+        "policy": "backend-privacy",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "backend-integration",
+        "subject": "feature-backend-adapter",
+        "area": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "targets": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "backend-integration",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "operations": {
+            "source": "decision",
+            "id": "api-operations",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "contracts": {
+            "source": "decision",
+            "id": "api-contracts",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "behavior-review",
+            "description": "The import boundary does not prove that adapters implement the intended application contract."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "API-001",
+            "evidence": "public-infrastructure-exports",
+            "limitations": "Checks recognized public exports and does not determine whether an application contract is semantically complete."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
+        "id": "remote-cache-privacy",
+        "label": "Private remote cache",
+        "description": "Remote cache and query adapters stay within feature infrastructure. Application and UI code consume injected contracts.",
+        "policy": "cache-ownership",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "server-cache",
+        "subject": "feature-remote-cache",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "server-cache",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "library": {
+            "source": "decision",
+            "id": "server-cache-library",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "invalidation": {
+            "source": "decision",
+            "id": "cache-invalidation",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "cache-behavior-review",
+            "description": "Static boundaries do not establish cache keys, freshness, invalidation behavior or event delivery."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-004",
+            "evidence": "application-to-infrastructure-imports",
+            "limitations": "Recognizes configured static module dependencies; computed or dynamic loading may require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
+        "id": "remote-cache-ui-privacy",
+        "label": "Private remote cache — UI",
+        "description": "Remote cache and query adapters stay within feature infrastructure. Application and UI code consume injected contracts.",
+        "policy": "cache-ownership",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "server-cache",
+        "subject": "feature-remote-cache",
+        "area": {
+          "role": [
+            "ui"
+          ]
+        },
+        "targets": {
+          "role": [
+            "ui"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "server-cache",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "library": {
+            "source": "decision",
+            "id": "server-cache-library",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "invalidation": {
+            "source": "decision",
+            "id": "cache-invalidation",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "cache-behavior-review",
+            "description": "Static boundaries do not establish cache keys, freshness, invalidation behavior or event delivery."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-006",
+            "evidence": "ui-to-infrastructure-imports",
+            "limitations": "Recognizes configured static module dependencies; computed or dynamic loading may require review."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
+        "id": "remote-cache-public-api-privacy",
+        "label": "Private remote cache — public API",
+        "description": "Remote cache and query adapters stay within feature infrastructure. Application and UI code consume injected contracts.",
+        "policy": "cache-ownership",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "server-cache",
+        "subject": "feature-remote-cache",
+        "area": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "targets": {
+          "role": [
+            "entrypoint"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "server-cache",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          },
+          "library": {
+            "source": "decision",
+            "id": "server-cache-library",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          },
+          "invalidation": {
+            "source": "decision",
+            "id": "cache-invalidation",
+            "influence": "scope",
+            "purposes": [
+              "parameterization"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "recognized-boundary",
+            "description": "The effect identifies application and UI responsibilities from the resolved feature architecture. Import facts are evaluated separately by the rule executors."
+          },
+          {
+            "id": "cache-behavior-review",
+            "description": "Static boundaries do not establish cache keys, freshness, invalidation behavior or event delivery."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "API-001",
+            "evidence": "public-infrastructure-exports",
+            "limitations": "Checks recognized public exports and does not determine whether an application contract is semantically complete."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The feature boundary and decisions are resolved from the catalog; source recognition and execution remain separate."
+        }
+      },
+      {
         "id": "ui-model-placement",
         "label": "Presentation model placement",
         "description": "Pure presentation files follow independently selected model, mapper and formatter boundaries; classification does not prove semantic purity.",
@@ -7801,7 +8215,9 @@
           "name": "StockReservationScreen",
           "runtimeView": true,
           "targetNodeId": "feature.example.inventory-reservation.composition",
-          "requires": ["ports-and-adapters"]
+          "requires": [
+            "ports-and-adapters"
+          ]
         }
       ],
       "description": "Reserve a positive quantity from available warehouse stock using a pure domain operation.",
@@ -7961,9 +8377,7 @@
           "exampleSet": "injected-operation",
           "templateId": "seed.example.injected-operation.memory-adapter",
           "templateVersion": 1,
-          "requires": [
-            "ports-and-adapters"
-          ]
+          "requires": ["ports-and-adapters"]
         },
         {
           "path": "{application}/ports/_injected-operation.types.example.ts",

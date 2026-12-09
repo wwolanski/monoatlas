@@ -58,10 +58,14 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const routes = [];
   const registrations = [];
   const lifecycle = [];
+  const optionRegistrations = [];
+  const corsGuards = [];
+  const loggingConfigurations = [];
   const unknown = [];
   const errors = [];
   if (typeof root !== "string" || !Array.isArray(files) || !application || typeof application !== "object") {
-    return { routes, registrations, lifecycle, unknown, errors: [{ path: "", message: "A repository root, file path array, and resolved application are required." }] };
+    return { routes, registrations, lifecycle, options: optionRegistrations, corsGuards, logging: loggingConfigurations,
+      unknown, errors: [{ path: "", message: "A repository root, file path array, and resolved application are required." }] };
   }
 
   const repositoryRoot = path.resolve(root);
@@ -75,6 +79,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const routeKeys = new Set();
   const manualHeadRoutes = new Set();
   const registrationKeys = new Set();
+  const optionKeys = new Set();
   const lifecycleKeys = new Set();
   const workspaceImports = new Map();
   for (const edge of graph?.edges ?? []) {
@@ -442,6 +447,92 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return { known: false };
   }
 
+  function staticOptionValue(node, state) {
+    node = unwrap(node);
+    if (!node) return { known: false };
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (binding?.kind === "value") return staticOptionValue(binding.node, { ...state, file: binding.file, env: binding.env });
+      if (binding?.kind === "declaration") {
+        const expression = declarationExpression(binding.node);
+        return expression ? staticOptionValue(expression, { ...state, file: binding.file }) : { known: false };
+      }
+    }
+    if (ts.isPropertyAccessExpression(node) && isEnvironmentObject(node.expression, state)) {
+      return { known: true, value: { $env: node.name.text } };
+    }
+    if (ts.isElementAccessExpression(node) && isEnvironmentObject(node.expression, state)) {
+      const key = staticValue(node.argumentExpression, state);
+      return key.known && typeof key.value === "string" ? { known: true, value: { $env: key.value } } : { known: false };
+    }
+    if (ts.isObjectLiteralExpression(node)) {
+      const value = {};
+      const unknownFields = [];
+      let unknownSpread = false;
+      const overriddenAfterUnknownSpread = new Set();
+      for (const property of node.properties) {
+        if (ts.isSpreadAssignment(property)) {
+          const spread = staticOptionValue(property.expression, state);
+          if (!spread.known || !spread.value || typeof spread.value !== "object" || Array.isArray(spread.value)) {
+            unknownSpread = true;
+            overriddenAfterUnknownSpread.clear();
+            continue;
+          }
+          Object.assign(value, spread.value);
+          unknownFields.push(...(spread.unknownFields ?? []));
+          continue;
+        }
+        const key = propertyName(property.name);
+        if (key === null) return { known: false };
+        const expression = ts.isPropertyAssignment(property) ? property.initializer
+          : ts.isShorthandPropertyAssignment(property) ? property.name : null;
+        if (!expression) return { known: false };
+        const item = staticOptionValue(expression, state);
+        if (!item.known) {
+          unknownFields.push(key);
+          overriddenAfterUnknownSpread.delete(key);
+          continue;
+        }
+        value[key] = item.value;
+        if (unknownSpread) overriddenAfterUnknownSpread.add(key);
+        unknownFields.push(...(item.unknownFields ?? []).map((field) => `${key}.${field}`));
+      }
+      return { known: true, value, unknownFields: [
+        ...(unknownSpread ? ["*"] : []),
+        ...[...overriddenAfterUnknownSpread].map((key) => `!${key}`),
+        ...unknownFields,
+      ] };
+    }
+    return staticValue(node, state);
+  }
+
+  function isProcessEnvironment(node, state) {
+    node = unwrap(node);
+    return ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) &&
+      node.expression.text === "process" && state.env.get("process") === undefined && node.name.text === "env";
+  }
+
+  function isEnvironmentObject(node, state, seen = new Set()) {
+    node = unwrap(node);
+    if (isProcessEnvironment(node, state)) return true;
+    if (ts.isIdentifier(node)) {
+      const binding = state.env.get(node.text);
+      if (!binding || (binding.kind !== "declaration" && binding.kind !== "value")) return false;
+      const key = `${binding.file}:${node.text}:${binding.node.pos}`;
+      if (seen.has(key)) return false;
+      const next = new Set(seen).add(key);
+      const initializer = binding.kind === "declaration" ? declarationExpression(binding.node) : binding.node;
+      return initializer ? isEnvironmentObject(initializer, { ...state, file: binding.file,
+        env: binding.env ?? state.env }, next) : false;
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+      // An injected environment object and process.env expose the same named keys.
+      // Preserve the key's source name without trying to evaluate either runtime value.
+      return isProcessEnvironment(node.right, state);
+    }
+    return false;
+  }
+
   function declarationExpression(node) {
     if (ts.isVariableDeclaration(node)) return node.initializer ? unwrap(node.initializer) : null;
     if (ts.isExportAssignment(node)) return unwrap(node.expression);
@@ -760,7 +851,13 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const serverLocation = Array.isArray(application.units) && application.roles && application.architecture
       ? resolveServerLocation(application, location.path)
       : null;
+    const handler = node.arguments[2] && ts.isFunctionLike(unwrap(node.arguments[2])) ? unwrap(node.arguments[2])
+      : options ? propertyExpression(options, "handler", state).node : null;
+    const handlerReturnsSwagger = handler
+      ? handler.getText().includes(".swagger(") ? true : false
+      : null;
     const row = { ...location, method, url, reachable, ...(synthetic ? { synthetic: true } : {}),
+      ...(handlerReturnsSwagger === null ? {} : { handlerReturnsSwagger }),
       schema: routeSchema(options, state, node),
       owner: structuredClone(serverLocation?.unit?.owner ?? application.owner ??
         { kind: "application", applicationId: application.id, workspaceId: application.workspaceId }) };
@@ -940,6 +1037,33 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const pluginExpr = args[0];
     const options = args[1];
     if (processGeneratedAutoload(call, state, receiver)) return;
+    const binding = expressionBinding(pluginExpr, state);
+    const optionRuleIds = {
+      "@fastify/rate-limit": ["HTTP-013", "HTTP-014", "HTTP-015"],
+      "@fastify/cors": ["HTTP-016", "HTTP-017", "HTTP-018"],
+      "@fastify/helmet": ["HTTP-020"],
+      "@fastify/multipart": ["HTTP-021", "HTTP-022", "HTTP-023", "HTTP-024", "HTTP-025", "HTTP-026", "HTTP-027", "HTTP-028"],
+      "@fastify/jwt": ["HTTP-030", "HTTP-031"],
+      "@fastify/swagger": ["HTTP-032"],
+    };
+    const optionRuleSet = optionRuleIds[binding?.specifier];
+    if (optionRuleSet && binding.name !== "default") {
+      emitUnknown(state.file, call, `The ${binding.specifier} export is outside the recognized default export form.`, optionRuleSet, state.context.reachable);
+      return;
+    }
+    if (optionRuleSet && binding.name === "default") {
+      const location = sourceLocation(state.file, call);
+      const config = options ? staticOptionValue(options, state) : { known: true, value: {} };
+      const row = { ...location, plugin: binding.specifier, reachable: state.context.reachable,
+        scope: state.context.scope, options: config.known ? config.value : null, optionsKnown: config.known,
+        optionsUnknownFields: config.unknownFields ?? [] };
+      const key = `${row.path}:${row.line}:${row.column}:${row.scope}:${JSON.stringify(row.options)}`;
+      if (!optionKeys.has(key)) { optionKeys.add(key); optionRegistrations.push(row); }
+      if (!config.known || !config.value || typeof config.value !== "object") {
+        emitUnknown(state.file, call, `${binding.specifier} options are dynamic or cannot be resolved.`, optionRuleSet, state.context.reachable);
+      }
+      return;
+    }
     const prefix = staticPrefix(options, state);
     const plugin = functionFromExpression(pluginExpr, state);
     if (!plugin || plugin.unresolvedExport) {
@@ -1000,6 +1124,35 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (!lifecycleKeys.has(key)) { lifecycleKeys.add(key); lifecycle.push({ ...location, kind: "signal", signal: signal.value, reachable }); }
     }
     return true;
+  }
+
+  function corsGuardCall(call, state) {
+    const hook = staticValue(call.arguments[0], state);
+    if (!hook.known || hook.value !== "onRequest") return;
+    const handler = unwrap(call.arguments[1]);
+    if (!handler || !ts.isFunctionLike(handler)) return;
+    const source = handler.getText();
+    if (!source.includes("request.headers.origin") || !source.includes("!==")) return;
+    const declaration = [];
+    const allowedOriginReferences = [];
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "allowedOrigin" && node.initializer) {
+        declaration.push(staticOptionValue(node.initializer, state));
+      }
+      if (ts.isIdentifier(node) && node.text === "allowedOrigin") allowedOriginReferences.push(node);
+      ts.forEachChild(node, visit);
+    };
+    visit(handler);
+    const origin = declaration.length === 1 ? declaration[0]
+      : declaration.length === 0 && allowedOriginReferences.length ? staticOptionValue(allowedOriginReferences.at(-1), state)
+        : { known: false };
+    const statusCode = Number(source.match(/reply\.code\((\d+)\)/)?.[1]);
+    const row = { ...sourceLocation(state.file, call), reachable: state.context.reachable, scope: state.context.scope,
+      origin: origin.known ? origin.value : null, originKnown: origin.known, statusCode };
+    corsGuards.push(row);
+    if (!origin.known || !Number.isInteger(statusCode)) {
+      emitUnknown(state.file, call, "The CORS origin guard value or rejection status could not be statically resolved.", ["HTTP-019"], state.context.reachable);
+    }
   }
 
   function routeCall(call, state, receiver, property) {
@@ -1095,7 +1248,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
           else if (!value.known || !id) emitUnknown(state.file, call, "A Fastify shared schema or its $id is dynamic.", ALL_SCHEMA_RULES, state.context.reachable);
           return;
         }
-        // Hooks and decorations are intentionally consumed only as scope boundaries here.
+        if (property === "addhook") { corsGuardCall(call, state); return; }
+        // Decorations are intentionally consumed only as scope boundaries here.
         if (["addhook", "decorate", "decoraterequest", "decoratereply"].includes(property)) return;
       }
       if (receiver?.kind === "method" && receiver.method === "register") {
@@ -1213,6 +1367,23 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (binding?.kind === "instance") {
         binding = { ...binding, scope: state.scope, schemas: state.context.schemas };
         if (state.context.isEntry) state.context.roots.add(binding);
+        const constructor = findFastifyConstructor(valueNode, state);
+        if (constructor) {
+          const configuration = constructor.arguments[0]
+            ? staticOptionValue(constructor.arguments[0], state) : { known: true, value: {} };
+          const unknownLogger = configuration.unknownFields?.includes("logger") ?? false;
+          const logger = configuration.value?.logger;
+          const row = { path: relative(state.file), ...sourceLocation(state.file, constructor),
+            scope: state.context.scope, reachable: state.context.reachable,
+            loggerKnown: configuration.known && !unknownLogger,
+            logger: logger === undefined ? true : logger,
+            loggerUnknownFields: configuration.unknownFields?.filter((field) => field === "logger" || field.startsWith("logger.")) ?? [],
+          };
+          const key = `${row.path}:${row.line}:${row.column}:${row.scope}:${JSON.stringify(row.logger)}`;
+          if (!loggingConfigurations.some((entry) => `${entry.path}:${entry.line}:${entry.column}:${entry.scope}:${JSON.stringify(entry.logger)}` === key)) {
+            loggingConfigurations.push(row);
+          }
+        }
       }
       if (binding?.kind === "fastify-factory" && valueNode) binding = { kind: "value", file: state.file, node: valueNode, env: state.env };
       if (!binding && valueNode && (ts.isArrowFunction(valueNode) || ts.isFunctionExpression(valueNode))) binding = { kind: "plugin", file: state.file, node: valueNode, name };
@@ -1229,6 +1400,20 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         if (child) walkFunction(valueNode, child);
       }
     }
+  }
+
+  function findFastifyConstructor(node, state) {
+    let result = null;
+    const visit = (candidate) => {
+      if (result) return;
+      if (ts.isCallExpression(candidate) && expressionBinding(candidate.expression, state)?.kind === "fastify-factory") {
+        result = candidate;
+        return;
+      }
+      ts.forEachChild(candidate, visit);
+    };
+    if (node) visit(node);
+    return result;
   }
 
   function walkBlock(block, state) {
@@ -1533,6 +1718,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const inputs = includeInputs ? [...sourceCache].map(([file, record]) => ({
     path: relative(file), fingerprint: record?.fingerprint ?? null,
   })).sort((a, b) => a.path.localeCompare(b.path)) : undefined;
-  return { routes, registrations, lifecycle, unknown, errors, entryObserved: entryFunction !== null,
+  return { routes, registrations, lifecycle, options: optionRegistrations, corsGuards, logging: loggingConfigurations,
+    unknown, errors, entryObserved: entryFunction !== null,
     ...(inputs ? { inputs } : {}) };
 }

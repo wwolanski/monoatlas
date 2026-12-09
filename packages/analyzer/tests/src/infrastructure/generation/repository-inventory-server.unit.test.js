@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { createServerHttp } from "#src/domain/architecture/server-runtime-config.js";
 import { createInventoryServerEntries } from "#src/infrastructure/generation/repository-inventory-server.js";
 
 const operations = {
@@ -17,9 +18,10 @@ const operations = {
 };
 
 function architecture(portsAndAdapters = true) {
+  const server = createServerArchitecture({ units: ["inventory"], portsAndAdapters, modules: { inventory: { storage: "memory" } } });
   return {
-    ...createServerArchitecture({ units: ["inventory"], portsAndAdapters }),
-    fastify: { routes: [
+    ...server,
+    fastify: { ...createServerHttp(server), routes: [
       { file: "src/modules/inventory/presentation/http/stock-availability.ts", method: "GET", url: operations["stock-availability"].path },
       { file: "src/modules/inventory/presentation/http/stock-reservation.ts", method: "POST", url: operations["stock-reservation"].path },
     ] },
@@ -77,6 +79,27 @@ describe("repository inventory server entries", () => {
 
     expect(facade).toContain('export { runtimeHandler0 as reconcileStock } from "./application/runtime-handlers.ts";');
     expect(facade).toContain('export { runtimeHandler1 as processReservation } from "./application/runtime-handlers.ts";');
+  });
+
+  it("protects inventory routes when JWT is explicitly configured", () => {
+    const configured = architecture();
+    configured.fastify.options.jwt = { secretEnv: "JWT_SECRET" };
+    const composition = entryAt(createInventoryServerEntries({ root: "apps/api", architecture: configured, operations }),
+      "apps/api/src/modules/inventory/composition/fastify-plugin.ts").content;
+
+    expect(composition).toContain("authenticatedInventoryScope");
+    expect(composition).toContain('scope.addHook("preHandler"');
+    expect(composition).toContain("await request.jwtVerify()");
+    expect(entryAt(createInventoryServerEntries({ root: "apps/api", architecture: configured, operations }),
+      operations["stock-availability"].source).content).toContain("401: errorResponse");
+  });
+
+  it("rejects PostgreSQL declarations because the stock example only generates memory storage", () => {
+    const configured = architecture();
+    configured.modules.inventory.storage = "postgres";
+
+    expect(() => createInventoryServerEntries({ root: "apps/api", architecture: configured, operations }))
+      .toThrow(/requires memory storage/);
   });
 
   it("rejects runtime handler names that collide with inventory public exports", () => {

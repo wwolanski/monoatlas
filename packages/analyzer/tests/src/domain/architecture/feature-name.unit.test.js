@@ -34,7 +34,7 @@ describe("feature-name contract", () => {
 
     expect(createReferenceArchitecture({ featureName: name }).nodes.some((node) => node.path.includes(`/features/${name}`))).toBe(true);
     expect(normalizeArchitecture({ version: 2, features: featureMap }).features).toHaveProperty(name);
-    expect(createSeedDesign({ featureNames: [name] }).featureNames).toEqual([name]);
+    expect(Object.keys(createSeedDesign({ featureNames: [name] }).architecture.features)).toEqual([name]);
     expect(compareArchitectureChange({
       contract: { architecture: { version: 2 } },
       change: { kind: "add-feature", feature: name },

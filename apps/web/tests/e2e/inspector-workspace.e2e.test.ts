@@ -130,7 +130,7 @@ test("follows a server rule from its module and switches to the package and repo
   await dialog.getByLabel("Files in workspace").selectOption("@root");
   await search.fill(".repoatlas/config.yaml");
   await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": false');
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"ports-and-adapters": false');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
   await ports.click();
   await expect(inspector.getByRole("button", { name: "application/ports/", exact: true })).toBeVisible();
@@ -197,7 +197,7 @@ test("previews the repository example while editing the client and API owners", 
   await dialog.getByLabel("Files in workspace").selectOption("@root");
   await dialog.getByLabel("Filter generated files", { exact: true }).fill(".repoatlas/config.yaml");
   await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
-  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"portsAndAdapters": true');
+  await expect(dialog.getByTestId("seed-content-preview")).toContainText('"ports-and-adapters": true');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
   await owner.selectOption("apps/api");

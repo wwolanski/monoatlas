@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { createSystemSeedDesign } from "@repoatlas/analyzer/architecture";
 import { loadConfig } from "@repoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -40,6 +41,48 @@ describe("architecture commands", () => {
     expect(reference.apiVersion).toBe("repoatlas.reference/v2");
     expect(reference.nodes.map((node) => node.path)).toContain("src/features/orders/infrastructure/api/dto");
     expect(fs.readdirSync(root)).toEqual([]);
+  });
+  it("prints the complete server profile schema and previews current system designs", async () => {
+    const root = temporaryRoot();
+    const schemaOutput = [];
+    const schema = await runRepoAtlas({ root, argv: ["decisions", "--schema", "--profile", "node-server"], write: (line) => schemaOutput.push(line) });
+    const parsedSchema = JSON.parse(schemaOutput[0]);
+    expect(schema.ok).toBe(true);
+    const httpSchema = parsedSchema.properties.extensions.properties.http.anyOf.find(({ type }) => type === "object");
+    expect(httpSchema.properties.decisions.required).toContain("rate-limit");
+    expect(httpSchema.properties.decisions.properties["rate-limit"].anyOf).toEqual(expect.any(Array));
+    const packageSchemaOutput = [];
+    const packageSchema = await runRepoAtlas({ root, argv: ["decisions", "--schema", "--profile", "package"], write: (line) => packageSchemaOutput.push(line) });
+    expect(packageSchema.ok).toBe(true);
+    expect(JSON.parse(packageSchemaOutput[0]).$schema).toBe("http://json-schema.org/draft-07/schema#");
+
+    const design = createSystemSeedDesign();
+    fs.writeFileSync(path.join(root, "system-design.json"), JSON.stringify(design));
+    const designPreview = await runRepoAtlas({ root, argv: ["seed", "--design", "system-design.json", "--dry-run"], write() {} });
+    expect(designPreview.ok).toBe(true);
+    expect(designPreview.seed.design.applications.api.architecture.extensions.http.decisions["rate-limit"]).toBeNull();
+    expect(fs.readdirSync(root)).toEqual(["system-design.json"]);
+
+    const seededRoot = temporaryRoot();
+    fs.writeFileSync(path.join(seededRoot, "system-design.json"), JSON.stringify(design));
+    const seeded = await runRepoAtlas({ root: seededRoot, argv: ["seed", "--design", "system-design.json"], write() {} });
+    expect(seeded.ok).toBe(true);
+    const proposal = await runRepoAtlas({ root: seededRoot, argv: ["config", "--proposal", "--full"], write() {} });
+    expect(proposal).toMatchObject({ apiVersion: "repoatlas.config-proposal/v1", ok: true, errors: [] });
+
+    const profileRoot = temporaryRoot();
+    const profilePreview = await runRepoAtlas({ root: profileRoot, argv: ["seed", "--profile", "full-system", "--dry-run"], write() {} });
+    expect(profilePreview.ok).toBe(true);
+    expect(profilePreview.seed.design.applications.api.architecture.extensions.http.decisions).toMatchObject({ "rate-limit": null, cors: null });
+    expect(fs.readdirSync(profileRoot)).toEqual([]);
+  });
+  it("rejects legacy system seed fields before writing", async () => {
+    const root = temporaryRoot();
+    const legacy = { ...createSystemSeedDesign(), http: "proxy", persistence: "memory", integrations: {} };
+    fs.writeFileSync(path.join(root, "legacy-design.json"), JSON.stringify(legacy));
+    await expect(runRepoAtlas({ root, argv: ["seed", "--design", "legacy-design.json", "--dry-run"], write() {} }))
+      .rejects.toThrow(/Legacy system seed fields are no longer supported/);
+    expect(fs.readdirSync(root)).toEqual(["legacy-design.json"]);
   });
   it("previews one feature preset without dropping sibling presets or configured feature extensions", async () => {
     const root = temporaryRoot();

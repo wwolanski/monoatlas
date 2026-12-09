@@ -97,20 +97,21 @@ function assertClean(result, phase) {
 function removeOptionalCommentOnlyStarters(design) {
   const sourceRoot = design.paths.source;
   const clientRoot = design.applications.client.root;
+  const featureNames = Object.keys(design.architecture.features);
   // This pilot completes the generated consumer, so discard only these optional stubs after proving they contain comments alone.
   const placeholders = [
     `${clientRoot}/src/app/providers/dependencies.ts`,
     `${clientRoot}/src/app/routes/routes.ts`,
     `${sourceRoot}/shared/domain/domain.ts`,
-    ...design.featureNames.flatMap((feature) => [
+    ...featureNames.flatMap((feature) => [
       `${sourceRoot}/features/${feature}/application/use-cases/use-cases.ts`,
       `${sourceRoot}/features/${feature}/composition/create-feature.ts`,
       `${sourceRoot}/features/${feature}/domain/model.ts`,
       `${sourceRoot}/features/${feature}/infrastructure/storage/storage.ts`,
       `${sourceRoot}/features/${feature}/ui/components/view-model.ts`,
     ]),
-    ...(design.featureNames.includes("orders") ? [`${sourceRoot}/features/orders/infrastructure/api/gateway.ts`] : []),
-    ...(design.featureNames.includes("filters") ? [`${sourceRoot}/features/filters/ui/state/store/state.ts`] : []),
+    ...(featureNames.includes("orders") ? [`${sourceRoot}/features/orders/infrastructure/api/gateway.ts`] : []),
+    ...(featureNames.includes("filters") ? [`${sourceRoot}/features/filters/ui/state/store/state.ts`] : []),
   ];
   const removed = [];
   for (const relativePath of placeholders) {
@@ -193,7 +194,7 @@ try {
   report.phases.seed = {
     installedAnalyzerEntry: path.relative(tooling, architectureEntry),
     installedCli: path.relative(tooling, installedCli),
-    featureNames: design.featureNames,
+    featureNames: Object.keys(design.architecture.features),
     selectedExamples: design.selection.examples,
     projectionEntries: seeded.projection?.entries?.length ?? seeded.projection?.files?.length ?? null,
     removedOptionalCommentOnlyStarters: removedOptionalPlaceholders,
@@ -357,7 +358,7 @@ try {
     disposition: "none observed in this generated consumer; coverage is limited to the recorded check and tests",
     evidence: {
       diagnosticCount: baselineCheck.diagnostics.length,
-      checkedFeatures: design.featureNames,
+      checkedFeatures: Object.keys(design.architecture.features),
       checkedLocalPackage: packageRoot,
       tests: [inventoryReservationTest, filtersStateTest, pilotBrowserTest],
     },

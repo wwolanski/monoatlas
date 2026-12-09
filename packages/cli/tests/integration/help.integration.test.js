@@ -276,6 +276,22 @@ describe("CLI help", () => {
     expect(await helpText(["plan", "request.json", "--help"])).toBe(await helpText(["plan", "--help"]));
   });
 
+  it("documents canonical owner architecture for server and package plan requests", async () => {
+    const addServer = await helpText(["plan", "add-server", "--help"]);
+    expect(addServer).toContain('"apiVersion": "repoatlas.server-seed-design/v2"');
+    expect(addServer).toContain('"extensions"');
+    expect(addServer).toContain('"http"');
+    const server = await helpText(["plan", "configure-server", "--help"]);
+    expect(server).toContain('"extensions"');
+    expect(server).toContain('"http"');
+    expect(server).toContain('"rate-limit"');
+    expect(server).toContain("canonical node-server owner architecture");
+    const pkg = await helpText(["plan", "configure-package", "--help"]);
+    expect(pkg).toContain('"package-policy"');
+    expect(pkg).toContain('"public-imports"');
+    expect(pkg).toContain('"allowed-dependencies"');
+  });
+
   it("rejects unknown help targets and extra help arguments with usage", async () => {
     await expect(helpText(["help", "unknown-command"])).rejects.toThrow(/Usage:.*help/i);
     await expect(helpText(["help", "seed", "extra"])).rejects.toThrow(/Usage:.*help/i);

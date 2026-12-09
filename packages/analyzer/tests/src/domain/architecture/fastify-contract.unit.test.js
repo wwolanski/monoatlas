@@ -91,7 +91,7 @@ describe("Fastify architecture contract", () => {
     })] });
     const applications = fastifyRuleApplications(app);
 
-    expect(fastifyRuleIds).toHaveLength(15);
+    expect(fastifyRuleIds).toHaveLength(38);
     for (const ruleId of ["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"]) {
       const entry = applications.find((candidate) => candidate.ruleId === ruleId);
       expect(entry).toMatchObject({
@@ -102,6 +102,12 @@ describe("Fastify architecture contract", () => {
       });
     }
     expect(applications.some((candidate) => candidate.ruleId === "HTTP-003" && candidate.repositoryOwner === "finance")).toBe(false);
+    const optionApplications = fastifyRuleApplications(application({ options: { rateLimit: { max: 42, timeWindowMs: 30000 } } }));
+    expect(optionApplications.filter(({ ruleId }) => ["HTTP-013", "HTTP-014", "HTTP-015"].includes(ruleId))).toEqual([
+      expect.objectContaining({ ruleId: "HTTP-013", paths: [`${root}/src/app/assembly/index.ts`], parameters: { activation: "rate-limit" } }),
+      expect.objectContaining({ ruleId: "HTTP-014", parameters: { activation: "rate-limit", max: 42 } }),
+      expect.objectContaining({ ruleId: "HTTP-015", parameters: { activation: "rate-limit", timeWindowMs: 30000 } }),
+    ]);
     expect(applications).toContainEqual(expect.objectContaining({
       ruleId: "HTTP-001", paths: [`${source}/modules/billing`], repositoryOwner: "finance",
     }));
@@ -128,6 +134,64 @@ describe("Fastify architecture contract", () => {
     delete app.architecture.fastify.routeCoverage;
     app.architecture.fastify.routes = [];
     expect(ids(evaluate(app, facts))).not.toContain("HTTP-012");
+  });
+
+  it("checks limiter registration, max and time window independently", () => {
+    const app = application({ options: { rateLimit: { max: 42, timeWindowMs: 30000 } } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const facts = { files: [factory], routes: [], registrations: [], lifecycle: [], options: [] };
+    expect(ids(evaluate(app, facts))).toContain("HTTP-013");
+
+    const wrong = evaluate(app, { ...facts, options: [{ path: factory, scope: "application", reachable: true,
+      plugin: "@fastify/rate-limit", optionsKnown: true, options: { max: 50, timeWindow: 60000 } }] });
+    expect(ids(wrong)).toEqual(expect.arrayContaining(["HTTP-014", "HTTP-015"]));
+    expect(ids(wrong)).not.toContain("HTTP-013");
+
+    const unresolved = evaluate(app, { ...facts, unknown: [{ path: factory, reachable: true,
+      ruleIds: ["HTTP-014", "HTTP-015"], reason: "dynamic options" }] });
+    expect(unresolved.unknown.map(({ ruleIds }) => ruleIds.flat())).toEqual(expect.arrayContaining([["HTTP-014"], ["HTTP-015"]]));
+    expect(ids(unresolved)).not.toContain("HTTP-013");
+  });
+
+  it("checks statically declared CORS, Helmet, multipart and JWT plugin parameters", () => {
+    const app = application({ options: {
+      cors: { origin: { env: "WEB_ORIGIN" }, credentials: true, rejectInvalidOrigin: false },
+      rateLimit: null, helmet: true,
+      multipart: { fileSize: 1024, files: 2, fields: 3, parts: 5, fieldSize: 2048, fieldNameSize: 64, throwFileSizeLimit: true },
+      jwt: { secretEnv: "JWT_SECRET" }, openapiExport: null, openapiPublication: null,
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const option = (plugin, options = {}) => ({ path: factory, scope: "application", reachable: true,
+      plugin, optionsKnown: true, options });
+    const result = evaluate(app, { files: [factory], routes: [], registrations: [], lifecycle: [], unknown: [], options: [
+      option("@fastify/cors", { origin: { $env: "WEB_ORIGIN" }, credentials: true }),
+      option("@fastify/helmet"),
+      option("@fastify/multipart", { throwFileSizeLimit: true,
+        limits: { fileSize: 1024, files: 2, fields: 3, parts: 5, fieldSize: 2048, fieldNameSize: 64 } }),
+      option("@fastify/jwt", { secret: { $env: "JWT_SECRET" } }),
+    ] });
+
+    expect(ids(result).filter((ruleId) => Number(ruleId.slice(5)) >= 16)).toEqual([]);
+    expect(result.unknown).toEqual([]);
+    const unsafeHelmet = evaluate(app, { files: [factory], routes: [], registrations: [], lifecycle: [], options: [
+      option("@fastify/helmet", { xContentTypeOptions: false }),
+    ] });
+    expect(ids(unsafeHelmet)).toContain("HTTP-029");
+  });
+
+  it("checks Swagger registration and the declared OpenAPI publication route", () => {
+    const app = application({ options: {
+      cors: null, rateLimit: null, helmet: false, multipart: null, jwt: null,
+      openapiExport: { artifact: "dist/openapi.json" }, openapiPublication: { route: "/openapi.json" },
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const facts = { files: [factory], routes: [{ path: factory, line: 12, method: "GET", url: "/openapi.json",
+      reachable: true, handlerReturnsSwagger: true }], registrations: [], lifecycle: [], unknown: [],
+    options: [{ path: factory, scope: "application", reachable: true, plugin: "@fastify/swagger", optionsKnown: true, options: {} }] };
+    const result = evaluate(app, facts);
+    expect(ids(result)).not.toEqual(expect.arrayContaining(["HTTP-032", "HTTP-033"]));
+    facts.routes[0].handlerReturnsSwagger = false;
+    expect(ids(evaluate(app, facts))).toContain("HTTP-033");
   });
 
   it("keeps declaration coverage unknown where a dynamic registration can hide routes", () => {

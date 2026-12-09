@@ -3,8 +3,8 @@ import { validateDeclarations } from "#src/domain/architecture/declaration-valid
 import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { serverArchitectureSchema, serverModuleBoundaryPaths, validateServerArchitecture } from "#src/domain/architecture/server-architecture.js";
-import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
-import { normalizeServerSeedDesign, validateServerSeedRuntimePaths } from "#src/domain/architecture/server-seed.js";
+import { createServerHttp } from "#src/domain/architecture/server-runtime-config.js";
+import { normalizeServerSeedDesign, projectServerSeedDesign, validateServerSeedRuntimePaths } from "#src/domain/architecture/server-seed.js";
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const technicalReason = (path) => ({
@@ -26,35 +26,16 @@ function fastifyArchitecture(design, architecture) {
       { status: 413, contentType: "application/json" },
       { status: 415, contentType: "application/json" },
     ]));
+  if (design.httpOptions.openapiPublication) routes.push(route("src/app/assembly/build-app.ts", "technical", "GET",
+    design.httpOptions.openapiPublication.route, false, false, []));
   return {
-    ...createServerHttp(architecture),
+    ...createServerHttp(architecture, design.httpOptions),
     registration: design.registration,
     modules: Object.fromEntries(design.units.map((unit) => [unit, `src/modules/${unit}/register-http.ts`])),
     autoloadEntries: design.registration === "autoload"
       ? ["src/app/plugins/health.ts", ...(design.units.length ? ["src/modules/*/register-http.ts"] : [])]
       : [],
     routes: fastifySeedRoutes(routes, design.exposeHeadRoutes),
-  };
-}
-
-function scheduleArchitecture(design, architecture, declared) {
-  if (declared) return declared;
-  if (!design.units.length) return createServerSchedule(architecture);
-  const module = design.units[0];
-  return {
-    ...createServerSchedule(architecture),
-    jobs: [{ id: "example-maintenance", handler: { module, export: "runScheduledExample" }, schedule: { everyMs: 60_000 } }],
-  };
-}
-
-function workersArchitecture(design, architecture, declared) {
-  if (declared) return declared;
-  if (!design.units.length) return createServerWorkers(architecture);
-  const module = design.units[0];
-  return {
-    ...createServerWorkers(architecture),
-    queues: ["example-messages"],
-    consumers: [{ id: "example-message-consumer", queue: "example-messages", handler: { module, export: "handleExampleMessage" } }],
   };
 }
 
@@ -82,26 +63,36 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
       typeof operations.createServerRuntime !== "function") {
     throw new TypeError("Server seed project operations require createServerArchitecture and createServerRuntime.");
   }
-  const design = normalizeServerSeedDesign(input);
+  const publicDesign = normalizeServerSeedDesign(input);
+  const design = projectServerSeedDesign(publicDesign);
   const baseArchitecture = operations.createServerArchitecture({ units: design.units, modules: design.modules });
   if (!baseArchitecture || typeof baseArchitecture !== "object" || Array.isArray(baseArchitecture)) {
     throw new TypeError("createServerArchitecture must return a server architecture object.");
   }
   const runtime = declaredRuntime && typeof declaredRuntime === "object" ? declaredRuntime : {};
-  const http = runtime.fastify ?? (design.http ? fastifyArchitecture(design, baseArchitecture) : null);
-  const schedule = runtime.schedule ?? (design.schedule ? scheduleArchitecture(design, baseArchitecture) : null);
-  const workers = runtime.workers ?? (design.workers ? workersArchitecture(design, baseArchitecture) : null);
+  const http = Object.hasOwn(runtime, "fastify") ? runtime.fastify : design.architecture.fastify ?? null;
+  const schedule = Object.hasOwn(runtime, "schedule") ? runtime.schedule : design.architecture.schedule ?? null;
+  const workers = Object.hasOwn(runtime, "workers") ? runtime.workers : design.architecture.workers ?? null;
+  const designArchitecture = { ...design.architecture };
+  delete designArchitecture.fastify;
+  delete designArchitecture.schedule;
+  delete designArchitecture.workers;
   const architecture = {
-    ...baseArchitecture,
-    ...(http ? { fastify: http } : {}),
-    ...(schedule ? { schedule } : {}),
-    ...(workers ? { workers } : {}),
+    ...baseArchitecture, ...designArchitecture,
+    ...(runtime.logging === undefined ? {} : { logging: runtime.logging }),
   };
+  delete architecture.fastify;
+  delete architecture.schedule;
+  delete architecture.workers;
+  if (http) architecture.fastify = http;
+  if (schedule) architecture.schedule = schedule;
+  if (workers) architecture.workers = workers;
   const structural = validateDeclarations(serverArchitectureSchema, architecture);
   const issues = structural.length ? structural : validateServerArchitecture(architecture, design.units);
   if (issues.length) throw new TypeError(`Invalid server seed architecture ${issues[0].field}: ${issues[0].message}`);
   validateServerSeedRuntimePaths(architecture);
-  if (runtime.fastify) validateAuthoredHttp(architecture, design);
+  // A v2 design can declare HTTP routes without a separate runtime override; only seeded routes have templates.
+  if (architecture.fastify) validateAuthoredHttp(architecture, design);
   const rendered = operations.createServerRuntime(design, architecture);
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 
@@ -141,7 +132,7 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
     left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
   return {
     apiVersion: "repoatlas.seed-project/v1",
-    design,
+    design: publicDesign,
     architecture,
     entries,
     fingerprint: seedDataFingerprint(entries),

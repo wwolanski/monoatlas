@@ -4,7 +4,6 @@ import { createServerSeedProject } from "#src/composition/server-seed.js";
 import { renderRepositorySystem } from "#src/composition/system-seed.js";
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
-import { createSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createInventoryReservationE2EEntries, createInventoryReservationTestEntry } from "#src/infrastructure/generation/inventory-reservation-test-source.js";
 import { createInventoryClientEntries } from "#src/infrastructure/generation/repository-inventory-client.js";
 import { createInventoryServerEntries } from "#src/infrastructure/generation/repository-inventory-server.js";
@@ -29,8 +28,8 @@ const operations = {
   createInventoryReservationTestEntry,
   createInventoryReservationE2EEntries,
   createInventoryClientEntries,
-  renderSystemSeed(options, clientArchitecture, authoredRuntime) {
-    return renderRepositorySystem(createSystemSeedDesign(options), clientArchitecture, authoredRuntime);
+  renderSystemSeed(design) {
+    return renderRepositorySystem(design);
   },
   composeRepositorySeed,
 };

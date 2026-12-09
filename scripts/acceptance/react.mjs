@@ -43,6 +43,7 @@ try {
   assert.deepEqual(fs.readdirSync(consumer), [".git"]);
   const seed = command(["seed", "--feature", "orders"]);
   await assignIsolatedPlaywrightPort(path.join(consumer, "client"));
+  assert.equal(seed.design.apiVersion, "repoatlas.seed-design/v2");
   assert.deepEqual(seed.projection, preview.projection);
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false);
   console.log("PASS React seed and dry-run agree; dependencies are not installed implicitly");
@@ -64,6 +65,13 @@ try {
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
   const extensionWorker = path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs");
   const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+  const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);
+  assert.ok(Object.hasOwn(authoredSeedConfig.applications.client.architecture.features, "orders"));
+  assert.equal(Object.hasOwn(authoredSeedConfig.applications.client, "units"), false,
+    "canonical client application config must omit the private top-level unit projection");
+  const projectedSeedConfig = architectureApi.readRepositoryConfiguration(authoredSeedConfig);
+  assert.ok(Object.hasOwn(projectedSeedConfig.applications.client.architecture.features, "orders"));
   const typeRecords = publicAnalysis.execution.records.filter((record) =>
     ["TYPE-001", "TYPE-003", "TYPE-004"].includes(record.ruleId) && record.owner?.applicationId === "client");
   assert.equal(typeRecords.length, 3, "the public analysis must report all client type-locality requirements");
@@ -91,8 +99,20 @@ try {
     workspaceId: packageId,
     name: packageName,
     capabilities: [...renderedPackage.capabilities],
-    policy: renderedPackage.policy,
-    contract: renderedPackage.contract,
+    architecture: {
+      extensions: {
+        "package-policy": renderedPackage.policy.enabled,
+        "public-imports": renderedPackage.policy.enforcePublicImports,
+        "type-locality": true,
+      },
+      decisions: {
+        layout: renderedPackage.policy.layout,
+        layers: renderedPackage.policy.layers,
+        "source-entrypoints": renderedPackage.policy.sourceEntrypoints,
+        "allowed-dependencies": renderedPackage.policy.allowedDependencies,
+        contract: renderedPackage.contract,
+      },
+    },
   };
   typeConfig.testingSystem.owners.push({
     owner: `package:${packageId}`,

@@ -4,6 +4,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { projectServerSeedDesign } from "#src/domain/architecture/server-seed.js";
+import { createSystemSeedDesign, projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createServerRuntime } from "#src/infrastructure/generation/server-runtime.js";
 import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
 import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
@@ -46,18 +48,23 @@ function sourcePathFromEmitted(importerOutput, specifier, sourceFiles) {
     .find((candidate) => sourceFiles.has(candidate)) ?? emittedTarget;
 }
 
-function systemEntries(persistence, architecture = createServerArchitecture({ units: ["notes"], portsAndAdapters: true })) {
-  const design = { persistence, http: "proxy", integrations: {
-    auth: false, cors: false, rateLimit: false, headers: false, multipart: false, openapi: false, logger: false,
-  } };
-  return createSystemRuntime(design, architecture).entries;
+function systemEntries(persistence, architecture) {
+  const design = projectSystemSeedDesign(createSystemSeedDesign());
+  design.modules.notes.storage = persistence;
+  const serverArchitecture = architecture ?? createServerArchitecture({
+    units: ["notes"], portsAndAdapters: true, modules: design.modules,
+  });
+  return createSystemRuntime(design, serverArchitecture).entries;
 }
 
 function authoredProjects() {
+  const systemDesign = projectSystemSeedDesign(createSystemSeedDesign());
+  const serverDesign = projectServerSeedDesign(createServerSeedDesign({ units: ["catalog"] }));
   const customEntryArchitecture = createServerArchitecture({ units: ["catalog"], entries: { public: "module-api.mts" } });
   customEntryArchitecture.fastify = {
     version: 1,
     registration: "autoload",
+    options: serverDesign.httpOptions,
     entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
     modules: { catalog: "src/modules/catalog/module-api.mts" },
     autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/module-api.mts"],
@@ -67,6 +74,7 @@ function authoredProjects() {
   backgroundNamesArchitecture.fastify = {
     version: 1,
     registration: "explicit",
+    options: serverDesign.httpOptions,
     entry: { file: "src/app/assembly/build-app.ts", export: "InMemoryWorkerRuntime" },
     modules: { catalog: "src/modules/catalog/register-http.ts" },
     autoloadEntries: [],
@@ -89,7 +97,8 @@ function authoredProjects() {
   };
   const systemNamesArchitecture = {
     ...backgroundNamesArchitecture,
-    modules: { notes: { portsAndAdapters: true } },
+    modules: systemDesign.modules,
+    fastify: { ...backgroundNamesArchitecture.fastify, options: systemDesign.applications.api.architecture.fastify.options },
     schedule: { ...backgroundNamesArchitecture.schedule, jobs: [{
       ...backgroundNamesArchitecture.schedule.jobs[0], handler: { module: "notes", export: "class" },
     }] },
@@ -102,24 +111,26 @@ function authoredProjects() {
     systemEntries("postgres"),
     createServerSeedProject(createServerSeedDesign({ units: ["billing"], registration: "explicit" })).entries,
     createServerSeedProject(createServerSeedDesign({ units: ["orders"], registration: "autoload", example: true })).entries,
-    createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), customEntryArchitecture).entries,
-    createServerRuntime(createServerSeedDesign({ units: ["catalog"] }), backgroundNamesArchitecture).entries,
+    createServerRuntime(projectServerSeedDesign(createServerSeedDesign({ units: ["catalog"], registration: "autoload" })), customEntryArchitecture).entries,
+    createServerRuntime(projectServerSeedDesign(createServerSeedDesign({ units: ["catalog"] })), backgroundNamesArchitecture).entries,
     systemEntries("memory", systemNamesArchitecture),
   ];
 }
 
 describe("generated TypeScript module references", () => {
   it("autoloads only the configured root entry in each module directory", () => {
+    const design = projectServerSeedDesign(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }));
     const architecture = createServerArchitecture({ units: ["catalog"], entries: { public: "module-api.mts" } });
     architecture.fastify = {
       version: 1,
       registration: "autoload",
+      options: design.httpOptions,
       entry: { file: "src/app/assembly/build-app.ts", export: "buildApp" },
       modules: { catalog: "src/modules/catalog/module-api.mts" },
       autoloadEntries: ["src/app/plugins/health.ts", "src/modules/*/module-api.mts"],
       routes: [],
     };
-    const entries = createServerRuntime(createServerSeedDesign({ units: ["catalog"], registration: "autoload" }), architecture).entries;
+    const entries = createServerRuntime(design, architecture).entries;
     const assembly = entries.find(({ path: file }) => file === "server/src/app/assembly/index.ts");
 
     expect(assembly.content).toContain("indexPattern: /^register-http\\.(?:[cm]?[jt]s)$/");
@@ -141,7 +152,8 @@ describe("generated TypeScript module references", () => {
         for (const specifier of moduleSpecifiers(text, filename)) {
           if (!specifier.startsWith(".")) continue;
           const target = sourcePath(filename, specifier);
-          expect(sourceFiles.has(target) || entries.some((entry) => entry.kind === "file" && entry.path === target),
+          const sourceTarget = sourcePathFromEmitted(emittedPath(filename), specifier, sourceFiles);
+          expect(sourceFiles.has(target) || sourceFiles.has(sourceTarget) || entries.some((entry) => entry.kind === "file" && entry.path === target),
             `${filename} imports missing generated source ${specifier}`).toBe(true);
         }
 

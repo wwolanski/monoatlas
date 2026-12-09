@@ -35,10 +35,12 @@ describe("identified application boundaries", () => {
     expect(config).not.toHaveProperty("configVersion");
     expect(config).toMatchObject({ catalogVersion: 1,
       workspaces: { storefront: { root: "apps/storefront", manifest: "apps/storefront/package.json" } },
-      applications: { storefront: { workspaceId: "storefront", profile: { id: "react-client", version: 1 }, units: design.featureNames,
+      applications: { storefront: { workspaceId: "storefront", profile: { id: "react-client", version: 1 },
         testing: { coverage: "none" } } },
       packages: {}, unmanaged: {},
     });
+    expect(Object.keys(config.applications.storefront.architecture.features)).toEqual(Object.keys(design.architecture.features));
+    expect(config.applications.storefront).not.toHaveProperty("units");
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     expect(config.tooling.paths.packages).toBe("apps/storefront/packages");
     expect(config.tooling.paths).toHaveProperty("tsconfig");

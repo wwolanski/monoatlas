@@ -84,6 +84,30 @@ export function evaluateSystemContracts({ model, applications = [], facts } = {}
           { operationId: id, applicationId: operation.owner, authenticationActive: true }, "deterministic"));
         break;
       }
+      case "AUTH-002": {
+        const fact = facts?.authentication?.[id];
+        if (fact?.status === "error") {
+          errors.push({ ruleId: application.ruleId, ruleApplicationId: application.id,
+            field: fact.error?.field ?? path, code: fact.error?.code ?? "checker-error",
+            message: fact.error?.message ?? `Could not collect authentication facts for operation ${id}.` });
+          break;
+        }
+        const scope = fact?.scopes?.find((candidate) => candidate.registersPlugin && candidate.hasPreHandler);
+        const verifiedScope = scope?.hasJwtVerify === true;
+        const verifiedRoute = fact?.route?.status === "matched" && fact.route.routeJwtVerify === true;
+        if (verifiedRoute || verifiedScope) break;
+        if (scope && scope.hasJwtVerify === false) {
+          finding = outcome(application.ruleId, path,
+            `Authenticated operation ${id} is registered in ${scope.functionName}, but its preHandler does not call request.jwtVerify().`,
+            { operationId: id, applicationId: application.target.owner, mechanism: "authenticated-scope", source: scope.path });
+          break;
+        }
+        unknown.push({ ruleId: application.ruleId, path,
+          reason: fact?.sourceSelection === "excluded"
+            ? "Authentication implementation sources are excepted from this check."
+            : "Could not statically establish request.jwtVerify() for this authenticated operation; custom wrappers, role checks, and dynamic registration remain unknown." });
+        break;
+      }
       default:
         unknown.push({ ruleId: application.ruleId, path, reason: "No system contract evaluator is registered for this rule." });
     }

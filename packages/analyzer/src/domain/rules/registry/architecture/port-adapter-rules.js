@@ -2,7 +2,8 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { closedParametersSchema } from "#src/domain/rules/registry/parameter-schemas.js";
 
 const activationInputs = [
-  { path: "architecture.features.<feature>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this one requirement for the owning feature; rule controls, severity and exceptions remain independent." },
+  { path: "architecture.features.<feature>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this one requirement for the owning React feature; rule controls, severity and exceptions remain independent." },
+  { path: "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activates this one requirement for the owning Node business module; rule controls, severity and exceptions remain independent." },
   { path: "resolved feature role, owner and boundary paths", role: "resolved-role", description: "Uses the shared architecture resolver so renamed boundaries and feature ownership retain their meaning." },
 ];
 

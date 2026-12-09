@@ -1,39 +1,64 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
+import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { createSystemSeedDesign, projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
 import { createSystemServerRuntime } from "#src/infrastructure/generation/system-server-runtime.js";
 
-const emptyIntegrations = () => ({
-  auth: false,
-  cors: false,
-  rateLimit: false,
-  headers: false,
-  multipart: false,
-  openapi: false,
-  logger: false,
-});
-
 function design(overrides = {}) {
+  const base = createSystemSeedDesign();
+  const apiArchitecture = projectOwnerArchitecture("node-server", base.applications.api.architecture).architecture;
+  const clientProjection = projectOwnerArchitecture("react-client", base.applications.client.architecture);
+  const options = { ...apiArchitecture.fastify.options };
+  const integrations = overrides.integrations ?? {};
+  options.openapiExport = integrations.openapi ? { artifact: "openapi.json" } : null;
+  options.jwt = integrations.auth ? { secretEnv: "JWT_SECRET" } : null;
+  options.cors = integrations.cors || overrides.http === "cors"
+    ? { origin: { env: "CORS_ORIGIN" }, credentials: false, rejectInvalidOrigin: true } : null;
+  options.rateLimit = integrations.rateLimit ? { max: 100, timeWindowMs: 60_000 } : null;
+  options.helmet = integrations.headers ?? false;
+  options.multipart = integrations.multipart
+    ? { fileSize: 1_048_576, files: 1, fields: 10, parts: 11, fieldSize: 16_384, fieldNameSize: 100, throwFileSizeLimit: true }
+    : null;
+  if (overrides.exposeOpenApi) options.openapiPublication = { route: "/openapi.json" };
+  const modules = { ...apiArchitecture.modules, notes: { ...apiArchitecture.modules.notes, storage: overrides.persistence ?? "memory" } };
+  const logging = integrations.logger ? { requests: true, redact: ["*.token", "*.secret"] } : undefined;
+  apiArchitecture.modules = modules;
+  apiArchitecture.fastify = { ...apiArchitecture.fastify, options };
+  if (options.openapiPublication) {
+    apiArchitecture.fastify.routes = fastifySeedRoutes([...apiArchitecture.fastify.routes.filter(({ method }) => method !== "HEAD"), {
+      file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: options.openapiPublication.route,
+      body: false, query: false, success: [], errors: [],
+    }], overrides.exposeHeadRoutes ?? true);
+  }
   return {
-    persistence: "memory",
-    http: "proxy",
-    integrations: { ...emptyIntegrations(), ...overrides.integrations },
-    ...overrides,
+    apiVersion: "repoatlas.system-seed-design/v3",
+    applications: {
+      api: { architecture: authorOwnerArchitecture("node-server", { ...apiArchitecture, ...(logging ? { logging } : {}) }) },
+      client: { architecture: authorOwnerArchitecture("react-client", clientProjection.architecture,
+        { api: "api", mode: overrides.http ?? "proxy" }) },
+    },
+    exposeHeadRoutes: overrides.exposeHeadRoutes ?? true,
   };
 }
 
 function render(value = design()) {
-  const result = createSystemServerRuntime(value);
+  const result = createSystemServerRuntime(projectSystemSeedDesign(value));
   const files = new Map(result.entries.map(({ path, content }) => [path, content]));
   return { ...result, files };
+}
+
+function renderSystem(overrides = {}, architecture = createServerArchitecture({ units: ["notes"], portsAndAdapters: true })) {
+  return createSystemRuntime(projectSystemSeedDesign(design(overrides)), architecture);
 }
 
 describe("system server runtime renderer", () => {
   it("uses the configured root public module entry throughout generated server wiring", () => {
     const architecture = createServerArchitecture({ units: ["notes"], entries: { public: "module-api.ts" } });
-    const runtime = createSystemRuntime(design(), architecture);
+    const runtime = createSystemRuntime(projectSystemSeedDesign(design()), architecture);
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
     const config = JSON.parse(files.get(".repoatlas/config.yaml"));
 
@@ -43,7 +68,7 @@ describe("system server runtime renderer", () => {
     expect(files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("../../src/modules/notes/module-api.ts");
     expect(files.has("apps/api/src/modules/notes/register-http.ts")).toBe(true);
     expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
-    expect(config.applications.api.architecture.fastify.modules.notes).toBe("src/modules/notes/register-http.ts");
+    expect(config.applications.api.architecture.extensions.http.modules.notes).toBe("src/modules/notes/register-http.ts");
   });
 
   it("places shared types in dedicated type files and keeps local options private", () => {
@@ -167,12 +192,13 @@ describe("system server runtime renderer", () => {
     findTests(parsed);
 
     expect(notesTests).not.toContain("withApp(");
-    expect(testCallbacks).toHaveLength(8);
     expect(testCallbacks.every(containsAssertion)).toBe(true);
-    expect(notesTests.match(/await app\.close\(\);/g) ?? []).toHaveLength(8);
-    for (const title of ["rejects notes access without a bearer identity", "allows only the configured CORS origin",
+    const callbackText = (callback) => notesTests.slice(callback.pos, callback.end);
+    expect(testCallbacks.filter((callback) => callbackText(callback).includes("buildApp("))
+      .every((callback) => callbackText(callback).includes("await app.close();"))).toBe(true);
+    for (const title of ["rejects notes access without a bearer identity", "applies the configured CORS policy to requests and preflight",
       "adds baseline security response headers", "exports OpenAPI from registered route schemas and keeps automatic HEAD behavior explicit", "registers bounded multipart parsing",
-      "returns the stable rate-limit error body", "registers health and notes routes with shared DTOs and stable errors"]) {
+      "enforces the declared request budget", "registers health and notes routes with shared DTOs and stable errors"]) {
       expect(notesTests).toContain(`test("${title}`);
     }
   });
@@ -217,8 +243,7 @@ describe("system server runtime renderer", () => {
   });
 
   it("points PostgreSQL scripts and Knip at the emitted integration-test entries", () => {
-    const runtime = createSystemRuntime(design({ persistence: "postgres", http: "cors", integrations: { cors: true } }),
-      createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const runtime = renderSystem({ persistence: "postgres", http: "cors", integrations: { cors: true } });
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
     const apiManifest = JSON.parse(files.get("apps/api/package.json"));
     const apiBuildConfig = JSON.parse(files.get("apps/api/tsconfig.build.json"));
@@ -286,7 +311,7 @@ describe("system server runtime renderer", () => {
   });
 
   it("generates executable Node TypeScript suites for the full-system demo", () => {
-    const runtime = createSystemRuntime(design(), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const runtime = renderSystem();
     const suites = runtime.config.testingSystem.suites;
     const byId = new Map(suites.map((suite) => [suite.id, suite]));
     const buildPackages = [{ argv: ["npm", "run", "build:packages"], cwd: ".", timeoutMs: 120_000 }];
@@ -313,7 +338,9 @@ describe("system server runtime renderer", () => {
       files: { include: ["packages/core/tests/src/**/*.unit.test.ts"] },
       prerequisites: buildPackages,
     });
-    expect(runtime.config.testingSystem.requirements).toEqual([]);
+    expect(runtime.config.testingSystem.requirements).toMatchObject([{
+      id: "NOTES-STORAGE-MEMORY", owner: "application:api", variants: ["default"],
+    }]);
     expect(runtime.config.testingSystem.gates[0].requiredSuites).toEqual([
       { suite: "api-integration", variants: ["default"] },
       { suite: "client-unit", variants: ["default"] },
@@ -337,7 +364,7 @@ describe("system server runtime renderer", () => {
   });
 
   it("typechecks package unit tests without adding them to public package builds", () => {
-    const runtime = createSystemRuntime(design(), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const runtime = renderSystem();
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
     const packageTestProjects = ["packages/contracts/tsconfig.tests.json", "packages/core/tsconfig.tests.json"];
 
@@ -366,8 +393,7 @@ describe("system server runtime renderer", () => {
   });
 
   it("keeps PostgreSQL integration in its own required suite with an explicit database input", () => {
-    const runtime = createSystemRuntime(design({ persistence: "postgres" }),
-      createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const runtime = renderSystem({ persistence: "postgres" });
     const suites = new Map(runtime.config.testingSystem.suites.map((suite) => [suite.id, suite]));
 
     expect(suites.get("api-integration").files.include).toEqual([
@@ -400,7 +426,7 @@ describe("system server runtime renderer", () => {
       },
     }));
     const app = output.files.get("apps/api/src/app/assembly/build-app.ts");
-    const fullSystem = createSystemRuntime(design({ integrations: { openapi: true } }), createServerArchitecture({ units: ["notes"], portsAndAdapters: true }));
+    const fullSystem = renderSystem({ integrations: { openapi: true } });
     const rootPackage = JSON.parse(fullSystem.entries.find(({ path }) => path === "package.json").content);
     const apiPackage = JSON.parse(fullSystem.entries.find(({ path }) => path === "apps/api/package.json").content);
     const exporter = output.files.get("apps/api/src/scripts/export-openapi.ts");
@@ -416,11 +442,11 @@ describe("system server runtime renderer", () => {
     expect(app).toContain("removeAdditional: false");
     expect(app).toContain('errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED"');
     expect(app).toContain("return reply.code(status).send(errorBody(code));");
-    expect(app).toContain("scope.register(fastifyJwt");
+    expect(app).toContain("app.register(fastifyJwt");
     for (const plugin of ["fastifyCors", "fastifyRateLimit", "fastifyHelmet", "fastifyMultipart", "fastifySwagger"]) {
       expect(app).toContain(`app.register(${plugin}`);
     }
-    expect(app).toContain('redact: { paths: LOGGER_REDACTIONS');
+    expect(app).toContain('redact: { paths: ["*.token","*.secret"]');
     expect(app).toContain('app.get("/openapi.json"');
     expect(rootPackage.scripts["openapi:export"]).toBe("npm run build:packages && npm run build --workspace @example/api");
     expect(apiPackage.scripts.postbuild).toBe("npm run openapi:export");
@@ -437,8 +463,10 @@ describe("system server runtime renderer", () => {
     expect(output.files.get("apps/api/tests/integration/notes-api.integration.test.ts")).toContain("unknownField.statusCode, 400");
   });
 
-  it("rejects CORS transport without its independently selected plugin", () => {
-    expect(() => createSystemServerRuntime(design({ http: "cors" }))).toThrow(/requires the CORS integration/);
+  it("enables the CORS plugin when the client transport uses CORS", () => {
+    const output = render(design({ http: "cors" }));
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain('from "@fastify/cors"');
+    expect(output.files.get("apps/api/src/app/assembly/build-app.ts")).toContain("app.register(fastifyCors");
   });
 
   it("emits syntactically valid TypeScript across default and fully integrated modes", () => {

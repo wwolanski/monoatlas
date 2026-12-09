@@ -157,8 +157,7 @@ function systemObservedPaths(model, inventory) {
     if (pkg) owners.add(`package:${pkg.id}`);
   }
   for (const artifact of Object.values(model.system.artifacts)) {
-    const owner = model.applications.find(({ id }) => id === artifact.owner) ?? model.packages.find(({ id }) => id === artifact.owner);
-    if (owner) owners.add(`${model.applications.includes(owner) ? "application" : "package"}:${owner.id}`);
+    owners.add(`${artifact.owner.kind}:${artifact.owner.id}`);
   }
   const paths = new Set(repositorySystemInputPaths(model.system));
   for (const file of inventory.files) {

@@ -1,5 +1,6 @@
-import { readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
-import { resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
+import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+import { isRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
+import { readRepositoryConfiguration, resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 
 const ANALYSIS_API_VERSION = "repoatlas.analysis/v2";
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -209,18 +210,20 @@ export function readAnalysisReviewReport(report, { expectedConfigFingerprint, ex
 }
 
 function unwrapDesign(value) {
-  return value?.apiVersion === "repoatlas.repository-design/v1" ? readRepositoryDesign(value) : value;
+  if (isRepositoryDesign(value)) return readRepositoryDesign(value);
+  return hasAuthoredArchitecture(value) ? readRepositoryConfiguration(value) : value;
 }
 
 function keyedOwners(config, model) {
+  const authored = authorRepositoryConfiguration(config);
   const result = new Map();
-  for (const [id, app] of Object.entries(config.applications ?? {})) {
+  for (const [id, app] of Object.entries(authored.applications)) {
     const resolved = model.applications.find((entry) => entry.id === id);
     const owner = resolved?.owner ?? null;
     result.set(`application:${id}`, { kind: "application", id, workspaceId: app.workspaceId, owner, value: app });
-    for (const unitId of app.units ?? []) {
+    const declarations = app.profile.id === "node-server" ? app.architecture.modules : app.architecture.features;
+    for (const [unitId, detail] of Object.entries(declarations)) {
       const unit = resolved?.units.find((entry) => entry.id === unitId);
-      const detail = app.architecture?.features?.[unitId] ?? app.architecture?.modules?.[unitId] ?? null;
       result.set(`business-unit:${id}:${unitId}`, { kind: "business-unit", id: `${id}/${unitId}`,
         workspaceId: app.workspaceId, owner: unit?.owner ?? null, value: { unitId, architecture: detail } });
     }
@@ -229,10 +232,10 @@ function keyedOwners(config, model) {
         owner, value: directory });
     }
   }
-  for (const [id, pkg] of Object.entries(config.packages ?? {})) {
+  for (const [id, pkg] of Object.entries(authored.packages)) {
     const resolved = model.packages.find((entry) => entry.id === id);
     result.set(`package:${id}`, { kind: "package", id, workspaceId: pkg.workspaceId, owner: resolved?.owner ?? null, value: pkg });
-    for (const [role, directory] of Object.entries(pkg.policy?.layers ?? {})) {
+    for (const [role, directory] of Object.entries(pkg.architecture.decisions.layers)) {
       result.set(`role:package:${id}:${role}`, { kind: "role", id: `${id}:${role}`, workspaceId: pkg.workspaceId,
         owner: resolved?.owner ?? null, value: directory });
     }
@@ -256,8 +259,9 @@ function keyedOwners(config, model) {
       owner: app?.owner ?? null, value: consumer });
   }
   for (const [id, artifact] of Object.entries(config.system?.artifacts ?? {})) {
-    const resolved = model.applications.find(({ id: appId }) => appId === artifact.owner) ??
-      model.packages.find(({ id: packageId }) => packageId === artifact.owner);
+    const resolved = artifact.owner.kind === "application"
+      ? model.applications.find(({ id: appId }) => appId === artifact.owner.id)
+      : model.packages.find(({ id: packageId }) => packageId === artifact.owner.id);
     result.set(`system:artifact:${id}`, { kind: "artifact", id, workspaceId: resolved?.workspaceId ?? null,
       owner: resolved?.owner ?? null, value: artifact });
   }

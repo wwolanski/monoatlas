@@ -56,9 +56,9 @@ describe("registry web data", () => {
       if (!row) throw new Error(`Missing registry rule ${code}`);
       return row.configuration.inputs.map((input) => input.path);
     };
-    expect(inputs("API-005")).toContain("packagePolicy.packages.<path>.sourceEntrypoints");
-    expect(inputs("BOUNDARY-017")).toContain("packagePolicy.packages.<path>.enforcePublicImports");
-    expect(inputs("BOUNDARY-018")).toContain("packagePolicy.packages.<path>.allowedDependencies");
+    expect(inputs("API-005")).toContain("packages.<id>.architecture.decisions.source-entrypoints");
+    expect(inputs("BOUNDARY-017")).toContain("packages.<id>.architecture.extensions.public-imports");
+    expect(inputs("BOUNDARY-018")).toContain("packages.<id>.architecture.decisions.allowed-dependencies");
     expect(inputs("BOUNDARY-045")).toEqual(expect.arrayContaining([
       "repositoryModel.packages[].contract.entries",
       "workspaceGraph.edges[]",
@@ -79,7 +79,7 @@ describe("registry web data", () => {
       "workspaceGraph.nodes[].owner",
       "workspaceGraph.edges[]",
     ]));
-    expect(inputs("TYPE-001")).toContain("packagePolicy.typeLocality");
+    expect(inputs("TYPE-001")).toContain("packages.<id>.architecture.extensions.type-locality");
     expect(inputs("DEAD-002")).toContain(".repoatlas/knip.json#workspaces");
     expect(rows.find((row) => row.code === "BOUNDARY-017")?.configuration).toMatchObject({
       path: "rules.BOUNDARY-017",

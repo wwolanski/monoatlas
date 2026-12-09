@@ -15,9 +15,10 @@ export function explainSeedExample(reference: DecisionReferenceArchitecture, fea
   const relationships = extensionRelationships(reference, subject, definition.requires, featureName);
   for (const [decision, values] of Object.entries(requirements)) {
     const record = reference.decisionRecord.find((entry) => entry.id === decision);
+    const option = record?.value ? catalog.decisions[decision]?.options[record.value] : undefined;
     const target = decisionExplanationNode(decision, values, featureName);
     relationships.push({ source: subject, target, satisfied: Boolean(record?.active && values.includes(record.value)),
-      actual: record ? `${catalog.decisions[decision].options[record.value].label}${record.active ? "" : " (capability off)"}` : "Not selected",
+      actual: option ? `${option.label}${record?.active ? "" : " (capability off)"}` : "Not selected",
       action: `Select ${target.values.join(" or ")} for ${target.label}.` });
     relationships.push(...extensionRelationships(reference, target, catalog.decisions[decision].requires, featureName));
   }

@@ -77,7 +77,8 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
   const applicationForFact = (ruleId, id) => activeApplications.find((application) => application.ruleId === ruleId &&
     application.origins?.[0]?.id === id);
   const scopes = {
-    operations: idsFor("API-008"),
+    operations: new Set([...idsFor("API-008"), ...idsFor("AUTH-002")]),
+    authenticationOperations: idsFor("AUTH-002"),
     consumers: idsFor("API-009"),
     artifacts: idsFor("ARTIFACT-001"),
     environmentApplications,
@@ -141,6 +142,10 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
     if (selected && application.ruleId === "AUTH-001" && application.controls.enabled && status !== "excepted") {
       limitations.push({ ruleId: "AUTH-001", owner: application.repositoryOwner,
         reason: "This check validates explicit access declarations only; runtime authentication and authorization behavior requires separate tests." });
+    }
+    if (selected && application.ruleId === "AUTH-002" && application.controls.enabled && status !== "excepted") {
+      limitations.push({ ruleId: "AUTH-002", owner: application.repositoryOwner,
+        reason: "This check observes JWT request verification only; it does not verify role-based authorization or runtime route behavior." });
     }
   }
 

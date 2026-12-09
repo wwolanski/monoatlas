@@ -18,14 +18,13 @@ const keepScratch = process.env.REPOATLAS_KEEP_SYSTEM_ACCEPTANCE === "1";
 const receiptPath = process.env.REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT
   ? path.resolve(process.env.REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT)
   : null;
-const integrationIds = ["auth", "cors", "rateLimit", "headers", "multipart", "openapi", "logger"];
 const pluginPackages = {
-  auth: "@fastify/jwt",
+  jwt: "@fastify/jwt",
   cors: "@fastify/cors",
   rateLimit: "@fastify/rate-limit",
-  headers: "@fastify/helmet",
+  helmet: "@fastify/helmet",
   multipart: "@fastify/multipart",
-  openapi: "@fastify/swagger",
+  openapiExport: "@fastify/swagger",
 };
 const evidence = {
   apiVersion: "repoatlas.system-runtime-acceptance/v1",
@@ -157,9 +156,17 @@ async function waitForHttp(child, url, timeoutMs = 30_000) {
 }
 
 async function stopProcess(child, signal = "SIGTERM", timeoutMs = 20_000, { processGroup = false } = {}) {
-  if (child.exitCode !== null || child.signalCode !== null) return child.closePromise;
-  if (processGroup && process.platform !== "win32") process.kill(-child.pid, signal);
-  else child.kill(signal);
+  const leaderExited = child.exitCode !== null || child.signalCode !== null;
+  if (processGroup && process.platform !== "win32") {
+    try { process.kill(-child.pid, signal); }
+    catch (error) {
+      if (error?.code !== "ESRCH") throw error;
+      if (leaderExited) return child.closePromise;
+    }
+  } else {
+    if (leaderExited) return child.closePromise;
+    child.kill(signal);
+  }
   let timer;
   const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
   const closed = await Promise.race([child.closePromise, timeout]);
@@ -182,15 +189,11 @@ async function assertHttpUnavailable(url, timeoutMs = 5_000) {
   throw new Error(`HTTP server remained reachable after cleanup: ${url}`);
 }
 
-function makeIntegrations(overrides = {}) {
-  return Object.fromEntries(integrationIds.map((id) => [id, overrides[id] ?? false]));
-}
-
 function npmRun(fixture, args, options = {}) {
   return run(npm, args, fixture.root, options);
 }
 
-function installToolTarballs() {
+async function installToolTarballs() {
   fs.mkdirSync(toolsRoot, { recursive: true });
   jsonFile(toolsRoot, "package.json", {
     name: "repoatlas-system-runtime-installed-tools",
@@ -216,6 +219,7 @@ function installToolTarballs() {
   const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
   assert.ok(fs.existsSync(cli), "CLI must be loaded from its installed npm tarball");
   const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  const architecture = await import(pathToFileURL(architectureEntry).href);
   const workspaceEntry = consumerRequire.resolve("@repoatlas/analyzer/workspace");
   evidence.versions.npm = run(npm, ["--version"], toolsRoot).stdout.trim();
   evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@repoatlas/analyzer/package.json")).version;
@@ -223,20 +227,25 @@ function installToolTarballs() {
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
     name, filename: path.basename(filename), sha256: digest, size, fileCount: files.length,
   })));
-  return { cli, consumerRequire, architectureEntry, workspaceEntry,
+  return { cli, consumerRequire, architecture, workspaceEntry,
     analyzerTarball: tarballs.find(({ name }) => name === "analyzer").filename,
     cliTarball: tarballs.find(({ name }) => name === "cli").filename };
 }
 
-async function createFixture(name, options, installed) {
+async function createFixture(name, designOptions, installed) {
   const root = path.join(scratch, "consumers", name);
   fs.mkdirSync(root, { recursive: true });
-  const architecture = await import(pathToFileURL(installed.architectureEntry).href);
+  const { architecture } = installed;
   const workspace = await import(pathToFileURL(installed.workspaceEntry).href);
   assert.equal(typeof architecture.createSystemSeedDesign, "function", "installed public architecture entry must export createSystemSeedDesign");
   assert.equal(typeof architecture.createSystemSeedProject, "function", "installed public architecture entry must export createSystemSeedProject");
-  const design = architecture.createSystemSeedDesign(options);
-  assert.equal(design.apiVersion, "repoatlas.system-seed-design/v1");
+  const design = architecture.createSystemSeedDesign(designOptions);
+  assert.equal(design.apiVersion, "repoatlas.system-seed-design/v3");
+  assert.equal(Object.hasOwn(design, "modules"), false, "system v3 seed must not persist top-level module projections");
+  assert.ok(design.applications.api.architecture.extensions.http,
+    "system v3 API architecture must declare HTTP under owner extensions");
+  assert.ok(design.applications.api.architecture.modules.notes,
+    "system v3 API modules must be declared as owner units");
   const project = architecture.createSystemSeedProject(design);
   assert.ok(project.entries.some(({ path: entryPath }) => entryPath === "package.json"));
   assert.ok(project.entries.some(({ path: entryPath }) => entryPath === "apps/client/package.json"));
@@ -255,7 +264,15 @@ async function createFixture(name, options, installed) {
   const manifest = readJson(path.join(root, "package.json"));
   assert.deepEqual([...manifest.workspaces].sort(), ["apps/*", "packages/*"]);
   assert.equal(fs.existsSync(path.join(root, "node_modules")), false, "seed must not install dependencies");
-  const fixture = { name, root, design, project, manifest };
+  const model = architecture.readRepositoryConfiguration(project.config);
+  assert.equal(project.config.architectureVersion, 2, "system seed config must use canonical owner architecture v2");
+  assert.ok(project.config.applications.api.architecture.modules.notes,
+    "canonical system server config must declare units in the modules map");
+  assert.ok(project.config.applications.client.architecture.features.notes,
+    "canonical system client config must declare features in the features map");
+  for (const id of ["api", "client"]) assert.equal(Object.hasOwn(project.config.applications[id], "units"), false,
+    "canonical application config must omit private top-level units");
+  const fixture = { name, root, design, model, project, manifest };
   record(`seed:${name}`, { apiVersion: design.apiVersion, entryCount: project.entries.length, cliAndWriterProjectionMatch: true });
   return fixture;
 }
@@ -263,9 +280,10 @@ async function createFixture(name, options, installed) {
 async function verifyDefaultProfile(installed) {
   const profileRoot = path.join(scratch, "default-profile-consumer");
   fs.mkdirSync(profileRoot, { recursive: true });
-  const architecture = await import(pathToFileURL(installed.architectureEntry).href);
+  const { architecture } = installed;
   const defaultDesign = architecture.createSystemSeedDesign();
   const expected = architecture.createSystemSeedProject(defaultDesign);
+  const model = architecture.readRepositoryConfiguration(expected.config);
   const result = cliCommand(installed.cli, profileRoot, ["seed", "--profile", "full-system", "--dry-run"]);
   assert.deepEqual(result.projection, expected.entries, "full-system profile preview must equal the public default design projection");
   assert.equal(fs.existsSync(path.join(profileRoot, "package.json")), false, "profile dry-run must not materialize files");
@@ -275,7 +293,32 @@ async function verifyDefaultProfile(installed) {
   assert.match(rootManifest.name, /system/);
   assert.ok(rootManifest.scripts.dev, "full-system profile must include root dev orchestration");
   assert.ok(rootManifest.scripts.start, "full-system profile must include emitted API start");
-  record("S093", { cliProfile: "full-system", defaultHttp: defaultDesign.http, defaultPersistence: defaultDesign.persistence, entryCount: expected.entries.length });
+  record("S093", { cliProfile: "full-system", defaultHttpOptions: model.applications.api.architecture.fastify.options,
+    defaultTransport: model.applications.client.transport.mode, defaultStorage: model.applications.api.architecture.modules.notes.storage,
+    entryCount: expected.entries.length });
+}
+
+function createCanonicalActiveSystemDesign(architectureApi) {
+  const design = architectureApi.createSystemSeedDesign();
+  const { architecture: api } = architectureApi.projectOwnerArchitecture("node-server", design.applications.api.architecture);
+  const options = {
+    ...api.fastify.options,
+    cors: { origin: { env: "CORS_ORIGIN" }, credentials: false, rejectInvalidOrigin: true },
+    rateLimit: { max: 250, timeWindowMs: 60_000 },
+    helmet: true,
+    multipart: { fileSize: 1_048_576, files: 1, fields: 10, parts: 11, fieldSize: 16_384, fieldNameSize: 100,
+      throwFileSizeLimit: true },
+    jwt: { secretEnv: "JWT_SECRET" },
+    openapiExport: { artifact: "openapi.json" },
+    openapiPublication: { route: "/openapi.json" },
+  };
+  const logging = { requests: true, redact: ["req.headers.authorization", "req.headers.cookie", "req.headers.x-api-key",
+    "*.password", "*.token", "*.secret", "*.connectionString"] };
+  return architectureApi.createSystemSeedDesign({
+    modules: { ...api.modules, notes: { ...api.modules.notes, storage: "postgres" } },
+    applications: { api: { architecture: { fastify: { options }, logging } }, client: { transport: { api: "api", mode: "cors" } } },
+    exposeHeadRoutes: design.exposeHeadRoutes,
+  });
 }
 
 function installWorkspace(fixture, installed) {
@@ -314,13 +357,14 @@ function installWorkspace(fixture, installed) {
       ...toolInstall.stdout.trim().split("\n").slice(-1)] });
 }
 
-function assertIntegrationManifest(fixture, expected) {
+function assertHttpOptionDependencies(fixture) {
   const api = readJson(path.join(fixture.root, "apps/api/package.json"));
   const allDependencies = { ...api.dependencies, ...api.devDependencies };
-  for (const id of ["auth", "cors", "rateLimit", "headers", "multipart", "openapi"]) {
-    const packageName = pluginPackages[id];
-    assert.equal(Object.hasOwn(allDependencies, packageName), expected[id],
-      `${fixture.name} ${id} integration package presence should be ${expected[id]}`);
+  const options = fixture.model.applications.api.architecture.fastify.options;
+  for (const [id, packageName] of Object.entries(pluginPackages)) {
+    const enabled = options[id] !== null && options[id] !== false;
+    assert.equal(Object.hasOwn(allDependencies, packageName), enabled,
+      `${fixture.name} ${id} HTTP option package presence should match its declared option`);
   }
   return allDependencies;
 }
@@ -342,7 +386,7 @@ function runGeneratedSuite(fixture, suite, environment, minimumCases = 1) {
 
 function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}) {
   npmRun(fixture, ["run", "build"], { env: environment });
-  if (fixture.design.integrations.openapi) {
+  if (fixture.model.applications.api.architecture.fastify.options.openapiExport) {
     const output = readJson(path.join(fixture.root, "apps/api/openapi.json"));
     assert.ok(output.paths?.["/api/v1/notes"]?.get, "the standard build must generate an OpenAPI document");
   }
@@ -367,7 +411,7 @@ function runBuildChecks(fixture, { postgresTest = false, environment = {} } = {}
 }
 
 function verifyOpenApiExport(fixture) {
-  assert.equal(fixture.design.integrations.openapi, true);
+  assert.ok(fixture.model.applications.api.architecture.fastify.options.openapiExport);
   const rootManifest = readJson(path.join(fixture.root, "package.json"));
   const apiManifest = readJson(path.join(fixture.root, "apps/api/package.json"));
   assert.equal(rootManifest.scripts["openapi:export"], "npm run build:packages && npm run build --workspace @example/api");
@@ -663,7 +707,9 @@ function verifyBaseSystemRuleProbes(installed, fixture) {
   const configOriginal = fs.readFileSync(configPath, "utf8");
   try {
     const config = JSON.parse(configOriginal);
-    config.system.environment.keys.DATABASE_URL.browserExports = ["client"];
+    config.system.environment.keys.DATABASE_URL = {
+      classification: "secret", browserExports: ["client"], browserUses: [],
+    };
     jsonFile(fixture.root, ".repoatlas/config.yaml", config);
     const report = readOnlySystemCheck(installed, fixture, "ENV-001 secret browser-export mutation");
     const finding = assertOneRuleFinding(report, "ENV-001", "DATABASE_URL browser-export mutation");
@@ -750,7 +796,7 @@ function verifyContractVersionMigration(installed, fixture) {
   v2.version = "2.0.0";
   for (const schema of Object.values(v2.schemas)) schema.source = "packages/contracts/src/v2.ts";
   config.system.contracts["notes-v2"] = v2;
-  config.packages.contracts.contract.entries["./v2"] = {
+  config.packages.contracts.architecture.decisions.contract.entries["./v2"] = {
     source: "src/v2.ts", capabilities: ["browser", "node"], kind: "runtime",
   };
   manifest.exports["./v2"] = { types: "./dist/v2.d.ts", import: "./dist/v2.js" };
@@ -975,6 +1021,8 @@ async function startDev(fixture, { httpMode, apiPort, clientPort, jwtSecret, dat
     PORT: String(apiPort),
     CLIENT_PORT: String(clientPort),
     API_PROXY_TARGET: apiOrigin,
+    CHOKIDAR_USEPOLLING: "true",
+    CHOKIDAR_INTERVAL: "300",
     ...(httpMode === "cors" ? { CORS_ORIGIN: clientOrigin, VITE_API_URL: apiOrigin } : { VITE_API_URL: "" }),
     ...(jwtSecret ? { JWT_SECRET: jwtSecret } : {}),
     ...(databaseUrl ? { DATABASE_URL: databaseUrl } : {}),
@@ -1471,7 +1519,7 @@ async function verifyReadinessAndExplicitMigration(installed, fixture, cluster, 
   const previousDatabaseUrl = process.env.DATABASE_URL;
   process.env.DATABASE_URL = databaseUrl;
   try {
-    const architecture = await import(pathToFileURL(installed.architectureEntry).href);
+    const { architecture } = installed;
     const workspace = await import(pathToFileURL(installed.workspaceEntry).href);
     const beforeDesign = architecture.createSystemSeedDesign();
     const proposedDesign = fixture.design;
@@ -1648,7 +1696,19 @@ async function runCorsBrowserProbe(browserInstance, server, authToken, secret) {
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) mainFrameNavigations.push(frame.url());
   });
-  const response = await page.goto(server.clientOrigin, { waitUntil: "networkidle" });
+  await waitForHttp(server.child, server.clientOrigin);
+  let response;
+  try {
+    response = await page.goto(server.clientOrigin, { waitUntil: "networkidle" });
+  } catch (error) {
+    if (!String(error?.message).includes("ERR_CONNECTION_REFUSED")) throw error;
+    await waitForHttp(server.child, server.clientOrigin);
+    try {
+      response = await page.goto(server.clientOrigin, { waitUntil: "networkidle" });
+    } catch (retryError) {
+      throw new Error(`${retryError.message}\nCORS dev process code=${server.child.exitCode} signal=${server.child.signalCode}\nstdout:\n${server.child.stdoutText}\nstderr:\n${server.child.stderrText}`, { cause: retryError });
+    }
+  }
   assert.equal(response?.status(), 200);
   await page.getByLabel("Title").waitFor({ state: "visible", timeout: 15_000 });
   const missing = await browserRequest(page, `${server.apiOrigin}/api/v1/notes`);
@@ -1719,21 +1779,22 @@ async function runCorsBrowserProbe(browserInstance, server, authToken, secret) {
   return { page, context, validToken };
 }
 
-async function verifyAuthRateAndStorage(page, server, { secret, validToken } = {}) {
+async function verifyAuthRateAndStorage(fixture, page, server, { secret, validToken } = {}) {
   const secondToken = makeJwt(secret, { sub: "south-user", tenantId: "acceptance-south" });
   await verifyIdempotencyAndTenantIsolation(page, `${server.apiOrigin}/api/v1/notes`, { tokens: { first: validToken, second: secondToken } });
   const clientContext = await verifyBrowserTokenChangeIsolation(page, server, { firstToken: validToken, secondToken });
   record("S146", { tenants: 2, parallelContextsIsolated: true, spoofedTenantHeaderIgnored: true, clientContext });
   const rateToken = makeJwt(secret, { sub: "rate-user", tenantId: "rate-tenant" });
+  const rateLimit = fixture.model.applications.api.architecture.fastify.options.rateLimit;
   let rateLimited = null;
-  for (let index = 0; index < 115; index += 1) {
+  for (let index = 0; index <= rateLimit.max; index += 1) {
     const result = await browserRequest(page, `${server.apiOrigin}/api/v1/notes`, { headers: { authorization: `Bearer ${rateToken}` } });
     if (result.status === 429) { rateLimited = result; break; }
     assert.equal(result.status, 200, `unexpected rate-probe status ${result.status}`);
   }
   assert.ok(rateLimited, "enabled rate limit must return 429 after its configured request budget");
   assert.equal(rateLimited.payload.code, "RATE_LIMITED");
-  record("optional-integrations:rateLimit", { enabled: true, status: rateLimited.status, budget: rateLimited.headers["x-ratelimit-limit"] ?? rateLimited.headers["ratelimit-limit"] ?? "reported by plugin" });
+  record("http-options:rateLimit", { enabled: true, status: rateLimited.status, budget: rateLimited.headers["x-ratelimit-limit"] ?? rateLimited.headers["ratelimit-limit"] ?? "reported by plugin" });
 }
 
 async function verifyBrowserTokenChangeIsolation(page, server, { firstToken, secondToken } = {}) {
@@ -2071,7 +2132,8 @@ async function verifyInvalidRuntimeEnvironment(fixture, cluster = null) {
   assert.doesNotMatch(invalidPortOutput, /repoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
   assert.ok(invalidPortElapsedMs < 15_000);
   const evidence150 = { invalidPort: { exit: result.status, elapsedMs: invalidPortElapsedMs, failFast: true, sanitizedFailure: true } };
-  if (cluster && fixture.design.persistence === "postgres" && fixture.design.integrations.auth) {
+  if (cluster && fixture.model.applications.api.architecture.modules.notes.storage === "postgres" &&
+      fixture.model.applications.api.architecture.fastify.options.jwt) {
     const missingDatabaseStartedAt = Date.now();
     const missingDatabase = run(npm, ["run", "start"], fixture.root, {
       acceptedStatuses: [1], timeoutMs: 15_000,
@@ -2126,11 +2188,12 @@ async function cleanup() {
 }
 
 async function main() {
-  const installed = installToolTarballs();
+  const installed = await installToolTarballs();
+  const architectureApi = installed.architecture;
   const base = await createFixture("proxy-memory", {}, installed);
   await verifyDefaultProfile(installed);
   installWorkspace(base, installed);
-  const basePackages = assertIntegrationManifest(base, makeIntegrations({ openapi: true }));
+  const basePackages = assertHttpOptionDependencies(base);
   assert.ok(!Object.hasOwn(basePackages, "@fastify/jwt"));
   runBuildChecks(base);
   await verifyProductionArtifact(base);
@@ -2191,12 +2254,9 @@ async function main() {
   }
   await verifyStartProcess(base);
 
-  const active = await createFixture("cors-postgres-integrations", {
-    http: "cors", persistence: "postgres", exposeOpenApi: true,
-    integrations: makeIntegrations(Object.fromEntries(integrationIds.map((id) => [id, true]))),
-  }, installed);
+  const active = await createFixture("cors-postgres-http-options", createCanonicalActiveSystemDesign(architectureApi), installed);
   installWorkspace(active, installed);
-  assertIntegrationManifest(active, makeIntegrations(Object.fromEntries(integrationIds.map((id) => [id, true]))));
+  assertHttpOptionDependencies(active);
   const activeBuildEnv = { JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001", DATABASE_URL: "postgresql://private.acceptance.marker/not-for-browser",
     CORS_ORIGIN: "http://127.0.0.1:5173" };
   runBuildChecks(active, { environment: activeBuildEnv });
@@ -2218,7 +2278,7 @@ async function main() {
   const activeBeforeAnalysis = snapshotWorkspace(active.root);
   const activeAnalysis = cliAnalysis(installed, active, ["repo"], [0, 1], pgEnv);
   assert.deepEqual(snapshotWorkspace(active.root), activeBeforeAnalysis, "installed CLI PostgreSQL analysis must not write to the consumer");
-  const activeAnalysisEvidence = assertPositiveAnalysis(activeAnalysis, "clean CORS/PostgreSQL all-integrations consumer", active, {
+  const activeAnalysisEvidence = assertPositiveAnalysis(activeAnalysis, "clean CORS/PostgreSQL full-options consumer", active, {
     activeSystemRules: ["API-008", "API-009", "ARTIFACT-001", "ENV-002", "AUTH-001"],
   });
   assert.equal(postgresQuery(cluster, cluster.databaseName,
@@ -2227,7 +2287,7 @@ async function main() {
   record("S104", { publicPureCorePackage: "@example/core", applicationUseCaseSharedByImport: false,
     packageBoundary: "installed CLI repo analysis completed read-only; see its reported status and known scoped unknowns", positiveConsumers: [
       { profile: "proxy-memory", ...baseAnalysisEvidence },
-      { profile: "cors-postgres-integrations", ...activeAnalysisEvidence },
+      { profile: "cors-postgres-http-options", ...activeAnalysisEvidence },
     ], durableSchemaReadOnly: true });
   record("S141", { adapters: ["memory", "PostgreSQL"], sameGeneratedPort: true, memoryContractSuite: "passed", postgresContractSuite: "passed" });
   record("S142", { postgresTransactionCommitRollback: "covered by installed @example/api test:postgres", cleanup: "passed" });
@@ -2236,7 +2296,8 @@ async function main() {
   let activeClientPort = await availablePort();
   while (activeClientPort === activeApiPort) activeClientPort = await availablePort();
   const corsServer = await startDev(active, {
-    httpMode: "cors", apiPort: activeApiPort, clientPort: activeClientPort, jwtSecret: pgEnv.JWT_SECRET, databaseUrl: pgEnv.DATABASE_URL,
+    httpMode: active.model.applications.client.transport.mode, apiPort: activeApiPort, clientPort: activeClientPort,
+    jwtSecret: pgEnv.JWT_SECRET, databaseUrl: pgEnv.DATABASE_URL,
   });
   let corsBrowser;
   try {
@@ -2251,7 +2312,8 @@ async function main() {
     await runLoggerRedactionProbe(active, { ...pgEnv, CORS_ORIGIN: corsServer.clientOrigin }, pgEnv.JWT_SECRET);
     await verifyReadinessAndExplicitMigration(installed, active, cluster, pgEnv);
     await verifyDatabaseUnavailable(active, corsServer, cluster, auth.validToken);
-    await verifyAuthRateAndStorage(auth.page, { ...corsServer, httpMode: "cors" }, { secret: pgEnv.JWT_SECRET, validToken: auth.validToken });
+    await verifyAuthRateAndStorage(active, auth.page, { ...corsServer, httpMode: "cors" },
+      { secret: pgEnv.JWT_SECRET, validToken: auth.validToken });
   } finally {
     await corsBrowser?.context.close();
     if (browser) { await browser.close(); browser = null; }

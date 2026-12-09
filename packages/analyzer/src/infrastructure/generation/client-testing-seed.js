@@ -104,7 +104,14 @@ test("validates input, greets the user and recovers after an error", async () =>
       path: `${design.paths.source}/features/${example.owner}/composition/stock-reservation.tsx`,
     } : null);
     if (!source) throw new TypeError(`Inventory reservation tests cannot resolve the selected domain example for ${example.owner}.`);
-    const path = `${plan.mirrorRoot}/features/${example.owner}/domain/examples/_inventory-reservation.example.unit.test.ts`;
+    const sourceRelativePath = source.path.startsWith(`${design.paths.source}/`)
+      ? source.path.slice(design.paths.source.length + 1)
+      : null;
+    const sourceDirectory = sourceRelativePath?.slice(0, sourceRelativePath.lastIndexOf("/"));
+    if (!sourceDirectory || sourceDirectory === sourceRelativePath) {
+      throw new TypeError(`Inventory reservation tests cannot mirror the declared domain source path ${source.path}.`);
+    }
+    const path = `${plan.mirrorRoot}/${sourceDirectory}/_inventory-reservation.example.unit.test.ts`;
     owners[path] = example.owner;
     testExamples[path] = example;
     files[path] = `/*

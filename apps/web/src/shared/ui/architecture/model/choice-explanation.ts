@@ -116,7 +116,9 @@ export function explainArchitectureChoice(reference: DecisionReferenceArchitectu
   }
   const active = (id: string): boolean => {
     const definition = catalog.decisions[id];
-    return [...architectureRequirementIds(definition.requires), ...architectureRequirementIds(definition.options[candidate.get(id)!].requires)]
+    const value = candidate.get(id);
+    if (!definition || value === undefined || value === null || !definition.options[value]) return false;
+    return [...architectureRequirementIds(definition.requires), ...architectureRequirementIds(definition.options[value].requires)]
       .every((extension) => enabled[extension]);
   };
   if (request.kind !== "extension") {

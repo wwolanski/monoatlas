@@ -3,6 +3,8 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const file = (path, content) => ({ kind: "file", path, content });
 
 export function createSystemClientRuntime(design, architecture) {
+  const transportMode = design.applications.client.transport.mode;
+  const authentication = Boolean(design.applications.api.architecture.fastify.options.jwt);
   const dedicated = architecture.features.notes.extensions["ports-and-adapters"];
   const port = dedicated ? "ports" : "use-cases";
   const adapter = dedicated ? "adapters" : "api";
@@ -21,11 +23,11 @@ export function createSystemClientRuntime(design, architecture) {
     file("apps/client/vite.config.ts", `import { defineConfig } from "vite";
 export default defineConfig({
   optimizeDeps: { exclude: ["@example/contracts", "@example/core"] },
-  server: { port: Number(process.env.CLIENT_PORT ?? 5173), strictPort: true,${design.http === "proxy" ? '\n    proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:3000", changeOrigin: true } },' : ""}
+  server: { port: Number(process.env.CLIENT_PORT ?? 5173), strictPort: true,${transportMode === "proxy" ? '\n    proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://127.0.0.1:3000", changeOrigin: true } },' : ""}
   },
 });
 `),
-    file("apps/client/.env.example", `VITE_API_URL=${design.http === "cors" ? "http://127.0.0.1:3000" : ""}\n`),
+    file("apps/client/.env.example", `VITE_API_URL=${transportMode === "cors" ? "http://127.0.0.1:3000" : ""}\n`),
     file("apps/client/index.html", '<!doctype html>\n<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notes</title></head><body><div id="root"></div><script type="module" src="/src/app/main.tsx"></script></body></html>\n'),
     file("apps/client/src/app/main.tsx", `import { createRoot } from "react-dom/client";
 import { Notes } from "../features/notes/index.ts";
@@ -159,7 +161,7 @@ export function NotesView({ createApi }: { createApi: (token: string) => NotesAp
       if (!controller.signal.aborted && context.current === controller) setError(reason instanceof Error ? reason.message : "Request failed");
     }
   }
-  return <main><h1>Notes</h1>${design.integrations.auth ? '<label>Access token<input value={token} onChange={(event) => changeToken(event.target.value)} /></label>' : ""}
+  return <main><h1>Notes</h1>${authentication ? '<label>Access token<input value={token} onChange={(event) => changeToken(event.target.value)} /></label>' : ""}
     <form onSubmit={(event) => { void add(event); }}><label>Title<input value={title} onChange={(event) => setTitle(event.target.value)} required /></label><button>Add note</button></form>
     {error && <p role="alert">{error}</p>}<ul>{notes.map((note) => <li key={note.id}>{note.title}</li>)}</ul>
   </main>;

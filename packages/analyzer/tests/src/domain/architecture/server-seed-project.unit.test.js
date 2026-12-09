@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
+import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 const fileAt = (project, path) => project.entries.find((entry) => entry.kind === "file" && entry.path === path);
@@ -24,6 +26,9 @@ describe("server seed project renderer", () => {
     expect(config).not.toHaveProperty("configVersion");
     expect(config.catalogVersion).toBe(1);
     expect(validateRepositoryModelConfig(config)).toEqual([]);
+    expect(project.design.architecture.modules).toEqual({});
+    expect(project.design.architecture).not.toHaveProperty("units");
+    expect(config.applications.api).not.toHaveProperty("units");
     expect(rootManifest.scripts.knip).toBe("knip --config .repoatlas/knip.json");
     expect(rootManifest.devDependencies.knip).toBe("6.44.0");
     expect(rootManifest.engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
@@ -61,6 +66,39 @@ describe("server seed project renderer", () => {
     expect(fileAt(project, "server/src/app/plugins/example.ts")).toBeUndefined();
   });
 
+  it("honors explicit null runtime overrides for optional server extensions", () => {
+    const project = createServerSeedProject(createServerSeedDesign(), {
+      fastify: null,
+      schedule: null,
+      workers: null,
+    });
+
+    expect(project.architecture).not.toHaveProperty("fastify");
+    expect(project.architecture).not.toHaveProperty("schedule");
+    expect(project.architecture).not.toHaveProperty("workers");
+  });
+
+  it("rejects v2 HTTP routes without a matching server seed template", () => {
+    const base = createServerSeedDesign({ units: ["orders"] });
+    const architecture = projectOwnerArchitecture("node-server", base.architecture).architecture;
+    const { fastify } = architecture;
+    const routes = fastify.routes.filter(({ method }) => method !== "HEAD");
+    routes.push({ file: "src/modules/orders/presentation/http/custom.ts", kind: "business", method: "GET", url: "/custom",
+      body: false, query: false, success: [{ status: 200, contentType: "application/json" }], errors: [] });
+    architecture.fastify = { ...fastify, routes: fastifySeedRoutes(routes) };
+    const design = createServerSeedDesign({
+      apiVersion: "repoatlas.server-seed-design/v2",
+      applicationId: base.applicationId,
+      root: base.root,
+      starters: base.starters,
+      example: false,
+      exposeHeadRoutes: base.exposeHeadRoutes,
+      architecture: authorOwnerArchitecture("node-server", architecture),
+    });
+
+    expect(() => createServerSeedProject(design)).toThrow(/no implementation template for GET \/custom/);
+  });
+
   it("keeps declared units registered when optional layer directories are disabled", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: false }));
     const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
@@ -72,14 +110,14 @@ describe("server seed project renderer", () => {
     expect(contentAt(project, "server/src/modules/orders/register-http.ts")).toContain("export { default }");
     expect(project.entries.some((entry) => entry.kind === "directory" && entry.path === "server/src/modules/orders/application/ports")).toBe(false);
     expect(fileAt(project, "server/src/modules/orders/domain/README.md")).toBeUndefined();
-    expect(config.applications.api.architecture.fastify.modules).toEqual({
+    expect(config.applications.api.architecture.extensions.http.modules).toEqual({
       orders: "src/modules/orders/register-http.ts",
     });
-    expect(config.applications.api.architecture.fastify.entry).toEqual({
+    expect(config.applications.api.architecture.extensions.http.entry).toEqual({
       file: "src/app/assembly/build-app.ts",
       export: "buildApp",
     });
-    expect(config.applications.api.architecture.modules.orders.portsAndAdapters).toBe(true);
+    expect(config.applications.api.architecture.modules.orders.extensions["ports-and-adapters"]).toBe(true);
   });
 
   it("includes optional ports and adapters directories without placeholder layer READMEs", () => {
@@ -110,7 +148,7 @@ describe("server seed project renderer", () => {
       registration: "explicit",
     }));
     const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
-    const fastify = config.applications.api.architecture.fastify;
+    const fastify = config.applications.api.architecture.extensions.http;
 
     expect(fastify.routes).toContainEqual(expect.objectContaining({
       file: "src/modules/catalog/presentation/http/example-route.ts",
@@ -137,7 +175,7 @@ describe("server seed project renderer", () => {
     const manifest = JSON.parse(contentAt(project, "server/package.json"));
     const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
     const knip = JSON.parse(contentAt(project, ".repoatlas/knip.json"));
-    const fastify = config.applications.api.architecture.fastify;
+    const fastify = config.applications.api.architecture.extensions.http;
 
     expect(manifest.dependencies["@fastify/autoload"]).toBe("6.5.1");
     expect(fastify.autoloadEntries).toEqual([

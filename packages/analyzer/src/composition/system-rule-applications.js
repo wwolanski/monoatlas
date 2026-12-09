@@ -9,12 +9,15 @@ export function composeSystemRuleApplications(model) {
   const definitions = Object.values(lintMessageRegistry).flatMap(Object.values);
   const groups = new Map();
   for (const source of systemRuleApplicationSources(model)) {
-    const key = source.scope === "feature" ? `application:${source.owner}` : `package:${source.target.owner}`;
+    const repositoryOwner = source.scope === "feature"
+      ? { kind: "application", id: source.owner }
+      : { kind: "package", id: source.target.owner };
+    const key = JSON.stringify(repositoryOwner);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(source);
   }
   return [...groups].flatMap(([key, sources]) => {
-    const [kind, id] = key.split(":");
+    const { kind, id } = JSON.parse(key);
     const owner = kind === "application"
       ? model.applications.find((entry) => entry.id === id)
       : model.packages.find((entry) => entry.id === id);

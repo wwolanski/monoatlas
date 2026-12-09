@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  authorRepositoryConfiguration,
   createServerArchitecture,
+  createServerHttp,
+  getDisabledHttpRuntimeOptions,
+  getHttpRuntimeOptionsDefinition,
   getRepositoryModelReference,
+  getRuleArchitectureMetadata,
   inspectRepositoryModelPath,
+  previewHttpRuntimeOptions,
+  previewRepositoryHttpRuntimeOptions,
   resolveRepositoryModel,
   validateRepositoryModelConfig,
 } from "@repoatlas/analyzer/architecture";
@@ -13,6 +20,7 @@ import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixt
 const fastify = (overrides = {}) => ({
   version: 1,
   registration: "explicit",
+  options: getDisabledHttpRuntimeOptions(),
   entry: { file: "src/app/assembly/index.ts", export: "buildApp" },
   modules: { orders: "src/modules/orders/register-http.ts" },
   autoloadEntries: [],
@@ -46,6 +54,84 @@ const invalidAt = (config, fieldPart) => {
 };
 
 describe("Fastify architecture configuration", () => {
+  it("requires complete explicit HTTP runtime choices and positive safe limiter parameters", () => {
+    const architecture = createServerArchitecture({ units: ["orders"] });
+    architecture.fastify = createServerHttp(architecture);
+    const config = configWithServer({ architecture });
+    const options = architecture.fastify.options;
+    valid(config);
+    delete options.rateLimit;
+    invalidAt(config, "fastify.options.rateLimit");
+    options.rateLimit = { max: 10 };
+    invalidAt(config, "fastify.options.rateLimit.timeWindowMs");
+    options.rateLimit.timeWindowMs = 100;
+    for (const invalid of [0, -1, 0.5, "10", Number.MAX_SAFE_INTEGER + 1]) {
+      options.rateLimit.max = invalid;
+      invalidAt(config, "fastify.options.rateLimit.max");
+    }
+    options.rateLimit.max = 10;
+    valid(config);
+    delete architecture.fastify.options;
+    invalidAt(config, "fastify.options");
+  });
+
+  it("shares proposal values, option dependencies and semantic validation with the preview", () => {
+    const baseline = getDisabledHttpRuntimeOptions();
+    const { options } = getHttpRuntimeOptionsDefinition();
+    const selection = { ...baseline, rateLimit: options.rateLimit.suggested };
+    expect(previewHttpRuntimeOptions(baseline, selection)).toMatchObject({ version: 1, issues: [], changes: [{
+      id: "rateLimit", before: null, after: { max: 100, timeWindowMs: 60_000 }, source: "application-declaration",
+    }] });
+    expect(previewHttpRuntimeOptions(selection, { ...selection, rateLimit: { timeWindowMs: 60_000, max: 100 } }).changes).toEqual([]);
+    expect(previewHttpRuntimeOptions(selection, baseline).changes).toMatchObject([{ id: "rateLimit", after: null, source: "explicitly-disabled" }]);
+    expect(previewHttpRuntimeOptions(baseline, { ...baseline, openapiPublication: options.openapiPublication.suggested }).issues)
+      .toMatchObject([{ field: "after.openapiPublication", code: "invalid-http-option" }]);
+    expect(previewHttpRuntimeOptions(baseline, { ...baseline, cors: { ...options.cors.suggested, origin: { value: "https://user@example.com" } } }).issues)
+      .toMatchObject([{ field: "after.cors.origin.value", code: "invalid-http-option" }]);
+  });
+
+  it("resolves proxy and direct transport against the selected API's HTTP declaration", () => {
+    const config = repositoryModelConfig();
+    const api = config.applications.api.architecture;
+    const unrelated = config.applications.worker.architecture;
+    config.applications.storefront.transport = { api: "api", mode: "proxy" };
+    invalidAt(config, "storefront.transport.api");
+    api.fastify = createServerHttp(api);
+    valid(config);
+    config.applications.storefront.transport.mode = "cors";
+    unrelated.fastify = createServerHttp(unrelated, { ...getDisabledHttpRuntimeOptions(), cors: getHttpRuntimeOptionsDefinition().options.cors.suggested });
+    invalidAt(config, "storefront.transport.mode");
+    api.fastify.options.cors = unrelated.fastify.options.cors;
+    valid(config);
+    expect(previewRepositoryHttpRuntimeOptions(config, "api", { ...api.fastify.options, cors: null })).toMatchObject({
+      changes: [], ruleApplications: null, issues: [{ code: "transport-cors-required" }],
+    });
+  });
+
+  it("joins the option preview, inspection and registry through the same obligation", () => {
+    const config = repositoryModelConfig();
+    const api = config.applications.api.architecture;
+    const limiter = { max: 9, timeWindowMs: 200 };
+    const options = { ...getDisabledHttpRuntimeOptions(), rateLimit: limiter };
+    api.fastify = createServerHttp(api, options);
+    const authored = authorRepositoryConfiguration(config);
+    const proposed = { ...authored.applications.api.architecture.extensions.http.decisions };
+    delete proposed["openapi-import"];
+    proposed["rate-limit"] = { ...limiter, max: 12 };
+    const preview = previewRepositoryHttpRuntimeOptions(authored, "api", proposed);
+    expect(preview.issues).toEqual([]);
+    expect(preview.target).toMatchObject({ owner: { kind: "application", applicationId: "api" }, manifest: "services/api/package.json" });
+    expect(preview.ruleApplications.change).toHaveLength(1);
+    const [change] = preview.ruleApplications.change;
+    expect(change).toMatchObject({ ruleId: "HTTP-014", before: { parameters: { max: 9 } }, after: { parameters: { max: 12 } } });
+    expect(change.before.id).toBe(change.after.id);
+    const inspect = inspectRepositoryModelPath(authored, preview.target.entry);
+    expect(inspect.ruleApplications).toEqual(expect.arrayContaining([expect.objectContaining({ id: change.id })]));
+    expect(getRuleArchitectureMetadata(change.ruleId).httpOption).toMatchObject({ id: "rate-limit", module: "http", scope: "application" });
+    expect(preview.changes[0]).toMatchObject({ id: "rate-limit", path: "applications.api.architecture.extensions.http.decisions.rate-limit" });
+    expect(previewRepositoryHttpRuntimeOptions(authored, "api", { ...proposed, rateLimit: limiter }).issues)
+      .toEqual([expect.objectContaining({ code: "duplicate-http-decision" })]);
+  });
   it("accepts the reserved module-root HTTP entry and a separate business index", () => {
     const architecture = {
       ...createServerArchitecture({ units: ["orders"], entries: { public: "module-api.ts" } }),
@@ -79,12 +165,13 @@ describe("Fastify architecture configuration", () => {
     expect(app.testing).toEqual(config.applications.api.testing);
     expect(inspection.ruleApplications.map(({ ruleId }) => ruleId)).toEqual(
       expect.arrayContaining(["HTTP-001", "HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"]));
-    const bodyApplication = app.ruleApplications.find(({ ruleId, repositoryScope }) =>
+    const bodyApplications = app.ruleApplications.filter(({ ruleId, repositoryScope }) =>
       ruleId === "HTTP-002" && repositoryScope.unitId === "orders");
-    expect(bodyApplication.parameters.routes).toEqual(expect.arrayContaining(routes));
-    expect(bodyApplication.parameters.routes).toHaveLength(routes.length);
+    expect(bodyApplications).toHaveLength(routes.length);
+    expect(new Set(bodyApplications.map(({ id }) => id)).size).toBe(routes.length);
+    expect(bodyApplications.every(({ parameters }) => parameters.routes.length === 1)).toBe(true);
     expect(inspection.ruleApplications.find(({ ruleId }) => ruleId === "HTTP-002").parameters.routes)
-      .toEqual(expect.arrayContaining(routes));
+      .toEqual([routes[0]]);
     expect(inspection.ruleApplications.map(({ ruleId, parameters }) => [ruleId, parameters])
       .filter(([ruleId]) => ruleId.startsWith("HTTP-")).every(([, parameters]) => parameters !== undefined)).toBe(true);
     expect(inspection.analysis).toEqual({ status: "not-run" });

@@ -13,12 +13,13 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
+import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { createRepositoryDesign, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createRepositoryDesign, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -138,7 +139,7 @@ describe("application-scoped add-feature plans", () => {
     };
     expect(plan).toMatchObject({ change, scope: { kind: "application", application: "renderer", module: "feature", path: "apps/renderer/src/features/billing" } });
     expect(plan.blockers).toEqual([]);
-    expect(plan.targetContract.applications.renderer.units).toContain("billing");
+    expect(plan.targetContract.applications.renderer).not.toHaveProperty("units");
     expect(plan.targetContract.applications.renderer.architecture.features.billing).toBeDefined();
     expect(plan.targetContract.applications.admin).toEqual(untouched.admin);
     expect(plan.targetContract.packages.shared).toEqual(untouched.shared);
@@ -182,7 +183,7 @@ describe("application-scoped add-feature plans", () => {
     expect(applied.verification.diagnostics.map(({ ruleId, severity, location }) => [ruleId, severity, location?.file]))
       .toEqual(expectedDeadFiles.map((file) => ["DEAD-001", "warning", file]));
     const persisted = parse(fs.readFileSync(configPath, "utf8"));
-    expect(persisted.applications.renderer.units).toContain("billing");
+    expect(persisted.applications.renderer).not.toHaveProperty("units");
     expect(persisted.applications.renderer.architecture.features.billing).toEqual(plan.targetContract.applications.renderer.architecture.features.billing);
     expect(persisted.applications.admin).toEqual(untouched.admin);
     expect(persisted.packages.shared).toEqual(untouched.shared);
@@ -203,6 +204,32 @@ describe("application-scoped add-feature plans", () => {
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-file", path: "apps/renderer/package.json",
       reason: expect.objectContaining({ code: "library-package-declarations" }) }));
     expect(plan.operations.some((operation) => operation.path === "package.json" || operation.path === "apps/admin/package.json")).toBe(false);
+  });
+
+  it("adds feature membership to the canonical owner map and patches its include with canonical review paths", () => {
+    const { root, config } = fixture();
+    const authored = authorRepositoryConfiguration(config);
+    const { applications, ...rootConfiguration } = authored;
+    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), `# Canonical owner map stays included.\n${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
+    write(root, ".repoatlas/config/applications.yaml", `# React features belong to this owner.\n${JSON.stringify(applications, null, 2)}\n`);
+
+    const plan = planRepositoryChange({ root, change: request("renderer", "billing") });
+
+    expect(plan.blockers).toEqual([]);
+    expect(plan.targetContract.applications.renderer).not.toHaveProperty("units");
+    expect(plan.targetContract.applications.renderer.architecture.features.billing).toBeDefined();
+    expect(plan.monorepoChange.configurationPaths).toContainEqual([
+      "applications", "renderer", "architecture", "features", "billing",
+    ]);
+    expect(plan.architectureReview.choices.explicit.every(({ field }) => !field.includes("applications.renderer.applications"))).toBe(true);
+    expect(plan.architectureReview.comparison.configurationChanges.every(({ path: field }) => !field.includes("applications.renderer.applications"))).toBe(true);
+    expect(plan.architectureReview.choices.explicit.some(({ field }) => field.startsWith("architecture.features.billing."))).toBe(true);
+
+    const configStep = makeSteps(root, plan).find(({ path: target }) => target === ".repoatlas/config/applications.yaml");
+    expect(configStep.after).toContain("# React features belong to this owner.");
+    const updated = parse(configStep.after);
+    expect(updated.renderer).not.toHaveProperty("units");
+    expect(updated.renderer.architecture.features.billing).toBeDefined();
   });
 
   it("invalidates and refuses to apply a plan when selected application inputs change", async () => {

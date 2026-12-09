@@ -9,7 +9,7 @@ import { resolvePackageTarget } from "#src/infrastructure/repository/package-tar
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", ".cjs", ".cts"]);
 const VITE_BUILT_INS = new Set(["MODE", "BASE_URL", "DEV", "PROD", "SSR"]);
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]);
-const inside = (parent, candidate) => candidate === parent || candidate.startsWith(`${parent}/`);
+const inside = (parent, candidate) => parent === "." || candidate === parent || candidate.startsWith(`${parent}/`);
 const isTestSource = (filename) => /(?:^|\/)(?:__tests__|tests?)(?:\/|$)/i.test(filename) ||
   /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(filename) || /\.d\.[cm]?ts$/i.test(filename);
 const modifiers = (node) => ts.canHaveModifiers(node) ? ts.getModifiers(node) ?? [] : [];
@@ -379,6 +379,132 @@ function operationFacts({ root, model, operation, observedPaths }) {
     routeSource: loaded.status === "read" ? loaded : null, operation, observedPaths });
 }
 
+function callsJwtVerify(node) {
+  const requestParameter = node.parameters?.[0]?.name;
+  if (!requestParameter || !ts.isIdentifier(requestParameter) || !/^(?:request|req)$/.test(requestParameter.text)) return false;
+  let observed = false;
+  const isVerifierAwait = (statement) => {
+    if (!ts.isExpressionStatement(statement) || !ts.isAwaitExpression(statement.expression)) return false;
+    const call = statement.expression.expression;
+    if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression) ||
+        call.expression.name.text !== "jwtVerify" || call.arguments.length !== 0) return false;
+    const receiver = call.expression.expression;
+    return ts.isIdentifier(receiver) && receiver.text === requestParameter.text;
+  };
+  for (const statement of node.body?.statements ?? []) {
+    if (isVerifierAwait(statement)) observed = true;
+    if (ts.isTryStatement(statement) && statement.tryBlock.statements.some(isVerifierAwait)) observed = true;
+  }
+  return observed;
+}
+
+function callbackNode(node) {
+  const expression = unwrapExpression(node);
+  return ts.isArrowFunction(expression) || ts.isFunctionExpression(expression) ? expression : null;
+}
+
+function preHandlerJwtVerify(routeCall) {
+  const options = routeCall?.arguments[1];
+  if (!options || !ts.isObjectLiteralExpression(options)) return null;
+  if (options.properties.some((entry) => !ts.isPropertyAssignment(entry) || ts.isComputedPropertyName(entry.name))) return null;
+  const hookProperties = options.properties.filter((entry) => ts.isPropertyAssignment(entry) &&
+    !ts.isComputedPropertyName(entry.name) && propertyName(entry.name) === "preHandler");
+  if (!hookProperties.length) return false;
+  if (hookProperties.length !== 1) return null;
+  const callback = callbackNode(hookProperties[0].initializer);
+  return callback ? callsJwtVerify(callback) : null;
+}
+
+function operationRouteCall(source, operation) {
+  const routeFunction = exportedFunction(source, operation.routeExport);
+  if (!routeFunction) return { status: "unknown", routeFunction: null, routeCall: null };
+  let matched = null;
+  let computed = false;
+  forEachNode(routeFunction, (node) => {
+    if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) ||
+        !HTTP_METHODS.has(node.expression.name.text.toUpperCase())) return;
+    const routePath = node.arguments.length ? textArgument(node.arguments[0]) : null;
+    if (routePath === null) computed = true;
+    else if (node.expression.name.text.toUpperCase() === operation.method && routePath === operation.path) matched = node;
+  });
+  return matched ? { status: "matched", routeFunction, routeCall: matched }
+    : { status: computed ? "unknown" : "absent", routeFunction, routeCall: null };
+}
+
+function registeredAuthenticationScopes(source, filename, operation) {
+  const candidates = [];
+  const sourceDirectory = path.posix.dirname(operation.source).toLowerCase();
+  forEachNode(source, (node) => {
+    if ((!ts.isFunctionExpression(node) && !ts.isFunctionDeclaration(node)) ||
+        !node.name?.text.startsWith("authenticated") || !node.name.text.endsWith("Scope")) return;
+    const registration = node.parent;
+    const registered = ts.isCallExpression(registration) && ts.isPropertyAccessExpression(registration.expression) &&
+      registration.expression.name.text === "register" && registration.arguments.includes(node);
+    if (!registered) return;
+    const suffix = node.name.text.slice("authenticated".length, -"Scope".length).toLowerCase();
+    if (!suffix || !sourceDirectory.split("/").includes(suffix)) return;
+    let hasPreHandler = false;
+    let hasJwtVerify = false;
+    let registersPlugin = false;
+    let hookIndex = -1;
+    let registerIndex = -1;
+    for (const [index, statement] of node.body.statements.entries()) {
+      if (!ts.isExpressionStatement(statement)) continue;
+      const expression = ts.isAwaitExpression(statement.expression) ? statement.expression.expression : statement.expression;
+      if (!ts.isCallExpression(expression) || !ts.isPropertyAccessExpression(expression.expression)) continue;
+      const receiver = expression.expression.expression;
+      if (!ts.isIdentifier(receiver) || !/^(?:scope|app)$/.test(receiver.text)) continue;
+      if (expression.expression.name.text === "addHook" && expression.arguments.length === 2 &&
+          textArgument(expression.arguments[0]) === "preHandler") {
+        hasPreHandler = true;
+        hookIndex = index;
+        const callback = callbackNode(expression.arguments[1]);
+        if (callback) hasJwtVerify = callsJwtVerify(callback);
+      }
+      if (expression.expression.name.text === "register") {
+        registersPlugin = true;
+        registerIndex = index;
+      }
+    }
+    registersPlugin &&= hookIndex >= 0 && registerIndex > hookIndex;
+    candidates.push({ functionName: node.name.text, hasPreHandler, hasJwtVerify, registersPlugin, path: filename });
+  });
+  return candidates;
+}
+
+function authenticationFacts({ root, model, inventory, operations, observedPaths, shouldReadPath }) {
+  const result = {};
+  for (const [id, operation] of Object.entries(operations)) {
+    result[id] = captureFact(() => {
+    const app = model.applications.find(({ id: appId }) => appId === operation.owner);
+    const candidates = inventory.files.filter((entry) => app && inside(app.root, entry.path) &&
+      (!entry.owner?.applicationId || entry.owner.applicationId === app.id) &&
+      SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
+    const eligible = candidates.filter((entry) => shouldReadPath("AUTH-002", id, operation.owner, entry.path));
+    let route = { status: "unknown", routeJwtVerify: null };
+    const routeFile = eligible.find(({ path: filename }) => filename === operation.source);
+    if (routeFile) {
+      const loaded = readText(root, routeFile.path, observedPaths);
+      if (loaded.status === "read") {
+        const parsed = parseSource(loaded.text, routeFile.path);
+        const match = operationRouteCall(parsed.source, operation);
+        route = { status: match.status,
+          routeJwtVerify: match.routeCall ? preHandlerJwtVerify(match.routeCall) : null };
+      } else route = { status: "absent", routeJwtVerify: null };
+    }
+    const scopes = [];
+    for (const file of eligible) {
+      if (file.path === operation.source) continue;
+      const loaded = readText(root, file.path, observedPaths);
+      if (loaded.status !== "read") continue;
+      scopes.push(...registeredAuthenticationScopes(parseSource(loaded.text, file.path).source, file.path, operation));
+    }
+    return { route, scopes, sourceSelection: eligible.length ? "observed" : candidates.length ? "excluded" : "empty" };
+    });
+  }
+  return result;
+}
+
 function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }) {
   const contract = model.system.contracts[consumer.contract];
   const pkg = model.packages.find(({ id }) => id === contract?.owner);
@@ -438,7 +564,7 @@ function consumerFacts({ root, model, inventory, consumerId, consumer, observedP
 function artifactFacts({ root, artifact, artifactId, observedPaths, shouldReadPath }) {
   const sources = [];
   for (const sourcePath of [...artifact.sources].sort()) {
-    if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner, sourcePath)) {
+    if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner.id, sourcePath)) {
       return { status: "unknown", reason: `Declared fingerprint input ${sourcePath} is excepted from this check.` };
     }
     const loaded = readText(root, sourcePath, observedPaths);
@@ -447,7 +573,7 @@ function artifactFacts({ root, artifact, artifactId, observedPaths, shouldReadPa
     sources.push({ path: sourcePath, content: loaded.text });
   }
   const computed = `sha256:${seedContentFingerprint(JSON.stringify(sources))}`;
-  if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner, artifact.path)) {
+  if (!shouldReadPath("ARTIFACT-001", artifactId, artifact.owner.id, artifact.path)) {
     return { status: "unknown", reason: `Generated artifact ${artifact.path} is excepted from this check.`, computed };
   }
   const loadedArtifact = readText(root, artifact.path, observedPaths);
@@ -519,17 +645,21 @@ function environmentFacts({ root, model, inventory, observedPaths, environmentAp
 
 /** Collect bounded static facts only. This adapter never imports or executes repository code. */
 export function collectRepositorySystemFacts({ root, model, inventory, scopes } = {}) {
-  if (!model?.system) return { apiVersion: "repoatlas.system-facts/v1", operations: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
+  if (!model?.system) return { apiVersion: "repoatlas.system-facts/v1", operations: {}, authentication: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
   const observedPaths = new Set();
   const includes = (kind, id) => !scopes || scopes[kind]?.has(id);
   const shouldReadPath = scopes?.shouldReadPath ?? (() => true);
   const operations = Object.fromEntries(Object.entries(model.system.operations).filter(([id]) => includes("operations", id)).map(([id, operation]) => [id,
     captureFact(() => operationFacts({ root, model, operation, observedPaths }))]));
+  const authenticationOperations = Object.fromEntries(Object.entries(model.system.operations)
+    .filter(([id]) => includes("authenticationOperations", id)));
+  const authentication = authenticationFacts({ root, model, inventory, operations: authenticationOperations,
+    observedPaths, shouldReadPath });
   const consumers = Object.fromEntries(Object.entries(model.system.consumers).filter(([id]) => includes("consumers", id)).map(([id, consumer]) => [id,
     captureFact(() => consumerFacts({ root, model, inventory, consumerId: id, consumer, observedPaths, shouldReadPath }))]));
   const artifacts = Object.fromEntries(Object.entries(model.system.artifacts).filter(([id]) => includes("artifacts", id)).map(([id, artifact]) => [id,
     captureFact(() => artifactFacts({ root, artifact, artifactId: id, observedPaths, shouldReadPath }))]));
-  return { apiVersion: "repoatlas.system-facts/v1", operations, consumers, artifacts,
+  return { apiVersion: "repoatlas.system-facts/v1", operations, authentication, consumers, artifacts,
     environment: environmentFacts({ root, model, inventory, observedPaths, environmentApplications: scopes?.environmentApplications, shouldReadPath }),
     unknown: [], errors: [], observedPaths: [...observedPaths].sort() };
 }

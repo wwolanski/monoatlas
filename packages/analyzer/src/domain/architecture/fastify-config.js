@@ -1,3 +1,5 @@
+import { httpRuntimeOptionsSchema, validateHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
+
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = { type: "string", minLength: 1 };
 const responses = (minimum, maximum) => ({ type: "array", uniqueItems: true, items: object({
@@ -8,6 +10,7 @@ const responses = (minimum, maximum) => ({ type: "array", uniqueItems: true, ite
 export const fastifyConfigSchema = object({
   version: { const: 1 }, registration: { enum: ["explicit", "autoload"] },
   entry: object({ file: text, export: text }),
+  options: httpRuntimeOptionsSchema,
   modules: { type: "object", additionalProperties: text },
   autoloadEntries: { type: "array", uniqueItems: true, items: text },
   routes: { type: "array", items: object({ file: text, kind: { enum: ["technical", "business"] },
@@ -45,6 +48,14 @@ fastifyConfigSchema.properties.openapiEvidence = object({
   }) },
 });
 
+/** Recover authored routes without saving the checker's OpenAPI projection. */
+export function authoredFastifyDeclaration({ openapiEvidence, ...declaration }) {
+  if (!Array.isArray(openapiEvidence?.importedRoutes)) return declaration;
+  const identity = ({ method, url, file, kind }) => JSON.stringify([method, url, file, kind]);
+  const imported = new Set(openapiEvidence.importedRoutes.map(identity));
+  return { ...declaration, routes: declaration.routes.filter((route) => !imported.has(identity(route))) };
+}
+
 const relative = (value, glob = false) => typeof value === "string" && value.length > 0 &&
   !/[\\:]/.test(value) && (glob || !/[*?{}\u005B\u005D]/.test(value)) &&
   value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
@@ -52,7 +63,7 @@ const relative = (value, glob = false) => typeof value === "string" && value.len
 export function validateFastifyConfig(architecture, units) {
   const config = architecture.fastify;
   if (!config) return [];
-  const issues = [];
+  const issues = validateHttpRuntimeOptions(config.options);
   const issue = (field, message) => issues.push({ field: `architecture.fastify.${field}`, code: "invalid-fastify-policy", message });
   if (!relative(config.entry.file) || !config.entry.file.startsWith(`${architecture.directories.source}/`) || !/\.[cm]?[jt]s$/.test(config.entry.file)) issue("entry.file", "Declare a concrete application-relative source file for the app factory.");
   if (!/^(?:default|[A-Za-z_$][\w$]*)$/.test(config.entry.export)) issue("entry.export", "Declare the exported app factory name.");
@@ -103,6 +114,10 @@ export function validateFastifyConfig(architecture, units) {
         responses.add(responseKey);
       }
     }
+  }
+  if (config.options?.openapiPublication && config.routes.some(({ method, url, kind, file }) =>
+    method === "GET" && url === config.options.openapiPublication.route && (kind !== "technical" || file !== config.entry.file))) {
+    issue("options.openapiPublication.route", "Choose a URL distinct from other GET routes. The publication route policy belongs to the declared factory.");
   }
   return issues;
 }

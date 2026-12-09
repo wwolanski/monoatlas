@@ -1,12 +1,11 @@
 workspaceId: server
 profile: { id: node-server, version: 1 }
-units: []
 architecture:
   profile: module-layered
   version: 1
   directories:
     source: src
-    units: src/modules
+    modules: src/modules
     tests: tests
     shared: src/shared
     bootstrap: src/app/bootstrap
@@ -18,6 +17,12 @@ architecture:
     infrastructure: infrastructure
     composition: composition
     presentation: presentation
+  extensions:
+    http: null
+    logging: null
+    schedule: null
+    workers: null
+  decisions: {}
   modules: {}
   entries:
     public: index.ts

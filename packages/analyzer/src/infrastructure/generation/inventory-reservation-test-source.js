@@ -89,10 +89,44 @@ export function createInventoryReservationTestEntry({ root }) {
 }
 
 /** Add browser coverage and its two real web servers to the POS client owner. */
-export function createInventoryReservationE2EEntries({ root, clientWorkspaceName, apiWorkspaceName, manifestEntry }) {
+export function createInventoryReservationE2EEntries({ root, clientWorkspaceName, apiWorkspaceName, manifestEntry, transport, corsOrigin }) {
   if (typeof root !== "string" || !root || typeof clientWorkspaceName !== "string" || !clientWorkspaceName ||
-      typeof apiWorkspaceName !== "string" || !apiWorkspaceName) {
+      typeof apiWorkspaceName !== "string" || !apiWorkspaceName || !transport ||
+      !["proxy", "cors"].includes(transport.mode)) {
     throw new TypeError("Inventory browser testing requires the client root and both workspace names.");
+  }
+  const apiOrigin = "http://127.0.0.1:43129";
+  let clientOrigin = "http://127.0.0.1:45173";
+  let clientPort = "45173";
+  const apiEnvironment = { HOST: "127.0.0.1", PORT: "43129" };
+  const clientEnvironment = { CLIENT_PORT: clientPort };
+  if (corsOrigin !== undefined) {
+    if (!corsOrigin || typeof corsOrigin !== "object") {
+      throw new TypeError("Inventory browser testing requires the API's declared CORS origin.");
+    }
+    if (typeof corsOrigin.env === "string") {
+      apiEnvironment[corsOrigin.env] = clientOrigin;
+    } else if (typeof corsOrigin.value === "string") {
+      let parsed;
+      try { parsed = new URL(corsOrigin.value); } catch { throw new TypeError("The Inventory browser test cannot resolve the declared CORS origin."); }
+      if (parsed.protocol !== "http:" || parsed.origin !== corsOrigin.value ||
+          !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) || !parsed.port) {
+        throw new TypeError("The Inventory browser test supports literal CORS origins only when they use HTTP, a loopback host, and an explicit port.");
+      }
+      clientOrigin = parsed.origin;
+      clientPort = parsed.port;
+      clientEnvironment.CLIENT_PORT = clientPort;
+    } else {
+      throw new TypeError("The Inventory browser test requires a literal CORS origin or named CORS environment key.");
+    }
+  }
+  if (transport.mode === "proxy") {
+    clientEnvironment.API_PROXY_TARGET = apiOrigin;
+  } else {
+    if (!corsOrigin) {
+      throw new TypeError("Direct Inventory browser testing requires the API's declared CORS origin.");
+    }
+    clientEnvironment.VITE_API_URL = apiOrigin;
   }
   const configPath = `${root}/playwright.config.js`;
   const testPath = `${root}/tests/e2e/stock-reservation.e2e.test.ts`;
@@ -109,13 +143,13 @@ export function createInventoryReservationE2EEntries({ root, clientWorkspaceName
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  use: { baseURL: "http://127.0.0.1:45173", browserName: "chromium" },
+  use: { baseURL: ${JSON.stringify(clientOrigin)}, browserName: "chromium" },
   webServer: [
     { command: "npm run dev --workspace ${apiWorkspaceName}", url: "http://127.0.0.1:43129/health",
-      reuseExistingServer: false, env: { HOST: "127.0.0.1", PORT: "43129" } },
-    { command: "npm run dev --workspace ${clientWorkspaceName} -- --host 127.0.0.1 --port 45173 --strictPort",
-      url: "http://127.0.0.1:45173", reuseExistingServer: false,
-      env: { API_PROXY_TARGET: "http://127.0.0.1:43129", CLIENT_PORT: "45173" } },
+      reuseExistingServer: false, env: ${JSON.stringify(apiEnvironment)} },
+    { command: "npm run dev --workspace ${clientWorkspaceName} -- --host 127.0.0.1 --port ${clientPort} --strictPort",
+      url: ${JSON.stringify(clientOrigin)}, reuseExistingServer: false,
+      env: ${JSON.stringify(clientEnvironment)} },
   ],
 });
 `,
