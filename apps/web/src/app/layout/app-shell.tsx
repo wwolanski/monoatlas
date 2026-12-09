@@ -1,9 +1,10 @@
-import { Cross2Icon, InfoCircledIcon, MixerHorizontalIcon, StackIcon } from "@radix-ui/react-icons";
+import { Cross2Icon, InfoCircledIcon, MixerHorizontalIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
 import { BookOpenCheck, FolderTree, PanelRightClose, PanelRightOpen, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from "react";
 
 import styles from "@web/app/layout/app-shell.module.css";
+import logo from "@web/app/layout/monoatlas-logo.png";
 import { workspacePages } from "@web/app/layout/workspace-pages.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
@@ -56,10 +57,10 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
   return <div className={[styles.appShell, page === "structure" ? styles.structureLayout : "", styleClassName ?? ""].filter(Boolean).join(" ")}>
     <a className={styles.skipLink} href="#workspace-main">Skip to workspace</a>
     <header className={styles.appTopbar}>
-      <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="RepoAtlas home" aria-describedby="repoatlas-version">
-        <span className={styles.brandSymbol}><StackIcon /></span>
-        <span>RepoAtlas<span className={styles.brandDot}>.</span></span>
-        <span id="repoatlas-version" className={styles.brandVersion}>v{__REPOATLAS_VERSION__}</span>
+      <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="MonoAtlas home" aria-describedby="monoatlas-version">
+        <img className={styles.brandSymbol} src={logo} alt="" width="42" height="21" />
+        <span>Mono<span className={styles.brandAtlas}>Atlas</span></span>
+        <span id="monoatlas-version" className={styles.brandVersion}>v{__REPOATLAS_VERSION__}</span>
       </a>
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">

@@ -31,9 +31,8 @@
   border-bottom: 1px solid #1d1e32;
 }
 .appBrand { display: inline-flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 650; letter-spacing: -.8px; }
-.brandSymbol { display: grid; place-items: center; width: 31px; height: 31px; color: white; background: #7367df; border-radius: 8px; }
-.brandSymbol svg { width: 20px; height: 20px; }
-.brandDot { color: #ada4ff; }
+.brandSymbol { display: block; width: 42px; height: auto; }
+.brandAtlas { color: #ada4ff; }
 .brandVersion { color: #b8bdd4; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
 .topbarDivider { width: 1px; height: 24px; background: #48495e; }
 .appNav { display: flex; align-items: center; gap: 4px; }
@@ -94,7 +93,7 @@
 @media (max-width: 480px) {
   .appTopbar { gap: 7px; padding: 8px; }
   .appBrand { gap: 6px; font-size: 15px; }
-  .brandSymbol { width: 23px; height: 23px; }
+  .brandSymbol { width: 32px; }
   .appNav a { gap: 4px; padding: 6px; font-size: 11px; }
   .appNav a svg { width: 12px; }
 }
