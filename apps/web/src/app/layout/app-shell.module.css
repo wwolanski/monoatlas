@@ -34,6 +34,7 @@
 .brandSymbol { display: grid; place-items: center; width: 31px; height: 31px; color: white; background: #7367df; border-radius: 8px; }
 .brandSymbol svg { width: 20px; height: 20px; }
 .brandDot { color: #ada4ff; }
+.brandVersion { color: #b8bdd4; font-size: 11px; font-weight: 500; letter-spacing: 0; white-space: nowrap; }
 .topbarDivider { width: 1px; height: 24px; background: #48495e; }
 .appNav { display: flex; align-items: center; gap: 4px; }
 .appNav a { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid transparent; border-radius: 6px; color: #cbd0e1; font-size: 13px; font-weight: 550; white-space: nowrap; }

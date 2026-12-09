@@ -18,6 +18,7 @@ const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) =>
 };
 
 const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
+const { version: productVersion } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
 export default defineConfig({
   appType: "mpa",
@@ -33,7 +34,10 @@ export default defineConfig({
     configureServer(server) { server.middlewares.use(workspaceRoutes); },
     configurePreviewServer(server) { server.middlewares.use(workspaceRoutes); },
   }],
-  define: { __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog },
+  define: {
+    __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
+    __REPOATLAS_VERSION__: JSON.stringify(productVersion),
+  },
   root: fileURLToPath(new URL(".", import.meta.url)),
   resolve: {
     alias: {

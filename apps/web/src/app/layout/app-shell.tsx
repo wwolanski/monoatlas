@@ -8,6 +8,8 @@ import { workspacePages } from "@web/app/layout/workspace-pages.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
+declare const __REPOATLAS_VERSION__: string;
+
 interface PanelDialogProps { title: string; children: ReactNode; icon: ReactNode; }
 interface AppShellProps extends WorkspaceSlots { page: keyof typeof workspacePages; topbarActions?: ReactNode; ContentContainer?: "div" | ComponentType<{ className: string; children: ReactNode }>; }
 
@@ -54,7 +56,11 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
   return <div className={[styles.appShell, page === "structure" ? styles.structureLayout : "", styleClassName ?? ""].filter(Boolean).join(" ")}>
     <a className={styles.skipLink} href="#workspace-main">Skip to workspace</a>
     <header className={styles.appTopbar}>
-      <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="RepoAtlas home"><span className={styles.brandSymbol}><StackIcon /></span><span>RepoAtlas<span className={styles.brandDot}>.</span></span></a>
+      <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="RepoAtlas home" aria-describedby="repoatlas-version">
+        <span className={styles.brandSymbol}><StackIcon /></span>
+        <span>RepoAtlas<span className={styles.brandDot}>.</span></span>
+        <span id="repoatlas-version" className={styles.brandVersion}>v{__REPOATLAS_VERSION__}</span>
+      </a>
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">
         <a href={workspacePages.structure.href} aria-current={page === "structure" ? "page" : undefined}><FolderTree aria-hidden="true" />{workspacePages.structure.label}</a>
