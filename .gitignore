@@ -12,3 +12,4 @@ tmp/
 !/README.md
 *.[lL][oO][gG]
 /docs/
+.web-task-results/
