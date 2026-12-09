@@ -9,5 +9,6 @@ coverage/
 tmp/
 .agents/
 *.[mM][dD]
+!/README.md
 *.[lL][oO][gG]
 /docs/
