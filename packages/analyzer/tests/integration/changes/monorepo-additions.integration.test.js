@@ -118,7 +118,9 @@ describe("add-server monorepo planning", () => {
     });
     expect(tsconfig.compilerOptions.composite).toBe(true);
     expect(reference.references).toContainEqual({ path: "./services/catalog-api" });
-    expect(knip.workspaces["services/catalog-api"]).toMatchObject({ entry: ["src/app/bootstrap/main.ts", "tests/**/*.integration.test.ts"] });
+    expect(knip.workspaces["services/catalog-api"]).toMatchObject({
+      entry: ["src/app/bootstrap/main.ts", "src/scripts/export-openapi.ts", "tests/**/*.integration.test.ts"],
+    });
     expect(result.operations.some((entry) => entry.path === "services/catalog-api/src/app/assembly/index.ts")).toBe(true);
   });
 
