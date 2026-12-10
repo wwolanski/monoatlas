@@ -2,6 +2,7 @@ import ts from "typescript";
 
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled, repositoryRelativeRulePath } from "#src/infrastructure/repository/rule-controls.js";
+import { resolveLocalRunnerBindings } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 const RUNNERS = {
   vitest: { modules: new Set(["vitest"]), testIds: ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"] },
@@ -828,7 +829,8 @@ function locationOf(sourceFile, node) {
  * Recognize a bounded set of official runner APIs for managed test files.
  * Unknown wrappers and parser errors stay visible as capability limitations.
  */
-export function analyzeTestQuality({ source, file = "<input>", runner, globals = false, root = process.cwd(), ruleControls = {}, controlPath = file } = {}) {
+export function analyzeTestQuality({ source, file = "<input>", runner, globals = false, root = process.cwd(), ruleControls = {},
+  controlPath = file, runnerModuleCache } = {}) {
   if (typeof source !== "string" || !Object.hasOwn(RUNNERS, runner)) throw new TypeError("source and a supported test runner are required.");
   const scriptKind = /\.tsx$/i.test(file) ? ts.ScriptKind.TSX : /\.jsx$/i.test(file) ? ts.ScriptKind.JSX : /\.(?:c|m)?ts$/i.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS;
   const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind);
@@ -836,6 +838,13 @@ export function analyzeTestQuality({ source, file = "<input>", runner, globals =
   if (parseErrors.length) return { diagnostics: [], tests: { staticallyRecognized: 0 }, capabilities: { status: "error", observed: [], limitations: ["parser-error"] }, errors: parseErrors.map((entry) => ({ message: ts.flattenDiagnosticMessageText(entry.messageText, "\n"), ...locationOf(sourceFile, entry) })) };
   const testBinding = bindNamedImports(sourceFile, RUNNERS[runner].modules);
   const assertBinding = bindNamedImports(sourceFile, ASSERTION_MODULES[runner]);
+  if (runner === "playwright") {
+    for (const [name, provenance] of resolveLocalRunnerBindings(sourceFile, { root, filename: file, moduleCache: runnerModuleCache })) {
+      if (provenance.runner !== runner) continue;
+      testBinding.bindings.set(name, provenance.importedName);
+      assertBinding.bindings.set(name, provenance.importedName);
+    }
+  }
   if (runner === "vitest" && globals) {
     for (const name of ["test", "it", "describe"]) testBinding.bindings.set(name, name);
     assertBinding.bindings.set("expect", "expect");

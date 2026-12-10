@@ -287,6 +287,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   const system = resolveTestingSystem(config.model, declaration);
   const suitesByOwner = compileSuites(system);
   const ownerPathCache = new Map();
+  const runnerModuleCache = new Map();
   const assignedTestFiles = [...new Set([
     ...(workspaceInventory?.files ?? []).map(({ path: filename }) => filename),
     ...(graph?.edges ?? []).flatMap((edge) => [edge.path, edge.sourceTarget]).filter(Boolean),
@@ -396,7 +397,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
         continue;
       }
       const result = analyzeTestQuality({ source, file: file.path, runner: file.runner, root,
-        ruleControls: controls, controlPath: file.path });
+        ruleControls: controls, controlPath: file.path, runnerModuleCache });
       for (const finding of result.diagnostics) {
         const mapped = diagnostic(finding.ruleId, finding.location?.file ?? file.path, root, controls,
           finding.message, finding.evidence, finding.location, file.runner);

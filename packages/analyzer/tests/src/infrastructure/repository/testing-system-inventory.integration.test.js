@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateTestingSystemFile } from "#src/domain/architecture/testing-system.js";
 import { checkTestingSystem } from "#src/infrastructure/repository/checks/testing-system.js";
+import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 import { collectTestingInventory } from "#src/infrastructure/repository/testing-system-inventory.js";
 
 const roots = [];
@@ -93,6 +94,43 @@ describe("real repository test inventory", () => {
     expect(discovered.files.find(({ path: file }) => file === supportHelper)).toMatchObject({
       role: "test", executable: true, candidate: true, roleOrigin: "runner-discovery",
     });
+  });
+
+  it("recognizes Playwright APIs exported through statically proven local fixtures", () => {
+    const root = makeRoot();
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-facts-"));
+    roots.push(cacheDirectory);
+    const fixture = "apps/shop/tests/support/workflow-server.ts";
+    const reexport = "apps/shop/tests/support/e2e.js";
+    const direct = "apps/shop/tests/e2e/direct.e2e.test.ts";
+    const chained = "apps/shop/tests/e2e/chained.e2e.test.ts";
+    const opaque = "apps/shop/tests/e2e/opaque.e2e.test.ts";
+    write(root, fixture, "import { test as base, expect } from '@playwright/test'; export const test = base.extend({}); export { expect };");
+    write(root, reexport, "export { test as workflowTest, expect as check } from './workflow-server.js';");
+    write(root, direct, "import { test } from '../support/workflow-server.js'; test('direct fixture', async () => {});");
+    const chainedSource = `import { workflowTest as test, check } from '../support/e2e.js';
+      test('re-exported fixture', async ({ page }) => { check(page.locator('main')).toBeVisible(); });`;
+    write(root, chained, chainedSource);
+    write(root, opaque, "const resolveRunner = () => import('@playwright/test'); export const test = resolveRunner();");
+
+    const inventory = collectTestingInventory({ root,
+      owners: [{ owner: "application:shop", root: "apps/shop", sourceRoots: ["src"], testRoot: "tests" }],
+      assignedTestFiles: [direct, chained, opaque], cacheDirectory });
+    const file = (name) => inventory.files.find(({ path: entry }) => entry === name);
+    expect(file(direct)).toMatchObject({ runner: "playwright", recognition: "recognized-api", executable: true });
+    expect(file(chained)).toMatchObject({ runner: "playwright", recognition: "recognized-api", executable: true });
+    expect(file(opaque)).not.toHaveProperty("runner");
+    const quality = analyzeTestQuality({ source: chainedSource, runner: "playwright", file: chained, root });
+    expect(quality.tests.staticallyRecognized).toBe(1);
+    expect(quality.diagnostics).toEqual([expect.objectContaining({ ruleId: "TEST-035" })]);
+
+    write(root, fixture, "export const test = globalThis.resolveTestRunner();");
+    const afterFixtureChange = collectTestingInventory({ root,
+      owners: [{ owner: "application:shop", root: "apps/shop", sourceRoots: ["src"], testRoot: "tests" }],
+      assignedTestFiles: [direct, chained], cacheDirectory });
+    expect(afterFixtureChange.files.find(({ path: entry }) => entry === direct)).not.toHaveProperty("runner");
+    expect(afterFixtureChange.files.find(({ path: entry }) => entry === chained)).not.toHaveProperty("runner");
+    expect(analyzeTestQuality({ source: chainedSource, runner: "playwright", file: chained, root }).tests.staticallyRecognized).toBe(0);
   });
 
   it("reports unassigned top-level test registrations in support while ignoring deferred helpers and owner build output", () => {

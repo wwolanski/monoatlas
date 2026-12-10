@@ -51,18 +51,164 @@ function testNameFacts(file, language) {
   return { candidate: oldName, level: match?.[1]?.toLowerCase() ?? null, namedLevel: Boolean(match) };
 }
 
-function recognizedTestRunner(sourceFile) {
+const SCRIPT_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
+
+function resolveLocalScript(root, importer, specifier) {
+  if (!specifier.startsWith(".")) return null;
+  const base = path.resolve(path.dirname(importer), specifier);
+  const candidates = path.extname(base)
+    ? [base, ...([".js", ".jsx", ".mjs", ".cjs"].includes(path.extname(base))
+      ? [base.slice(0, -path.extname(base).length) + ({ ".js": ".ts", ".jsx": ".tsx", ".mjs": ".mts", ".cjs": ".cts" }[path.extname(base)])]
+      : [])]
+    : [...SCRIPT_EXTENSIONS.map((extension) => `${base}${extension}`), ...SCRIPT_EXTENSIONS.map((extension) => path.join(base, `index${extension}`))];
+  const absoluteRoot = path.resolve(root);
+  return candidates.find((candidate) => {
+    if (!candidate.startsWith(`${absoluteRoot}${path.sep}`)) return false;
+    try {
+      const stat = fs.lstatSync(candidate);
+      if (!stat.isFile()) return false;
+      const realRoot = fs.realpathSync(absoluteRoot);
+      const realCandidate = fs.realpathSync(candidate);
+      const relative = path.relative(realRoot, realCandidate);
+      return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    } catch { return false; }
+  }) ?? null;
+}
+
+function runnerForModule(module) {
+  if (!TEST_RUNNER_MODULES.has(module)) return null;
+  return module === "node:test" ? "node-test" : module.includes("playwright") ? "playwright" : "vitest";
+}
+
+/** Resolve only statically named exports from local modules. No module code is evaluated. */
+function localModuleRunnerExports(root, filename, cache, active = new Set()) {
+  const absolute = path.resolve(filename);
+  if (cache.has(absolute)) return cache.get(absolute);
+  if (active.has(absolute)) return new Map();
+  active.add(absolute);
+  let sourceFile;
+  try {
+    const source = fs.readFileSync(absolute, "utf8");
+    sourceFile = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true,
+      /\.[cm]?[jt]sx?$/i.test(absolute) && /\.[cm]?(?:j|t)sx$/i.test(absolute) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  } catch {
+    active.delete(absolute);
+    return new Map();
+  }
+  if (sourceFile.parseDiagnostics.length) {
+    active.delete(absolute);
+    return new Map();
+  }
+
+  const imported = new Map();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const module = statement.moduleSpecifier.text;
+    const runner = runnerForModule(module);
+    const bindings = statement.importClause?.namedBindings;
+    if (runner && bindings && ts.isNamedImports(bindings)) {
+      for (const element of bindings.elements) if (!element.isTypeOnly) {
+        imported.set(element.name.text, { runner, importedName: element.propertyName?.text ?? element.name.text });
+      }
+    }
+    if (!runner) {
+      const target = resolveLocalScript(root, absolute, module);
+      if (!target) continue;
+      const exports = localModuleRunnerExports(root, target, cache, active);
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const element of bindings.elements) {
+          if (element.isTypeOnly) continue;
+          const importedName = element.propertyName?.text ?? element.name.text;
+          const provenance = exports.get(importedName);
+          if (provenance) imported.set(element.name.text, provenance);
+        }
+      }
+    }
+  }
+
+  const localProvenance = new Map();
+  for (const [name, provenance] of imported) localProvenance.set(name, provenance);
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+      let provenance = ts.isIdentifier(declaration.initializer) ? localProvenance.get(declaration.initializer.text) : null;
+      if (!provenance && ts.isCallExpression(declaration.initializer) && ts.isPropertyAccessExpression(declaration.initializer.expression) &&
+          declaration.initializer.expression.name.text === "extend" && ts.isIdentifier(declaration.initializer.expression.expression)) {
+        const base = localProvenance.get(declaration.initializer.expression.expression.text);
+        if (base?.runner === "playwright" && base.importedName === "test") provenance = base;
+      }
+      if (provenance) localProvenance.set(declaration.name.text, provenance);
+    }
+  }
+
+  const result = new Map();
+  const addExport = (localName, exportedName) => {
+    const provenance = localProvenance.get(localName);
+    if (provenance) result.set(exportedName, provenance);
+  };
+  for (const statement of sourceFile.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      if (statement.isTypeOnly || !statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
+      const module = statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) ? statement.moduleSpecifier.text : null;
+      const runner = runnerForModule(module ?? "");
+      const target = module ? resolveLocalScript(root, absolute, module) : null;
+      const exports = target ? localModuleRunnerExports(root, target, cache, active) : null;
+      for (const element of statement.exportClause.elements) {
+        if (element.isTypeOnly) continue;
+        const localName = element.propertyName?.text ?? element.name.text;
+        const exportedName = element.name.text;
+        const provenance = runner ? { runner, importedName: localName }
+          : module ? exports?.get(localName) : localProvenance.get(localName);
+        if (provenance) result.set(exportedName, provenance);
+      }
+    } else if (ts.isVariableStatement(statement) && statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword)) {
+      for (const declaration of statement.declarationList.declarations) if (ts.isIdentifier(declaration.name)) addExport(declaration.name.text, declaration.name.text);
+    }
+  }
+  cache.set(absolute, result);
+  active.delete(absolute);
+  return result;
+}
+
+export function resolveLocalRunnerBindings(sourceFile, { root, filename, moduleCache = new Map() } = {}) {
+  const bindings = new Map();
+  if (!root || !filename) return bindings;
+  const importer = path.resolve(root, filename);
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const named = statement.importClause?.namedBindings;
+    if (!named || !ts.isNamedImports(named)) continue;
+    const target = resolveLocalScript(root, importer, statement.moduleSpecifier.text);
+    if (!target) continue;
+    const exports = localModuleRunnerExports(root, target, moduleCache);
+    for (const element of named.elements) {
+      if (element.isTypeOnly) continue;
+      const importedName = element.propertyName?.text ?? element.name.text;
+      const provenance = exports.get(importedName);
+      if (provenance) bindings.set(element.name.text, provenance);
+    }
+  }
+  return bindings;
+}
+
+function recognizedTestRunner(sourceFile, { root, filename, moduleCache } = {}) {
   const bindings = new Map();
   const suiteBindings = new Set();
   const namespaceBindings = new Set();
   const bindingDeclarations = new Map();
+  for (const [name, { runner, importedName }] of resolveLocalRunnerBindings(sourceFile, { root, filename, moduleCache })) {
+    if (["test", "it", "describe", "suite"].includes(importedName)) bindings.set(name, runner);
+    if (["describe", "suite"].includes(importedName)) suiteBindings.add(name);
+  }
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-        !TEST_RUNNER_MODULES.has(statement.moduleSpecifier.text)) continue;
+    if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const module = statement.moduleSpecifier.text;
-    const runner = module === "node:test" ? "node-test" : module.includes("playwright") ? "playwright" : "vitest";
+    const runner = runnerForModule(module);
+    if (!runner) continue;
     const named = statement.importClause?.namedBindings;
     if (named && ts.isNamedImports(named)) for (const element of named.elements) {
+      if (element.isTypeOnly) continue;
       const importedName = element.propertyName?.text ?? element.name.text;
       if (["test", "it", "describe", "suite"].includes(importedName)) bindings.set(element.name.text, runner);
       if (["describe", "suite"].includes(importedName)) suiteBindings.add(element.name.text);
@@ -756,14 +902,45 @@ function validTestSyntaxFacts(facts) {
       (facts.scenario.facts?.headerCount === 0 || facts.scenario.fields && facts.scenario.facts?.declared && facts.scenario.blocks[0]?.facts?.declared));
 }
 
-function testSyntaxFacts(root, file, language, cache) {
+function localImportFingerprint(root, filename, cache) {
+  const inputs = new Map();
+  function visit(file) {
+    if (inputs.has(file)) return;
+    if (!cache.has(file)) {
+      let source;
+      try { source = fs.readFileSync(file, "utf8"); } catch { return; }
+      const fingerprint = createHash("sha256").update(source).digest("hex");
+      const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, ts.getScriptKindFromFileName(file));
+      const targets = [];
+      for (const statement of ast.statements) {
+        if (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly ||
+            ts.isExportDeclaration(statement) && statement.isTypeOnly) continue;
+        const specifier = (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier;
+        if (!specifier || !ts.isStringLiteral(specifier)) continue;
+        const target = resolveLocalScript(root, file, specifier.text);
+        if (target) targets.push(target);
+      }
+      cache.set(file, { fingerprint, targets });
+    }
+    const { fingerprint, targets } = cache.get(file);
+    inputs.set(file, fingerprint);
+    for (const target of targets) visit(target);
+  }
+  visit(filename);
+  return createHash("sha256").update(JSON.stringify([...inputs].sort().map(([file, fingerprint]) =>
+    [path.relative(root, file), fingerprint]))).digest("hex");
+}
+
+function testSyntaxFacts(root, file, language, cache, moduleCache, dependencyCache) {
   try {
     const source = fs.readFileSync(path.resolve(root, file), "utf8");
-    const { key, facts } = cache.get({ relativePath: file, scriptKind: language, source });
+    const filename = path.resolve(root, file);
+    const dependencyFingerprint = language === "javascript" ? localImportFingerprint(root, filename, dependencyCache) : "";
+    const { key, facts } = cache.get({ relativePath: file, scriptKind: `${language}:${dependencyFingerprint}`, source });
     if (facts) return { runnerFacts: facts.runnerFacts, scenario: structuredClone(facts.scenario) };
     const ast = language === "javascript" ? ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true,
       file.endsWith(".tsx") || file.endsWith(".jsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS) : null;
-    const observed = { runnerFacts: ast ? recognizedTestRunner(ast) : null,
+    const observed = { runnerFacts: ast ? recognizedTestRunner(ast, { root, filename, moduleCache }) : null,
       scenario: /@(?:scenario|targets|flow|expect|covers)/.test(source)
         ? parseScenarioHeader(source, { file, language, sourceFile: ast }) : emptyScenarioHeader() };
     const parseError = ast?.parseDiagnostics.length;
@@ -783,6 +960,8 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
   const issues = [];
   const cache = createFileFactsCache({ root: absoluteRoot, ...(cacheDirectory ? { cacheDirectory } : {}), kind: "test-syntax",
     recognizerDigest, typescriptVersion: ts.version, validateFacts: validTestSyntaxFacts });
+  const moduleCache = new Map();
+  const dependencyCache = new Map();
   // A context belongs to this inventory call: repeated suites and files reuse
   // compiled Minimatch instances without retaining repository state globally.
   const globCache = new Map();
@@ -851,7 +1030,7 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     const segments = file.split("/");
     const { candidate: namedCandidate, level } = testNameFacts(file, language);
     const { runnerFacts, scenario, parseError } = ["javascript", "python", "csharp"].includes(language)
-      ? testSyntaxFacts(absoluteRoot, file, language, cache) : { runnerFacts: null, scenario: null };
+      ? testSyntaxFacts(absoluteRoot, file, language, cache, moduleCache, dependencyCache) : { runnerFacts: null, scenario: null };
     const discoveredTest = discovered.has(file);
     const assignedTest = assigned.has(file);
     const inferredRunner = runnerFacts?.runner ?? null;
