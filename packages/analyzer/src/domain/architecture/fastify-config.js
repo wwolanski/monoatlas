@@ -2,8 +2,9 @@ import { httpRuntimeOptionsSchema, validateHttpRuntimeOptions } from "#src/domai
 
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const text = { type: "string", minLength: 1 };
+export const responseContentTypeSchema = { type: ["string", "null"], pattern: "^(?:\\*/\\*|[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+)$" };
 const responses = (minimum, maximum) => ({ type: "array", uniqueItems: true, items: object({
-  status: { type: "integer", minimum, maximum }, contentType: { type: "string", pattern: "^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$" },
+  status: { type: "integer", minimum, maximum }, contentType: responseContentTypeSchema,
 }) });
 
 /** Local transport policy. No API contract identity or reader defaults. */
@@ -14,7 +15,7 @@ export const fastifyConfigSchema = object({
   modules: { type: "object", additionalProperties: text },
   autoloadEntries: { type: "array", uniqueItems: true, items: text },
   routes: { type: "array", items: object({ file: text, kind: { enum: ["technical", "business"] },
-    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"] },
+    method: { enum: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "ALL"] },
     url: { type: "string", pattern: "^/" }, body: { type: "boolean" }, query: { type: "boolean" },
     success: responses(200, 399), errors: responses(400, 599),
   }) },

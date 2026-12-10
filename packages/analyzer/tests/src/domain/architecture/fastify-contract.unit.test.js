@@ -72,6 +72,17 @@ const evaluate = (app, facts, options = {}) => evaluateFastifyArchitecture({ app
 const ids = (result) => result.findings.map(({ ruleId }) => ruleId);
 
 describe("Fastify architecture contract", () => {
+  it("checks an ALL registration as one policy and detects a competing verb", () => {
+    const policy = routeContract({ method: "ALL", success: [{ status: 204, contentType: null }] });
+    const app = application({ routes: [policy], routeCoverage: { paths: ["src"] } });
+    const all = routeFact({ method: "ALL", schema: { response: { 204: { type: "null" } } } });
+    const idsFor = (routes) => ids(evaluate(app, { routes, entryObserved: true }));
+
+    expect(idsFor([all])).toEqual([]);
+    expect(idsFor([routeFact({ method: "QUERY" }), all])).toEqual(["HTTP-012", "HTTP-007"]);
+    expect(idsFor([{ ...all, schema: { response: { 204: { type: "object" } } } }])).toEqual(["HTTP-005"]);
+  });
+
   it("observes concrete HTTP use when the application has no explicit Fastify contract", () => {
     expect(fastifyRuleApplications(application(null)).map(({ ruleId }) => ruleId)).toEqual(["HTTP-009"]);
     expect(evaluate(application(null), {

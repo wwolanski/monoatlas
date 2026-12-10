@@ -1,12 +1,14 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
-import { pathParameterKind } from "#src/domain/architecture/fastify-contract.js";
+import { isEmptyResponseSchema, pathParameterKind } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation, serverPathInside } from "#src/domain/architecture/server-architecture.js";
 
-const methods = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE"]);
+const methods = new Set(["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "ALL"]);
 const mediaType = /^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/;
 const routeId = ({ method, url }) => JSON.stringify([method, url]);
-const orderResponses = (a, b) => a.status - b.status || a.contentType.localeCompare(b.contentType);
-const normalizedType = (type) => type.split(";", 1)[0].trim().toLowerCase();
+const uniqueResponses = (responses) => [...new Map(responses.map((response) =>
+  [`${response.status}:${response.contentType}`, response])).values()];
+const orderResponses = (a, b) => a.status - b.status || (a.contentType ?? "").localeCompare(b.contentType ?? "");
+const normalizedType = (type) => type === null ? null : type.split(";", 1)[0].trim().toLowerCase();
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const binding = (value) => value === null ? "missing" : record(value) && value.unknown !== true ? "bound" : "unknown";
 const same = (left, right) => canonicalJson(left) === canonicalJson(right);
@@ -21,8 +23,12 @@ function inspectResponseSchema(value) {
       unsupported.push(`Response ${status} needs an explicit policy review.`);
       continue;
     }
+    if (isEmptyResponseSchema(response)) {
+      responses.push({ status: Number(status), contentType: null });
+      continue;
+    }
     if (status === "204" || status === "304") {
-      unsupported.push(`Response ${status} without a message body needs an explicit policy review.`);
+      unsupported.push(`Response ${status} declares a schema for a status without a message body.`);
       continue;
     }
     if (!Object.hasOwn(response, "content")) {
@@ -36,15 +42,15 @@ function inspectResponseSchema(value) {
     }
     for (const [type, branch] of entries) {
       const contentType = normalizedType(type);
-      if (mediaType.test(contentType) && binding(branch?.schema) === "bound") {
+      if ((contentType === "*/*" || mediaType.test(contentType)) &&
+          (typeof branch?.schema === "boolean" || binding(branch?.schema) === "bound")) {
         responses.push({ status: Number(status), contentType });
       } else {
         unsupported.push(`Response ${status} has a media type or schema outside the supported proposal format.`);
       }
     }
   }
-  const unique = [...new Map(responses.map((response) =>
-    [`${response.status}:${response.contentType}`, response])).values()].sort(orderResponses);
+  const unique = uniqueResponses(responses).sort(orderResponses);
   return { state, responses: unique, unsupported };
 }
 
@@ -107,14 +113,19 @@ function classifyRoute(declaration, observed, source, limitations) {
   if (unsupported || unresolvedSchema || schema.response.unsupported.length) {
     return { status: "unknown", proposal: null, issues };
   }
-  const { responses } = schema.response;
+  const declaredResponses = declaration ? [...declaration.success, ...declaration.errors] : [];
+  const responses = uniqueResponses(schema.response.responses.flatMap((response) => {
+    if (response.contentType !== "*/*") return [response];
+    const declaredTypes = declaredResponses.filter(({ status, contentType }) => status === response.status && contentType !== null);
+    return declaredTypes.length ? declaredTypes.map(({ contentType }) => ({ ...response, contentType: normalizedType(contentType) })) : [response];
+  })).sort(orderResponses);
   const proposal = { file: route.file, kind: route.kind, method: route.method, url: route.url,
     body: schema.body === "bound", query: schema.query === "bound",
     success: responses.filter(({ status }) => status < 400), errors: responses.filter(({ status }) => status >= 400) };
   let weakens = false;
   if (declaration) {
     weakens = declaration.body && !proposal.body || declaration.query && !proposal.query;
-    for (const response of [...declaration.success, ...declaration.errors]) {
+    for (const response of declaredResponses) {
       if (!responses.some(({ status, contentType }) =>
         status === response.status && contentType === normalizedType(response.contentType))) {
         weakens = true;

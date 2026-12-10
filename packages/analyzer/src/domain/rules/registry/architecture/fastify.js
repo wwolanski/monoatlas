@@ -1,6 +1,7 @@
+import { responseContentTypeSchema } from "#src/domain/architecture/fastify-config.js";
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
-const responseContext = { type: "object", properties: { status: { type: "integer" }, contentType: { type: "string" } }, required: ["status", "contentType"], additionalProperties: false };
+const responseContext = { type: "object", properties: { status: { type: "integer" }, contentType: responseContentTypeSchema }, required: ["status", "contentType"], additionalProperties: false };
 const routeContext = { type: "object", properties: {
   file: { type: "string" }, kind: { enum: ["technical", "business"] }, method: { type: "string" }, url: { type: "string" }, body: { type: "boolean" }, query: { type: "boolean" },
   success: { type: "array", items: responseContext }, errors: { type: "array", items: responseContext },

@@ -16,9 +16,9 @@ const inspection = {
     { method: "POST", url: "/orders", status: "new", declaration: null, observed: [{ file: "server/src/orders/routes.ts", line: 42, column: 1,
       path: "server/src/orders/routes.ts", kind: "business", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
       method: "POST", url: "/orders", reachable: true, synthetic: false,
-      schema: { body: "bound", params: "missing", query: "missing", response: { state: "bound", responses: [{ status: 201, contentType: "application/json" }], unsupported: [] } } }],
+      schema: { body: "bound", params: "missing", query: "missing", response: { state: "bound", responses: [{ status: 204, contentType: null }], unsupported: [] } } }],
       proposal: { file: "src/orders/routes.ts", kind: "business", method: "POST", url: "/orders", body: true, query: false,
-        success: [{ status: 201, contentType: "application/json" }], errors: [] }, source: null, weakens: false, issues: [] },
+        success: [{ status: 204, contentType: null }], errors: [] }, source: null, weakens: false, issues: [] },
     { method: "GET", url: "/orders/:id", status: "changed", declaration: { file: "src/orders.ts", kind: "business", method: "GET", url: "/orders/:id",
       body: false, query: true, success: [{ status: 200, contentType: "application/json" }], errors: [{ status: 404, contentType: "application/json" }] },
       observed: [{ file: "server/src/orders/routes.ts", line: 61, column: 1, path: "server/src/orders/routes.ts", kind: "business", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
@@ -67,6 +67,7 @@ describe("Fastify route review", () => {
     expect(weakening).toBeInTheDocument();
     expect(screen.getByText("This proposal weakens an existing requirement.")).toBeVisible();
     expect(screen.getByText("Error responses: 404 application/json")).toBeVisible();
+    expect(screen.getByText("Success responses: 204 (no content)")).toBeVisible();
     expect(screen.getAllByText("Error responses: none").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Owner: unit orders/).length).toBeGreaterThan(0);
     expect(screen.getByText("No observed schema for declared response 404 application/json.")).toBeVisible();

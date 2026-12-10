@@ -207,8 +207,17 @@ function normalizedContentType(value) {
   return String(value ?? "").split(";", 1)[0].trim().toLowerCase();
 }
 
+export function isEmptyResponseSchema(schema) {
+  return schema?.type === "null" && !hasOwn(schema, "content");
+}
+
 function responseSchemaState(response, requirement) {
   if (!response || typeof response !== "object") return "missing";
+  if (requirement.contentType === null) {
+    const schema = response[requirement.status];
+    if (unknownValue(schema)) return "unknown";
+    return isEmptyResponseSchema(schema) ? "covered" : "missing";
+  }
   const statusSchema = responseStatusSchema(response, requirement.status);
   if (statusSchema === null || statusSchema === undefined) return "missing";
   if (unknownValue(statusSchema)) return "unknown";
@@ -250,7 +259,8 @@ function applyResponseContract(ruleId, route, fact, findings, unknown) {
       unknown.push(makeUnknown(ruleId, fact, `The response schema binding for status ${requirement.status} is unresolved.`));
     } else if (state === "missing") {
       findings.push(makeFinding(ruleId, fact,
-        `Declare a response schema for status ${requirement.status} and content type ${requirement.contentType}.`));
+        requirement.contentType === null ? `Declare a no-content response schema for status ${requirement.status}.` :
+          `Declare a response schema for status ${requirement.status} and content type ${requirement.contentType}.`));
     }
   }
 }
@@ -472,15 +482,19 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
   const reachableRoutes = new Map();
   for (const fact of routeFacts) {
     if (fact.reachable === true && routeMethod(fact) && routeUrl(fact)) {
-      const key = JSON.stringify([routeMethod(fact), routeUrl(fact)]);
+      const key = routeUrl(fact);
       reachableRoutes.set(key, [...(reachableRoutes.get(key) ?? []), fact]);
     } else if (fact.reachable !== false && !hasRuleUnknown(facts, "HTTP-007", fact)) {
       addUnknown("HTTP-007", fact, "Route reachability or its full method and URL are unresolved.");
     }
   }
   for (const routes of reachableRoutes.values()) {
-    if (routes.length < 2) continue;
-    for (const duplicate of routes.slice(1)) {
+    const methods = new Set();
+    for (const duplicate of routes) {
+      const method = routeMethod(duplicate);
+      const overlaps = methods.has(method) || methods.has("ALL") || method === "ALL" && methods.size > 0;
+      methods.add(method);
+      if (!overlaps) continue;
       findings.push(makeFinding("HTTP-007", duplicate,
         `A reachable ${routeMethod(duplicate)} ${routeUrl(duplicate)} route duplicates another route in the application.`));
     }

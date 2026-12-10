@@ -72,10 +72,12 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const repositoryRoot = path.resolve(root);
   const knownFiles = new Set();
   const sourceCache = new Map();
+  const jsonCache = new Map();
   const moduleCache = new Map();
   const parseFailed = new Set();
   const visitedPlugins = new Set();
   const activePlugins = new Set();
+  const activeHelpers = new Set();
   const unknownKeys = new Set();
   const routeKeys = new Set();
   const manualHeadRoutes = new Set();
@@ -150,6 +152,22 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (!source) return null;
     const target = path.resolve(repositoryRoot, source);
     return target.startsWith(`${repositoryRoot}${path.sep}`) ? target : null;
+  }
+
+  function readJsonImport(file) {
+    if (!jsonCache.has(file)) {
+      let fingerprint = null;
+      let result = { known: false };
+      try {
+        const bytes = fs.readFileSync(file);
+        if (includeInputs) fingerprint = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+        result = { known: true, value: JSON.parse(bytes.toString("utf8")) };
+      } catch {
+        // An unavailable or invalid JSON import cannot establish schema evidence.
+      }
+      jsonCache.set(file, { fingerprint, result });
+    }
+    return jsonCache.get(file).result;
   }
 
   function moduleInfo(file) {
@@ -331,16 +349,30 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
           state.env.get("Number") === undefined && node.name.text === "MAX_SAFE_INTEGER") {
         return { known: true, value: Number.MAX_SAFE_INTEGER };
       }
-      const key = `${state.file}:property:${node.pos}`;
+      const key = `${state.file}:property:${node.pos}:${node.end}`;
       if (seen.has(key)) return { known: false };
       const next = new Set(seen).add(key);
       const property = propertyExpression(node.expression, node.name.text, state, next);
-      return property.node ? staticValue(property.node, property.state, next) : { known: false };
+      if (property.node) return staticValue(property.node, property.state, next);
+      const object = staticValue(node.expression, state, next);
+      return object.known && object.value && typeof object.value === "object" && Object.hasOwn(object.value, node.name.text)
+        ? { known: true, value: object.value[node.name.text] } : { known: false };
+    }
+    if (ts.isElementAccessExpression(node)) {
+      const object = staticValue(node.expression, state, seen);
+      const property = staticValue(node.argumentExpression, state, seen);
+      return object.known && object.value && typeof object.value === "object" && property.known &&
+        ["number", "string"].includes(typeof property.value) && Object.hasOwn(object.value, property.value)
+        ? { known: true, value: object.value[property.value] } : { known: false };
     }
     if (ts.isNumericLiteral(node)) return { known: true, value: Number(node.text) };
     if (node.kind === ts.SyntaxKind.TrueKeyword) return { known: true, value: true };
     if (node.kind === ts.SyntaxKind.FalseKeyword) return { known: true, value: false };
     if (node.kind === ts.SyntaxKind.NullKeyword) return { known: true, value: null };
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
+      const operand = staticValue(node.operand, state, seen);
+      return operand.known ? { known: true, value: !operand.value } : { known: false };
+    }
     if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(node.operand)) {
       return { known: true, value: -Number(node.operand.text) };
     }
@@ -380,25 +412,47 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       return { known: true, value };
     }
     if (ts.isCallExpression(node)) {
-      const key = `${state.file}:static-call:${node.pos}`;
+      const key = `${state.file}:static-call:${node.pos}:${node.end}`;
       if (seen.has(key)) return { known: false };
-      if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "map" && node.arguments.length === 1) {
-        const elements = staticArrayElements(node.expression.expression, state);
+      const next = new Set(seen).add(key);
+      const callee = node.expression;
+      if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) && callee.expression.text === "Object" &&
+          state.env.get("Object") === undefined) {
+        if (["freeze", "keys"].includes(callee.name.text) && node.arguments.length === 1) {
+          const operand = staticValue(node.arguments[0], state, next);
+          if (callee.name.text === "freeze") return operand;
+          return operand.known && operand.value !== null && typeof operand.value === "object"
+            ? { known: true, value: Object.keys(operand.value) } : { known: false };
+        }
+        if (callee.name.text === "hasOwn" && node.arguments.length === 2) {
+          const object = staticValue(node.arguments[0], state, next);
+          const property = staticValue(node.arguments[1], state, next);
+          return object.known && object.value !== null && typeof object.value === "object" && property.known &&
+            ["string", "number"].includes(typeof property.value)
+            ? { known: true, value: Object.hasOwn(object.value, property.value) } : { known: false };
+        }
+      }
+      if (ts.isPropertyAccessExpression(callee) && ["map", "filter"].includes(callee.name.text) && node.arguments.length === 1) {
+        const elements = staticValue(callee.expression, state, next);
         const callback = unwrap(node.arguments[0]);
-        if (!elements || !ts.isFunctionLike(callback) || callback.parameters.length !== 1 ||
-            !ts.isIdentifier(callback.parameters[0].name) || callback.parameters[0].initializer) return { known: false };
+        if (!elements.known || !Array.isArray(elements.value) || !callback ||
+            (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) || callback.asteriskToken ||
+            callback.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) || callback.parameters.length !== 1 ||
+            !ts.isIdentifier(callback.parameters[0].name) || callback.parameters[0].initializer ||
+            callback.parameters[0].dotDotDotToken) return { known: false };
         const projection = ts.isBlock(callback.body)
           ? callback.body.statements.length === 1 && ts.isReturnStatement(callback.body.statements[0])
             ? callback.body.statements[0].expression : null
           : callback.body;
         if (!projection) return { known: false };
         const values = [];
-        for (const element of elements) {
+        for (const element of elements.value) {
           const env = new Environment(state.env, state.scope);
-          env.set(callback.parameters[0].name.text, { kind: "value", file: state.file, node: element, env: state.env });
-          const item = staticValue(projection, { ...state, env }, new Set(seen).add(key));
+          env.set(callback.parameters[0].name.text, { kind: "static-value", value: element });
+          const item = staticValue(projection, { ...state, env }, next);
           if (!item.known) return { known: false };
-          values.push(item.value);
+          if (callee.name.text === "map") values.push(item.value);
+          else if (item.value) values.push(element);
         }
         return { known: true, value: values };
       }
@@ -416,10 +470,11 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         env.set(fn.node.parameters[index].name.text, { kind: "value", file: state.file,
           node: node.arguments[index], env: state.env });
       }
-      return staticValue(expression, { ...state, file: fn.file, env }, new Set(seen).add(key));
+      return staticValue(expression, { ...state, file: fn.file, env }, next);
     }
     if (ts.isIdentifier(node)) {
       const binding = state.env.get(node.text);
+      if (binding?.kind === "static-value") return { known: true, value: binding.value };
       if (binding?.kind === "value") {
         const key = `${binding.file}:${node.text}:${binding.node.pos}`;
         if (seen.has(key)) return { known: false };
@@ -433,6 +488,10 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         return staticValue(expression, { ...state, file: binding.file }, new Set(seen).add(key));
       }
       if (binding?.kind === "import") {
+        if (binding.name === "default" && !binding.typeOnly && binding.specifier.endsWith(".json")) {
+          const file = importTarget(binding.file, binding.specifier);
+          if (file && path.extname(file) === ".json") return readJsonImport(file);
+        }
         const resolved = importedSymbol(binding);
         if (!resolved) return { known: false };
         const key = `${resolved.file}:${binding.name}:${resolved.node.pos}`;
@@ -1176,10 +1235,6 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   }
 
   function routeCall(call, state, receiver, property) {
-    if (property === "all") {
-      emitUnknown(state.file, call, "Fastify all() does not identify a fixed set of methods in the route policy.", ["HTTP-007", "HTTP-012"], state.context.reachable);
-      return;
-    }
     let method;
     let config;
     let routePath;
@@ -1205,6 +1260,11 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         return;
       }
       method = methods.map((value) => value.toUpperCase());
+      if (method.includes("ALL")) {
+        emitUnknown(state.file, call, "The ALL route policy describes Fastify all() and cannot represent a literal method named ALL.",
+          ["HTTP-001", "HTTP-012"], state.context.reachable);
+        return;
+      }
     } else {
       method = [property.toUpperCase()];
       const url = staticValue(call.arguments[0], state);
@@ -1327,15 +1387,23 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (bootstrapFactory && fn?.node !== bootstrapFactory) return;
     if (fn && !fn.unresolvedExport && (state.context.isEntry || call.arguments.some((argument) => expressionBinding(argument, state)?.kind === "instance"))) {
       if (bootstrapFactory && state.context.reachable === true) bootstrapObserved = true;
-      const expansionKey = `${fn.file}:${fn.node.pos}:${state.context.prefix}:${state.context.reachable}:${state.file}:${call.pos}:call`;
-      if (!activePlugins.has(expansionKey) && !visitedPlugins.has(expansionKey)) {
-        activePlugins.add(expansionKey);
-        visitedPlugins.add(expansionKey);
-        const context = bootstrapFactory ? { ...state.context, bootstrapFactory: null } : state.context;
+      const helper = `${fn.file}:${fn.node.pos}`;
+      const { registrationId, prefix, reachable, staticIteration } = state.context;
+      const expansionKey = `${helper}:${registrationId}:${prefix}:${reachable}:${state.file}:${call.pos}:${staticIteration ?? ""}:call`;
+      const context = bootstrapFactory ? { ...state.context, bootstrapFactory: null } : state.context;
+      if (activeHelpers.has(helper)) {
         const childState = stateForFunction(fn, state, context, null, call.arguments);
-        if (childState) walkFunction(fn.node, childState);
-        activePlugins.delete(expansionKey);
+        if (childState && hasGraphOperation(fn.node.body, childState)) {
+          emitUnknown(state.file, call, "A recursive Fastify helper prevents complete route observation.", ["HTTP-007", "HTTP-008"], reachable);
+        }
+        return;
       }
+      if (visitedPlugins.has(expansionKey)) return;
+      visitedPlugins.add(expansionKey);
+      activeHelpers.add(helper);
+      const childState = stateForFunction(fn, state, context, null, call.arguments);
+      if (childState) walkFunction(fn.node, childState);
+      activeHelpers.delete(helper);
     }
   }
 
@@ -1444,9 +1512,19 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
 
   function walkBlock(block, state) {
     const blockEnv = new Environment(state.env, state.context.scope);
-    const blockState = { ...state, env: blockEnv };
+    let blockState = { ...state, env: blockEnv };
     predeclare(block, blockEnv);
-    for (const statement of block.statements) walkStatement(statement, blockState);
+    let conditionalExit = false;
+    for (const [index, statement] of block.statements.entries()) {
+      const completion = walkStatement(statement, blockState);
+      if (completion === "exit") return completion;
+      if (completion === "conditional-exit" && !conditionalExit) {
+        conditionalExit = true;
+        blockState = unresolvedBranch(statement, blockState, block.statements.slice(index + 1),
+          "A dynamic early exit may bypass subsequent Fastify route or registration calls.");
+      }
+    }
+    return conditionalExit ? "conditional-exit" : undefined;
   }
 
   function walkFunction(node, state) {
@@ -1507,6 +1585,10 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
 
   function walkStatement(statement, state) {
     if (!statement) return;
+    if (ts.isReturnStatement(statement)) {
+      walkExpression(statement.expression, state);
+      return "exit";
+    }
     if (ts.isVariableStatement(statement)) { processVariable(statement, state); return; }
     if (ts.isFunctionDeclaration(statement)) {
       if (!statement.body) return;
@@ -1521,18 +1603,18 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (child) walkFunction(statement, child);
       return;
     }
-    if (ts.isBlock(statement)) { walkBlock(statement, state); return; }
+    if (ts.isBlock(statement)) return walkBlock(statement, state);
     if (ts.isIfStatement(statement)) {
       const condition = staticValue(statement.expression, state);
       if (condition.known) {
-        walkStatement(condition.value ? statement.thenStatement : statement.elseStatement, state);
-        return;
+        return walkStatement(condition.value ? statement.thenStatement : statement.elseStatement, state);
       }
       const branchState = unresolvedBranch(statement, state, [statement.thenStatement, statement.elseStatement],
         "A dynamic conditional may select different Fastify route or registration branches.");
-      walkStatement(statement.thenStatement, branchState);
-      if (statement.elseStatement) walkStatement(statement.elseStatement, { ...branchState, env: new Environment(state.env, state.context.scope) });
-      return;
+      const thenCompletion = walkStatement(statement.thenStatement, branchState);
+      const elseCompletion = walkStatement(statement.elseStatement, { ...branchState, env: new Environment(state.env, state.context.scope) });
+      if (thenCompletion === "exit" && elseCompletion === "exit") return "exit";
+      return thenCompletion || elseCompletion ? "conditional-exit" : undefined;
     }
     if (ts.isForStatement(statement) || ts.isForInStatement(statement) || ts.isForOfStatement(statement) ||
         ts.isWhileStatement(statement) || ts.isDoStatement(statement)) {
@@ -1752,7 +1834,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     const fact = lifecycle[index];
     if (!fact.reachable && reachableLifecycleSites.has(`${fact.path}:${fact.line}:${fact.column}:${fact.kind}:${fact.signal ?? ""}`)) lifecycle.splice(index, 1);
   }
-  const inputs = includeInputs ? [...sourceCache].map(([file, record]) => ({
+  const inputs = includeInputs ? [...sourceCache, ...jsonCache].map(([file, record]) => ({
     path: relative(file), fingerprint: record?.fingerprint ?? null,
   })).sort((a, b) => a.path.localeCompare(b.path)) : undefined;
   return { routes, registrations, lifecycle, options: optionRegistrations, corsGuards, logging: loggingConfigurations,

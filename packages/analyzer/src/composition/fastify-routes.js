@@ -34,9 +34,8 @@ export function inspectFastifyRoutes({ root = process.cwd(), applicationId } = {
   const graph = observeWorkspaceImports({ root: directory, config, inventory, projects: projectResult.projects,
     projectErrors: projectResult.errors, resolverContext });
   const eligible = new Set(productionFiles);
-  const edges = graph.edges.filter((edge) => eligible.has(edge.path));
   const contract = app.architecture.fastify;
-  const facts = collectFastifyFacts({ root: directory, files: productionFiles, application: app, graph: { edges },
+  const facts = collectFastifyFacts({ root: directory, files: productionFiles, application: app, graph,
     settings: { ...config.tooling, root: directory, resolverContext }, includeInputs: true });
   const routes = compareFastifyRoutes(app, facts, eligible);
   const coverageFiles = (contract.routeCoverage?.paths ?? []).map((file) => join(app.root, file));
@@ -65,9 +64,10 @@ export function inspectFastifyRoutes({ root = process.cwd(), applicationId } = {
     applicationId: app.id, routes, unknown, errors, coveragePaths: coverageFiles, inputs,
   };
   const configurationInputs = [...configurationFiles].map(([file, { source }]) => [file, contentFingerprint(source)]);
+  const analyzedFiles = new Set([...eligible, ...inputs.map(({ path }) => path)]);
   const fingerprint = contentFingerprint(canonicalJson({
     evidence, configurationInputs,
-    resolution: ordered(edges.map(({ path, specifier, status, sourceTarget, toWorkspaceId }) =>
+    resolution: ordered(graph.edges.filter(({ path }) => analyzedFiles.has(path)).map(({ path, specifier, status, sourceTarget, toWorkspaceId }) =>
       ({ path, specifier, status, sourceTarget, toWorkspaceId }))),
   }));
   return { ...evidence, fingerprint };

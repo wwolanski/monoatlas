@@ -60,14 +60,16 @@ export interface FastifyArchitectureConfig {
   readonly openapi?: {
     readonly file: string;
     readonly prefix: string;
-    readonly operations: readonly Pick<FastifyArchitectureConfig["routes"][number], "method" | "url" | "file" | "kind">[];
+    readonly operations: readonly (Pick<FastifyArchitectureConfig["routes"][number], "url" | "file" | "kind"> & {
+      readonly method: Exclude<FastifyArchitectureConfig["routes"][number]["method"], "ALL">;
+    })[];
   };
   readonly routes: readonly {
     readonly file: string; readonly kind: "technical" | "business";
-    readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH" | "TRACE";
+    readonly method: "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" | "PATCH" | "TRACE" | "ALL";
     readonly url: string; readonly body: boolean; readonly query: boolean;
-    readonly success: readonly { readonly status: number; readonly contentType: string }[];
-    readonly errors: readonly { readonly status: number; readonly contentType: string }[];
+    readonly success: readonly { readonly status: number; readonly contentType: string | null }[];
+    readonly errors: readonly { readonly status: number; readonly contentType: string | null }[];
   }[];
 }
 export interface ServerTestingConfig {

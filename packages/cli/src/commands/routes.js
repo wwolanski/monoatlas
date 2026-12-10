@@ -46,7 +46,7 @@ function parseRouteSelector(value) {
 }
 
 function responseSummary(responses = []) {
-  return responses.length ? responses.map(({ status, contentType }) => `${status} ${contentType}`).join(", ") : "none";
+  return responses.length ? responses.map(({ status, contentType }) => `${status} ${contentType ?? "(no content)"}`).join(", ") : "none";
 }
 
 function contractSummary(contract) {

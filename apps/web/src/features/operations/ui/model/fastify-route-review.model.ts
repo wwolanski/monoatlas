@@ -4,7 +4,7 @@ type RouteRow = BrowserFastifyRouteInspection["routes"][number];
 type RoutePolicy = NonNullable<RouteRow["proposal"]>;
 
 export function responseSummary(responses: RoutePolicy["success"]): string {
-  return responses.length ? responses.map(({ status, contentType }) => `${status} ${contentType}`).join(", ") : "none";
+  return responses.length ? responses.map(({ status, contentType }) => `${status} ${contentType ?? "(no content)"}`).join(", ") : "none";
 }
 
 export function ownerSummary(owner: RouteRow["observed"][number]["owner"] | null | undefined): string {
@@ -20,8 +20,8 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isResponse(value: unknown): value is { status: number; contentType: string } {
-  return record(value) && typeof value.status === "number" && typeof value.contentType === "string";
+function isResponse(value: unknown): value is RoutePolicy["success"][number] {
+  return record(value) && typeof value.status === "number" && (typeof value.contentType === "string" || value.contentType === null);
 }
 
 function isPolicy(value: unknown): value is RoutePolicy | null {

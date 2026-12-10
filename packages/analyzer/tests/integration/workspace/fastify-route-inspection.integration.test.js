@@ -29,6 +29,9 @@ function routeSource(errorSchema) {
 export default async function register(app: FastifyInstance) {
   app.get("/probe/:id", { schema: { params: { type: "object" }, query: { type: "object" }, response: ${JSON.stringify(responses)} } }, async () => ({ id: "" }));
   app.get("/generic", { schema: { response: { "4xx": ${JSON.stringify(response)} } } }, async () => ({ id: "" }));
+  app.all("/legacy", { schema: { response: { 404: ${JSON.stringify(response)} } } }, async () => ({ id: "" }));
+  app.options("/probe/:id", { schema: { params: { type: "object" }, response: { 204: { type: "null" } } } }, async (_, reply) => reply.code(204).send());
+  app.get("/binary", { schema: { response: { 200: { content: { "*/*": { schema: { type: "string", format: "binary" } } } } } } }, async () => "");
   if (process.env.ROUTE_BRANCH) app.get("/conditional", async () => ({ id: "" }));
 }`;
 }
@@ -54,23 +57,32 @@ export function ${entry.export}() {
   fs.writeFileSync(local(`server/${entry.file}`), source);
   fs.writeFileSync(local(routeFile), routeSource(true));
   const inspected = inspectFastifyRoutes({ root, applicationId: "api" });
-  const first = inspected.routes.find(({ url }) => url === "/v1/probe/:id");
+  const first = inspected.routes.find(({ method, url }) => method === "GET" && url === "/v1/probe/:id");
   expect(inspected.errors).toEqual([]);
   expect(first).toMatchObject({ status: "new", proposal: { file: "src/app/plugins/route-probe.ts", kind: "technical",
     method: "GET", url: "/v1/probe/:id", query: true, errors: [{ status: 404, contentType: "application/json" }],
   } });
-  expect(inspected.routes.filter(({ url }) => url === "/v1/probe/:id")).toHaveLength(1);
+  expect(inspected.routes.filter(({ url }) => url === "/v1/probe/:id").map(({ method }) => method)).toEqual(["GET", "OPTIONS"]);
+  const noContent = inspected.routes.find(({ method }) => method === "OPTIONS").proposal;
+  expect(noContent).toMatchObject({ success: [{ status: 204, contentType: null }] });
+  const legacy = inspected.routes.filter(({ url }) => url === "/v1/legacy");
+  expect(legacy).toEqual([expect.objectContaining({ method: "ALL", status: "new",
+    proposal: expect.objectContaining({ errors: [{ status: 404, contentType: "application/json" }] }) })]);
+  const fallback = inspected.routes.find(({ url }) => url === "/v1/binary");
+  expect(fallback.proposal.success).toEqual([{ status: 200, contentType: "*/*" }]);
   expect(inspected.routes.find(({ url }) => url === "/v1/generic")).toMatchObject({ status: "unknown", proposal: null });
   expect(inspected.unknown).toContainEqual(expect.objectContaining({ reason: expect.stringContaining("dynamic conditional") }));
   expect(inspectFastifyRoutes({ root, applicationId: "api" }).fingerprint).toBe(inspected.fingerprint);
 
-  originalConfig.applications.api.architecture.extensions.http.routes.push(first.proposal);
+  originalConfig.applications.api.architecture.extensions.http.routes.push(first.proposal, noContent, legacy[0].proposal,
+    { ...fallback.proposal, success: [{ status: 200, contentType: "image/png" }] });
   fs.writeFileSync(local(configFile), stringify(originalConfig));
   expect(inspectFastifyRoutes({ root, applicationId: "api" }).routes.find(({ url }) => url === first.url).status).toBe("unchanged");
   fs.writeFileSync(local(routeFile), routeSource(false));
   const bytes = fs.readFileSync(local(configFile));
   const updated = inspectFastifyRoutes({ root, applicationId: "api" });
   expect(updated.fingerprint).not.toBe(inspected.fingerprint);
+  expect(updated.routes.find(({ url }) => url === fallback.url)).toMatchObject({ status: "unchanged", proposal: null });
   expect(updated.routes.find(({ url }) => url === first.url)).toMatchObject({ status: "changed", declaration: first.proposal,
     weakens: true, issues: [expect.stringContaining("declared response 404")], proposal: { errors: [] } });
   expect(fs.readFileSync(local(configFile))).toEqual(bytes);

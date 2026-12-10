@@ -16,6 +16,7 @@ import { createServerArchitecture, getDisabledHttpRuntimeOptions, getRepositoryM
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+import { TYPE_LOCALITY_RULE_IDS } from "../../../src/composition/workspace-type-locality.js";
 
 const activeRoots = new Set();
 
@@ -129,6 +130,28 @@ describe("workspace Fastify analysis", () => {
     } } } }).run();
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "HTTP-002")).toBe(false);
     expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "HTTP-003")).toBe(true);
+  });
+
+  it("checks no-content responses through the configured workspace provider", () => {
+    const controls = { api: Object.fromEntries(TYPE_LOCALITY_RULE_IDS.map((id) => [id, { enabled: false }])) };
+    const workspace = makeWorkspace({ controls, apps: [{ id: "api", root: "services/api", routeSources: [{
+      file: "src/modules/orders/presentation/routes.ts",
+      method: "GET", url: "/orders", body: false, query: false,
+      success: [{ status: 304, contentType: null }], errors: [{ status: 416, contentType: null }],
+      source: `import type { FastifyInstance } from "fastify";
+        export default async function routes(app: FastifyInstance) {
+          app.get("/orders", { schema: { response: { 304: { type: "null" }, 416: { type: "null" } } } },
+            async (_request, reply) => reply.code(304).send());
+        }`,
+    }] }] });
+    const result = workspace.run();
+
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.filter(({ ruleId }) => ["HTTP-005", "HTTP-006"].includes(ruleId))).toEqual([]);
+    expect(result.execution).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: "HTTP-005", status: "completed" }),
+      expect.objectContaining({ ruleId: "HTTP-006", status: "completed" }),
+    ]));
   });
 
   it("scopes file-only composition uncertainty away from unrelated HTTP execution evidence", () => {

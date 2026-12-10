@@ -237,7 +237,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
       evaluation = evaluateServerArchitecture({ application: app, graph: relevantGraph,
         effects: effectFacts.effects, portsAndAdapters, testPaths, testOwners, files: productionFiles, ignored: ignoredRequiredFiles });
       if (app.architecture.fastify || getRuleControl({ ...tooling.rules, ...app.rules }, "HTTP-009").enabled) {
-        const source = { root: repositoryRoot, files: productionFiles, application: app, graph: relevantGraph,
+        const source = { root: repositoryRoot, files: productionFiles, application: app, graph,
           settings: { ...tooling, root: repositoryRoot, resolverContext } };
         fastifyFacts = collectFastifyFacts(source);
         const exportEntry = app.architecture.fastify?.options?.openapiExport?.entry;
