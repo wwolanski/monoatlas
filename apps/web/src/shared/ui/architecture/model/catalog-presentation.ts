@@ -1,5 +1,5 @@
 import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { ArrowRightLeft, Braces, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Group, Layers3, Link2, ListFilter, Network, Package, PackageCheck, PanelsTopLeft, Plug, PlugZap, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Braces, CalendarClock, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Globe, Group, Layers3, Link2, ListFilter, ListTodo, Network, Package, PackageCheck, PanelsTopLeft, Plug, PlugZap, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
 
 interface StructureRoleInfo { label: string; color: string; }
 interface StateGuideEntry { name: string; location: string; layer: "ui" | "application" | "composition" | "infrastructure"; }
@@ -35,6 +35,9 @@ export const semanticIcons: Record<string, LucideIcon> = {
   radio: Radio,
   link: Link2,
   package: Package,
+  globe: Globe,
+  "calendar-clock": CalendarClock,
+  "list-todo": ListTodo,
   scale: Scale,
   "plug-zap": PlugZap,
 };

@@ -50,8 +50,8 @@
 .workspaceGrid.hasSidebar { grid-template-columns: 256px minmax(0, 1fr); }
 .workspaceGrid.hasSidebar.hasInspector { grid-template-columns: 256px minmax(0, 1fr) 308px; }
 .structureLayout .workspaceGrid.hasSidebar { --configuration-width: 360px; --configuration-detail-width: 0px; grid-template-columns: calc(var(--configuration-width) + var(--configuration-detail-width)) minmax(0, 1fr); transition: grid-template-columns 280ms cubic-bezier(.22, 1, .36, 1); }
-.structureLayout .workspaceGrid.hasSidebar.hasInspector { grid-template-columns: calc(var(--configuration-width) + var(--configuration-detail-width)) minmax(0, 1fr) 340px; }
-.structureLayout .workspaceGrid.hasSidebar:has(:is([data-policy-open="true"], [data-runtime-open="true"])) { --configuration-detail-width: var(--configuration-width); }
+.structureLayout .workspaceGrid.hasSidebar.hasInspector { grid-template-columns: calc(var(--configuration-width) + var(--configuration-detail-width)) minmax(0, 1fr) var(--structure-inspector-width, 340px); }
+.structureLayout .workspaceGrid.hasSidebar:has([data-detail-open="true"]) { --configuration-detail-width: var(--configuration-width); }
 .workspaceSidebar { position: relative; min-width: 0; overflow: auto; border-right: 1px solid var(--border); background: #fafbfc; }
 .structureLayout .workspaceSidebar { overflow: hidden; }
 .workspaceInspector { min-width: 0; overflow: auto; border-left: 1px solid var(--border); background: #fcfcfd; }
@@ -64,13 +64,17 @@
 .mobilePanelControls { display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .panelDialog { display: flex; flex-direction: column; max-height: calc(100dvh - 48px); padding: 18px; overflow: hidden; }
 .panelDialog[data-design-panel="true"] { --configuration-width: 100%; --configuration-detail-offset: 0px; height: min(840px, calc(100dvh - 48px)); }
-.panelDialog[data-design-panel="true"] [data-runtime-open="true"] > [data-testid="configuration-shell"] { visibility: hidden; }
+.panelDialog[data-design-panel="true"] [data-detail-open="true"] > [data-testid="configuration-shell"] { visibility: hidden; }
 .panelBody { min-height: 0; min-width: 0; overflow: auto; }
 .panelDialog[data-design-panel="true"] .panelBody { flex: 1; overflow: hidden; }
 .panelDialog .dialogHeading { flex: 0 0 auto; }
 .dialogHeading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 12px; }
 .dialogHeading h1 { font-size: 18px; margin: 0; letter-spacing: -.4px; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@media (min-width: 860px) and (max-width: 1359px) {
+  .structureLayout .workspaceGrid.hasSidebar { --configuration-width: 324px; --structure-inspector-width: 288px; }
+}
 
 @media (min-width: 1600px) {
   .workspaceGrid.hasSidebar.hasInspector { grid-template-columns: 272px minmax(0, 1fr) 340px; }

@@ -1,17 +1,3 @@
-.overview { display: grid; min-width: 0; gap: 12px; }
-.card { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--color-panel-solid); }
-.card[data-open="true"] { border-color: var(--accent-a6); }
-.cardHeader, .cardFooter { display: flex; align-items: center; gap: 8px; }
-.cardHeader { padding: 10px 12px 8px; }
-.cardHeader h4 { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
-.cardHeader .toggle { flex-shrink: 0; }
-.mechanismIcon { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 6px; background: var(--blue-3); color: var(--blue-11); }
-.mechanismIcon[data-kind="schedule"] { background: var(--amber-3); color: var(--amber-11); }
-.mechanismIcon[data-kind="workers"] { background: var(--violet-3); color: var(--violet-11); }
-.cardFooter { min-height: 36px; justify-content: space-between; padding: 5px 12px; border-top: 1px solid var(--gray-a4); color: var(--gray-11); font-size: 11px; }
-.cardFooter button { margin: 0; }
-.panel:focus { outline: none; }
-.detail { min-height: 0; flex: 1; overflow: auto; padding: 14px 18px 24px; border-top: 1px solid var(--border); color: var(--gray-12); font-size: 12px; overflow-wrap: anywhere; }
 .workspace { display: block; margin: 0 0 16px; padding: 8px 10px; border-radius: 6px; background: var(--gray-3); color: var(--gray-11); font: 11px/1.5 var(--font-mono); }
 .section { display: grid; min-width: 0; justify-items: start; gap: 9px; }
 .section + .section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
@@ -22,7 +8,7 @@
 .details > div { display: grid; grid-template-columns: minmax(0, 98px) minmax(0, 1fr); align-items: baseline; gap: 7px; }
 .details dt { color: var(--gray-11); }
 .details dd { min-width: 0; margin: 0; }
-.detail code { font-size: 11px; }
+.section code { font-size: 11px; }
 .rows { display: grid; width: 100%; gap: 0; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 6px; list-style: none; }
 .rows > li + li { border-top: 1px solid var(--gray-a4); }
 .module, .item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }

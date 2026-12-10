@@ -101,6 +101,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const error = repository.error ?? (repository.clientEditable ? state.projectionError : null);
   const [repositoryScope, setRepositoryScope] = useState(false);
   const panelOwner = repositoryScope ? undefined : activeOwner;
+  const panelPackage = panelOwner?.kind === "package" ? repository.config.packages[panelOwner.id] : undefined;
   const panelApplication = repository.reference.applications.find((app) => app.root === panelOwner?.root);
   const serverOptions = useMemo(() => {
     if (!panelApplication?.server) return undefined;
@@ -134,8 +135,11 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <OwnerConfiguration key={panelOwner?.kind === "node-server" ? panelOwner.root : panelOwner?.kind ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+      <OwnerConfiguration key={panelOwner?.root ?? "repository"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
         serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit, config: repository.config, options: serverOptions } : undefined}
+        packageSettings={panelPackage && panelOwner ? { value: panelPackage, onSave: (value) => actions.edit((config) => ({
+          ...config, packages: { ...config.packages, [panelOwner.id]: value },
+        })) } : undefined}
         hasChoices={Boolean(repository.inspection.options)}
         unitControl={panelApplication && panelApplication.units.length > 1 && repository.inspection.unitId &&
           <ConfigurationUnitSwitcher kind={panelApplication.profile.id === "node-server" ? "module" : "feature"} active={repository.inspection.unitId}

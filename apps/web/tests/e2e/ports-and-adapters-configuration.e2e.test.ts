@@ -26,6 +26,7 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await expect(ports).not.toBeChecked();
   await ports.click();
   await expect(ports).toBeChecked();
+  await configuration.getByRole("button", { name: "Configure Ports and adapters", exact: true }).click();
 
   const search = page.getByRole("textbox", { name: "Search structure", exact: true });
   for (const directory of ["application/ports", "infrastructure/adapters"]) {
@@ -49,6 +50,7 @@ test("keeps ports and adapters local to the selected feature in the tree and exp
   await configuration.getByRole("checkbox", { name: "Include Injected operation example for billing", exact: true }).check();
   await page.getByLabel("Active owner", { exact: true }).selectOption("client");
   await configuration.getByRole("tab", { name: "Application", exact: true }).click();
+  await configuration.getByRole("button", { name: "Configure Ports and adapters", exact: true }).click();
   const declarations = configuration.getByTestId("ports-adapters-declarations");
   await expect(declarations).toContainText("Declared example relationships · not run");
   await expect(declarations).toContainText("implementation: createInMemoryOperationAdapter → OperationPort");

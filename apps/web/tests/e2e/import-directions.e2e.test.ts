@@ -19,7 +19,7 @@ const row = (page: Page, path: string) => page.getByRole("button", { name: `Insp
 
 test("highlights allowed and forbidden destinations and clears by toggle or view change", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration", exact: true }).getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature application state", false);
   await setSwitchState(page, "Feature UI state", false);
   await page.getByRole("textbox", { name: "Search structure" }).fill(source);
@@ -53,7 +53,7 @@ test("highlights allowed and forbidden destinations and clears by toggle or view
 
 test("clears an active source when configuration removes its directory", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration", exact: true }).getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature application state", false);
   await setSwitchState(page, "Feature application state", true);
   await expandTreePath(page, "client/src/features/orders/application");

@@ -48,6 +48,7 @@ test("starts with an empty contract change history", async ({ page }) => {
 test("keeps changed comparisons newest first across reopen and view changes", async ({ page }) => {
   await page.goto("/structure");
   await category(page, "UI");
+  await page.getByRole("button", { name: "Configure React UI", exact: true }).click();
   await choose(page, "React local state policy", "Components + presentation hooks");
   await choose(page, "React local state policy", "Components only");
 
@@ -82,6 +83,7 @@ test("keeps changed comparisons newest first across reopen and view changes", as
 test("opens per-location details and other disclosures, then Escape restores focus", async ({ page }) => {
   await page.goto("/structure");
   await category(page, "UI");
+  await page.getByRole("button", { name: "Configure React UI", exact: true }).click();
   await choose(page, "React local state policy", "Components + presentation hooks");
 
   const opener = page.getByRole("button", { name: "Contract changes", exact: true });

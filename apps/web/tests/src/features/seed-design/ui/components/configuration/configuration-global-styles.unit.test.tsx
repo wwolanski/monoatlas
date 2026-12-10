@@ -1,5 +1,5 @@
 import { Theme } from "@radix-ui/themes";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useStore } from "zustand";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
@@ -55,18 +55,22 @@ describe("global styles configuration", () => {
     render(<ConfigurationHarness store={store} />);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "UI" }), { button: 0 });
 
-    const card = screen.getByRole("group", { name: "Global style entry" });
-    const toggle = within(card).getByRole("switch", { name: "Global styles" });
+    const toggle = screen.getByRole("switch", { name: "Global styles" });
     expect(toggle).toBeChecked();
-    expect(within(card).getByRole("combobox", { name: "Global style organization" })).toHaveTextContent("Single file");
 
     fireEvent.click(toggle);
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(toggle).toBeChecked();
 
-    fireEvent.click(within(card).getByRole("combobox", { name: "Global style organization" }));
+    fireEvent.click(screen.getByRole("button", { name: "Configure Global style entry" }));
+    const organization = screen.getByRole("combobox", { name: "Global style organization" });
+    expect(organization).toHaveTextContent("Single file");
+    fireEvent.click(organization);
     fireEvent.click(screen.getByRole("radio", { name: /Split files/ }));
     expect(store.getState().document.configuration.options.decisions["global-style-organization"]).toBe("split");
+
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("complementary", { name: "Global style entry settings" })).toBeNull();
   });
 });

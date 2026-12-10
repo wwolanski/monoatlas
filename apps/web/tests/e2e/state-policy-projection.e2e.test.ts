@@ -6,8 +6,17 @@
  * @expect projects and compares the actual state strategy through the existing policy interface
  */
 
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { setSwitchState } from "./helpers.js";
+
+async function openSettings(page: Page, module: string): Promise<Locator> {
+  const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
+  const category = configuration.getByRole("tab", { name: "State", exact: true });
+  if (await category.getAttribute("aria-selected") !== "true") await category.click();
+  const settings = configuration.getByRole("complementary", { name: `${module} settings`, exact: true });
+  if (!await settings.count()) await configuration.getByRole("button", { name: `Configure ${module}`, exact: true }).click();
+  return settings;
+}
 
 async function expandEdit(dialog: Locator, edit: Locator) {
   const revision = (await edit.getAttribute("aria-label"))?.match(/^Inspect edit (\d+)$/)?.[1];
@@ -22,9 +31,10 @@ async function expandEdit(dialog: Locator, edit: Locator) {
 
 test("projects and compares the actual state strategy through the existing policy interface", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "State", exact: true }).click();
+  await page.getByRole("complementary", { name: "Configuration", exact: true }).getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
-  const engine = page.locator(`[data-decision-id="ui-state-engine"]`);
+  const settings = await openSettings(page, "Feature UI state");
+  const engine = settings.locator(`[data-decision-id="ui-state-engine"]`);
   await engine.getByRole("combobox").click();
   await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: "Zustand v5", exact: true }).click();
   const opener = page.getByRole("button", { name: "Contract changes", exact: true });
@@ -46,12 +56,12 @@ test("projects and compares the actual state strategy through the existing polic
   await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);
 
-  const strategy = page.locator(`[data-decision-id="ui-state-subscriptions"]`);
+  const strategy = settings.locator(`[data-decision-id="ui-state-subscriptions"]`);
   const control = strategy.getByRole("combobox");
   await control.click();
   await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Selected snapshots", exact: true }).click();
   await strategy.getByRole("button", { name: "Policy effects for Zustand subscription strategy", exact: true }).click();
-  const effects = page.getByRole("region", { name: "Policy effects for Zustand subscription strategy", exact: true });
+  const effects = settings.getByRole("region", { name: "Policy effects for Zustand subscription strategy", exact: true });
   await expect(effects.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("Selected snapshots");
   await expect(effects.getByRole("radiogroup")).toHaveCount(0);
   await effects.getByRole("tab", { name: /^Linked checks/ }).click();
@@ -65,7 +75,7 @@ test("projects and compares the actual state strategy through the existing polic
   await expect(projection).toContainText("Zustand subscription strategy");
   await expect(projection).toContainText("orders");
   await expect(projection).not.toContainText("selected snapshots");
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
+  await settings.getByRole("button", { name: "Close policy effects", exact: true }).click();
   const paths = await page.getByTestId("file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
   await control.click();
   await page.getByRole("radiogroup", { name: "Zustand subscription strategy", exact: true }).getByRole("radio", { name: "Atomic reads", exact: true }).click();

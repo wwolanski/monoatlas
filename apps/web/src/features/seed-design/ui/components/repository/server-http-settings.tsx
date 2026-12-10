@@ -37,7 +37,7 @@ function RuntimeOption({ id, enabled, summary, children, onToggle }: {
   onToggle: (enabled: boolean) => void;
 }): ReactElement {
   const definition = optionsDefinition.options[id];
-  return <section className={styles.option} aria-label={definition.label} data-option-id={canonicalOptionIds[id]}>
+  return <section className={styles.option} aria-label={definition.label} data-option-id={canonicalOptionIds[id]} data-muted={!enabled || undefined}>
     <div className={styles.optionHeading}>
       <div><h4>{definition.label}</h4><p>{definition.description}</p></div>
       <Switch type="button" checked={enabled} aria-label={`Enable ${definition.label}`} onCheckedChange={onToggle} />

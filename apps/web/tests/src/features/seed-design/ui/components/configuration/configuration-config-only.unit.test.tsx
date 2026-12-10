@@ -13,6 +13,7 @@ describe("configuration-only decision navigation", () => {
     localStorage.setItem("repoatlas.structure.draft.v1", JSON.stringify(createWorkspaceDraft(createSeedDesignStore().getState(), "configuration-test")));
     render(<Theme><SeedDesignFeature>{({ sidebar }) => sidebar}</SeedDesignFeature></Theme>);
     await user.click(screen.getByRole("tab", { name: /^Application$/ }));
+    await user.click(screen.getByRole("button", { name: "Configure Application" }));
 
     const picker = screen.getByRole("combobox", { name: "Use-case organization" });
     await user.click(picker);

@@ -56,9 +56,12 @@ test("keeps the server overview compact and edits HTTP in its own settings panel
 
   const overview = configuration.getByRole("tabpanel", { name: "Runtime" });
   const http = overview.getByRole("switch", { name: "HTTP (Fastify)" });
+  const workers = overview.getByRole("region", { name: "Workers", exact: true });
+  await expect(workers).toHaveAttribute("data-muted", "true");
   await http.check();
   await overview.getByRole("switch", { name: "Schedule", exact: true }).check();
-  await overview.getByRole("switch", { name: "Workers", exact: true }).check();
+  await workers.getByRole("switch", { name: "Workers", exact: true }).check();
+  await expect(workers).not.toHaveAttribute("data-muted", "true");
   await expect(overview.getByRole("textbox")).toHaveCount(0);
   expect(await overview.evaluate((element) => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
   await expect(overview.getByRole("button", { name: "Configure Workers" })).toBeInViewport();
@@ -90,7 +93,9 @@ test("keeps the server overview compact and edits HTTP in its own settings panel
   await expect(panel).toContainText("services/api/src/app/assembly/create-http.ts");
 
   const rateLimit = panel.locator('[data-option-id="rate-limit"]');
+  await expect(rateLimit).toHaveAttribute("data-muted", "true");
   await rateLimit.getByRole("switch").check();
+  await expect(rateLimit).not.toHaveAttribute("data-muted", "true");
   await rateLimit.getByRole("spinbutton", { name: "Maximum requests" }).fill("12");
   await rateLimit.getByRole("spinbutton", { name: "Window in milliseconds" }).fill("30000");
   await expect(panel.getByRole("region", { name: "HTTP option effects" })).toContainText("Change preview");

@@ -14,8 +14,7 @@ export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps
   const options = inspection.options;
   const applicationId = inspection.applicationId;
   if (!options || !applicationId || options.apiVersion === "repoatlas.server-architecture-options/v1") return null;
-  return <details className={styles.disclosure}><summary>Client decisions</summary>
-    <section className={styles.stack} aria-label="Client choices">
+  return <section className={styles.stack} aria-label="Client choices">
     {options.decisions.map((decision) => <label className={styles.field} key={decision.id}>
       <span>{decision.label}</span>
       <small>Owner: {decision.module} · scope: {decision.scope} · source: {decision.current.source} · activation: {decision.current.active ? "active" : "inactive"}</small>
@@ -39,5 +38,5 @@ export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps
         if (selected) onEdit((config) => updateRepositoryChoice(config, applicationId, inspection.unitId, "presets", preset.module, { preset: selected.value, version: selected.version }));
       }}><option value="">No preset</option>{preset.options.map((option) => <option key={option.value} value={option.value} disabled={!option.available}>{option.label}</option>)}</select>
     </label>)}
-  </section></details>;
+  </section>;
 }

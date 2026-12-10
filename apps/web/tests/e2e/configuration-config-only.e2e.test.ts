@@ -12,6 +12,7 @@ test("applies a configuration-only choice without a requirement change", async (
   await page.goto("/structure");
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "Application", exact: true }).click();
+  await configuration.getByRole("button", { name: "Configure Application", exact: true }).click();
   const control = configuration.getByRole("combobox", { name: "Use-case organization", exact: true });
   await expect(control).toContainText("Use cases together");
   const trigger = configuration.getByRole("button", { name: "Policy effects for Use-case organization", exact: true });

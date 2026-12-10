@@ -1,58 +1,70 @@
 /*
  * @scenario-id web-configuration-layout
  * @targets application:web
- * @scenario category headings keep their size and expand overflowing descriptions without moving the form
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
- * @expect category headings keep their size and expand overflowing descriptions without moving the form
+ * @scenario presents a compact category rail, focused editors and contextual education
+ * @flow Desktop and narrow browser interaction → rendered RepoAtlas workspace → observed result.
+ * @expect category icons expose labels and settings and education can be opened and dismissed with focus restoration
  */
 
 import { expect, test } from "@playwright/test";
 
-test("category headings keep their size and expand overflowing descriptions without moving the form", async ({ page }) => {
+test("keeps the compact icon rail and opens contextual education from the keyboard", async ({ page }) => {
   await page.goto("/structure");
   const shell = page.getByTestId("configuration-shell");
-  const project = shell.getByRole("tabpanel", { name: "Project", exact: true });
-  const header = project.locator(":scope > header");
-  const initial = (await header.boundingBox())!;
-  const panelBounds = (await project.boundingBox())!;
-  expect(initial.x).toBe(panelBounds.x);
-  expect(initial.width).toBe(panelBounds.width);
-  const background = await header.locator(":scope > div").evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(background).not.toBe("rgba(0, 0, 0, 0)");
-
-  for (const name of ["Application", "UI", "Tests"]) {
-    await shell.getByRole("tab", { name, exact: true }).click();
-    const heading = shell.getByRole("tabpanel", { name, exact: true }).locator(":scope > header");
-    const bounds = (await heading.boundingBox())!;
-    expect(bounds.width).toBe(initial.width);
-    expect(bounds.height > initial.height).toBe(await heading.getAttribute("data-has-instruction") === "true");
-    expect(bounds.height).toBeGreaterThanOrEqual(initial.height);
+  const categories = shell.getByRole("tablist", { name: "Configuration categories" });
+  await expect(categories).toHaveAttribute("aria-orientation", "vertical");
+  expect((await categories.boundingBox())!.width).toBeLessThanOrEqual(50);
+  for (const name of ["Project", "Application", "Backend", "State", "UI", "Tests"]) {
+    await expect(categories.getByRole("tab", { name, exact: true })).toBeVisible();
   }
-  await shell.getByRole("tab", { name: "UI", exact: true }).click();
-  const uiPanel = shell.getByRole("tabpanel", { name: "UI", exact: true });
-  const instruction = uiPanel.getByText("Capability switches apply at their declared scope. Feature choices apply to the selected feature.", { exact: true });
-  await expect(instruction).toHaveCount(1);
-  await expect(uiPanel.locator(":scope > header")).toContainText(await instruction.innerText());
-  const description = uiPanel.locator("header p").first();
-  expect(await instruction.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeLessThan(await description.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)));
-  expect((await instruction.boundingBox())!.y).toBeGreaterThan((await description.boundingBox())!.y);
-  await shell.getByRole("tab", { name: "Project", exact: true }).click();
-  const field = project.getByRole("textbox", { name: "Application identity", exact: true });
-  const fieldY = (await field.boundingBox())!.y;
-  // Exercise actual browser overflow, including a long unbroken word.
-  await header.locator("p").evaluate((element) => { element.textContent = "Long description ".repeat(15) + "x".repeat(100); element.style.width = "80%"; });
-  const expand = header.getByRole("button", { name: "Expand Project description" });
-  await expect(expand).toBeVisible();
-  expect(await header.locator("p").evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-  await expand.click();
-  const collapse = header.getByRole("button", { name: "Collapse Project description" });
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
-  expect(await header.locator("p").evaluate((element) => element.scrollHeight === element.clientHeight)).toBe(true);
-  expect((await header.boundingBox())!.height).toBe(initial.height);
-  expect((await field.boundingBox())!.y).toBe(fieldY);
-  await collapse.press("Escape");
-  await expect(expand).toHaveAttribute("aria-expanded", "false");
-  expect((await field.boundingBox())!.y).toBe(fieldY);
+  const state = categories.getByRole("tab", { name: "State", exact: true });
+  await state.hover();
+  await expect(page.getByRole("tooltip")).toHaveText("State");
+  await state.click();
+  const panel = shell.getByRole("tabpanel", { name: "State", exact: true });
+  const global = panel.getByRole("region", { name: "Global state", exact: true });
+  await expect(global).toContainText("Application · Off");
+  await expect(global).toHaveAttribute("data-muted", "true");
+  const guide = global.getByRole("button", { name: "About Global state", exact: true });
+  await guide.hover();
+  await expect(page.getByRole("tooltip")).toContainText("Client state owned by the whole application");
+  await guide.focus();
+  await guide.press("Enter");
+  const lesson = page.getByRole("dialog", { name: "Global state", exact: true });
+  await expect(lesson).toContainText("across all its features");
+  await page.keyboard.press("Escape");
+  await expect(lesson).toBeHidden();
+  await expect(guide).toBeFocused();
+  const globalSwitch = global.getByRole("switch", { name: "Global state", exact: true });
+  await expect(globalSwitch).not.toBeChecked();
+  await globalSwitch.check();
+  await expect(global).not.toHaveAttribute("data-muted", "true");
+});
+
+test("returns from the nested education modal and settings on a narrow screen", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 430, height: 900 });
+  await page.goto("/structure");
+  await page.getByRole("button", { name: "Configuration", exact: true }).click();
+  const configuration = page.getByRole("dialog", { name: "Configuration", exact: true });
+  await configuration.getByRole("tab", { name: "UI", exact: true }).click();
+  const configure = configuration.getByRole("button", { name: "Configure React UI", exact: true });
+  await configure.click();
+  const settings = configuration.getByRole("complementary", { name: "React UI settings", exact: true });
+  await expect(settings).toBeFocused();
+  await expect(configure).toBeHidden();
+  const guide = settings.getByRole("button", { name: "About Presentation model placement", exact: true });
+  await guide.click();
+  const lesson = page.getByRole("dialog", { name: "Presentation model placement", exact: true });
+  await expect(lesson).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("education-mobile.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(lesson).toBeHidden();
+  await expect(guide).toBeFocused();
+  await page.screenshot({ path: testInfo.outputPath("settings-mobile.png"), animations: "disabled" });
+  await settings.focus();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(configure).toBeFocused();
 });
 
 for (const width of [1280, 1440, 1920]) {
@@ -74,7 +86,6 @@ for (const width of [1280, 1440, 1920]) {
     expect(Math.abs(shellBounds.y + shellBounds.height - sidebarBounds.y - sidebarBounds.height)).toBeLessThan(1);
     expect(Math.abs(shellBounds.width - sidebarBounds.width)).toBeLessThan(2);
 
-    const heightsByInstruction = new Map<string | null, number>();
     for (const name of ["Project", "Application", "Backend", "State", "UI", "Tests"]) {
       await shell.getByRole("tab", { name, exact: true }).click();
       const category = shell.getByRole("tabpanel", { name, exact: true });
@@ -82,15 +93,12 @@ for (const width of [1280, 1440, 1920]) {
       const categoryBounds = (await category.boundingBox())!;
       const firstContent = name === "Project" ? category.getByRole("group", { name: "Application platform" })
         : name === "Tests" ? category.getByRole("region", { name: "Test scope", exact: true })
-          : category.getByRole("group").first();
+          : category.getByRole("region").first();
       const firstContentBounds = (await firstContent.boundingBox())!;
       expect(Math.abs(firstContentBounds.y - categoryHeader.y - categoryHeader.height - 16)).toBeLessThan(1);
       expect(Math.abs(firstContentBounds.x - categoryBounds.x - 16)).toBeLessThan(1);
       expect(categoryHeader.x).toBe(categoryBounds.x);
       expect(categoryHeader.width).toBe(categoryBounds.width);
-      const variant = await category.locator(":scope > header").getAttribute("data-has-instruction");
-      if (!heightsByInstruction.has(variant)) heightsByInstruction.set(variant, categoryHeader.height);
-      expect(categoryHeader.height).toBe(heightsByInstruction.get(variant));
       expect(await category.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
       await shell.screenshot({ path: testInfo.outputPath(`configuration-${name.toLowerCase().replaceAll(" ", "-")}-${width}.png`), animations: "disabled" });
     }
@@ -109,10 +117,11 @@ for (const width of [1280, 1440, 1920]) {
     await activeOwner.selectOption(initialOwner);
 
     await sidebar.getByRole("tab", { name: "UI", exact: true }).click();
+    await sidebar.getByRole("button", { name: "Configure React UI", exact: true }).click();
     await sidebar.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();
-    const panel = sidebar.getByTestId("configuration-policy-panel");
+    const panel = sidebar.getByRole("complementary", { name: "React UI settings", exact: true });
     const content = panel.getByRole("region", { name: "Policy effects for Presentation hooks placement", exact: true });
-    const heading = panel.getByRole("heading", { name: "Policy effects", exact: true });
+    const heading = panel.getByRole("heading", { name: "React UI settings", exact: true });
     await expect.poll(async () => {
       const panelBounds = (await panel.boundingBox())!;
       const openSidebarBounds = (await sidebar.boundingBox())!;
@@ -132,7 +141,7 @@ for (const width of [1280, 1440, 1920]) {
     expect(leftInset).toBeGreaterThanOrEqual(16);
     expect(rightInset).toBeGreaterThanOrEqual(16);
     expect(Math.abs(leftInset - rightInset)).toBeLessThan(2);
-    expect(Math.abs(cardBounds.x - (await heading.boundingBox())!.x)).toBeLessThan(2);
+    expect((await heading.boundingBox())!.x).toBeGreaterThanOrEqual(panelBounds.x + 16);
     expect(await content.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
     const headingY = (await heading.boundingBox())!.y;
     const ui = shell.getByRole("tabpanel", { name: "UI", exact: true });
@@ -154,6 +163,7 @@ for (const width of [1280, 1440, 1920]) {
     expect(ruleBounds.x + ruleBounds.width).toBeLessThan(panelBounds.x + panelBounds.width - 16);
     await page.screenshot({ path: testInfo.outputPath(`configuration-checks-${width}.png`), animations: "disabled" });
     await sidebar.getByRole("button", { name: "Close policy effects", exact: true }).click();
+    await sidebar.getByRole("button", { name: "Close React UI settings", exact: true }).click();
     await expect.poll(async () => Math.abs((await sidebar.boundingBox())!.width - sidebarBounds.width)).toBeLessThan(1);
   });
 }

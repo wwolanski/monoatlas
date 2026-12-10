@@ -1,11 +1,12 @@
-import { AlertDialog, Button, IconButton, Switch, Tooltip } from "@radix-ui/themes";
+import { AlertDialog, Button, Switch } from "@radix-ui/themes";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
-import { CalendarClock, ChevronRight, Globe, ListTodo, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { PanelHeading, PathCode } from "@web/shared/ui/components/fields.js";
-import { HelpButton } from "@web/shared/ui/components/help-button.js";
+import { EducationHelp } from "@web/shared/ui/components/education-help.js";
+import { PathCode } from "@web/shared/ui/components/fields.js";
 
+import { ConfigurationDetail } from "@web/features/seed-design/ui/components/configuration/configuration-detail.js";
+import { ConfigurationItem } from "@web/features/seed-design/ui/components/configuration/configuration-item.js";
 import layout from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import { ServerHttpSettings } from "@web/features/seed-design/ui/components/repository/server-http-settings.js";
 import { RuntimeError } from "@web/features/seed-design/ui/components/repository/server-runtime-dialog.js";
@@ -15,17 +16,17 @@ import styles from "@web/features/seed-design/ui/components/repository/server-ru
 import { ServerScheduleSettings } from "@web/features/seed-design/ui/components/repository/server-schedule-settings.js";
 import { ServerWorkerSettings } from "@web/features/seed-design/ui/components/repository/server-worker-settings.js";
 
-import type { ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity, ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 const mechanisms = {
-  fastify: { label: "HTTP", icon: Globe, help: "Fastify serves HTTP requests. Each module that exposes routes registers them through its own register-http.ts file.",
+  fastify: { label: "HTTP", identity: { icon: "globe", color: "blue" }, summary: "Serve HTTP routes through Fastify.", help: "Each module that exposes routes registers them through its own register-http.ts file. Open HTTP settings to choose participating modules, change route registration and configure plugins.",
     removal: "The HTTP factory, module registrations and local route declarations will be removed from this design." },
-  schedule: { label: "Schedule", icon: CalendarClock, help: "Run a module function on a repeating interval or at a specific time each day.",
+  schedule: { label: "Schedule", identity: { icon: "calendar-clock", color: "amber" }, summary: "Run module jobs on a schedule.", help: "Configure a repeating interval or a daily time and time zone for each job. Each job calls an exported module function.",
     removal: "All scheduled jobs and their startup settings will be removed from this design." },
-  workers: { label: "Workers", icon: ListTodo, help: "Workers take messages from queues and pass them to module functions.",
+  workers: { label: "Workers", identity: { icon: "list-todo", color: "violet" }, summary: "Process messages from queues.", help: "Workers pass queued messages to module functions. Use Workers settings to declare queues, consumers and the queue adapter.",
     removal: "All queues, consumers, adapter settings and worker startup settings will be removed from this design." },
-} satisfies Record<RuntimeKind, { label: string; icon: typeof Globe; help: string; removal: string }>;
+} satisfies Record<RuntimeKind, { label: string; identity: SemanticIdentity; summary: string; help: string; removal: string }>;
 
 const kinds: readonly RuntimeKind[] = ["fastify", "schedule", "workers"];
 
@@ -76,16 +77,15 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
   const [error, setError] = useState<string | null>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
   if (!architecture) return null;
-  return <div className={styles.overview}>
+  return <div className={layout.itemList}>
     {kinds.map((kind) => {
-      const { label, icon: Icon, help } = mechanisms[kind];
+      const { label, identity, summary, help } = mechanisms[kind];
       const enabled = Boolean(architecture[kind]);
-      return <section className={styles.card} key={kind} aria-label={label} data-open={target?.kind === kind}>
-        <div className={styles.cardHeader}>
-          <span className={styles.mechanismIcon} data-kind={kind}><Icon size={16} aria-hidden="true" /></span>
-          <h4>{label}</h4>
-          <HelpButton label={`About ${label}`} heading={label}>{help}</HelpButton>
-          <Switch className={styles.toggle} size="1" type="button" checked={enabled} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
+      return <ConfigurationItem key={kind} label={label} identity={identity} open={target?.kind === kind} muted={!enabled}
+        summary={runtimeSummary(kind, architecture)} onConfigure={enabled ? (trigger) => onOpen({ kind, trigger }) : undefined}
+        actions={<>
+          <EducationHelp label={`About ${label}`} title={`About ${label}`} summary={summary}><p>{help}</p></EducationHelp>
+          <Switch size="1" type="button" checked={enabled} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
             setError(null);
             if (checked) setError(editArchitecture(props, (current) => enableMechanism(current, kind)));
             else {
@@ -97,13 +97,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
               else setDisabling(kind);
             }
           }} />
-        </div>
-        <div className={styles.cardFooter}>
-          <span>{runtimeSummary(kind, architecture)}</span>
-          {enabled && <Button type="button" size="1" variant="ghost" aria-label={`Configure ${label}`} aria-expanded={target?.kind === kind}
-            onClick={(event) => onOpen({ kind, trigger: event.currentTarget })}>Configure <ChevronRight size={14} /></Button>}
-        </div>
-      </section>;
+        </>} />;
     })}
     {disabling === null && <RuntimeError message={error} />}
     <AlertDialog.Root open={disabling !== null} onOpenChange={(open) => {
@@ -141,27 +135,16 @@ export function ServerRuntimeDetails({ target, onClose, ...props }: ServerRuntim
   target: RuntimeTarget; onClose: () => void;
 }): ReactElement | null {
   const architecture = props.application.server?.architecture;
-  const panel = useRef<HTMLElement>(null);
   const { kind } = target;
-  useLayoutEffect(() => { panel.current?.focus({ preventScroll: true }); }, [kind]);
   if (!architecture?.[kind]) return null;
-  const { label } = mechanisms[kind];
+  const { label, identity } = mechanisms[kind];
   const shared = { application: props.application, architecture, config: props.config, options: props.options };
-  return <aside ref={panel} tabIndex={-1} className={`${layout["configuration-detail"]} ${styles.panel}`} aria-label={`${label} settings`} onKeyDown={(event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
-      event.stopPropagation();
-      onClose();
-    }
-  }}>
-    <PanelHeading className={layout["configuration-panel-heading"]} title={`${label} settings`}>
-      <Tooltip content={`Close ${label} settings`}><IconButton type="button" size="1" variant="ghost" color="gray"
-        data-panel-back="" aria-label={`Close ${label} settings`} onClick={onClose}><X size={15} /></IconButton></Tooltip>
-    </PanelHeading>
-    <div className={styles.detail}>
+  return <ConfigurationDetail title={`${label} settings`} context={`Runtime · ${props.application.id}`} identity={identity} onClose={onClose}>
+    <div className={layout.detailContent} key={kind}>
       <PathCode className={styles.workspace} path={workspaceFile(props.application.root, architecture[kind].entry.file)} />
       {kind === "fastify" && architecture.fastify && <ServerHttpSettings {...shared} value={architecture.fastify} onUpdate={updateSetting(props, "fastify")} />}
       {kind === "schedule" && architecture.schedule && <ServerScheduleSettings {...shared} value={architecture.schedule} onUpdate={updateSetting(props, "schedule")} />}
       {kind === "workers" && architecture.workers && <ServerWorkerSettings {...shared} value={architecture.workers} onUpdate={updateSetting(props, "workers")} />}
     </div>
-  </aside>;
+  </ConfigurationDetail>;
 }

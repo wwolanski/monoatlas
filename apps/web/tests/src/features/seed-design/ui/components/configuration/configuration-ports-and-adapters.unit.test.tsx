@@ -57,9 +57,11 @@ describe("ports and adapters configuration", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Application" }), { button: 0 });
 
     const activeFeature = screen.getByRole("combobox", { name: "Active feature" });
-    expect(screen.getByRole("switch", { name: "Ports and adapters" })).not.toBeChecked();
+    const ports = screen.getByRole("switch", { name: "Ports and adapters" });
+    expect(ports).not.toBeChecked();
     fireEvent.change(activeFeature, { target: { value: "orders" } });
-    fireEvent.click(screen.getByRole("switch", { name: "Ports and adapters" }));
+    fireEvent.click(ports);
+    fireEvent.click(screen.getByRole("button", { name: "Configure Ports and adapters" }));
 
     expect(store.getState().document.configuration.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": true });
     expect(store.getState().document.configuration.featureConfigurations.billing?.extensions).toBeUndefined();

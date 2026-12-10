@@ -1,8 +1,4 @@
-.configurationPanels [data-testid="configuration-shell"] [data-policy-muted] { transition: opacity 180ms ease, filter 180ms ease; }
-.configurationPanels [data-testid="configuration-shell"] [data-policy-muted="true"] { opacity: .38; filter: grayscale(1); }
-.configurationPanels [data-testid="configuration-shell"] [data-policy-muted="true"] [data-policy-muted] { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .configurationPanels [data-testid="configuration-shell"] [data-policy-muted] { transition: none; }
   .configurationPanels .configuration-check-highlight { animation: none; }
 }
 @keyframes change-highlight-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
@@ -38,7 +34,7 @@
   min-width: 0;
   overflow: auto;
   padding: 0 18px 24px;
-  border-top: 1px solid var(--border);
+  scrollbar-gutter: stable both-edges;
   color: var(--gray-12);
   font-size: 12px;
   line-height: 1.5;

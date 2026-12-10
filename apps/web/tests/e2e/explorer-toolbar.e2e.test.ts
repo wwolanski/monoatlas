@@ -53,6 +53,7 @@ for (const width of [1440, 2560]) {
 test("shows policy projection help in an information tooltip", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
+  await page.getByRole("button", { name: "Configure React UI", exact: true }).click();
   const decision = page.locator(`[data-decision-id="ui-hooks"]`);
   await decision.getByRole("button", { name: "Policy effects for Presentation hooks placement", exact: true }).click();
   const effects = page.getByRole("region", { name: "Policy effects for Presentation hooks placement", exact: true });

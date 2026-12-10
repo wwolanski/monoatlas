@@ -63,7 +63,7 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
     const coverageDecision = clientTestingCatalog.decisions.coverage;
     const selectedCoverage = coverageDecision.options[value.coverage];
     return <div className={styles.panel}>
-      <section className={styles.card} aria-label="Application test settings">
+      <section className={styles.card} aria-label="Application test settings" data-muted={!enabled || undefined}>
         <header className={styles.cardHeader}>
           <div className={styles.cardTitle}>
             <h3>React Vitest settings</h3>
@@ -95,7 +95,7 @@ function ApplicationTestOptionsForm({ config, applicationId, onEdit }: {
   }
 
   return <div className={styles.panel}>
-    <section className={styles.card} aria-label="Server test settings">
+    <section className={styles.card} aria-label="Server test settings" data-muted={!enabled || undefined}>
       <header className={styles.cardHeader}>
         <div className={styles.cardTitle}>
           <h3>Node.js application tests</h3>

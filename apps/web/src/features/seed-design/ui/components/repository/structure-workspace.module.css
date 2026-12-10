@@ -1,2 +1,2 @@
 .sidebar { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.sidebar > :is([data-testid="configuration-shell"], [data-policy-open], [data-runtime-open]) { flex: 1; height: auto; min-height: 0; }
+.sidebar > [data-detail-open] { flex: 1; height: auto; min-height: 0; }

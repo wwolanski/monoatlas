@@ -84,6 +84,7 @@ test("edits isolated React owners and exports one canonical repository seed", as
   await expect(identity).toHaveValue("backoffice");
   await page.getByLabel("Application root", { exact: true }).fill("apps/backoffice");
   await page.getByRole("tab", { name: "Application", exact: true }).click();
+  await page.getByRole("button", { name: "Configure Application", exact: true }).click();
   await page.getByRole("combobox", { name: "Use-case organization", exact: true }).click();
   await page.getByRole("radio", { name: "Read / write", exact: true }).click();
 
@@ -346,8 +347,10 @@ test("creates a server and changes a package distribution through the owner pane
   await expect(owner).toHaveValue("packages/api-types");
   await expect(sidebar.getByRole("textbox", { name: "Repository configuration", exact: true })).toHaveCount(0);
   await sidebar.getByRole("tab", { name: "Project", exact: true }).click();
-  await page.getByRole("combobox", { name: "Distribution" }).selectOption("source");
-  await page.getByRole("button", { name: "Save package", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Configure Package contract", exact: true }).click();
+  const packageDetails = page.getByRole("complementary", { name: "Package contract settings", exact: true });
+  await packageDetails.getByLabel("Distribution", { exact: true }).selectOption("source");
+  await packageDetails.getByRole("button", { name: "Save package", exact: true }).click();
   const design = await visibleDesignExport(page);
   expect(design.config.applications.billing.rules).toEqual(rules);
   expect(design.config.packages["api-types"].architecture.decisions.contract).toMatchObject({ kind: "contracts", distribution: "source" });

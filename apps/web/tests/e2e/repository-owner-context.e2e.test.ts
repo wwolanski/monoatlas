@@ -7,10 +7,47 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, materializeArchitecture } from "@repoatlas/analyzer/architecture";
 import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
+test("mutes HTTP transport only when the application has no feature using it", async ({ page }) => {
+  await page.goto("/structure");
+  const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
+  const backend = configuration.getByRole("tab", { name: "Backend", exact: true });
+  const transport = configuration.getByRole("region", { name: "HTTP transport", exact: true });
+  const configureTransport = transport.getByRole("button", { name: "Configure HTTP transport", exact: true });
+
+  await backend.click();
+  await expect(transport).toHaveAttribute("data-muted", "true");
+  await expect(transport).toContainText("No active integrations");
+  await configureTransport.click();
+  await expect(configuration.getByRole("combobox", { name: "HTTP client", exact: true })).toBeVisible();
+  await configuration.getByRole("button", { name: "Close HTTP transport settings", exact: true }).click();
+
+  const units = ["checkout", "billing"];
+  const config = repositoryModelConfig({
+    apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units }],
+    servers: [], packages: [], unmanaged: [],
+  }) as RepositoryModelConfig;
+  const design = createRepositoryDesign({ ...config, applications: { storefront: {
+    ...config.applications.storefront,
+    architecture: materializeArchitecture({ version: 2, features: {
+      billing: { extensions: { "backend-integration": true } },
+    } }, { featureNames: units }),
+  } } });
+  await page.getByLabel("Import repository design", { exact: true }).setInputFiles({
+    name: "mixed-integration.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(design)),
+  });
+  await configuration.getByLabel("Active owner", { exact: true }).selectOption("apps/storefront");
+  await backend.click();
+  await configuration.getByLabel("Active feature", { exact: true }).selectOption("checkout");
+  await expect(configuration.getByRole("switch", { name: "Backend integration", exact: true })).not.toBeChecked();
+  await expect(transport).not.toHaveAttribute("data-muted", "true");
+  await expect(transport).toContainText("Used by 1 feature");
+});
 
 test("separates contract history for an application and package with the same ID", async ({ page }) => {
   const config = repositoryModelConfig({
@@ -36,6 +73,7 @@ test("separates contract history for an application and package with the same ID
   await expect(activeOwner).toHaveValue("apps/contracts");
 
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name: "UI", exact: true }).click();
+  await page.getByRole("button", { name: "Configure React UI", exact: true }).click();
   const modelPlacement = page.getByRole("combobox", { name: "Presentation model placement", exact: true });
   await modelPlacement.click();
   await page.getByRole("radiogroup", { name: "Presentation model placement", exact: true })
@@ -91,6 +129,7 @@ test("starts owner navigation on Project and switches React features without lea
   await featureList.getByRole("button", { name: "orders", exact: true }).click();
 
   await tabs.getByRole("tab", { name: "UI", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Configure React UI", exact: true }).click();
   const modelPlacement = sidebar.getByRole("combobox", { name: "Presentation model placement", exact: true });
   await modelPlacement.click();
   await page.getByRole("radiogroup", { name: "Presentation model placement", exact: true })
@@ -171,6 +210,7 @@ test("keeps repository pages and owner pages available across applications, serv
   });
 
   const owner = page.getByLabel("Active owner", { exact: true });
+  const sidebar = page.getByRole("complementary", { name: "Configuration", exact: true });
   const tabs = page.getByRole("tablist", { name: "Configuration categories", exact: true });
 
   await owner.selectOption({ label: "Repository settings" });
@@ -188,6 +228,18 @@ test("keeps repository pages and owner pages available across applications, serv
   await expect(tabs.getByRole("tab", { name: "Project", exact: true })).toBeVisible();
   await expect(tabs.getByRole("tab", { name: "Dependencies", exact: true })).toBeVisible();
   await expect(tabs.getByRole("tab", { name: "Seed", exact: true })).toHaveCount(0);
+  await tabs.getByRole("tab", { name: "Dependencies", exact: true }).click();
+  await sidebar.getByRole("button", { name: "About runtimes and dependencies", exact: true }).click();
+  const packageGuide = page.getByRole("dialog", { name: "Runtimes and dependencies", exact: true });
+  await expect(packageGuide).toContainText("Supported runtimes describe where consumers can execute this package.");
+  await packageGuide.getByRole("button", { name: "Done", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Configure Runtimes and dependencies", exact: true }).click();
+  const packageSettings = sidebar.getByRole("complementary", { name: "Runtimes and dependencies settings", exact: true });
+  const closePackageSettings = packageSettings.getByRole("button", { name: "Close Runtimes and dependencies settings", exact: true });
+  await closePackageSettings.click();
+  await expect(sidebar.getByRole("button", { name: "Configure Runtimes and dependencies", exact: true })).toBeFocused();
+  await sidebar.getByRole("button", { name: "Configure Runtimes and dependencies", exact: true }).click();
+  await expect(packageSettings.getByRole("checkbox", { name: "Browser", exact: true })).toBeVisible();
 
   await owner.selectOption("apps/storefront");
   await tabs.getByRole("tab", { name: "Project", exact: true }).click();

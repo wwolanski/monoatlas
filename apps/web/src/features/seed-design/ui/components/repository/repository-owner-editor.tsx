@@ -9,7 +9,6 @@ import { updateRepositoryTestingOwner } from "@web/features/seed-design/domain/r
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 import { RepositoryChoices } from "@web/features/seed-design/ui/components/repository/repository-choices.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
-import { RepositoryPackageEditor } from "@web/features/seed-design/ui/components/repository/repository-package-editor.js";
 import { RepositorySystemIntegrations } from "@web/features/seed-design/ui/components/repository/repository-system-integrations.js";
 import { RepositoryUnitsEditor } from "@web/features/seed-design/ui/components/repository/repository-units-editor.js";
 
@@ -55,7 +54,7 @@ function ServerLoggingForm({ applicationId, requests, redact, onEdit }: {
         architecture: { ...app.architecture, logging: { requests: enabled, redact: redactionPaths } } } } };
     }));
   };
-  return <section className={styles.section} aria-label="Request logging policy">
+  return <section className={styles.section} aria-label="Request logging policy" data-muted={!enabled || undefined}>
     <h3>Request logging</h3>
     <p className={styles.note}>This application policy records whether request logging is enabled and which paths are redacted. HTTP cannot be disabled while request logging is enabled.</p>
     <label className={styles.check}><Switch checked={enabled} aria-label="Log HTTP requests" onCheckedChange={setEnabled} />Log HTTP requests</label>
@@ -116,6 +115,9 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
   if (app?.profile.id === "node-server" && section === "api-operations") {
     return <RepositorySystemIntegrations system={config.system} applicationId={id} profile="server" />;
   }
+  if (app?.profile.id === "react-client" && section === "decisions") {
+    return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
+  }
   return <div className={styles.editor} data-owner-kind={owner.kind}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>
@@ -124,7 +126,6 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
     {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
     {app && section === "project" && <ServerLoggingEditor application={app} onEdit={onEdit} />}
     {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
-    {pkg && (section === "project" || section === "dependencies") && <RepositoryPackageEditor section={section} value={pkg} onSave={(value) => onEdit((current) => ({ ...current, packages: { ...current.packages, [id]: value } }))} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();
       onEdit((current) => technical ? { ...current, technical: { ...current.technical, [id]: { ...technical, reason: reason.trim(), language: language.trim() } } }
@@ -150,6 +151,5 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
         <Button type="submit" size="1" variant="soft" disabled={root === workspace.root}>Save workspace root</Button>
       </form>
     </details>}
-    {app?.profile.id === "react-client" && section === "decisions" && inspection.options && <RepositoryChoices inspection={inspection} onEdit={onEdit} />}
   </div>;
 }

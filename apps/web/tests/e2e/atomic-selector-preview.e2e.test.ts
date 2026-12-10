@@ -16,25 +16,26 @@ test("compares atomic selector requirements and follows configuration changes", 
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "State", exact: true }).click();
   await setSwitchState(page, "Feature UI state", true);
-  const engine = configuration.getByRole("combobox", { name: "Shared UI state implementation", exact: true });
+  await configuration.getByRole("button", { name: "Configure Feature UI state", exact: true }).click();
+  const settings = configuration.getByRole("complementary", { name: "Feature UI state settings", exact: true });
+  const engine = settings.getByRole("combobox", { name: "Shared UI state implementation", exact: true });
   if (!(await engine.textContent())?.includes("Zustand")) {
     await engine.click();
     await page.getByRole("radiogroup", { name: "Shared UI state implementation", exact: true }).getByRole("radio", { name: /Zustand/ }).click();
   }
-  const decision = configuration.locator(`[data-decision-id="ui-state-selectors"]`);
+  const decision = settings.locator(`[data-decision-id="ui-state-selectors"]`);
   const control = decision.getByRole("combobox", { name: "UI state selectors", exact: true });
   await control.click();
   await page.getByRole("radiogroup", { name: "UI state selectors", exact: true }).getByRole("radio", { name: "Beside state", exact: true }).click();
   await expect(control).toContainText("Beside state");
 
   await decision.getByRole("button", { name: "Policy effects for UI state selectors", exact: true }).click();
-  const policy = configuration.getByRole("region", { name: "Policy effects for UI state selectors", exact: true });
+  const policy = settings.getByRole("region", { name: "Policy effects for UI state selectors", exact: true });
   await expect(policy.locator(`[data-testid='configuration-policy-current-choice']`)).toContainText("Beside state");
   await expect(decision).toHaveAttribute("data-policy-focused", "true");
   await expect(decision).not.toHaveAttribute("inert", "");
-  const unrelatedEngine = configuration.locator(`[data-decision-id="ui-state-engine"]`);
-  await expect(unrelatedEngine).toHaveAttribute("data-policy-muted", "true");
-  await expect(unrelatedEngine).toHaveAttribute("inert", "");
+  const unrelatedEngine = settings.locator(`[data-decision-id="ui-state-engine"]`);
+  await expect(unrelatedEngine).toBeHidden();
   await policy.getByRole("tab", { name: /^Linked checks/ }).click();
   await expect(policy.locator(`[data-testid='configuration-check-highlight']`)).toHaveCount(0);
   for (const rule of atomicRules) {
@@ -81,9 +82,8 @@ test("compares atomic selector requirements and follows configuration changes", 
   await control.click();
   await page.getByRole("radiogroup", { name: "UI state selectors", exact: true }).getByRole("radio", { name: "Selectors directory", exact: true }).click();
   await expect(checksAfterSwitch.locator(`[data-testid='configuration-check-highlight']`)).toHaveCount(atomicRules.length);
-  await configuration.getByRole("button", { name: "Close policy effects", exact: true }).click();
+  await settings.getByRole("button", { name: "Close policy effects", exact: true }).click();
   await expect(control).toContainText("Selectors directory");
   await expect(decision).not.toHaveAttribute("data-policy-focused", "true");
-  await expect(unrelatedEngine).not.toHaveAttribute("data-policy-muted", "true");
-  await expect(unrelatedEngine).not.toHaveAttribute("inert", "");
+  await expect(unrelatedEngine).toBeVisible();
 });

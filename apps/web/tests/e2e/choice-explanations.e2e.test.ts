@@ -16,11 +16,20 @@ async function category(page: Page, name: string): Promise<void> {
   await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
 }
 
+async function openSettings(page: Page, categoryName: string, module: string) {
+  const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
+  const tab = configuration.getByRole("tab", { name: categoryName, exact: true });
+  if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+  const settings = configuration.getByRole("complementary", { name: `${module} settings`, exact: true });
+  if (!await settings.count()) await configuration.getByRole("button", { name: `Configure ${module}`, exact: true }).click();
+  return settings;
+}
+
 test("shows folder responsibilities and changes action layout independently of selectors", async ({ page }, testInfo) => {
   await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  const state = page.getByRole("group", { name: "Feature UI state", exact: true });
+  const state = await openSettings(page, "State", "Feature UI state");
   await state.getByRole("combobox", { name: "UI state actions", exact: true }).click();
   await page.getByRole("radiogroup", { name: "UI state actions", exact: true }).getByRole("radio", { name: "Beside state", exact: true }).click();
   await state.getByRole("combobox", { name: "UI state selectors", exact: true }).click();
@@ -64,18 +73,19 @@ test("keeps the next choice popup open when the previous popup finishes closing"
   await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
   await page.goto("/structure");
   await category(page, "UI");
+  const uiSettings = await openSettings(page, "UI", "React UI");
   await page.addStyleTag({ content: "[data-testid='architecture-choice-popup'] { animation: none !important; }" });
   await page.clock.pauseAt(new Date("2026-01-01T11:00:00Z"));
-  await page.getByRole("combobox", { name: "React local state policy", exact: true }).press("Enter");
+  await uiSettings.getByRole("combobox", { name: "React local state policy", exact: true }).press("Enter");
   await page.getByRole("radio", { name: "Components + presentation hooks", exact: true }).press("Space");
   // Open the next control before Radix runs the previous focus scope's cleanup timer.
-  await page.getByRole("combobox", { name: "Presentation model placement", exact: true }).press("Enter");
+  await uiSettings.getByRole("combobox", { name: "Presentation model placement", exact: true }).press("Enter");
   const popup = page.getByRole("dialog", { name: "Presentation model placement choices", exact: true });
   await expect(popup).toBeVisible();
   await page.clock.runFor(50);
   await expect(popup).toBeVisible();
   await popup.getByRole("radio", { name: "Model directory", exact: true }).press("Space");
-  await expect(page.getByRole("combobox", { name: "Presentation model placement", exact: true })).toContainText("Model directory");
+  await expect(uiSettings.getByRole("combobox", { name: "Presentation model placement", exact: true })).toContainText("Model directory");
 });
 
 test("explains the unavailable React direct API choice and restores focus", async ({ page }, testInfo) => {
@@ -84,7 +94,7 @@ test("explains the unavailable React direct API choice and restores focus", asyn
   await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  const state = page.getByRole("group", { name: "Feature UI state", exact: true });
+  const state = await openSettings(page, "State", "Feature UI state");
   const trigger = state.getByRole("combobox", { name: "UI state writes", exact: true });
   await expect(state).not.toContainText("Decision ui-state-engine=");
   await trigger.click();
@@ -121,7 +131,8 @@ test("opens an incoming dependency explanation entirely with the keyboard", asyn
   await page.goto("/structure");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  const trigger = page.getByRole("combobox", { name: "UI state binding", exact: true });
+  const state = await openSettings(page, "State", "Feature UI state");
+  const trigger = state.getByRole("combobox", { name: "UI state binding", exact: true });
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
   const info = page.getByRole("button", { name: "Info: Direct consumption · UI state binding", exact: true });
@@ -142,7 +153,7 @@ test("opens an incoming dependency explanation entirely with the keyboard", asyn
 test("explains blocked capabilities and profiles with human labels", async ({ page }) => {
   await page.goto("/structure");
   await category(page, "State");
-  const cache = page.getByRole("group", { name: "Server cache", exact: true });
+  const cache = page.getByRole("region", { name: "Server cache", exact: true });
   await expect(cache.getByRole("switch")).toBeDisabled();
   const switchInfo = cache.getByRole("button", { name: "Info: Server cache capability", exact: true });
   await switchInfo.click();
@@ -152,7 +163,8 @@ test("explains blocked capabilities and profiles with human labels", async ({ pa
   await page.keyboard.press("Escape");
   await expect(switchInfo).toBeFocused();
   await category(page, "Backend");
-  const profile = page.getByRole("combobox", { name: "Backend integration profile", exact: true });
+  const backend = await openSettings(page, "Backend", "Backend integration");
+  const profile = backend.getByRole("combobox", { name: "Backend integration profile", exact: true });
   await profile.click();
   await expect(page.getByRole("radio", { name: "Advanced · v1", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Info: Advanced · v1 · Backend integration profile", exact: true }).click();

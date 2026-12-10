@@ -13,7 +13,7 @@ test("exposes repository global styles and single/split organization in the UI",
   const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
   await configuration.getByRole("tab", { name: "UI", exact: true }).click();
 
-  const card = configuration.getByRole("group", { name: "Global style entry", exact: true });
+  const card = configuration.getByRole("region", { name: "Global style entry", exact: true });
   await expect(card).toBeVisible();
   const enabled = card.getByRole("switch", { name: "Global styles", exact: true });
   await expect(enabled).toBeChecked();
@@ -22,7 +22,9 @@ test("exposes repository global styles and single/split organization in the UI",
   await enabled.click();
   await expect(enabled).toBeChecked();
 
-  const organization = card.getByRole("combobox", { name: "Global style organization", exact: true });
+  await card.getByRole("button", { name: "Configure Global style entry", exact: true }).click();
+  const settings = configuration.getByRole("complementary", { name: "Global style entry settings", exact: true });
+  const organization = settings.getByRole("combobox", { name: "Global style organization", exact: true });
   await expect(organization).toContainText("Single file");
   await organization.click();
   await page.getByRole("radio", { name: "Split files", exact: true }).click();

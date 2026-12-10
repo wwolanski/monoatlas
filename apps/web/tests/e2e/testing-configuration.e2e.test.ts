@@ -187,6 +187,7 @@ test("shows client suite placement and independent application testing settings"
   await expect(configuration.getByRole("heading", { name: "Application settings", exact: true })).toBeVisible();
   const applicationTests = configuration.getByRole("region", { name: "Application test settings", exact: true });
   await expect(applicationTests.getByRole("switch", { name: "Manage React Vitest settings", exact: true })).not.toBeChecked();
+  await expect(applicationTests).toHaveAttribute("data-muted", "true");
   await expect(applicationTests.getByRole("combobox", { name: "Coverage", exact: true })).toHaveCount(0);
   await configuration.getByRole("button", { name: "Back to tests", exact: true }).click();
   await expect(configuration.getByRole("region", { name: "Test suites", exact: true }).getByRole("button", { name: "Edit suite client-unit", exact: true })).toBeVisible();

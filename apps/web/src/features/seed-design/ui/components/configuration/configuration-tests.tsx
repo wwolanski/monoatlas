@@ -26,7 +26,7 @@ export function ConfigurationTests({ project, setClientTesting, setClientTesting
 
   return <div className={styles.root}>
     {applicationError && <p role="alert">{applicationError}</p>}
-    <section className={styles.card} aria-label="React seed tests">
+    <section className={styles.card} aria-label="React seed tests" data-muted={!enabled || undefined}>
       <header className={styles.cardHeading}>
         <div className={styles.title}>
           <h3><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} />React seed tests</h3>

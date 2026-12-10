@@ -18,11 +18,21 @@ const row = (page: Page, path: string) => page.getByRole("button", { name: `Insp
 const projection = (page: Page) => page.getByRole("region", { name: "Policy projection", exact: true });
 
 async function category(page: Page, name: string): Promise<void> {
-  await page.getByRole("tablist", { name: "Configuration categories" }).getByRole("tab", { name, exact: true }).click();
+  const tab = page.getByRole("complementary", { name: "Configuration", exact: true }).getByRole("tab", { name, exact: true });
+  if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
 }
 
-async function choose(page: Page, label: string, value: string): Promise<void> {
-  const trigger = page.getByRole("combobox", { name: label, exact: true });
+async function openSettings(page: Page, categoryName: string, module: string): Promise<Locator> {
+  await category(page, categoryName);
+  const configuration = page.getByRole("complementary", { name: "Configuration", exact: true });
+  const settings = configuration.getByRole("complementary", { name: `${module} settings`, exact: true });
+  if (!await settings.count()) await configuration.getByRole("button", { name: `Configure ${module}`, exact: true }).click();
+  return settings;
+}
+
+async function choose(page: Page, label: string, value: string, categoryName: string, module = categoryName === "State" ? "Feature UI state" : "React UI"): Promise<void> {
+  const settings = await openSettings(page, categoryName, module);
+  const trigger = settings.getByRole("combobox", { name: label, exact: true });
   if ((await trigger.textContent())?.trim() === value) return;
   await trigger.click();
   await page.getByRole("radiogroup", { name: label, exact: true }).getByRole("radio", { name: value, exact: true }).click();
@@ -41,15 +51,16 @@ async function expandLatestEdit(history: Locator): Promise<Locator> {
 }
 
 async function showPolicyEffect(page: Page, categoryName: string, decisionId: string, decisionLabel: string, effectLabel: string): Promise<void> {
-  await category(page, categoryName);
-  const decision = page.locator(`[data-decision-id="${decisionId}"]`);
+  const module = decisionId === "ui-state-engine" ? "Feature UI state" : "React UI";
+  const settings = await openSettings(page, categoryName, module);
+  const decision = settings.locator(`[data-decision-id="${decisionId}"]`);
   await decision.getByRole("button", { name: `Policy effects for ${decisionLabel}`, exact: true }).click();
-  const effects = page.getByRole("region", { name: `Policy effects for ${decisionLabel}`, exact: true });
+  const effects = settings.getByRole("region", { name: `Policy effects for ${decisionLabel}`, exact: true });
   const show = effects.getByRole("button", { name: `Show ${effectLabel} in structure`, exact: true });
   await show.focus();
   await page.keyboard.press("Enter");
   await expect(projection(page)).toContainText(effectLabel);
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
+  await settings.getByRole("button", { name: "Close policy effects", exact: true }).click();
 }
 
 async function showLocalState(page: Page): Promise<void> {
@@ -73,7 +84,7 @@ async function openRuleExplanation(inspector: Locator, ruleId: string) {
 test("keeps the local-state function-role condition under both policies with unchanged folders and STATE-011", async ({ page }, testInfo) => {
   await page.goto("/structure");
   await category(page, "UI");
-  await choose(page, "Presentation model placement", "Model directory");
+  await choose(page, "Presentation model placement", "Model directory", "UI");
   await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
   await selectRepositorySeedSettings(page);
@@ -82,9 +93,11 @@ test("keeps the local-state function-role condition under both policies with unc
   await page.getByRole("checkbox", { name: "Include Product filters example for orders", exact: true }).check();
   await page.getByLabel("Active owner", { exact: true }).selectOption("client");
   await category(page, "UI");
-  await choose(page, localState, "Components only");
-  await expect(page.getByRole("combobox", { name: "Presentation hooks placement", exact: true })).toHaveCount(0);
+  const uiSettings = await openSettings(page, "UI", "React UI");
+  await choose(page, localState, "Components only", "UI");
+  await expect(uiSettings.getByRole("combobox", { name: "Presentation hooks placement", exact: true })).toHaveCount(0);
   await showPolicyEffect(page, "UI", "ui-hooks", "Presentation hooks placement", localStateEffect);
+  await uiSettings.getByRole("button", { name: "Close React UI settings", exact: true }).click();
   await inspect(page, `${ui}/components/_product-list.example.tsx`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
@@ -101,7 +114,7 @@ test("keeps the local-state function-role condition under both policies with unc
   await page.screenshot({ path: testInfo.outputPath("components-condition.png"), animations: "disabled" });
   const paths = await page.getByTestId("file-select").evaluateAll((entries) => entries.map((entry) => entry.getAttribute("aria-label")));
 
-  await choose(page, localState, "Components + presentation hooks");
+  await choose(page, localState, "Components + presentation hooks", "UI");
   const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
   await contractChanges.click();
   const history = page.getByRole("dialog", { name: "Contract changes", exact: true });
@@ -131,10 +144,9 @@ test("keeps the local-state function-role condition under both policies with unc
 
 test("keeps state bindings outside ordinary hook permissions and explains mixed parents with ordinary hooks in ui/hooks", async ({ page }, testInfo) => {
   await page.goto("/structure");
-  await page.getByRole("tab", { name: "State", exact: true }).click();
+  await category(page, "State");
   await setSwitchState(page, "Feature UI state", true);
-  await category(page, "UI");
-  await choose(page, localState, "Components + presentation hooks");
+  await choose(page, localState, "Components + presentation hooks", "UI");
   await showPolicyEffect(page, "UI", "ui-hooks", "Presentation hooks placement", localStateEffect);
   {
     await page.getByRole("textbox", { name: "Search structure" }).fill(`${ui}/hooks`);
@@ -163,13 +175,14 @@ test("keeps state bindings outside ordinary hook permissions and explains mixed 
 test("links BOUNDARY-033 to the actual model choice and preserves optional hidden targets across seed and contract views", async ({ page }, testInfo) => {
   await page.goto("/structure");
   await category(page, "UI");
-  await choose(page, "Presentation model placement", "Model directory");
+  await choose(page, "Presentation model placement", "Model directory", "UI");
   await page.getByRole("button", { name: "Architecture contract", exact: true }).click();
-  const decision = page.locator(`[data-decision-id="ui-model"]`);
+  const modelSettings = await openSettings(page, "UI", "React UI");
+  const decision = modelSettings.locator(`[data-decision-id="ui-model"]`);
   await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
-  let effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
+  let effects = modelSettings.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
   await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
+  await modelSettings.getByRole("button", { name: "Close policy effects", exact: true }).click();
   await inspect(page, `${ui}/model`);
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const inspectionHeading = page.getByTestId("inspection-heading");
@@ -186,9 +199,9 @@ test("links BOUNDARY-033 to the actual model choice and preserves optional hidde
   await page.keyboard.press("Enter");
   await expect(decision.getByRole("combobox", { name: "Presentation model placement", exact: true })).toBeFocused();
   await decision.getByRole("button", { name: "Policy effects for Presentation model placement", exact: true }).click();
-  effects = page.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
+  effects = modelSettings.getByRole("region", { name: "Policy effects for Presentation model placement", exact: true });
   await effects.getByRole("button", { name: "Show Presentation model structure in structure", exact: true }).click();
-  await page.getByRole("complementary", { name: "Configuration" }).getByRole("button", { name: "Close policy effects", exact: true }).click();
+  await modelSettings.getByRole("button", { name: "Close policy effects", exact: true }).click();
   await expect(row(page, `${ui}/model`)).toHaveAttribute("data-policy-presence", "optional");
   await inspect(page, `${ui}/model`);
   await inspector.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -229,9 +242,9 @@ test("closes a removed projection owner with an explanation and keeps another fe
   await page.goto("/structure");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
-  await category(page, "UI");
+  await openSettings(page, "UI", "React UI");
   await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
-  await choose(page, localState, "Components + presentation hooks");
+  await choose(page, localState, "Components + presentation hooks", "UI");
   await showLocalState(page);
   await category(page, "Project");
   await page.getByRole("button", { name: "orders", exact: true }).click();
@@ -239,8 +252,8 @@ test("closes a removed projection owner with an explanation and keeps another fe
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(projection(page)).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /projection/i })).toBeVisible();
-  await category(page, "UI");
-  await expect(page.getByRole("combobox", { name: localState, exact: true })).toContainText("Components only");
+  const uiSettings = await openSettings(page, "UI", "React UI");
+  await expect(uiSettings.getByRole("combobox", { name: localState, exact: true })).toContainText("Components only");
   await showLocalState(page);
   await expect(projection(page)).toContainText("billing");
   await expect(projection(page)).not.toContainText("orders");
@@ -250,7 +263,7 @@ test("clears the projection when switching feature and does not restore it on re
   await page.goto("/structure");
   await page.getByRole("textbox", { name: "New feature name", exact: true }).fill("billing");
   await page.getByRole("button", { name: "Add feature", exact: true }).click();
-  await category(page, "UI");
+  await openSettings(page, "UI", "React UI");
   await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("orders");
   await showLocalState(page);
   await page.getByRole("combobox", { name: "Active feature", exact: true }).selectOption("billing");
@@ -262,15 +275,15 @@ test("clears the projection when switching feature and does not restore it on re
 
 test("compares the reconciled React runtime contract after its dependent choices change", async ({ page }) => {
   await page.goto("/structure");
-  await page.getByRole("tab", { name: "State", exact: true }).click();
-  await setSwitchState(page, "Feature UI state", true);
   await category(page, "State");
-  await choose(page, "Shared UI state implementation", "Custom external store");
-  await choose(page, "UI state binding", "Direct consumption");
-  await choose(page, "UI state writes", "Direct API");
-  await choose(page, "Shared UI state implementation", "React reducer + context");
-  await expect(page.getByRole("combobox", { name: "UI state binding", exact: true })).toContainText("Separate hooks");
-  await expect(page.getByRole("combobox", { name: "UI state writes", exact: true })).toContainText("Through actions");
+  await setSwitchState(page, "Feature UI state", true);
+  const stateSettings = await openSettings(page, "State", "Feature UI state");
+  await choose(page, "Shared UI state implementation", "Custom external store", "State");
+  await choose(page, "UI state binding", "Direct consumption", "State");
+  await choose(page, "UI state writes", "Direct API", "State");
+  await choose(page, "Shared UI state implementation", "React reducer + context", "State");
+  await expect(stateSettings.getByRole("combobox", { name: "UI state binding", exact: true })).toContainText("Separate hooks");
+  await expect(stateSettings.getByRole("combobox", { name: "UI state writes", exact: true })).toContainText("Through actions");
   const contractChanges = page.getByRole("button", { name: "Contract changes", exact: true });
   await contractChanges.click();
   const history = page.getByRole("dialog", { name: "Contract changes", exact: true });

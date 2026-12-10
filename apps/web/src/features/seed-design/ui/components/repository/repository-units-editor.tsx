@@ -79,6 +79,7 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
   const label = application.profile.id === "node-server" ? "module" : "feature";
   const architecture = application.server?.architecture;
   const module = architecture?.modules[unitId];
+  const portsEnabled = module?.portsAndAdapters ?? false;
   const storageSupport = config.system && unitId === "notes"
     ? "The Notes system seed supports memory and PostgreSQL. PostgreSQL adds DATABASE_URL, migration, readiness, and dedicated integration-test requirements."
     : config.system && unitId === "inventory"
@@ -88,9 +89,9 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
       <div className={styles.line}><h4>{unitId}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unitId}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
       </div>
-      {architecture && <label className={styles.choice}><span><strong>Ports and adapters</strong><small>{architecture.modules[unitId]?.portsAndAdapters
+      {architecture && <label className={styles.choice} data-muted={!portsEnabled || undefined}><span><strong>Ports and adapters</strong><small>{portsEnabled
         ? "Repository contracts live in ports/ and implementations in adapters/."
-        : "Contracts and implementations live directly in their module layers."}</small></span><Switch size="1" aria-label="Ports and adapters" checked={architecture.modules[unitId]?.portsAndAdapters ?? false} onCheckedChange={(enabled) => onEdit((config) => {
+        : "Contracts and implementations live directly in their module layers."}</small></span><Switch size="1" aria-label="Ports and adapters" checked={portsEnabled} onCheckedChange={(enabled) => onEdit((config) => {
         const app = config.applications[application.id];
         const contract = app.architecture;
         if (contract?.profile !== "module-layered") return config;
