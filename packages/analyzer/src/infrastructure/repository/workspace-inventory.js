@@ -17,7 +17,7 @@ import { matchesWorkspace, resolveWorkspacePatterns } from "#src/infrastructure/
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
-const rootToolingConfigPattern = /^(?:vite|vitest|playwright)\.config\.[cm]?[jt]sx?$/i;
+const rootToolingConfigPattern = /^(?:vite|vitest|playwright|electron\.vite)\.config\.[cm]?[jt]sx?$/i;
 const inside = (parent, child) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 const lockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]);
@@ -209,6 +209,18 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
   const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
+  if (!visiblePath && nodes.some((node) => node.managed && node.toolingEntries?.length)) {
+    const observed = new Set(sourceFiles);
+    for (const node of nodes.filter(({ managed }) => managed)) {
+      for (const entry of node.toolingEntries ?? []) {
+        const file = path.posix.join(node.root, entry);
+        if (!observed.has(file) || ignoredPath(file, config.tooling.ignores)) {
+          issues.push({ field: `workspaces.${node.id}.toolingEntries`, code: "unavailable-tooling-entry",
+            message: `Tooling entry ${file} must be an observed source file. Check its path and repository ignores.` });
+        }
+      }
+    }
+  }
   // Keep the glob matching inputs out of serialized reports and provider payloads.
   Object.defineProperty(inventory, "assetFiles", {
     value: allFiles.filter((filename) => !sourcePattern.test(filename) &&
@@ -238,9 +250,10 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
     const testFile = testingFiles?.get(filename);
     const executesTypeScript = testFile?.executable && testFile.assignedSuites?.some((suiteId) =>
       typeScriptSuites.has(suiteId) && typeScriptSuites.get(suiteId) === testFile.owner);
+    const workspaceFile = path.posix.relative(node.root, filename);
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
-      toolingConfig: path.posix.dirname(path.posix.relative(node.root, filename)) === "." &&
-        rootToolingConfigPattern.test(path.posix.basename(filename)),
+      toolingConfig: node.toolingEntries?.includes(workspaceFile) === true ||
+        (path.posix.dirname(workspaceFile) === "." && rootToolingConfigPattern.test(path.posix.basename(filename))),
       testOnly: testingFiles ? testingOnlyRoles.has(testFile?.role) &&
         (testFile.role !== "unclassified-candidate" || testFile.roleOrigin === "suite-selector")
         : legacyTestPatterns.some((pattern) => matchesPathGlob(filename, pattern)) ||

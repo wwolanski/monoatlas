@@ -163,11 +163,27 @@ function knownOwnedTarget(edge) {
   return edge.status === "resolved" || (edge.status === "missing-artifact" && text(edge.sourceTarget));
 }
 
+function runtimeToolingPaths(edges) {
+  const toolingImports = new Map(edges.filter((edge) => edge.toolingConfig === true).map((edge) => [edge.path, []]));
+  const reachable = new Set();
+  if (!toolingImports.size) return reachable;
+  for (const edge of edges) {
+    const target = edge.sourceTarget ?? edge.target;
+    if (!toolingImports.has(target) || !knownOwnedTarget(edge) || edge.asset === true ||
+        edge.testOnly === true || (edge.runtime ?? edge.kind) !== "value") continue;
+    if (toolingImports.has(edge.path)) toolingImports.get(edge.path).push(target);
+    else reachable.add(target);
+  }
+  for (const file of reachable) for (const target of toolingImports.get(file)) reachable.add(target);
+  return reachable;
+}
+
 /** Evaluate fixed workspace contracts from an already-resolved dependency graph. Unknown facts stay unknown. */
 export function evaluateWorkspaceGraphResult(graph) {
   if (!object(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) return { findings: [], unknown: [] };
   const nodes = new Map(graph.nodes.filter((node) => object(node) && text(node.id)).map((node) => [node.id, node]));
   const edges = graph.edges.filter((edge) => object(edge));
+  const toolingUsedAtRuntime = runtimeToolingPaths(edges);
   const findings = [];
 
   for (const edge of edges) {
@@ -182,7 +198,8 @@ export function evaluateWorkspaceGraphResult(graph) {
     }
 
     if (text(edge.packageName) && !sameWorkspaceReference && from?.managed === true && managedOwner(from.owner) &&
-        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true && edge.toolingConfig !== true && object(from.manifest) &&
+        (edge.runtime ?? edge.kind) === "value" && edge.testOnly !== true &&
+        (edge.toolingConfig !== true || toolingUsedAtRuntime.has(edge.path)) && object(from.manifest) &&
         declaredIn(from.manifest, ["devDependencies"], edge.packageName) &&
         !declaredIn(from.manifest, productionSections, edge.packageName)) {
       findings.push(finding(RULE.productionDependency, edge, `Production value import "${edge.packageName}" is declared only as a devDependency. Declare the runtime contract in dependencies, or use a role-appropriate peerDependencies or optionalDependencies entry.`));

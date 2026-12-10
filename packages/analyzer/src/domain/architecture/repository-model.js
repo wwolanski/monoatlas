@@ -68,6 +68,17 @@ function validateProfileConfig(config) {
         ? "A technical owner must declare manifest: null; its native toolchain does not require an npm manifest."
         : "The workspace manifest must be package.json directly inside its declared root.");
     }
+    for (const [index, entry] of (workspace.toolingEntries ?? []).entries()) {
+      const field = `workspaces.${id}.toolingEntries.${index}`;
+      if (!normalizedPath(entry) || !/\.(?:[cm]?[jt]s|[jt]sx)$/.test(entry) || /\.d\.[cm]?ts$/.test(entry)) {
+        issue(field, "invalid-path", "Declare a concrete workspace-relative JavaScript or TypeScript tooling source file.");
+        continue;
+      }
+      const file = workspacePath(workspace.root, entry);
+      const nested = workspaces.find(([, other]) => other.root !== workspace.root &&
+        inside(workspace.root, other.root) && inside(other.root, file));
+      if (nested) issue(field, "tooling-entry-owner-mismatch", "Declare tooling entries in their owning workspace.", [`workspaces.${nested[0]}.root`]);
+    }
   }
   for (let index = 0; index < workspaces.length; index += 1) for (const [otherId, other] of workspaces.slice(index + 1)) {
     const [id, workspace] = workspaces[index];
@@ -96,6 +107,13 @@ function validateProfileConfig(config) {
     }
     if (app.profile.id === "node-server") {
       issues.push(...validateServerArchitecture(app.architecture, app.units).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
+      const { fastify, logging, schedule, workers } = app.architecture ?? {};
+      const runtimeEntries = [fastify?.entry?.file, logging?.bootstrap, schedule?.bootstrap?.file, workers?.bootstrap?.file];
+      const toolingEntries = config.workspaces[app.workspaceId]?.toolingEntries ?? [];
+      for (const [index, entry] of toolingEntries.entries()) if (runtimeEntries.includes(entry)) {
+        issue(`workspaces.${app.workspaceId}.toolingEntries.${index}`, "runtime-tooling-entry",
+          "A runtime entry declared by the application cannot also be declared as tooling-only.");
+      }
       if (app.testing !== null && (app.testing.runner !== "node-test" || app.testing.environment !== "node")) {
         issue(`${field}.testing`, "incompatible-testing", "Server testing requires an explicit node-test runner and Node environment.");
       }
@@ -153,6 +171,9 @@ function validateProfileConfig(config) {
         }
         if (entry.kind === "runtime" && !entry.capabilities.some((capability) => ["browser", "node"].includes(capability))) {
           issue(`${entryField}.capabilities`, "runtime-host-required", "A runtime entry must declare browser or node; use the tooling entry kind for build-time code.");
+        }
+        if (entry.kind === "runtime" && config.workspaces[pkg.workspaceId]?.toolingEntries?.includes(entry.source)) {
+          issue(`${entryField}.source`, "runtime-tooling-entry", "A public runtime entry cannot also be declared as tooling-only.");
         }
       }
     }

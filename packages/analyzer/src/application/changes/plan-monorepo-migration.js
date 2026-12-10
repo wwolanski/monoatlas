@@ -132,7 +132,8 @@ function rename(context, change) {
   const declaration = source.unit ? null : context.target[source.group][change.id ?? source.id];
   if (change.name) declaration.name = change.name;
   if (targetRoot !== source.root && !source.unit) {
-    context.target.workspaces[source.declaration.workspaceId] = { root: targetRoot, manifest: `${targetRoot}/package.json` };
+    const workspaceId = source.declaration.workspaceId;
+    context.target.workspaces[workspaceId] = { ...context.target.workspaces[workspaceId], root: targetRoot, manifest: `${targetRoot}/package.json` };
     context.target.tooling = replacePaths(context.target.tooling, source.root, targetRoot);
   }
   const documents = planOwnerDocumentChanges(context, { source, change, targetRoot });

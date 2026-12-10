@@ -30,6 +30,8 @@ const packageContract = object({
 });
 const packageDeclaration = object({ workspaceId: id,
   name: { type: "string", pattern: "^(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$" }, capabilities, policy });
+const workspaceDeclaration = object({ root: text, manifest: { anyOf: [text, { type: "null" }] } });
+workspaceDeclaration.properties.toolingEntries = { type: "array", minItems: 1, uniqueItems: true, items: text };
 packageDeclaration.properties.scaffolding = object({ examples: { type: "boolean" } });
 // A contract is explicit when present; readers never synthesize a blueprint.
 packageDeclaration.properties.contract = packageContract;
@@ -45,7 +47,7 @@ export const repositoryModelConfigSchema = {
   title: "RepoAtlas explicit repository configuration",
   ...object({
     catalogVersion: { const: catalog.version },
-    workspaces: record(object({ root: text, manifest: { anyOf: [text, { type: "null" }] } })),
+    workspaces: record(workspaceDeclaration),
     applications: record(object({
       workspaceId: id, profile: object({ id: { enum: Object.keys(catalog.profiles) }, version: { const: 1 } }),
       units: { type: "array", uniqueItems: true, items: { type: "string", pattern: "^[a-zA-Z][a-zA-Z0-9_-]*$", not: { enum: ["__proto__", "constructor", "prototype", "repository", "feature-template"] } } },

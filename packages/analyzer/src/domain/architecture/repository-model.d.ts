@@ -85,7 +85,11 @@ export type RepositoryScope = { readonly kind: "repository" }
   | { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string }
   | { readonly kind: "package"; readonly packageId: string }
   | { readonly kind: "technical"; readonly technicalId: string };
-export interface RepositoryWorkspace { readonly root: string; readonly manifest: string | null }
+export interface RepositoryWorkspace {
+  readonly root: string;
+  readonly manifest: string | null;
+  readonly toolingEntries?: readonly string[];
+}
 export interface RepositoryApplication {
   readonly workspaceId: string;
   readonly profile: { readonly id: "react-client" | "node-server"; readonly version: 1 };

@@ -124,7 +124,10 @@ export const projectMessages = {
   unusedDevDependencies: knipConfigured(unusedDevDependencies),
   unlistedDependencies: withProjectionLimitation(withConfigurationInputs(unlistedDependencies, [...knipInputs, ...workspaceGraphInputs]),
     "Knip v1 and the native workspace graph each report the same unlisted-dependency requirement from their declared evidence scopes; neither projects spatial architecture effects."),
-  productionDependency: withProjectionLimitation(withConfigurationInputs(productionDependency, workspaceGraphInputs),
+  productionDependency: withProjectionLimitation(withConfigurationInputs(productionDependency, [...workspaceGraphInputs, {
+    path: "workspaces.<id>.toolingEntries", role: "tooling-entries",
+    description: "Exact workspace-relative tooling sources are checked as production when recognized runtime code imports them.",
+  }]),
     "This fixed production manifest contract is evaluated from resolved value-import edges and workspace manifest sections; it has no spatial architecture projection."),
   publishedTypesDependency: withProjectionLimitation(withConfigurationInputs(publishedTypesDependency, [
     { path: "repositoryModel.packages[].contract.distribution", role: "distribution-contract", description: "Only explicitly publishable packages activate this public declaration dependency requirement." },

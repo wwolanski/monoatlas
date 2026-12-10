@@ -936,24 +936,61 @@ describe("R2 shared workspace resolver", () => {
       .toMatchObject({ status: "resolved", target: "services/api/src/second/value.ts" });
   });
 
-  it("treats Vite config imports as tooling while preserving production dependency findings", () => {
+  it.each(["vite.config.ts", "electron.vite.config.ts"])("classifies %s as tooling while checking production imports", (filename) => {
     const { root, config, inventory } = fixture();
     write(root, "services/api/package.json", {
       name: "@shop/api", version: "1.0.0", devDependencies: { vite: "^6.0.0" },
     });
-    write(root, "services/api/vite.config.ts", 'import { defineConfig } from "vite";\nexport default defineConfig({});\n');
+    const configPath = `services/api/${filename}`;
+    write(root, configPath, 'import { defineConfig } from "vite";\nexport default defineConfig({});\n');
     write(root, "services/api/src/runtime.ts", 'import { defineConfig } from "vite";\nvoid defineConfig({});\n');
     write(root, "node_modules/vite/package.json", { name: "vite", version: "6.0.0", main: "index.js" });
     write(root, "node_modules/vite/index.js", "exports.defineConfig = (config) => config;\n");
 
     const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
-    const configEdge = graph.edges.find((edge) => edge.path === "services/api/vite.config.ts");
+    const configEdge = graph.edges.find((edge) => edge.path === configPath);
     const productionEdge = graph.edges.find((edge) => edge.path === "services/api/src/runtime.ts");
 
     expect(configEdge).toMatchObject({ status: "resolved", toolingConfig: true, packageName: "vite" });
     expect(productionEdge).toMatchObject({ status: "resolved", toolingConfig: false, packageName: "vite" });
     expect(evaluateWorkspaceGraphResult(graph).findings.map(({ ruleId, path }) => ({ ruleId, path })))
       .toEqual([{ ruleId: "DEPS-015", path: "services/api/src/runtime.ts" }]);
+  });
+
+  it("checks explicitly declared tooling when a value import reaches it from production", () => {
+    const { root, config, inventory } = fixture();
+    const workspace = "services/api";
+    const declaration = { ...config };
+    delete declaration.model;
+    config.workspaces.api.toolingEntries = ["build.mjs", "scripts/bundle.mjs"];
+    config.model = resolveRepositoryModel(declaration);
+    write(root, `${workspace}/package.json`, { name: "@shop/api", version: "1.0.0", devDependencies: { esbuild: "*" } });
+    write(root, "node_modules/esbuild/package.json", { name: "esbuild", version: "1.0.0", main: "index.js" });
+    write(root, "node_modules/esbuild/index.js", "exports.build = () => {};");
+    write(root, `${workspace}/build.mjs`, 'import "./scripts/bundle.mjs";');
+    write(root, `${workspace}/scripts/bundle.mjs`, 'import "esbuild";');
+    write(root, `${workspace}/src/build.mjs`, 'import "esbuild";');
+    const graph = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const devDependencyFindings = () => evaluateWorkspaceGraphResult(graph()).findings
+      .filter(({ ruleId }) => ruleId === "DEPS-015").map(({ path }) => path);
+    expect(devDependencyFindings()).toEqual([`${workspace}/src/build.mjs`]);
+
+    write(root, `${workspace}/src/runtime.mjs`, 'import "../build.mjs";');
+    expect(devDependencyFindings().sort()).toEqual([`${workspace}/scripts/bundle.mjs`, `${workspace}/src/build.mjs`].sort());
+  });
+
+  it("rejects tooling entries that are invalid or cannot be observed", () => {
+    const { config, inventory } = fixture();
+    const declaration = { ...config };
+    delete declaration.model;
+    config.workspaces.api.toolingEntries = ["../build.mjs"];
+    expect(() => resolveRepositoryModel(declaration)).toThrow(/toolingEntries\.0.*workspace-relative/);
+    config.workspaces.api.toolingEntries = ["missing-build.mjs"];
+    config.model = resolveRepositoryModel(declaration);
+    expect(inventory().issues).toContainEqual(expect.objectContaining({
+      field: "workspaces.api.toolingEntries", code: "unavailable-tooling-entry",
+      message: expect.stringContaining("services/api/missing-build.mjs"),
+    }));
   });
 
   it.each([
