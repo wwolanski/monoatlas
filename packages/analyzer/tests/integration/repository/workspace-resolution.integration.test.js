@@ -418,6 +418,49 @@ describe("R2 shared workspace resolver", () => {
       specifier: "../../../packages/nested/contracts/src/private-operation.js",
     })).toMatchObject({ status: "unknown", public: false, toWorkspaceId: "contracts" });
   });
+  it("resolves TypeScript helpers across workspaces for selected TypeScript test files", () => {
+    const { root, config, inventory } = fixture();
+    const importer = "services/api/tests/e2e/consumer.e2e.test.ts";
+    const helper = "packages/nested/contracts/tests/support/helper.ts";
+    const specifier = "../../../../packages/nested/contracts/tests/support/helper.js";
+    write(root, importer, `import { test, expect } from "@playwright/test";\nimport { fixture } from "${specifier}";\ntest("consumer", () => { expect(fixture).toBe(1); });\n`);
+    write(root, helper, "export const fixture = 1;\n");
+    const suite = { ...testingSuite("api-e2e", "application:api", importer), kind: "e2e", runner: "playwright",
+      runnerVersion: "1.64.1", config: "playwright.config.ts", environment: "browser" };
+    config.testingSystem = {
+      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      owners: [
+        { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
+        { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "no-executable", reason: "Test helpers only." },
+      ],
+      suites: [suite], gates: [], requirements: [], quarantine: [], deviations: [],
+    };
+
+    const selectedTestInventory = inventory();
+    expect(selectedTestInventory.files.find(({ path: filename }) => filename === importer)).toMatchObject({
+      testOnly: true, executesTypeScript: true,
+    });
+    const selectedResolver = createWorkspaceResolver({ root, config, inventory: selectedTestInventory, projects: [],
+      resolverContext: createResolverContext() });
+    expect(selectedResolver.resolve({ path: importer, specifier, host: "node", testOnly: true })).toMatchObject({
+      status: "resolved", target: helper, sourceTarget: helper, sourceMode: "typescript-test-runner",
+      toWorkspaceId: "contracts", public: false,
+    });
+    expect(selectedResolver.resolve({ path: importer, specifier, host: "node" })).toMatchObject({
+      status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
+    });
+
+    suite.files.exclude.push(importer);
+    const unselectedTestInventory = inventory();
+    const unselectedResolver = createWorkspaceResolver({ root, config, inventory: unselectedTestInventory, projects: [],
+      resolverContext: createResolverContext() });
+    expect(unselectedResolver.resolve({ path: importer, specifier, host: "node", testOnly: true })).toMatchObject({
+      status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
+    });
+    expect(selectedResolver.resolve({ path: "services/api/src/main.ts", specifier: specifier.slice(3), host: "node", testOnly: true })).toMatchObject({
+      status: "unknown", reason: expect.stringContaining("rootDir/outDir mapping"),
+    });
+  });
   it("resolves test-runner .js imports to TypeScript sources when the workspace runs tests through tsx", () => {
     const { root, resolver } = fixture();
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "services/api/package.json"), "utf8"));

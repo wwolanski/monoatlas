@@ -337,13 +337,16 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       const bundledSource = ownerProjects.length > 0 && ownerProjects.every((project) =>
         project.options.moduleResolution === ts.ModuleResolutionKind.Bundler && project.options.noEmit === true &&
         !project.options.outDir && projectMembership.hasFile(project, direct));
-      const testSource = testOnly && (localRelative && typeScriptTests.has(importer) ||
+      const crossWorkspaceRelative = via === "relative" && targetNode?.managed &&
+        path.extname(target) === ".js" && candidates.length === 1;
+      const testSource = testOnly && ((localRelative || crossWorkspaceRelative) && typeScriptTests.has(importer) ||
         testRunnerResolvesTypeScript(config, importerNode, importer));
       const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer);
       if (bundledSource || testSource || toolingSource) {
         const sourcePath = repositoryPath(root, direct);
         return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved",
-          ...(bundledSource ? { sourceMode: "typescript-bundler" } : toolingSource ? { sourceMode: "tsx-script" } : {}) });
+          ...(bundledSource ? { sourceMode: "typescript-bundler" } : testSource ? { sourceMode: "typescript-test-runner" }
+            : toolingSource ? { sourceMode: "tsx-script" } : {}) });
       }
     }
     if (!fileExists(target) && (via === "package-export" || runtimeNeedsExact && path.extname(target))) {
