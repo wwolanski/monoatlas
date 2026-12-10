@@ -350,7 +350,7 @@ describe("collectPortAdapterFacts", () => {
     ]));
   });
 
-  it("resolves indexed fields from workspace package types but keeps unresolved external types unknown", () => {
+  it("resolves indexed fields re-exported by a workspace package while keeping unresolved external types unknown", () => {
     const root = repository();
     const packageRoot = path.join(root, "packages/library-domain");
     fs.mkdirSync(path.join(packageRoot, "types"), { recursive: true });
@@ -358,7 +358,8 @@ describe("collectPortAdapterFacts", () => {
       name: "@workspace/library-domain",
       exports: { ".": { types: "./types/index.d.ts", import: "./types/index.js" } },
     }));
-    fs.writeFileSync(path.join(packageRoot, "types/index.d.ts"), `
+    write(root, "packages/library-domain/types/index.d.ts", 'export * from "./baseline.js";');
+    write(root, "packages/library-domain/types/baseline.d.ts", `
       export type SourceBaseline = { trustedOrigin: "catalog" | "cache" };
     `);
     fs.mkdirSync(path.join(root, "node_modules/@workspace"), { recursive: true });
@@ -386,10 +387,9 @@ describe("collectPortAdapterFacts", () => {
         : { status: "unresolved", reason: "Dependency is not installed for this importer." },
     });
 
-    expect(graph.unknown).toEqual(expect.arrayContaining([
+    expect(graph.unknown).toEqual([
       expect.objectContaining({ reason: "unresolved-application-port-use", reasonDetail: "unresolved-indexed-port-operation" }),
-    ]));
-    expect(graph.unknown).toHaveLength(1);
+    ]);
   });
 
   it("distinguishes a missing declaration, resolved helper, foreign port, and unresolved type", () => {

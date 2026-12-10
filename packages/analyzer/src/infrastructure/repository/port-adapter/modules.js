@@ -25,7 +25,11 @@ function collectTopLevel(module) {
       const name = statement.name?.text;
       const kind = ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement) ? "type" : "value";
       const entry = addDeclaration(declarations, name, statement, kind, exported);
-      if (entry) exports.set(name, { ...entry, exportName: name, typeOnly: false });
+      if (entry) {
+        const exportName = statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)
+          ? "default" : name;
+        exports.set(exportName, { ...entry, exportName, typeOnly: false });
+      }
       if (exported && !name) unsupportedExports.push(statement);
       continue;
     }
@@ -127,6 +131,15 @@ export function moduleRecords(module) {
   return collectTopLevel(module);
 }
 
+function resolveReexport(file, { from, typeOnly }, name, load, resolveSpecifier, seen) {
+  const target = resolveSpecifier(file, from, typeOnly ? "type" : undefined);
+  if (!target.file) return { status: "unknown", reason: target.reason ?? "unresolved-reexport" };
+  const targetModule = load(target.file);
+  if (!targetModule) return { status: "unknown", reason: "source-file-unavailable" };
+  const result = resolveExport(targetModule, name, load, resolveSpecifier, seen);
+  return result.status === "resolved" ? { ...result, typeOnly: Boolean(result.typeOnly || typeOnly) } : result;
+}
+
 export function resolveExport(module, name, load, resolveSpecifier, seen = new Set()) {
   if (!module) return { status: "missing" };
   const key = `${module.file}#${name}`;
@@ -136,18 +149,13 @@ export function resolveExport(module, name, load, resolveSpecifier, seen = new S
   const entry = records.exportEntries.get(name);
   if (entry) {
     if (entry.kind === "reexport") {
-      const target = resolveSpecifier(module.file, entry.from);
-      if (!target.file) return { status: "unknown", reason: target.reason };
-      const result = resolveExport(load(target.file), entry.localName, load, resolveSpecifier, next);
-      return { ...result, typeOnly: Boolean(result.typeOnly || entry.typeOnly) };
+      return resolveReexport(module.file, entry, entry.localName, load, resolveSpecifier, next);
     }
     if (entry.kind === "alias") {
       const imported = records.imports.get(entry.localName);
       if (imported) {
-        const target = resolveSpecifier(module.file, imported.from);
-        if (!target.file) return { status: "unknown", reason: target.reason };
-        const result = resolveExport(load(target.file), imported.name, load, resolveSpecifier, next);
-        return { ...result, typeOnly: Boolean(result.typeOnly || entry.typeOnly || imported.typeOnly) };
+        const reexport = { from: imported.from, typeOnly: entry.typeOnly || imported.typeOnly };
+        return resolveReexport(module.file, reexport, imported.name, load, resolveSpecifier, next);
       }
       const declaration = records.declarations.get(entry.localName);
       if (declaration) {
@@ -164,21 +172,28 @@ export function resolveExport(module, name, load, resolveSpecifier, seen = new S
   if (typedef) {
     return { status: "resolved", file: module.file, name, declaration: typedef, kind: "type", typeOnly: true, jsdocTypedef: true };
   }
-  if (records.stars?.length) return { status: "unknown", reason: "unsupported-export-star" };
-  const matches = [];
-  let unknown = null;
-  for (const star of records.stars ?? []) {
-    const target = resolveSpecifier(module.file, star.from);
-    if (!target.file) {
-      unknown ??= target.reason;
-      continue;
-    }
-    const result = resolveExport(load(target.file), name, load, resolveSpecifier, next);
-    if (result.status === "resolved") matches.push(result);
-    else if (result.status === "unknown") unknown ??= result.reason;
+  if (name === "default") return { status: "missing" };
+  if (records.unsupportedExports.some((statement) => ts.isExportDeclaration(statement) &&
+      statement.exportClause && ts.isNamespaceExport(statement.exportClause) && statement.exportClause.name.text === name)) {
+    return { status: "unknown", reason: "unsupported-namespace-reexport" };
   }
-  const unique = [...new Map(matches.map((match) => [`${match.file}#${match.name}`, match])).values()];
-  if (unique.length === 1) return unique[0];
-  if (unique.length > 1) return { status: "unknown", reason: "ambiguous-reexport" };
-  return unknown ? { status: "unknown", reason: unknown } : { status: "missing" };
+
+  let match = null;
+  let unresolved = null;
+  for (const star of records.stars ?? []) {
+    const result = resolveReexport(module.file, star, name, load, resolveSpecifier, next);
+    if (result.status === "unknown") {
+      unresolved ??= result.reason === "external-module" ? "unresolved-wildcard-reexport" : result.reason;
+    }
+    if (result.status !== "resolved") continue;
+    if (match && (match.file !== result.file || match.name !== result.name)) {
+      return { status: "unknown", reason: "ambiguous-reexport" };
+    }
+    const typeOnly = result.typeOnly && (match?.typeOnly ?? true);
+    match = { ...result, typeOnly };
+  }
+
+  // An unresolved branch can still supply a conflicting binding.
+  if (unresolved) return { status: "unknown", reason: unresolved };
+  return match ?? { status: "missing" };
 }

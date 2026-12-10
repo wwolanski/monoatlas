@@ -195,10 +195,11 @@ export class PortAdapterFactCollector {
     this.relations.push({ kind, source, target, location, provenance, recognition: "recognized" });
   }
 
-  resolveSpecifier(importerPath, specifier) {
+  resolveSpecifier(importerPath, specifier, kind = /\.d\.[cm]?ts$/i.test(importerPath) ? "type" : "value") {
     const resolution = resolveModuleSpecifier({
       importerPath,
       specifier,
+      kind,
       settings: this.settings,
       cwd: this.root,
       resolverContext: this.settings?.resolverContext,
@@ -225,7 +226,8 @@ export class PortAdapterFactCollector {
   }
 
   resolveExport(module, name, seen) {
-    return resolveExport(module, name, (file) => this.loader.load(file), (importer, specifier) => this.resolveSpecifier(importer, specifier), seen);
+    return resolveExport(module, name, (file) => this.loader.load(file),
+      (importer, specifier, kind) => this.resolveSpecifier(importer, specifier, kind), seen);
   }
 
   resolveExportFrom(module, name, importNode) {
