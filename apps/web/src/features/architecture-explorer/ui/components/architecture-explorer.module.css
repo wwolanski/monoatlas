@@ -42,7 +42,8 @@
 .file-change-highlight.is-added { background: rgb(34 197 94 / 24%); }
 .file-change-highlight.is-removed { background: rgb(239 68 68 / 24%); }
 @keyframes change-highlight-fade { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
-.file-new-marker { color: #2563eb; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+/* Focusing the row clears this badge. Keep pointer presses on the button. */
+.file-new-marker { pointer-events: none; color: #2563eb; font-size: 9px; font-weight: 700; letter-spacing: .04em; }
 @media (prefers-reduced-motion: reduce) {
   .file-tree .tree-toggle svg { transition: none; }
   .file-tree .file-row.is-removing span, .file-tree .file-row.is-removing button { transition: none; }
