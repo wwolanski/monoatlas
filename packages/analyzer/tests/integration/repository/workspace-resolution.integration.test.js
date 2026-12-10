@@ -751,13 +751,40 @@ describe("R2 shared workspace resolver", () => {
       form: "vite-glob", specifier: "./assets/new.wav?url&no-inline", status: "resolved",
     }));
   });
+  it("resolves eager Vite value and URL globs with their distinct edge semantics", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "services/api/src/main.ts", [
+      "const manifests = import.meta.glob('./assets/*.json', { eager: true, import: 'default' });",
+      "const images = import.meta.glob('./assets/*.png', { eager: true, import: 'default', query: '?url' });",
+      "const downloads = import.meta.glob('./assets/*.png', { eager: true, import: 'default', query: '?url&no-inline' });",
+      "void [manifests, images, downloads];",
+    ].join("\n"));
+    write(root, "services/api/src/assets/manifest-one.json", "{}");
+    write(root, "services/api/src/assets/manifest-two.json", "{}");
+    write(root, "services/api/src/assets/one.png", "one");
+    write(root, "services/api/src/assets/two.png", "two");
+    const graph = observeWorkspaceImports({ root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext() });
+    const globEdges = graph.edges.filter(({ form }) => form === "vite-glob");
+
+    expect(globEdges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ specifier: "./assets/manifest-one.json", status: "resolved",
+        sourceTarget: "services/api/src/assets/manifest-one.json" }),
+      expect.objectContaining({ specifier: "./assets/manifest-two.json", status: "resolved",
+        sourceTarget: "services/api/src/assets/manifest-two.json" }),
+      expect.objectContaining({ specifier: "./assets/one.png?url", status: "resolved", asset: true, assetQuery: "url", sourceTarget: null }),
+      expect.objectContaining({ specifier: "./assets/two.png?url", status: "resolved", asset: true, assetQuery: "url", sourceTarget: null }),
+      expect.objectContaining({ specifier: "./assets/one.png?url&no-inline", status: "resolved", asset: true, assetQuery: "url&no-inline" }),
+    ]));
+    expect(graph.unknown).toEqual([]);
+  });
   it("keeps dynamic, unsupported and unmatched Vite globs unknown", () => {
     const { root, config, inventory } = fixture();
     write(root, "services/api/src/main.ts", [
       "import.meta.glob();",
       "import.meta.glob(dynamicPattern, { query: '?url&no-inline', import: 'default' });",
       "import.meta.glob('./assets/*.wav', { query: '?raw', import: 'default' });",
-      "import.meta.glob('./assets/*.wav', { query: '?url&no-inline', import: 'default', eager: true });",
+      "import.meta.glob('./assets/*.wav', { eager: dynamicEager, import: 'default' });",
+      "import.meta.glob('./assets/*.wav', { eager: true, import: 'default', query: dynamicQuery });",
       "import.meta.glob('./missing/*.wav', { query: '?url&no-inline', import: 'default' });",
       "import.meta.glob('/assets/*.wav', { query: '?url&no-inline', import: 'default' });",
     ].join("\n"));
@@ -766,8 +793,9 @@ describe("R2 shared workspace resolver", () => {
     expect(graph.unknown.map(({ reason }) => reason)).toEqual([
       "Vite glob patterns must be static string literals.",
       "Vite glob patterns must be static string literals.",
-      expect.stringContaining("requires static query"),
-      expect.stringContaining("requires static query"),
+      expect.stringContaining("Vite glob recognition requires"),
+      expect.stringContaining("Vite glob recognition requires"),
+      expect.stringContaining("Vite glob recognition requires"),
       "Vite glob pattern matched no inventoried files.",
       "Only relative Vite glob patterns are statically recognized.",
     ]);

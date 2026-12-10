@@ -57,14 +57,22 @@ function viteGlobFact(node, sourceFile) {
   const entries = new Map();
   for (const property of properties) {
     if (ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name))) {
-      entries.set(property.name.text, literalText(property.initializer));
+      entries.set(property.name.text, property.initializer);
     }
   }
+  const optionText = (name) => entries.has(name) ? literalText(entries.get(name)) : null;
+  const eager = entries.get("eager")?.kind === ts.SyntaxKind.TrueKeyword;
+  const query = optionText("query");
+  const legacyAssetGlob = entries.size === 2 && query === "?url&no-inline";
+  const eagerAssetGlob = entries.size === 3 && eager && (query === "?url" || query === "?url&no-inline");
+  const eagerModuleGlob = entries.size === 2 && eager;
   if (node.questionDotToken || expression.questionDotToken || node.arguments.length !== 2 ||
-      properties.length !== 2 || entries.get("query") !== "?url&no-inline" || entries.get("import") !== "default") {
-    return { ...fact, unknown: "Vite glob asset recognition requires static query ?url&no-inline and import default options." };
+      entries.size !== properties.length || optionText("import") !== "default" ||
+      !(legacyAssetGlob || eagerAssetGlob || eagerModuleGlob)) {
+    return { ...fact, unknown: "Vite glob recognition requires static eager/default or asset URL options (?url or ?url&no-inline)." };
   }
-  return { ...fact, globPatterns: patterns };
+  return { ...fact, globPatterns: patterns, globMode: eagerModuleGlob ? "module" : "asset",
+    globQuery: eagerModuleGlob ? null : query.slice(1) };
 }
 
 function reviewedDynamicLoadIndex(config) {
@@ -158,11 +166,12 @@ function importsInFile(source, filename, scriptKind) {
   })) };
 }
 
-function expandViteGlobFacts(imports, importer, files) {
+function expandViteGlobFacts(imports, importer, moduleFiles, assetFiles) {
   const directory = path.posix.dirname(importer);
   return imports.flatMap((fact) => {
     if (fact.form !== "vite-glob" || fact.unknown) return [fact];
     const matches = new Set();
+    const candidates = fact.globMode === "module" ? moduleFiles : assetFiles;
     for (const pattern of fact.globPatterns) {
       if (pattern.startsWith("!")) return [{ ...fact, unknown: "Negative Vite glob patterns are outside static recognition." }];
       if (!pattern.startsWith("./") && !pattern.startsWith("../") || pattern.includes("\\")) {
@@ -174,16 +183,17 @@ function expandViteGlobFacts(imports, importer, files) {
       }
       try {
         const matcher = new Minimatch(normalized);
-        for (const file of files) if (matcher.match(file)) matches.add(file);
+        for (const file of candidates) if (matcher.match(file)) matches.add(file);
       } catch {
         return [{ ...fact, unknown: `Vite glob pattern ${JSON.stringify(pattern)} is invalid.` }];
       }
     }
     if (!matches.size) return [{ ...fact, unknown: "Vite glob pattern matched no inventoried files." }];
-    const { form, kind, line, column } = fact;
+    const { form, kind, line, column, globMode, globQuery } = fact;
     return [...matches].sort().map((target) => {
       const relative = path.posix.relative(directory, target);
-      return { form, kind, line, column, specifier: `${relative.startsWith("../") ? relative : `./${relative}`}?url&no-inline` };
+      return { form, kind, line, column,
+        specifier: `${relative.startsWith("../") ? relative : `./${relative}`}${globMode === "asset" ? `?${globQuery}` : ""}` };
     });
   });
 }
@@ -203,6 +213,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
   const edges = [];
   const errors = [];
   const assetPaths = inventory.assetFiles ?? [];
+  const modulePaths = [...inventory.files.map(({ path: filename }) => filename), ...assetPaths];
   for (const file of inventory.files) {
     let parsed;
     try {
@@ -224,7 +235,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
       : error.project && (file.path === path.posix.dirname(error.project) || file.path.startsWith(`${path.posix.dirname(error.project)}/`)));
     const modes = new Set(sourceProjects.map((project) => project.options.verbatimModuleSyntax === true));
     const projectFailure = unavailable.length ? `TypeScript project discovery is incomplete for this owner: ${unavailable.map(({ project }) => project).join(", ")}. Import resolution is unknown, not evidence of a missing dependency.` : null;
-    const imports = expandViteGlobFacts(parsed.imports, file.path, assetPaths);
+    const imports = expandViteGlobFacts(parsed.imports, file.path, modulePaths, assetPaths);
     for (const host of file.hosts ?? [file.host]) for (const fact of imports) {
       const runtime = fact.kind === "value" ? "value" : !fact.inlineTypes || typeDeclaration.test(file.path) ? "erased"
         : modes.size !== 1 ? "unknown" : modes.has(true) ? "value" : "erased";
