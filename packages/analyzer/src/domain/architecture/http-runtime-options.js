@@ -1,7 +1,7 @@
 import { httpDecisionIdByField } from "#src/domain/architecture/architecture-choice-ids.js";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 
-const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
+const object = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
 const nullable = (schema) => ({ anyOf: [schema, { type: "null" }] });
 const positiveInteger = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const boolean = { type: "boolean" };
@@ -46,7 +46,13 @@ const options = {
   },
   openapiExport: {
     label: "OpenAPI export", description: "Write an OpenAPI JSON artifact from the registered routes.", package: "@fastify/swagger",
-    schema: nullable(object({ artifact: { type: "string", pattern: "^(?:openapi\\.json|dist/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.json)$" } })),
+    schema: nullable(object({
+      artifact: { type: "string", pattern: "^(?:openapi\\.json|dist/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.json)$" },
+      entry: object({
+        file: { type: "string", minLength: 1 },
+        export: { type: "string", pattern: "^[A-Za-z_$][\\w$]*$" },
+      }),
+    }, ["artifact"])),
     suggested: { artifact: "dist/openapi.json" }, checks: { "HTTP-032": ["artifact"] },
   },
   openapiPublication: {

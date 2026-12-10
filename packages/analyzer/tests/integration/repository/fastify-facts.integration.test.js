@@ -240,7 +240,109 @@ describe("collectFastifyFacts", () => {
       ...facts, logging: [{ ...facts.logging[0], logger: false }],
     } });
     expect(disabled.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-034");
-    expect(disabled.unknown.flatMap(({ ruleIds }) => ruleIds)).toContain("HTTP-035");
+    expect(disabled.findings.map(({ ruleId }) => ruleId)).toContain("HTTP-035");
+  });
+
+  it("keeps a dedicated OpenAPI export's Fastify evidence outside the application route graph", () => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export function buildApp() {
+        const app = Fastify();
+        app.get("/health", () => ({}));
+        return app;
+      }
+    `);
+    const exporter = write(root, "apps/api/src/app/assembly/openapi.ts", `
+      import Fastify from "fastify";
+      import swagger from "@fastify/swagger";
+      export function exportOpenApi(output = process.env.OPENAPI_TARGET) {
+        const app = Fastify();
+        app.register(swagger, getOptions(output));
+        app.get("/health", () => ({}));
+        return app.swagger();
+      }
+    `);
+    const application = app();
+    const entry = { file: "src/app/assembly/openapi.ts", export: "exportOpenApi" };
+    application.architecture.fastify = { ...application.architecture.fastify, version: 1,
+      options: { openapiExport: { artifact: "dist/openapi.json", entry } } };
+    const files = [assembly, exporter];
+    const facts = collect(root, files, application);
+    facts.openapiExport = collectFastifyFacts({ root, files, application, entry, entryOnly: true });
+    expect(facts.routes.filter(({ reachable }) => reachable).every(({ path }) => path === assembly)).toBe(true);
+    expect(facts.openapiExport.options).toContainEqual(expect.objectContaining({
+      path: exporter, plugin: "@fastify/swagger", reachable: true, optionsKnown: false,
+    }));
+    const result = evaluateFastifyArchitecture({ application, facts, files });
+    expect(result.findings.map(({ ruleId }) => ruleId)).not.toContain("HTTP-032");
+    expect(result.unknown.flatMap(({ ruleIds }) => ruleIds)).not.toContain("HTTP-032");
+    const missing = evaluateFastifyArchitecture({ application, files, facts: { ...facts,
+      openapiExport: { ...facts.openapiExport, options: [] } } });
+    expect(missing.findings).toContainEqual(expect.objectContaining({ ruleId: "HTTP-032", path: exporter }));
+  });
+
+  it.each([
+    ["if (enabled) app.register(helmet);", false],
+    ["app.register(unmodeledPlugin);", false],
+    ["if (enabled) app.get('/ready', () => ({}));", false],
+    ["if (enabled) app.register(swagger);", true],
+    ["if (enabled) app.register(selectPlugin());", true],
+  ])("scopes unresolved Swagger registration using %s", (code, uncertain) => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      import swagger from "@fastify/swagger";
+      import helmet from "@fastify/helmet";
+      import unmodeledPlugin from "@fastify/static";
+      export function buildApp(enabled) {
+        const app = Fastify();
+        ${code}
+        return app;
+      }
+    `);
+    const application = app();
+    application.architecture.fastify = { ...application.architecture.fastify, version: 1,
+      options: { openapiExport: { artifact: "dist/openapi.json" } } };
+    const facts = collect(root, [assembly], application);
+    const result = evaluateFastifyArchitecture({ application, facts, files: [assembly] });
+    expect(result.findings.some(({ ruleId }) => ruleId === "HTTP-032")).toBe(!uncertain);
+    expect(result.unknown.some(({ ruleIds }) => ruleIds.includes("HTTP-032"))).toBe(uncertain);
+  });
+
+  it.each([
+    ["true", [], []],
+    ["false", ["HTTP-034", "HTTP-035"], []],
+    ["Boolean(process.env.LOG_REQUESTS)", [], ["HTTP-034", "HTTP-035"]],
+  ])("evaluates the logger at the declared bootstrap call with logger = %s", (logger, findings, unknown) => {
+    const root = repository();
+    const assembly = write(root, "apps/api/src/app/assembly/index.ts", `
+      import Fastify from "fastify";
+      export function buildApp(options = {}) {
+        const app = Fastify({ logger: options.logger ? {
+          redact: { paths: ["req.headers.cookie"], censor: "[Redacted]" },
+          serializers: { req: (request) => ({ method: request.method }) }
+        } : false });
+        return app;
+      }
+    `);
+    const bootstrap = "src/app/bootstrap/main.ts";
+    const startup = write(root, `apps/api/${bootstrap}`, `
+      import { buildApp as start } from "../assembly/index.js";
+      const app = await start({ logger: ${logger} });
+      await app.listen({ port: 3000 });
+    `);
+    const application = app();
+    application.architecture.fastify.version = 1;
+    application.architecture.logging = { bootstrap, requests: true, redact: ["req.headers.cookie"] };
+    const files = [assembly, startup];
+    const facts = collect(root, files, application);
+    facts.loggingBootstrap = collectFastifyFacts({ root, files, application, bootstrap, entryOnly: true });
+    const result = evaluateFastifyArchitecture({ application, facts, files });
+    expect(facts.loggingBootstrap.entryObserved).toBe(true);
+    const loggingRules = (ruleId) => ["HTTP-034", "HTTP-035"].includes(ruleId);
+    expect(result.findings.map(({ ruleId }) => ruleId).filter(loggingRules)).toEqual(findings);
+    expect(result.unknown.flatMap(({ ruleIds }) => ruleIds).filter(loggingRules)).toEqual(unknown);
   });
 
   it("models Fastify automatic HEAD exposure only when its constructor origin and options are known", () => {

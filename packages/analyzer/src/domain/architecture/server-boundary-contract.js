@@ -50,12 +50,15 @@ export function serverRuleApplications(app) {
   const logging = app.architecture.logging;
   if (logging?.requests === true) {
     const factory = app.architecture.fastify?.entry?.file;
-    const path = factory ? app.root === "." ? factory : `${app.root}/${factory}` : app.paths.source;
-    entries.push({ ruleId: "HTTP-034", paths: [path], activation: "application-logging",
-      parameters: { activation: "application-logging" }, module: "logging", affects: ["app-assembly"],
+    const rootPath = (file) => app.root === "." ? file : `${app.root}/${file}`;
+    const paths = [...new Set([factory ? rootPath(factory) : app.paths.source,
+      ...(logging.bootstrap ? [rootPath(logging.bootstrap)] : [])])];
+    const affects = logging.bootstrap ? ["app-assembly", "app-bootstrap"] : ["app-assembly"];
+    entries.push({ ruleId: "HTTP-034", paths, activation: "application-logging",
+      parameters: { activation: "application-logging" }, module: "logging", affects,
       repositoryOwner: app.owner, repositoryScope: { kind: "application", applicationId: app.id } });
-    if (logging.redact?.length) entries.push({ ruleId: "HTTP-035", paths: [path], activation: "application-logging",
-      parameters: { activation: "application-logging", redact: logging.redact }, module: "logging", affects: ["app-assembly"],
+    if (logging.redact?.length) entries.push({ ruleId: "HTTP-035", paths, activation: "application-logging",
+      parameters: { activation: "application-logging", redact: logging.redact }, module: "logging", affects,
       repositoryOwner: app.owner, repositoryScope: { kind: "application", applicationId: app.id } });
   }
   return [...entries, ...fastifyRuleApplications(app), ...serverRuntimeRuleApplications(app)];

@@ -67,6 +67,11 @@ export function validateFastifyConfig(architecture, units) {
   const issue = (field, message) => issues.push({ field: `architecture.fastify.${field}`, code: "invalid-fastify-policy", message });
   if (!relative(config.entry.file) || !config.entry.file.startsWith(`${architecture.directories.source}/`) || !/\.[cm]?[jt]s$/.test(config.entry.file)) issue("entry.file", "Declare a concrete application-relative source file for the app factory.");
   if (!/^(?:default|[A-Za-z_$][\w$]*)$/.test(config.entry.export)) issue("entry.export", "Declare the exported app factory name.");
+  const exportEntry = config.options.openapiExport?.entry;
+  if (exportEntry && (!relative(exportEntry.file) || !exportEntry.file.startsWith(`${architecture.directories.source}/`) ||
+      !/\.[cm]?[jt]s$/.test(exportEntry.file) || /\.d\.[cm]?ts$/.test(exportEntry.file))) {
+    issue("options.openapiExport.entry.file", "Declare a concrete application-relative source file for the OpenAPI exporter.");
+  }
   for (const [unit, file] of Object.entries(config.modules)) {
     if (!units.includes(unit)) issue(`modules.${unit}`, "Registration must belong to a declared business module.");
     if (!relative(file)) issue(`modules.${unit}`, "Use a normalized application-relative registration file.");

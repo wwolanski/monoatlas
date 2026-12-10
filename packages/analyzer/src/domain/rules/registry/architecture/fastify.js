@@ -88,7 +88,7 @@ const definitions = [
     "Set the JWT secret option to process.env.<declared key>.", "api-call"],
   ["HTTP-032", "OpenAPI export must register the Swagger generator in the declared Fastify application.",
     "The declared artifact can only be produced from the application's registered routes when the generator is installed.",
-    "Import @fastify/swagger and register it on the declared Fastify instance before exporting the document.", "api-call"],
+    "Import @fastify/swagger and register it directly on the Fastify instance at the declared export entry.", "api-call"],
   ["HTTP-033", "OpenAPI publication must expose the generated document at the declared route.",
     "A generated artifact is not available to HTTP clients unless a route serves it.",
     "Register a GET route at the declared publication path that returns app.swagger().", "api-call"],
@@ -147,7 +147,7 @@ export const fastifyMessages = Object.fromEntries(definitions.map(([code, summar
     additionalProperties: false,
   },
   details: ["Only explicit module-layered Fastify policy activates this requirement. Recognized syntax and bindings provide bounded static evidence; dynamic factories, runtime plugin visibility, validator behavior, serializer behavior and graceful shutdown require execution tests.",
-    ...(["HTTP-013", "HTTP-016", "HTTP-020", "HTTP-021", "HTTP-030", "HTTP-032", "HTTP-034", "HTTP-035"].includes(code)
+    ...(["HTTP-013", "HTTP-016", "HTTP-020", "HTTP-021", "HTTP-030"].includes(code)
       ? [`This check recognizes a direct default plugin import and registration in the declared Fastify factory. Custom wrappers and runtime-computed registrations remain unknown.`] : [])],
   configuration: {
     architecture: { status: "unmapped", effects: [], reason: "The shared server activation catalog represents transport policies; the feature-layered spatial projection does not represent Fastify routes." },
@@ -166,13 +166,18 @@ export const fastifyMessages = Object.fromEntries(definitions.map(([code, summar
         { path: "applications.<id>.architecture.extensions.http.decisions", role: "requirement-activation", description: "Typed application HTTP options activate their registration and parameter requirements." },
         { path: "fastify.options", role: "checker-facts", description: "Direct plugin registrations and statically resolved options reachable from the declared Fastify factory; custom wrappers and runtime-computed values remain unknown." },
       ] : []),
+      ...(code === "HTTP-032" ? [
+        { path: "applications.<id>.architecture.extensions.http.decisions.openapi-export.entry", role: "requirement-activation", description: "An optional exporter entry selects a separate Fastify construction for the artifact. Without it, the application factory supplies the registration evidence." },
+        { path: "fastify.openapiExport.options", role: "checker-facts", description: "Direct Swagger plugin registration reachable from the separately declared exporter." },
+      ] : []),
       ...(code === "HTTP-029" ? [
         { path: "applications.<id>.architecture.extensions.http.decisions.helmet", role: "requirement-activation", description: "Enables the supported default Helmet security header set." },
         { path: "fastify.options", role: "checker-facts", description: "Direct @fastify/helmet registration and statically resolved xContentTypeOptions setting; dynamic options remain unknown." },
       ] : []),
       ...(["HTTP-034", "HTTP-035"].includes(code) ? [
         { path: "applications.<id>.architecture.extensions.logging", role: "requirement-activation", description: "Selects request logging and its configured redaction paths for the owning application." },
-        { path: "fastify.logger", role: "checker-facts", description: "Static logger settings on a direct Fastify factory call; custom factories and dynamic logger options remain unknown." },
+        { path: "applications.<id>.architecture.extensions.logging.bootstrap", role: "requirement-activation", description: "An optional bootstrap source selects the startup call to the configured Fastify factory." },
+        { path: "fastify.logging", role: "checker-facts", description: "Static logger settings on the configured Fastify factory. With a declared bootstrap, the analyzed call supplies its statically resolved arguments." },
       ] : []),
       ...(code === "HTTP-012" ? [{ path: "applications.<id>.architecture.extensions.http.routeCoverage.paths", role: "requirement-activation", description: "Selects source files and directories where reachable, explicitly registered routes require a policy. Automatically exposed HEAD routes are excluded." }] : []),
     ],

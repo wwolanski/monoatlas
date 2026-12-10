@@ -54,6 +54,27 @@ const invalidAt = (config, fieldPart) => {
 };
 
 describe("Fastify architecture configuration", () => {
+  it("round-trips an independent OpenAPI export entry and a logging bootstrap with their rule scopes", () => {
+    const architecture = createServerArchitecture({ units: ["orders"] });
+    const openapiExport = { artifact: "dist/openapi.json", entry: { file: "src/app/assembly/openapi.ts", export: "exportOpenApi" } };
+    architecture.fastify = createServerHttp(architecture, { ...getDisabledHttpRuntimeOptions(), openapiExport });
+    architecture.logging = { requests: true, redact: ["req.headers.cookie"], bootstrap: "src/app/bootstrap/main.ts" };
+    const config = configWithServer({ architecture });
+    const authored = authorRepositoryConfiguration(config);
+    valid(authored);
+    expect(authored.applications.api.architecture.extensions.http.decisions["openapi-export"]).toEqual(openapiExport);
+    expect(authored.applications.api.architecture.extensions.logging).toEqual(architecture.logging);
+    expect(inspectRepositoryModelPath(authored, "services/api/src/app/assembly/openapi.ts").ruleApplications
+      .map(({ ruleId }) => ruleId)).toContain("HTTP-032");
+    const bootstrapRules = inspectRepositoryModelPath(authored, "services/api/src/app/bootstrap/main.ts").ruleApplications;
+    expect(bootstrapRules.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["HTTP-034", "HTTP-035"]));
+    architecture.logging.bootstrap = "src/app/assembly/index.ts";
+    invalidAt(config, "logging.bootstrap");
+    architecture.logging.bootstrap = "src/app/bootstrap/main.ts";
+    architecture.fastify.options.openapiExport.entry.file = "../other/src/openapi.ts";
+    invalidAt(config, "openapiExport.entry.file");
+  });
+
   it("requires complete explicit HTTP runtime choices and positive safe limiter parameters", () => {
     const architecture = createServerArchitecture({ units: ["orders"] });
     architecture.fastify = createServerHttp(architecture);

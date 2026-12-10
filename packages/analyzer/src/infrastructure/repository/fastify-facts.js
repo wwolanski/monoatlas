@@ -6,7 +6,7 @@ import ts from "typescript";
 
 import { joinFastifyUrl as joinUrl } from "#src/domain/architecture/fastify-contract.js";
 import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
-import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { isConfiguredAliasSpecifier, resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const ROUTE_SCHEMA_RULES = {
@@ -54,7 +54,8 @@ class Environment {
 }
 
 /** Collect bounded Fastify syntax facts without executing application code. */
-export function collectFastifyFacts({ root, files, application, graph, settings = {}, includeInputs = false } = {}) {
+export function collectFastifyFacts({ root, files, application, graph, settings = {}, includeInputs = false,
+  entry = application?.architecture?.fastify?.entry, entryOnly = false, bootstrap } = {}) {
   const routes = [];
   const registrations = [];
   const lifecycle = [];
@@ -81,6 +82,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   const registrationKeys = new Set();
   const optionKeys = new Set();
   const lifecycleKeys = new Set();
+  const loggingKeys = new Set();
+  let bootstrapObserved = false;
   const workspaceImports = new Map();
   for (const edge of graph?.edges ?? []) {
     if (edge.host !== "node" || edge.status !== "resolved" || !edge.toWorkspaceId || !edge.sourceTarget) continue;
@@ -90,13 +93,13 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   }
 
   const relative = (file) => slash(path.relative(repositoryRoot, path.resolve(file)));
-  const emitUnknown = (file, node, reason, ruleIds, reachable = true) => {
+  const emitUnknown = (file, node, reason, ruleIds, reachable = true, registrationScope) => {
     const start = node?.getStart?.(sourceCache.get(file)?.source) ?? node?.pos ?? 0;
     const location = node?.getSourceFile?.() ?? sourceCache.get(file)?.source;
     const { line, character } = location?.getLineAndCharacterOfPosition(start) ?? { line: 0, character: 0 };
     const row = { path: relative(file), line: line + 1, column: character + 1, reason,
-      ruleIds: [...new Set(ruleIds)], reachable };
-    const key = `${row.path}:${row.line}:${row.column}:${row.ruleIds.join(",")}:${reason}:${reachable}`;
+      ruleIds: [...new Set(ruleIds)], reachable, ...(registrationScope ? { registrationScope } : {}) };
+    const key = `${row.path}:${row.line}:${row.column}:${row.ruleIds.join(",")}:${reason}:${reachable}:${registrationScope ?? ""}`;
     if (!unknownKeys.has(key)) { unknownKeys.add(key); unknown.push(row); }
   };
 
@@ -450,6 +453,12 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   function staticOptionValue(node, state) {
     node = unwrap(node);
     if (!node) return { known: false };
+    if (ts.isConditionalExpression(node)) {
+      const condition = staticValue(node.condition, state);
+      return condition.known
+        ? staticOptionValue(condition.value ? node.whenTrue : node.whenFalse, state)
+        : { known: false };
+    }
     if (ts.isIdentifier(node)) {
       const binding = state.env.get(node.text);
       if (binding?.kind === "value") return staticOptionValue(binding.node, { ...state, file: binding.file, env: binding.env });
@@ -1032,6 +1041,12 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return false;
   }
 
+  function emitRegistrationUnknown(call, state, reason, possiblePlugin = true) {
+    const { reachable, conditional, scope } = state.context;
+    emitUnknown(state.file, call, reason, ["HTTP-007", "HTTP-008"], reachable,
+      possiblePlugin && (reachable || conditional) ? scope : undefined);
+  }
+
   function registerCall(call, state, receiver) {
     const args = call.arguments;
     const pluginExpr = args[0];
@@ -1055,19 +1070,24 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       const location = sourceLocation(state.file, call);
       const config = options ? staticOptionValue(options, state) : { known: true, value: {} };
       const row = { ...location, plugin: binding.specifier, reachable: state.context.reachable,
+        ...(state.context.conditional ? { conditionallyReachable: true } : {}),
         scope: state.context.scope, options: config.known ? config.value : null, optionsKnown: config.known,
         optionsUnknownFields: config.unknownFields ?? [] };
-      const key = `${row.path}:${row.line}:${row.column}:${row.scope}:${JSON.stringify(row.options)}`;
+      const key = JSON.stringify(row);
       if (!optionKeys.has(key)) { optionKeys.add(key); optionRegistrations.push(row); }
-      if (!config.known || !config.value || typeof config.value !== "object") {
-        emitUnknown(state.file, call, `${binding.specifier} options are dynamic or cannot be resolved.`, optionRuleSet, state.context.reachable);
+      const optionParameters = optionRuleSet.slice(1);
+      if (optionParameters.length && (!config.known || !config.value || typeof config.value !== "object")) {
+        emitUnknown(state.file, call, `${binding.specifier} options are dynamic or cannot be resolved.`, optionParameters, state.context.reachable);
       }
       return;
     }
     const prefix = staticPrefix(options, state);
     const plugin = functionFromExpression(pluginExpr, state);
     if (!plugin || plugin.unresolvedExport) {
-      emitUnknown(state.file, call, "A Fastify register target is dynamic or cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      const specifier = binding?.kind === "import-function" && binding.specifier;
+      const otherPackage = specifier && !binding.file && !specifier.startsWith(".") && !specifier.startsWith("#") &&
+        !path.isAbsolute(specifier) && !isConfiguredAliasSpecifier(specifier, settings.alias);
+      emitRegistrationUnknown(call, state, "A Fastify register target is dynamic or cannot be resolved.", !otherPackage);
       return;
     }
     registerResolvedPlugin(call, state, receiver, plugin, prefix);
@@ -1254,7 +1274,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       }
       if (receiver?.kind === "method" && receiver.method === "register") {
         if (receiver.instance?.kind === "unresolved-instance") {
-          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+          emitRegistrationUnknown(call, state, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.");
           return;
         }
         const fake = { ...receiver.instance, kind: "instance" };
@@ -1272,7 +1292,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       }
       if (receiver?.kind === "unresolved-instance") {
         if (property === "register") {
-          emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+          emitRegistrationUnknown(call, state, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.");
           return;
         }
         if (routeMethods.has(property) || property === "route") {
@@ -1294,7 +1314,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (routeMethods.has(callee.method) || callee.method === "route") { routeCall(call, state, callee.instance, callee.method); return; }
     }
     if (callee?.kind === "method" && callee.instance?.kind === "unresolved-instance") {
-      if (callee.method === "register") emitUnknown(state.file, call, "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.", ["HTTP-007", "HTTP-008"], state.context.reachable);
+      if (callee.method === "register") emitRegistrationUnknown(call, state,
+        "A Fastify-derived receiver comes from an unsupported factory, so its registration graph cannot be resolved.");
       else if (routeMethods.has(callee.method) || callee.method === "route") emitUnknown(state.file, call,
         "A Fastify-derived receiver comes from an unsupported factory, so route placement and schema bindings cannot be resolved.",
         ["HTTP-001", ...ALL_SCHEMA_RULES, "HTTP-007", "HTTP-012"], state.context.reachable);
@@ -1302,12 +1323,16 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     }
     if (callee?.kind === "fastify-factory") return;
     const fn = functionFromExpression(expression, state);
+    const bootstrapFactory = state.context.bootstrapFactory;
+    if (bootstrapFactory && fn?.node !== bootstrapFactory) return;
     if (fn && !fn.unresolvedExport && (state.context.isEntry || call.arguments.some((argument) => expressionBinding(argument, state)?.kind === "instance"))) {
+      if (bootstrapFactory && state.context.reachable === true) bootstrapObserved = true;
       const expansionKey = `${fn.file}:${fn.node.pos}:${state.context.prefix}:${state.context.reachable}:${state.file}:${call.pos}:call`;
       if (!activePlugins.has(expansionKey) && !visitedPlugins.has(expansionKey)) {
         activePlugins.add(expansionKey);
         visitedPlugins.add(expansionKey);
-        const childState = stateForFunction(fn, state, state.context, null, call.arguments);
+        const context = bootstrapFactory ? { ...state.context, bootstrapFactory: null } : state.context;
+        const childState = stateForFunction(fn, state, context, null, call.arguments);
         if (childState) walkFunction(fn.node, childState);
         activePlugins.delete(expansionKey);
       }
@@ -1334,7 +1359,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (!fn?.node?.body || !fn.file) return null;
     const file = path.resolve(fn.file);
     const env = moduleEnvironment(file, parentState.env);
-    const state = { ...parentState, file, env, context, scope: fn.name ?? functionName(fn.node) };
+    const state = { ...parentState, file, env, context, scope: fn.name ?? functionName(fn.node), functionNode: fn.node };
     for (const parameter of fn.node.parameters ?? []) {
       const name = identifier(parameter.name);
       if (!name) continue;
@@ -1368,19 +1393,20 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         binding = { ...binding, scope: state.scope, schemas: state.context.schemas };
         if (state.context.isEntry) state.context.roots.add(binding);
         const constructor = findFastifyConstructor(valueNode, state);
-        if (constructor) {
+        if (constructor && (!bootstrap || state.functionNode === entryFunction?.node)) {
           const configuration = constructor.arguments[0]
             ? staticOptionValue(constructor.arguments[0], state) : { known: true, value: {} };
-          const unknownLogger = configuration.unknownFields?.includes("logger") ?? false;
           const logger = configuration.value?.logger;
           const row = { path: relative(state.file), ...sourceLocation(state.file, constructor),
             scope: state.context.scope, reachable: state.context.reachable,
-            loggerKnown: configuration.known && !unknownLogger,
-            logger: logger === undefined ? true : logger,
-            loggerUnknownFields: configuration.unknownFields?.filter((field) => field === "logger" || field.startsWith("logger.")) ?? [],
+            loggerKnown: configuration.known && !configuration.unknownFields?.includes("logger"),
+            logger: logger ?? false,
+            loggerUnknownFields: configuration.unknownFields?.filter((field) =>
+              field === "*" || field === "!logger" || field === "logger" || field.startsWith("logger.")) ?? [],
           };
-          const key = `${row.path}:${row.line}:${row.column}:${row.scope}:${JSON.stringify(row.logger)}`;
-          if (!loggingConfigurations.some((entry) => `${entry.path}:${entry.line}:${entry.column}:${entry.scope}:${JSON.stringify(entry.logger)}` === key)) {
+          const key = JSON.stringify(row);
+          if (!loggingKeys.has(key)) {
+            loggingKeys.add(key);
             loggingConfigurations.push(row);
           }
         }
@@ -1396,7 +1422,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
       if (declaration.initializer) walkExpression(declaration.initializer, state);
       if (valueNode && (ts.isArrowFunction(valueNode) || ts.isFunctionExpression(valueNode))) {
         const fn = { file: state.file, node: valueNode, name };
-        const child = stateForFunction(fn, state, { ...state.context, reachable: false, isEntry: false }, null);
+        const child = stateForFunction(fn, state, { ...state.context, reachable: false, conditional: false, isEntry: false }, null);
         if (child) walkFunction(valueNode, child);
       }
     }
@@ -1430,17 +1456,17 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
 
   function hasGraphOperation(node, state, seenFunctions = new Set()) {
     if (!node || ts.isFunctionLike(node)) return false;
+    const matches = (method) => method === "register" || method === "route" || routeMethods.has(method);
     if (ts.isCallExpression(node)) {
       const expression = unwrap(node.expression);
       if (ts.isPropertyAccessExpression(expression)) {
         const receiver = expressionBinding(expression.expression, state);
         const method = expression.name.text.toLowerCase();
-        if ((receiver?.kind === "instance" || receiver?.kind === "unresolved-instance") &&
-            (method === "register" || method === "route" || routeMethods.has(method))) return true;
+        if ((receiver?.kind === "instance" || receiver?.kind === "unresolved-instance") && matches(method)) return true;
       }
       const callee = expressionBinding(expression, state);
       if (callee?.kind === "method" && (callee.instance?.kind === "instance" || callee.instance?.kind === "unresolved-instance") &&
-          (callee.method === "register" || callee.method === "route" || routeMethods.has(callee.method))) return true;
+          matches(callee.method)) return true;
 
       const fn = functionFromExpression(expression, state);
       const functionKey = fn?.node ? `${path.resolve(fn.file)}:${fn.node.pos}` : null;
@@ -1471,6 +1497,14 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     return found;
   }
 
+  function unresolvedBranch(node, state, branches, reason) {
+    if (state.context.reachable && branches.some((branch) => hasGraphOperation(branch, state))) {
+      emitUnknown(state.file, node, reason, ["HTTP-007", "HTTP-008"], true);
+    }
+    return { ...state, env: new Environment(state.env, state.context.scope), context: { ...state.context, reachable: false,
+      conditional: state.context.reachable || state.context.conditional, schemas: new Map(state.context.schemas) } };
+  }
+
   function walkStatement(statement, state) {
     if (!statement) return;
     if (ts.isVariableStatement(statement)) { processVariable(statement, state); return; }
@@ -1483,7 +1517,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         state.env.set(name, { kind: "plugin", file: state.file, node: statement, name, isFastifyPlugin: Boolean(typeSaysPlugin || isTyped) });
       }
       const fn = { file: state.file, node: statement, name: statement.name?.text ?? "anonymous" };
-      const child = stateForFunction(fn, state, { ...state.context, reachable: false, isEntry: false }, null);
+      const child = stateForFunction(fn, state, { ...state.context, reachable: false, conditional: false, isEntry: false }, null);
       if (child) walkFunction(statement, child);
       return;
     }
@@ -1494,10 +1528,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         walkStatement(condition.value ? statement.thenStatement : statement.elseStatement, state);
         return;
       }
-      const affectsGraph = hasGraphOperation(statement.thenStatement, state) || hasGraphOperation(statement.elseStatement, state);
-      if (state.context.reachable && affectsGraph) emitUnknown(state.file, statement, "A dynamic conditional may select different Fastify route or registration branches.", ["HTTP-007", "HTTP-008"], true);
-      const branchState = { ...state, env: new Environment(state.env, state.context.scope),
-        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      const branchState = unresolvedBranch(statement, state, [statement.thenStatement, statement.elseStatement],
+        "A dynamic conditional may select different Fastify route or registration branches.");
       walkStatement(statement.thenStatement, branchState);
       if (statement.elseStatement) walkStatement(statement.elseStatement, { ...branchState, env: new Environment(state.env, state.context.scope) });
       return;
@@ -1530,9 +1562,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
           }
         }
       }
-      if (state.context.reachable && hasGraphOperation(statement.statement, state)) emitUnknown(state.file, statement, "A loop may repeat or skip Fastify routes and registrations, so graph completeness is unresolved.", ["HTTP-007", "HTTP-008"], true);
-      const bodyState = { ...state, env: new Environment(state.env, state.context.scope),
-        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      const bodyState = unresolvedBranch(statement, state, [statement.statement],
+        "A loop may repeat or skip Fastify routes and registrations, so graph completeness is unresolved.");
       walkStatement(statement.statement, bodyState);
       return;
     }
@@ -1602,10 +1633,8 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
         walkExpression(condition.value ? node.whenTrue : node.whenFalse, state);
         return;
       }
-      const affectsGraph = hasGraphOperation(node.whenTrue, state) || hasGraphOperation(node.whenFalse, state);
-      if (state.context.reachable && affectsGraph) emitUnknown(state.file, node, "A dynamic conditional may select different Fastify route or registration branches.", ["HTTP-007", "HTTP-008"], true);
-      const branchState = { ...state, env: new Environment(state.env, state.context.scope),
-        context: { ...state.context, reachable: false, schemas: new Map(state.context.schemas) } };
+      const branchState = unresolvedBranch(node, state, [node.whenTrue, node.whenFalse],
+        "A dynamic conditional may select different Fastify route or registration branches.");
       walkExpression(node.whenTrue, branchState);
       walkExpression(node.whenFalse, { ...branchState, env: new Environment(state.env, state.context.scope) });
       return;
@@ -1621,12 +1650,11 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     if (!absolute.startsWith(`${repositoryRoot}${path.sep}`)) { errors.push({ path: file, message: "Fastify source path escapes the repository root." }); continue; }
     if (!SOURCE_EXTENSIONS.has(path.extname(absolute).toLowerCase())) continue;
     knownFiles.add(absolute);
-    loadSource(absolute);
-    moduleInfo(absolute);
+    if (!entryOnly) moduleInfo(absolute);
   }
 
   // Traverse only the configured app factory export. Directories and filenames do not prove reachability.
-  const appEntry = application.architecture?.fastify?.entry;
+  const appEntry = entry;
   const entryFile = typeof appEntry?.file === "string"
     ? path.resolve(repositoryRoot, application.root ?? "", appEntry.file)
     : null;
@@ -1649,7 +1677,16 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     }
   }
   const emptyContext = { prefix: "", prefixKnown: true, scope: "application", registrationId: "application", schemas: new Map(), reachable: true, roots: new Set(), isEntry: true };
-  if (entryFunction) {
+  if (entryFunction && bootstrap) {
+    const file = path.resolve(repositoryRoot, application.root ?? "", bootstrap);
+    const source = knownFiles.has(file) ? moduleInfo(file)?.record.source : null;
+    if (source && !parseFailed.has(file)) {
+      const env = moduleEnvironment(file);
+      const state = { file, env, context: { ...emptyContext, bootstrapFactory: entryFunction.node }, scope: "application" };
+      predeclare(source, env);
+      for (const statement of source.statements) walkStatement(statement, state);
+    }
+  } else if (entryFunction) {
     const module = moduleInfo(entryFunction.file);
     if (module) {
       const env = moduleEnvironment(entryFunction.file);
@@ -1662,7 +1699,7 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
   }
 
   // Other source syntax is useful as a local fact, but it cannot establish app reachability.
-  for (const file of knownFiles) {
+  for (const file of entryOnly ? [] : knownFiles) {
     const module = moduleInfo(file);
     if (!module) continue;
     const env = moduleEnvironment(file);
@@ -1719,6 +1756,6 @@ export function collectFastifyFacts({ root, files, application, graph, settings 
     path: relative(file), fingerprint: record?.fingerprint ?? null,
   })).sort((a, b) => a.path.localeCompare(b.path)) : undefined;
   return { routes, registrations, lifecycle, options: optionRegistrations, corsGuards, logging: loggingConfigurations,
-    unknown, errors, entryObserved: entryFunction !== null,
+    unknown, errors, entryObserved: bootstrap ? bootstrapObserved : entryFunction !== null,
     ...(inputs ? { inputs } : {}) };
 }

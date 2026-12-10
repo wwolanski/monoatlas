@@ -235,7 +235,8 @@ export function projectServerSeedDesign(input) {
 }
 
 /** The TypeScript seed build emits the generated process, factory and adapter sources. */
-export function validateServerSeedRuntimePaths({ fastify, schedule, workers, directories }) {
+export function validateServerSeedRuntimePaths({ fastify, logging, schedule, workers, directories }) {
+  validateSeedHttpEntries({ fastify, logging });
   const adapter = workers?.adapter.kind === "custom" ? workers.adapter : null;
   const files = [fastify?.entry.file, schedule?.bootstrap.file, workers?.bootstrap.file, adapter?.file].filter(Boolean);
   for (const file of files) repositoryPath(file, "Server seed runtime file");
@@ -244,5 +245,15 @@ export function validateServerSeedRuntimePaths({ fastify, schedule, workers, dir
   }
   if (fastify && !fastify.entry.file.startsWith(`${directories.assembly}/`)) {
     throw new TypeError("The server seed places the HTTP factory in the declared assembly directory.");
+  }
+}
+
+export function validateSeedHttpEntries({ fastify, logging }) {
+  const exporter = fastify?.options?.openapiExport?.entry;
+  if (exporter && (exporter.file !== fastify.entry.file || exporter.export !== fastify.entry.export)) {
+    throw new TypeError("The generated OpenAPI script uses the application factory. Declare a separate entry after authoring its exporter.");
+  }
+  if (logging?.bootstrap) {
+    throw new TypeError("The seed configures request logging directly in the generated factory. Declare a bootstrap after authoring its invocation.");
   }
 }

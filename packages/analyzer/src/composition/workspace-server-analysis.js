@@ -237,8 +237,16 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
       evaluation = evaluateServerArchitecture({ application: app, graph: relevantGraph,
         effects: effectFacts.effects, portsAndAdapters, testPaths, testOwners, files: productionFiles, ignored: ignoredRequiredFiles });
       if (app.architecture.fastify || getRuleControl({ ...tooling.rules, ...app.rules }, "HTTP-009").enabled) {
-        fastifyFacts = collectFastifyFacts({ root: repositoryRoot, files: productionFiles,
-          application: app, graph: relevantGraph, settings: { ...tooling, root: repositoryRoot, resolverContext } });
+        const source = { root: repositoryRoot, files: productionFiles, application: app, graph: relevantGraph,
+          settings: { ...tooling, root: repositoryRoot, resolverContext } };
+        fastifyFacts = collectFastifyFacts(source);
+        const exportEntry = app.architecture.fastify?.options?.openapiExport?.entry;
+        if (exportEntry) fastifyFacts.openapiExport = collectFastifyFacts({ ...source, entry: exportEntry, entryOnly: true });
+        const bootstrap = app.architecture.logging?.bootstrap;
+        if (bootstrap && app.architecture.logging.requests) {
+          const { entryObserved, logging } = collectFastifyFacts({ ...source, bootstrap, entryOnly: true });
+          fastifyFacts.loggingBootstrap = { entryObserved, logging };
+        }
       }
       if (app.architecture.fastify) {
         knipFacts = collectFastifyKnipEntries({ root: repositoryRoot, tooling, application: app });
@@ -318,7 +326,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
             const file = entry.path ?? entry.file;
             return unknownAppliesToRule(entry, application) && (!file || activePaths.includes(file));
           }),
-          ...(isFastify ? [...fastifyFacts.unknown, ...fastifyEvaluation.unknown, ...knipFacts.unknown].filter((entry) =>
+          ...(isFastify ? [...(application.ruleId === "HTTP-032" && fastifyFacts.openapiExport ? [] : fastifyFacts.unknown),
+            ...fastifyEvaluation.unknown, ...knipFacts.unknown].filter((entry) =>
             unknownAppliesToRule(entry, application) && (!(entry.path ?? entry.file) ||
               activePaths.some((file) => inside(entry.path ?? entry.file, file) || inside(file, entry.path ?? entry.file)))) : [])];
         const finalStatus = status === "completed" && scopedUnknown.length ? "unknown" : status;

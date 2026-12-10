@@ -28,6 +28,7 @@ export const serverArchitectureSchema = object({ profile: { const: "module-layer
 });
 serverArchitectureSchema.properties.fastify = fastifyConfigSchema;
 serverArchitectureSchema.properties.logging = object({ requests: { type: "boolean" }, redact: { type: "array", uniqueItems: true, items: text } });
+serverArchitectureSchema.properties.logging.properties.bootstrap = text;
 serverArchitectureSchema.properties.schedule = scheduleConfigSchema;
 serverArchitectureSchema.properties.workers = workersConfigSchema;
 
@@ -65,6 +66,12 @@ export function validateServerArchitecture(architecture, units) {
   if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
       Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
   if (architecture.logging?.requests && !architecture.fastify) issue("logging.requests", "Enable HTTP before configuring request logging.");
+  const loggingBootstrap = architecture.logging?.bootstrap;
+  if (loggingBootstrap !== undefined && (!normalized(loggingBootstrap) || !/\.[cm]?[jt]s$/.test(loggingBootstrap) ||
+      /\.d\.[cm]?ts$/i.test(loggingBootstrap) ||
+      !serverPathInside(dirs.bootstrap, loggingBootstrap) || loggingBootstrap === dirs.bootstrap)) {
+    issue("logging.bootstrap", "Declare a concrete source file inside the application bootstrap directory.");
+  }
   if (Object.values(architecture.layers).some((layer) => overlaps(layer, architecture.entries.public))) {
     issue("entries.public", "The public entry must be a root-level file outside private layer directories.");
   }

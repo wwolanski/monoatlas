@@ -9,7 +9,7 @@ export interface ServerArchitectureConfig {
   readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" }>>;
   readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;
-  readonly logging?: { readonly requests: boolean; readonly redact: readonly string[] };
+  readonly logging?: { readonly requests: boolean; readonly redact: readonly string[]; readonly bootstrap?: string };
   readonly schedule?: ServerScheduleConfig;
   readonly workers?: ServerWorkersConfig;
 }
@@ -46,7 +46,7 @@ export interface FastifyRuntimeOptions {
     readonly throwFileSizeLimit: boolean;
   } | null;
   readonly jwt: { readonly secretEnv: string } | null;
-  readonly openapiExport: { readonly artifact: string } | null;
+  readonly openapiExport: { readonly artifact: string; readonly entry?: ServerRuntimeEntry } | null;
   readonly openapiPublication: { readonly route: string } | null;
 }
 

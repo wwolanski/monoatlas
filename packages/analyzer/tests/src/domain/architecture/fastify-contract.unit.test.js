@@ -139,7 +139,7 @@ describe("Fastify architecture contract", () => {
   it("checks limiter registration, max and time window independently", () => {
     const app = application({ options: { rateLimit: { max: 42, timeWindowMs: 30000 } } });
     const factory = `${root}/src/app/assembly/index.ts`;
-    const facts = { files: [factory], routes: [], registrations: [], lifecycle: [], options: [] };
+    const facts = { entryObserved: true, files: [factory], routes: [], registrations: [], lifecycle: [], options: [] };
     expect(ids(evaluate(app, facts))).toContain("HTTP-013");
 
     const wrong = evaluate(app, { ...facts, options: [{ path: factory, scope: "application", reachable: true,
@@ -147,8 +147,8 @@ describe("Fastify architecture contract", () => {
     expect(ids(wrong)).toEqual(expect.arrayContaining(["HTTP-014", "HTTP-015"]));
     expect(ids(wrong)).not.toContain("HTTP-013");
 
-    const unresolved = evaluate(app, { ...facts, unknown: [{ path: factory, reachable: true,
-      ruleIds: ["HTTP-014", "HTTP-015"], reason: "dynamic options" }] });
+    const unresolved = evaluate(app, { ...facts, options: [{ path: factory, scope: "application", reachable: true,
+      plugin: "@fastify/rate-limit", optionsKnown: false }] });
     expect(unresolved.unknown.map(({ ruleIds }) => ruleIds.flat())).toEqual(expect.arrayContaining([["HTTP-014"], ["HTTP-015"]]));
     expect(ids(unresolved)).not.toContain("HTTP-013");
   });
@@ -192,6 +192,66 @@ describe("Fastify architecture contract", () => {
     expect(ids(result)).not.toEqual(expect.arrayContaining(["HTTP-032", "HTTP-033"]));
     facts.routes[0].handlerReturnsSwagger = false;
     expect(ids(evaluate(app, facts))).toContain("HTTP-033");
+  });
+
+  it("requires the serving application to register Swagger when it publishes a separately exported document", () => {
+    const entry = { file: "src/app/assembly/openapi.ts", export: "exportOpenApi" };
+    const app = application({ options: {
+      openapiExport: { artifact: "dist/openapi.json", entry }, openapiPublication: { route: "/openapi.json" },
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const exportedFrom = `${root}/${entry.file}`;
+    const result = evaluate(app, { entryObserved: true, options: [],
+      routes: [{ path: factory, line: 12, method: "GET", url: "/openapi.json", reachable: true, handlerReturnsSwagger: true }],
+      openapiExport: { entryObserved: true, options: [{ path: exportedFrom, scope: "application", reachable: true, plugin: "@fastify/swagger" }] },
+    });
+    expect(ids(result)).toContain("HTTP-033");
+    expect(ids(result)).not.toContain("HTTP-032");
+  });
+
+  it("reports a missing configured plugin despite unrelated route or plugin uncertainty", () => {
+    const app = application({ options: {
+      cors: null, rateLimit: null, helmet: false, multipart: null, jwt: null,
+      openapiExport: { artifact: "dist/openapi.json" }, openapiPublication: null,
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const result = evaluate(app, { entryObserved: true, files: [factory], routes: [], registrations: [], lifecycle: [],
+      options: [], unknown: [
+        { path: `${unitPath("billing")}/presentation/routes.ts`, line: 12, reachable: true,
+          ruleIds: ["HTTP-007", "HTTP-012"], reason: "Fastify all() has unknown method coverage." },
+        { path: `${source}/app/plugins/admin.ts`, line: 20, reachable: true,
+          ruleIds: ["HTTP-008"], reason: "A different plugin target could not be resolved." },
+        { path: factory, line: 24, reachable: true,
+          ruleIds: ["HTTP-007", "HTTP-008"], reason: "A route branch could not be resolved." },
+      ] });
+    expect(result.findings).toContainEqual(expect.objectContaining({ ruleId: "HTTP-032", path: factory }));
+    expect(result.unknown.some(({ ruleIds }) => ruleIds.includes("HTTP-032"))).toBe(false);
+  });
+
+  it("keeps plugin registration unknown when the configured factory has an unresolved registration branch", () => {
+    const app = application({ options: {
+      cors: null, rateLimit: null, helmet: false, multipart: null, jwt: null,
+      openapiExport: { artifact: "dist/openapi.json" }, openapiPublication: null,
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const result = evaluate(app, { entryObserved: true, files: [factory], routes: [], registrations: [], lifecycle: [],
+      options: [], unknown: [{ path: factory, line: 24, reachable: true, registrationScope: "application",
+        ruleIds: ["HTTP-007", "HTTP-008"], reason: "A dynamic branch may register another plugin." }] });
+    expect(result.findings.some(({ ruleId }) => ruleId === "HTTP-032")).toBe(false);
+    expect(result.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-032"], path: factory,
+      reason: expect.stringContaining(`${factory}:24: A dynamic branch may register another plugin.`) }));
+  });
+
+  it("leaves plugin registration unresolved when its declared factory was not observed", () => {
+    const app = application({ options: {
+      cors: null, rateLimit: null, helmet: false, multipart: null, jwt: null,
+      openapiExport: { artifact: "dist/openapi.json" }, openapiPublication: null,
+    } });
+    const factory = `${root}/src/app/assembly/index.ts`;
+    const result = evaluate(app, { entryObserved: false, options: [], unknown: [] });
+    expect(result.findings.some(({ ruleId }) => ruleId === "HTTP-032")).toBe(false);
+    expect(result.unknown).toContainEqual(expect.objectContaining({ ruleIds: ["HTTP-032"], path: factory,
+      reason: expect.stringContaining("entry could not be observed") }));
   });
 
   it("keeps declaration coverage unknown where a dynamic registration can hide routes", () => {

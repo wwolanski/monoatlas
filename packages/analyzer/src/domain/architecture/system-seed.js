@@ -6,7 +6,7 @@ import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitec
 import { materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { createServerHttp } from "#src/domain/architecture/server-runtime-config.js";
-import { normalizeSeedModules } from "#src/domain/architecture/server-seed.js";
+import { normalizeSeedModules, validateSeedHttpEntries } from "#src/domain/architecture/server-seed.js";
 
 const apiVersion = "repoatlas.system-seed-design/v3";
 const historicalApiVersion = "repoatlas.system-seed-design/v2";
@@ -169,6 +169,7 @@ export function normalizeSystemSeedDesign(input) {
 export function projectSystemSeedDesign(input) {
   const design = normalizeSystemSeedDesign(input);
   const apiArchitecture = projectOwnerArchitecture("node-server", design.applications.api.architecture).architecture;
+  validateSeedHttpEntries(apiArchitecture);
   const clientProjection = projectOwnerArchitecture("react-client", design.applications.client.architecture);
   return { apiVersion: historicalApiVersion,
     applications: { api: { architecture: { fastify: { options: apiArchitecture.fastify.options },

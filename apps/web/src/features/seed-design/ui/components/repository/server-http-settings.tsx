@@ -112,7 +112,8 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
     </RuntimeOption>
     <RuntimeOption id="openapiExport" enabled={draft.openapiExport !== null} summary={draft.openapiExport ? `Artifact ${draft.openapiExport.artifact}` : "Disabled"}
       onToggle={(enabled) => update({ openapiExport: enabled ? optionsDefinition.options.openapiExport.suggested : null })}>
-      {draft.openapiExport && <label className={styles.field}>Export artifact<input value={draft.openapiExport.artifact} onChange={(event) => update({ openapiExport: { artifact: event.target.value } })} /></label>}
+      {draft.openapiExport && <label className={styles.field}>Export artifact<input value={draft.openapiExport.artifact}
+        onChange={(event) => update({ openapiExport: { ...draft.openapiExport, artifact: event.target.value } })} /></label>}
     </RuntimeOption>
     <RuntimeOption id="openapiPublication" enabled={draft.openapiPublication !== null} summary={draft.openapiPublication ? `Published at ${draft.openapiPublication.route}` : "Disabled"}
       onToggle={(enabled) => update({ openapiPublication: enabled ? optionsDefinition.options.openapiPublication.suggested : null })}>

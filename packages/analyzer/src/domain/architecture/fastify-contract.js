@@ -103,7 +103,9 @@ export function fastifyRuleApplications(app) {
   for (const unit of app.units ?? []) unitScope("HTTP-001", unit);
 
   for (const { ruleId, activation, parameters } of getHttpRuntimeOptionChecks(contract.options)) {
-    entries.push({ ...ruleApplication(app, ruleId, [factory], null, activation, parameters),
+    const exportEntry = ruleId === "HTTP-032" ? contract.options.openapiExport?.entry : null;
+    const path = exportEntry ? joinAppPath(app, exportEntry.file) : factory;
+    entries.push({ ...ruleApplication(app, ruleId, [path], null, activation, parameters),
       affects: ["app-assembly", "app-plugins"] });
   }
 
@@ -390,13 +392,13 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
   const tests = new Set(testPaths.map(slash));
   const inApplication = (fact) => inside(app.root, factPath(fact)) && !tests.has(factPath(fact));
   const addUnknown = (ruleId, fact, reason) => unknown.push(makeUnknown(ruleId, fact, reason));
-  const registrationAfterRoutes = (fact, expectedFactory) => {
+  const registrationAfterRoutes = (fact, expectedFactory, evidence = facts) => {
     if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") return false;
     const declaredModules = new Set(Object.values(contract?.modules ?? {}).map((file) => normalizePath(joinAppPath(app, file))));
-    const moduleRegistrationBefore = (facts?.registrations ?? []).some((registration) =>
+    const moduleRegistrationBefore = (evidence?.registrations ?? []).some((registration) =>
       registration.reachable === true && normalizePath(registration.path) === expectedFactory &&
       registration.scope === "application" && registration.line < fact.line && declaredModules.has(normalizePath(registration.target)));
-    const routeBefore = (facts?.routes ?? []).some((route) => route.reachable === true &&
+    const routeBefore = (evidence?.routes ?? []).some((route) => route.reachable === true &&
       normalizePath(route.path) === expectedFactory && route.line < fact.line);
     return moduleRegistrationBefore || routeBefore;
   };
@@ -550,23 +552,38 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
+  const missingPlugin = (ruleId, plugin, evidence, factory, details) => {
+    const unresolved = (evidence?.unknown ?? []).find((fact) => normalizePath(fact.path) === factory &&
+      (fact.registrationScope === "application" || (fact.reachable !== false && fact.ruleIds?.includes(ruleId))));
+    const conditional = (evidence?.options ?? []).find((fact) => fact.plugin === plugin && fact.conditionallyReachable &&
+      fact.scope === "application" && normalizePath(fact.path) === factory);
+    if (unresolved) {
+      addUnknown(ruleId, { path: factory },
+        `Plugin registration could not be established from ${unresolved.path}:${unresolved.line ?? 1}: ${unresolved.reason}`);
+    } else if (conditional) {
+      addUnknown(ruleId, { path: factory, line: conditional.line },
+        `Registration of ${plugin} depends on unresolved control flow.`);
+    } else if (evidence?.entryObserved !== true) {
+      addUnknown(ruleId, { path: factory }, "The declared Fastify entry could not be observed, so plugin registration is unresolved.");
+    } else {
+      findings.push(makeFinding(ruleId, { path: factory }, details));
+    }
+  };
   const rateLimit = contract.options?.rateLimit;
   if (rateLimit && typeof rateLimit === "object") {
     const optionFacts = (facts?.options ?? []).filter((fact) => fact.plugin === "@fastify/rate-limit" &&
       fact.reachable !== false && inApplication(fact));
-    const unresolvedRateLimit = (facts?.unknown ?? []).some((fact) =>
-      fact.reachable !== false && inApplication(fact) &&
-      ["HTTP-007", "HTTP-008", "HTTP-013", "HTTP-014", "HTTP-015"].some((ruleId) => fact.ruleIds?.includes(ruleId)));
-    if (!optionFacts.length && !unresolvedRateLimit) {
-      findings.push(makeFinding("HTTP-013", { path: expectedFactory },
-        "The enabled request limiter is not registered from the declared Fastify application factory."));
+    if (!optionFacts.length) {
+      missingPlugin("HTTP-013", "@fastify/rate-limit", facts, expectedFactory,
+        "The enabled request limiter is not registered from the declared Fastify application factory.");
     }
     for (const fact of optionFacts) {
       const correctScope = normalizePath(fact.path) === expectedFactory && fact.scope === "application" &&
         !registrationAfterRoutes(fact, expectedFactory);
       if (!correctScope) {
         if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") {
-          addUnknown("HTTP-013", fact, "The limiter is registered through a nested plugin scope, so application-wide coverage cannot be established.");
+          addUnknown("HTTP-013", { path: expectedFactory },
+            `The limiter at ${fact.path}:${fact.line ?? 1} is registered in a nested scope, so application-wide coverage cannot be established.`);
           continue;
         }
         findings.push(makeFinding("HTTP-013", fact,
@@ -597,21 +614,18 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   }
 
-  const checkPlugin = (option, plugin, registrationRule, parameters) => {
+  const checkPlugin = (option, plugin, registrationRule, parameters, { evidence = facts, factory = expectedFactory } = {}) => {
     const declaration = contract.options?.[option];
     if (!declaration) return;
-    const pluginFacts = (facts?.options ?? []).filter((fact) => fact.plugin === plugin && fact.reachable !== false && inApplication(fact));
-    const unresolved = (facts?.unknown ?? []).some((fact) => fact.reachable !== false && inApplication(fact) &&
-      [...registrationRule.ruleIds, "HTTP-007", "HTTP-008"].some((ruleId) => fact.ruleIds?.includes(ruleId)));
-    if (!pluginFacts.length && !unresolved) {
-      findings.push(makeFinding(registrationRule.id, { path: expectedFactory }, registrationRule.missing));
-    }
+    const pluginFacts = (evidence?.options ?? []).filter((fact) => fact.plugin === plugin && fact.reachable !== false && inApplication(fact));
+    if (!pluginFacts.length) missingPlugin(registrationRule.id, plugin, evidence, factory, registrationRule.missing);
     for (const fact of pluginFacts) {
-      if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") {
-        addUnknown(registrationRule.id, fact, "The plugin is registered through a nested plugin scope, so application-wide coverage cannot be established.");
+      if (normalizePath(fact.path) !== factory || fact.scope !== "application") {
+        addUnknown(registrationRule.id, { path: factory },
+          `The plugin at ${fact.path}:${fact.line ?? 1} is registered in a nested scope, so entry-wide coverage cannot be established.`);
         continue;
       }
-      if (registrationAfterRoutes(fact, expectedFactory)) {
+      if (registrationAfterRoutes(fact, factory, evidence)) {
         findings.push(makeFinding(registrationRule.id, fact, registrationRule.scope));
         continue;
       }
@@ -627,18 +641,18 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
     }
   };
   const env = (key) => ({ $env: key });
-  checkPlugin("cors", "@fastify/cors", { id: "HTTP-016", ruleIds: ["HTTP-016"],
+  checkPlugin("cors", "@fastify/cors", { id: "HTTP-016",
     missing: "The enabled CORS policy is not registered from the declared Fastify application factory.",
     scope: "Register CORS directly in the declared application factory before its route plugins." }, (_fact, declaration) => [
     ["HTTP-017", declaration.origin.value ?? env(declaration.origin.env), _fact.options?.origin, "the CORS origin"],
     ["HTTP-018", declaration.credentials, _fact.options?.credentials, "the CORS credentials setting"],
   ]);
-  checkPlugin("helmet", "@fastify/helmet", { id: "HTTP-020", ruleIds: ["HTTP-020"],
+  checkPlugin("helmet", "@fastify/helmet", { id: "HTTP-020",
     missing: "Security headers are enabled but @fastify/helmet is not registered from the declared Fastify factory.",
     scope: "Register Helmet directly in the declared application factory before its route plugins." }, (fact) => [
     ["HTTP-029", true, fact.options?.xContentTypeOptions ?? true, "Helmet xContentTypeOptions"],
   ]);
-  checkPlugin("multipart", "@fastify/multipart", { id: "HTTP-021", ruleIds: ["HTTP-021"],
+  checkPlugin("multipart", "@fastify/multipart", { id: "HTTP-021",
     missing: "Multipart is enabled but @fastify/multipart is not registered from the declared Fastify factory.",
     scope: "Register multipart directly in the declared application factory before its route plugins." }, (fact, declaration) => [
     ...[["fileSize", "HTTP-022"], ["files", "HTTP-023"], ["fields", "HTTP-024"], ["parts", "HTTP-025"],
@@ -646,14 +660,16 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       [ruleId, declaration[key], fact.options?.limits?.[key], `limits.${key}`]),
     ["HTTP-028", declaration.throwFileSizeLimit, fact.options?.throwFileSizeLimit, "throwFileSizeLimit"],
   ]);
-  checkPlugin("jwt", "@fastify/jwt", { id: "HTTP-030", ruleIds: ["HTTP-030"],
+  checkPlugin("jwt", "@fastify/jwt", { id: "HTTP-030",
     missing: "JWT is enabled but @fastify/jwt is not registered from the declared Fastify factory.",
     scope: "Register JWT directly in the declared application factory before its protected routes." }, (_fact, declaration) => [
     ["HTTP-031", env(declaration.secretEnv), _fact.options?.secret, "the JWT secret environment source"],
   ]);
-  checkPlugin("openapiExport", "@fastify/swagger", { id: "HTTP-032", ruleIds: ["HTTP-032"],
-    missing: "OpenAPI export is enabled but @fastify/swagger is not registered from the declared Fastify factory.",
-    scope: "Register Swagger directly in the declared application factory before exporting the document." }, () => []);
+  const exportEntry = contract.options?.openapiExport?.entry;
+  checkPlugin("openapiExport", "@fastify/swagger", { id: "HTTP-032",
+    missing: "OpenAPI export is enabled but @fastify/swagger is not registered from the declared entry.",
+    scope: "Register Swagger directly at the declared entry before exporting the document." }, () => [],
+  exportEntry ? { evidence: facts?.openapiExport ?? {}, factory: normalizePath(joinAppPath(app, exportEntry.file)) } : undefined);
   if (contract.options?.openapiPublication) {
     const publication = contract.options.openapiPublication;
     const route = routeFacts.find((fact) => fact.reachable === true && routeMethod(fact) === "GET" && routeUrl(fact) === publication.route);
@@ -664,22 +680,32 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
       `Return app.swagger() from the GET route at ${publication.route}.`));
     else if (route?.handlerReturnsSwagger !== true) addUnknown("HTTP-033", route ?? { path: expectedFactory },
       "The route is reachable, but its response could not be statically proven to return app.swagger().");
+    else if (exportEntry) checkPlugin("openapiPublication", "@fastify/swagger", { id: "HTTP-033",
+      missing: "OpenAPI publication is enabled but @fastify/swagger is not registered on the serving application.",
+      scope: "Register Swagger in the serving application before its routes." }, () => []);
   }
   const logging = app.architecture.logging;
   if (logging?.requests === true) {
-    const observations = (facts?.logging ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
-    const unresolved = (facts?.unknown ?? []).some((fact) => fact.reachable !== false && inApplication(fact) &&
-      ["HTTP-007", "HTTP-008", "HTTP-034", "HTTP-035"].some((ruleId) => fact.ruleIds?.includes(ruleId)));
-    if (!observations.length && !unresolved) findings.push(makeFinding("HTTP-034", { path: expectedFactory },
-      "Request logging is enabled in the application policy, but no direct Fastify logger configuration was observed."));
+    const loggingEvidence = logging.bootstrap ? facts?.loggingBootstrap : facts;
+    const observations = (loggingEvidence?.logging ?? []).filter((fact) => fact.reachable !== false && inApplication(fact));
+    if (!observations.length) {
+      const location = { path: logging.bootstrap ? joinAppPath(app, logging.bootstrap) : expectedFactory };
+      const reason = logging.bootstrap
+        ? "The declared bootstrap's call to the configured Fastify factory and its logger could not be statically established."
+        : "A direct Fastify logger configuration could not be statically established.";
+      addUnknown("HTTP-034", location, reason);
+      if (logging.redact?.length) addUnknown("HTTP-035", location, reason);
+    }
     for (const fact of observations) {
       if (normalizePath(fact.path) !== expectedFactory || fact.scope !== "application") {
-        addUnknown("HTTP-034", fact, "The logger is configured through a nested factory scope, so application request logging cannot be established.");
-        if (logging.redact?.length) addUnknown("HTTP-035", fact, "The nested logger redaction policy cannot be established for the whole application.");
+        const reason = `The logger at ${fact.path}:${fact.line ?? 1} is configured outside the direct application factory scope.`;
+        addUnknown("HTTP-034", { path: expectedFactory }, reason);
+        if (logging.redact?.length) addUnknown("HTTP-035", { path: expectedFactory }, reason);
         continue;
       }
-      if (!fact.loggerKnown || fact.loggerUnknownFields?.includes("logger") ||
-          fact.logger && typeof fact.logger === "object" && "$env" in fact.logger) {
+      const unknownLogger = !fact.loggerKnown || unknownStaticField(fact.loggerUnknownFields, "logger") ||
+        (fact.logger && typeof fact.logger === "object" && "$env" in fact.logger);
+      if (unknownLogger) {
         addUnknown("HTTP-034", fact, "The Fastify logger setting is dynamic or could not be statically resolved.");
       } else if (fact.logger === false) {
         findings.push(makeFinding("HTTP-034", fact, "Enable Fastify's logger to satisfy the declared request logging policy."));
@@ -689,9 +715,9 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
           .some((field) => unknownStaticField(fact.loggerUnknownFields, field));
         const logger = fact.logger && typeof fact.logger === "object" ? fact.logger : {};
         const paths = Array.isArray(logger.redact) ? logger.redact : logger.redact?.paths;
-        if (unknownRedaction || !Array.isArray(paths)) {
+        if (unknownLogger || unknownRedaction) {
           addUnknown("HTTP-035", fact, "The configured logger redaction paths could not be statically resolved.");
-        } else if (JSON.stringify([...paths].sort()) !== JSON.stringify([...logging.redact].sort()) ||
+        } else if (!Array.isArray(paths) || JSON.stringify([...paths].sort()) !== JSON.stringify([...logging.redact].sort()) ||
             logger.redact?.censor !== "[Redacted]") {
           findings.push(makeFinding("HTTP-035", fact, "Set logger.redact.paths and its censor to match the declared logging redaction policy."));
         }
@@ -732,6 +758,7 @@ export function evaluateFastifyArchitecture({ application: app, facts, testPaths
   for (const item of facts?.unknown ?? []) {
     if (!Array.isArray(item.ruleIds) || !inApplication(item)) continue;
     for (const ruleId of item.ruleIds) {
+      if (exportEntry && ruleId === "HTTP-032") continue;
       if (["HTTP-007", "HTTP-008"].includes(ruleId) && item.reachable === false) continue;
       if (["HTTP-002", "HTTP-003", "HTTP-004", "HTTP-005", "HTTP-006"].includes(ruleId)) continue;
       if (activeRules.has(ruleId)) addUnknown(ruleId, item, item.reason ?? "The Fastify adapter could not establish this fact.");
