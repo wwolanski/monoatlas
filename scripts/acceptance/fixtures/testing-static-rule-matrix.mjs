@@ -5,8 +5,9 @@ import path from "node:path";
 const OWNER = "application:storefront";
 const RULES = Object.freeze([
   "TEST-008", "TEST-009", "TEST-010", "TEST-011", "TEST-012",
-  "TEST-025", "TEST-026", "TEST-027", "TEST-035", "TEST-036",
+  "TEST-025", "TEST-026", "TEST-027", "TEST-035", "TEST-036", "VITEST-003",
 ]);
+const DIAGNOSTIC_RULES = new Set(["TEST-008", "TEST-026", "TEST-027", "TEST-035", "TEST-036", "VITEST-003"]);
 const TARGET = `${OWNER}#unit:orders#responsibility:src/features/orders`;
 const assertBody = `import { expect, test } from "vitest";\ntest("observes the order behavior", () => { expect(22).toBe(22); });\n`;
 
@@ -126,6 +127,17 @@ const cases = (config) => {
     '});',
     "",
   ].join("\n"), OWNER);
+  const browserVariants = integrationBody("static-rule-003-browser-variants", [
+    'import { expect, test } from "@playwright/test";',
+    'for (const scenario of ["moderator", "author"]) {',
+    '  test(scenario, async ({ request }) => {',
+    '    const response = await request.get("/");',
+    '    if (scenario === "moderator") expect(response.status()).toBe(200);',
+    '    else expect(response.status()).toBe(403);',
+    '  });',
+    '}',
+    "",
+  ].join("\n"), OWNER);
   const participantsFile = `${app}/tests/e2e/participant-topology.e2e.test.js`;
   const participantsBody = integrationBody("static-rule-025-participant-topology", [
     'import { expect, test } from "@playwright/test";',
@@ -184,6 +196,10 @@ const cases = (config) => {
     { id: "TEST-036", positiveFile: browserFile, positiveContents: browserBody.replace('page.goto("/");', 'await page.goto("/");'),
       positiveConfig: config, negativeFile: browserFile, negativeContents: browserBody,
       negativeConfig: config },
+    { id: "VITEST-003", positiveFile: browserFile, positiveContents: browserVariants,
+      negativeFile: browserFile, negativeContents: browserVariants
+        .replace('if (scenario === "moderator")', 'if (response.ok())')
+        .replace('else expect(response.status()).toBe(403);', 'expect(scenario).toBeDefined();') },
   ];
 };
 
@@ -236,14 +252,16 @@ export async function verifyTestingStaticRuleMatrix({ testing, root, config }) {
     const positiveFiles = entry.positiveContents === null ? [] : [{ path: entry.positiveFile, contents: entry.positiveContents }];
     const positive = await inspectWithFiles(positiveFiles, structuredClone(positiveConfig));
     const positiveFinding = findingAt(positive, entry.id, entry.positiveFile);
-    if (["TEST-008", "TEST-026", "TEST-027", "TEST-035", "TEST-036"].includes(entry.id)) {
+    if (DIAGNOSTIC_RULES.has(entry.id)) {
       assert.deepEqual(diagnosticsAt(positive, entry.id, entry.positiveFile), [], `${entry.id} valid control must pass`);
     } else {
       assert.equal(positiveFinding?.status, "passed", `${entry.id} valid control must pass: ${JSON.stringify(positiveFinding)}`);
     }
-    const projectedPositive = appRule(positive, entry.id);
-    assert.equal(projectedPositive.activation.status, "active", `${entry.id} must be active for the declared owner`);
-    assert.equal(projectedPositive.execution.status, "not-run");
+    if (entry.id.startsWith("TEST-")) {
+      const projectedPositive = appRule(positive, entry.id);
+      assert.equal(projectedPositive.activation.status, "active", `${entry.id} must be active for the declared owner`);
+      assert.equal(projectedPositive.execution.status, "not-run");
+    }
     const positiveInventory = inventoryFacts(positive, entry.positiveFile);
     if (entry.id === "TEST-026" || entry.id === "TEST-027") {
       assert.equal(positiveInventory?.assignedSuites?.length, 1, `${entry.id} positive file must have one primary suite`);
@@ -260,7 +278,7 @@ export async function verifyTestingStaticRuleMatrix({ testing, root, config }) {
       structuredClone(entry.negativeConfig ?? config));
     const negativeFinding = findingAt(negative, entry.id, entry.negativeFile);
     const negativeDiagnostics = diagnosticsAt(negative, entry.id, entry.negativeFile);
-    if (["TEST-008", "TEST-026", "TEST-027", "TEST-035", "TEST-036"].includes(entry.id)) {
+    if (DIAGNOSTIC_RULES.has(entry.id)) {
       assert.equal(negativeDiagnostics.length, 1, `${entry.id} semantic negative must emit one diagnostic: ${JSON.stringify(negativeDiagnostics)}`);
     } else {
       assert.equal(negativeFinding?.status, "violation", `${entry.id} semantic negative must be rejected: ${JSON.stringify(negativeFinding)}`);
@@ -291,11 +309,13 @@ export async function verifyTestingStaticRuleMatrix({ testing, root, config }) {
         assert.deepEqual(diagnostics[0].evidence, negativeDiagnostics[0].evidence,
           `${entry.id} warning control changed observed checker evidence`);
       }
-      const projected = appRule(report, entry.id);
-      assert.equal(projected.controls.enabled, control.enabled);
-      assert.equal(projected.controls.severity, control.config.severity);
-      assert.deepEqual(projected.controls.exceptions, control.config.exceptions);
-      assert.equal(projected.execution.status, "not-run");
+      if (entry.id.startsWith("TEST-")) {
+        const projected = appRule(report, entry.id);
+        assert.equal(projected.controls.enabled, control.enabled);
+        assert.equal(projected.controls.severity, control.config.severity);
+        assert.deepEqual(projected.controls.exceptions, control.config.exceptions);
+        assert.equal(projected.execution.status, "not-run");
+      }
       assertions.push(`${entry.id}:${control.name}`);
     }
     assertions.push(`${entry.id}:positive-and-semantic-negative`);

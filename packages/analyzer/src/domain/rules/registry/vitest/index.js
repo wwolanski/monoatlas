@@ -68,6 +68,9 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     ...(code === "VITEST-001" ? { details: [
       "The Node recognizer follows supported same-file helper calls and callback invocations, including observed async calls and subtests. Arbitrary imported wrappers and dynamic dispatch are outside the bounded static analysis.",
     ] } : {}),
+    ...(code === "VITEST-003" ? { details: [
+      "The Playwright recognizer can evaluate a guard separately for each test registered directly in a const for-of loop over an inline literal array. It follows primitive bindings and preceding local constants. Runtime values and unsupported control flow remain subject to the conditional assertion check.",
+    ] } : {}),
     ...(code === "VITEST-019" ? { details: [
       "Disabled or pending declarations violate this requirement. Conditional Node skip options defer the skip decision to runtime. Playwright supports conditional runtime annotations with an explicit reason. Actual skips and required variants remain subject to TEST-031 and test-gate evidence.",
     ] } : {}),

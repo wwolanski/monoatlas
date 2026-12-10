@@ -284,7 +284,7 @@ function unwrapStaticExpression(node) {
   return node;
 }
 
-function staticPrimitive(node) {
+function staticPrimitive(node, resolveIdentifier) {
   node = unwrapStaticExpression(node);
   if (!node) return { known: false };
   if (node.kind === ts.SyntaxKind.TrueKeyword) return { known: true, value: true };
@@ -295,8 +295,9 @@ function staticPrimitive(node) {
   if (ts.isBigIntLiteral(node)) {
     try { return { known: true, value: BigInt(node.text.replace(/n$/u, "")) }; } catch { return { known: false }; }
   }
+  if (ts.isIdentifier(node) && resolveIdentifier) return resolveIdentifier(node);
   if (ts.isPrefixUnaryExpression(node)) {
-    const operand = staticPrimitive(node.operand);
+    const operand = staticPrimitive(node.operand, resolveIdentifier);
     if (!operand.known) return operand;
     if (node.operator === ts.SyntaxKind.ExclamationToken) return { known: true, value: !operand.value };
     if (node.operator === ts.SyntaxKind.PlusToken && typeof operand.value !== "bigint") return { known: true, value: +operand.value };
@@ -304,15 +305,15 @@ function staticPrimitive(node) {
     return { known: false };
   }
   if (ts.isConditionalExpression(node)) {
-    const condition = staticPrimitive(node.condition);
-    return condition.known ? staticPrimitive(condition.value ? node.whenTrue : node.whenFalse) : { known: false };
+    const condition = staticPrimitive(node.condition, resolveIdentifier);
+    return condition.known ? staticPrimitive(condition.value ? node.whenTrue : node.whenFalse, resolveIdentifier) : { known: false };
   }
   if (!ts.isBinaryExpression(node)) return { known: false };
-  const left = staticPrimitive(node.left);
+  const left = staticPrimitive(node.left, resolveIdentifier);
   if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && left.known && !left.value) return left;
   if (node.operatorToken.kind === ts.SyntaxKind.BarBarToken && left.known && left.value) return left;
   if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken && left.known && left.value != null) return left;
-  const right = staticPrimitive(node.right);
+  const right = staticPrimitive(node.right, resolveIdentifier);
   if (!left.known || !right.known) return { known: false };
   switch (node.operatorToken.kind) {
     case ts.SyntaxKind.AmpersandAmpersandToken: return { known: true, value: left.value && right.value };
@@ -391,13 +392,91 @@ function objectParameterNames(fn, runner) {
   return names;
 }
 
-function hasAncestor(node, stop, predicate) {
-  let current = node.parent;
-  while (current && current !== stop) {
-    if (predicate(current)) return true;
-    current = current.parent;
+function registrationRow(pattern, entry) {
+  if (ts.isIdentifier(pattern)) {
+    const value = staticPrimitive(entry);
+    return value.known ? new Map([[pattern.text, value]]) : null;
   }
-  return false;
+  const object = unwrapStaticExpression(entry);
+  if (!ts.isObjectBindingPattern(pattern) || !ts.isObjectLiteralExpression(object)) return null;
+  const properties = new Map();
+  for (const property of object.properties) {
+    if (!ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name)) return null;
+    const key = staticObjectKey(property.name);
+    if (key === null || key === "__proto__") return null;
+    properties.set(key, staticPrimitive(property.initializer));
+  }
+  const bindings = new Map();
+  for (const binding of pattern.elements) {
+    if (binding.dotDotDotToken || binding.initializer || !ts.isIdentifier(binding.name) ||
+        binding.propertyName && ts.isComputedPropertyName(binding.propertyName)) return null;
+    const value = properties.get(staticObjectKey(binding.propertyName ?? binding.name));
+    if (!value?.known) return null;
+    bindings.set(binding.name.text, value);
+  }
+  return bindings;
+}
+
+function playwrightRegistrationVariants(test) {
+  const statement = test.parent;
+  if (!ts.isExpressionStatement(statement)) return null;
+  const body = statement.parent;
+  const loop = ts.isBlock(body) ? body.parent : body;
+  if (!ts.isForOfStatement(loop) || loop.awaitModifier ||
+      loop.statement !== (ts.isBlock(body) ? body : statement) ||
+      !ts.isVariableDeclarationList(loop.initializer) ||
+      !(loop.initializer.flags & ts.NodeFlags.Const) || loop.initializer.declarations.length !== 1) return null;
+  const array = unwrapStaticExpression(loop.expression);
+  if (!ts.isArrayLiteralExpression(array) || !array.elements.length) return null;
+  const variants = array.elements.map((entry) => registrationRow(loop.initializer.declarations[0].name, entry));
+  return variants.every(Boolean) ? { loop, variants } : null;
+}
+
+function registrationCondition(expression, { loop }, bindings) {
+  let usesVariant = false;
+  const resolveIdentifier = (node) => {
+    for (let scope = node.parent; scope !== loop; scope = scope.parent) {
+      if (ts.isBlock(scope)) {
+        const declaration = scope.statements.flatMap((statement) =>
+          ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const)
+            ? [...statement.declarationList.declarations] : []).find((entry) =>
+          ts.isIdentifier(entry.name) && entry.name.text === node.text);
+        if (declaration?.initializer && declaration.end < node.getStart()) {
+          return staticPrimitive(declaration.initializer, resolveIdentifier);
+        }
+      }
+      if ((ts.isBlock(scope) || ts.isFunctionLike(scope) || ts.isCatchClause(scope) ||
+          ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) &&
+          scopeDeclaresName(scope, node.text)) return { known: false };
+    }
+    const value = bindings.get(node.text);
+    usesVariant ||= Boolean(value);
+    return value ?? { known: false };
+  };
+  const result = staticPrimitive(expression, resolveIdentifier);
+  return usesVariant && result.known ? Boolean(result.value) : null;
+}
+
+function assertionBranches(node, callback, registration) {
+  let conditional = false;
+  const excluded = new Set();
+  for (let child = node; child.parent !== callback; child = child.parent) {
+    const branch = child.parent;
+    if (ts.isCaseClause(branch)) conditional = true;
+    if (!ts.isIfStatement(branch) && !ts.isConditionalExpression(branch)) continue;
+    const predicate = ts.isIfStatement(branch) ? branch.expression : branch.condition;
+    if (!registration || predicate === child) {
+      conditional = true;
+      continue;
+    }
+    const expected = child === (ts.isIfStatement(branch) ? branch.thenStatement : branch.whenTrue);
+    const decisions = registration.variants.map((bindings) => registrationCondition(predicate, registration, bindings));
+    if (decisions.includes(null)) conditional = true;
+    decisions.forEach((value, index) => {
+      if (value !== null && value !== expected) excluded.add(index);
+    });
+  }
+  return { conditional, excluded };
 }
 
 function containingBlock(node, callback) {
@@ -747,7 +826,8 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
       return LOCATION_METHODS.has(path.at(-1)) && (contextNames.has(path[0]) || rootNames.has(path[0]));
     };
     const deferredBindings = deferredPromiseBindings(callback, isBrowserOperation);
-    let assertionCount = 0;
+    const registration = runner === "playwright" ? playwrightRegistrationVariants(test) : null;
+    const variantsWithAssertions = new Set();
     const visit = (node) => {
       if (node !== callback && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node))) return;
       if (ts.isCallExpression(node)) {
@@ -766,9 +846,12 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
         const matcher = (isVitestExpect || isPlaywrightExpect) && EXPECT_MATCHER.test(path.at(-1) ?? "");
         const nodeAssertion = isAssertCall && !["test", "todo", "skip", "describe", "it"].includes(path.at(-1));
         if (matcher || nodeAssertion) {
-          assertionCount += 1;
-          const assertionId = hasAncestor(node, callback, (ancestor) => ts.isIfStatement(ancestor) || ts.isConditionalExpression(ancestor) || ts.isCaseClause(ancestor)) ? "VITEST-003" : null;
-          if (assertionId) found.push({ ruleId: assertionId, node, callback, kind: "conditional-assertion" });
+          const { conditional, excluded } = assertionBranches(node, callback, registration);
+          const variantCount = registration?.variants.length ?? 1;
+          for (let index = 0; index < variantCount; index += 1) {
+            if (!excluded.has(index)) variantsWithAssertions.add(index);
+          }
+          if (conditional) found.push({ ruleId: "VITEST-003", node, callback, kind: "conditional-assertion" });
           const asyncPlaywrightAssertion = isPlaywrightExpect &&
             (PLAYWRIGHT_ASYNC_MATCHERS.has(path.at(-1)) || path.some((part) => ["poll", "resolves", "rejects"].includes(part)));
           const asyncNodeAssertion = runner === "node-test" && ["rejects", "doesNotReject"].includes(path.at(-1));
@@ -796,7 +879,7 @@ function assertCalls(sourceFile, runner, testBinding, assertBinding) {
       ts.forEachChild(node, visit);
     };
     visit(callback.body);
-    if (assertionCount === 0 && (runner !== "node-test" ||
+    if (variantsWithAssertions.size < (registration?.variants.length ?? 1) && (runner !== "node-test" ||
         !helperHasAssertion(callback, helpers, assertBinding, { contextFunction: callback, observesReturn: true }))) {
       found.push({ ruleId: "VITEST-001", node: test, callback, kind: "missing-assertion" });
     }

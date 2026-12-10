@@ -145,6 +145,62 @@ describe("runner test quality recognition", () => {
     expect(diagnostics).toContain("VITEST-019");
   });
 
+  it("checks assertions in each statically selected Playwright registration variant", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      for (const stage of ['review', 'author'] as const) {
+        test(stage, ({ request }) => {
+          const moderation = stage === 'review';
+          if (moderation) expect(1).toBe(1);
+          else expect(2).toBe(2);
+          if (moderation && request) expect(3).toBe(3);
+        });
+      }
+      for (const { role: variant, valid } of [{ role: 'review', valid: true }, { role: 'author', valid: false }]) {
+        test(variant, () => {
+          valid ? expect(1).toBe(1) : expect(2).toBe(2);
+        });
+      }
+    `, "playwright");
+
+    expect(diagnostics).toEqual(["VITEST-003"]);
+  });
+
+  it("reports Playwright variants without assertions and keeps mutable or runtime guards conditional", () => {
+    const diagnostics = codes(`
+      import { test, expect } from '@playwright/test';
+      for (const stage of ['review', 'author']) {
+        test(stage, () => {
+          if (stage === 'review') expect(1).toBe(1);
+        });
+        test(stage + ' result', ({ request: stage }) => {
+          if (stage) expect(1).toBe(1);
+        });
+        test(stage + ' previous', async ({ request }) => {
+          let previous;
+          if (stage === 'review') previous = await request.get('/');
+          if (previous) expect(previous.ok()).toBe(true);
+          expect(stage).toBeDefined();
+        });
+      }
+      for (const stage of stagesFromEnvironment()) {
+        test(stage, () => {
+          if (stage === 'review') expect(1).toBe(1);
+        });
+      }
+    `, "playwright");
+
+    expect(diagnostics).toEqual(["VITEST-001", "VITEST-003", "VITEST-003", "VITEST-003"]);
+    expect(codes(`
+      import { test, expect } from '@playwright/test';
+      for (const stage of ['review', 'author']) {
+        test(stage, ({ request }) => {
+          if (request) expect(stage).toBeDefined();
+        });
+      }
+    `, "playwright", { ruleControls: { "VITEST-003": { enabled: false } } })).toEqual([]);
+  });
+
   it("treats a bound conditional Playwright skip with a reason as a runtime annotation, not a declaration", () => {
     const result = analyzeTestQuality({
       source: `

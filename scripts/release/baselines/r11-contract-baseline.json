@@ -31267,7 +31267,9 @@
       "certainty": "static-approximation",
       "defaultSeverity": "error",
       "description": "Keep assertions out of conditional branches.",
-      "details": [],
+      "details": [
+        "The Playwright recognizer can evaluate a guard separately for each test registered directly in a const for-of loop over an inline literal array. It follows primitive bindings and preceding local constants. Runtime values and unsupported control flow remain subject to the conditional assertion check."
+      ],
       "executors": [
         {
           "file": "src/infrastructure/eslint/vitest-eslint-config.js",
