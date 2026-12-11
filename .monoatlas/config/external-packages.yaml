@@ -2,6 +2,87 @@
   version: 1.3.2
   entries:
     .: &browser-runtime { capabilities: [ browser ], kind: runtime }
+"@iconify-icons/vscode-icons":
+  version: 1.2.29
+  entries:
+    ./default-file.js: *browser-runtime
+    ./default-folder.js: *browser-runtime
+    ./file-type-config.js: *browser-runtime
+    ./file-type-css.js: *browser-runtime
+    ./file-type-docker.js: *browser-runtime
+    ./file-type-eslint.js: *browser-runtime
+    ./file-type-git.js: *browser-runtime
+    ./file-type-go.js: *browser-runtime
+    ./file-type-graphql.js: *browser-runtime
+    ./file-type-html.js: *browser-runtime
+    ./file-type-image.js: *browser-runtime
+    ./file-type-java.js: *browser-runtime
+    ./file-type-js.js: *browser-runtime
+    ./file-type-json-schema.js: *browser-runtime
+    ./file-type-json.js: *browser-runtime
+    ./file-type-less.js: *browser-runtime
+    ./file-type-license.js: *browser-runtime
+    ./file-type-log.js: *browser-runtime
+    ./file-type-markdown.js: *browser-runtime
+    ./file-type-mdx.js: *browser-runtime
+    ./file-type-npm.js: *browser-runtime
+    ./file-type-playwright.js: *browser-runtime
+    ./file-type-prettier.js: *browser-runtime
+    ./file-type-python.js: *browser-runtime
+    ./file-type-reactjs.js: *browser-runtime
+    ./file-type-reactts.js: *browser-runtime
+    ./file-type-rust.js: *browser-runtime
+    ./file-type-sass.js: *browser-runtime
+    ./file-type-scss.js: *browser-runtime
+    ./file-type-shell.js: *browser-runtime
+    ./file-type-sql.js: *browser-runtime
+    ./file-type-text.js: *browser-runtime
+    ./file-type-toml.js: *browser-runtime
+    ./file-type-typescript.js: *browser-runtime
+    ./file-type-typescriptdef.js: *browser-runtime
+    ./file-type-vite.js: *browser-runtime
+    ./file-type-vitest.js: *browser-runtime
+    ./file-type-xml.js: *browser-runtime
+    ./file-type-yaml.js: *browser-runtime
+    ./folder-type-api.js: *browser-runtime
+    ./folder-type-app.js: *browser-runtime
+    ./folder-type-asset.js: *browser-runtime
+    ./folder-type-blueprint.js: *browser-runtime
+    ./folder-type-cli.js: *browser-runtime
+    ./folder-type-client.js: *browser-runtime
+    ./folder-type-common.js: *browser-runtime
+    ./folder-type-component.js: *browser-runtime
+    ./folder-type-config.js: *browser-runtime
+    ./folder-type-controller.js: *browser-runtime
+    ./folder-type-db.js: *browser-runtime
+    ./folder-type-docs.js: *browser-runtime
+    ./folder-type-e2e.js: *browser-runtime
+    ./folder-type-flow.js: *browser-runtime
+    ./folder-type-helper.js: *browser-runtime
+    ./folder-type-hook.js: *browser-runtime
+    ./folder-type-interfaces.js: *browser-runtime
+    ./folder-type-library.js: *browser-runtime
+    ./folder-type-log.js: *browser-runtime
+    ./folder-type-middleware.js: *browser-runtime
+    ./folder-type-mock.js: *browser-runtime
+    ./folder-type-model.js: *browser-runtime
+    ./folder-type-module.js: *browser-runtime
+    ./folder-type-package.js: *browser-runtime
+    ./folder-type-plugin.js: *browser-runtime
+    ./folder-type-private.js: *browser-runtime
+    ./folder-type-public.js: *browser-runtime
+    ./folder-type-route.js: *browser-runtime
+    ./folder-type-script.js: *browser-runtime
+    ./folder-type-server.js: *browser-runtime
+    ./folder-type-services.js: *browser-runtime
+    ./folder-type-shared.js: *browser-runtime
+    ./folder-type-src.js: *browser-runtime
+    ./folder-type-style.js: *browser-runtime
+    ./folder-type-template.js: *browser-runtime
+    ./folder-type-test.js: *browser-runtime
+    ./folder-type-tools.js: *browser-runtime
+    ./folder-type-typings.js: *browser-runtime
+    ./folder-type-view.js: *browser-runtime
 "@radix-ui/themes":
   version: 3.3.0
   entries:

@@ -65,7 +65,7 @@
   code: "import(moduleUrl(wiredCompositionSource))"
   reason: "Execute generated seed modules from data URLs within the test fixture."
 - path: scripts/acceptance/analysis-scaling.mjs
-  line: 231
+  line: 313
   column: 39
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: &installed-consumer "Load the installed package or generated fixture from the temporary acceptance consumer."
@@ -160,17 +160,17 @@
   code: "import(pathToFileURL(path.join(repository,\n    \"packages/analyzer/src/public/architecture.js\")).href)"
   reason: &checkout-architecture "Load the checkout architecture facade to construct the test input compared with the installed consumer."
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 560
+  line: 577
   column: 26
   code: "import(pathToFileURL(installed.analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 561
+  line: 578
   column: 30
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/monorepo-changes.mjs
-  line: 559
+  line: 576
   column: 27
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
@@ -195,7 +195,7 @@
   code: "import(pathToFileURL(consumerRequire.resolve(\"eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/ports-and-adapters.mjs
-  line: 224
+  line: 229
   column: 38
   code: "import(pathToFileURL(\n    consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
@@ -225,47 +225,47 @@
   code: "import(pathToFileURL(\n    path.join(repository, \"packages/analyzer/src/public/architecture.js\")).href)"
   reason: *checkout-architecture
 - path: scripts/acceptance/react.mjs
-  line: 219
-  column: 40
+  line: 234
+  column: 36
   code: "import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 66
+  line: 67
   column: 33
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/architecture\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 216
+  line: 231
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 217
+  line: 232
   column: 29
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/eslint\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/react.mjs
-  line: 218
+  line: 233
   column: 31
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/registry\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/readiness-pilot.mjs
-  line: 158
+  line: 159
   column: 38
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/readiness-pilot.mjs
-  line: 323
+  line: 324
   column: 27
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-model.mjs
-  line: 232
+  line: 244
   column: 30
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/repository-model.mjs
-  line: 308
+  line: 320
   column: 34
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer/config\")).href)"
   reason: *installed-consumer
@@ -275,27 +275,27 @@
   code: "import(pathToFileURL(architecture).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 125
+  line: 130
   column: 46
   code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-architecture.mjs
-  line: 311
+  line: 342
   column: 39
   code: "import(pathToFileURL(consumerRequire.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 744
+  line: 1013
   column: 26
   code: "import(pathToFileURL(analyzerEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 741
+  line: 1010
   column: 33
   code: "import(pathToFileURL(installed.architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/server-runtime.mjs
-  line: 742
+  line: 1011
   column: 30
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
@@ -325,27 +325,17 @@
   code: "import(pathToFileURL(installedRequire.resolve(\"@monoatlas/analyzer\")).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 234
+  line: 222
   column: 30
-  code: "import(pathToFileURL(installed.architectureEntry).href)"
+  code: "import(pathToFileURL(architectureEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 266
-  column: 30
-  code: "import(pathToFileURL(installed.architectureEntry).href)"
-  reason: *installed-consumer
-- path: scripts/acceptance/system-runtime.mjs
-  line: 1444
-  column: 32
-  code: "import(pathToFileURL(installed.architectureEntry).href)"
-  reason: *installed-consumer
-- path: scripts/acceptance/system-runtime.mjs
-  line: 235
+  line: 239
   column: 27
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
 - path: scripts/acceptance/system-runtime.mjs
-  line: 1445
+  line: 1523
   column: 29
   code: "import(pathToFileURL(installed.workspaceEntry).href)"
   reason: *installed-consumer
@@ -410,7 +400,7 @@
   code: "import(kind === \"import\" ? `@monoatlas/analyzer${argument}` : \"@monoatlas/analyzer\")"
   reason: "Select an analyzer public subpath at runtime to benchmark each package entrypoint."
 - path: scripts/restructuring/inventory.mjs
-  line: 66
+  line: 64
   column: 33
   code: "import(pathToFileURL(path.join(source, \"..\", file)).href)"
   reason: "Load each runtime file named by the analyzer export map to record the public entrypoint inventory."
