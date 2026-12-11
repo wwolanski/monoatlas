@@ -13,6 +13,7 @@ architecture:
   decisions:
     global-style-organization: single-file
     use-case-organization: flat
+    ports-and-adapters-layout: null
     http-client: shared
     api-operations: null
     api-contracts: null
@@ -53,6 +54,7 @@ architecture:
     architecture-explorer:
       decisions:
         use-case-organization: flat
+        ports-and-adapters-layout: null
         api-operations: null
         api-contracts: null
         state-selectors: null
@@ -86,6 +88,7 @@ architecture:
     contract-changes: &local-ui-feature
       decisions:
         use-case-organization: flat
+        ports-and-adapters-layout: null
         api-operations: null
         api-contracts: null
         state-selectors: null
@@ -118,6 +121,7 @@ architecture:
     operations:
       decisions:
         use-case-organization: flat
+        ports-and-adapters-layout: null
         api-operations: flat
         api-contracts: colocated
         state-selectors: null
@@ -151,6 +155,7 @@ architecture:
     seed-design:
       decisions:
         use-case-organization: flat
+        ports-and-adapters-layout: null
         api-operations: null
         api-contracts: null
         state-selectors: directory
