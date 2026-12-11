@@ -155,7 +155,7 @@ export const compositionPortBindings = defineMessage({
   tags: ["architecture", "boundaries", "ports-and-adapters", "composition"],
   details: [
     "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
-    "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs.",
+    "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs, including intersections that explicitly name the required port.",
     "A recognized missing or mismatched binding is a violation. Configured exports and bindings that cannot be traced produce a warning and unknown coverage. Static source evidence does not establish runtime reachability or behavior.",
   ],
   configuration: {

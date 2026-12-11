@@ -839,6 +839,47 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.compositionEntries.map(({ name }) => name)).not.toContain("assemble");
   });
 
+  it("traces the requested outbound port through an explicitly typed forwarded intersection", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const contracts = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderStore { save(): void }
+      export interface ArchiveStore { save(): void }
+    `);
+    const operation = write(root, `${base}/application/save-order.ts`, `
+      import type { OrderStore } from "./ports/order-port.js";
+      export function saveOrder(store: OrderStore) { return store.save(); }
+    `);
+    const options = write(root, `${base}/composition/options.ts`, `
+      import type { ArchiveStore, OrderStore } from "../application/ports/order-port.js";
+      export type Options = { store: ArchiveStore & OrderStore };
+    `);
+    const composition = write(root, `${base}/composition/setup.ts`, `
+      import type { ArchiveStore, OrderStore } from "../application/ports/order-port.js";
+      import { saveOrder } from "../application/save-order.js";
+      import type { Options } from "./options.js";
+      export const fromField = (options: Options) => saveOrder(options.store);
+      export const fromParameter = (store: OrderStore & { readonly id: string }) => saveOrder(store);
+      export const wrongPort = (store: ArchiveStore & { readonly id: string }) => saveOrder(store);
+      export const union = (store: OrderStore | ArchiveStore) => saveOrder(store);
+      export const erased = (store: OrderStore & (ArchiveStore & any)) => saveOrder(store);
+    `);
+    const graph = collectPortAdapterFacts({
+      root, settings: settings(root), references: [{ nodes: references("orders") }],
+      files: [contracts, operation, options, composition],
+    });
+
+    expect(graph.bindings.map(({ entries, status }) => [entries[0], status])).toEqual([
+      ["fromField", "bound"], ["fromParameter", "bound"],
+      ["wrongPort", "unknown"], ["union", "unknown"], ["erased", "unknown"],
+    ]);
+    for (const binding of graph.bindings.filter(({ status }) => status === "bound")) {
+      expect(binding.candidates).toEqual([
+        expect.objectContaining({ kind: "forwarded", symbolId: expect.stringMatching(/#OrderStore$/) }),
+      ]);
+    }
+  });
+
   it("recognizes direct TanStack Query mutation bindings in a user-named composition file", () => {
     const root = repository();
     const application = write(root, "src/features/orders/application/change-order.ts", `

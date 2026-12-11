@@ -220,12 +220,33 @@ function queryMutationApplication(collector, module, call, owner) {
   return entryId?.startsWith(`${owner}::`) ? { applicationCall, entryId } : null;
 }
 
-function explicitPort(collector, module, type, owner, seen = new Set()) {
+const matchesPort = (port, expected) => port?.portId === expected.portId && port.member === expected.member;
+
+function intersectionComponents(type) {
+  while (ts.isParenthesizedTypeNode(type)) type = type.type;
+  return ts.isIntersectionTypeNode(type) ? type.types.flatMap(intersectionComponents) : [type];
+}
+
+function explicitPort(collector, module, type, owner, options = {}) {
   if (!type) return null;
-  if (ts.isParenthesizedTypeNode(type)) return explicitPort(collector, module, type.type, owner, seen);
+  const { seen = new Set(), expected } = options;
+  if (ts.isParenthesizedTypeNode(type)) return explicitPort(collector, module, type.type, owner, options);
+  if (ts.isIntersectionTypeNode(type)) {
+    // A forwarded value may provide more than one port. Match the requested slot
+    // without treating the intersection as one named port in other declarations.
+    if (!expected) return null;
+    const parts = intersectionComponents(type);
+    if (parts.some((part) => part.kind === ts.SyntaxKind.AnyKeyword || part.kind === ts.SyntaxKind.NeverKeyword)) return null;
+    for (const part of parts) {
+      const port = explicitPort(collector, module, part, owner, options);
+      if (matchesPort(port, expected)) return port;
+    }
+    return null;
+  }
   if (ts.isIndexedAccessTypeNode(type) && ts.isLiteralTypeNode(type.indexType) &&
       ts.isStringLiteral(type.indexType.literal) && collector.indexedAccessOperation(module.file, type) === true) {
-    const port = explicitPort(collector, module, type.objectType, owner, seen);
+    const port = explicitPort(collector, module, type.objectType, owner,
+      expected ? { ...options, expected: { portId: expected.portId } } : options);
     return port && { ...port, member: type.indexType.literal.text };
   }
   if (ts.isImportTypeNode(type)) {
@@ -239,7 +260,7 @@ function explicitPort(collector, module, type, owner, seen = new Set()) {
     const [base, keys] = type.typeArguments;
     const members = ts.isUnionTypeNode(keys) ? keys.types : [keys];
     if (members.every((key) => ts.isLiteralTypeNode(key) && ts.isStringLiteral(key.literal))) {
-      return explicitPort(collector, module, base, owner, seen);
+      return explicitPort(collector, module, base, owner, options);
     }
     return null;
   }
@@ -247,15 +268,17 @@ function explicitPort(collector, module, type, owner, seen = new Set()) {
   if (origin.status !== "resolved") return null;
   if (collector.isPortTarget(origin.file, origin.declaration, owner).isPort) {
     const { targets, unresolved } = localPortTargets(collector, module, [type], owner);
-    return !unresolved && targets.length === 1 ? { portId: targets[0].symbol.id } : null;
+    const port = !unresolved && targets.length === 1 ? { portId: targets[0].symbol.id } : null;
+    if (!expected || matchesPort(port, expected)) return port;
   }
   if (!ts.isTypeAliasDeclaration(origin.declaration)) return null;
   const marker = `${origin.file}#${origin.name}`;
   if (seen.has(marker)) return null;
-  return explicitPort(collector, collector.loadFile(origin.file), origin.declaration.type, owner, new Set(seen).add(marker));
+  return explicitPort(collector, collector.loadFile(origin.file), origin.declaration.type, owner,
+    { ...options, seen: new Set(seen).add(marker) });
 }
 
-function dependencyPortFields(collector, module, typeNodes, owner) {
+function dependencyPortFields(collector, module, typeNodes, owner, options) {
   const fields = new Map();
   const seen = new Set();
   const addProperties = (currentModule, members) => {
@@ -263,7 +286,7 @@ function dependencyPortFields(collector, module, typeNodes, owner) {
       if (!ts.isPropertySignature(member) || !member.type) continue;
       const name = staticName(member.name);
       if (!name) continue;
-      const port = explicitPort(collector, currentModule, member.type, owner);
+      const port = explicitPort(collector, currentModule, member.type, owner, options);
       const existing = fields.get(name);
       const optional = Boolean(member.questionToken);
       if (fields.has(name) && (!existing || !port || existing.portId !== port.portId ||
@@ -542,7 +565,7 @@ function objectPropertyValues(expression, name, module, seen = new Set()) {
   return values;
 }
 
-function forwardedPort(collector, module, node, owner, includeOptional) {
+function forwardedPort(collector, module, node, owner, includeOptional, expected) {
   const reference = ts.isPropertyAccessExpression(node) && !node.questionDotToken ? node.expression : node;
   if (!ts.isIdentifier(reference)) return null;
   const parameter = lexicalBinding(module, reference);
@@ -550,8 +573,8 @@ function forwardedPort(collector, module, node, owner, includeOptional) {
       parameter.initializer || parameter.questionToken && !includeOptional) return null;
   const containing = enclosingFunction(parameter);
   if (!containing || assignmentNames(containing).has(reference.text)) return null;
-  if (node === reference) return explicitPort(collector, module, parameter.type, owner);
-  return dependencyPortFields(collector, module, [parameter.type], owner)
+  if (node === reference) return explicitPort(collector, module, parameter.type, owner, { expected });
+  return dependencyPortFields(collector, module, [parameter.type], owner, { expected })
     .find((field) => field.name === node.name.text && (includeOptional || !field.optional)) ?? null;
 }
 
@@ -670,8 +693,8 @@ function compositionValueEvidence(collector, module, expression, points, slot, o
       }));
   }
   if (absentValue(module, node)) return [{ status: "missing" }];
-  const forwarded = forwardedPort(collector, module, node, owner, options.includeOptional);
-  if (forwarded?.portId === slot.portId && forwarded.member === slot.member) {
+  const forwarded = forwardedPort(collector, module, node, owner, options.includeOptional, slot);
+  if (matchesPort(forwarded, slot)) {
     return [{ status: "bound", candidate: { kind: "forwarded", symbolId: forwarded.portId,
       location: collector.location(module.file, node) } }];
   }

@@ -532,6 +532,17 @@ export function wirePayments(payment: PaymentPort): PaymentPort { return payment
   const paymentPublicEntry = write(`${payments}/index.ts`, `export { buildCharge } from "./application/charge.js";
 export { wirePayments } from "./composition/runtime.js";
 `);
+  const paymentSetup = write(`${payments}/composition/setup-payments.ts`, `import { buildCharge } from "../application/charge.js";
+import type { PaymentPort } from "../application/ports/out/payment-port.js";
+export function setupPayments(options: { payment: PaymentPort & { readonly region: string } }) {
+  return buildCharge(options.payment);
+}
+`);
+  saveConfig((config) => {
+    config.tooling.rules["BOUNDARY-063"] = {
+      enabled: true, severity: null, exceptions: [], options: { entries: [{ file: paymentSetup, export: "setupPayments" }] },
+    };
+  });
   write(`${payments}/application/reconciliation.ts`, `import type { CancelPort, InspectChargePort, ListChargesPort } from "./ports/in/charge-port.js";
 export function createCancellation() {
   const cancel: CancelPort = async () => {};
@@ -542,6 +553,13 @@ export function createInspection() {
 }
 `);
   const openContracts = command(["repo"], 1);
+  assert.deepEqual(diagnosticsAt(openContracts, paymentSetup).filter(({ ruleId }) => ruleId === "BOUNDARY-063"), []);
+  assert.ok(openContracts.execution.records.some(({ ruleId, status, scope }) =>
+    ruleId === "BOUNDARY-063" && status === "completed" && scope.coverage === "observed" && scope.paths.includes(paymentSetup)));
+  const binding = command(["context", "--symbol", "setupPayments"]).portsAndAdapters.bindings
+    .find(({ entries }) => entries?.includes("setupPayments"));
+  assert.equal(binding?.status, "bound");
+  assert.ok(binding.candidates.some(({ kind, symbolId }) => kind === "forwarded" && symbolId.endsWith("#PaymentPort")));
   const missingRefund = diagnosticsAt(openContracts, chargePort).find(({ ruleId }) => ruleId === "API-011");
   assert.match(missingRefund?.message ?? "", /ChargePort\['refund'\]/);
   assert.equal(diagnosticsAt(openContracts, chargePort).filter(({ ruleId }) => ruleId === "API-011").length, 1);
