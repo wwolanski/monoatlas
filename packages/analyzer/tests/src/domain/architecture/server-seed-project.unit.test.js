@@ -18,6 +18,7 @@ describe("server seed project renderer", () => {
     expect(project.entries).toContainEqual(expect.objectContaining({ kind: "directory", path: "server", technical: true }));
     expect(project.entries.every((entry) => entry.technical && entry.reason?.message)).toBe(true);
     expect(contentAt(project, ".repoatlas/AGENTS.md")).toContain("npm exec --no -- repoatlas check");
+    expect(contentAt(project, ".gitignore")).toContain("# Keep source ports and adapters in the CodeGraph index.\n!**/application/ports/out/\n!**/infrastructure/adapters/out/");
     const rootManifest = JSON.parse(contentAt(project, "package.json"));
     const serverManifest = JSON.parse(contentAt(project, "server/package.json"));
     const baseTsconfig = JSON.parse(contentAt(project, "server/tsconfig.json"));

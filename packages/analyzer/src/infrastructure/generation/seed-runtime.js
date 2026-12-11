@@ -1,5 +1,6 @@
 import { resolveClientApplication } from "#src/domain/architecture/applications.js";
 import { clientTestingCatalog } from "#src/domain/architecture/client-testing.js";
+import { CODEGRAPH_GITIGNORE_LINES } from "#src/domain/architecture/codegraph-source-index.js";
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
 import { collectLibraryIntegrationDependencies, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import catalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
@@ -213,7 +214,7 @@ test("renders the React application", async ({ page }) => {
     ".repoatlas/config.yaml": authoredRepositoryConfigJson(repositoryConfig),
     "package.json": json(manifest),
     ".repoatlas/knip.json": json(knip),
-    ".gitignore": "node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n",
+    ".gitignore": `node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n\n${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`,
     "index.html": `<!doctype html>
 <html lang="en">
   <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>RepoAtlas React project</title></head>

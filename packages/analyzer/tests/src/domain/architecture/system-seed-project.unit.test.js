@@ -72,6 +72,9 @@ describe("full system seed", () => {
     expect(project.config.system).not.toHaveProperty("scaffolding");
     expect(JSON.parse(files.get("apps/api/package.json")).scripts.postbuild).toBe("npm run openapi:export");
     expect(files.get(".gitignore")).toContain("/apps/api/openapi.json");
+    expect(files.get(".gitignore")).toContain("# Keep source ports and adapters in the CodeGraph index.");
+    expect(files.get(".gitignore")).toContain("!**/application/ports/out/");
+    expect(files.get(".gitignore")).toContain("!**/infrastructure/adapters/out/");
     expect(project.config.system.authentication.applications.api.active).toBe(false);
     expect(project.config.applications.api.architecture.extensions.http.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
     const defaultOptions = projectSystemSeedDesign(project.design).applications.api.architecture.fastify.options;

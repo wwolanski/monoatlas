@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { CODEGRAPH_GITIGNORE_PATH } from "#src/domain/architecture/codegraph-source-index.js";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
@@ -97,7 +98,7 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 
   const byPath = new Map();
-  const technicalRootFiles = new Set(["package.json", ".repoatlas/config.yaml", ".repoatlas/knip.json", ".repoatlas/AGENTS.md"]);
+  const technicalRootFiles = new Set(["package.json", ".repoatlas/config.yaml", ".repoatlas/knip.json", ".repoatlas/AGENTS.md", CODEGRAPH_GITIGNORE_PATH]);
   for (const entry of rendered.entries) {
     if (!entry || typeof entry !== "object" || entry.kind !== "file" || typeof entry.path !== "string" || typeof entry.content !== "string") {
       throw new TypeError("Server runtime entries must be files with normalized paths and string content.");

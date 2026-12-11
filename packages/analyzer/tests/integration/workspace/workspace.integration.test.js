@@ -159,6 +159,10 @@ describe("repository custom-rules scaffold", () => {
     ).toEqual({ private: true, type: "module" });
     expect(fs.readFileSync(path.join(first.directory, "config.yaml"), "utf8"))
       .toMatch(/QUALITY-001[":]+[\s\S]*severity: warning[\s\S]*maxLines: 999[\s\S]*exceptions:/);
+    const generatedGitignore = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
+    expect(generatedGitignore).toContain("# Keep source ports and adapters in the CodeGraph index.");
+    expect(generatedGitignore).toContain("!**/application/ports/out/");
+    expect(generatedGitignore).toContain("!**/infrastructure/adapters/out/");
     expect(loadConfig(root).tooling.paths).toMatchObject({
       source: ".",
       features: null,
@@ -231,6 +235,37 @@ describe("repository custom-rules scaffold", () => {
       path.join(root, CUSTOM_RULES_DIR, "config.yaml"),
     );
     expect(loadConfig(root).tooling.rules).toEqual({});
+  });
+
+  it("adds the CodeGraph patterns to an existing gitignore without losing its contents", () => {
+    const root = createTemporaryRoot("repoatlas-codegraph-gitignore-");
+    const initial = "node_modules/\r\n# Existing repository rule\r\ncustom-cache/\r\n!**/application/ports/out/\r\n";
+    fs.writeFileSync(path.join(root, ".gitignore"), initial);
+
+    const scaffold = ensureCustomRulesScaffold(root);
+    const actual = fs.readFileSync(path.join(root, ".gitignore"), "utf8");
+
+    expect(actual.startsWith(initial)).toBe(true);
+    expect(actual).toContain("# Existing repository rule\r\ncustom-cache/\r\n");
+    expect(actual).toContain("# Keep source ports and adapters in the CodeGraph index.\r\n");
+    expect(actual).toContain("!**/application/ports/out/\r\n");
+    expect(actual).toContain("!**/infrastructure/adapters/out/\r\n");
+    expect(scaffold.updated).toContain(".gitignore");
+
+    const second = ensureCustomRulesScaffold(root);
+    expect(second.updated).toEqual([]);
+    expect(fs.readFileSync(path.join(root, ".gitignore"), "utf8")).toBe(actual);
+  });
+
+  it("leaves complete CodeGraph opt-ins without a comment untouched", () => {
+    const root = createTemporaryRoot("repoatlas-codegraph-existing-");
+    const initial = "custom-cache/\n!**/application/ports/out/\n!**/infrastructure/adapters/out/\n";
+    fs.writeFileSync(path.join(root, ".gitignore"), initial);
+
+    const scaffold = ensureCustomRulesScaffold(root);
+
+    expect(scaffold.updated).toEqual([]);
+    expect(fs.readFileSync(path.join(root, ".gitignore"), "utf8")).toBe(initial);
   });
 
   it("detects existing optional directories and creates its own TypeScript project", () => {

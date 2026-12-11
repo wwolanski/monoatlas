@@ -1,4 +1,5 @@
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { CODEGRAPH_GITIGNORE_LINES } from "#src/domain/architecture/codegraph-source-index.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
@@ -286,6 +287,7 @@ export function composeRepositorySeed({ config, owners }) {
   const projected = [];
   const knipConfigs = [];
   const typeConfigs = [];
+  const codeGraphIgnoreLines = new Set(CODEGRAPH_GITIGNORE_LINES);
   const ignores = new Set(["node_modules/", "dist/", "coverage/", "test-results/", "playwright-report/", ".repoatlas/plans/", ".repoatlas/transactions/"]);
   const manifests = [];
   for (const owner of owners) {
@@ -294,7 +296,7 @@ export function composeRepositorySeed({ config, owners }) {
       result = makeClientEntries(owner, owner.entries);
       knipConfigs.push(...result.knipConfigs);
       typeConfigs.push(...result.typeConfigs);
-      result.ignores.forEach((line) => { if (line.trim()) ignores.add(line); });
+      result.ignores.forEach((line) => { if (line.trim() && !codeGraphIgnoreLines.has(line)) ignores.add(line); });
     } else if (owner.kind === "server") {
       result = { entries: [], knipConfigs: [], typeConfigs: [], ignores: [] };
       for (const entry of owner.entries) {
@@ -314,7 +316,10 @@ export function composeRepositorySeed({ config, owners }) {
 
     for (const entry of result.entries) {
       if (config.system && (entry.path === owner.root + "/README.md" || entry.path === ".repoatlas/README.md")) continue;
-      if (entry.path === ".gitignore") { entry.content.split(/\r?\n/).filter(Boolean).forEach((line) => ignores.add(line)); continue; }
+      if (entry.path === ".gitignore") {
+        entry.content.split(/\r?\n/).filter((line) => line && !codeGraphIgnoreLines.has(line)).forEach((line) => ignores.add(line));
+        continue;
+      }
       if (entry.path.endsWith("/package.json")) manifests.push(parseJson(entry.content, entry.path));
       projected.push(entry);
     }
@@ -363,7 +368,10 @@ export function composeRepositorySeed({ config, owners }) {
     "Deterministic root workspace manifest composed from the declared owners."));
   projected.push(entryFor("README.md", development?.readme ?? "# RepoAtlas repository seed\n\nGenerated from the complete explicit RepoAtlas repository design.\n\nInstall dependencies from the repository root with npm install. Run the scripts declared by each workspace package or use the generated root workspace scripts.\n\n`repoatlas check` runs the enabled repository checks. Other commands are listed in the [CLI reference](.repoatlas/AGENTS.md).\n",
     allOwners, "repository-root-readme", "Repository overview for the composed workspace.", false));
-  projected.push(entryFor(".gitignore", [...ignores].sort(lexical).join("\n") + "\n", allOwners, "repository-root-gitignore",
+  const gitignoreLines = [...ignores].sort(lexical);
+  if (gitignoreLines.length) gitignoreLines.push("");
+  gitignoreLines.push(...CODEGRAPH_GITIGNORE_LINES);
+  projected.push(entryFor(".gitignore", gitignoreLines.join("\n") + "\n", allOwners, "repository-root-gitignore",
     "Union of generated ignore entries from the rendered workspaces."));
   const knipPath = config.tooling.tools?.knip?.config || ".repoatlas/knip.json";
   const typescriptPath = config.tooling.paths?.tsconfig || ".repoatlas/tsconfig.json";

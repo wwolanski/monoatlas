@@ -1,3 +1,4 @@
+import { CODEGRAPH_GITIGNORE_LINES } from "#src/domain/architecture/codegraph-source-index.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/domain/architecture/consumer-typescript.js";
 import { generatedServerPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { materializeRepositoryConfig, materializeRepositoryTooling, projectRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
@@ -1011,6 +1012,7 @@ export function createServerRuntime(design, architecture) {
   const registrations = httpRegistrationPaths.includes(defaultRegistrations)
     ? `${architecture.directories.assembly}/register-application-http.ts` : defaultRegistrations;
   const entries = [
+    generatedEntry(".gitignore", `${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`),
     generatedEntry("package.json", json(rootManifest(design, packageName, architecture))),
     generatedEntry(".repoatlas/config.yaml", authoredRepositoryConfigJson(serverConfig(design, architecture, manifest.dependencies))),
     generatedEntry(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),

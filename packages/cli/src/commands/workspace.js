@@ -62,6 +62,9 @@ function describeInitialization(scaffold, repositoryRoot) {
       "Updated the old generated no-op .repoatlas/index.js; custom files were not overwritten.",
     );
   }
+  if (scaffold.updated?.includes(".gitignore")) {
+    messages.push("Added CodeGraph source indexing opt-ins to .gitignore.");
+  }
   if (scaffold.layout.packages) {
     messages.push(`Detected shared package scope: ${scaffold.layout.packages}.`);
   }

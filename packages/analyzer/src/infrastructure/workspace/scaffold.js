@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { CODEGRAPH_GITIGNORE_COMMENT, CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/domain/architecture/codegraph-source-index.js";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
 import { REPOSITORY_AGENT_GUIDE } from "#src/infrastructure/generation/agent-guide.js";
 import { createScaffoldConfig, createScaffoldEslintTsconfig, createScaffoldTsconfig, isLegacyScaffoldTsconfig } from "#src/infrastructure/generation/discovered-tooling.js";
+import { readCodeGraphGitignore } from "#src/infrastructure/repository/checks/codegraph-source-index.js";
 import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository/module-public-api.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
@@ -306,6 +308,26 @@ function writeMissingFile(filePath, contents) {
   }
 }
 
+function ensureCodeGraphGitignore(repositoryRoot) {
+  const filePath = path.join(repositoryRoot, CODEGRAPH_GITIGNORE_PATH);
+  const contents = readCodeGraphGitignore(repositoryRoot);
+  const missing = missingCodeGraphPatterns(contents);
+  if (missing.length === 0) return false;
+
+  const newline = contents?.includes("\r\n") ? "\r\n" : "\n";
+  const hasComment = contents?.split(/\r?\n/).includes(CODEGRAPH_GITIGNORE_COMMENT) ?? false;
+  const prefix = contents ? (contents.endsWith("\n") ? newline : `${newline}${newline}`) : "";
+  const additions = [
+    ...(hasComment ? [] : [CODEGRAPH_GITIGNORE_COMMENT]),
+    ...missing.map(({ pattern }) => pattern),
+  ];
+  fs.appendFileSync(filePath, `${prefix}${additions.join(newline)}${newline}`, {
+    encoding: "utf8",
+    flag: fs.constants.O_APPEND | fs.constants.O_CREAT | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0),
+  });
+  return true;
+}
+
 export function ensureCustomRulesScaffold(
   root = process.cwd(),
   { installScripts = false } = {},
@@ -339,6 +361,7 @@ export function ensureCustomRulesScaffold(
       created.push(SYNC_STATE_FILE);
     }
   }
+  if (ensureCodeGraphGitignore(repositoryRoot)) updated.push(CODEGRAPH_GITIGNORE_PATH);
   const packageScript = installScripts
     ? installFrontendCheckScript(repositoryRoot, layout)
     : null;

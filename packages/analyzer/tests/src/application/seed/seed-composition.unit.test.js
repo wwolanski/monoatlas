@@ -59,8 +59,13 @@ describe("seed application composition", () => {
     const project = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const entries = project.entries.filter((entry) => entry.kind === "file");
     const extension = entries.filter((entry) => entry.path === ".repoatlas/index.js");
+    const gitignore = entries.find((entry) => entry.path === ".gitignore").content;
 
     expect(extension).toHaveLength(1);
+    expect(gitignore).toContain("# Keep source ports and adapters in the CodeGraph index.");
+    expect(gitignore).toContain("!**/application/ports/out/");
+    expect(gitignore).toContain("!**/infrastructure/adapters/out/");
+    expect(gitignore).toMatch(/# Keep source ports and adapters in the CodeGraph index\.\n!\*\*\/application\/ports\/out\/\n!\*\*\/infrastructure\/adapters\/out\//);
     expect(extension[0].repositoryOwners).toContainEqual({
       kind: "application", id: "client", workspaceId: "client",
     });
