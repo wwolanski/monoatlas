@@ -17,7 +17,7 @@ owners:
     management: managed
     reason: null
   - owner: package:cli
-    sourceRoots: [ src ]
+    sourceRoots: [ src, bin ]
     testRoot: tests
     management: managed
     reason: null

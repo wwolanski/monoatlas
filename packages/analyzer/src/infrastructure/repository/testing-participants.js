@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -112,9 +113,13 @@ function workspaceEntrypoint(system, suite, root, file, source, bindings, comman
   if (command === "fork") target = staticEntrypointValue(args[0], source, bindings, root, file.path);
   else if (args[1] && ts.isArrayLiteralExpression(args[1])) {
     const executable = args[0];
-    const processNode = executable && ts.isPropertyAccessExpression(executable) && executable.name.text === "execPath" &&
-      ts.isIdentifier(executable.expression) && executable.expression.text === "process" &&
-      !localDeclaration(executable.expression, "process");
+    const receiver = executable && ts.isPropertyAccessExpression(executable) && executable.name.text === "execPath"
+      ? executable.expression : null;
+    const processNode = receiver && (ts.isIdentifier(receiver)
+      ? receiver.text === "process" && !localDeclaration(receiver, "process")
+      : ts.isPropertyAccessExpression(receiver) && receiver.name.text === "process" &&
+        ts.isIdentifier(receiver.expression) && receiver.expression.text === "globalThis" &&
+        !localDeclaration(receiver.expression, "globalThis"));
     if (!processNode && literal(executable) !== "node") return null;
     const [first, afterSeparator] = args[1].elements;
     const hasSeparator = literal(first) === "--";
@@ -203,7 +208,7 @@ export function inspectTestingParticipants({ root, system, files = [], graph } =
             const owner = knownOwners.size === 1 ? [...knownOwners][0] : null;
             if (owner && owner !== file.owner) observations.push({ file: file.path, owner, kind: "mock",
               evidence: { kind: "mock-call", line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, specifier } });
-            else if (!owner && !edges.some((edge) => edge.specifier === specifier && edge.status === "builtin")) limitations.push({ capability: "participant-topology", path: file.path,
+            else if (!owner && !isBuiltin(specifier) && !edges.some((edge) => edge.specifier === specifier && edge.status === "builtin")) limitations.push({ capability: "participant-topology", path: file.path,
               unknown: true,
               reason: `Mock target ${JSON.stringify(specifier)} does not resolve to one known business-unit owner.` });
           } else limitations.push({ capability: "participant-topology", path: file.path, unknown: true,

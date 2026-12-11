@@ -106,6 +106,27 @@ describe("TEST-025 recognized participant facts", () => {
     expect(inspected.limitations.filter(({ unknown }) => unknown === true)).toEqual([]);
   });
 
+  it("recognizes builtin mocks without a matching import and retains unknown module targets", () => {
+    const { root, system, file } = fixture([
+      'import { vi } from "vitest";',
+      'vi.mock("node:child_process");',
+      'vi.mock("node:no-such-module");',
+    ].join("\n"));
+    const { limitations } = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    expect(limitations).toMatchObject([{ unknown: true, reason: expect.stringContaining("node:no-such-module") }]);
+  });
+
+  it("distinguishes globalThis.process from a locally shadowed process host", () => {
+    const { root, system, file } = fixture([
+      'import { spawnSync } from "node:child_process";',
+      'spawnSync(globalThis.process.execPath, ["../catalog/src/server.js"]);',
+      'function start(globalThis) { spawnSync(globalThis.process.execPath, ["../catalog/src/server.js"]); }',
+    ].join("\n"));
+    const inspected = inspectTestingParticipants({ root, system, files: [file], graph: { edges: [] } });
+    expect(inspected.observations).toMatchObject([{ owner: "application:catalog", kind: "real", evidence: { line: 2 } }]);
+    expect(inspected.limitations).toMatchObject([{ unknown: true }]);
+  });
+
   it("ignores fetch, mock and process calls whose imported names are shadowed", () => {
     const { root, system, file } = fixture([
       'import { vi } from "vitest";',
