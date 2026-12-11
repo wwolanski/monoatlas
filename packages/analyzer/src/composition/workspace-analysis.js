@@ -15,6 +15,7 @@ import {
   WORKSPACE_TOOL_PARTS,
 } from "#src/composition/workspace-tools.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
+import { readCodeGraphGitignore } from "#src/infrastructure/repository/checks/codegraph-source-index.js";
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
 import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
@@ -174,6 +175,7 @@ export function analyzeRepositoryWorkspace(context) {
   return analyzeWorkspace({ discover: discoverWorkspaceInventory, createResolverContext,
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
     discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
+    readCodeGraphGitignore,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
     runSystem: runWorkspaceSystemAnalysis, runProviders: runPlannedProviders,
     runTesting: runWorkspaceTestingProvider,

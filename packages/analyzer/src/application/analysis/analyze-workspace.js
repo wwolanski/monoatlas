@@ -1,7 +1,9 @@
+import { checkCodeGraphSourceIndex } from "#src/application/analysis/check-codegraph-source-index.js";
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
 import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/domain/architecture/analysis-scope.js";
+import { CODEGRAPH_GITIGNORE_PATH } from "#src/domain/architecture/codegraph-source-index.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
@@ -13,6 +15,8 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
+const codeGraphStage = analysisStages.find((stage) => stage.id === "codegraph-source-index");
+
 function analysisPolicy(configModel) {
   const globalRules = configModel.tooling?.rules ?? {};
   const scopes = [{ kind: "repository", id: "repository", rules: globalRules },
@@ -243,6 +247,7 @@ export async function analyzeWorkspace(operations, context) {
     catch (error) { result.errors.push({ stage: "toolchain", code: "identity-error", message: error.message }); }
   }
   const selected = isRepositoryNativeCheckSelected(command, eslintArgs);
+  const codeGraphSelected = selected && codeGraphStage.commands.includes(command);
   // Affected scope needs the full dependency graph even for a tool-only command.
   let graph;
   try {
@@ -330,7 +335,8 @@ export async function analyzeWorkspace(operations, context) {
     ...(selected ? result.workspace.files.filter((file) => file.owner?.kind === "application" || file.owner?.kind === "business-unit")
       .filter((file) => config.model.applications.some((app) => app.profile?.id === "node-server" && app.id === file.owner?.applicationId))
       .map((file) => file.path) : []),
-    ...(selected ? systemObservedPaths(config.model, result.workspace) : [])];
+    ...(selected ? systemObservedPaths(config.model, result.workspace) : []),
+    ...(codeGraphSelected && operations.readCodeGraphGitignore ? [CODEGRAPH_GITIGNORE_PATH] : [])];
   try { observedBefore = operations.fingerprint(root, observedPaths); }
   catch (error) { result.errors.push({ stage: "workspace-inputs", code: "input-error", message: error.message }); }
   result.errors.push(...graph.errors, ...graph.prerequisites);
@@ -341,6 +347,13 @@ export async function analyzeWorkspace(operations, context) {
   const scopedUnknown = scopedGraphUnknown(result.scope, result.workspace, graph);
   result.unknown.push(...scopedUnknown);
   result.execution.records.push(...nativeRecords(result.workspace, { ...graph, unknown: scopedUnknown }, rulesForPath, selected, result.scope, config.model));
+  if (operations.readCodeGraphGitignore) {
+    const codeGraph = measure(codeGraphStage.id, () => checkCodeGraphSourceIndex(operations.readCodeGraphGitignore,
+      { root, rules: config.tooling.rules, selected: codeGraphSelected }));
+    result.diagnostics.push(...codeGraph.diagnostics);
+    result.errors.push(...codeGraph.errors);
+    result.execution.records.push(...codeGraph.execution);
+  }
   const { extension, ...providerContext } = context;
   if (typeof operations.runExtensionChecks === "function") {
     try {

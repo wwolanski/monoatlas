@@ -31299,6 +31299,140 @@
         "applications": [
           {
             "applicability": "applicable",
+            "id": "[\"TOOLING-011\",\"repository\",\"repository\",\"repository\",\"repository\"]",
+            "parameters": {},
+            "unresolvedInputs": []
+          }
+        ],
+        "architecture": {
+          "effects": [],
+          "reason": "The root ignore file is a repository-wide tooling input independent of application architecture choices.",
+          "status": "unmapped"
+        },
+        "inputs": [
+          {
+            "description": "Root ignore file containing the CodeGraph opt-in.",
+            "path": ".gitignore",
+            "role": "tool-input"
+          }
+        ]
+      },
+      "capability": "repository.tooling.codegraph.outbound-ports",
+      "category": "project",
+      "certainty": "deterministic",
+      "defaultSeverity": "warning",
+      "description": "The root .gitignore must re-include application/ports/out/ for CodeGraph.",
+      "details": [
+        "Checks for the specified negation as a line in the root .gitignore. Effective ignore precedence and CodeGraph index contents require separate verification."
+      ],
+      "executors": [
+        {
+          "file": "src/infrastructure/repository/checks/codegraph-source-index.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "codegraph-source-index"
+        }
+      ],
+      "family": "TOOLING",
+      "id": "TOOLING-011",
+      "kind": "rule",
+      "name": "TOOLING-011",
+      "params": {
+        "optionsSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {},
+          "type": "object"
+        },
+        "parametersSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "provider": "repoatlas",
+      "rationale": "CodeGraph excludes directories named out by default, including these source directories.",
+      "remediation": "Add `!**/application/ports/out/` at the end of the repository root .gitignore.",
+      "subject": "project",
+      "tags": [
+        "deterministic",
+        "tooling",
+        "codegraph"
+      ]
+    },
+    {
+      "activation": {
+        "applications": [
+          {
+            "applicability": "applicable",
+            "id": "[\"TOOLING-012\",\"repository\",\"repository\",\"repository\",\"repository\"]",
+            "parameters": {},
+            "unresolvedInputs": []
+          }
+        ],
+        "architecture": {
+          "effects": [],
+          "reason": "The root ignore file is a repository-wide tooling input independent of application architecture choices.",
+          "status": "unmapped"
+        },
+        "inputs": [
+          {
+            "description": "Root ignore file containing the CodeGraph opt-in.",
+            "path": ".gitignore",
+            "role": "tool-input"
+          }
+        ]
+      },
+      "capability": "repository.tooling.codegraph.outbound-adapters",
+      "category": "project",
+      "certainty": "deterministic",
+      "defaultSeverity": "warning",
+      "description": "The root .gitignore must re-include infrastructure/adapters/out/ for CodeGraph.",
+      "details": [
+        "Checks for the specified negation as a line in the root .gitignore. Effective ignore precedence and CodeGraph index contents require separate verification."
+      ],
+      "executors": [
+        {
+          "file": "src/infrastructure/repository/checks/codegraph-source-index.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "codegraph-source-index"
+        }
+      ],
+      "family": "TOOLING",
+      "id": "TOOLING-012",
+      "kind": "rule",
+      "name": "TOOLING-012",
+      "params": {
+        "optionsSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {},
+          "type": "object"
+        },
+        "parametersSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "provider": "repoatlas",
+      "rationale": "CodeGraph excludes directories named out by default, including these source directories.",
+      "remediation": "Add `!**/infrastructure/adapters/out/` at the end of the repository root .gitignore.",
+      "subject": "project",
+      "tags": [
+        "deterministic",
+        "tooling",
+        "codegraph"
+      ]
+    },
+    {
+      "activation": {
+        "applications": [
+          {
+            "applicability": "applicable",
             "id": "[\"TYPE-001\",\"repository\",\"repository\",\"repository\",\"repository\"]",
             "parameters": {},
             "unresolvedInputs": []

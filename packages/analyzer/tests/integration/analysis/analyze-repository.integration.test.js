@@ -29,6 +29,7 @@ afterEach(() => {
 function createRoot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-analysis-"));
   roots.push(root);
+  fs.writeFileSync(path.join(root, ".gitignore"), "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
   return root;
 }
 

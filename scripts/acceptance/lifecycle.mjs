@@ -169,6 +169,55 @@ function appendRuleControl(ruleId, control) {
   return () => fs.writeFileSync(configPath, original);
 }
 
+function checkCodeGraphOptIns(cleanCheck) {
+  const entries = [
+    ["TOOLING-011", "!**/application/ports/out/"],
+    ["TOOLING-012", "!**/infrastructure/adapters/out/"],
+  ];
+  const ids = entries.map(([id]) => id);
+  const records = (analysis) => analysis.execution.records.filter(({ ruleId }) => ids.includes(ruleId));
+  const diagnostics = (analysis) => analysis.diagnostics.filter(({ ruleId }) => ids.includes(ruleId));
+  const completed = records(cleanCheck);
+  assert.deepEqual(completed.map(({ ruleId }) => ruleId).sort(), ids);
+  assert.ok(completed.every(({ status, owner, scope }) => status === "completed" &&
+    owner.kind === "repository" && scope.coverage === "observed" && scope.paths.includes(".gitignore")));
+  assert.deepEqual(diagnostics(cleanCheck), []);
+  const gitignore = path.join(temporaryRoot, ".gitignore");
+  const generated = fs.readFileSync(gitignore, "utf8");
+  for (const [id, pattern] of entries) {
+    assert.ok(generated.split("\n").includes(pattern));
+    const inspection = run(process.execPath, [cliPath, "inspect-rule", id], temporaryRoot);
+    assert.ok(inspection.includes(pattern) && inspection.includes("codegraph-source-index"));
+  }
+  fs.unlinkSync(gitignore);
+  const missing = readJsonOutput(["check", "--checks-only"]);
+  assert.deepEqual(diagnostics(missing).map(({ ruleId, severity, location, evidence }) =>
+    [ruleId, severity, location.file, evidence.missingPattern]),
+    entries.map(([id, pattern]) => [id, "warning", ".gitignore", pattern]));
+  const restorePort = appendRuleControl(ids[0], false);
+  const restoreAdapter = appendRuleControl(ids[1], { exceptions: [".gitignore"] });
+  try {
+    const controlled = readJsonOutput(["check", "--checks-only"]);
+    assert.deepEqual(diagnostics(controlled), []);
+    assert.deepEqual(Object.fromEntries(records(controlled).map(({ ruleId, status }) => [ruleId, status])),
+      { [ids[0]]: "disabled", [ids[1]]: "excepted" });
+  } finally {
+    restoreAdapter();
+    restorePort();
+  }
+  const existing = "out/\n# Local repository entries\n";
+  fs.writeFileSync(gitignore, existing);
+  const init = () => run(process.execPath, [cliPath, "init", "--no-install-scripts"], temporaryRoot);
+  assert.match(init(), /Added CodeGraph source indexing opt-ins to \.gitignore/);
+  const initialized = fs.readFileSync(gitignore, "utf8");
+  assert.ok(initialized.startsWith(existing));
+  assert.ok(entries.every(([, pattern]) => initialized.split("\n").includes(pattern)));
+  init();
+  assert.equal(fs.readFileSync(gitignore, "utf8"), initialized);
+  fs.writeFileSync(gitignore, generated);
+  console.log("PASS installed CodeGraph opt-in checks honor repository controls and init adds the entries idempotently");
+}
+
 function checkLintSelection(projection) {
   const typeRuleIds = ["TYPE-001", "TYPE-003", "TYPE-004"];
   const ownedTypes = (records) => records.filter((record) =>
@@ -307,6 +356,7 @@ function checkSelfArchitectureExtension() {
   assert.deepEqual(projectInstalledConfiguration(authoredConfig).model, config,
     "self-architecture fixture must round-trip through the canonical owner config projection");
   write(".repoatlas/config.yaml", authoredConfig);
+  fs.copyFileSync(path.join(repositoryRoot, ".gitignore"), path.join(root, ".gitignore"));
   fs.cpSync(path.join(repositoryRoot, ".repoatlas/rules/architecture"), path.join(root, ".repoatlas/rules/architecture"), { recursive: true });
   write(".repoatlas/index.js", [
     'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
@@ -383,6 +433,7 @@ try {
   assertSeedProviderOutcome(cleanCheck, { root: temporaryRoot, projections: [seed.projection] });
   console.log("PASS legitimate feature source has only expected seed placeholder warnings");
 
+  checkCodeGraphOptIns(cleanCheck);
   checkLintSelection(seed.projection);
   checkModuleExtensions();
 

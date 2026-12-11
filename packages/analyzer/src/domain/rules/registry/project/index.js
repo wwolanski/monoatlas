@@ -1,6 +1,7 @@
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
+import { codeGraphSourceIndexRules } from "#src/domain/rules/registry/project/codegraph-source-index.js";
 import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
 import { libraryDependencyRules } from "#src/domain/rules/registry/project/library-dependencies.js";
 import { productionDependency } from "#src/domain/rules/registry/project/production-dependency.js";
@@ -110,6 +111,7 @@ const attachInputs = (definitions, inputs) => Object.fromEntries(Object.entries(
 ]));
 
 export const projectMessages = {
+  ...codeGraphSourceIndexRules,
   ...attachInputs(referenceStructureRules, referenceInputs),
   typeCheck: withProjectionLimitation(withConfigurationInputs(typeCheck, typecheckInputs),
     "This entry validates complete configured TypeScript projects through the compiler. It is project validation rather than an atomic code requirement or a spatial architecture effect."),

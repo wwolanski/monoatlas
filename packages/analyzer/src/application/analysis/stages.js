@@ -1,4 +1,5 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/application/analysis/command-selection.js";
+import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/domain/architecture/codegraph-source-index.js";
 import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
 
@@ -58,6 +59,8 @@ export const analysisStages = Object.freeze([
   { id: "library-dependencies", commands: repositoryCommands, executors: [
     ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"].map((ruleId) => native("library-dependencies", ruleId)),
   ] },
+  { id: "codegraph-source-index", commands: repositoryCommands,
+    executors: CODEGRAPH_SOURCE_INDEX_REQUIREMENTS.map(({ ruleId }) => native("codegraph-source-index", ruleId)) },
   { id: "typecheck", commands: ["check", "typecheck"], tool: "typecheck", executors: [executor("typescript", "cli", "tsc", "TYPECHECK-001")] },
   { id: "dead-code", commands: ["check", "dead-code"], tool: "knip", executors: [
     ...[["DEAD-001", "files"], ["DEAD-002", "exports"], ["DEAD-003", "types"], ["DEAD-004", "enumMembers"], ["DEAD-005", "duplicates"],

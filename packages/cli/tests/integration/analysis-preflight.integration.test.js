@@ -174,7 +174,11 @@ describe("analysis CLI preparation", () => {
 
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.diagnostics).toEqual([]);
+    const expectedDiagnostics = ["check", "repo"].includes(command) ? [
+      { ruleId: "TOOLING-011", severity: "warning", location: { file: ".gitignore" } },
+      { ruleId: "TOOLING-012", severity: "warning", location: { file: ".gitignore" } },
+    ] : [];
+    expect(result.diagnostics).toMatchObject(expectedDiagnostics);
     expect(JSON.parse(output.join("")).diagnostics).toEqual(result.diagnostics);
     expect(snapshot(root)).toEqual(before);
   });
@@ -320,6 +324,7 @@ describe("analysis CLI preparation", () => {
     fs.mkdirSync(path.join(root, ".repoatlas"));
     fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
     linkConsumerTypeScript(root);
+    fs.writeFileSync(path.join(root, ".gitignore"), "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
     fs.writeFileSync(path.join(root, "tsconfig.json"), '{"compilerOptions":{"noErrorTruncation":true},"include":["src/**/*.ts"]}\n');
     const invalidValue = `${"long-type-".repeat(40)}end-of-type`;
     fs.writeFileSync(path.join(root, "src/failures.ts"), Array.from({ length: 40 }, (_, index) =>
