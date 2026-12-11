@@ -157,6 +157,8 @@ export class PortAdapterFactCollector {
     this.loader = createSourceLoader({ root: this.root, sources });
     this.symbols = new Map();
     this.relations = [];
+    this.bindings = [];
+    this.compositionEntries = [];
     this.adapterPoints = [];
     this.unknown = [];
     this.relationKeys = new Set();
@@ -271,11 +273,14 @@ export class PortAdapterFactCollector {
     return this.direction(file, "feature.adapters-dir", ADAPTER_IN_NODE, ADAPTER_OUT_NODE);
   }
 
+  hasDirectionalPorts(owner) {
+    return Boolean(boundaryForOwner(owner, PORT_OUT_NODE, this.references));
+  }
+
   direction(file, parentNodeId, inNodeId, outNodeId) {
     if (!this.boundary(file, parentNodeId)) return null;
-    const node = this.nodeForFile(file);
-    if (node?.nodeId === inNodeId) return "in";
-    if (node?.nodeId === outNodeId) return "out";
+    if (this.boundary(file, inNodeId)) return "in";
+    if (this.boundary(file, outNodeId)) return "out";
     return null;
   }
 

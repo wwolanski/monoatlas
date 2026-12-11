@@ -19,7 +19,7 @@ const boundaryResponsibilities = {
 /** A declaration is architectural intent, never execution or proof of implementation. */
 export function createPortAdapterGraph({ status = "not-run", ...data } = {}) {
   return { apiVersion: "repoatlas.ports-and-adapters/v1", status,
-    boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [], ...data };
+    boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [], ...data };
 }
 
 /** Browser-safe relations for explicitly selected examples; no consumer source is read. */

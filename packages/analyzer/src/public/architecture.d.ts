@@ -226,7 +226,7 @@ export interface RepositorySeedProject {
   readonly fingerprint: string;
 }
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
-export type { PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
+export type { PortAdapterBinding, PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
 export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/domain/architecture/model.js";
 export type { ConfigureFastifyRoutesChangeRequest } from "#src/domain/architecture/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */

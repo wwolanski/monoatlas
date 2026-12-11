@@ -58,6 +58,17 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
   const portIds = new Set((graph?.symbols ?? []).filter((entry) => entry.file === path && names.has(entry.name)).map((entry) => entry.id));
   const relatedRelations = (graph?.relations ?? []).filter((relation) => portIds.has(relation.source) || portIds.has(relation.target));
   const directIds = new Set(relatedRelations.flatMap(({ source, target: relatedTarget }) => [source, relatedTarget]));
+  const queriedIds = new Set([...portIds, ...directIds]);
+  const relatedBindings = (graph?.bindings ?? []).filter((binding) =>
+    binding.ports?.some((portId) => portIds.has(portId)) ||
+    portIds.has(binding.operation) || portIds.has(binding.composition) ||
+    (binding.candidates ?? []).some(({ symbolId }) => portIds.has(symbolId)));
+  for (const binding of relatedBindings) {
+    queriedIds.add(binding.composition);
+    queriedIds.add(binding.operation);
+    (binding.ports ?? []).forEach((portId) => queriedIds.add(portId));
+    (binding.candidates ?? []).forEach(({ symbolId }) => queriedIds.add(symbolId));
+  }
   const adapterIds = new Set((graph?.adapterPoints ?? []).filter((point) => point.ports?.some((id) => portIds.has(id)))
     .map(({ symbolId }) => symbolId));
   const compositionRelations = (graph?.relations ?? []).filter((relation) => relation.kind === "composition" &&
@@ -65,7 +76,7 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
     adapterIds.has(relation.provenance.slice("passes-adapter:".length)) &&
     (directIds.has(relation.source) || directIds.has(relation.target)));
   relatedRelations.push(...compositionRelations);
-  const relatedIds = new Set([...directIds, ...compositionRelations.flatMap(({ source, target: relatedTarget }) => [source, relatedTarget])]);
+  const relatedIds = new Set([...queriedIds, ...compositionRelations.flatMap(({ source, target: relatedTarget }) => [source, relatedTarget])]);
   const roleOrder = new Map([["outbound-port", 0], ["application-entry", 1], ["outbound-adapter", 2], ["composition", 3]]);
   const relatedSymbols = (graph?.symbols ?? []).filter((entry) => relatedIds.has(entry.id))
     .sort((left, right) => (roleOrder.get(left.responsibilities?.[0]) ?? 9) - (roleOrder.get(right.responsibilities?.[0]) ?? 9))
@@ -130,6 +141,13 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
       symbols: relatedSymbols,
       relations: relatedRelations.map(({ kind, source, target: relatedTarget, location, provenance, recognition }) =>
         ({ kind, source, target: relatedTarget, location, provenance, recognition })),
+      bindings: relatedBindings.map(({ owner: bindingOwner, composition, operation, entries, parameter, dependency,
+        ports, location, status: bindingStatus, candidates, reason, repositoryOwner }) => ({
+        owner: bindingOwner, composition, operation, parameter,
+        ...(entries ? { entries } : {}), ...(dependency ? { dependency } : {}), ports, location,
+        status: bindingStatus, candidates, ...(reason ? { reason } : {}),
+        ...(repositoryOwner ? { repositoryOwner } : {}),
+      })),
       adapterPoints: (graph?.adapterPoints ?? []).filter((point) => relatedIds.has(point.symbolId)).map(({ symbolId, file: adapterFile, name, location, status: adapterStatus, ports }) =>
         ({ symbolId, file: adapterFile, name, location, status: adapterStatus, ports })),
       uncertainty: {

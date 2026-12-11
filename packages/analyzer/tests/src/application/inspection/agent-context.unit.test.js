@@ -100,4 +100,55 @@ describe("queryAgentContext", () => {
     expect(report.boundary.context.rules).toEqual(["applicable", "unresolved"]);
     expect(report.verification.status).toBe("not-run");
   });
+
+  it("returns the composition binding when queried through its port, operation, adapter or composition", () => {
+    const portPath = "server/src/modules/library/application/ports/catalog-sync.types.ts";
+    const applicationPath = "server/src/modules/library/application/catalog-sync.ts";
+    const adapterPath = "server/src/modules/library/infrastructure/adapters/postgres-catalog.ts";
+    const compositionPath = "server/src/modules/library/composition/catalog-sync.ts";
+    const ids = {
+      port: "library::port#CatalogSyncStore",
+      application: "library::application#syncCatalog",
+      adapter: "library::adapter#createPostgresCatalogSyncStore",
+      composition: "library::composition#configureCatalogSync",
+    };
+    const graph = {
+      status: "observed",
+      symbols: [
+        { id: ids.port, owner: "library", file: portPath, name: "CatalogSyncStore", responsibilities: ["outbound-port"], location: { file: portPath, line: 2 } },
+        { id: ids.application, owner: "library", file: applicationPath, name: "syncCatalog", responsibilities: ["application-entry"], location: { file: applicationPath, line: 4 } },
+        { id: ids.adapter, owner: "library", file: adapterPath, name: "createPostgresCatalogSyncStore", responsibilities: ["outbound-adapter"], location: { file: adapterPath, line: 5 } },
+        { id: ids.composition, owner: "library", file: compositionPath, name: "configureCatalogSync", responsibilities: ["composition"], location: { file: compositionPath, line: 8 } },
+      ],
+      relations: [
+        { kind: "use", source: ids.application, target: ids.port, location: { file: applicationPath, line: 4 }, provenance: "typed-application-parameter", recognition: "recognized" },
+        { kind: "implementation", source: ids.adapter, target: ids.port, location: { file: adapterPath, line: 5 }, provenance: "explicit-port-type", recognition: "recognized" },
+        { kind: "composition", source: ids.composition, target: ids.application, location: { file: compositionPath, line: 8 }, provenance: "direct-application-factory-call", recognition: "recognized" },
+      ],
+      bindings: [{ owner: "library", composition: ids.composition, operation: ids.application, parameter: 0,
+        dependency: "store", ports: [ids.port], location: { file: compositionPath, line: 8, column: 43 }, status: "bound",
+        candidates: [{ kind: "adapter", symbolId: ids.adapter, location: { file: compositionPath, line: 8, column: 50 } }] }],
+      adapterPoints: [{ symbolId: ids.adapter, ports: [ids.port], file: adapterPath, name: "createPostgresCatalogSyncStore", location: { file: adapterPath, line: 5 }, status: "declared" }],
+      unknown: [],
+    };
+    const resolve = (path) => queryAgentContext({ target: path, declarations: [
+      { name: "CatalogSyncStore", qualifiedName: "CatalogSyncStore", path: portPath, line: 2, kind: "interface" },
+      { name: "syncCatalog", qualifiedName: "syncCatalog", path: applicationPath, line: 4, kind: "function" },
+      { name: "createPostgresCatalogSyncStore", qualifiedName: "createPostgresCatalogSyncStore", path: adapterPath, line: 5, kind: "function" },
+      { name: "configureCatalogSync", qualifiedName: "configureCatalogSync", path: compositionPath, line: 7, kind: "function" },
+    ], inspection: { status: "declared", path, boundaryPath: "server/src/modules/library", applicationId: "api", unitId: "library",
+      context: { rules: [], decisions: [], reviews: [], flows: [], policies: [] }, ruleApplications: [], coverage: { rules: [] } }, portsAndAdapters: graph });
+
+    for (const path of [portPath, applicationPath, adapterPath, compositionPath]) {
+      const report = resolve(path);
+      expect(report.portsAndAdapters.bindings).toEqual([expect.objectContaining({
+        composition: ids.composition,
+        operation: ids.application,
+        dependency: "store",
+        ports: [ids.port],
+        status: "bound",
+      })]);
+      expect(report.portsAndAdapters.symbols.map(({ id }) => id)).toEqual(expect.arrayContaining(Object.values(ids)));
+    }
+  });
 });

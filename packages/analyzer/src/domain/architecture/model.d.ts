@@ -745,6 +745,30 @@ export interface PortAdapterRelation {
   readonly recognition: "recognized" | "declared";
 }
 
+export interface PortAdapterBinding {
+  readonly owner: string;
+  readonly composition: string;
+  readonly operation: string;
+  readonly entries?: readonly string[];
+  readonly parameter: number;
+  readonly dependency?: string;
+  readonly ports: readonly string[];
+  readonly location: PortAdapterLocation;
+  readonly status: "bound" | "missing" | "mismatched" | "unknown";
+  readonly candidates: readonly {
+    readonly kind: "adapter" | "application" | "forwarded";
+    readonly symbolId: string;
+    readonly location: PortAdapterLocation;
+  }[];
+  readonly reason?: string;
+  readonly repositoryOwner?: {
+    readonly kind: string;
+    readonly applicationId?: string;
+    readonly unitId?: string;
+    readonly workspaceId?: string;
+  };
+}
+
 export interface PortAdapterGraph {
   readonly apiVersion: "repoatlas.ports-and-adapters/v1";
   readonly status: "not-run" | "observed" | "unknown" | "error";
@@ -753,6 +777,7 @@ export interface PortAdapterGraph {
     readonly provenance: readonly ArchitectureOrigin[] }[];
   readonly symbols: readonly PortAdapterSymbol[];
   readonly relations: readonly PortAdapterRelation[];
+  readonly bindings?: readonly PortAdapterBinding[];
   readonly adapterPoints: readonly { readonly symbolId: string; readonly file: string; readonly name: string;
     readonly location: PortAdapterLocation; readonly status: "declared" | "missing" | "invalid" | "unknown";
     readonly ports: readonly string[]; readonly reason?: string;

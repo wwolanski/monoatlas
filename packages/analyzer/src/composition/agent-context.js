@@ -18,7 +18,7 @@ const inside = (parent, child) => child === parent || child.startsWith(`${parent
 
 function portGraphFor({ repositoryRoot, config, inspection, inventory, sources, resolver }) {
   if (!inspection.unitId) {
-    return { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
+    return { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [] };
   }
   if (inspection.profile?.id !== "node-server") {
     return observePortAdapterRelations({ root: repositoryRoot, config,
@@ -28,7 +28,7 @@ function portGraphFor({ repositoryRoot, config, inspection, inventory, sources, 
   const app = config.model.applications.find(({ id }) => id === inspection.applicationId);
   const unit = app?.units.find(({ id }) => id === inspection.unitId);
   if (!app || !unit || !app.architecture.modules[unit.id]?.portsAndAdapters) {
-    return { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
+    return { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [] };
   }
   const files = inventory.files.filter((file) => inside(unit.path, file.path) && !file.testOnly).map(({ path }) => path);
   return collectServerPortAdapterFacts({ root: repositoryRoot, settings: config,

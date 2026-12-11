@@ -665,6 +665,116 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.some((relation) => relation.kind === "composition" && relation.provenance.startsWith("passes-adapter:"))).toBe(true);
   });
 
+  it("records per-field composition variants and distinguishes missing inputs from unsupported forms", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const port = write(root, `${base}/application/ports/order-port.ts`,
+      "export interface OrderStore { save(): void }");
+    const application = write(root, `${base}/application/create-order.ts`, `
+      import type { OrderStore } from "./ports/order-port.js";
+      type Inputs = { primary: Pick<OrderStore, "save">; backup: OrderStore; optional?: OrderStore };
+      export function createOrder(inputs: Inputs) { return inputs; }
+      export function takeStore(store: OrderStore) { return store; }
+      export function defaultStore(store: OrderStore = { save() {} }) { return store; }
+      export function defaultField({ store = { save() {} } }: { store: OrderStore }) { return store; }
+      export function withThis(this: unknown, store: OrderStore) { return store; }
+      export function createApplicationStore(): OrderStore { return { save() {} }; }
+    `);
+    const adapters = write(root, `${base}/infrastructure/adapters/stores-adapter.ts`, `
+      import type { OrderStore } from "../../application/ports/order-port.js";
+      export function createDatabaseStore(): OrderStore { return { save() {} }; }
+      export async function createAsyncStore(): Promise<OrderStore> { return { save() {} }; }
+      export const memoryStore: OrderStore = { save() {} };
+    `);
+    const composition = write(root, `${base}/composition/orders.ts`, `
+      import { createApplicationStore, createOrder, takeStore, defaultStore, defaultField, withThis } from "../application/create-order.js";
+      import { createAsyncStore, createDatabaseStore, memoryStore } from "../infrastructure/adapters/stores-adapter.js";
+      import type { OrderStore } from "../application/ports/order-port.js";
+      function assemble(flag: boolean) {
+        const preferred = flag ? createDatabaseStore() : memoryStore;
+        const primary = preferred;
+        return createOrder({ primary, backup: memoryStore });
+      }
+      export { assemble as production };
+      export function omit() { return createOrder({ primary: memoryStore }); }
+      export function opaque(flag: boolean, resolve: () => OrderStore) {
+        const primary = flag ? createDatabaseStore() : resolve();
+        return createOrder({ primary, backup: memoryStore });
+      }
+      export function conditionalOmission(flag: boolean) {
+        return createOrder(flag ? { primary: memoryStore } : { primary: createDatabaseStore() });
+      }
+      export function conditionalPresence(flag: boolean) {
+        return createOrder(flag ? { primary: memoryStore, backup: memoryStore } : { primary: createDatabaseStore() });
+      }
+      export function unknownSpread(args: [OrderStore], extras: object) {
+        takeStore(...args);
+        createOrder({ primary: memoryStore, ...extras });
+      }
+      export function forwarded(options: { store: OrderStore }) { return takeStore(options.store); }
+      export function forwardedWrite(options: { store: OrderStore }, other: OrderStore) {
+        options.store = other;
+        return takeStore(options.store);
+      }
+      export function late() {
+        const application = takeStore(later);
+        const later = createDatabaseStore();
+        return application;
+      }
+      export function shadowedCall(flag: boolean) {
+        if (flag) { var takeStore = () => null; }
+        return takeStore();
+      }
+      export const positional = withThis(memoryStore);
+      export function harmless() { defaultStore(); defaultField({}); }
+      export function composedApplication() { return takeStore(createApplicationStore()); }
+      export function asyncValue() { return takeStore(createAsyncStore()); }
+      export async function awaitedValue() { return takeStore(await createAsyncStore()); }
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ nodes: featureNodes("orders") }],
+      files: [port, application, adapters, composition],
+    });
+
+    const entries = (name) => graph.bindings.filter(({ entries }) => entries.includes(name));
+    const candidate = (name) => expect.objectContaining({ kind: "adapter", symbolId: expect.stringContaining(`#${name}`) });
+    expect(entries("production")).toEqual([
+      expect.objectContaining({ dependency: "primary", status: "bound", candidates: [candidate("createDatabaseStore"), candidate("memoryStore")] }),
+      expect.objectContaining({ dependency: "backup", status: "bound", candidates: [candidate("memoryStore")] }),
+    ]);
+    expect(entries("omit")).toEqual([
+      expect.objectContaining({ dependency: "primary", status: "bound" }),
+      expect.objectContaining({ dependency: "backup", status: "missing" }),
+    ]);
+    expect(entries("opaque")[0]).toMatchObject({
+      dependency: "primary", status: "unknown", candidates: [candidate("createDatabaseStore")],
+    });
+    expect(entries("conditionalOmission").map(({ status }) => status)).toEqual(["unknown", "missing"]);
+    expect(entries("conditionalPresence").map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    expect(entries("unknownSpread").map(({ status }) => status)).toEqual(["unknown", "unknown", "unknown"]);
+    expect(entries("forwarded")[0]).toMatchObject({
+      status: "bound", candidates: [expect.objectContaining({ kind: "forwarded", symbolId: expect.stringContaining("#OrderStore") })],
+    });
+    expect(entries("forwardedWrite")[0]).toMatchObject({ status: "unknown" });
+    expect(entries("late")[0]).toMatchObject({ status: "unknown" });
+    expect(entries("shadowedCall")).toEqual([]);
+    expect(graph.unknown).toContainEqual(expect.objectContaining({
+      reason: "shadowed-composition-call", entries: ["shadowedCall"],
+    }));
+    expect(entries("positional")[0]).toMatchObject({ parameter: 0, status: "bound" });
+    expect(entries("composedApplication")[0]).toMatchObject({
+      status: "bound",
+      candidates: [expect.objectContaining({ kind: "application", symbolId: expect.stringContaining("#createApplicationStore") })],
+    });
+    expect(entries("asyncValue")[0]).toMatchObject({ status: "unknown" });
+    expect(entries("awaitedValue")[0]).toMatchObject({ status: "bound", candidates: [candidate("createAsyncStore")] });
+    expect(entries("harmless")).toEqual([]);
+    expect(graph.compositionEntries.map(({ name }) => name)).toContain("harmless");
+    expect(graph.compositionEntries.map(({ name }) => name)).not.toContain("assemble");
+  });
+
   it("recognizes direct TanStack Query mutation bindings in a user-named composition file", () => {
     const root = repository();
     const application = write(root, "src/features/orders/application/change-order.ts", `

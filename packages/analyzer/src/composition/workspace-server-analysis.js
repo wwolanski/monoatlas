@@ -55,11 +55,15 @@ function mergePortGraphs(graphs) {
       : all.some((graph) => graph.status === "observed") ? "observed" : "not-run";
   const unique = (key) => [...new Map(all.flatMap((graph) => graph[key] ?? []).map((item) => [
     key === "symbols" ? item.id : key === "relations" ? `${item.kind}:${item.source}:${item.target}:${item.location?.file}:${item.location?.line}`
-      : key === "adapterPoints" ? item.symbolId : `${item.owner}:${item.nodeId}:${item.path}`,
+      : key === "adapterPoints" ? item.symbolId : key === "bindings"
+        ? `${item.owner}:${item.composition}:${item.operation}:${item.parameter}:${item.dependency ?? ""}:${item.location?.file}:${item.location?.line}:${item.location?.column}`
+        : key === "compositionEntries" ? `${item.owner}:${item.name}:${item.location?.file}:${item.location?.line}`
+          : `${item.owner}:${item.nodeId}:${item.path}`,
     item,
   ])).values()];
   return { apiVersion: "repoatlas.ports-and-adapters/v1", status,
     boundaries: unique("boundaries"), symbols: unique("symbols"), relations: unique("relations"),
+    bindings: unique("bindings"), compositionEntries: unique("compositionEntries"),
     adapterPoints: unique("adapterPoints"), unknown };
 }
 
@@ -146,7 +150,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     const applicationsForRules = composeServerRuleApplications({ ...model, tooling }, app);
     const eligibleFiles = new Set(files);
     const appUnknown = relevantGraphUnknown(graph, app, eligibleFiles).map((entry) => ({ ...entry, applicationId: app.id }));
-    let portsAndAdapters = { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
+    let portsAndAdapters = { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [],
+      bindings: [], compositionEntries: [], adapterPoints: [], unknown: [] };
     let evaluation = { findings: [], unknown: [] };
     let effectFacts = { effects: [], unknown: [], errors: [] };
     let fastifyFacts = { routes: [], registrations: [], lifecycle: [], unknown: [], errors: [] };

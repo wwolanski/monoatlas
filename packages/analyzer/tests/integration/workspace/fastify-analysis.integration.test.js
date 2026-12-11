@@ -162,7 +162,7 @@ describe("workspace Fastify analysis", () => {
         { file: "src/modules/orders/application/place-order.ts", source:
           'import type { OrderPort } from "./ports/order-port.js";\nexport function placeOrder(dependencies: { order: OrderPort }) { return dependencies.order.load(); }\n' },
         { file: "src/modules/orders/composition/index.ts", source:
-          'import { placeOrder } from "../application/place-order.js";\nexport function register() { return placeOrder({}); }\n' },
+          'import { placeOrder } from "../application/place-order.js";\nexport function register(runtime: object) { return placeOrder({ ...runtime }); }\n' },
       ],
     }] });
 

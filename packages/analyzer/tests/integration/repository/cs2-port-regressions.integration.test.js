@@ -317,7 +317,7 @@ describe("cs2 ports-and-adapters regressions", () => {
     expect(graph.relations.some((relation) => relation.kind === "declaration" && relation.target.endsWith("#ReexportedAdminPort"))).toBe(false);
   });
 
-  it("binds static typed dependency fields and preserves dynamic or incompatible cases as unknown", () => {
+  it("binds static typed dependency fields, distinguishes incompatible ports and preserves dynamic cases as unknown", () => {
     const root = repository();
     const base = "src/features/library";
     const port = write(root, `${base}/application/ports/library-ports.ts`, `
@@ -446,8 +446,12 @@ describe("cs2 ports-and-adapters regressions", () => {
       entry.targetId?.endsWith("#createDynamicService"))).toBe(true);
     expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
       entry.targetId?.endsWith("#createSpreadService") && entry.dependency === "store")).toBe(true);
-    expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
-      entry.targetId?.endsWith("#createWrongStoreService"))).toBe(true);
+    expect(graph.bindings).toContainEqual(expect.objectContaining({
+      operation: expect.stringContaining("#createWrongStoreService"),
+      dependency: "store",
+      status: "mismatched",
+      candidates: [expect.objectContaining({ kind: "adapter", symbolId: wrongAdapter.source })],
+    }));
     expect(graph.unknown.some((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&
       entry.targetId?.endsWith("#createStoreService") && entry.file.endsWith("library.ts"))).toBe(true);
     expect(graph.unknown.filter((entry) => entry.reason === "unsupported-or-dynamic-composition-binding" &&

@@ -61,6 +61,10 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
     ...symbol,
     repositoryOwner: ownerByIdentity.get(symbol.owner),
   }));
+  graph.bindings = graph.bindings.map((binding) => ({
+    ...binding,
+    repositoryOwner: ownerByIdentity.get(binding.owner),
+  }));
   graph.unknown = graph.unknown.map((entry) => {
     const owner = entry.owner ?? nodes
       .filter((node) => entry.file === node.path || entry.file.startsWith(`${node.path}/`))
@@ -93,6 +97,8 @@ function collectFacts({ root, settings, references, files, sources, resolveTypeS
       `${left.kind}:${left.source}:${left.target}:${left.location.file}:${left.location.line}`
         .localeCompare(`${right.kind}:${right.source}:${right.target}:${right.location.file}:${right.location.line}`)),
     adapterPoints: collector.adapterPoints.sort((left, right) => left.symbolId.localeCompare(right.symbolId)),
+    bindings: collector.bindings,
+    compositionEntries: collector.compositionEntries,
     unknown: collector.unknown.sort((left, right) =>
       `${left.file}:${left.line}:${left.column}:${left.reason}`
         .localeCompare(`${right.file}:${right.line}:${right.column}:${right.reason}`)),

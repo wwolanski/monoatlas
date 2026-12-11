@@ -1,5 +1,6 @@
 import { getAgentContext } from "@repoatlas/analyzer";
 
+import { portBindingText } from "#cli/presentation/ports-and-adapters.js";
 import { writeJson } from "#cli/presentation/write-json.js";
 
 function queryArguments(forwarded) {
@@ -66,6 +67,8 @@ function contextText(report, full) {
   }
   const graph = report.portsAndAdapters;
   const symbols = new Map(graph.symbols.map((item) => [item.id, item]));
+  section("Observed outbound port bindings", "/portsAndAdapters/bindings",
+    (graph.bindings ?? []).map((binding) => portBindingText(binding, symbols).join("\n  ")));
   section("Observed architectural relations", "/portsAndAdapters/relations", graph.relations.map((edge) => {
     const source = symbols.get(edge.source);
     const target = symbols.get(edge.target);
