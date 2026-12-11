@@ -521,7 +521,9 @@ export type ListChargesPort = { list(): Promise<string[]> };
 `);
   const paymentOperation = write(`${payments}/application/charge.ts`, `import type { ChargePort } from "./ports/in/charge-port.js";
 import type { PaymentPort } from "./ports/out/payment-port.js";
-export const buildCharge = (payment: PaymentPort): ChargePort["charge"] => async (orderId) => {
+interface ChargeHost { readonly region: string }
+interface ChargeDependencies extends ChargeHost { payment: PaymentPort }
+export const buildCharge = ({ payment }: ChargeDependencies): ChargePort["charge"] => async (orderId) => {
   await payment.charge(orderId);
   return { async close() {} };
 };
@@ -534,8 +536,8 @@ export { wirePayments } from "./composition/runtime.js";
 `);
   const paymentSetup = write(`${payments}/composition/setup-payments.ts`, `import { buildCharge } from "../application/charge.js";
 import type { PaymentPort } from "../application/ports/out/payment-port.js";
-export function setupPayments(options: { payment: PaymentPort & { readonly region: string } }) {
-  return buildCharge(options.payment);
+export function setupPayments(options: { payment: PaymentPort & { readonly region: string } }, host: { region: string }) {
+  return buildCharge({ ...host, payment: options.payment });
 }
 `);
   saveConfig((config) => {
@@ -559,6 +561,7 @@ export function createInspection() {
   const binding = command(["context", "--symbol", "setupPayments"]).portsAndAdapters.bindings
     .find(({ entries }) => entries?.includes("setupPayments"));
   assert.equal(binding?.status, "bound");
+  assert.equal(binding.dependency, "payment");
   assert.ok(binding.candidates.some(({ kind, symbolId }) => kind === "forwarded" && symbolId.endsWith("#PaymentPort")));
   const missingRefund = diagnosticsAt(openContracts, chargePort).find(({ ruleId }) => ruleId === "API-011");
   assert.match(missingRefund?.message ?? "", /ChargePort\['refund'\]/);

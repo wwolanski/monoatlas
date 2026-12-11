@@ -10105,6 +10105,7 @@
       "details": [
         "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
         "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs, including intersections that explicitly name the required port.",
+        "Recognizes dependency fields in non-generic interfaces whose named bases resolve to non-generic interfaces with unambiguous member declarations.",
         "A recognized missing or mismatched binding is a violation. Configured exports and bindings that cannot be traced produce a warning and unknown coverage. Static source evidence does not establish runtime reachability or behavior."
       ],
       "executors": [

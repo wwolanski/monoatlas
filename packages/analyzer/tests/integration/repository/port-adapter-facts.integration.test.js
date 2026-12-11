@@ -880,6 +880,87 @@ describe("collectPortAdapterFacts", () => {
     }
   });
 
+  it("traces dependency fields through resolved interface bases", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const ports = write(root, `${base}/application/ports/order-port.ts`, `
+      export interface OrderStore { save(): void }
+      export interface AuditPort { record(): void }
+    `);
+    const hosts = write(root, `${base}/application/hosts.ts`, `
+      import type { AuditPort } from "./ports/order-port.js";
+      export interface Host { notify(): void }
+      export interface AuditedHost extends Host { audit: AuditPort }
+      export interface GenericHost<T> extends Host { audit: T }
+    `);
+    const operations = write(root, `${base}/application/save-order.ts`, `
+      import type { AuditedHost, GenericHost } from "./hosts.js";
+      import type { AuditPort, OrderStore } from "./ports/order-port.js";
+      interface Dependencies extends AuditedHost { backend: OrderStore }
+      interface GenericBase extends GenericHost<AuditPort> { backend: OrderStore }
+      interface DuplicateField extends AuditedHost { audit: AuditPort; backend: OrderStore }
+      interface UnresolvedBase extends MissingHost { backend: OrderStore }
+      export function saveOrder({ backend }: Dependencies) { backend.save(); }
+      export function withGenericBase({ backend }: GenericBase) { backend.save(); }
+      export function withDuplicateField({ backend }: DuplicateField) { backend.save(); }
+      export function withUnresolvedBase({ backend }: UnresolvedBase) { backend.save(); }
+    `);
+    const adapter = write(root, `${base}/infrastructure/adapters/order-adapter.ts`, `
+      import type { OrderStore } from "../../application/ports/order-port.js";
+      export function createOrderStore(): OrderStore { return { save() {} }; }
+    `);
+    const composition = write(root, `${base}/composition/setup.ts`, `
+      import type { AuditedHost } from "../application/hosts.js";
+      import type { OrderStore } from "../application/ports/order-port.js";
+      import { saveOrder, withGenericBase, withDuplicateField, withUnresolvedBase } from "../application/save-order.js";
+      import { createOrderStore } from "../infrastructure/adapters/order-adapter.js";
+      interface Options extends AuditedHost { backend?: OrderStore }
+      export function wire(options: Options) {
+        const backend = options.backend ?? createOrderStore();
+        return saveOrder({ ...options, backend, audit: options.audit });
+      }
+      export function override(options: Options, extra: Partial<Options>) {
+        return saveOrder({ notify: options.notify, backend: createOrderStore(), audit: options.audit, ...extra });
+      }
+      export function omit(options: Options) {
+        return saveOrder({ notify: options.notify, backend: createOrderStore() });
+      }
+      export function generic(options: Options) {
+        return withGenericBase({ ...options, backend: createOrderStore() });
+      }
+      export function duplicate(options: Options) {
+        return withDuplicateField({ ...options, backend: createOrderStore() });
+      }
+      export function unresolved(options: Options) {
+        return withUnresolvedBase({ ...options, backend: createOrderStore() });
+      }
+    `);
+    const graph = collectPortAdapterFacts({
+      root, settings: settings(root), references: [{ nodes: references("orders") }],
+      files: [ports, hosts, operations, adapter, composition],
+    });
+
+    const binding = (entry, field) => graph.bindings.find(({ entries, dependency }) =>
+      entries.includes(entry) && field === dependency);
+    expect(binding("wire", "backend")).toMatchObject({
+      status: "bound", candidates: [
+        { kind: "forwarded", symbolId: expect.stringMatching(/#OrderStore$/) },
+        { kind: "adapter", symbolId: expect.stringMatching(/#createOrderStore$/) },
+      ],
+    });
+    expect(binding("wire", "audit")).toMatchObject({
+      status: "bound", candidates: [{ kind: "forwarded", symbolId: expect.stringMatching(/#AuditPort$/) }],
+    });
+    expect(binding("override", "backend")).toMatchObject({ status: "unknown", candidates: [] });
+    expect(binding("omit", "audit")).toMatchObject({ status: "missing" });
+    for (const entry of ["generic", "duplicate", "unresolved"]) {
+      expect(graph.unknown).toContainEqual(expect.objectContaining({
+        entries: [entry], reason: "unresolved-composition-target-ports",
+      }));
+      expect(graph.bindings.filter(({ entries }) => entries.includes(entry))).toEqual([]);
+    }
+  });
+
   it("recognizes direct TanStack Query mutation bindings in a user-named composition file", () => {
     const root = repository();
     const application = write(root, "src/features/orders/application/change-order.ts", `

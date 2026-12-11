@@ -278,6 +278,31 @@ function explicitPort(collector, module, type, owner, options = {}) {
     { ...options, seen: new Set(seen).add(marker) });
 }
 
+function dependencyInterfaceSources(collector, module, declaration, sources = new Map(), names = new Set()) {
+  if (sources.has(declaration)) return sources.get(declaration) ? sources : null;
+  if (declaration.typeParameters?.length || module.sourceFile.statements.some((statement) =>
+    statement !== declaration && ts.isInterfaceDeclaration(statement) && statement.name.text === declaration.name.text)) return null;
+  for (const member of declaration.members) {
+    if (!member.name) continue;
+    const name = staticName(member.name);
+    if (name === null || names.has(name)) return null;
+    names.add(name);
+  }
+  // Mark the declaration while resolving bases so cycles cannot yield partial field evidence.
+  sources.set(declaration, null);
+  for (const clause of declaration.heritageClauses ?? []) {
+    for (const base of clause.types) {
+      if (!ts.isIdentifier(base.expression) || base.typeArguments?.length) return null;
+      const origin = collector.resolveTypeOrigin(module, base.expression);
+      if (origin.status !== "resolved" || !origin.declaration || !ts.isInterfaceDeclaration(origin.declaration)) return null;
+      const baseModule = collector.loadFile(origin.file);
+      if (!baseModule || !dependencyInterfaceSources(collector, baseModule, origin.declaration, sources, names)) return null;
+    }
+  }
+  sources.set(declaration, module);
+  return sources;
+}
+
 function dependencyPortFields(collector, module, typeNodes, owner, options) {
   const fields = new Map();
   const seen = new Set();
@@ -334,7 +359,12 @@ function dependencyPortFields(collector, module, typeNodes, owner, options) {
     if (ts.isTypeAliasDeclaration(origin.declaration)) {
       visit(originModule, origin.declaration.type);
     } else if (ts.isInterfaceDeclaration(origin.declaration)) {
-      if (!origin.declaration.heritageClauses?.length) addProperties(originModule, origin.declaration.members);
+      if (!origin.declaration.heritageClauses?.length) {
+        addProperties(originModule, origin.declaration.members);
+        return;
+      }
+      const sources = dependencyInterfaceSources(collector, originModule, origin.declaration);
+      for (const [declaration, source] of sources ?? []) addProperties(source, declaration.members);
     }
   };
   for (const node of typeNodes) visit(module, node);
