@@ -1,7 +1,6 @@
 import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, projectOwnerArchitecture, type ArchitectureInput, type ExplicitArchitecture } from "@monoatlas/analyzer/architecture";
 
-import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
-
+import { activeDecisions } from "@web/features/seed-design/domain/seed-configuration.js";
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
@@ -78,15 +77,16 @@ export function createSeedDocumentFromPreset(id: string, current: SeedDocument):
 }
 
 export function architectureFromConfiguration({ options, featureConfigurations }: SeedConfiguration): ArchitectureInput {
+  const extensions = { ...baseline.extensions, ...options.extensions };
   return {
     blueprint,
-    decisions: Object.fromEntries(Object.entries(catalog.decisions)
-      .filter(([id, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions) && options.decisions[id] !== baseline.decisions[id])
-      .map(([id]) => [id, options.decisions[id]])),
+    decisions: Object.fromEntries(Object.entries(activeDecisions(options.decisions, extensions))
+      .filter(([id, value]) => value !== baseline.decisions[id])),
     extensions: Object.fromEntries(Object.entries(catalog.extensions)
       .filter(([id]) => options.extensions[id] !== baseline.extensions[id])
       .map(([id]) => [id, options.extensions[id]])),
     features: Object.fromEntries(Object.entries(featureConfigurations)
+      .map(([name, feature]) => [name, { ...feature, decisions: activeDecisions(feature.decisions, { ...extensions, ...feature.extensions }) }] as const)
       .filter(([, configuration]) => Object.keys(configuration.presets).length || Object.keys(configuration.decisions).length || Object.keys(configuration.extensions ?? {}).length)),
   };
 }

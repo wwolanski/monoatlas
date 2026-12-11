@@ -125,11 +125,16 @@ describe("POS and WMS repository example", () => {
   it("keeps the connected stock screen when dedicated port and adapter directories are disabled", () => {
     let config = createPosWmsExample();
     config = updateRepositoryChoice(config, "client", "inventory", "extensions", "ports-and-adapters", false);
+    const client = config.applications.client.architecture;
+    if (client?.profile !== "feature-layered") throw new Error("Expected a layered client.");
+    expect(client.features.inventory.decisions["ports-and-adapters-layout"]).toBeNull();
     const api = config.applications.api;
     const architecture = api.architecture;
     if (architecture?.profile !== "module-layered") throw new Error("Expected a layered API.");
+    const inventory = { ...architecture.modules.inventory, portsAndAdapters: false };
+    delete inventory.portsAndAdaptersLayout;
     config = { ...config, applications: { ...config.applications, api: { ...api, architecture: {
-      ...architecture, modules: { ...architecture.modules, inventory: { ...architecture.modules.inventory, portsAndAdapters: false } },
+      ...architecture, modules: { ...architecture.modules, inventory },
     } } } };
     const files = seed(config).entries.filter(({ kind }) => kind === "file");
     expect(files.find(({ path }) => path === "apps/client/src/features/inventory/index.ts")?.content).toContain("StockReservationScreen");

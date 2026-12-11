@@ -23,7 +23,7 @@ function configured(): SeedConfiguration {
 function project(configuration: SeedConfiguration): ReturnType<typeof createSeedProject> {
   return createSeedProject(createSeedDesign({
     featureNames: ["orders", "billing"],
-    architecture: { ...configuration.options, features: configuration.featureConfigurations },
+    architecture: architectureFromConfiguration(configuration),
   }));
 }
 
@@ -117,6 +117,8 @@ describe("structure capability transitions", () => {
       orders: { extensions: { "ports-and-adapters": false, "ui-state": true } },
       billing: { extensions: { "ports-and-adapters": false } },
     });
+    expect(architecture.features?.orders.decisions).not.toHaveProperty("ports-and-adapters-layout");
+    expect(architecture.features?.billing.decisions).not.toHaveProperty("ports-and-adapters-layout");
     const resolved = project(next);
     expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "orders" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
     expect(resolved.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);

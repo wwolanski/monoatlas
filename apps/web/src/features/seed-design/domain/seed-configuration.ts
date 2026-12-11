@@ -6,15 +6,22 @@ import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-co
 
 import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
+/** Keep inactive choices in the editor, outside the architecture sent to the resolver. */
+export function activeDecisions(decisions: Readonly<Record<string, string | null>>, enabled: Readonly<Record<string, boolean>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(decisions).filter((entry): entry is [string, string] => {
+    const [id, value] = entry;
+    const definition = catalog.decisions[id];
+    return value !== null && architectureRequirementsEnabled(definition.requires, enabled) &&
+      architectureRequirementsEnabled(definition.options[value]?.requires, enabled);
+  }));
+}
+
 /** Honor the chosen option and reconcile the other options that depend on it. */
 export function setSeedDecision(configuration: SeedConfiguration, featureName: string | undefined, id: string, value: string, featureNames: readonly string[] = Object.keys(configuration.featureConfigurations)): SeedConfiguration {
   // The editor retains dormant defaults for disabled capabilities. Only active
   // selections belong to the architecture contract passed to the shared resolver.
   const baseline = catalog.blueprints[configuration.options.blueprint ?? "feature-layered"];
   const extensions = { ...baseline.extensions, ...configuration.options.extensions };
-  const activeDecisions = (decisions: Readonly<Record<string, string>>, enabled: Readonly<Record<string, boolean>>): Record<string, string> =>
-    Object.fromEntries(Object.entries(decisions).filter(([decision, choice]) => architectureRequirementsEnabled(catalog.decisions[decision].requires, enabled) &&
-      architectureRequirementsEnabled(catalog.decisions[decision].options[choice]?.requires, enabled)));
   const architecture = { ...configuration.options, decisions: activeDecisions(configuration.options.decisions, extensions),
     features: Object.fromEntries(Object.entries(configuration.featureConfigurations).map(([name, feature]) =>
       [name, { ...feature, decisions: activeDecisions(feature.decisions, { ...extensions, ...feature.extensions }) }])) };
@@ -85,11 +92,7 @@ export function setSeedExtension(configuration: SeedConfiguration, id: string, e
     }
     const featureExtensions = { ...nextGlobalExtensions, ...localExtensions };
     return [name, {
-      decisions: Object.fromEntries(Object.entries(feature.decisions).filter(([id, value]) => {
-        const definition = catalog.decisions[id];
-        return architectureRequirementsEnabled(definition.requires, featureExtensions) &&
-          architectureRequirementsEnabled(definition.options[value].requires, featureExtensions);
-      })),
+      decisions: activeDecisions(feature.decisions, featureExtensions),
       presets: Object.fromEntries(Object.entries(feature.presets).filter(([module]) =>
         architectureRequirementsEnabled(catalog.presets[module].requires, featureExtensions))),
       ...(Object.keys(localExtensions).length ? { extensions: localExtensions } : {}),

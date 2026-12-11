@@ -2,6 +2,7 @@ import { createRepositoryDesign, createServerArchitecture, getRepositoryModelRef
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
+import { activeDecisions } from "@web/features/seed-design/domain/seed-configuration.js";
 
 import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 
@@ -138,8 +139,17 @@ export function updateRepositoryChoice(config: RepositoryModelConfig, applicatio
   const app = config.applications[applicationId];
   if (!app || app.architecture?.profile !== "feature-layered") throw new Error("Select a React architecture choice.");
   const previous = app.architecture;
-  const architecture = unitId ? { ...previous, features: { ...previous.features, [unitId]: { ...previous.features[unitId], [collection]: { ...previous.features[unitId]?.[collection], [id]: value } } } }
-    : collection === "presets" ? previous : { ...previous, [collection]: { ...previous[collection], [id]: value } };
+  const feature = unitId ? previous.features[unitId] : undefined;
+  const current = feature ?? previous;
+  const choices = collection === "presets" ? feature?.presets : current[collection];
+  const change = { [collection]: { ...choices, [id]: value } };
+  if (collection === "extensions" && value === false) {
+    // Persist inactive choices explicitly, including feature overrides of a global decision.
+    const active = activeDecisions(current.decisions, { ...previous.extensions, ...feature?.extensions, [id]: false });
+    change.decisions = Object.fromEntries(Object.keys(current.decisions).map((key) => [key, active[key] ?? null]));
+  }
+  const architecture = unitId ? { ...previous, features: { ...previous.features, [unitId]: { ...previous.features[unitId], ...change } } }
+    : collection === "presets" ? previous : { ...previous, ...change };
   return { ...config, applications: { ...config.applications, [applicationId]: { ...app, architecture: materializeArchitecture(architecture, { featureNames: app.units }) } } };
 }
 
