@@ -60,6 +60,17 @@ export const commandCatalog = {
       "Use --select /performance/resources to inspect pool capacity and scheduled tasks.",
       "--fix is available only with matlas lint."],
   },
+  watch: {
+    group: "verify",
+    summary: "Keep the repository context index warm as files change.",
+    arguments: [],
+    options: { "--check": { description: "Run matlas check after each context refresh." } },
+    examples: ["matlas watch", "matlas watch --check"],
+    notes: ["Runs in the foreground until stopped with Ctrl+C or a termination signal.",
+      "Each refresh runs in a fresh Node.js process and requires MONOATLAS_ANALYSIS_CACHE to remain enabled.",
+      "After 300 ms of quiet, watch logs the number of distinct changed paths. Changes during a refresh queue one more run.",
+      "The watcher skips .cache, .git, node_modules, .codegraph, test-results and playwright-report. It watches .monoatlas configuration."],
+  },
   lint: {
     group: "verify",
     summary: "Run ESLint, type-locality and repository extension lint checks.",

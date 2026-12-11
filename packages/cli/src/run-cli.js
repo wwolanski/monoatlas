@@ -23,13 +23,17 @@ export async function runMonoAtlas({
 }
 
 async function executeCommand({ command, format: requestedFormat, detailed, output, forwarded, scope, gitBase,
-  execution, cacheDirectory, root, signal, reportPath, write, writeOutput }) {
+  execution, cacheDirectory, watchCheck, root, signal, reportPath, write, writeOutput }) {
   if (command === "report") {
     const { runReportCommand } = await import("#cli/commands/report.js");
     return runReportCommand({ root, forwarded, full: output.full, write });
   }
   const { resolveRepositoryRoot } = await import("@monoatlas/analyzer/workspace");
   const repositoryRoot = resolveRepositoryRoot(root);
+  if (command === "watch") {
+    const { runWatchCommand } = await import("#cli/commands/watch.js");
+    return runWatchCommand({ root, repositoryRoot, watchCheck, signal, write });
+  }
   if (command === "context") {
     const { runContextCommand } = await import("#cli/commands/context.js");
     return runContextCommand({ root, forwarded, format: requestedFormat, full: output.full, write });

@@ -34,6 +34,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
   let format;
   const output = {};
   let detailed = false;
+  let watchCheck = false;
   const forwarded = [];
   const owners = [];
   const affectedPaths = [];
@@ -70,6 +71,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
       if (inline !== undefined) throw argumentError(command, `${flag} does not take a value`);
       if (presentation) output[flag.slice(2)] = true;
       else if (flag === "--detailed") detailed = true;
+      else if (command === "watch" && flag === "--check") watchCheck = true;
       else forwarded.push(argument);
       continue;
     }
@@ -133,6 +135,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
     output,
     format,
     detailed,
+    watchCheck,
     forwarded,
     scope,
     execution: Object.keys(execution).length ? execution : undefined,

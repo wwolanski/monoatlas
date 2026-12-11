@@ -24,7 +24,7 @@ const cliPath = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 const taskCommands = {
   explore: ["context", "inspect", "options", "reference", "decisions"],
   policy: ["rules", "inspect-rule"],
-  verify: ["check", "lint", "repo", "typecheck", "dead-code", "review", "tests", "report"],
+  verify: ["check", "lint", "repo", "typecheck", "dead-code", "review", "tests", "report", "watch"],
   change: ["plan", "validate-plan", "apply", "recover-plan"],
   setup: ["init", "config", "sync", "seed"],
 };
@@ -123,6 +123,10 @@ describe("CLI help", () => {
   });
 
   it("documents options only on the commands that accept them", async () => {
+    const watch = await helpText(["watch", "--help"]);
+    expect(watch).toContain("--check");
+    expect(watch).toMatch(/foreground until stopped/i);
+
     const seed = await helpText(["seed", "--help"]);
     for (const option of ["--dry-run", "--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--format", "--help"]) {
       expect(seed).toContain(option);
