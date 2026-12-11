@@ -8,21 +8,48 @@ import type { SeedDocument } from "@web/features/seed-design/domain/seed-documen
 
 export const WORKSPACE_DRAFT_STORAGE_KEY = "monoatlas.structure.draft.v1";
 
+// Early v1 drafts stored the projected client profile before layout was a decision.
+// Upgrade only the decoded draft. Normal repository imports still require a complete profile.
+function upgradeClientLayouts(config: unknown): boolean {
+  if (!isRecord(config) || "architectureVersion" in config || !isRecord(config.applications)) return false;
+  let changed = false;
+  for (const app of Object.values(config.applications)) {
+    if (!isRecord(app) || !isRecord(app.profile) || app.profile.id !== "react-client") continue;
+    const client = app.architecture;
+    if (!isRecord(client) || client.profile !== "feature-layered" || !isRecord(client.features) ||
+      !isRecord(client.decisions) || "transport" in client.decisions) continue;
+    const layout = "ports-and-adapters-layout";
+    for (const scope of [client, ...Object.values(client.features)]) {
+      if (!isRecord(scope) || !isRecord(scope.decisions) || !isRecord(scope.extensions) || Object.hasOwn(scope.decisions, layout)) continue;
+      const enabled = scope.extensions["ports-and-adapters"];
+      if (typeof enabled !== "boolean") continue;
+      scope.decisions[layout] = enabled ? client.decisions[layout] ?? "flat" : null;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 export function parseWorkspaceDraft(serialized: string): WorkspaceDraft | null {
   try {
     const value: unknown = JSON.parse(serialized);
     if (!isRecord(value) || value.version !== 1 || typeof value.tabId !== "string" || typeof value.savedAt !== "string" ||
       !isSeedDocument(value.document) ||
       !isRepositoryDraft(value.repository)) return null;
-    const config = readRepositoryConfiguration(value.repository.config);
-    const baseline = readRepositoryConfiguration(value.repository.baseline);
+    const repository = value.repository;
+    const matchesConfig = repository.error === null && repository.text === JSON.stringify(repository.config, null, 2);
+    const upgraded = upgradeClientLayouts(repository.config);
+    upgradeClientLayouts(repository.baseline);
+    const config = readRepositoryConfiguration(repository.config);
+    const text = upgraded && matchesConfig ? JSON.stringify(authorRepositoryConfiguration(config), null, 2) : repository.text;
+    const baseline = readRepositoryConfiguration(repository.baseline);
     projectSeedDesign(value.document);
     return {
       version: 1,
       tabId: value.tabId,
       savedAt: value.savedAt,
       document: value.document,
-      repository: { ...value.repository, config, baseline },
+      repository: { ...repository, config, baseline, text },
     };
   } catch { return null; }
 }

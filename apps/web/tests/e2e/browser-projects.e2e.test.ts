@@ -150,13 +150,23 @@ test("keeps other tabs on their project and observes renames and deletion", asyn
 
 test("opens an existing single-design draft and keeps its project after a reset", async ({ page }) => {
   const legacy = await readFile(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
+  type LegacyScope = { decisions: Record<string, string | null> };
+  type LegacyClient = LegacyScope & { features: { orders: LegacyScope } };
+  const draft = JSON.parse(legacy) as { repository: { config: { applications: { client: { architecture: LegacyClient } } } } };
+  const client = draft.repository.config.applications.client.architecture;
+  client.features.orders.decisions["use-case-organization"] = "read-write";
   await page.goto("/structure");
-  await page.evaluate((source) => localStorage.setItem("monoatlas.structure.draft.v1", source), legacy);
+  await page.evaluate((source) => localStorage.setItem("monoatlas.structure.draft.v1", source), JSON.stringify(draft));
   await page.reload();
   await expect(page.getByRole("button", { name: "Current project: Previous design" })).toBeVisible();
+  await expect(page.getByText("Discard unreadable saved draft")).toHaveCount(0);
   const href = await repositoryDesignExportLink(page).getAttribute("href");
-  const saved = JSON.parse(legacy) as { repository: { config: unknown } };
-  expect(readRepositoryDesign(decodeURIComponent(href!.split(",")[1])).config).toEqual(saved.repository.config);
+  // The legacy draft predates layout selection. Export makes both inactive choices explicit.
+  for (const scope of [client, client.features.orders]) {
+    expect(scope.decisions).not.toHaveProperty("ports-and-adapters-layout");
+    scope.decisions["ports-and-adapters-layout"] = null;
+  }
+  expect(readRepositoryDesign(decodeURIComponent(href!.split(",")[1])).config).toEqual(draft.repository.config);
   await projectMenu(page, "Reset project…");
   await page.getByRole("button", { name: "Reset project", exact: true }).click();
   await page.reload();
