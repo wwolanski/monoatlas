@@ -133,12 +133,8 @@ function disabledHttpOptions(definition) {
   return Object.fromEntries(Object.entries(definition.options).map(([id, option]) => [id, option.schema.type === "boolean" ? false : null]));
 }
 
-function httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection) {
-  const state = readRepositoryConfig(repositoryRoot);
-  if (state.parsed === undefined) throw new Error("No .monoatlas/config.yaml exists to inspect.");
+function httpRuntimeOptionsResult(state, owner, assignment, inspection) {
   const applicationId = owner.slice("application:".length);
-  const application = state.parsed.applications?.[applicationId];
-  if (!application) throw new Error(`Application owner ${owner} is not declared in .monoatlas/config.yaml.`);
   const runtime = inspection.options?.options?.httpRuntime;
   if (!runtime) throw new Error(`Application owner ${owner} has no HTTP runtime option reference.`);
   const { definition } = runtime;
@@ -174,7 +170,7 @@ function repositoryOwnerOptionsResult(repositoryRoot, owner, assignment) {
       if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
       const inspection = inspectRepositoryPath({ root: repositoryRoot, target: workspace.root });
       return { type: "http-runtime-options", result: {
-        ...httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection), ownerChoices: inspection.ownerChoices,
+        ...httpRuntimeOptionsResult(state, owner, assignment, inspection), ownerChoices: inspection.ownerChoices,
       } };
     }
     if (application.profile?.id !== "react-client") {

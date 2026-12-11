@@ -28,7 +28,7 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
     const { runReportCommand } = await import("#cli/commands/report.js");
     return runReportCommand({ root, forwarded, full: output.full, write });
   }
-  const { resolveRepositoryRoot } = await import("@monoatlas/analyzer/workspace");
+  const { resolveRepositoryRoot } = await import("@monoatlas/analyzer/config");
   const repositoryRoot = resolveRepositoryRoot(root);
   if (command === "watch") {
     const { runWatchCommand } = await import("#cli/commands/watch.js");
