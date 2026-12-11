@@ -157,7 +157,7 @@ describe("add-module monorepo planning", () => {
     expect(result.status).toBe("requires-work");
     expect(result.scope).toMatchObject({ kind: "application", application: "api", module: "billing", path: "services/api/src/modules/billing" });
     expect(result.targetContract.applications.api.units).toEqual(["billing", "orders"]);
-    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, portsAndAdaptersLayout: "flat" });
     expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(result.tasks).toContainEqual(expect.objectContaining({ code: "wire-server-module", path: "services/api/src/app/assembly/build-app.ts" }));
     expect(result.operations.some((entry) => entry.path.startsWith("services/api/src/modules/billing/") && entry.kind === "create-file")).toBe(true);
@@ -184,7 +184,7 @@ describe("add-module monorepo planning", () => {
     const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: false });
 
     expect(result.targetContract.applications.api.architecture.entries.public).toBe("module-api.ts");
-    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(result.targetContract.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, portsAndAdaptersLayout: "flat" });
     expect(result.targetContract.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/module-api.ts")).toBe(true);
     expect(result.operations.some((entry) => entry.path === "services/api/src/modules/billing/index.ts")).toBe(false);
@@ -254,7 +254,7 @@ describe("add-module monorepo planning", () => {
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     const persisted = parse(fs.readFileSync(configPath, "utf8"));
     expect(persisted.applications.api.units).toEqual(["billing", "orders"]);
-    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true });
+    expect(persisted.applications.api.architecture.modules.billing).toEqual({ portsAndAdapters: true, portsAndAdaptersLayout: "flat" });
     expect(persisted.applications.api.architecture.fastify.modules.billing).toBe("src/modules/billing/register-http.ts");
     expect(fs.existsSync(moduleEntry)).toBe(true);
   });

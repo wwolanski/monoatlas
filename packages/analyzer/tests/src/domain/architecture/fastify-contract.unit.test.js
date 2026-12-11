@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { evaluateFastifyArchitecture, fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
+import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 
 const root = "services/api";
 const source = `${root}/src`;
@@ -8,6 +9,7 @@ const unitPath = (id) => `${source}/modules/${id}`;
 const moduleEntry = (id) => `src/modules/${id}/index.ts`;
 
 function application(fastify = {}) {
+  const architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
   return {
     id: "api",
     owner: "platform",
@@ -17,17 +19,9 @@ function application(fastify = {}) {
       { id: "orders", owner: "commerce", path: unitPath("orders") },
       { id: "billing", owner: "finance", path: unitPath("billing") },
     ],
-    roles: {
-      domain: "domain", application: "application", infrastructure: "infrastructure",
-      composition: "composition", presentation: "presentation",
-    },
+    roles: architecture.layers,
     architecture: {
-      directories: {
-        source: "src", units: "src/modules", tests: "tests", shared: "src/shared",
-        bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins",
-      },
-      modules: { orders: { portsAndAdapters: false }, billing: { portsAndAdapters: false } },
-      entries: { public: "index.ts" },
+      ...architecture,
       fastify: fastify === null ? null : {
         version: 1,
         entry: { file: "src/app/assembly/index.ts", export: "buildApp" },

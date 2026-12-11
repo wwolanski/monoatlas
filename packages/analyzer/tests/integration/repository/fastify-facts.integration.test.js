@@ -13,6 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateFastifyArchitecture } from "#src/domain/architecture/fastify-contract.js";
+import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
 
 const roots = [];
@@ -36,8 +37,7 @@ function app() {
     root: "apps/api",
     workspaceId: "workspace-api",
     architecture: {
-      directories: { assembly: "src/app/assembly", bootstrap: "src/app/bootstrap" },
-      entries: { public: "index.ts" },
+      ...createServerArchitecture(),
       fastify: { entry: { file: "src/app/assembly/index.ts", export: "buildApp" } },
     },
     units: [],
