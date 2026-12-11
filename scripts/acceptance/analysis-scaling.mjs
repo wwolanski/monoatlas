@@ -4,7 +4,10 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
@@ -111,6 +114,7 @@ const packages = [
 
 function createWorkspace() {
   fs.mkdirSync(fixture, { recursive: true });
+  write(fixture, ".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
   const config = repositoryModelConfig({ apps: [], servers: [], packages, unmanaged: [] });
   for (const [name, tool] of Object.entries(config.tooling.tools ?? {})) {
     if (name !== "output") tool.enabled = false;
@@ -221,6 +225,84 @@ function assertProviderFailureEvidence(result, code, scenario) {
   return { report, records };
 }
 
+async function verifyWatcher(cli) {
+  const directory = path.join(scratch, "watch-cache");
+  const child = spawn(process.execPath, [cli, "watch"], {
+    cwd: fixture, stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, MONOATLAS_ANALYSIS_CACHE: directory },
+  });
+  const closed = once(child, "close");
+  const deadline = setTimeout(() => child.kill("SIGTERM"), 30_000);
+  const lines = createInterface({ input: child.stdout });
+  let refreshStarts = 0;
+  let refreshed = 0;
+  let distinctChangeCount = false;
+  let concurrentContext;
+
+  const startContextRead = () => {
+    const context = spawn(process.execPath, [cli, "context", "--symbol", "fromWatcherLatest", "--format", "json", "--full"], {
+      cwd: fixture, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, MONOATLAS_ANALYSIS_CACHE: directory },
+    });
+    let stdout = "";
+    let stderr = "";
+    context.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+    context.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    const timeout = setTimeout(() => context.kill("SIGTERM"), 10_000);
+    return once(context, "close").then(([status]) => {
+      clearTimeout(timeout);
+      return { status, stdout, stderr };
+    });
+  };
+
+  try {
+    for await (const line of lines) {
+      if (line.includes("detected 2 new changes")) distinctChangeCount = true;
+      if (line.includes("[watch] refresh started")) {
+        refreshStarts += 1;
+        if (refreshStarts === 1) {
+          // Two existing paths change in one burst; rewriting base exercises per-path de-duplication.
+          write(fixture, "packages/base/src/index.js", "export const baseValue = 'base-v2';\nexport const fromWatcher = 'burst';\n");
+          write(fixture, "packages/domain/src/index.js", "import { baseValue } from '@scale/base';\nexport const domainValue = baseValue + '-domain';\nexport const domainWatcher = 'burst';\n");
+          write(fixture, "packages/base/src/index.js", "export const baseValue = 'base-v2';\nexport const fromWatcher = 'burst-final';\n");
+        } else if (refreshStarts === 2) {
+          // This mutation lands while the second worker is starting, so it must schedule another refresh.
+          write(fixture, "packages/base/src/index.js", "export const baseValue = 'base-v2';\nexport const fromWatcher = 'burst-final';\nexport const fromWatcherLatest = 'latest';\n");
+          concurrentContext = startContextRead();
+        }
+      }
+
+      if (line.includes("context index refreshed")) refreshed += 1;
+      if (refreshStarts < 3 || refreshed < 3 || !distinctChangeCount || !concurrentContext) continue;
+
+      const concurrent = await concurrentContext;
+      assert.equal(concurrent.status, 0,
+        `installed context read during watch refresh should finish within its bound\n${concurrent.stdout}\n${concurrent.stderr}`);
+      assert.equal(JSON.parse(concurrent.stdout).declaration?.name, "fromWatcherLatest");
+      const db = new DatabaseSync(path.join(directory, "analysis.sqlite"), { readOnly: true });
+      try {
+        assert.ok(db.prepare("SELECT count(*) AS n FROM entries WHERE kind='context-index'").get().n >= 2);
+      } finally { db.close(); }
+      const latest = spawnSync(process.execPath, [cli, "context", "--symbol", "fromWatcherLatest", "--format", "json", "--full"], {
+        cwd: fixture, encoding: "utf8", timeout: 10_000,
+        env: { ...process.env, MONOATLAS_ANALYSIS_CACHE: directory },
+      });
+      if (latest.error) throw latest.error;
+      assert.equal(latest.status, 0, `installed context lookup should succeed\n${latest.stdout}\n${latest.stderr}`);
+      const report = JSON.parse(latest.stdout);
+      assert.equal(report.status, "resolved", "installed context must resolve the latest edited symbol");
+      assert.equal(report.declaration?.name, "fromWatcherLatest", "installed context must expose the latest file contents");
+      return { refreshStarts, refreshed, distinctChangeCount, concurrentContextRead: true };
+    }
+    assert.fail("watch stopped before the burst and follow-up edit were indexed");
+  } finally {
+    clearTimeout(deadline);
+    lines.close();
+    child.kill("SIGTERM");
+    await closed;
+  }
+}
+
 function cacheFiles() {
   return walkFiles(cacheDirectory).filter((filename) => fs.statSync(filename).isFile());
 }
@@ -238,6 +320,7 @@ try {
   const parallel = await analyze({ scope: { mode: "selected", owners: workspaceIds },
     execution: { concurrency: 4, memoryBudgetMb: 4096 } });
   assertNoProviderErrors(parallel, "parallel baseline");
+  assert.equal(parallel.performance.cache.hits.servers, 1, "unchanged tasks survive a different worker budget");
   assertReportContract(parallel, workspaceIds, [], { full: true });
   assert.equal(reportOf(parallel).evidenceFingerprint, reportOf(serial).evidenceFingerprint,
     "execution concurrency must not affect the evidence fingerprint");
@@ -261,6 +344,11 @@ try {
   const cacheWarm = await analyze({ scope: { mode: "selected", owners: workspaceIds }, cacheDirectory,
     execution: { concurrency: 3, memoryBudgetMb: 512, workerMemoryMb: 128, timeoutMs: 30_000 } });
   assertNoProviderErrors(cacheWarm, "warm cache analysis");
+  assert.equal(cacheWarm.performance.cache.hits.graph, 1);
+  assert.equal(cacheWarm.performance.cache.hits["tools:packages"], 2);
+  assert.deepEqual(cacheWarm.execution, cacheCold.execution);
+  assert.deepEqual(cacheWarm.coverage, cacheCold.coverage);
+  assert.deepEqual(cacheWarm.unknown, cacheCold.unknown);
   assert.equal(reportOf(cacheWarm).evidenceFingerprint, reportOf(cacheCold).evidenceFingerprint,
     "warm cache use must not affect the evidence fingerprint");
   assert.deepEqual(canonicalPayload(cacheWarm), canonicalPayload(cacheCold), "cold and warm cache results must match");
@@ -347,8 +435,15 @@ try {
 
   const cliSelected = cliJson(cli, ["--owner", "domain", "--workers", "2", "--memory-budget", "512", "--worker-memory", "128", "--timeout", "30000"]);
   assert.deepEqual(reportOf(cliSelected.json).errors ?? cliSelected.json.errors, [], "installed CLI must expose no hidden provider errors");
+  const limits = cliSelected.json.performance.resources;
+  assert.deepEqual([limits.concurrency, limits.memoryBudgetMb, limits.workerMemoryMb, limits.capacity], [2, 512, 128, 2]);
+  assert.deepEqual(limits.automatic, []);
   assertReportContract(cliSelected.json, ["domain"], ["base", "service", "independent"], { full: false });
   const cliAffected = cliJson(cli, ["--affected", "packages/base/src/index.js"]);
+  const automatic = cliAffected.json.performance.resources;
+  assert.ok(automatic.capacity >= 1 && automatic.capacity <= automatic.processors);
+  assert.ok(automatic.capacity * automatic.workerMemoryMb <= automatic.memoryBudgetMb);
+  assert.deepEqual(automatic.automatic, ["concurrency", "memoryBudgetMb", "workerMemoryMb"]);
   assert.deepEqual(reportOf(cliAffected.json).errors ?? cliAffected.json.errors, []);
   assert.deepEqual([...reportOf(cliAffected.json).scope.selectedWorkspaceIds].sort(), ["$root", "base", "domain", "service"].sort());
   record("installed CLI JSON schema and owner/affected flags", { selectedOwner: "domain", affectedPath: "packages/base/src/index.js" });
@@ -362,6 +457,10 @@ try {
   const originalBaseTypes = fs.readFileSync(path.join(fixture, "packages/base/src/index.ts"), "utf8");
   write(fixture, "packages/base/src/index.ts", `${originalBaseTypes}const warningOnly: string = 1;\n`);
   const cliWarning = cliJson(cli, ["--owner", "base"], [0]);
+  const repeatedWarning = cliJson(cli, ["--owner", "base"], [0]);
+  assert.ok(repeatedWarning.json.performance.cache.hits["typecheck-project"] > 0);
+  assert.equal(repeatedWarning.json.evidenceFingerprint, cliWarning.json.evidenceFingerprint);
+  assert.deepEqual(repeatedWarning.json.diagnostics, cliWarning.json.diagnostics);
   assert.deepEqual(reportOf(cliWarning.json).errors ?? cliWarning.json.errors, [], "warning-only CLI check must have no provider errors");
   assert.equal(cliWarning.json.ok, true, "warning-only CLI check remains successful");
   assert.ok((reportOf(cliWarning.json).diagnostics ?? []).some((diagnostic) =>
@@ -370,6 +469,25 @@ try {
   write(fixture, "packages/base/src/index.ts", originalBaseTypes);
   jsonFile(fixture, ".monoatlas/config.yaml", originalConfig);
   record("installed CLI warnings remain visible without failing exit status", { exitStatus: cliWarning.status, ruleId: "TYPECHECK-001" });
+
+  const typed = structuredClone(originalConfig);
+  typed.tooling.tools.typecheck.enabled = true;
+  typed.tooling.tools.typecheck.projects = [".monoatlas/tsconfig.json", ...typed.tooling.typescript.projects];
+  jsonFile(fixture, ".monoatlas/config.yaml", typed);
+  const typecheck = () => analyze({ command: "typecheck", scope: { mode: "selected", owners: ["service"] } });
+  const cleanTypes = await typecheck();
+  assertNoProviderErrors(cleanTypes, "transitive typecheck");
+  assert.deepEqual(cleanTypes.diagnostics, []);
+  assert.ok((await typecheck()).performance.cache.hits["typecheck-project"] > 0);
+  write(fixture, "packages/base/src/index.ts", "export interface BaseValue { readonly id: number }\n");
+  const changedTypes = await typecheck();
+  assertNoProviderErrors(changedTypes, "transitive typecheck after change");
+  assert.ok(changedTypes.diagnostics.some((item) => item.ruleId === "TYPECHECK-001" &&
+    item.location.file === "packages/service/src/index.ts"), "a changed public type must invalidate the unedited consumer");
+  assert.equal((await typecheck()).evidenceFingerprint, changedTypes.evidenceFingerprint);
+  write(fixture, "packages/base/src/index.ts", originalBaseTypes);
+  jsonFile(fixture, ".monoatlas/config.yaml", originalConfig);
+  record("a public type change invalidates a cached transitive consumer");
 
   const controller = new AbortController();
   let sourceChangedDuringRun = false;
@@ -398,13 +516,15 @@ try {
     failedIsolatedProviderRecords: timeout.records.filter(({ status, executor }) => status === "failed" && executor.integration === "composition").length,
   });
 
+  const watcher = await verifyWatcher(cli);
+  record("installed watcher coalesces burst edits and indexes a follow-up edit during refresh", watcher);
   evidence.status = "passed";
   evidence.receipt = {
     fixtureOwners: workspaceIds,
     fixtureChain: ["base -> domain -> service", "independent"],
     fixtureLanguages: ["JavaScript", "TypeScript"],
     executionEvidence: "This installed-consumer check retains completed native workspace-graph evidence before provider dispatch and records failed isolated providers; isolated peer retention is covered by focused pool tests and injected-output application integration.",
-    sourceTreeSha256: digest(walkFiles(fixture).sort().map((filename) => `${path.relative(fixture, filename)}\0${fs.readFileSync(filename).toString("base64")}`).join("\n")),
+    sourceTreeSha256: digest(walkFiles(fixture).filter((file) => !file.startsWith(path.join(fixture, ".monoatlas", ".cache") + path.sep)).sort().map((filename) => `${path.relative(fixture, filename)}\0${fs.readFileSync(filename).toString("base64")}`).join("\n")),
     scenarios: evidence.scenarios.map(({ id }) => id),
   };
   if (receiptPath) {
