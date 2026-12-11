@@ -287,6 +287,16 @@ describe("rule inspection API", () => {
       .toThrow(/Unknown or retired.*ARCH-999/);
   });
 
+  it("keeps shared schema validation independent of rule identity and later edits", () => {
+    const first = { code: "CUSTOM-010", parametersSchema: { type: "integer", minimum: 1 } };
+    const second = { ...structuredClone(first), code: "CUSTOM-011" };
+    expect(validateRuleData(first, 1)).toBe(1);
+    expect(() => validateRuleData(second, 0)).toThrow(/CUSTOM-011/);
+    first.parametersSchema.minimum = 2;
+    expect(() => validateRuleData(first, 1)).toThrow(/CUSTOM-010/);
+    expect(validateRuleData(second, 1)).toBe(1);
+  });
+
   it("validates resolved parameters separately from diagnostic template data", () => {
     const definition = defineMessage({
       code: "CUSTOM-003",

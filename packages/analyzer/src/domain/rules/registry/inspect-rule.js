@@ -20,35 +20,29 @@ export function collectRuleDefinitions(registry) {
 
 const ajv = new Ajv2020({ allErrors: true, strict: true, ownProperties: true });
 ajv.addKeyword({ keyword: "x-defaultFrom", schemaType: "string" });
-const validatorCache = new WeakMap();
-const dataValidatorCache = new WeakMap();
+// Many rules have the same schema. Share only compiled snapshots, never the
+// mutable configuration, rule identity or the outcome of validation.
+const compiledSchemas = new Map();
+const MAX_COMPILED_SCHEMAS = 128;
 
-function dataValidatorFor(definition, field) {
-  const schema = definition[field];
+function compiledValidator(schema) {
   const key = JSON.stringify(schema);
-  let validators = dataValidatorCache.get(definition);
-  if (!validators) {
-    validators = new Map();
-    dataValidatorCache.set(definition, validators);
-  }
-  let cached = validators.get(field);
-  if (!cached || cached.key !== key) {
-    // Ajv caches by object identity; compile a snapshot when the contract changes.
-    const snapshot = structuredClone(schema);
-    cached = { key, validate: ajv.compile(snapshot) };
-    // The returned function owns its compiled code; the WeakMap owns its lifetime.
-    ajv.removeSchema(snapshot);
-    validators.set(field, cached);
-  }
-  return cached.validate;
+  const cached = compiledSchemas.get(key);
+  if (cached) return cached;
+  const snapshot = structuredClone(schema);
+  const validate = ajv.compile(snapshot);
+  ajv.removeSchema(snapshot);
+  if (compiledSchemas.size === MAX_COMPILED_SCHEMAS) compiledSchemas.delete(compiledSchemas.keys().next().value);
+  compiledSchemas.set(key, validate);
+  return validate;
 }
 
-function controlSchema(definition) {
+function controlSchema(definition, code = definition.code) {
   return {
     $schema: JSON_SCHEMA_DIALECT,
-    title: `MonoAtlas configuration for ${definition.code}`,
+    title: `MonoAtlas configuration for ${code}`,
     description:
-      `Value accepted at rules.${definition.code}. A boolean is shorthand for enabled.`,
+      `Value accepted at rules.${code}. A boolean is shorthand for enabled.`,
     oneOf: [
       {
         type: "boolean",
@@ -90,14 +84,8 @@ function controlSchema(definition) {
 }
 
 function validatorFor(definition) {
-  const schema = controlSchema(definition);
-  const key = JSON.stringify(schema);
-  let cached = validatorCache.get(definition);
-  if (!cached || cached.key !== key) {
-    cached = { key, validate: ajv.compile(schema) };
-    validatorCache.set(definition, cached);
-  }
-  return cached.validate;
+  // Rule-specific titles and descriptions are only needed by inspection.
+  return compiledValidator(controlSchema(definition, "<rule>"));
 }
 
 export function inspectRule(registry, ruleId) {
@@ -257,8 +245,8 @@ export function validateRuleRegistry(registry) {
     }
     assertCompleteDefinition(definition, location);
     normalizeRuleContract(definition, [definition.diagnosticSummary ?? definition.summary, definition.reason, ...definition.details, definition.fix]);
-    dataValidatorFor(definition, "parametersSchema");
-    dataValidatorFor(definition, "templateDataSchema");
+    compiledValidator(definition.parametersSchema);
+    compiledValidator(definition.templateDataSchema);
     const previous = ids.get(definition.code);
     if (previous) {
       throw new TypeError(
@@ -395,7 +383,7 @@ export function formatRuleInspection(inspection) {
 /** Adapter boundaries validate resolved parameters and interpolation data separately. */
 export function validateRuleData(definition, value, field = "parametersSchema") {
   if (!["parametersSchema", "templateDataSchema"].includes(field)) throw new TypeError("Unknown rule data schema");
-  const validate = dataValidatorFor(definition, field);
+  const validate = compiledValidator(definition[field]);
   if (!validate(value)) throw new TypeError(`${definition.code}.${field}: ${ajv.errorsText(validate.errors)}`);
   return value;
 }
