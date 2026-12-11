@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { evaluateFastifyArchitecture } from "#src/domain/architecture/fastify-contract.js";
 import { createServerArchitecture, resolveServerLocation, serverModuleBoundaryPaths, serverPortBoundaryContexts, validateServerArchitecture } from "#src/domain/architecture/server-architecture.js";
+import { evaluateServerArchitecture } from "#src/domain/architecture/server-boundary-contract.js";
 
 function application(layout) {
   const architecture = createServerArchitecture({
@@ -56,5 +58,26 @@ describe("server ports and adapters layout", () => {
 
     expect(validateServerArchitecture(architecture, ["orders"]))
       .toContainEqual(expect.objectContaining({ field: "architecture.modules.orders.portsAndAdaptersLayout" }));
+  });
+
+  it.each([
+    ["presentation", []],
+    ["infrastructure/adapters/in", ["BOUNDARY-056", "HTTP-001"]],
+  ])("keeps Fastify transport ownership explicit for a directional module route in %s", (layer, expected) => {
+    const app = application("directional");
+    const file = `src/modules/orders/${layer}/orders-adapter.ts`;
+    const path = `server/${file}`;
+    const route = { file, kind: "business", method: "GET", url: "/orders", body: false, query: false, success: [], errors: [] };
+    app.architecture.fastify = {
+      version: 1, entry: { file: "src/app/assembly/app.ts", export: "buildApp" },
+      registration: "explicit", modules: {}, routes: [route],
+    };
+
+    const architecture = evaluateServerArchitecture({ application: app, graph: { edges: [{ path, specifier: "fastify" }] } });
+    const fastify = evaluateFastifyArchitecture({
+      application: app, facts: { routes: [{ path, method: "GET", url: "/orders", reachable: true }] },
+    });
+    expect([...architecture.findings, ...fastify.findings].map(({ ruleId }) => ruleId)
+      .filter((ruleId) => ["BOUNDARY-056", "HTTP-001"].includes(ruleId))).toEqual(expected);
   });
 });
