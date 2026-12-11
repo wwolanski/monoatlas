@@ -18,6 +18,7 @@ import { analyzeRepository } from "@monoatlas/analyzer";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { openAnalysisCache } from "../../../src/infrastructure/repository/analysis-cache.js";
+import { collectTestingInventory } from "../../../src/infrastructure/repository/testing-system-inventory.js";
 import { workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
 
 const roots = [];
@@ -84,6 +85,46 @@ it("discards a changed generation even if the source size and mtime were restore
   expect(open(true).snapshot).toBe(next.snapshot);
   write("node_modules/example/lib.d.ts", "export declare const item: number;");
   expect(open(true).installation).not.toBe(next.installation);
+});
+
+it("shares inventory across queries and checks while tracking asset paths and provider inputs separately", () => {
+  const { root, write, open } = fixture();
+  write("release/app.bin", "first");
+  const query = open();
+  query.put("inventory", query.inventorySnapshot, "shared");
+  expect(query.commit()).toBe(true);
+  const check = open(true);
+  expect(check.get("inventory", check.inventorySnapshot)).toBe("shared");
+  write("release/app.bin", "other");
+  expect(open().snapshot).toBe(query.snapshot);
+  expect(check.commit()).toBe(false);
+  expect(open(true).snapshot).not.toBe(check.snapshot);
+  write("release/new.bin", "");
+  expect(open().snapshot).not.toBe(query.snapshot);
+  fs.unlinkSync(path.join(root, "release/new.bin"));
+  expect(open().snapshot).toBe(query.snapshot);
+  write("entry.js", "export const entry = 2;");
+  expect(open().snapshot).not.toBe(query.snapshot);
+});
+
+it("validates unusual test helper imports before reusing inventory or derived indexes", () => {
+  const { root, write, open } = fixture();
+  write("entry.js", "import { test } from './helper.custom'; test('one', () => {});");
+  write("helper.custom", "export { test } from 'vitest';");
+  const cache = open();
+  collectTestingInventory({ root, filePaths: ["entry.js"], observeScript: cache.observeScript });
+  cache.put("inventory", cache.inventorySnapshot, "first");
+  cache.put("context-index", "index", "first");
+  expect(cache.commit()).toBe(true);
+  const hit = open();
+  expect(hit.get("inventory", hit.inventorySnapshot)).toBe("first");
+  hit.put("context-index", "derived", "second");
+  expect(hit.commit()).toBe(true);
+  write("helper.custom", "export const test = () => {};");
+  const next = open();
+  expect(next.get("inventory", next.inventorySnapshot)).toBeUndefined();
+  expect(next.get("context-index", "index")).toBeUndefined();
+  expect(next.get("context-index", "derived")).toBeUndefined();
 });
 
 it("ignores transient browser traces in linked dependencies while observing published types", () => {

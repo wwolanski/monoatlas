@@ -3,15 +3,15 @@ import { discoverWorkspaceInventory } from "#src/infrastructure/repository/works
 /** Keep non-enumerable working data out of reports and provider IPC on hits too. */
 export function discoverCachedInventory(context, cache) {
   if (!cache || context.visiblePath) return discoverWorkspaceInventory(context);
-  const stored = cache.get("inventory", cache.snapshot);
+  const stored = cache.get("inventory", cache.inventorySnapshot);
   if (stored) {
     const { inventory, assetFiles, testingFiles } = stored;
     Object.defineProperty(inventory, "assetFiles", { value: assetFiles });
     if (testingFiles) Object.defineProperty(inventory, "testingFiles", { value: testingFiles });
     return inventory;
   }
-  const inventory = discoverWorkspaceInventory(context);
-  if (!inventory.issues.length) cache.put("inventory", cache.snapshot, {
+  const inventory = discoverWorkspaceInventory({ ...context, observeScript: cache.observeScript });
+  if (!inventory.issues.length) cache.put("inventory", cache.inventorySnapshot, {
     inventory, assetFiles: inventory.assetFiles, testingFiles: inventory.testingFiles,
   });
   return inventory;

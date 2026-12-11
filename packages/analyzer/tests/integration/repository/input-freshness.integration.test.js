@@ -42,6 +42,18 @@ describe("workspace input freshness", () => {
     expect(workspaceInputFingerprint(root, [], config)).not.toBe(before);
   });
 
+  it("retains the parent ignore when a required file forces traversal", () => {
+    const root = makeRoot();
+    const config = { tooling: { ignores: ["output"] } };
+    const observed = ["output/nested/required.txt"];
+    write(root, observed[0], "first");
+    const before = workspaceInputFingerprint(root, observed, config);
+    write(root, "output/nested/other.txt", "unrelated");
+    expect(workspaceInputFingerprint(root, observed, config)).toBe(before);
+    write(root, observed[0], "other");
+    expect(workspaceInputFingerprint(root, observed, config)).not.toBe(before);
+  });
+
   it("detects same-mtime edits to arbitrary files and extensionless assets", () => {
     const root = makeRoot();
     const asset = write(root, "assets/theme", "blue");

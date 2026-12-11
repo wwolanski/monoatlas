@@ -109,6 +109,7 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
     const integrity = (key, payload) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
     return {
       ...before, stats, dynamicInputs: providers && dynamicInputs(root), observeFile: observations.observeFile,
+      observeScript: observations.observeScript,
       get(kind, id) {
         try {
           const key = entryKey(kind, id);
@@ -128,7 +129,7 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
       put(kind, id, value) {
         try {
           const key = entryKey(kind, id);
-          const payload = pack({ value, probes: ["context-index", "graph", "resolutions"].includes(kind) ? observations.files : undefined });
+          const payload = pack({ value, probes: ["inventory", "context-index", "graph", "resolutions"].includes(kind) ? observations.files : undefined });
           if (payload) pending.set(key, { kind, payload, digest: integrity(key, payload) });
         } catch { stats.invalid++; }
       },

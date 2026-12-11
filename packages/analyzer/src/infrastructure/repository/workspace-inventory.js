@@ -23,12 +23,15 @@ const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 const lockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]);
 export const repositoryPath = (root, filename) => path.relative(root, filename).split(path.sep).join("/") || ".";
 
+function matchesIgnore(filename, patterns) {
+  const probe = `${filename}/__monoatlas_ignore_probe__`;
+  return patterns.some((pattern) => matchesPathGlob(filename, pattern) || matchesPathGlob(probe, pattern));
+}
+
 function ignoredPath(filename, patterns) {
   let current = filename.replace(/\/$/, "");
   while (current && current !== ".") {
-    const probe = `${current}/__monoatlas_ignore_probe__`;
-    if (patterns.some((pattern) => matchesPathGlob(current, pattern) ||
-        matchesPathGlob(probe, pattern))) return true;
+    if (matchesIgnore(current, patterns)) return true;
     current = path.posix.dirname(current);
   }
   return false;
@@ -64,31 +67,34 @@ function readManifest(root, filename, issues) {
 }
 
 /** Never traverse source symlinks or node_modules; installer links are resolved separately. */
-function walk(root, issues, directory = ".", result = [], directories = [], options = {}) {
+function walk(root, issues, directory = ".", result = [], directories = [], options = {}, parentIgnored = false) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
     if (relative === ".monoatlas/.cache") continue;
     if (options.visiblePath && !options.visiblePath(relative)) continue;
     if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
     const requiredBelow = options.requiredAncestors?.has(relative) ?? false;
-    const ignoredDirectory = entry.isDirectory() && options.ignorePatterns?.length > 0 && ignoredPath(relative, options.ignorePatterns);
-    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignoredDirectory) &&
+    // A required descendant can force traversal of an ignored directory.
+    // Carry its status down instead of rematching every ancestor per file.
+    const ignored = parentIgnored || ((entry.isDirectory() || options.filterIgnoredFiles) &&
+      options.ignorePatterns?.length > 0 && matchesIgnore(relative, options.ignorePatterns));
+    if (entry.isDirectory() && (omittedDirectories.has(entry.name) || ignored) &&
         !options.declaredAncestors?.has(relative) && !requiredBelow &&
         !options.requiredPatterns?.some((pattern) => mayMatchBelow(relative, pattern))) continue;
     if (entry.isSymbolicLink()) {
       if (relative.split("/").includes("node_modules")) continue;
       const requiredSymlink = requiredBelow ||
         options.requiredPatterns?.some((pattern) => minimatch(relative, pattern, { dot: true }) || mayMatchBelow(relative, pattern));
-      if (!options.filterIgnoredFiles || !ignoredPath(relative, options.ignorePatterns ?? []) || requiredSymlink) {
+      if (!options.filterIgnoredFiles || !ignored || requiredSymlink) {
         issues.push({ field: relative, code: "source-symlink", message: "Source symlinks are not traversed or included in workspace observations; installer links inside node_modules are permitted." });
       }
     } else if (entry.isDirectory()) {
-      if (!options.filterIgnoredFiles || !ignoredDirectory) directories.push(relative);
-      walk(root, issues, relative, result, directories, options);
+      if (!options.filterIgnoredFiles || !ignored) directories.push(relative);
+      walk(root, issues, relative, result, directories, options, ignored);
     }
     else if (entry.isFile()) {
       if (!options.filterIgnoredFiles || options.requiredPaths?.has(relative) ||
-          !ignoredPath(relative, options.ignorePatterns) ||
+          !ignored ||
           options.requiredPatterns?.some((pattern) => matchesPathGlob(relative, pattern))) result.push(relative);
     }
   }
@@ -117,7 +123,7 @@ export function workspaceNodeForPath(inventory, filename) {
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDirectory }) {
+export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDirectory, observeScript }) {
   const issues = [];
   const directories = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
@@ -230,7 +236,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
   const resolvedTesting = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
   const testingInventory = resolvedTesting ? collectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
-    ignorePatterns: config.tooling.ignores, cacheDirectory,
+    ignorePatterns: config.tooling.ignores, cacheDirectory, observeScript,
   }) : null;
   const testingFiles = testingInventory ? new Map(testingInventory.files.map((file) => [file.path, file])) : null;
   if (testingFiles) Object.defineProperty(inventory, "testingFiles", { value: testingFiles });

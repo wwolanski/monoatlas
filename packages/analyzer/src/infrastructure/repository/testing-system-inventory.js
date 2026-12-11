@@ -953,7 +953,7 @@ function testSyntaxFacts(root, file, language, cache, moduleCache, dependencyCac
 }
 
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
-export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory } = {}) {
+export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript } = {}) {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records = [];
@@ -1091,6 +1091,9 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
     pythonAst: { status: "unavailable" }, csharpAst: { status: "unavailable" },
     runnerDiscovery: discoveredFiles.length ? "observed" : "not-provided",
   } };
+  if (observeScript) {
+    for (const [filename, { fingerprint }] of dependencyCache) observeScript(filename, fingerprint);
+  }
   Object.defineProperty(inventory, "syntaxCache", { value: cache.stats });
   return inventory;
 }
