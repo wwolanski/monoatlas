@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
 import { inspectRepositoryPath } from "@monoatlas/analyzer";
-import { inspectRepositoryModelPath, resolveRepositoryModel, repositoryModelConfigSchema, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { getRepositoryModelReference, inspectRepositoryModelReference, inspectRepositoryModelPath, resolveRepositoryModel, repositoryModelConfigSchema, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -24,6 +24,16 @@ const configFor = () => {
 };
 
 describe("explicit package contracts", () => {
+  it("matches full reference inspection across owners, package reviews and unmanaged paths", () => {
+    const config = repositoryModelConfig();
+    config.packages.domain.policy.layout = "layered";
+    const reference = getRepositoryModelReference(config);
+    for (const target of ["packages/domain/src/domain/value.ts", "apps/storefront/src/features/orders",
+      "services/api/src/modules/orders", "misc/example", "."]) {
+      expect(inspectRepositoryModelPath(config, target)).toEqual(inspectRepositoryModelReference(reference, target));
+    }
+  });
+
   it("preserves explicit declarations and never supplies an absent contract", () => {
     const config = configFor();
     const before = structuredClone(config);

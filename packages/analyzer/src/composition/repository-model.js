@@ -255,7 +255,21 @@ export function getRepositoryModelReference(config, { ownerConfigurationVersion 
   return projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion);
 }
 
-export function projectModelReference(config, model, ownerConfigurationVersion) {
+function removeIllustrativeUnits(references) {
+  for (const reference of references) {
+    reference.nodes = reference.nodes.filter(({ owner }) => owner === "repository");
+    reference.decisionRecord = reference.decisionRecord.filter(({ scope }) => scope === "repository");
+    reference.extensionRecord = reference.extensionRecord.filter(({ scope }) => scope === "repository");
+    reference.moduleRecord = reference.moduleRecord.filter(({ scope }) => scope === "repository");
+    reference.presetRecord = [];
+    for (const key of ["policyBindings", "flows"]) reference[key] = reference[key]
+      .map((entry) => ({ ...entry, origins: entry.origins.filter((origin) => origin.kind === "blueprint" || origin.scope === "repository") }))
+      .filter((entry) => entry.origins.length);
+  }
+}
+
+export function projectModelReference(config, model, ownerConfigurationVersion, targetPath) {
+  const target = targetPath === undefined ? null : resolveRepositoryOwner(model, targetPath);
   const choices = projectOwnerArchitectureChoices({ applications: model.applications, packages: model.packages,
     config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 });
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));
@@ -266,14 +280,22 @@ export function projectModelReference(config, model, ownerConfigurationVersion) 
       application.repositoryScope.kind === "application" ? application.repositoryScope.applicationId === ownerId
         : application.repositoryScope.packageId === ownerId)] });
   return { ...model, ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
-    packages: model.packages.map((pkg) => withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
+    packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
       ruleApplications: packageApplications(model, pkg) }, pkg.id)),
     applications: model.applications.map((app) => {
+    const selected = !target || target.applicationId === app.id;
+    // Packages inherit review bindings from client blueprints. Keep those
+    // references, but only project effects and rule applications for the owner.
+    if (!selected && (!target.packageId || app.profile.id !== "react-client" || app.support === "contract-only")) return app;
     if (app.support === "contract-only") return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references: [], policy: null, ruleApplications: [] }, app.id);
     if (app.profile.id === "node-server") return withSystemApplications({ ...serverReference(model, app), ownerChoices: choicesByApplication.get(app.id) }, app.id);
     const paths = { source: app.paths.source, features: app.paths.units, tests: app.paths.tests, packages: null, tsconfig: null };
     const references = (app.units.length ? app.units.map(({ id }) => id) : [null]).map((unitId) =>
       createReferenceArchitecture({ architecture: app.architecture, paths, ...(unitId ? { featureName: unitId } : {}) }));
+    if (!selected) {
+      if (!app.units.length) removeIllustrativeUnits(references);
+      return { ...app, references };
+    }
     const rules = { ...model.tooling.rules, ...app.rules };
     const qualify = (owner) => owner === "repository" ? app.owner : { kind: "business-unit", applicationId: app.id, unitId: owner, workspaceId: app.workspaceId };
     const policy = resolveArchitecturePolicyModel({ references });
@@ -287,16 +309,7 @@ export function projectModelReference(config, model, ownerConfigurationVersion) 
       repositoryScope: qualifyScope(application.owner) }));
     // A reference's example feature is only an illustration when the owner declares no units.
     if (!app.units.length) {
-      for (const reference of references) {
-        reference.nodes = reference.nodes.filter(({ owner }) => owner === "repository");
-        reference.decisionRecord = reference.decisionRecord.filter(({ scope }) => scope === "repository");
-        reference.extensionRecord = reference.extensionRecord.filter(({ scope }) => scope === "repository");
-        reference.moduleRecord = reference.moduleRecord.filter(({ scope }) => scope === "repository");
-        reference.presetRecord = [];
-        for (const key of ["policyBindings", "flows"]) reference[key] = reference[key]
-          .map((entry) => ({ ...entry, origins: entry.origins.filter((origin) => origin.kind === "blueprint" || origin.scope === "repository") }))
-          .filter((entry) => entry.origins.length);
-      }
+      removeIllustrativeUnits(references);
       policy.boundaries = policy.boundaries.filter(({ owner }) => owner === "repository");
       policy.effects = policy.effects.filter(({ owner }) => owner === "repository");
       const declaredPaths = new Set(policy.boundaries.map(({ path }) => path));
@@ -311,7 +324,7 @@ export function projectModelReference(config, model, ownerConfigurationVersion) 
 
 /** Same read-only projection in Node, CLI and the browser; execution is always not-run. */
 export function inspectRepositoryModelPath(config, path, { directories = null, resolveCoverage = null, ownerConfigurationVersion } = {}) {
-  const reference = getRepositoryModelReference(config, { ownerConfigurationVersion });
+  const reference = projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion, path);
   return inspectRepositoryModelReference(reference, path, { directories, resolveCoverage });
 }
 

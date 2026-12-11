@@ -2,7 +2,7 @@
 export function inspectRepositoryPath({ observed, model }, {
   observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
 }) {
-  const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion);
+  const reference = projectModelReference(observed.parsed, model, observed.ownerConfigurationVersion, observed.relativePath);
   return {
     ...inspectRepositoryModelReference(reference, observed.relativePath, {
       directories: observePackageRoleDirectories?.(observed.repositoryRoot, observed.parsed) ?? null,
