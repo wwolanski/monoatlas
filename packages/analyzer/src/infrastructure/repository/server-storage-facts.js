@@ -3,6 +3,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
+
 const slash = (value) => value.split(path.sep).join("/");
 const unwrap = (node) => {
   while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) ||
@@ -30,7 +32,8 @@ function importedBindings(source, file, expectedTargets) {
     const target = slash(path.posix.normalize(path.posix.join(path.posix.dirname(file), statement.moduleSpecifier.text)));
     for (const item of statement.importClause.namedBindings.elements) {
       const imported = (item.propertyName ?? item.name).text;
-      if (expectedTargets.get(imported) === target) bindings.set(item.name.text, imported);
+      const expected = expectedTargets.get(imported);
+      if (expected === target || expected instanceof Set && expected.has(target)) bindings.set(item.name.text, imported);
     }
   }
   return bindings;
@@ -61,12 +64,14 @@ function notesRepositoryFact(root, compositionFile, applicationFile, unit, appli
   const source = parseFile(root, compositionFile);
   const applicationSource = parseFile(root, applicationFile);
   if (!source || !applicationSource) return null;
-  const module = application.architecture.modules[unit.id];
-  const adapterDirectory = module.portsAndAdapters
-    ? `${application.architecture.layers.infrastructure}/adapters` : application.architecture.layers.infrastructure;
+  const boundaries = serverModuleBoundaryPaths(application.architecture, unit.id, unit.path);
+  const adapterDirectory = path.posix.relative(unit.path,
+    boundaries.adaptersOut ?? boundaries.adapters);
   const targets = new Map([
-    ["createMemoryNotesRepository", `${unit.path}/${adapterDirectory}/in-memory-notes-repository.ts`],
-    ["createPostgresNotesRepository", `${unit.path}/${adapterDirectory}/postgres-notes-repository.ts`],
+    ["createMemoryNotesRepository", new Set(["in-memory-notes-repository.ts", "in-memory-notes-repository-adapter.ts"]
+      .map((name) => `${unit.path}/${adapterDirectory}/${name}`))],
+    ["createPostgresNotesRepository", new Set(["postgres-notes-repository.ts", "postgres-notes-repository-adapter.ts"]
+      .map((name) => `${unit.path}/${adapterDirectory}/${name}`))],
   ]);
   const imports = importedBindings(source, compositionFile, targets);
   const memory = [...imports].some(([local, imported]) => imported === "createMemoryNotesRepository" &&
@@ -123,11 +128,12 @@ function notesRepositoryFact(root, compositionFile, applicationFile, unit, appli
 function inventoryCompositionFact(root, file, unit, application) {
   const source = parseFile(root, file);
   if (!source) return null;
-  const module = application.architecture.modules[unit.id];
-  const adapterDirectory = module.portsAndAdapters
-    ? `${application.architecture.layers.infrastructure}/adapters` : application.architecture.layers.infrastructure;
+  const boundaries = serverModuleBoundaryPaths(application.architecture, unit.id, unit.path);
+  const adapterDirectory = path.posix.relative(unit.path,
+    boundaries.adaptersOut ?? boundaries.adapters);
   const targets = new Map([
-    ["createInMemoryStockAdapter", `${unit.path}/${adapterDirectory}/in-memory-stock.ts`],
+    ["createInMemoryStockAdapter", new Set(["in-memory-stock.ts", "in-memory-stock-adapter.ts"]
+      .map((name) => `${unit.path}/${adapterDirectory}/${name}`))],
     ["createStockReservationUseCase", `${unit.path}/${application.architecture.layers.application}/stock-reservation.ts`],
     ["stockAvailabilityPlugin", `${unit.path}/${application.architecture.layers.presentation}/http/stock-availability.ts`],
     ["stockReservationPlugin", `${unit.path}/${application.architecture.layers.presentation}/http/stock-reservation.ts`],

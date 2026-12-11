@@ -8,10 +8,16 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
       bootstrap: "src/app/bootstrap", assembly: "src/app/assembly", plugins: "src/app/plugins" },
     layers: { domain: "domain", application: "application", infrastructure: "infrastructure",
       composition: "composition", presentation: "presentation" },
-    modules: Object.fromEntries(units.map((id) => [id, {
-      portsAndAdapters: modules[id]?.portsAndAdapters ?? portsAndAdapters,
-      ...(modules[id]?.storage === undefined ? {} : { storage: modules[id].storage }),
-    }])),
+    modules: Object.fromEntries(units.map((id) => {
+      const module = modules[id];
+      const enabled = module?.portsAndAdapters ?? portsAndAdapters;
+      const layout = module?.portsAndAdaptersLayout ?? (enabled ? "flat" : undefined);
+      return [id, {
+        portsAndAdapters: enabled,
+        ...(layout === undefined ? {} : { portsAndAdaptersLayout: layout }),
+        ...(module?.storage === undefined ? {} : { storage: module.storage }),
+      }];
+    })),
     entries: { public: entries.public ?? "index.ts" } };
 }
 
@@ -19,6 +25,7 @@ const text = { type: "string", minLength: 1 };
 const object = (properties) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const paths = (keys) => object(Object.fromEntries(keys.map((key) => [key, text])));
 const moduleSchema = object({ portsAndAdapters: { type: "boolean" } });
+moduleSchema.properties.portsAndAdaptersLayout = { enum: ["flat", "directional"] };
 moduleSchema.properties.storage = { enum: ["memory", "postgres"] };
 export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
   directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
@@ -65,6 +72,13 @@ export function validateServerArchitecture(architecture, units) {
   disjoint(Object.entries(architecture.layers), "layers");
   if (units.some((id) => !Object.hasOwn(architecture.modules, id)) ||
       Object.keys(architecture.modules).some((id) => !units.includes(id))) issue("modules", "Declare portsAndAdapters for every owned module, and only declared modules.");
+  for (const [id, module] of Object.entries(architecture.modules)) {
+    if (module.portsAndAdaptersLayout !== undefined && !["flat", "directional"].includes(module.portsAndAdaptersLayout)) {
+      issue(`modules.${id}.portsAndAdaptersLayout`, "Select flat or directional ports and adapters layout.");
+    } else if (module.portsAndAdaptersLayout !== undefined && !module.portsAndAdapters) {
+      issue(`modules.${id}.portsAndAdaptersLayout`, "Enable ports-and-adapters before selecting its layout.");
+    }
+  }
   if (architecture.logging?.requests && !architecture.fastify) issue("logging.requests", "Enable HTTP before configuring request logging.");
   const loggingBootstrap = architecture.logging?.bootstrap;
   if (loggingBootstrap !== undefined && (!normalized(loggingBootstrap) || !/\.[cm]?[jt]s$/.test(loggingBootstrap) ||
@@ -91,38 +105,63 @@ export function resolveServerLocation(app, path) {
     const role = Object.entries(app.roles).find(([, directory]) => serverPathInside(`${unit.path}/${directory}`, path))?.[0] ?? null;
     const entryRole = path === `${unit.path}/${app.architecture.entries.public}` ? "public" :
       path === `${unit.path}/register-http.ts` ? "http-registration" : null;
-    return { unit, role, entryRole, portsAndAdapters: app.architecture.modules[unit.id].portsAndAdapters,
-      isPort: serverPathInside(`${unit.path}/${app.roles.application}/ports`, path),
-      isAdapter: serverPathInside(`${unit.path}/${app.roles.infrastructure}/adapters`, path),
+    const module = app.architecture.modules[unit.id];
+    const layout = module.portsAndAdaptersLayout ?? "flat";
+    const { ports, adapters, portsIn, portsOut, adaptersIn, adaptersOut } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
+    const isPortIn = Boolean(portsIn && serverPathInside(portsIn, path));
+    const isPortOut = Boolean(portsOut && serverPathInside(portsOut, path));
+    const isAdapterIn = Boolean(adaptersIn && serverPathInside(adaptersIn, path));
+    const isAdapterOut = Boolean(adaptersOut && serverPathInside(adaptersOut, path));
+    return { unit, role, entryRole, portsAndAdapters: module.portsAndAdapters, portsAndAdaptersLayout: layout,
+      isPort: serverPathInside(module.portsAndAdapters ? ports : `${ports}/ports`, path),
+      isAdapter: serverPathInside(module.portsAndAdapters ? adapters : `${adapters}/adapters`, path),
+      isPortIn, isPortOut, isAdapterIn, isAdapterOut,
       technical: ["api", "storage"].some((part) => serverPathInside(`${unit.path}/${app.roles.infrastructure}/${part}`, path)),
       path: role ? `${unit.path}/${app.roles[role]}` : unit.path };
   }
   const directory = Object.entries(app.architecture.directories).find(([key, value]) =>
     !["source", "units", "tests"].includes(key) && serverPathInside(joinServerPath(app.root, value), path));
   return { unit: null, role: directory?.[0] === "shared" ? "shared" : directory ? `app-${directory[0]}` : null,
-    entryRole: null, portsAndAdapters: false, isPort: false, isAdapter: false, technical: false,
+    entryRole: null, portsAndAdapters: false, portsAndAdaptersLayout: "flat", isPort: false, isAdapter: false,
+    isPortIn: false, isPortOut: false, isAdapterIn: false, isAdapterOut: false, technical: false,
     path: directory ? joinServerPath(app.root, directory[1]) : app.root };
 }
 
 /** Directories that own repository contracts and implementations in this module. */
 export function serverModuleBoundaryPaths(architecture, id, modulePath) {
-  const dedicated = architecture.modules[id].portsAndAdapters;
+  const module = architecture.modules[id];
+  const dedicated = module.portsAndAdapters;
+  const directional = dedicated && module.portsAndAdaptersLayout === "directional";
+  const ports = `${modulePath}/${architecture.layers.application}${dedicated ? "/ports" : ""}`;
+  const adapters = `${modulePath}/${architecture.layers.infrastructure}${dedicated ? "/adapters" : ""}`;
   return {
-    ports: `${modulePath}/${architecture.layers.application}${dedicated ? "/ports" : ""}`,
-    adapters: `${modulePath}/${architecture.layers.infrastructure}${dedicated ? "/adapters" : ""}`,
+    ports,
+    adapters,
+    portsIn: directional ? `${ports}/in` : null,
+    portsOut: directional ? `${ports}/out` : null,
+    adaptersIn: directional ? `${adapters}/in` : null,
+    adaptersOut: directional ? `${adapters}/out` : null,
   };
 }
 
 export function serverPortBoundaryContexts(app) {
   return app.units.filter((unit) => app.architecture.modules[unit.id].portsAndAdapters).map((unit) => {
-    const { ports, adapters } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
+    const paths = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
+    const module = app.architecture.modules[unit.id];
+    const directional = module.portsAndAdaptersLayout === "directional";
     return {
       applicationId: app.id, workspaceId: app.workspaceId, unitId: unit.id,
       boundaries: [
         ...Object.entries(app.roles).map(([role, directory]) => ({ role, path: `${unit.path}/${directory}`,
           nodeId: role === "presentation" ? "module.presentation" : `feature.${role}` })),
-        { nodeId: "feature.ports-dir", path: ports, role: "application" },
-        { nodeId: "feature.adapters-dir", path: adapters, role: "infrastructure" },
+        { nodeId: "feature.ports-dir", path: paths.ports, role: "application" },
+        { nodeId: "feature.adapters-dir", path: paths.adapters, role: "infrastructure" },
+        ...(directional ? [
+          { nodeId: "feature.ports-in-dir", path: paths.portsIn, role: "application", responsibility: "inbound-port" },
+          { nodeId: "feature.ports-out-dir", path: paths.portsOut, role: "application", responsibility: "outbound-port" },
+          { nodeId: "feature.adapters-in-dir", path: paths.adaptersIn, role: "infrastructure", responsibility: "inbound-adapter" },
+          { nodeId: "feature.adapters-out-dir", path: paths.adaptersOut, role: "infrastructure", responsibility: "outbound-adapter" },
+        ] : []),
       ],
     };
   });

@@ -69,6 +69,24 @@ describe("system server runtime renderer", () => {
     expect(files.has("apps/api/src/modules/notes/register-http.ts")).toBe(true);
     expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
     expect(config.applications.api.architecture.extensions.http.modules.notes).toBe("src/modules/notes/register-http.ts");
+    expect(config.applications.api.architecture.modules.notes.decisions["ports-and-adapters-layout"]).toBe("flat");
+  });
+
+  it("keeps system memory and postgres adapters and their contracts in the directional out folders", () => {
+    const architecture = createServerArchitecture({ units: ["notes"], modules: {
+      notes: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+    } });
+    const memory = renderSystem({}, architecture);
+    const memoryFiles = new Map(memory.entries.map(({ path, content }) => [path, content]));
+
+    expect(memoryFiles.has("apps/api/src/modules/notes/application/ports/out/notes-repository-port.ts")).toBe(true);
+    expect(memoryFiles.has("apps/api/src/modules/notes/infrastructure/adapters/out/in-memory-notes-repository-adapter.ts")).toBe(true);
+    expect(memoryFiles.get("apps/api/src/modules/notes/infrastructure/adapters/out/in-memory-notes-repository-adapter.ts"))
+      .toContain("../../../application/ports/out/notes-repository-port.types.ts");
+    expect(memoryFiles.get(".repoatlas/config.yaml")).toContain('"ports-and-adapters-layout": "directional"');
+
+    const postgres = renderSystem({ persistence: "postgres" }, architecture);
+    expect(postgres.entries.some(({ path }) => path === "apps/api/src/modules/notes/infrastructure/adapters/out/postgres-notes-repository-adapter.ts")).toBe(true);
   });
 
   it("places shared types in dedicated type files and keeps local options private", () => {
@@ -76,12 +94,12 @@ describe("system server runtime renderer", () => {
     const files = output.files;
 
     expect(files.get("apps/api/src/modules/notes/domain/note.types.ts")).toContain("export interface Note {");
-    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository.types.ts")).toMatch(
+    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository-port.types.ts")).toMatch(
       /export interface CreateNoteRecord[\s\S]*export interface CreateNoteResult[\s\S]*export interface NotesRepository/,
     );
     expect(files.get("apps/api/src/modules/notes/application/use-cases/create-note.types.ts")).toContain("export interface CreateNoteCommand {");
     expect(files.get("apps/api/src/modules/notes/notes-module.types.ts")).toContain("export interface NotesModuleOptions {");
-    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('from "./application/ports/notes-repository.types.ts"');
+    expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('from "./application/ports/notes-repository-port.types.ts"');
     expect(files.get("apps/api/src/modules/notes/index.ts")).toContain('from "./domain/note.types.ts"');
 
     for (const [filename, typeName] of [
@@ -89,17 +107,17 @@ describe("system server runtime renderer", () => {
       ["apps/api/src/app/bootstrap/main.ts", "RuntimeConfig"],
       ["apps/api/src/app/plugins/health.ts", "HealthPluginOptions"],
       ["apps/api/src/modules/notes/presentation/http/notes-routes.ts", "NotesRoutesOptions"],
-      ["apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts", "MemoryNotesRepositoryOptions"],
+      ["apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts", "MemoryNotesRepositoryOptions"],
       ["apps/api/src/modules/notes/composition/repository.ts", "MemoryNotesRepositoryOptions"],
     ]) {
       expect(files.get(filename), filename).toContain(`interface ${typeName} {`);
       expect(files.get(filename), filename).not.toContain(`export interface ${typeName} {`);
     }
-    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository.ts")).not.toMatch(/export interface (CreateNoteRecord|CreateNoteResult|NotesRepository)\b/);
+    expect(files.get("apps/api/src/modules/notes/application/ports/notes-repository-port.ts")).not.toMatch(/export interface (CreateNoteRecord|CreateNoteResult|NotesRepository)\b/);
     expect(files.get("apps/api/src/modules/notes/application/use-cases/create-note.ts")).not.toContain("export interface CreateNoteCommand");
 
     const postgres = render(design({ persistence: "postgres" }));
-    expect(postgres.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts"))
+    expect(postgres.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts"))
       .not.toContain("export interface PostgresNotesRepositoryOptions");
   });
 
@@ -140,8 +158,8 @@ describe("system server runtime renderer", () => {
     expect(notesTests).toContain("@scenario-id system-server-notes-api");
     expect(notesTests).toContain("@targets application:api");
     expect(notesTests).toContain('from "../../src/app/assembly/build-app.ts"');
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts")).toContain("withKeyLock");
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository.ts")).toContain("IdempotencyConflictError");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts")).toContain("withKeyLock");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/in-memory-notes-repository-adapter.ts")).toContain("IdempotencyConflictError");
     const routes = output.files.get("apps/api/src/modules/notes/presentation/http/notes-routes.ts");
     expect(routes).toContain('reply.raw.once("close", onResponseClose)');
     expect(routes).toContain("if (!reply.raw.writableEnded) controller.abort");
@@ -219,9 +237,9 @@ describe("system server runtime renderer", () => {
     expect(postgresTests).toContain("DATABASE_URL is required");
     expect(postgresTests).toContain("@scenario-id system-server-postgres-repository");
     expect(postgresTests).toContain("@targets application:api");
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("statement_timeout: 5000");
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("lock_timeout: 1000");
-    const postgresAdapter = output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain("statement_timeout: 5000");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain("lock_timeout: 1000");
+    const postgresAdapter = output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts");
     expect(postgresAdapter).toContain('import { Client, Pool, Query,');
     expect(postgresAdapter).toContain("cancelClient.cancel(client, query)");
     expect(postgresAdapter).toContain('cancelClient.on("error", onClientError)');
@@ -233,8 +251,8 @@ describe("system server runtime renderer", () => {
     const releaseAfterSettle = postgresAdapter.indexOf("destroyClient();", cancelStart);
     expect(cancelStart).toBeGreaterThanOrEqual(0);
     expect(releaseAfterSettle).toBeGreaterThan(settleBeforeRelease);
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain("pool.on(\"error\"");
-    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts")).toContain(
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain("pool.on(\"error\"");
+    expect(output.files.get("apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts")).toContain(
       "void pending.then((lateClient) => lateClient.release(), () => undefined);\n        throw error;\n      }\n      throw new PersistenceUnavailableError();",
     );
     expect(output.files.get("apps/api/src/modules/notes/composition/repository.ts")).toContain("createPostgresNotesRepository");

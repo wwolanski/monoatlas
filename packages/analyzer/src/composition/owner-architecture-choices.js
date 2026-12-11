@@ -83,6 +83,9 @@ function serverChoices(app, authored, sourceConfig) {
     addChoice(choices, { kind: "extension", id: "ports-and-adapters", value: module.portsAndAdapters ?? null,
       owner: unit.owner, keys: [...base, "modules", unit.id, "portsAndAdapters"], authored, sourceConfig,
       declared: Object.hasOwn(module, "portsAndAdapters") });
+    addChoice(choices, { kind: "decision", id: "ports-and-adapters-layout", value: module.portsAndAdaptersLayout ?? null,
+      owner: unit.owner, keys: [...base, "modules", unit.id, "portsAndAdaptersLayout"], authored, sourceConfig,
+      declared: Object.hasOwn(module, "portsAndAdaptersLayout") });
     addChoice(choices, { kind: "decision", id: "storage", value: module.storage ?? null,
       owner: unit.owner, keys: [...base, "modules", unit.id, "storage"], authored, sourceConfig,
       declared: Object.hasOwn(module, "storage") });

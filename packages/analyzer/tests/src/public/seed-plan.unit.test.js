@@ -47,15 +47,15 @@ describe("architecture seed projection", () => {
       "src/features/orders/infrastructure/storage/storage.ts", "src/features/orders/composition/create-feature.ts",
       "src/assets/.gitkeep", "src/shared/lib/.gitkeep",
     ]));
-    expect(plan.entries.map((entry) => entry.path)).not.toContain("src/features/orders/application/ports/ports.ts");
+    expect(plan.entries.map((entry) => entry.path)).not.toContain("src/features/orders/application/ports/operations-port.ts");
     const portsReference = createReferenceArchitecture({ featureName: "orders", architecture: {
       extensions: { "ports-and-adapters": true },
     } });
     const portsPlan = getArchitectureSeedPlan(portsReference);
     expect(portsPlan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
-      "src/features/orders/application/ports", "src/features/orders/application/ports/ports.ts",
+      "src/features/orders/application/ports", "src/features/orders/application/ports/operations-port.ts",
     ]));
-    expect(portsPlan.entries.find((entry) => entry.path === "src/features/orders/application/ports/ports.ts"))
+    expect(portsPlan.entries.find((entry) => entry.path === "src/features/orders/application/ports/operations-port.ts"))
       .toMatchObject({ contentKind: "starter", required: false });
     expect(plan.entries.some((entry) => entry.path.endsWith("/ui/components/view-model.ts"))).toBe(true);
     expect(plan.entries.some((entry) => entry.path.includes("/ui/model/"))).toBe(false);

@@ -4427,6 +4427,408 @@
           "support": "metadata-only",
           "reason": "The catalog declares scope and activation; dependency recognition and rule execution provide separate evidence."
         }
+      },
+      {
+        "id": "adapter-port-direction",
+        "label": "Adapter port direction",
+        "description": "An adapter depends on ports of the same direction.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "BOUNDARY-059",
+            "evidence": "Resolved dependency from an adapter to an opposite-direction port.",
+            "limitations": "Only statically resolved dependencies are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "adapter-direction-isolation",
+        "label": "Isolation of adapter directions",
+        "description": "Inbound and outbound adapters are connected in composition.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "BOUNDARY-060",
+            "evidence": "Resolved dependency between adapters of opposite directions.",
+            "limitations": "Only statically resolved dependencies are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "inbound-port-application-dependencies",
+        "label": "Inbound port application dependencies",
+        "description": "Inbound port contracts are independent of their application implementation.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "BOUNDARY-061",
+            "evidence": "Resolved dependency from an inbound port to its application implementation.",
+            "limitations": "Only statically resolved dependencies are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "port-direction-isolation",
+        "label": "Isolation of port directions",
+        "description": "Inbound and outbound ports define independent contracts.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "dependency-edge",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "BOUNDARY-062",
+            "evidence": "Resolved dependency between ports of opposite directions.",
+            "limitations": "Only statically resolved dependencies are assessed."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "port-adapter-direction-placement",
+        "label": "Directional source placement",
+        "description": "Source files in the configured ports and adapters roots belong under in or out.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "directory-layout",
+        "area": {
+          "role": [
+            "application",
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application",
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "STRUCTURE-008",
+            "evidence": "Recognized JavaScript or TypeScript source without a direction.",
+            "limitations": "Checks source files observed by the selected checker."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "inbound-adapter-port-declaration",
+        "label": "Inbound adapter port declaration",
+        "description": "An exported inbound adapter declares an inbound port of its owner.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "export-declaration",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "decision",
+            "id": "ports-and-adapters-layout",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "when": [
+          {
+            "decision": "ports-and-adapters-layout",
+            "values": [
+              "directional"
+            ]
+          }
+        ],
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "API-010",
+            "evidence": "Named inbound adapter declaration without a resolved inbound port from the same owner.",
+            "limitations": "Only supported static declaration forms can establish the contract."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The owner layout establishes applicability. The checker supplies source evidence."
+        }
+      },
+      {
+        "id": "port-filename",
+        "label": "Port filename",
+        "description": "Every production source file under the declared ports directory has -port in its filename.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "directory-layout",
+        "area": {
+          "role": [
+            "application"
+          ]
+        },
+        "targets": {
+          "role": [
+            "application"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "STRUCTURE-009",
+            "evidence": "Resolved source path and its basename.",
+            "limitations": "Checks JavaScript and TypeScript source eligible for the selected checker."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The extension establishes the requirement for an owner. The observed filename supplies the evidence."
+        }
+      },
+      {
+        "id": "adapter-filename",
+        "label": "Adapter filename",
+        "description": "Every production source file under the declared adapters directory has -adapter in its filename.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "directory-layout",
+        "area": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "targets": {
+          "role": [
+            "infrastructure"
+          ]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": [
+              "establishment"
+            ]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [],
+        "checks": [
+          {
+            "rule": "STRUCTURE-010",
+            "evidence": "Resolved source path and its basename.",
+            "limitations": "Checks JavaScript and TypeScript source eligible for the selected checker."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The extension establishes the requirement for an owner. The observed filename supplies the evidence."
+        }
       }
     ]
   },
@@ -4529,6 +4931,7 @@
       "description": "Feature-owned layers with a public boundary. Optional capabilities are selected explicitly.",
       "decisions": {
         "use-case-organization": "flat",
+        "ports-and-adapters-layout": "flat",
         "http-client": "shared",
         "api-operations": "flat",
         "api-contracts": "colocated",
@@ -4570,6 +4973,7 @@
       },
       "featureOverrides": [
         "use-case-organization",
+        "ports-and-adapters-layout",
         "api-operations",
         "api-contracts",
         "state-selectors",
@@ -4948,21 +5352,6 @@
           "responsibility": "outbound-port"
         },
         {
-          "path": "{application}/ports/ports.ts",
-          "nodeId": "feature.ports",
-          "owner": "feature",
-          "module": "ports-and-adapters",
-          "kind": "file",
-          "role": "application",
-          "description": "Define named operation contracts implemented by adapters and injected through composition. This starter is optional.",
-          "presence": "optional",
-          "contentKind": "starter",
-          "templateId": "seed.starter.ports",
-          "templateVersion": 1,
-          "seedSelection": "file",
-          "responsibility": "outbound-port"
-        },
-        {
           "path": "{infrastructure}/adapters",
           "role": "infrastructure",
           "responsibility": "outbound-adapter",
@@ -4980,6 +5369,129 @@
     }
   },
   "decisions": {
+    "ports-and-adapters-layout": {
+      "label": "Ports and adapters layout",
+      "description": "Choose whether application ports and infrastructure adapters share one directory each or are both divided by direction.",
+      "scope": "feature",
+      "requires": "ports-and-adapters",
+      "default": "flat",
+      "options": {
+        "flat": {
+          "label": "Flat",
+          "description": "Keep application ports in ports/ and implementations in infrastructure/adapters/.",
+          "nodes": [
+            {
+              "path": "{application}/ports/operations-port.ts",
+              "nodeId": "feature.ports",
+              "owner": "feature",
+              "module": "ports-and-adapters",
+              "kind": "file",
+              "role": "application",
+              "description": "Define named operation contracts implemented by adapters and injected through composition. This starter is optional.",
+              "presence": "optional",
+              "contentKind": "starter",
+              "templateId": "seed.starter.ports",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "responsibility": "outbound-port"
+            }
+          ],
+          "identity": {
+            "icon": "panels",
+            "color": "blue"
+          }
+        },
+        "directional": {
+          "label": "Inbound and outbound",
+          "description": "Divide both ports and adapters into in/ and out/ directories. New outbound contracts and adapters are seeded under out/.",
+          "nodes": [
+            {
+              "path": "{application}/ports/in",
+              "role": "application",
+              "responsibility": "inbound-port",
+              "description": "Application operations exposed to callers outside the application layer.",
+              "nodeId": "feature.ports-in-dir",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "module": "ports-and-adapters"
+            },
+            {
+              "path": "{application}/ports/out",
+              "role": "application",
+              "responsibility": "outbound-port",
+              "description": "Contracts for capabilities the application needs from infrastructure or external systems.",
+              "nodeId": "feature.ports-out-dir",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "module": "ports-and-adapters"
+            },
+            {
+              "path": "{infrastructure}/adapters/in",
+              "role": "infrastructure",
+              "responsibility": "inbound-adapter",
+              "description": "Adapters that translate an outside call into an application operation.",
+              "nodeId": "feature.adapters-in-dir",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "module": "ports-and-adapters"
+            },
+            {
+              "path": "{infrastructure}/adapters/out",
+              "role": "infrastructure",
+              "responsibility": "outbound-adapter",
+              "description": "Adapters that implement outbound application ports.",
+              "nodeId": "feature.adapters-out-dir",
+              "kind": "directory",
+              "markerTemplateId": "seed.directory-marker",
+              "markerTemplateVersion": 1,
+              "owner": "feature",
+              "contentKind": "structural",
+              "presence": "optional",
+              "module": "ports-and-adapters"
+            },
+            {
+              "path": "{application}/ports/out/operations-port.ts",
+              "nodeId": "feature.ports-out-starter",
+              "owner": "feature",
+              "module": "ports-and-adapters",
+              "kind": "file",
+              "role": "application",
+              "description": "Define named outbound contracts implemented by infrastructure adapters. This starter is optional.",
+              "presence": "optional",
+              "contentKind": "starter",
+              "templateId": "seed.starter.ports",
+              "templateVersion": 1,
+              "seedSelection": "file",
+              "responsibility": "outbound-port"
+            }
+          ],
+          "identity": {
+            "icon": "arrow-right-left",
+            "color": "blue"
+          }
+        }
+      },
+      "module": "ports-and-adapters",
+      "affects": [
+        "ports-and-adapters"
+      ],
+      "identity": {
+        "icon": "arrow-right-left",
+        "color": "blue"
+      }
+    },
     "use-case-organization": {
       "label": "Use-case organization",
       "description": "Physical organization of application use cases. Read/write grouping does not imply HTTP methods or CQRS.",
@@ -7884,16 +8396,26 @@
           "rules": [
             "BOUNDARY-040",
             "BOUNDARY-041",
-            "BOUNDARY-042"
+            "BOUNDARY-042",
+            "BOUNDARY-059",
+            "BOUNDARY-060",
+            "BOUNDARY-061",
+            "BOUNDARY-062"
           ],
           "description": "Keep port, technical integration, and adapter dependency boundaries within their declared responsibilities."
         },
         {
           "kind": "responsibility",
           "rules": [
-            "API-006"
+            "API-006",
+            "API-010"
           ],
-          "description": "Require recognized exported adapter points to declare the port they implement."
+          "description": "Require recognized exported adapter points to declare their application port."
+        },
+        {
+          "kind": "structure",
+          "rules": ["STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010"],
+          "description": "Place directional source under in or out and identify ports and adapters in their source filenames."
         }
       ]
     },
@@ -8143,7 +8665,7 @@
           "templateVersion": 1
         },
         {
-          "path": "{application}/ports/_stock-reservation.types.example.ts",
+          "path": "{outboundPorts}/_stock-reservation-port.types.example.ts",
           "nodeId": "feature.example.inventory-reservation.port",
           "owner": "feature",
           "module": "ports-and-adapters",
@@ -8158,7 +8680,7 @@
           "templateVersion": 1
         },
         {
-          "path": "{infrastructure}/adapters/_memory-stock-reservation.example.ts",
+          "path": "{outboundAdapters}/_memory-stock-reservation-adapter.example.ts",
           "nodeId": "feature.example.inventory-reservation.adapter",
           "owner": "feature",
           "module": "ports-and-adapters",
@@ -8364,7 +8886,7 @@
           "templateVersion": 1
         },
         {
-          "path": "{infrastructure}/adapters/_in-memory-operation.example.ts",
+          "path": "{outboundAdapters}/_in-memory-operation-adapter.example.ts",
           "nodeId": "feature.example.injected-operation.adapter",
           "owner": "feature",
           "kind": "file",
@@ -8380,7 +8902,7 @@
           "requires": ["ports-and-adapters"]
         },
         {
-          "path": "{application}/ports/_injected-operation.types.example.ts",
+          "path": "{outboundPorts}/_injected-operation-port.types.example.ts",
           "nodeId": "feature.example.injected-operation.port-contract",
           "owner": "feature",
           "module": "ports-and-adapters",
@@ -8397,7 +8919,7 @@
           "templateVersion": 1
         },
         {
-          "path": "{infrastructure}/adapters/_http-operation.example.ts",
+          "path": "{outboundAdapters}/_http-operation-adapter.example.ts",
           "nodeId": "feature.example.injected-operation.http-adapter",
           "owner": "feature",
           "module": "ports-and-adapters",

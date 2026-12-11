@@ -34,7 +34,7 @@ export function createSystemSeedProject(input, { createSystemRuntime, createServ
   const api = runtime.config.applications.api;
   const root = runtime.config.workspaces[api.workspaceId].root;
   for (const id of api.units) {
-    for (const path of Object.values(serverModuleBoundaryPaths(architecture, id, `${root}/${architecture.directories.units}/${id}`))) {
+    for (const path of Object.values(serverModuleBoundaryPaths(architecture, id, `${root}/${architecture.directories.units}/${id}`)).filter(Boolean)) {
       if (!byPath.has(path)) byPath.set(path, { kind: "directory", path, technical: true,
         reason: { code: "system-seed", message: `Declared module boundary for ${id}.` } });
     }

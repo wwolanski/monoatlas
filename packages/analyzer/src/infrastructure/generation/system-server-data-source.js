@@ -111,7 +111,7 @@ export function renderCreateNoteUseCaseSource({ ports }) {
     "import { normalizeTitle } from \"@example/core\";",
     "import { assertIdempotencyKey, assertNoteTitle } from \"../../domain/note.ts\";",
     "import type { CreateNoteCommand } from \"./create-note.types.ts\";",
-    `import type { NotesRepository } from "../${ports}notes-repository.types.ts";`,
+    `import type { NotesRepository } from "../${ports}notes-repository-port.types.ts";`,
     "",
     "export function createCreateNote(repository: NotesRepository) {",
     "  return async function createNote(command: CreateNoteCommand) {",
@@ -132,7 +132,7 @@ export function renderCreateNoteUseCaseSource({ ports }) {
 
 export function renderListNotesUseCaseSource({ ports }) {
   return source([
-    `import type { NotesRepository } from "../${ports}notes-repository.types.ts";`,
+    `import type { NotesRepository } from "../${ports}notes-repository-port.types.ts";`,
     "",
     "export function createListNotes(repository: NotesRepository) {",
     "  return (tenantId: string, signal: AbortSignal) => repository.listByTenant(tenantId, signal);",
@@ -162,7 +162,7 @@ export function renderMemoryRepositorySource({ layerRoot, ports }) {
     "",
     `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
     `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
-    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository.types.ts";`,
+    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository-port.types.ts";`,
     "",
     "interface MemoryNotesRepositoryOptions {",
     "  beforeCommit?: (note: Note, signal: AbortSignal) => void | Promise<void>;",
@@ -269,8 +269,8 @@ export function renderPostgresRepositorySource({ layerRoot, ports }) {
     "",
     `import { assertIdempotencyKey, assertNoteTitle, IdempotencyConflictError, RequestAbortedError } from "${layerRoot}/domain/note.ts";`,
     `import type { Note } from "${layerRoot}/domain/note.types.ts";`,
-    `import { PersistenceUnavailableError } from "${layerRoot}/application/${ports}notes-repository.ts";`,
-    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository.types.ts";`,
+    `import { PersistenceUnavailableError } from "${layerRoot}/application/${ports}notes-repository-port.ts";`,
+    `import type { CreateNoteRecord, CreateNoteResult, NotesRepository } from "${layerRoot}/application/${ports}notes-repository-port.types.ts";`,
     "",
     "const SCHEMA_VERSION = 1;",
     "const ABORTED = Symbol(\"request-aborted\");",

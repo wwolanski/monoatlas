@@ -69,7 +69,7 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     const api = getNode(reference, "feature.backend-integration.infrastructure.api");
     const cache = getNode(reference, "feature.server-cache.infrastructure.api.cache");
     const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
-    const adapters = portsAndAdapters ? getNode(reference, "feature.adapters-dir") : api;
+    const adapters = resolvedExample.directories.adapters;
     const ui = getNode(reference, "feature.ui-components");
     const composition = getNode(reference, "feature.composition");
     getNode(reference, "feature.public-entry");
@@ -104,7 +104,7 @@ export function createQuerySeedSource(design, references, sourceEntries, integra
     const writeOperation = applicationLayout === "read-write"
       ? operationDirectory(reference, "feature.use-case-organization.read-write.application-write")
       : readOperation;
-    const ports = reference.nodes.find((entry) => entry.nodeId === "feature.ports-dir" && entry.kind === "directory");
+    const ports = portsAndAdapters ? resolvedExample.directories.applicationPorts : null;
     const contractDirectory = ports ?? readOperation;
 
     const apiLayout = decisionValue(reference, "api-operations") ?? "flat";

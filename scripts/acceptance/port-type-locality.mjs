@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 
+import { authorRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
@@ -114,6 +116,7 @@ function enablePorts(enabled) {
   const { parse, stringify } = requireFromAnalyzer("yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
   config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = enabled;
+  config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = enabled ? "flat" : null;
   fs.writeFileSync(configPath, stringify(config));
 }
 
@@ -166,13 +169,15 @@ function verifyMixedProfiles(portPath, portSource) {
   const configPath = path.join(consumer, ".repoatlas/config.yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
   config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
+  config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
   config.workspaces.admin = { root: "admin", manifest: "admin/package.json" };
   config.applications.admin = { ...structuredClone(config.applications.client), workspaceId: "admin",
     rules: { "TYPE-004": { enabled: false, severity: null, options: {}, exceptions: [] } } };
   config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = false;
-  const server = repositoryModelConfig({ apps: [], servers: [
+  config.applications.admin.architecture.features.orders.decisions["ports-and-adapters-layout"] = null;
+  const server = authorRepositoryConfiguration(repositoryModelConfig({ apps: [], servers: [
     { id: "api", workspaceId: "api", root: "services/api", units: ["orders"] },
-  ], packages: [], unmanaged: [] });
+  ], packages: [], unmanaged: [] }));
   Object.assign(config.workspaces, server.workspaces);
   Object.assign(config.applications, server.applications);
   for (const [id, sourceRoot] of [["admin", "src"], ["api", "src"]]) {
@@ -194,13 +199,13 @@ function verifyMixedProfiles(portPath, portSource) {
       include: ["src/**/*.ts"],
     }));
     const unit = `${root}/src/${units}/orders`;
-    const ownPort = `${unit}/application/ports/order-reader.types.ts`;
+    const ownPort = `${unit}/application/ports/order-reader-port.types.ts`;
     portFiles.set(id, ownPort);
     write(ownPort, portSource);
-    write(`${unit}/infrastructure/adapters/order-reader-adapter.ts`, `import type { ReadOrderPort, ReadOrderQuery, ReadOrderResponse } from "@${id}/${units}/orders/application/ports/order-reader.types.js";
+    write(`${unit}/infrastructure/adapters/order-reader-adapter.ts`, `import type { ReadOrderPort, ReadOrderQuery, ReadOrderResponse } from "@${id}/${units}/orders/application/ports/order-reader-port.types.js";
 export function createOrderReaderAdapter(read: (query: ReadOrderQuery) => Promise<ReadOrderResponse>): ReadOrderPort { return { read }; }
 `);
-    write(`${unit}/application/use-cases/use-port-helper.ts`, `import type { SingleConsumerPortHelper } from "../ports/order-reader.types.js";
+    write(`${unit}/application/use-cases/use-port-helper.ts`, `import type { SingleConsumerPortHelper } from "../ports/order-reader-port.types.js";
 export function usePortHelper(value: SingleConsumerPortHelper): string { return value.cacheKey; }
 `);
     config.tooling.typescript.manifest.push(`${root}/src/**/*.ts`);
@@ -237,10 +242,11 @@ export function usePortHelper(value: SingleConsumerPortHelper): string { return 
   assert.deepEqual(typeLocalityFindings(result, portFiles.get("api")), expected);
 
   config.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = true;
+  config.applications.admin.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
   fs.writeFileSync(configPath, stringify(config));
   const adapters = lintAdapters();
   for (const [id, ownPort] of portFiles) {
-    const adapter = ownPort.replace("application/ports/order-reader.types.ts", "infrastructure/adapters/order-reader-adapter.ts");
+    const adapter = ownPort.replace("application/ports/order-reader-port.types.ts", "infrastructure/adapters/order-reader-adapter.ts");
     assert.ok(!diagnosticsFor(adapters, adapter).some(({ ruleId }) => ruleId === "API-006"),
       `${id}'s adapter resolves its own port through its owning TypeScript aliases`);
     const records = (id === "api" ? result : adapters).execution.records;
@@ -261,7 +267,7 @@ try {
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
   verifyInstalledHelp();
 
-  const portPath = `${feature}/application/ports/order-reader.types.ts`;
+  const portPath = `${feature}/application/ports/order-reader-port.types.ts`;
   const adapterPath = `${feature}/infrastructure/adapters/order-reader-adapter.ts`;
   const invalidAdapterPath = `${feature}/infrastructure/adapters/undeclared-adapter.ts`;
   const leakedAdapterPath = `${feature}/ui/components/leaked-adapter.ts`;
@@ -277,7 +283,7 @@ export interface ReadOrderPort { read(query: ReadOrderQuery): Promise<ReadOrderR
 export type SingleConsumerPortHelper = { cacheKey: string };
 export type UnusedPortType = { neverUsed: true };
 `);
-  write(adapterPath, `import type { ReadOrderPort, ReadOrderQuery, ReadOrderResponse } from "@/features/orders/application/ports/order-reader.types.js";
+  write(adapterPath, `import type { ReadOrderPort, ReadOrderQuery, ReadOrderResponse } from "@/features/orders/application/ports/order-reader-port.types.js";
 
 export function createOrderReaderAdapter(read: (query: ReadOrderQuery) => Promise<ReadOrderResponse>): ReadOrderPort {
   return { read };
@@ -295,7 +301,7 @@ export function createOrderReaderComposition() {
   return { readOrder: (id: string) => reader.read({ id }) };
 }
 `);
-  write(helperPath, `import type { SingleConsumerPortHelper } from "@/features/orders/application/ports/order-reader.types.js";
+  write(helperPath, `import type { SingleConsumerPortHelper } from "@/features/orders/application/ports/order-reader-port.types.js";
 
 export function usePortHelper(value: SingleConsumerPortHelper): string { return value.cacheKey; }
 `);
@@ -334,7 +340,7 @@ export function summarizeSharedOrderShape(value: SharedOrderShape): number { ret
   const typeRule = command(["inspect-rule", "TYPE-004"]);
   const typeRuleJson = JSON.stringify(typeRule);
   assert.ok(typeRuleJson.includes("Recognized application ports and named types in their signatures"));
-  assert.ok(typeRuleJson.includes("applications.<id>.architecture.modules.<module>.portsAndAdapters"));
+  assert.ok(typeRuleJson.includes("applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters"));
   assert.ok(typeRuleJson.includes("applications.<id>.architecture.features.<feature>.extensions.ports-and-adapters"));
   const typePathInspection = command(["inspect", portPath]);
   assert.equal(typePathInspection.ruleApplications.find(({ ruleId }) => ruleId === "TYPE-004")?.execution.status, "not-run");

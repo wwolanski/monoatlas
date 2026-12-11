@@ -27,7 +27,8 @@ export function serverPortAdapterReferences(boundaryContexts = []) {
     for (const boundary of context.boundaries ?? []) {
       const nodeId = boundary.nodeId === "module.presentation" ? "feature.ui" : boundary.nodeId;
       const role = boundary.nodeId === "module.presentation" ? "ui" : boundary.role;
-      nodes.push({ nodeId, owner, path: boundary.path, role, kind: "directory" });
+      nodes.push({ nodeId, owner, path: boundary.path, role, kind: "directory",
+        ...(boundary.direction ? { direction: boundary.direction } : {}) });
     }
   }
   return [{ nodes }];
@@ -50,6 +51,8 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
       path: boundary.path,
       role: boundary.role,
       responsibility: boundary.responsibility ?? boundary.nodeId,
+      ...(["feature.ports-in-dir", "feature.adapters-in-dir"].includes(boundary.nodeId) ? { direction: "in" } :
+        ["feature.ports-out-dir", "feature.adapters-out-dir"].includes(boundary.nodeId) ? { direction: "out" } : {}),
       provenance: boundary.provenance ?? [],
       repositoryOwner,
     }));

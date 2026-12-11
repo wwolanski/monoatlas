@@ -55,10 +55,10 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
   }));
   const mapped = new Set(model.effects.filter((effect) => effect.applicability !== "out-of-scope")
     .flatMap((effect) => effect.checks.map(({ rule }) => rule)));
-  // API-001 is a feature-entry contract: when the optional backend effect is
-  // inactive, preserve its declared feature scope instead of adding a broad
-  // repository fallback application.
-  for (const effect of model.effects) if (effect.checks.some(({ rule }) => rule === "API-001")) mapped.add("API-001");
+  // An inactive owner-local contract retains its scope. It has no repository-wide fallback.
+  for (const effect of model.effects) for (const { rule } of effect.checks) {
+    if (rule === "API-001" || effect.module === "ports-and-adapters") mapped.add(rule);
+  }
   for (const context of packageRoles) {
     for (const ruleId of packageCoreBoundaryRuleIds(context.role)) {
       sources.push({ ruleId, scope: "repository", owner: "repository",

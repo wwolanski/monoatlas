@@ -244,6 +244,59 @@ describe("collectPortAdapterFacts", () => {
     expect(graph.relations.filter((relation) => relation.kind === "implementation")).toHaveLength(4);
   });
 
+  it("recognizes directional ports and distinguishes inbound bindings from outbound implementations", () => {
+    const root = repository();
+    const base = "src/features/orders";
+    const directionalNodes = [
+      { nodeId: "feature.ports-in-dir", owner: "orders", path: `${base}/application/ports/in`, role: "application", kind: "directory" },
+      { nodeId: "feature.ports-out-dir", owner: "orders", path: `${base}/application/ports/out`, role: "application", kind: "directory" },
+      { nodeId: "feature.adapters-in-dir", owner: "orders", path: `${base}/infrastructure/adapters/in`, role: "infrastructure", kind: "directory" },
+      { nodeId: "feature.adapters-out-dir", owner: "orders", path: `${base}/infrastructure/adapters/out`, role: "infrastructure", kind: "directory" },
+    ];
+    const inboundPort = write(root, `${base}/application/ports/in/place-order.ts`,
+      `export type PlaceOrder = (orderId: string) => Promise<void>;`);
+    const outboundPort = write(root, `${base}/application/ports/out/order-repository.ts`,
+      `export interface OrderRepository { save(orderId: string): Promise<void> }`);
+    const inboundAdapter = write(root, `${base}/infrastructure/adapters/in/order-handler.ts`, `
+      import type { PlaceOrder } from "../../../application/ports/in/place-order.js";
+      import type { OrderRepository } from "../../../application/ports/out/order-repository.js";
+      export const createOrderHandler = (placeOrder: PlaceOrder) => (orderId: string) => placeOrder(orderId);
+      export const createWrongHandler = (repository: OrderRepository) => repository.save;
+      export const createUnannotatedHandler = (operation) => operation;
+      export const objectHandler = { handle: (placeOrder: PlaceOrder) => placeOrder("1") };
+    `);
+    const outboundAdapter = write(root, `${base}/infrastructure/adapters/out/memory-orders.ts`, `
+      import type { OrderRepository } from "../../../application/ports/out/order-repository.js";
+      export const createMemoryOrders = (): OrderRepository => ({ save: async () => {} });
+    `);
+    const graph = collectPortAdapterFacts({
+      root,
+      settings: settings(root),
+      references: [{ profile: "feature-layered", version: 2, nodes: [...featureNodes("orders"), ...directionalNodes] }],
+      files: [inboundPort, outboundPort, inboundAdapter, outboundAdapter],
+    });
+
+    const symbols = new Map(graph.symbols.map((symbol) => [symbol.name, symbol]));
+    expect(symbols.get("PlaceOrder")).toMatchObject({ owner: "orders", direction: "in", responsibilities: ["inbound-port"] });
+    expect(symbols.get("OrderRepository")).toMatchObject({ owner: "orders", direction: "out", responsibilities: ["outbound-port"] });
+    const points = new Map(graph.adapterPoints.map((point) => [point.name, point]));
+    expect(points.get("createOrderHandler")).toMatchObject({ owner: "orders", direction: "in", status: "declared",
+      portBindings: [{ owner: "orders", direction: "in" }] });
+    expect(points.get("createWrongHandler")).toMatchObject({ status: "invalid", reason: expect.stringContaining("inbound direction") });
+    expect(points.get("createUnannotatedHandler")).toMatchObject({ status: "missing", direction: "in" });
+    expect(points.get("objectHandler")).toMatchObject({ status: "unknown", direction: "in" });
+    expect(points.get("createMemoryOrders")).toMatchObject({ owner: "orders", direction: "out", status: "declared",
+      portBindings: [{ owner: "orders", direction: "out" }] });
+    expect(graph.relations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "binding", source: points.get("createOrderHandler").symbolId,
+        target: symbols.get("PlaceOrder").id, provenance: "explicit-inbound-port-parameter-type" }),
+      expect.objectContaining({ kind: "implementation", source: points.get("createMemoryOrders").symbolId,
+        target: symbols.get("OrderRepository").id }),
+    ]));
+    expect(graph.relations.some((relation) => relation.kind === "implementation" &&
+      relation.source === points.get("createOrderHandler").symbolId)).toBe(false);
+  });
+
   it("recognizes awaited async adapter factories returning a Promise of one port", () => {
     const root = repository();
     const base = "src/features/orders";

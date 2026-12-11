@@ -73,12 +73,19 @@ export function normalizeSeedModules(modules, unitIds, label) {
   closedRecord(modules, `${label}.modules`, declared, declared);
   return Object.fromEntries(declared.map((unit) => {
     const module = modules[unit];
-    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "storage"], ["portsAndAdapters"]);
+    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "portsAndAdaptersLayout", "storage"], ["portsAndAdapters"]);
     if (typeof module.portsAndAdapters !== "boolean") throw new TypeError(`${label}.modules.${unit}.portsAndAdapters must be boolean.`);
+    if (Object.hasOwn(module, "portsAndAdaptersLayout") && !["flat", "directional"].includes(module.portsAndAdaptersLayout)) {
+      throw new TypeError(`${label}.modules.${unit}.portsAndAdaptersLayout must be flat or directional.`);
+    }
+    if (Object.hasOwn(module, "portsAndAdaptersLayout") && !module.portsAndAdapters) {
+      throw new TypeError(`${label}.modules.${unit}.portsAndAdaptersLayout requires portsAndAdapters to be enabled.`);
+    }
     if (Object.hasOwn(module, "storage") && !["memory", "postgres"].includes(module.storage)) {
       throw new TypeError(`${label}.modules.${unit}.storage must be memory or postgres.`);
     }
     return [unit, { portsAndAdapters: module.portsAndAdapters,
+      ...(Object.hasOwn(module, "portsAndAdaptersLayout") ? { portsAndAdaptersLayout: module.portsAndAdaptersLayout } : {}),
       ...(Object.hasOwn(module, "storage") ? { storage: module.storage } : {}) }];
   }));
 }

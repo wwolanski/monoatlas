@@ -25,8 +25,19 @@ export function recordContractTransitionObservation(comparison) {
       task("review-lightweight-contracts", "Choose which existing port contracts remain beside their use cases as lightweight injected operations, and update composition wiring to preserve behavior. Disabling the boundary does not delete or move port files.", { path: scope.path, files });
       task("review-adapter-dependencies", "Review every observed infrastructure-to-application import and each recognized implementation relation, then decide how each contract should be organized under the lightweight variant. Disabling this extension does not establish that semantic migration is complete or change the core dependency and I/O requirements.", { path: scope.path, files, relations });
       task("review-technical-integrations", "Keep transport clients, DTOs, serialization, and mapping in their declared technical API or storage boundaries. Disabling ports and adapters does not erase these responsibilities.", { path: scope.path, files });
+    } else if (["flat-to-directional", "directional-to-flat"].includes(transition?.direction)) {
+      const sourceLayout = transition.direction === "flat-to-directional" ? "flat" : "directional";
+      const targetLayout = transition.targetContract.layout;
+      task("review-port-adapter-layout", `Review port and adapter source locations for the ${sourceLayout}-to-${targetLayout} layout change. Assign every existing contract and implementation to the correct in or out side, update imports and preserve composition behavior. The plan does not infer file destinations or move files automatically.`, {
+        path: scope.path, files, relations,
+      });
     } else {
       task("review-ports-transition", "The requested ports-and-adapters setting already matches the resolved target. Review the current ports, adapters, technical integration boundaries, and recognized relations manually; a no-op preview does not verify semantic migration, adapter implementation, or composition wiring.", { path: scope.path, files, relations });
+    }
+    if (transition?.direction === "off-to-on" && transition.targetContract.layout === "directional") {
+      task("review-port-adapter-layout", "Assign every existing port and adapter contract to the correct in or out side for the directional layout, then review imports and composition wiring. The plan does not infer file destinations or move files automatically.", {
+        path: scope.path, files, relations,
+      });
     }
   } else {
     const reviewFiles = [...new Set([...files, ...observation.imports.map((entry) => entry.path)])].sort();

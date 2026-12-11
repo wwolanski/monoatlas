@@ -42,6 +42,33 @@ function primitiveValue(declaration) {
   ].includes(initializer.kind);
 }
 
+function inboundPortTypeNodes(declaration, module) {
+  let parameters = [];
+  if (ts.isFunctionDeclaration(declaration)) parameters = declaration.parameters;
+  if (ts.isVariableDeclaration(declaration)) {
+    let initializer = declaration.initializer;
+    while (initializer && (ts.isParenthesizedExpression(initializer) || ts.isAsExpression(initializer) ||
+      ts.isTypeAssertionExpression(initializer) || ts.isSatisfiesExpression(initializer))) initializer = initializer.expression;
+    if (initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) parameters = initializer.parameters;
+    else if (declaration.type && ts.isFunctionTypeNode(declaration.type)) parameters = declaration.type.parameters;
+  }
+  const jsdocTypes = new Map([...ts.getJSDocTags(declaration), ...ts.getJSDocTags(declaration.parent)]
+    .filter((tag) => tag.kind === ts.SyntaxKind.JSDocParameterTag && tag.name && tag.typeExpression?.type)
+    .map((tag) => [tag.name.getText(module.sourceFile), tag.typeExpression.type]));
+  return parameters.flatMap((parameter) => [parameter.type,
+    jsdocTypes.get(parameter.name.getText(module.sourceFile))].filter(Boolean));
+}
+
+function hasInboundParameterForm(declaration) {
+  if (ts.isFunctionDeclaration(declaration)) return true;
+  if (!ts.isVariableDeclaration(declaration)) return false;
+  if (declaration.type && ts.isFunctionTypeNode(declaration.type)) return true;
+  let initializer = declaration.initializer;
+  while (initializer && (ts.isParenthesizedExpression(initializer) || ts.isAsExpression(initializer) ||
+    ts.isTypeAssertionExpression(initializer) || ts.isSatisfiesExpression(initializer))) initializer = initializer.expression;
+  return Boolean(initializer && (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer)));
+}
+
 export function collectPortDeclarations(collector) {
   for (const file of collector.files) {
     const boundary = collector.boundary(file, PORT_NODE);
@@ -54,13 +81,17 @@ export function collectPortDeclarations(collector) {
       const checked = collector.isPortTarget(origin.file, origin.declaration, boundary.owner);
       if (!checked.isPort || !checked.expected) continue;
       const name = origin.name;
-      const symbol = collector.addSymbol(boundary.owner, origin.file, name, "outbound-port", origin.declaration);
+      const direction = checked.direction;
+      const symbol = collector.addSymbol(boundary.owner, origin.file, name,
+        direction === "in" ? "inbound-port" : "outbound-port", origin.declaration, direction);
       collector.addRelation("declaration", symbol.id, symbol.id, symbol.location, "named-export-in-ports");
     }
     for (const [name, declaration] of module.moduleTypedefs) {
       if (!collector.isPortTarget(file, declaration, boundary.owner).isPort) continue;
       if (collector.symbols.has(collector.symbolId(boundary.owner, file, name))) continue;
-      const symbol = collector.addSymbol(boundary.owner, file, name, "outbound-port", declaration);
+      const direction = collector.isPortTarget(file, declaration, boundary.owner).direction;
+      const symbol = collector.addSymbol(boundary.owner, file, name,
+        direction === "in" ? "inbound-port" : "outbound-port", declaration, direction);
       collector.addRelation("declaration", symbol.id, symbol.id, symbol.location, "named-jsdoc-typedef-in-ports");
     }
   }
@@ -116,45 +147,70 @@ export function collectAdapterPoints(collector) {
       }
 
       const pointName = exportName;
-      const symbol = collector.addSymbol(boundary.owner, origin.file, origin.name, "outbound-adapter", declaration);
+      const direction = collector.adapterDirection(origin.file);
+      const responsibility = direction === "in" ? "inbound-adapter" : "outbound-adapter";
+      const symbol = collector.addSymbol(boundary.owner, origin.file, origin.name, responsibility, declaration, direction);
       const location = symbol.location;
-      const typeNodes = declarationTypeNodes(declaration, collector.loadFile(origin.file));
+      const sourceModule = collector.loadFile(origin.file);
+      const typeNodes = direction === "in"
+        ? inboundPortTypeNodes(declaration, sourceModule)
+        : declarationTypeNodes(declaration, sourceModule);
       if (typeNodes.length === 0) {
+        const inboundParameterForm = direction === "in" && hasInboundParameterForm(declaration);
         collector.adapterPoints.push({
           symbolId: symbol.id,
+          owner: boundary.owner,
           file: symbol.file,
           name: pointName,
           location,
-          status: "missing",
+          status: direction === "in" && !inboundParameterForm ? "unknown" : "missing",
           ports: [],
-          reason: "No supported explicit port declaration was found on this exported adapter point.",
+          ...(direction ? { direction } : {}),
+          ...(direction === "in" ? { portBindings: [] } : {}),
+          reason: direction === "in"
+            ? inboundParameterForm
+              ? "No supported inbound port type was found on this exported adapter parameter."
+              : "This inbound adapter export form does not expose a supported typed parameter."
+            : "No supported explicit port declaration was found on this exported adapter point.",
         });
         continue;
       }
 
-      const resolved = collector.collectTypeTargets(collector.loadFile(origin.file), typeNodes, boundary.owner, { mode: "adapter" });
+      const resolved = collector.collectTypeTargets(sourceModule, typeNodes, boundary.owner, { mode: "adapter" });
       const ownPorts = [...new Set(resolved.targets
         .filter((target) => target.isPort && target.sameOwner && target.symbol)
         .map((target) => target.symbol.id))];
       const ports = [...new Set(resolved.targets.filter((target) => target.isPort && target.symbol).map((target) => target.symbol.id))];
+      const portBindings = resolved.targets.filter((target) => target.isPort && target.symbol && target.direction)
+        .map((target) => ({ id: target.symbol.id, owner: target.owner, direction: target.direction }));
+      const matchingPorts = direction === null ? ownPorts : ownPorts.filter((portId) =>
+        portBindings.some((binding) => binding.id === portId && binding.direction === direction));
       let status;
       let reason = null;
       if (resolved.unresolved) {
         status = "unknown";
         reason = resolved.unresolved;
         collector.addUnknown(origin.file, declaration, reason, { symbolId: symbol.id, owner: boundary.owner });
-      } else if (ownPorts.length > 0) {
+      } else if (matchingPorts.length > 0) {
         status = "declared";
-        for (const portId of ownPorts) {
-          collector.addRelation("implementation", symbol.id, portId, location, "explicit-exported-adapter-type");
+        for (const portId of matchingPorts) {
+          collector.addRelation(direction === "in" ? "binding" : "implementation", symbol.id, portId, location,
+            direction === "in" ? "explicit-inbound-port-parameter-type" : "explicit-exported-adapter-type");
         }
+      } else if (ownPorts.length > 0) {
+        status = "invalid";
+        reason = direction === "in"
+          ? "The declared port does not belong to the inbound direction."
+          : "The declared port does not belong to the outbound direction.";
       } else {
         status = "invalid";
         reason = ports.length > 0
           ? "The declared port belongs to another feature."
           : "The declared type resolves to an auxiliary or non-port symbol.";
       }
-      collector.adapterPoints.push({ symbolId: symbol.id, file: symbol.file, name: pointName, location, status, ports, ...(reason ? { reason } : {}) });
+      collector.adapterPoints.push({ symbolId: symbol.id, owner: boundary.owner, file: symbol.file, name: pointName,
+        location, status, ports, ...(direction ? { direction } : {}),
+        ...(direction ? { portBindings } : {}), ...(reason ? { reason } : {}) });
     }
   }
 }
@@ -175,9 +231,13 @@ export function collectInfrastructureImplementations(collector) {
       if (resolved.unresolved) continue;
       const ports = resolved.targets.filter((candidate) => candidate.isPort && candidate.sameOwner && candidate.symbol);
       if (ports.length === 0) continue;
-      const symbol = collector.addSymbol(node.owner, origin.file, origin.name, "outbound-adapter", origin.declaration);
+      const direction = collector.adapterDirection(origin.file);
+      const symbol = collector.addSymbol(node.owner, origin.file, origin.name,
+        direction === "in" ? "inbound-adapter" : "outbound-adapter", origin.declaration, direction);
       for (const target of ports) {
-        collector.addRelation("implementation", symbol.id, target.symbol.id, symbol.location, "explicit-infrastructure-port-type");
+        if (target.direction !== direction) continue;
+        collector.addRelation(direction === "in" ? "binding" : "implementation", symbol.id, target.symbol.id,
+          symbol.location, direction === "in" ? "explicit-inbound-port-parameter-type" : "explicit-infrastructure-port-type");
       }
     }
   }

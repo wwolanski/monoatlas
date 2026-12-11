@@ -66,4 +66,21 @@ describe("ports-and-adapters import projection", () => {
       "client/src/features/orders/application/use-cases"))
       .not.toMatchObject({ ruleIds: expect.arrayContaining(["BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042"]) });
   });
+
+  it("projects direction checks for their selected owner and summarizes both child directions", () => {
+    const importModel = model({ architecture: { extensions: { "ports-and-adapters": true },
+      features: { orders: { decisions: { "ports-and-adapters-layout": "directional" } } },
+    } });
+    const orders = "client/src/features/orders";
+    const source = `${orders}/infrastructure/adapters/in`;
+    expect(target(importModel, source, `${orders}/application/ports/in`))
+      .toMatchObject({ status: "allowed", ruleIds: [] });
+    expect(target(importModel, source, `${orders}/application/ports/out`))
+      .toMatchObject({ status: "forbidden", ruleIds: ["BOUNDARY-059"] });
+    expect(target(importModel, source, `${orders}/application/ports`))
+      .toMatchObject({ status: "partial", ruleIds: ["BOUNDARY-039", "BOUNDARY-059"] });
+    const cart = "client/src/features/cart";
+    expect(target(importModel, `${cart}/infrastructure/adapters`, `${cart}/application/ports`))
+      .toMatchObject({ status: "allowed", ruleIds: [] });
+  });
 });

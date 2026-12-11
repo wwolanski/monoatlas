@@ -96,7 +96,8 @@ function localPortTargets(collector, module, typeNodes, owner) {
   const resolved = collector.collectTypeTargets(module, typeNodes, owner);
   return {
     ...resolved,
-    targets: resolved.targets.filter((target) => target.isPort && target.sameOwner && target.symbol),
+    targets: resolved.targets.filter((target) => target.isPort && target.sameOwner && target.symbol &&
+      (target.direction === null || target.direction === "out")),
   };
 }
 
@@ -233,7 +234,8 @@ function dependencyPortFields(collector, module, typeNodes, owner, { includeOpti
       if (!name) continue;
       const resolved = collector.collectTypeTargets(currentModule, [member.type], owner);
       const portIds = [...new Set(resolved.targets
-        .filter((target) => target.isPort && target.sameOwner && target.symbol)
+        .filter((target) => target.isPort && target.sameOwner && target.symbol &&
+          (target.direction === null || target.direction === "out"))
         .map((target) => target.symbol.id))];
       if (resolved.unresolved || portIds.length !== 1) continue;
       const existing = fields.get(name) ?? [];
@@ -306,7 +308,8 @@ function applicationPortParameterBindings(collector, origin, owner) {
     const types = [parameter.type, docs.get(parameter.name.getText(module.sourceFile))].filter(Boolean);
     const resolved = collector.collectTypeTargets(module, types, owner);
     const portIds = [...new Set(resolved.targets
-      .filter((target) => target.isPort && target.sameOwner && target.symbol)
+      .filter((target) => target.isPort && target.sameOwner && target.symbol &&
+        (target.direction === null || target.direction === "out"))
       .map((target) => target.symbol.id))];
     if (portIds.length > 0) {
       boundParameters.push({

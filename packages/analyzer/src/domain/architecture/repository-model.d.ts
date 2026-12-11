@@ -6,7 +6,8 @@ export interface ServerArchitectureConfig {
   readonly profile: "module-layered"; readonly version: 1;
   readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
-  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" }>>;
+  readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean;
+    readonly portsAndAdaptersLayout?: "flat" | "directional"; readonly storage?: "memory" | "postgres" }>>;
   readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;
   readonly logging?: { readonly requests: boolean; readonly redact: readonly string[]; readonly bootstrap?: string };
@@ -275,9 +276,9 @@ export interface ServerArchitectureEffect {
 }
 export interface ServerArchitectureOptions {
   readonly apiVersion: "repoatlas.server-architecture-options/v1";
-  readonly decisions: readonly { readonly id: "ports-and-adapters" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
-    readonly module: string; readonly scope: "business-unit" | "application"; readonly current: { readonly value: boolean; readonly source: "architecture" };
-    readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean; readonly available: boolean;
+  readonly decisions: readonly { readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
+    readonly module: string; readonly scope: "business-unit" | "application"; readonly current: { readonly value: boolean | "flat" | "directional" | null; readonly source: "architecture" };
+    readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean | "flat" | "directional"; readonly available: boolean;
       readonly reasons: readonly { readonly code: string; readonly message: string }[] }[] }[];
   readonly options: {
     readonly scope: RepositoryScope;
@@ -286,9 +287,9 @@ export interface ServerArchitectureOptions {
       readonly current: Readonly<Record<OwnerHttpRuntimeOptionId, unknown>> | null;
       readonly source: "application-declaration" | "http-inactive";
     };
-    readonly choices: readonly { readonly id: "ports-and-adapters" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
-      readonly current: boolean; readonly source: "architecture";
-      readonly options: readonly { readonly value: boolean; readonly source: "architecture"; readonly description: string;
+    readonly choices: readonly { readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
+      readonly current: boolean | "flat" | "directional" | null; readonly source: "architecture";
+      readonly options: readonly { readonly value: boolean | "flat" | "directional"; readonly source: "architecture"; readonly description: string;
         readonly ruleApplications: readonly Pick<RepositoryRuleApplication, "id" | "ruleId" | "controls" | "applicability">[] }[] }[];
   };
   readonly context: { readonly path: string; readonly role: string | null; readonly module: string | null };

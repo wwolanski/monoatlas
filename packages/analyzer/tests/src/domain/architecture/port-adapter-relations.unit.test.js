@@ -22,7 +22,7 @@ describe("declared port and adapter relations", () => {
     const graph = getDeclaredPortAdapterRelations(reference, { examples: [{ id: "injected-operation", owner: "orders" }] });
     expect(graph.status).toBe("not-run");
     const adapter = graph.symbols.find((symbol) => symbol.name === "createInMemoryOperationAdapter");
-    expect(adapter.file).toBe("client/modules/orders/drivers/adapters/_in-memory-operation.example.ts");
+    expect(adapter.file).toBe("client/modules/orders/drivers/adapters/_in-memory-operation-adapter.example.ts");
     expect(graph.symbols.every((symbol) => symbol.owner === "orders")).toBe(true);
     expect(graph.symbols.some((symbol) => symbol.name === "createHttpOperationAdapter")).toBe(false);
     expect(graph.relations).toEqual(expect.arrayContaining([

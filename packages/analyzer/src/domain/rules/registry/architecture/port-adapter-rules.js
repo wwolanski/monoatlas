@@ -12,7 +12,20 @@ const dependencyInputs = [
   { path: "resolved local module dependency", role: "checker-facts", description: "Recognizes static imports, type imports, re-exports, literal dynamic imports and unshadowed require with a unique local target." },
 ];
 
-function dependencyRule({ code, effect, summary, reason, fix, target, details }) {
+const directionalInputs = [
+  { path: "architecture.features.<feature>.decisions.ports-and-adapters-layout", role: "requirement-activation", description: "Activates this requirement for a React feature that selects directional ports and adapters." },
+  { path: "applications.<id>.architecture.modules.<module>.decisions.ports-and-adapters-layout", role: "requirement-activation", description: "Activates this requirement for a Node module that selects directional ports and adapters." },
+];
+
+const executor = (effect) => ({
+  provider: "repoatlas",
+  integration: "custom-eslint-rule",
+  rule: `local/${effect}`,
+  messageIds: ["violation"],
+  file: "src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
+});
+
+function dependencyRule({ code, effect, summary, reason, fix, target, details, directional = false }) {
   return defineMessage({
     code,
     parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
@@ -32,16 +45,11 @@ function dependencyRule({ code, effect, summary, reason, fix, target, details })
       },
       inputs: [
         ...dependencyInputs,
+        ...(directional ? directionalInputs : []),
         { path: target, role: "checker-facts", description: "Identifies the target boundary relevant to this requirement." },
       ],
     },
-    executors: [{
-      provider: "repoatlas",
-      integration: "custom-eslint-rule",
-      rule: `local/${effect}`,
-      messageIds: ["violation"],
-      file: "src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
-    }],
+    executors: [executor(effect)],
   });
 }
 
@@ -109,3 +117,111 @@ export const adapterPortDeclaration = defineMessage({
     file: "src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
   }],
 });
+
+export const adapterPortDirection = dependencyRule({
+  code: "BOUNDARY-059",
+  effect: "adapter-port-direction",
+  directional: true,
+  summary: "Adapters must depend on ports of the same direction.",
+  reason: "Inbound adapters drive application operations, while outbound adapters provide capabilities requested by application.",
+  fix: "Use a port of the same direction as this adapter. Connect the two sides in composition.",
+  target: "own directional port boundary",
+  details: "Checks resolved imports and re-exports from a directional adapter to an opposite-direction port of the same owner.",
+});
+
+export const adapterDirectionIsolation = dependencyRule({
+  code: "BOUNDARY-060",
+  effect: "adapter-direction-isolation",
+  directional: true,
+  summary: "Inbound and outbound adapters must remain independent.",
+  reason: "Composition connects entry points, application and concrete effects through their declared contracts.",
+  fix: "Pass the required operation through a port and connect the adapters in composition.",
+  target: "own adapter boundary of the opposite direction",
+  details: "Checks resolved imports and re-exports between inbound and outbound adapters of the same owner.",
+});
+
+export const inboundPortApplicationDependencies = dependencyRule({
+  code: "BOUNDARY-061",
+  effect: "inbound-port-application-dependencies",
+  directional: true,
+  summary: "Inbound port contracts must not depend on their own application implementation.",
+  reason: "Application implements the operations declared at its inbound boundary.",
+  fix: "Declare the operation in the input port and have application implement it.",
+  target: "own application implementation outside directional ports",
+  details: "Checks resolved module dependencies from a declared inbound port into its own application.",
+});
+
+export const portDirectionIsolation = dependencyRule({
+  code: "BOUNDARY-062",
+  effect: "port-direction-isolation",
+  directional: true,
+  summary: "Inbound and outbound port contracts must remain independent.",
+  reason: "The public operation contract and its external capability requirements can evolve independently.",
+  fix: "Keep contracts for each direction independent. Put shared business types in domain.",
+  target: "own port boundary of the opposite direction",
+  details: "Checks resolved imports and re-exports between inbound and outbound ports of the same owner, including type-only dependencies.",
+});
+
+export const portAdapterDirectionPlacement = defineMessage({
+  code: "STRUCTURE-008",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  subject: "directory-layout",
+  summary: "Source files in directional port and adapter roots must have an in or out direction.",
+  reason: "The selected direction determines which contract and dependency rules apply to the file.",
+  fix: "Move this file into the appropriate in or out directory.",
+  certainty: "deterministic",
+  capability: "architecture.ports-and-adapters.direction-placement",
+  tags: ["architecture", "ports-and-adapters"],
+  details: ["Checks JavaScript and TypeScript source in the port and adapter roots. Empty directories and markers are optional."],
+  configuration: {
+    architecture: { status: "declared", effects: ["port-adapter-direction-placement"],
+      reason: "The directional layout establishes source placement inside this owner's port and adapter roots." },
+    inputs: [...activationInputs, ...directionalInputs],
+  },
+  executors: [executor("port-adapter-direction-placement")],
+});
+
+export const inboundAdapterPortDeclaration = defineMessage({
+  code: "API-010",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  subject: "export-declaration",
+  summary: "Exported inbound adapters must declare an inbound port owned by their feature or module.",
+  reason: "A declared application capability makes the adapter's entry contract explicit.",
+  fix: "Declare the input operation from application/ports/in on the adapter's supported signature and supply it from composition.",
+  certainty: "static-approximation",
+  capability: "architecture.ports-and-adapters.inbound-port-declaration",
+  tags: ["architecture", "api", "ports-and-adapters"],
+  details: ["Checks recognized named exported inbound adapter declarations. Static declaration evidence does not establish runtime wiring."],
+  configuration: {
+    architecture: { status: "declared", effects: ["inbound-adapter-port-declaration"],
+      reason: "Directional inbound adapters must identify the application operations they drive." },
+    inputs: [...activationInputs, ...directionalInputs,
+      { path: "adapter signature and resolved port symbols", role: "checker-facts", description: "Uses supported static declarations, including typed application operations supplied by composition." }],
+  },
+  executors: [executor("inbound-adapter-port-declaration")],
+});
+
+function filenameRule(noun, code) {
+  const effect = `${noun}-filename`;
+  return defineMessage({
+    code,
+    parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+    subject: "directory-layout",
+    summary: `Source filenames under ${noun}s must include "-${noun}".`,
+    reason: `The filename identifies a ${noun} even when the file is opened outside its directory tree.`,
+    fix: `Rename this source file to include "-${noun}" in its filename and update its imports.`,
+    certainty: "deterministic",
+    capability: `architecture.ports-and-adapters.${effect}`,
+    tags: ["architecture", "ports-and-adapters"],
+    details: ["Checks JavaScript and TypeScript source recursively in both supported layouts."],
+    configuration: {
+      architecture: { status: "declared", effects: [effect],
+        reason: "The ports-and-adapters extension establishes filenames for this owner's declared source boundaries." },
+      inputs: activationInputs,
+    },
+    executors: [executor(effect)],
+  });
+}
+
+export const portFilename = filenameRule("port", "STRUCTURE-009");
+export const adapterFilename = filenameRule("adapter", "STRUCTURE-010");

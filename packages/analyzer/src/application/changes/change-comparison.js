@@ -85,12 +85,20 @@ export function compareArchitectureChange({ contract, change, observation = { en
       node.owner === change.feature && node.nodeId === "feature.ports-dir");
     const adaptersNode = (reference) => reference.nodes.find((node) =>
       node.owner === change.feature && node.nodeId === "feature.adapters-dir");
+    const layout = (reference) => reference.decisionRecord.find((entry) =>
+      entry.id === "ports-and-adapters-layout" && entry.owner === change.feature && entry.active)?.value ?? "flat";
+    const beforeLayout = layout(before);
+    const afterLayout = layout(after);
+    const direction = beforeEnabled !== afterEnabled ? afterEnabled ? "off-to-on" : "on-to-off"
+      : beforeLayout !== afterLayout ? afterLayout === "directional" ? "flat-to-directional" : "directional-to-flat"
+        : "unchanged";
     return {
       apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1",
-      direction: beforeEnabled === afterEnabled ? "unchanged" : afterEnabled ? "off-to-on" : "on-to-off",
+      direction,
       targetEnabled: afterEnabled,
       targetContract: {
         extension: { id: "ports-and-adapters", enabled: afterEnabled },
+        layout: afterEnabled ? afterLayout : null,
         portsDirectory: afterEnabled ? portsNode(after)?.path ?? null : null,
         adaptersDirectory: afterEnabled ? adaptersNode(after)?.path ?? null : null,
       },

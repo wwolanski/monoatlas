@@ -1,4 +1,10 @@
 const EXAMPLE_FILENAMES = Object.freeze({
+  contract: "_injected-operation-port.types.example.ts",
+  useCase: "_injected-operation.example.ts",
+  adapter: "_in-memory-operation-adapter.example.ts",
+  composition: "_injected-operation.example.ts",
+});
+const LEGACY_EXAMPLE_FILENAMES = Object.freeze({
   contract: "_injected-operation.types.example.ts",
   useCase: "_injected-operation.example.ts",
   adapter: "_in-memory-operation.example.ts",
@@ -31,12 +37,20 @@ export function resolveInjectedOperationExamplePaths(reference) {
   const useCases = requiredDirectory(reference, useCaseNodeId, "use-case");
   const storage = requiredDirectory(reference, "feature.storage-dir", "infrastructure storage");
   const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
+  const adapterLayout = reference.decisionRecord.find((entry) => entry.id === "ports-and-adapters-layout")?.value ?? "flat";
+  const directional = portsAndAdapters && adapterLayout === "directional";
+  if (!new Set(["flat", "directional"]).has(adapterLayout)) {
+    throw new TypeError(`Injected-operation example does not support ports-and-adapters layout "${adapterLayout}".`);
+  }
   const adapters = portsAndAdapters
-    ? requiredDirectory(reference, "feature.adapters-dir", "outbound adapters")
+    ? requiredDirectory(reference, directional ? "feature.adapters-out-dir" : "feature.adapters-dir", "outbound adapters")
     : storage;
   const composition = requiredDirectory(reference, "feature.composition", "composition");
   const sourceRoot = reference.nodes.find((node) => node.role === "source")?.path;
-  const ports = reference.nodes.find((node) => node.nodeId === "feature.ports-dir" && node.kind === "directory") ?? null;
+  const portsNodeId = directional ? "feature.ports-out-dir" : "feature.ports-dir";
+  const ports = portsAndAdapters
+    ? reference.nodes.find((node) => node.nodeId === portsNodeId && node.kind === "directory") ?? null
+    : null;
   const contractDirectory = ports ?? useCases;
   const backendIntegrationEnabled = reference.extensionRecord.some((entry) => entry.id === "backend-integration" && entry.enabled);
   const httpClient = reference.decisionRecord.find((entry) => entry.id === "http-client" && entry.active)?.value ?? "shared";
@@ -47,13 +61,14 @@ export function resolveInjectedOperationExamplePaths(reference) {
   }
   const transport = portsAndAdapters && backendIntegrationEnabled
     ? requiredDirectory(reference, transportNodeId, "HTTP transport") : null;
+  const filenames = portsAndAdapters ? EXAMPLE_FILENAMES : LEGACY_EXAMPLE_FILENAMES;
   const paths = {
-    contract: `${contractDirectory.path}/${EXAMPLE_FILENAMES.contract}`,
-    useCase: `${useCases.path}/${EXAMPLE_FILENAMES.useCase}`,
-    adapter: `${adapters.path}/${EXAMPLE_FILENAMES.adapter}`,
-    composition: `${composition.path}/${EXAMPLE_FILENAMES.composition}`,
+    contract: `${contractDirectory.path}/${filenames.contract}`,
+    useCase: `${useCases.path}/${filenames.useCase}`,
+    adapter: `${adapters.path}/${filenames.adapter}`,
+    composition: `${composition.path}/${filenames.composition}`,
     ...(transport ? {
-      httpAdapter: `${adapters.path}/_http-operation.example.ts`,
+      httpAdapter: `${adapters.path}/_http-operation-adapter.example.ts`,
       httpTransport: `${transport.path}/_injected-operation-http.example.ts`,
     } : {}),
   };

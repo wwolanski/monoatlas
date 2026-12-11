@@ -46,7 +46,8 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
     for (const unit of app.units) {
       entries.push({ path: unit.path, label: unit.id, kind: unit.kind, depth: 2 });
       if (app.server?.architecture.modules[unit.id]?.portsAndAdapters) {
-        for (const [label, path] of Object.entries(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))) {
+        for (const [label, path] of Object.entries(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))
+          .filter((entry): entry is [string, string] => typeof entry[1] === "string")) {
           entries.push({ path, label, kind: "role", depth: 4 });
         }
       }

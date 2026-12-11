@@ -19,11 +19,13 @@ const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const appRoot = "apps/api";
 const orders = `${appRoot}/src/modules/orders`;
 const billing = `${appRoot}/src/modules/billing`;
+const payments = `${appRoot}/src/modules/payments`;
 const rules = new Set([
   "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-012", "BOUNDARY-036", "BOUNDARY-039",
   "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-047", "BOUNDARY-048",
   "BOUNDARY-049", "BOUNDARY-050", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053",
   "BOUNDARY-054", "BOUNDARY-055", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "HTTP-009", "API-006", "DEPS-005",
+  "BOUNDARY-059", "STRUCTURE-009", "STRUCTURE-010",
   "TEST-001", "TYPE-001", "TYPE-003", "TYPE-004",
 ]);
 let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
@@ -44,7 +46,9 @@ function run(executable, args, cwd = consumer, status = 0) {
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });
   if (result.error) throw result.error;
-  assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  if (result.status !== status) {
+    assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout.slice(0, 12000)}\n${result.stderr.slice(0, 12000)}`);
+  }
   return result.stdout;
 }
 
@@ -74,7 +78,7 @@ function snapshot() {
       if ([".git", "node_modules"].includes(entry.name)) continue;
       const target = path.join(directory, entry.name);
       if (entry.isDirectory()) visit(target);
-      else files.set(path.relative(consumer, target), fs.readFileSync(target));
+      else files.set(path.relative(consumer, target), crypto.createHash("sha256").update(fs.readFileSync(target)).digest("hex"));
     }
   };
   visit(consumer);
@@ -83,7 +87,7 @@ function snapshot() {
 
 function assertSameSnapshot(before, after, label) {
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort(), `${label} must not create or remove files`);
-  for (const [file, contents] of before) assert.deepEqual(after.get(file), contents, `${label} must preserve ${file}`);
+  for (const [file, contents] of before) assert.equal(after.get(file), contents, `${label} must preserve ${file}`);
 }
 
 function diagnosticsAt(result, file) {
@@ -124,13 +128,13 @@ try {
   const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
   assert.equal(architectureEntry, path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js"));
   const { createServerArchitecture } = await import(pathToFileURL(architectureEntry).href);
-  const architecture = createServerArchitecture({ units: ["orders", "billing"], modules: {
+  const architecture = createServerArchitecture({ units: ["orders", "billing", "payments"], modules: {
     orders: { portsAndAdapters: true },
-    billing: { portsAndAdapters: true },
+    payments: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
   } });
   const config = repositoryModelConfig({
     apps: [],
-    servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing"] }],
+    servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing", "payments"] }],
     packages: [],
     unmanaged: [],
   });
@@ -160,7 +164,7 @@ try {
     import type { OrderPort } from "./ports/order-port.ts";
     export async function placeOrder(port: OrderPort, id: string) { return port.load(id); }
   `);
-  const memoryAdapter = write(`${orders}/infrastructure/adapters/memory-orders.ts`, `
+  const memoryAdapter = write(`${orders}/infrastructure/adapters/memory-orders-adapter.ts`, `
     import type { AuditPort, OrderPort } from "../../application/ports/order-port.ts";
     const orders = new Map<string, { id: string; total: number }>();
     export const createMemoryOrderAdapter: () => OrderPort & AuditPort = () => ({
@@ -169,7 +173,7 @@ try {
   `);
   const composition = write(`${orders}/composition/orders.ts`, `
     import { placeOrder } from "../application/place-order.ts";
-    import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders-adapter.ts";
     export function runOrders(id: string) { return placeOrder(createMemoryOrderAdapter(), id); }
   `);
   const presentation = write(`${orders}/presentation/order-routes.ts`, `
@@ -203,12 +207,24 @@ try {
     export { chargeOrder } from "./application/charge-order.ts";
     export function runBilling(): string { return "ok"; }
   `);
+  const paymentPort = write(`${payments}/application/ports/out/payment-port.ts`, `export interface PaymentPort { charge(orderId: string): Promise<void> }\n`);
+  const paymentAdapter = write(`${payments}/infrastructure/adapters/out/payment-adapter.ts`, `
+    import type { PaymentPort } from "../../../application/ports/out/payment-port.ts";
+    export const createPaymentAdapter = (): PaymentPort => ({ charge: async () => {} });
+  `);
+  const wrongDirectionAdapter = write(`${payments}/infrastructure/adapters/in/legacy-payment-adapter.ts`, `
+    import type { PaymentPort } from "../../../application/ports/out/payment-port.ts";
+    export type WrongDirection = PaymentPort;
+  `);
+
+  const wronglyNamedPort = write(`${payments}/application/ports/out/payment-contract.ts`, `export type Contract = () => void;\n`);
+  const wronglyNamedAdapter = write(`${payments}/infrastructure/adapters/out/payment-handler.ts`, `export type Result = { ready: true };\n`);
 
   const domainFastify = write(`${orders}/domain/fastify.ts`, `import type { FastifyRequest } from "fastify"; export type Request = FastifyRequest;\n`);
   const applicationFastify = write(`${orders}/application/fastify.ts`, `import type { FastifyRequest } from "fastify"; export type Request = FastifyRequest;\n`);
   const infraFastify = write(`${orders}/infrastructure/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify"; export function configure(server: FastifyInstance): void { void server; }\n`);
-  write(`${orders}/infrastructure/adapters/postgres.ts`, `export class PostgresOrderAdapter { async load(id: string) { return { id, total: 1 }; } }\n`);
-  const presentationAdapter = write(`${orders}/presentation/direct-db.ts`, `import { PostgresOrderAdapter } from "../infrastructure/adapters/postgres.ts"; export const adapter = PostgresOrderAdapter;\n`);
+  write(`${orders}/infrastructure/adapters/postgres-adapter.ts`, `export class PostgresOrderAdapter { async load(id: string) { return { id, total: 1 }; } }\n`);
+  const presentationAdapter = write(`${orders}/presentation/direct-db.ts`, `import { PostgresOrderAdapter } from "../infrastructure/adapters/postgres-adapter.ts"; export const adapter = PostgresOrderAdapter;\n`);
   const infrastructurePresentation = write(`${orders}/infrastructure/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
   const domainEnvironment = write(`${orders}/domain/environment.ts`, `export const region = process.env.REGION;\n`);
   const applicationEnvironment = write(`${orders}/application/environment.ts`, `export const region = process.env.REGION;\n`);
@@ -221,25 +237,25 @@ try {
   const moduleImportsApp = write(`${orders}/application/app-import.ts`, `import { register } from "../../../app/assembly/register.ts"; export const bootstrap = register;\n`);
   const domainImportsPresentation = write(`${orders}/domain/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
   const applicationImportsPresentation = write(`${orders}/application/presentation-import.ts`, `import { getOrder } from "../presentation/order-routes.ts"; export const handler = getOrder;\n`);
-  const applicationImportsAdapter = write(`${orders}/application/adapter-import.ts`, `import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders.ts"; export const adapter = createMemoryOrderAdapter;\n`);
-  const adapterImportsAssembly = write(`${orders}/infrastructure/adapters/wrong-module-entry.ts`, `import type { runBilling } from "../../../billing/index.ts"; export type BillingAssembly = typeof runBilling;\n`);
+  const applicationImportsAdapter = write(`${orders}/application/adapter-import.ts`, `import { createMemoryOrderAdapter } from "../infrastructure/adapters/memory-orders-adapter.ts"; export const adapter = createMemoryOrderAdapter;\n`);
+  const adapterImportsAssembly = write(`${orders}/infrastructure/adapters/wrong-module-entry-adapter.ts`, `import type { runBilling } from "../../../billing/index.ts"; export type BillingAssembly = typeof runBilling;\n`);
   const crossModulePrivate = write(`${billing}/application/private-order-import.ts`, `import { placeOrder } from "../../orders/application/place-order.ts"; export const imported = placeOrder;\n`);
-  const crossModulePrivateType = write(`${billing}/application/private-order-type.ts`, `import type { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export type ImportedAdapter = PostgresOrderAdapter;\n`);
-  const crossModuleAdapter = write(`${billing}/application/private-adapter.ts`, `import { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres.ts"; export const adapter = PostgresOrderAdapter;\n`);
-  const crossModuleFacade = write(`${billing}/infrastructure/adapters/public-order-import.ts`, `import { placeOrder as place } from "../../../orders/index.ts"; export const charge = place;\n`);
-  const crossModuleType = write(`${billing}/infrastructure/adapters/public-order-type.ts`, `import type { PublicOrderRequest as OrderRequest } from "../../../orders/index.ts"; export type Request = OrderRequest;\n`);
-  const crossModuleInlineType = write(`${billing}/infrastructure/adapters/private-order-inline-type.ts`, `import { type PublicOrderRequest } from "../../../orders/index.ts"; export type Request = PublicOrderRequest;\n`);
-  const crossModuleWiringExport = write(`${billing}/infrastructure/adapters/private-order-wiring.ts`, `import { runOrders } from "../../../orders/index.ts"; export const wiring = runOrders;\n`);
-  const crossModuleDefaultExport = write(`${billing}/infrastructure/adapters/private-order-default.ts`, `import registerOrders from "../../../orders/index.ts"; export const wiring = registerOrders;\n`);
-  const crossModuleNamespace = write(`${billing}/infrastructure/adapters/private-order-namespace.ts`, `import * as orders from "../../../orders/index.ts"; export const operation = orders.placeOrder;\n`);
-  const crossModuleWildcard = write(`${billing}/infrastructure/adapters/private-order-wildcard.ts`, `export * from "../../../orders/index.ts";\n`);
-  const crossModuleDynamic = write(`${billing}/infrastructure/adapters/private-order-dynamic.ts`, `void import("../../../orders/index.ts");\n`);
+  const crossModulePrivateType = write(`${billing}/application/private-order-type.ts`, `import type { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres-adapter.ts"; export type ImportedAdapter = PostgresOrderAdapter;\n`);
+  const crossModuleAdapter = write(`${billing}/application/private-adapter.ts`, `import { PostgresOrderAdapter } from "../../orders/infrastructure/adapters/postgres-adapter.ts"; export const adapter = PostgresOrderAdapter;\n`);
+  const crossModuleFacade = write(`${billing}/infrastructure/adapters/public-order-import-adapter.ts`, `import { placeOrder as place } from "../../../orders/index.ts"; export const charge = place;\n`);
+  const crossModuleType = write(`${billing}/infrastructure/adapters/public-order-type-adapter.ts`, `import type { PublicOrderRequest as OrderRequest } from "../../../orders/index.ts"; export type Request = OrderRequest;\n`);
+  const crossModuleInlineType = write(`${billing}/infrastructure/adapters/private-order-inline-type-adapter.ts`, `import { type PublicOrderRequest } from "../../../orders/index.ts"; export type Request = PublicOrderRequest;\n`);
+  const crossModuleWiringExport = write(`${billing}/infrastructure/adapters/private-order-wiring-adapter.ts`, `import { runOrders } from "../../../orders/index.ts"; export const wiring = runOrders;\n`);
+  const crossModuleDefaultExport = write(`${billing}/infrastructure/adapters/private-order-default-adapter.ts`, `import registerOrders from "../../../orders/index.ts"; export const wiring = registerOrders;\n`);
+  const crossModuleNamespace = write(`${billing}/infrastructure/adapters/private-order-namespace-adapter.ts`, `import * as orders from "../../../orders/index.ts"; export const operation = orders.placeOrder;\n`);
+  const crossModuleWildcard = write(`${billing}/infrastructure/adapters/private-order-wildcard-adapter.ts`, `export * from "../../../orders/index.ts";\n`);
+  const crossModuleDynamic = write(`${billing}/infrastructure/adapters/private-order-dynamic-adapter.ts`, `void import("../../../orders/index.ts");\n`);
   const crossModuleRegularSource = write(`${billing}/application/cross-order-import.ts`, `import { placeOrder } from "../../orders/index.ts"; export const operation = placeOrder;\n`);
-  const moduleImportsHttpEntry = write(`${billing}/infrastructure/adapters/import-http-registration.ts`, `import registerOrders from "../../../orders/register-http.ts"; export const register = registerOrders;\n`);
+  const moduleImportsHttpEntry = write(`${billing}/infrastructure/adapters/import-http-registration-adapter.ts`, `import registerOrders from "../../../orders/register-http.ts"; export const register = registerOrders;\n`);
   const publicHttpReexport = write(`${billing}/application/public-http-reexport.ts`, `export { default as registerOrders } from "../../orders/register-http.ts";\n`);
-  const crossModuleLegacyDeepImport = write(`${billing}/infrastructure/adapters/legacy-order-import.ts`, `import { placeOrder } from "../../../orders/application/index.ts"; export const operation = placeOrder;\n`);
-  const missingPortAdapter = write(`${orders}/infrastructure/adapters/untyped.ts`, `export function createUntypedAdapter() { return { load() { return null; } }; }\n`);
-  write(`${orders}/infrastructure/adapters/dynamic.ts`, `
+  const crossModuleLegacyDeepImport = write(`${billing}/infrastructure/adapters/legacy-order-import-adapter.ts`, `import { placeOrder } from "../../../orders/application/index.ts"; export const operation = placeOrder;\n`);
+  const missingPortAdapter = write(`${orders}/infrastructure/adapters/untyped-adapter.ts`, `export function createUntypedAdapter() { return { load() { return null; } }; }\n`);
+  write(`${orders}/infrastructure/adapters/dynamic-adapter.ts`, `
     import type { OrderPort } from "../../application/ports/order-port.ts";
     export class DynamicOrderAdapter implements OrderPort { async load(id: string) { return { id, total: 0 }; } }
     const wrap = <T>(value: T): T => value;
@@ -249,23 +265,23 @@ try {
   write("node_modules/fastify/index.d.ts", `export interface FastifyRequest { url: string } export interface FastifyInstance { get(path: string, handler: () => void): void }\n`);
 
   const ownModuleTest = write(`${appRoot}/tests/orders/adapter.test.ts`, `
-    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders-adapter.ts";
     void createMemoryOrderAdapter;
   `);
   const customMirroredTest = write(`${appRoot}/tests/unit/orders/adapter.test.ts`, `
-    import { createMemoryOrderAdapter } from "../../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../../../src/modules/orders/infrastructure/adapters/memory-orders-adapter.ts";
     void createMemoryOrderAdapter;
   `);
   const foreignModuleTest = write(`${appRoot}/tests/billing/orders-adapter.test.ts`, `
-    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders-adapter.ts";
     void createMemoryOrderAdapter;
   `);
   const rootTest = write(`${appRoot}/tests/orders-adapter.test.ts`, `
-    import { createMemoryOrderAdapter } from "../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../src/modules/orders/infrastructure/adapters/memory-orders-adapter.ts";
     void createMemoryOrderAdapter;
   `);
   const externalTest = write(`${appRoot}/tests/e2e/orders-adapter.test.ts`, `
-    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders.ts";
+    import { createMemoryOrderAdapter } from "../../src/modules/orders/infrastructure/adapters/memory-orders-adapter.ts";
     void createMemoryOrderAdapter;
   `);
   config.tooling.testing.roots = [
@@ -344,6 +360,11 @@ try {
   }
   assert.equal(graph.adapterPoints.find((point) => point.name === "createMemoryOrderAdapter")?.ports.length, 2,
     "one adapter may implement multiple explicitly declared ports");
+  const directionalPort = graph.symbols.find((symbol) => symbol.name === "PaymentPort");
+  const directionalAdapter = graph.symbols.find((symbol) => symbol.name === "createPaymentAdapter");
+  assert.ok(directionalPort && directionalAdapter, "directional module boundaries must participate in server observation alongside flat modules");
+  assert.ok(directionalPort.repositoryOwner?.unitId === "payments" && directionalAdapter.repositoryOwner?.unitId === "payments",
+    "directional symbols must retain their mixed-module owner identity");
   assertions.push("owner-qualified-relations-and-multiple-ports-observed");
 
   const violations = command(["repo"], 1);
@@ -366,6 +387,11 @@ try {
   includesRules(violations, presentationAdapter, ["BOUNDARY-042", "BOUNDARY-047"]);
   includesRules(violations, technicalHelper, ["BOUNDARY-039", "BOUNDARY-041"]);
   assert.deepEqual(diagnosticsAt(violations, adapterImportsAssembly).map(({ ruleId }) => ruleId), []);
+  oneRule(violations, wrongDirectionAdapter, "BOUNDARY-059");
+  oneRule(violations, wronglyNamedPort, "STRUCTURE-009");
+  oneRule(violations, wronglyNamedAdapter, "STRUCTURE-010");
+  assert.deepEqual(diagnosticsAt(violations, paymentPort), []);
+  assert.deepEqual(diagnosticsAt(violations, paymentAdapter), []);
   includesRules(violations, applicationImportsAdapter, ["BOUNDARY-004", "BOUNDARY-042"]);
   includesRules(violations, crossModuleAdapter, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
   includesRules(violations, crossModulePrivateType, ["BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-042"]);
@@ -461,6 +487,15 @@ try {
     "disabling one rule must leave server port observation active and retain unsupported-source uncertainty");
   assertions.push("api-006-control-does-not-disable-server-observation");
 
+  saveConfig((config) => { config.tooling.rules["BOUNDARY-059"] = false; });
+  const directionControlled = command(["repo"], 1);
+  assert.deepEqual(diagnosticsAt(directionControlled, wrongDirectionAdapter), [],
+    "a directional rule control must disable its diagnostic without disabling server observation");
+  const directionalAnalysis = await analyzeRepository({ root: consumer, command: "repo" });
+  assert.ok(directionalAnalysis.server.portsAndAdapters.symbols.some((symbol) => symbol.name === "PaymentPort"),
+    "the directional graph must remain observable while its direction rule is controlled off");
+  assertions.push("directional-rule-control-preserves-observation");
+
   saveConfig((config) => {
     for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) config.tooling.rules[ruleId] = true;
   });
@@ -478,7 +513,7 @@ try {
 
   // S-080: extension activation and its rule controls remain independent.
   const disabled = saveConfig((config) => {
-    config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
+    config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing", "payments"], portsAndAdapters: false });
     config.tooling.rules["API-006"] = true;
   });
   assert.ok(disabled.tooling.rules && disabled.applications.api.architecture,

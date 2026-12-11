@@ -54,12 +54,16 @@ export function evaluateExplicitPortDependencyEffect(effect, {
   if (!within(facts.targetPath, application)) {
     return result("out-of-scope", "This dependency does not target the owning feature application.");
   }
-  const ports = reference.nodes.find((entry) => entry.owner === effect.owner && entry.nodeId === "feature.ports-dir");
+  const portBoundaries = reference.nodes.filter((entry) => entry.owner === effect.owner &&
+    ["feature.ports-in-dir", "feature.ports-out-dir"].includes(entry.nodeId));
+  if (!portBoundaries.length) {
+    portBoundaries.push(reference.nodes.find((entry) => entry.owner === effect.owner && entry.nodeId === "feature.ports-dir"));
+  }
   const conditions = [
     condition("declared-feature-port-boundary", "The allowed target is resolved from the owning feature's declared application/ports boundary; path renames follow the shared architecture reference."),
     condition("adapter-contract-implementation", "This dependency check does not prove that an adapter implements the contract or that composition wires it at runtime."),
   ];
-  if (ports && within(facts.targetPath, ports)) {
+  if (portBoundaries.some((boundary) => within(facts.targetPath, boundary))) {
     return result("allowed", "The adapter dependency targets the owning feature's declared application ports.", conditions);
   }
   return result("forbidden", "Move the application-owned contract into the declared application/ports boundary and make the adapter depend on that contract; wire the adapter from composition.", conditions);

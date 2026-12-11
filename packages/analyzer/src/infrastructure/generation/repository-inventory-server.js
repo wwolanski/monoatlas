@@ -1,3 +1,5 @@
+import { serverModuleBoundaryPaths } from "#src/domain/architecture/server-architecture.js";
+import { relativeSeedPath } from "#src/infrastructure/generation/relative-seed-path.js";
 import { generatedEntry, runtimeHandlerFacadeExports } from "#src/infrastructure/generation/server-module-files.js";
 
 const operationIds = ["stock-availability", "stock-reservation"];
@@ -112,11 +114,9 @@ export function createInMemoryStockAdapter(initial: Readonly<Record<string, numb
 `;
 }
 
-function compositionSource(moduleId, architecture) {
+function compositionSource(moduleId, architecture, adapterSpecifier) {
   const layer = architecture.layers;
-  const dedicated = architecture.modules[moduleId].portsAndAdapters;
   const authenticated = Boolean(architecture.fastify.options.jwt);
-  const adapterPath = dedicated ? `../${layer.infrastructure}/adapters/in-memory-stock.ts` : `../${layer.infrastructure}/in-memory-stock.ts`;
   const registrations = authenticated
     ? `  await app.register(async function authenticatedInventoryScope(scope: FastifyInstance) {
     scope.addHook("preHandler", async (request, reply) => {
@@ -135,7 +135,7 @@ function compositionSource(moduleId, architecture) {
 import { stockAvailabilityPlugin } from "../${layer.presentation}/http/stock-availability.ts";
 import { stockReservationPlugin } from "../${layer.presentation}/http/stock-reservation.ts";
 import { createStockReservationUseCase } from "../${layer.application}/stock-reservation.ts";
-import { createInMemoryStockAdapter } from "${adapterPath}";
+import { createInMemoryStockAdapter } from "${adapterSpecifier}";
 
 const initialStock: Readonly<Record<string, number>> = { "SKU-001": 24 };
 
@@ -190,19 +190,22 @@ export function createInventoryServerEntries({ root, architecture, operations, c
   }
   const modulePath = `${root}/${modulesRoot}/${moduleId}`;
   const appLayer = architecture.layers.application;
-  const infraLayer = architecture.layers.infrastructure;
-  const portRelative = `${appLayer}/${dedicated ? "ports/" : ""}stock-reservation-port.types.ts`;
-  const adapterRelative = dedicated ? `${infraLayer}/adapters/in-memory-stock.ts` : `${infraLayer}/in-memory-stock.ts`;
-  const appPortSpecifier = dedicated ? "./ports/stock-reservation-port.types.ts" : "./stock-reservation-port.types.ts";
-  const adapterPortSpecifier = dedicated ? `../../${appLayer}/ports/stock-reservation-port.types.ts` : `../${appLayer}/stock-reservation-port.types.ts`;
+  const moduleBoundaries = serverModuleBoundaryPaths(architecture, moduleId, modulePath);
+  const portBoundary = moduleBoundaries.portsOut ?? moduleBoundaries.ports;
+  const adapterBoundary = moduleBoundaries.adaptersOut ?? moduleBoundaries.adapters;
+  const portPath = `${portBoundary}/stock-reservation-port.types.ts`;
+  const adapterPath = `${adapterBoundary}/${dedicated ? "in-memory-stock-adapter.ts" : "in-memory-stock.ts"}`;
+  const useCasePath = `${modulePath}/${appLayer}/stock-reservation.ts`;
+  const compositionPath = `${modulePath}/${architecture.layers.composition}/fastify-plugin.ts`;
+  const publicPath = `${modulePath}/${architecture.entries.public}`;
   const generated = [
-    [`${modulePath}/${portRelative}`, portSource(), "application"],
-    [`${modulePath}/${appLayer}/stock-reservation.ts`, useCaseSource(corePackage, contractsPackage, appPortSpecifier), "application"],
-    [`${modulePath}/${adapterRelative}`, adapterSource(adapterPortSpecifier), "infrastructure"],
-    [`${modulePath}/${architecture.layers.composition}/fastify-plugin.ts`, compositionSource(moduleId, architecture), "composition"],
-    [`${modulePath}/${architecture.entries.public}`, [
-      `export { createStockReservationUseCase } from "./${appLayer}/stock-reservation.ts";`,
-      `export type { StockReservationPort } from "./${portRelative}";`,
+    [portPath, portSource(), "application"],
+    [useCasePath, useCaseSource(corePackage, contractsPackage, relativeSeedPath(useCasePath, portPath)), "application"],
+    [adapterPath, adapterSource(relativeSeedPath(adapterPath, portPath)), "infrastructure"],
+    [compositionPath, compositionSource(moduleId, architecture, relativeSeedPath(compositionPath, adapterPath)), "composition"],
+    [publicPath, [
+      `export { createStockReservationUseCase } from "${relativeSeedPath(publicPath, useCasePath)}";`,
+      `export type { StockReservationPort } from "${relativeSeedPath(publicPath, portPath)}";`,
       ...runtimeHandlerFacadeExports(runtimeExports, appLayer),
       "",
     ].join("\n"), "application"],

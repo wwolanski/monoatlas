@@ -82,6 +82,7 @@ describe("workspace type locality for declared ports", () => {
     const repository = repositoryModelConfig({ packages: [], unmanaged: [] });
     repository.tooling.rules = typeRules;
     repository.applications.storefront.architecture.features.orders.extensions["ports-and-adapters"] = true;
+    repository.applications.storefront.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
     repository.applications.admin.architecture.features.orders.extensions["ports-and-adapters"] = false;
     repository.applications.admin.rules = { "TYPE-004": { enabled: false, severity: null, options: {}, exceptions: [] } };
     const config = { ...repository, model: resolveRepositoryModel(repository) };
@@ -116,6 +117,7 @@ describe("workspace type locality for declared ports", () => {
     });
     repository.tooling.rules = typeRules;
     repository.applications.storefront.architecture.features.orders.extensions["ports-and-adapters"] = active;
+    repository.applications.storefront.architecture.features.orders.decisions["ports-and-adapters-layout"] = active ? "flat" : null;
     const config = { ...repository, model: resolveRepositoryModel(repository) };
     const application = config.model.applications[0];
     const files = writeProject(root, portFiles("apps/storefront"), ["apps/storefront"]);
@@ -141,6 +143,7 @@ describe("workspace type locality for declared ports", () => {
     repository.tooling.rules = typeRules;
     repository.applications.api.architecture.modules.orders.portsAndAdapters = true;
     repository.applications.worker.architecture.modules.orders.portsAndAdapters = false;
+    delete repository.applications.worker.architecture.modules.orders.portsAndAdaptersLayout;
     const config = { ...repository, model: resolveRepositoryModel(repository) };
     const applications = new Map(config.model.applications.map((application) => [application.id, application]));
     const allFiles = [];

@@ -4,7 +4,11 @@ import { getSeedExampleAvailability } from "#src/domain/architecture/seed-select
 
 const boundaryResponsibilities = {
   "feature.ports-dir": "outbound-port",
+  "feature.ports-in-dir": "inbound-port",
+  "feature.ports-out-dir": "outbound-port",
   "feature.adapters-dir": "outbound-adapter",
+  "feature.adapters-in-dir": "inbound-adapter",
+  "feature.adapters-out-dir": "outbound-adapter",
   "feature.storage-dir": "technical-integration",
   "feature.backend-integration.infrastructure.api": "technical-integration",
   "transport.shared-http": "transport",
@@ -24,14 +28,26 @@ export function getDeclaredPortAdapterRelations(reference, { examples = [] } = {
   if (!reference?.nodes) return graph;
   graph.boundaries = reference.nodes.filter((node) => node.kind === "directory" && boundaryResponsibilities[node.nodeId])
     .map((node) => ({ owner: node.owner, nodeId: node.nodeId, path: node.path, role: node.role,
-      responsibility: boundaryResponsibilities[node.nodeId], provenance: node.provenance ?? [] }));
+      responsibility: boundaryResponsibilities[node.nodeId],
+      ...(["feature.ports-in-dir", "feature.adapters-in-dir"].includes(node.nodeId) ? { direction: "in" } :
+        ["feature.ports-out-dir", "feature.adapters-out-dir"].includes(node.nodeId) ? { direction: "out" } : {}),
+      provenance: node.provenance ?? [] }));
   const owner = reference.nodes.find((node) => node.role === "feature")?.owner;
   if (!owner) return graph;
   const selected = (id) => examples.some((example) => example.id === id && example.owner === owner) &&
     getSeedExampleAvailability(id, reference).available;
   const symbol = (file, name, responsibility, symbolOwner = owner) => {
+    const directionalBoundary = reference.nodes.find((node) => node.owner === symbolOwner &&
+      ["feature.ports-in-dir", "feature.ports-out-dir", "feature.adapters-in-dir", "feature.adapters-out-dir"]
+        .includes(node.nodeId) && (file === node.path || file.startsWith(`${node.path}/`)));
+    const direction = directionalBoundary?.nodeId.endsWith("-in-dir") ? "in" :
+      directionalBoundary?.nodeId.endsWith("-out-dir") ? "out" : null;
+    const resolvedResponsibility = direction && /^(inbound|outbound)-(port|adapter)$/.test(responsibility)
+      ? `${direction === "in" ? "inbound" : "outbound"}-${responsibility.endsWith("port") ? "port" : "adapter"}`
+      : responsibility;
     const entry = { id: `${symbolOwner}::${file}#${name}`, owner: symbolOwner, file, name,
-      responsibilities: Array.isArray(responsibility) ? responsibility : [responsibility],
+      responsibilities: Array.isArray(resolvedResponsibility) ? resolvedResponsibility : [resolvedResponsibility],
+      ...(direction ? { direction } : {}),
       location: { file }, provenance: "example-declaration" };
     graph.symbols.push(entry);
     return entry.id;

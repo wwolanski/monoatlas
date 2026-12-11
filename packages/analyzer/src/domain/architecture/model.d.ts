@@ -731,6 +731,7 @@ export interface PortAdapterSymbol {
   readonly file: string;
   readonly name: string;
   readonly responsibilities: readonly string[];
+  readonly direction?: "in" | "out";
   readonly location: PortAdapterLocation;
   readonly provenance?: string;
 }
@@ -748,12 +749,15 @@ export interface PortAdapterGraph {
   readonly apiVersion: "repoatlas.ports-and-adapters/v1";
   readonly status: "not-run" | "observed" | "unknown" | "error";
   readonly boundaries: readonly { readonly owner: string; readonly nodeId: string; readonly path: string;
-    readonly role: string; readonly responsibility: string; readonly provenance: readonly ArchitectureOrigin[] }[];
+    readonly role: string; readonly responsibility: string; readonly direction?: "in" | "out";
+    readonly provenance: readonly ArchitectureOrigin[] }[];
   readonly symbols: readonly PortAdapterSymbol[];
   readonly relations: readonly PortAdapterRelation[];
   readonly adapterPoints: readonly { readonly symbolId: string; readonly file: string; readonly name: string;
     readonly location: PortAdapterLocation; readonly status: "declared" | "missing" | "invalid" | "unknown";
-    readonly ports: readonly string[]; readonly reason?: string }[];
+    readonly ports: readonly string[]; readonly reason?: string;
+    readonly owner?: string; readonly direction?: "in" | "out";
+    readonly portBindings?: readonly { readonly id: string; readonly owner: string; readonly direction: "in" | "out" }[] }[];
   readonly unknown: readonly { readonly code?: string; readonly file?: string; readonly reason?: string;
     readonly message?: string; readonly line?: number; readonly column?: number; readonly location?: PortAdapterLocation }[];
 }
@@ -999,9 +1003,9 @@ export interface ConfigureFastifyRoutesChangeRequest {
 export interface ConfigurePortsAndAdaptersChangeRequest {
   readonly kind: "configure-ports-and-adapters";
   readonly feature: string;
-  readonly extensions: Readonly<{ "ports-and-adapters": boolean }>;
+  readonly extensions?: Readonly<{ "ports-and-adapters": boolean }>;
   readonly scope: ApplicationChangeScope;
-  readonly decisions?: never;
+  readonly decisions?: Readonly<{ "ports-and-adapters-layout": "flat" | "directional" }>;
   readonly presets?: never;
   readonly policy?: never;
   readonly moves?: never;
@@ -1109,10 +1113,11 @@ export interface ArchitectureContractTransition {
 export interface ArchitecturePortTransitionPreview {
   readonly relations: { readonly before: PortAdapterGraph; readonly targetAssessment: PortAdapterGraph };
   readonly apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1";
-  readonly direction: "off-to-on" | "on-to-off" | "unchanged";
+  readonly direction: "off-to-on" | "on-to-off" | "flat-to-directional" | "directional-to-flat" | "unchanged";
   readonly targetEnabled: boolean;
   readonly targetContract: {
     readonly extension: { readonly id: "ports-and-adapters"; readonly enabled: boolean };
+    readonly layout: "flat" | "directional" | null;
     readonly portsDirectory: string | null;
     readonly adaptersDirectory: string | null;
   };

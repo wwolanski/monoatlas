@@ -125,7 +125,9 @@ function validateV3(input) {
     throw new TypeError("The Notes system renderer supports exactly the notes client unit.");
   }
   const modules = Object.fromEntries(Object.entries(api.modules).map(([id, module]) => [id, {
-    portsAndAdapters: module.portsAndAdapters, ...(module.storage === undefined ? {} : { storage: module.storage }),
+    portsAndAdapters: module.portsAndAdapters,
+    ...(module.portsAndAdaptersLayout === undefined ? {} : { portsAndAdaptersLayout: module.portsAndAdaptersLayout }),
+    ...(module.storage === undefined ? {} : { storage: module.storage }),
   }]));
   const expectedDesign = canonicalizeLegacy({ applications: {
     api: { architecture: { fastify: { options: api.fastify.options }, ...(api.logging ? { logging: api.logging } : {}) } },

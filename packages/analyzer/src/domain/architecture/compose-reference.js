@@ -88,6 +88,9 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const path = definition.path.replace(/\{([^}]+)\}/g, (_, anchor) => anchors[anchor]);
     nodes.get(path).provenance = origins;
   }
+  const pathsById = new Map([...nodes.values()].map(({ nodeId, path }) => [nodeId, path]));
+  anchors.outboundPorts = pathsById.get("feature.ports-out-dir") ?? pathsById.get("feature.ports-dir") ?? null;
+  anchors.outboundAdapters = pathsById.get("feature.adapters-out-dir") ?? pathsById.get("feature.adapters-dir") ?? null;
   for (const [setId, definition] of Object.entries(architectureDecisionCatalog.examples ?? {})) {
     if (extensionRequirements(definition).some((id) => !enabled[id])) continue;
     if (Object.entries(definition.requiresDecisions ?? {}).some(([id, values]) =>
@@ -123,15 +126,17 @@ export function composeReferenceArchitecture({ architecture, source, features, p
     const inherited = node.inheritRules !== false && parent?.owner === node.owner ? parent.rules : [];
     node.rules = [...new Set([...node.rules, ...inherited])];
   }
-  // Dependency-access checks are attached after inheritance so their dynamic
-  // activation cannot reorder rules declared by the structural tree.
+  // Effect checks are attached after inheritance so activation cannot reorder
+  // rules declared by the structural tree.
   for (const effect of metadata.effects) {
-    if (effect.applicability !== "applicable" || effect.scope !== "feature" || effect.kind !== "dependency-access") continue;
+    const portAdapterEffect = hasPortAdapterPolicyEvaluator(effect.definitionId);
+    if (effect.applicability !== "applicable" || effect.scope !== "feature" ||
+        effect.kind !== "dependency-access" && !portAdapterEffect) continue;
     const ruleIds = effect.checks.map(({ rule }) => rule);
     if (!ruleIds.length) continue;
     const appliesToArea = (node) => Object.entries(effect.area).every(([field, values]) => values.includes(node[field]));
     for (const node of resolvedNodes) {
-      const inPolicyArea = !hasPortAdapterPolicyEvaluator(effect.definitionId) ||
+      const inPolicyArea = !portAdapterEffect ||
         evaluatePortAdapterEffect(effect, {
           reference: { profile: architecture.profile, version: 2, nodes: resolvedNodes },
           node,

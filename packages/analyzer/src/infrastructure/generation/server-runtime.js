@@ -629,14 +629,14 @@ function exampleModuleFiles(workspaceRoot, unit, { ports, adapters, layerRoot })
 }
 
 `, "example"),
-    generatedEntry(`${root}/application/${ports}example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
+    generatedEntry(`${root}/application/${ports}example-repository-port.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
 
 export interface ExampleRepository {
   save(record: ExampleRecord): Promise<ExampleRecord>;
 }
 `, "example"),
     generatedEntry(`${root}/application/create-example.ts`, String.raw`import type { ExampleRecord } from "../domain/example-record.ts";
-import type { ExampleRepository } from "./${ports}example-repository.ts";
+import type { ExampleRepository } from "./${ports}example-repository-port.ts";
 
 export function createExampleUseCase(repository: ExampleRepository) {
   return (record: ExampleRecord): Promise<ExampleRecord> => repository.save(record);
@@ -644,8 +644,8 @@ export function createExampleUseCase(repository: ExampleRepository) {
 
 export type CreateExample = ReturnType<typeof createExampleUseCase>;
 `, "example"),
-    generatedEntry(`${root}/infrastructure/${adapters}in-memory-example-repository.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
-import type { ExampleRepository } from "${layerRoot}/application/${ports}example-repository.ts";
+    generatedEntry(`${root}/infrastructure/${adapters}in-memory-example-repository-adapter.ts`, String.raw`import type { ExampleRecord } from "${layerRoot}/domain/example-record.ts";
+import type { ExampleRepository } from "${layerRoot}/application/${ports}example-repository-port.ts";
 
 export class InMemoryExampleRepository implements ExampleRepository {
   readonly #records = new Map<string, ExampleRecord>();
@@ -725,7 +725,7 @@ export function createExampleRoutePlugin(createExample: CreateExample) {
     generatedEntry(`${root}/composition/fastify-plugin.ts`, `import type { FastifyInstance } from "fastify";
 
 import { createExampleUseCase } from "../application/create-example.ts";
-import { InMemoryExampleRepository } from "../infrastructure/${adapters}in-memory-example-repository.ts";
+import { InMemoryExampleRepository } from "../infrastructure/${adapters}in-memory-example-repository-adapter.ts";
 import { createExampleRoutePlugin } from "../presentation/http/example-route.ts";
 
 export default async function registerExampleModule(app: FastifyInstance): Promise<void> {
@@ -1053,6 +1053,6 @@ export function createServerRuntime(design, architecture) {
     }));
   });
   entries.push(...createBackgroundHandlerEntries(root, architecture));
-  if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]].portsAndAdapters)));
+  if (design.example) entries.push(...exampleModuleFiles(root, design.units[0], serverModuleLayout(architecture.modules[design.units[0]])));
   return { entries };
 }

@@ -49,7 +49,7 @@ test("remembers the inspector tab across folders, files, a technical file and vi
   const tree = page.getByRole("main", { name: "Repository explorer" });
   const search = page.getByRole("textbox", { name: "Search structure" });
   await inspector.getByRole("tab", { name: /^Checks/ }).click();
-  for (const path of ["client/src/features/orders/domain", "client/src/features/orders/application/ports/ports.ts"]) {
+  for (const path of ["client/src/features/orders/domain", "client/src/features/orders/application/ports/operations-port.ts"]) {
     await search.fill(path);
     await tree.getByRole("button", { name: `Inspect ${path}`, exact: true }).click();
     await expect(inspector.getByRole("tab", { name: /^Checks/ })).toHaveAttribute("aria-selected", "true");

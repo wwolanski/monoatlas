@@ -33,8 +33,9 @@ function run(executable, args, cwd = consumer, status = 0) {
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });
   if (result.error) throw result.error;
-  assert.equal(result.status, status,
-    `${executable} ${args.join(" ")}\n${result.stdout}\n${result.stderr}`);
+  if (result.status !== status) {
+    assert.equal(result.status, status, `${executable} ${args.join(" ")}\n${result.stdout.slice(0, 12000)}\n${result.stderr.slice(0, 12000)}`);
+  }
   return result.stdout;
 }
 
@@ -163,7 +164,7 @@ function snapshotFiles(ignoredPaths = new Set()) {
       else {
         const relative = path.relative(consumer, target);
         if (![...ignoredPaths].some((ignored) => relative === ignored || relative.startsWith(`${ignored}/`))) {
-          snapshot.set(relative, fs.readFileSync(target));
+          snapshot.set(relative, createHash("sha256").update(fs.readFileSync(target)).digest("hex"));
         }
       }
     }
@@ -175,7 +176,7 @@ function snapshotFiles(ignoredPaths = new Set()) {
 function assertSameSnapshot(before, after, label) {
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort(), `${label} must not create or remove files`);
   for (const [relative, contents] of before) {
-    assert.deepEqual(after.get(relative), contents, `${label} must not modify ${relative}`);
+    assert.equal(after.get(relative), contents, `${label} must not modify ${relative}`);
   }
 }
 
@@ -197,6 +198,7 @@ try {
   saveConfig((config) => {
     config.applications.client.architecture.features.billing = structuredClone(config.applications.client.architecture.features.orders);
     config.applications.client.architecture.features.billing.extensions["ports-and-adapters"] = false;
+    config.applications.client.architecture.features.billing.decisions["ports-and-adapters-layout"] = null;
     const importControl = config.tooling.rules["IMPORT-002"] ?? {};
     config.tooling.rules["IMPORT-002"] = {
       enabled: true,
@@ -260,8 +262,14 @@ try {
       runtime: "react-vite",
       featureNames: enabled ? ["orders", "billing"] : ["orders"],
       architecture: { features: {
-        orders: { extensions: { "ports-and-adapters": enabled, "backend-integration": enabled } },
-        ...(enabled ? { billing: { extensions: { "ports-and-adapters": true, "backend-integration": enabled } } } : {}),
+        orders: {
+          extensions: { "ports-and-adapters": enabled, "backend-integration": enabled },
+          decisions: { "ports-and-adapters-layout": enabled ? "flat" : null },
+        },
+        ...(enabled ? { billing: {
+          extensions: { "ports-and-adapters": true, "backend-integration": enabled },
+          decisions: { "ports-and-adapters-layout": "flat" },
+        } } : {}),
       } },
       selection: { examples: [{ id: "injected-operation", owner: "orders" }] },
     });
@@ -270,24 +278,25 @@ try {
     const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
     assert.equal(seedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
+    assert.equal(seedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], enabled ? "flat" : null);
     const generatedPorts = path.join(seedRoot, "client/src/features/orders/application/ports");
     assert.equal(fs.existsSync(generatedPorts), enabled,
       `generated seed must ${enabled ? "include" : "omit"} application/ports when explicit ports is ${enabled ? "on" : "off"}`);
     const featureRoot = path.join(seedRoot, "client/src/features/orders");
     const contract = path.join(featureRoot, enabled
-      ? "application/ports/_injected-operation.types.example.ts"
+      ? "application/ports/_injected-operation-port.types.example.ts"
       : "application/use-cases/_injected-operation.types.example.ts");
     const adapterDirectory = enabled ? "infrastructure/adapters" : "infrastructure/storage";
     for (const generatedPath of [
       contract,
       path.join(featureRoot, "application/use-cases/_injected-operation.example.ts"),
-      path.join(featureRoot, adapterDirectory, "_in-memory-operation.example.ts"),
+      path.join(featureRoot, adapterDirectory, enabled ? "_in-memory-operation-adapter.example.ts" : "_in-memory-operation.example.ts"),
       path.join(featureRoot, "composition/_injected-operation.example.ts"),
     ]) {
       assert.ok(fs.existsSync(generatedPath), `selected seed example must generate ${path.relative(seedRoot, generatedPath)}`);
     }
     if (enabled) {
-      const httpAdapterPath = path.join(featureRoot, "infrastructure/adapters/_http-operation.example.ts");
+      const httpAdapterPath = path.join(featureRoot, "infrastructure/adapters/_http-operation-adapter.example.ts");
       assert.ok(fs.existsSync(httpAdapterPath), "backend integration opt-in should add the optional HTTP example adapter");
     }
 
@@ -412,12 +421,12 @@ try {
         assert.equal(await feature.runInMemoryInjectedOperation(), "injected operation");
         ${enabled ? `
         const httpPath = path.relative(server.config.root,
-          path.resolve("client/src/features/orders/infrastructure/adapters/_http-operation.example.ts")).split(path.sep).join("/");
+          path.resolve("client/src/features/orders/infrastructure/adapters/_http-operation-adapter.example.ts")).split(path.sep).join("/");
         const { createHttpOperationAdapter } = await server.ssrLoadModule("/" + httpPath);
         const useCasePath = path.relative(server.config.root,
           path.resolve("client/src/features/orders/application/use-cases/_injected-operation.example.ts")).split(path.sep).join("/");
         const memoryPath = path.relative(server.config.root,
-          path.resolve("client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts")).split(path.sep).join("/");
+          path.resolve("client/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts")).split(path.sep).join("/");
         const { runInjectedOperation } = await server.ssrLoadModule("/" + useCasePath);
         const { createInMemoryOperationAdapter } = await server.ssrLoadModule("/" + memoryPath);
         const input = { key: "http", value: "operation" };
@@ -456,13 +465,43 @@ try {
     assert.equal(runtimeProbe, "", "generated feature public entry must execute its injected in-memory operation");
   }
 
+  const directionalSeedRoot = path.join(scratch, "seed-ports-and-adapters-directional");
+  fs.mkdirSync(directionalSeedRoot);
+  run("git", ["init", "--quiet"], directionalSeedRoot);
+  const directionalDesign = createSeedDesign({
+    runtime: "react-vite",
+    featureNames: ["orders"],
+    architecture: { features: { orders: {
+      extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "directional" },
+    } } },
+    selection: { starters: true, examples: [] },
+  });
+  fs.writeFileSync(path.join(directionalSeedRoot, "design.json"), `${JSON.stringify(directionalDesign, null, 2)}\n`);
+  command(["seed", "--design", "design.json"], 0, directionalSeedRoot);
+  const directionalFeatureRoot = path.join(directionalSeedRoot, "client/src/features/orders");
+  for (const relativePath of [
+    "application/ports/in",
+    "application/ports/out",
+    "infrastructure/adapters/in",
+    "infrastructure/adapters/out",
+  ]) {
+    assert.ok(fs.existsSync(path.join(directionalFeatureRoot, relativePath)),
+      `directional seed must generate ${relativePath}`);
+  }
+  assert.ok(fs.existsSync(path.join(directionalFeatureRoot, "application/ports/out/operations-port.ts")),
+    "the optional port starter must be generated under ports/out for the directional layout");
+  fs.symlinkSync(path.join(consumer, "node_modules"), path.join(directionalSeedRoot, "node_modules"), "junction");
+  run(npm, ["run", "build"], directionalSeedRoot);
+  assertSeedDiagnostics(command(["check"], 0, directionalSeedRoot), directionalSeedRoot, "directional-ports-seed");
+
   const useCasePath = `${orders}/application/use-cases/load-order.mjs`;
-  const validPortPath = `${orders}/application/ports/order-operations.ts`;
+  const validPortPath = `${orders}/application/ports/order-operations-port.ts`;
   const validAdapterPath = `${orders}/infrastructure/adapters/orders-adapter.mts`;
   const memoryAdapterPath = `${orders}/infrastructure/adapters/orders-memory-adapter.mjs`;
   const compositionPath = `${orders}/composition/orders.mjs`;
-  const badTypePath = `${orders}/infrastructure/adapters/bad-type-import.mts`;
-  const portDependencyPath = `${orders}/application/ports/bad-application-dependency.mts`;
+  const badTypePath = `${orders}/infrastructure/adapters/bad-type-adapter.mts`;
+  const portDependencyPath = `${orders}/application/ports/bad-application-dependency-port.mts`;
   const technicalDependencyPath = `${orders}/infrastructure/api/bad-port-dependency.mts`;
   const privateAdapterPath = `${orders}/ui/components/private-adapter-import.ts`;
   const undeclaredAdapterPath = `${orders}/infrastructure/adapters/undeclared-adapter.ts`;
@@ -478,7 +517,7 @@ try {
   loadOrder(id: string): Promise<{ id: string }>;
 }
 `);
-  write(validAdapterPath, `import type { OrderOperations } from "../../application/ports/order-operations.js";
+  write(validAdapterPath, `import type { OrderOperations } from "../../application/ports/order-operations-port.js";
 
 export const ordersAdapter: OrderOperations = {
   loadOrder(id) { return Promise.resolve({ id }); },
@@ -502,7 +541,7 @@ export type WrongApplicationContract = typeof loadOrder;
   write(portDependencyPath, `import type { loadOrder } from "../use-cases/load-order.mjs";
 export type PortMustNotImportUseCase = typeof loadOrder;
 `);
-  write(technicalDependencyPath, `import type { OrderOperations } from "../../application/ports/order-operations.js";
+  write(technicalDependencyPath, `import type { OrderOperations } from "../../application/ports/order-operations-port.js";
 export type TechnicalClientMustNotImportPort = OrderOperations;
 `);
   assert.ok(fs.existsSync(path.join(consumer, validPortPath)), "technical API dependency fixture must target an existing application port");
@@ -530,6 +569,7 @@ export const adapter = billingAdapter;
     feature: "orders",
     scope: { kind: "application", applicationId: "client" },
     extensions: { "ports-and-adapters": true },
+    decisions: { "ports-and-adapters-layout": "flat" },
   }, null, 2)}\n`);
   const beforePlan = snapshotFiles();
   const plan = command(["plan", requestPath, "--save", planPath]);
@@ -555,8 +595,10 @@ export const adapter = billingAdapter;
   assert.equal(targetClient.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the application-wide default");
   assert.equal(targetClient.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(targetClient.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat");
   assert.equal(targetClient.architecture.features.billing.extensions["ports-and-adapters"], false,
     "the target contract must preserve the sibling feature's opt-out");
+  assert.equal(targetClient.architecture.features.billing.decisions["ports-and-adapters-layout"], null);
 
   const preview = command(["apply", planPath, "--dry-run"]);
   assert.equal(preview.ok, true);
@@ -574,6 +616,7 @@ export const adapter = billingAdapter;
   assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
   assert.equal(appliedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], true);
+  assert.equal(appliedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat");
   assert.equal(appliedConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false,
     "applying one feature transition must preserve its opted-out sibling");
   const afterApply = snapshotFiles(new Set([planPath, ".repoatlas/changes"]));
@@ -588,8 +631,8 @@ export const adapter = billingAdapter;
   assert.equal(repeated.status, "requires-work");
   assert.equal(repeated.alreadyApplied, true);
   assert.equal(repeated.verification.status, "not-run");
-  assert.deepEqual(snapshotFiles(new Set([planPath, ".repoatlas/changes"])), afterApply,
-    "reapplying a port plan must preserve all consumer files");
+  assertSameSnapshot(afterApply, snapshotFiles(new Set([planPath, ".repoatlas/changes"])),
+    "reapplying a port plan");
 
   const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
@@ -675,7 +718,7 @@ export const adapter = billingAdapter;
   const disablePreview = command(["apply", "disable-orders-ports.plan.json", "--dry-run"]);
   assert.equal(disablePreview.ok, true);
   assert.equal(disablePreview.status, "dry-run");
-  assert.deepEqual(snapshotFiles(new Set(["disable-orders-ports.plan.json"])), beforeDisable);
+  assertSameSnapshot(beforeDisable, snapshotFiles(new Set(["disable-orders-ports.plan.json"])), "previewing the disable plan");
   const disableApplication = command(["apply", "disable-orders-ports.plan.json"]);
   assert.equal(disableApplication.ok, true);
   assert.equal(disableApplication.status, "requires-work");
@@ -683,6 +726,7 @@ export const adapter = billingAdapter;
   const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
   assert.equal(Object.hasOwn(disabledConfig.applications.client, "units"), false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
+  assert.equal(disabledConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], null);
   assert.equal(disabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
   const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
   assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
@@ -708,6 +752,7 @@ export const adapter = billingAdapter;
   // Enable again to exercise the full consumer-facing controls and inspection.
   saveConfig((config) => {
     config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
+    config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
   });
   const inspected = command(["inspect-rule", rule]);
   assert.match(JSON.stringify(inspected), new RegExp(rule));
@@ -742,6 +787,94 @@ export const adapter = billingAdapter;
   });
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
+
+  const directionalSnapshotExclusions = new Set([".repoatlas/changes", ".repoatlas/config.yaml",
+    "configure-billing-directional.request.json", "configure-billing-directional.plan.json"]);
+  const beforeDirectionalPlan = snapshotFiles(directionalSnapshotExclusions);
+  write("configure-billing-directional.request.json", `${JSON.stringify({
+    kind: "configure-ports-and-adapters",
+    feature: "billing",
+    scope: { kind: "application", applicationId: "client" },
+    extensions: { "ports-and-adapters": true },
+    decisions: { "ports-and-adapters-layout": "directional" },
+  }, null, 2)}\n`);
+  const directionalPlan = command(["plan", "configure-billing-directional.request.json", "--save", "configure-billing-directional.plan.json"]);
+  assert.equal(directionalPlan.status, "requires-work");
+  assert.ok(directionalPlan.tasks.some(({ code }) => code === "review-port-adapter-layout"),
+    "layout changes must require a human review of file assignment and composition");
+  assert.deepEqual(directionalPlan.operations.map(({ kind, path }) => ({ kind, path })), [
+    { kind: "update-config", path: ".repoatlas/config.yaml" },
+  ], "directional layout planning must never infer source-file moves");
+  const directionalApply = command(["apply", "configure-billing-directional.plan.json"]);
+  assert.equal(directionalApply.ok, true);
+  const directionalConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  assert.equal(directionalConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], true);
+  assert.equal(directionalConfig.applications.client.architecture.features.billing.decisions["ports-and-adapters-layout"], "directional");
+  assert.equal(directionalConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat",
+    "changing the sibling feature layout must preserve the flat owner");
+  assertSameSnapshot(beforeDirectionalPlan, snapshotFiles(directionalSnapshotExclusions),
+    "changing the directional layout");
+
+  const billingInPort = `${billing}/application/ports/in/create-billing-port.ts`;
+  const billingOutPort = `${billing}/application/ports/out/save-billing-port.ts`;
+  const billingInboundAdapter = `${billing}/infrastructure/adapters/in/create-billing-adapter.ts`;
+  const billingOutboundAdapter = `${billing}/infrastructure/adapters/out/save-billing-adapter.ts`;
+  const billingComposition = `${billing}/composition/billing.ts`;
+  const wrongAdapterDirection = `${billing}/infrastructure/adapters/out/wrong-direction-adapter.ts`;
+  const crossAdapterDirection = `${billing}/infrastructure/adapters/out/cross-direction-adapter.ts`;
+  const implementationPortDependency = `${billing}/application/ports/in/implementation-dependency-port.ts`;
+  const oppositePortDependency = `${billing}/application/ports/in/opposite-port-dependency-port.ts`;
+  const unclassifiedPort = `${billing}/application/ports/unclassified-port.ts`;
+  const unboundInboundAdapter = `${billing}/infrastructure/adapters/in/unbound-adapter.ts`;
+  write(billingInPort, `export interface CreateBillingPort { (input: { amount: number }): Promise<void> }\n`);
+  write(billingOutPort, `export interface SaveBillingPort { save(amount: number): Promise<void> }\n`);
+  write(billingInboundAdapter, `import type { CreateBillingPort } from "../../../application/ports/in/create-billing-port.js";\nexport function createBillingAdapter(createBilling: CreateBillingPort): () => Promise<void> { return () => createBilling({ amount: 1 }); }\n`);
+  write(billingOutboundAdapter, `import type { SaveBillingPort } from "../../../application/ports/out/save-billing-port.js";\nexport const saveBillingAdapter: SaveBillingPort = { async save() {} };\n`);
+  write(billingComposition, `import { createBilling } from "../application/use-cases/create-billing.js";\nimport { createBillingAdapter } from "../infrastructure/adapters/in/create-billing-adapter.js";\nexport const billing = createBillingAdapter(createBilling());\n`);
+  write(`${billing}/application/use-cases/create-billing.ts`, `export function createBilling(): (input: { amount: number }) => Promise<void> { return (input: { amount: number }) => { void input; return Promise.resolve(); }; }\n`);
+  write(wrongAdapterDirection, `import type { CreateBillingPort } from "../../../application/ports/in/create-billing-port.js";\nexport type WrongDirection = CreateBillingPort;\n`);
+  write(crossAdapterDirection, `import "../in/create-billing-adapter.js";\n`);
+  write(implementationPortDependency, `import type { createBilling } from "../../use-cases/create-billing.js";\nexport type ImplementationDependency = typeof createBilling;\n`);
+  write(oppositePortDependency, `import type { SaveBillingPort } from "../out/save-billing-port.js";\nexport type OppositeDirection = SaveBillingPort;\n`);
+  write(unclassifiedPort, `export interface UnclassifiedPort { run(): void }\n`);
+  write(unboundInboundAdapter, `export function unboundInboundAdapter(): { readonly ready: boolean } { return { ready: true }; }\n`);
+  const wronglyNamedPort = `${billing}/application/ports/in/command-contract.ts`;
+  const wronglyNamedAdapter = `${billing}/infrastructure/adapters/in/command-handler.ts`;
+  write(wronglyNamedPort, `export interface CommandContractPort { run(): void }\n`);
+  write(wronglyNamedAdapter, `import type { CreateBillingPort } from "../../../application/ports/in/create-billing-port.js";\nexport function commandHandlerAdapter(command: CreateBillingPort): () => Promise<void> { return () => command({ amount: 1 }); }\n`);
+
+  result = lint(1);
+  for (const [relativePath, ruleId] of [
+    [wrongAdapterDirection, "BOUNDARY-059"],
+    [crossAdapterDirection, "BOUNDARY-060"],
+    [implementationPortDependency, "BOUNDARY-061"],
+    [oppositePortDependency, "BOUNDARY-062"],
+    [unclassifiedPort, "STRUCTURE-008"],
+    [unboundInboundAdapter, "API-010"],
+    [wronglyNamedPort, "STRUCTURE-009"],
+    [wronglyNamedAdapter, "STRUCTURE-010"],
+  ]) assertOneRule(result, relativePath, ruleId);
+  for (const relativePath of [billingInPort, billingOutPort, billingInboundAdapter, billingOutboundAdapter, billingComposition]) {
+    assert.deepEqual(diagnosticsFor(result, relativePath), [], `valid directional contract and wiring must pass: ${relativePath}`);
+  }
+  const inspectedDirectionalRule = command(["inspect-rule", "BOUNDARY-059"]);
+  assert.match(JSON.stringify(inspectedDirectionalRule), /BOUNDARY-059/);
+  const inspectedDirectionalPath = command(["inspect", wrongAdapterDirection]);
+  assert.ok(inspectedDirectionalPath.context.rules.includes("BOUNDARY-059"),
+    "path inspection must show the directional rule that covers the source file");
+  saveConfig((config) => {
+    config.tooling.rules["BOUNDARY-059"] = {
+      enabled: true,
+      severity: "error",
+      options: {},
+      exceptions: [wrongAdapterDirection],
+    };
+  });
+  result = lint(1);
+  assert.deepEqual(diagnosticsFor(result, wrongAdapterDirection), [],
+    "a configured path exception must suppress the directional boundary diagnostic");
+  assertOneRule(result, crossAdapterDirection, "BOUNDARY-060");
+  saveConfig((config) => { delete config.tooling.rules["BOUNDARY-059"]; });
 
   passed = true;
   console.log(`Installed ports-and-adapters consumer acceptance passed. Analyzer tarball SHA-256: ${analyzerTarballSha256}. Seed DEAD-001 receipt: ${JSON.stringify(seedWarningReceipt)}`);

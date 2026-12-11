@@ -149,17 +149,31 @@ function applicationMechanismOptions(app, model) {
 
 function serverOptions(app, location, ruleApplications, model) {
   const unit = location.unit;
-  const current = unit ? app.architecture.modules[unit.id].portsAndAdapters : null;
+  const module = unit ? app.architecture.modules[unit.id] : null;
+  const current = module?.portsAndAdapters ?? null;
+  const currentLayout = current ? module.portsAndAdaptersLayout ?? "flat" : null;
   const scope = unit
     ? { kind: "business-unit", applicationId: app.id, unitId: unit.id }
     : { kind: "application", applicationId: app.id };
   const candidate = unit ? { ...app, architecture: { ...app.architecture, modules: {
     ...app.architecture.modules, [unit.id]: { ...app.architecture.modules[unit.id], portsAndAdapters: true },
   } } } : null;
-  const enabledPorts = candidate ? composeServerRuleApplications(model, candidate).filter((application) =>
-    ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006"].includes(application.ruleId) &&
-    (application.repositoryScope.unitId === unit.id || application.ruleId === "BOUNDARY-042"))
-    .map(({ id, ruleId, controls, applicability }) => ({ id, ruleId, controls, applicability })) : [];
+  const layoutRules = (layout) => {
+    if (!candidate) return [];
+    const architecture = { ...candidate.architecture, modules: { ...candidate.architecture.modules,
+      [unit.id]: { ...candidate.architecture.modules[unit.id], portsAndAdaptersLayout: layout } } };
+    return composeServerRuleApplications(model, { ...candidate, architecture }).filter((application) =>
+      application.repositoryScope.unitId === unit.id &&
+      ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006", "BOUNDARY-059", "BOUNDARY-060",
+        "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "API-010"].includes(application.ruleId))
+      .map(({ id, ruleId, controls, applicability }) => ({ id, ruleId, controls, applicability }));
+  };
+  const enabledPorts = current ? layoutRules(currentLayout) : layoutRules("flat");
+  const layoutOptions = ["flat", "directional"].map((value) => ({
+    value,
+    available: Boolean(current),
+    reasons: current ? [] : [{ code: "extension-disabled", message: "Enable ports and adapters for this module first." }],
+  }));
   const mechanisms = unit ? null : applicationMechanismOptions(app, model);
   const http = unit ? null : app.architecture.fastify;
   return {
@@ -173,6 +187,15 @@ function serverOptions(app, location, ruleApplications, model) {
       current: { value: current, source: "architecture" },
       affects: ["application", "infrastructure", "composition", "presentation"],
       options: [false, true].map((value) => ({ value, available: true, reasons: [] })),
+    }, {
+      id: "ports-and-adapters-layout",
+      label: "Ports and adapters layout",
+      description: "Choose whether port and adapter directories stay flat or have matching in and out folders.",
+      module: "ports-and-adapters",
+      scope: "business-unit",
+      current: { value: currentLayout, source: "architecture" },
+      affects: ["application", "infrastructure"],
+      options: layoutOptions,
     }] : mechanisms.decisions,
     options: {
       scope,
@@ -189,6 +212,20 @@ function serverOptions(app, location, ruleApplications, model) {
             ? "Require application ports for infrastructure dependencies and keep concrete adapters private."
             : "Use the module-layered role boundaries without ports-and-adapters requirements.",
           ruleApplications: value ? enabledPorts : [],
+        })),
+      }, {
+        id: "ports-and-adapters-layout",
+        label: "Ports and adapters layout",
+        description: "Use the same directory split for application ports and infrastructure adapters.",
+        current: currentLayout,
+        source: "architecture",
+        options: ["flat", "directional"].map((value) => ({
+          value,
+          source: "architecture",
+          description: value === "directional"
+            ? "Place contracts and adapters under matching in/ and out/ directories."
+            : "Keep ports and adapters directly under their parent directories.",
+          ruleApplications: current ? layoutRules(value) : [],
         })),
       }] : mechanisms.choices,
       ...(unit ? {} : { httpRuntime: {

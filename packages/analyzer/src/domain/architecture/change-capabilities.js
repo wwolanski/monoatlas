@@ -4,7 +4,7 @@ import { architectureDecisionCatalog as catalog } from "#src/domain/architecture
 // Add capabilities here only with a planner, semantic tasks and lifecycle evidence.
 const capabilities = [
   { id: "ports-and-adapters", scope: "feature", module: "ports-and-adapters",
-    extensions: ["ports-and-adapters"], decisions: [],
+    extensions: ["ports-and-adapters"], decisions: ["ports-and-adapters-layout"],
     affectedModules: ["ports-and-adapters", "application", "backend-integration", "storage", "composition"] },
   { id: "global-styles", scope: "repository", module: "global-styles",
     extensions: ["global-styles"], decisions: ["global-style-organization"], affectedModules: ["global-styles"] },

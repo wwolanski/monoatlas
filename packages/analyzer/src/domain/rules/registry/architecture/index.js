@@ -32,6 +32,14 @@ import {
   technicalApplicationDependencies,
   adapterPrivacy,
   adapterPortDeclaration,
+  adapterPortDirection,
+  adapterDirectionIsolation,
+  inboundPortApplicationDependencies,
+  portDirectionIsolation,
+  portAdapterDirectionPlacement,
+  inboundAdapterPortDeclaration,
+  portFilename,
+  adapterFilename,
 } from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
 import { privateInfrastructure } from "#src/domain/rules/registry/architecture/private-infrastructure.js";
 import { privatePackageImport } from "#src/domain/rules/registry/architecture/private-package-import.js";
@@ -131,6 +139,14 @@ export const architectureMessages = {
   technicalApplicationDependencies: configured(technicalApplicationDependencies),
   adapterPrivacy: configured(adapterPrivacy),
   adapterPortDeclaration: configured(adapterPortDeclaration),
+  adapterPortDirection: configured(adapterPortDirection),
+  adapterDirectionIsolation: configured(adapterDirectionIsolation),
+  inboundPortApplicationDependencies: configured(inboundPortApplicationDependencies),
+  portDirectionIsolation: configured(portDirectionIsolation),
+  portAdapterDirectionPlacement: configured(portAdapterDirectionPlacement),
+  inboundAdapterPortDeclaration: configured(inboundAdapterPortDeclaration),
+  portFilename: configured(portFilename),
+  adapterFilename: configured(adapterFilename),
   applicationToUi: configured(applicationToUi),
   uiToInfrastructure: configured(uiToInfrastructure),
   crossModuleDeepImport: configured(crossModuleDeepImport),
@@ -260,7 +276,9 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
 
 const serverExecutors = new Set(["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008",
   "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-013", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037",
-  "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-001", "API-006"]);
+  "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
+  "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
+  "API-001", "API-006", "API-010"]);
 for (const [name, definition] of Object.entries(architectureMessages)) {
   if (!serverExecutors.has(definition.code)) continue;
   architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,

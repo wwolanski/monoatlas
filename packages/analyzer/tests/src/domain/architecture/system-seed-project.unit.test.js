@@ -5,6 +5,28 @@ import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegratio
   validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
 
 describe("full system seed", () => {
+  it("keeps full-system outbound port and adapter generation under out/ when directional mode is selected", () => {
+    const design = createSystemSeedDesign();
+    design.applications.client.architecture.features.notes.extensions["ports-and-adapters"] = true;
+    design.applications.client.architecture.features.notes.decisions["ports-and-adapters-layout"] = "directional";
+
+    const project = createSystemSeedProject(design);
+    const paths = project.entries.map(({ path }) => path);
+    const adapterPath = "apps/client/src/features/notes/infrastructure/adapters/out/notes-http-adapter.ts";
+    const testPath = "apps/client/tests/src/features/notes/infrastructure/adapters/out/notes-http-adapter.unit.test.ts";
+
+    expect(paths).toContain("apps/client/src/features/notes/application/ports/out/notes-api-port.types.ts");
+    expect(paths).toContain(adapterPath);
+    expect(paths).toContain(testPath);
+    expect(paths).not.toContain("apps/client/src/features/notes/application/ports/notes-api-port.types.ts");
+    expect(paths).not.toContain("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts");
+    expect(project.entries.find(({ path }) => path === adapterPath).content).toContain('from "../../api/notes-request.ts"');
+    expect(project.entries.find(({ path }) => path === adapterPath).content)
+      .toContain('from "../../../application/ports/out/notes-api-port.types.ts"');
+    expect(project.entries.find(({ path }) => path === testPath).content)
+      .toContain('from "../../../../../../src/features/notes/infrastructure/adapters/out/notes-http-adapter.ts"');
+  });
+
   it("projects a complete repository contract with public emitted package boundaries", () => {
     const project = createSystemSeedProject(createSystemSeedDesign());
     expect(project.config).not.toHaveProperty("configVersion");
@@ -40,7 +62,7 @@ describe("full system seed", () => {
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
     expect(project.design.apiVersion).toBe("repoatlas.system-seed-design/v3");
     expect(project.design.applications.api.architecture.modules.notes).toEqual({
-      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory" },
+      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory", "ports-and-adapters-layout": "flat" },
     });
     expect(project.design.applications.client.architecture.features).toHaveProperty("notes");
     expect(project.design.applications.api).not.toHaveProperty("units");

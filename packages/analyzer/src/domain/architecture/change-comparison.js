@@ -137,14 +137,28 @@ export function proposeArchitectureContract(contract, change) {
     throw new TypeError("configure-state changes state and UI organization choices; policy changes and semantic file moves are separate work.");
   }
   if (change.kind === "configure-ports-and-adapters") {
-    if (change.scope !== undefined || change.decisions !== undefined || change.presets !== undefined ||
+    if (change.scope !== undefined || change.presets !== undefined ||
         change.policy !== undefined || change.moves !== undefined || change.testing !== undefined) {
-      throw new TypeError("configure-ports-and-adapters requires a feature and accepts only its ports-and-adapters extension choice.");
+      throw new TypeError("configure-ports-and-adapters requires a feature and accepts only its ports-and-adapters extension and layout choices.");
     }
-    mapping(change.extensions, "change.extensions");
-    if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "ports-and-adapters") ||
-        typeof change.extensions["ports-and-adapters"] !== "boolean") {
-      throw new TypeError('configure-ports-and-adapters requires extensions: { "ports-and-adapters": <boolean> }.');
+    if (change.extensions !== undefined) {
+      mapping(change.extensions, "change.extensions");
+      if (Object.keys(change.extensions).length !== 1 || !Object.hasOwn(change.extensions, "ports-and-adapters") ||
+          typeof change.extensions["ports-and-adapters"] !== "boolean") {
+        throw new TypeError('configure-ports-and-adapters extensions must be { "ports-and-adapters": <boolean> }.');
+      }
+    }
+    if (change.decisions !== undefined) {
+      mapping(change.decisions, "change.decisions");
+      if (Object.keys(change.decisions).length !== 1 || !Object.hasOwn(change.decisions, "ports-and-adapters-layout")) {
+        throw new TypeError('configure-ports-and-adapters decisions must be { "ports-and-adapters-layout": "flat" | "directional" }.');
+      }
+      if (change.extensions?.["ports-and-adapters"] === false) {
+        throw new TypeError("A ports-and-adapters layout cannot be selected while disabling the extension.");
+      }
+    }
+    if (change.extensions === undefined && change.decisions === undefined) {
+      throw new TypeError("configure-ports-and-adapters requires an extension or layout choice.");
     }
   }
   if (repositoryScope && !capability) {

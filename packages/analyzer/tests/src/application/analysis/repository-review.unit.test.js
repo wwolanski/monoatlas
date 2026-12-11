@@ -345,6 +345,7 @@ describe("browser-safe repository review API", () => {
     const after = structuredClone(before);
     after.system.contracts.orders.version = "2.0.0";
     after.applications.api.architecture.modules.orders.portsAndAdapters = false;
+    delete after.applications.api.architecture.modules.orders.portsAndAdaptersLayout;
     after.applications.api.architecture.layers.domain = "core";
     const result = compareRepositoryDesigns(before, after);
 

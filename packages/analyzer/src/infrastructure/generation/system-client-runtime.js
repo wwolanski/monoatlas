@@ -5,9 +5,18 @@ const file = (path, content) => ({ kind: "file", path, content });
 export function createSystemClientRuntime(design, architecture) {
   const transportMode = design.applications.client.transport.mode;
   const authentication = Boolean(design.applications.api.architecture.fastify.options.jwt);
-  const dedicated = architecture.features.notes.extensions["ports-and-adapters"];
+  const featureArchitecture = architecture.features.notes;
+  const dedicated = featureArchitecture.extensions["ports-and-adapters"];
+  const directional = dedicated && featureArchitecture.decisions?.["ports-and-adapters-layout"] === "directional";
   const port = dedicated ? "ports" : "use-cases";
-  const adapter = dedicated ? "adapters" : "api";
+  const adapter = dedicated ? `adapters${directional ? "/out" : ""}` : "api";
+  const portTypeFilename = dedicated ? "notes-api-port.types.ts" : "notes-api.types.ts";
+  const adapterFilename = dedicated ? "notes-http-adapter.ts" : "notes-http.ts";
+  const adapterTestFilename = dedicated ? "notes-http-adapter.unit.test.ts" : "notes-http.unit.test.ts";
+  const portDirectory = directional ? "ports/out" : port;
+  const adapterApiImport = directional ? "../../api" : dedicated ? "../api" : ".";
+  const portTypeImport = directional ? `../../../application/ports/out/${portTypeFilename}`
+    : `../../application/${port}/${portTypeFilename}`;
   const sharedHttp = architecture.decisions["http-client"] === "shared";
   const httpPath = sharedHttp ? "shared/http" : "features/notes/infrastructure/http";
   const httpImport = sharedHttp ? "../../../../shared/http/client.ts" : "../http/client.ts";
@@ -35,10 +44,10 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 createRoot(root).render(<Notes />);
 `),
-    file(`apps/client/tests/src/features/notes/infrastructure/${adapter}/notes-http.unit.test.ts`, `import assert from "node:assert/strict";
+    file(`apps/client/tests/src/features/notes/infrastructure/${adapter}/${adapterTestFilename}`, `import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createNotesHttp } from "../../../../../../src/features/notes/infrastructure/${adapter}/notes-http.ts";
+import { createNotesHttp } from "../../../../../../src/features/notes/infrastructure/${adapter}/${adapterFilename}";
 
 test("sends authenticated note creation through the API contract", async () => {
   const previousFetch = globalThis.fetch;
@@ -80,7 +89,7 @@ test("rejects failed API responses without manufacturing a note", async () => {
 `),
     file("apps/client/src/shared/README.md", "# Shared technical code\n\nKeep feature behavior in its owning feature.\n"),
     file("apps/client/src/features/notes/index.ts", 'export { Notes } from "./composition/notes.tsx";\n'),
-    file(`apps/client/src/features/notes/application/${port}/notes-api.types.ts`, `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
+    file(`apps/client/src/features/notes/application/${portDirectory}/${portTypeFilename}`, `import type { CreateNoteBody, NoteDto, NotesResponse } from "@example/contracts/v1";
 export interface NotesApi {
   list(signal?: AbortSignal): Promise<NotesResponse>;
   create(input: CreateNoteBody, key: string, signal?: AbortSignal): Promise<NoteDto>;
@@ -94,9 +103,9 @@ export function requestNote<T>(baseUrl: string, token: string, method: string, b
       ...(key ? { "idempotency-key": key } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
 }
 `),
-    file(`apps/client/src/features/notes/infrastructure/${adapter}/notes-http.ts`, `import type { NoteDto, NotesResponse } from "@example/contracts/v1";
-import { requestNote } from "${dedicated ? "../api" : "."}/notes-request.ts";
-import type { NotesApi } from "../../application/${port}/notes-api.types.ts";
+    file(`apps/client/src/features/notes/infrastructure/${adapter}/${adapterFilename}`, `import type { NoteDto, NotesResponse } from "@example/contracts/v1";
+import { requestNote } from "${adapterApiImport}/notes-request.ts";
+import type { NotesApi } from "${portTypeImport}";
 export function createNotesHttp(baseUrl: string, token = ""): NotesApi {
   return {
     list: (signal) => requestNote<NotesResponse>(baseUrl, token, "GET", undefined, undefined, signal),
@@ -110,8 +119,8 @@ export function createNotesHttp(baseUrl: string, token = ""): NotesApi {
   return await response.json() as T;
 }
 `),
-    file("apps/client/src/features/notes/composition/notes-api.ts", `import { createNotesHttp } from "../infrastructure/${adapter}/notes-http.ts";
-import type { NotesApi } from "../application/${port}/notes-api.types.ts";
+    file("apps/client/src/features/notes/composition/notes-api.ts", `import { createNotesHttp } from "../infrastructure/${adapter}/${adapterFilename}";
+import type { NotesApi } from "../application/${portDirectory}/${portTypeFilename}";
 export function notesApi(token = ""): NotesApi { return createNotesHttp(import.meta.env.VITE_API_URL ?? "", token); }
 `),
     file("apps/client/src/features/notes/composition/notes.tsx", `import { NotesView } from "../ui/components/notes.tsx";
@@ -121,7 +130,7 @@ export function Notes() { return <NotesView createApi={notesApi} />; }
     file("apps/client/src/features/notes/ui/components/notes.tsx", `import { useEffect, useRef, useState } from "react";
 import type { NoteDto } from "@example/contracts/v1";
 import { normalizeTitle } from "@example/core";
-import type { NotesApi } from "../../application/${port}/notes-api.types.ts";
+import type { NotesApi } from "../../application/${portDirectory}/${portTypeFilename}";
 export function NotesView({ createApi }: { createApi: (token: string) => NotesApi }) {
   const [notes, setNotes] = useState<NoteDto[]>([]);
   const [title, setTitle] = useState("");

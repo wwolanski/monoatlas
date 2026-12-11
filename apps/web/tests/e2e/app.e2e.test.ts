@@ -603,7 +603,7 @@ test.describe("repository structure explorer", () => {
     for (const [path, present, absent] of [
       ["client/src/app/providers", "BOUNDARY-007", "BOUNDARY-001"],
       ["client/src/shared/domain", "BOUNDARY-022", "BOUNDARY-004"],
-      ["client/src/features/orders/application/ports/ports.ts", "BOUNDARY-004", "BOUNDARY-003"],
+      ["client/src/features/orders/application/ports/operations-port.ts", "BOUNDARY-004", "BOUNDARY-003"],
       ["client/src/features/orders/composition/create-feature.ts", "BOUNDARY-021", "BOUNDARY-013"],
       ["client/src/features/orders/infrastructure/storage/storage.ts", "BOUNDARY-009", "BOUNDARY-004"],
     ]) {

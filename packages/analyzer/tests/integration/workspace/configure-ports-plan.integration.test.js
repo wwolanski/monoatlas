@@ -19,7 +19,7 @@ const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 const preset = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
-function rootWithOrders(explicitPorts = false) {
+function rootWithOrders(explicitPorts = false, layout = undefined) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-plan-"));
   roots.push(root);
   seedWorkspace(root, {
@@ -31,6 +31,7 @@ function rootWithOrders(explicitPorts = false) {
       features: { orders: {
         ...structuredClone(preset),
         extensions: { "ports-and-adapters": explicitPorts },
+        ...(layout ? { decisions: { "ports-and-adapters-layout": layout } } : {}),
       } },
     },
   });
@@ -174,6 +175,56 @@ describe("ports-and-adapters architecture transition", () => {
     ]));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "rejected" });
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it("plans a feature-local flat-to-directional layout change without guessing file moves", async () => {
+    const root = rootWithOrders(true);
+    const portFile = "client/src/features/orders/application/ports/order-port.ts";
+    const adapterFile = "client/src/features/orders/infrastructure/adapters/order-adapter.ts";
+    write(root, portFile, "export interface OrderPort { load(): string }\n");
+    write(root, adapterFile, 'import type { OrderPort } from "../../application/ports/order-port.js";\nexport const adapter: OrderPort = { load: () => "order" };\n');
+    const before = snapshot(root);
+
+    const plan = planRepositoryChange({ root, change: {
+      kind: "configure-ports-and-adapters", scope: appScope, feature: "orders",
+      decisions: { "ports-and-adapters-layout": "directional" },
+    } });
+
+    expect(plan.status).toBe("requires-work");
+    expect(plan.portTransition).toMatchObject({ direction: "flat-to-directional", targetEnabled: true,
+      targetContract: { layout: "directional", portsDirectory: "client/src/features/orders/application/ports",
+        adaptersDirectory: "client/src/features/orders/infrastructure/adapters" } });
+    expect(plan.tasks).toContainEqual(expect.objectContaining({ code: "review-port-adapter-layout",
+      message: expect.stringContaining("does not infer file destinations") }));
+    expect(plan.operations.some((operation) => operation.kind === "move-file" || operation.kind === "move-directory")).toBe(false);
+    expect(plan.comparison.configurationChanges).toContainEqual(expect.objectContaining({
+      path: "architecture.features.orders.decisions.ports-and-adapters-layout", before: "flat", after: "directional", requested: true,
+    }));
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("allows explicit directional activation in one reviewed feature plan", async () => {
+    const root = rootWithOrders();
+    const before = snapshot(root);
+    const plan = planRepositoryChange({ root, change: {
+      kind: "configure-ports-and-adapters", scope: appScope, feature: "orders",
+      extensions: { "ports-and-adapters": true }, decisions: { "ports-and-adapters-layout": "directional" },
+    } });
+
+    expect(plan.portTransition).toMatchObject({ direction: "off-to-on", targetEnabled: true, targetContract: { layout: "directional" } });
+    expect(plan.tasks.map((entry) => entry.code)).toContain("review-port-adapter-layout");
+    expect(plan.targetContract.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"]).toBe("directional");
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it("rejects choosing a layout while disabling ports and adapters", () => {
+    const root = rootWithOrders(true);
+    expect(() => planRepositoryChange({ root, change: {
+      kind: "configure-ports-and-adapters", scope: appScope, feature: "orders",
+      extensions: { "ports-and-adapters": false }, decisions: { "ports-and-adapters-layout": "directional" },
+    } })).toThrow(/cannot be selected while disabling/);
   });
 
   it("does not allow the existing configure-state request to set explicit ports", () => {

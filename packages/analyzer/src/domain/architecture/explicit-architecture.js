@@ -4,6 +4,7 @@ import { normalizeArchitecture } from "#src/domain/architecture/reference.js";
 
 const layerIds = ["domain", "application", "infrastructure", "ui", "composition"];
 const decisionIds = Object.keys(catalog.decisions);
+const legacyOptionalDecisionIds = new Set(["ports-and-adapters-layout"]);
 const extensionIds = Object.keys(catalog.extensions);
 const featureDecisionIds = catalog.blueprints["feature-layered"].featureOverrides;
 const featureExtensionIds = catalog.blueprints["feature-layered"].extensionOverrides;
@@ -97,7 +98,7 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
     issues.push(issue("architecture.decisions", "type", "Architecture decisions must be an object.", "Declare every catalog decision, using null when inactive."));
     for (const id of decisionIds) issues.push(issue(`architecture.decisions.${id}`, "required", `Architecture must declare decision ${id}.`, "Set a catalog option or explicit null when the decision is inactive."));
   } else {
-    for (const id of decisionIds) if (!Object.hasOwn(value.decisions, id)) {
+    for (const id of decisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(value.decisions, id)) {
       issues.push(issue(`architecture.decisions.${id}`, "required", `Architecture must declare decision ${id}.`, "Set a catalog option or explicit null when the decision is inactive."));
     }
     for (const id of Object.keys(value.decisions)) if (!Object.hasOwn(catalog.decisions, id)) {
@@ -139,7 +140,7 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
         issues.push(issue(`${field}.${key}`, "required", `Feature architecture must declare ${key}.`, `Add ${field}.${key} explicitly; use an empty object when there are no selections.`));
       }
       if (isMapping(feature.decisions)) {
-        for (const id of featureDecisionIds) if (!Object.hasOwn(feature.decisions, id)) {
+        for (const id of featureDecisionIds) if (!legacyOptionalDecisionIds.has(id) && !Object.hasOwn(feature.decisions, id)) {
           issues.push(issue(`${field}.decisions.${id}`, "required", `Feature ${name} must declare decision ${id}.`, "Set a catalog option or null when inactive."));
         }
         for (const id of Object.keys(feature.decisions)) if (!featureDecisionIds.includes(id)) {

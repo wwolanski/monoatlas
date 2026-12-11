@@ -224,7 +224,7 @@ export function createInventoryClientEntries({ root, entries, operations, contra
     portSpecifier = `@/${portPath.path.slice(`${root}/src/`.length).replace(/\.tsx?$/, ".js")}`;
     useCaseSpecifier = `@/${useCasePath.path.slice(`${root}/src/`.length).replace(/\.tsx?$/, ".js")}`;
     adapterEntry = { ...adapterPath,
-      path: adapterPath.path.replace("_memory-stock-reservation.example.ts", "_http-stock-reservation.example.ts"),
+      path: `${adapterPath.path.slice(0, adapterPath.path.lastIndexOf("/"))}/_http-stock-reservation-adapter.example.ts`,
       description: "Feature-owned HTTP adapter implementing the stock reservation port.",
       content: adapterSource(contractsPackage, transportSpecifier, portSpecifier),
     };

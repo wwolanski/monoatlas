@@ -67,7 +67,8 @@ function validateNode(node, field, fail) {
         node.path.startsWith("{source}/app/providers/") || node.path === "{source}/app/layout" || node.path.startsWith("{source}/app/layout/") ? "ui" : null
     : null;
   const layer = LAYERS.includes(anchor) ? anchor
-    : anchor === "writeUseCases" ? "application"
+    : ["writeUseCases", "outboundPorts"].includes(anchor) ? "application"
+    : anchor === "outboundAdapters" ? "infrastructure"
     : node.path === "{source}/shared/http" || node.path.startsWith("{source}/shared/http/") ? "infrastructure"
       : node.path === "{source}/shared/ui" || node.path.startsWith("{source}/shared/ui/") ? "ui" : appBoundary;
   if (!layer) fail(field, "contributions must use a supported layer anchor, shared HTTP or a classified repository app boundary; add import classification before introducing another boundary");

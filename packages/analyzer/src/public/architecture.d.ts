@@ -79,7 +79,10 @@ export { authorOwnerArchitecture, authorRepositoryConfiguration, projectOwnerArc
 export type { AuthoredRepositoryConfig, AuthoredClientArchitecture, AuthoredServerArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
 export function isRepositoryDesign(input: unknown): boolean;
-export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): { ports: string; adapters: string };
+export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): {
+  ports: string; adapters: string;
+  portsIn: string | null; portsOut: string | null; adaptersIn: string | null; adaptersOut: string | null;
+};
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
 export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
 export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/domain/architecture/http-runtime-options.js";
@@ -118,7 +121,7 @@ export interface ServerSeedDesign {
 export function createServerSeedDesign(input?: ServerSeedOptions | ServerSeedDesign |
   (Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)): ServerSeedDesign;
 export interface SystemSeedOptions {
-  readonly modules?: Readonly<Record<string, { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" }>>;
+  readonly modules?: Readonly<Record<string, SystemSeedModule>>;
   readonly applications?: {
     readonly api?: { readonly architecture?: { readonly fastify?: { readonly options?: FastifyRuntimeOptions };
       readonly logging?: { readonly requests: boolean; readonly redact: readonly string[] } } };
@@ -126,7 +129,7 @@ export interface SystemSeedOptions {
   };
   readonly exposeHeadRoutes?: boolean;
 }
-export type SystemSeedModule = { readonly portsAndAdapters: boolean; readonly storage?: "memory" | "postgres" };
+export type SystemSeedModule = ServerArchitectureConfig["modules"][string];
 export type SystemSeedModules = Readonly<Record<string, SystemSeedModule> & {
   readonly notes: SystemSeedModule & { readonly storage: "memory" | "postgres" };
 }>;

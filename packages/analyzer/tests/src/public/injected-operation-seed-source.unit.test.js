@@ -28,23 +28,23 @@ const moduleUrl = (source) => `data:text/javascript;base64,${Buffer.from(source)
 describe("injected-operation seed example", () => {
   it.each([
     [false, "client/src/features/orders/application/use-cases/_injected-operation.types.example.ts"],
-    [true, "client/src/features/orders/application/ports/_injected-operation.types.example.ts"],
+    [true, "client/src/features/orders/application/ports/_injected-operation-port.types.example.ts"],
   ])("uses the resolved %s ports-and-adapters choice for its contract location", (explicitPorts, contractPath) => {
     const files = fileMap(generated({ explicitPorts }));
     const useCasePath = "client/src/features/orders/application/use-cases/_injected-operation.example.ts";
     const adapterPath = explicitPorts
-      ? "client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts"
+      ? "client/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts"
       : "client/src/features/orders/infrastructure/storage/_in-memory-operation.example.ts";
     const obsoleteAdapterPath = explicitPorts
       ? "client/src/features/orders/infrastructure/storage/_in-memory-operation.example.ts"
-      : "client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts";
+      : "client/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts";
     const compositionPath = "client/src/features/orders/composition/_injected-operation.example.ts";
 
     expect(files[contractPath].content).toContain("export interface OperationPort");
     expect(files[contractPath]).toMatchObject({ contentKind: "example", exampleSet: "injected-operation" });
     expect(files[useCasePath].content).toContain("await port.execute(input, options)");
     expect(files[useCasePath].content).toContain(explicitPorts
-      ? 'from "@/features/orders/application/ports/_injected-operation.types.example.js"'
+      ? 'from "@/features/orders/application/ports/_injected-operation-port.types.example.js"'
       : 'from "@/features/orders/application/use-cases/_injected-operation.types.example.js"');
     expect(files[adapterPath].content).toContain("new Map<string, string>()");
     expect(files[adapterPath].content).toContain("values.set(input.key, input.value)");
@@ -52,11 +52,11 @@ describe("injected-operation seed example", () => {
     expect(files[adapterPath].content).toContain("createInMemoryOperationAdapter(): OperationPort &");
     expect(files[adapterPath].content).toContain("if (options?.signal?.aborted)");
     expect(files[adapterPath].content).toContain(explicitPorts
-      ? 'from "@/features/orders/application/ports/_injected-operation.types.example.js"'
+      ? 'from "@/features/orders/application/ports/_injected-operation-port.types.example.js"'
       : 'from "@/features/orders/application/use-cases/_injected-operation.types.example.js"');
     expect(files[obsoleteAdapterPath]).toBeUndefined();
     expect(files[compositionPath].content).toContain('from "@/features/orders/application/use-cases/_injected-operation.example.js"');
-    expect(files[compositionPath].content).toContain(`from "@/features/orders/infrastructure/${explicitPorts ? "adapters" : "storage"}/_in-memory-operation.example.js"`);
+    expect(files[compositionPath].content).toContain(`from "@/features/orders/infrastructure/${explicitPorts ? "adapters/_in-memory-operation-adapter" : "storage/_in-memory-operation"}.example.js"`);
     expect(files[compositionPath].content).toContain("const adapter = createInMemoryOperationAdapter();");
     expect(files[compositionPath].content).toContain("await runInjectedOperation(adapter,");
     expect(files[compositionPath].content).not.toContain("createOperationAdapter");
@@ -64,8 +64,8 @@ describe("injected-operation seed example", () => {
     const publicEntry = files["client/src/features/orders/index.ts"]?.content;
     expect(publicEntry).toContain("runInMemoryInjectedOperation");
     expect(publicEntry).not.toContain("runHttpInjectedOperation");
-    expect(files["client/src/features/orders/application/ports/ports.ts"] !== undefined).toBe(explicitPorts);
-    expect(files["client/src/features/orders/infrastructure/adapters/_http-operation.example.ts"] !== undefined).toBe(false);
+    expect(files["client/src/features/orders/application/ports/operations-port.ts"] !== undefined).toBe(explicitPorts);
+    expect(files["client/src/features/orders/infrastructure/adapters/_http-operation-adapter.example.ts"] !== undefined).toBe(false);
     expect(files["client/src/shared/http/_injected-operation-http.example.ts"]).toBeUndefined();
     expect(files["client/src/features/orders/index.ts"]?.content).not.toContain("runHttpInjectedOperation");
   });
@@ -85,16 +85,16 @@ describe("injected-operation seed example", () => {
     const project = generated({ explicitPorts: true, layout: "read-write", starters: false, root: "portal" });
     const files = fileMap(project);
     const paths = [
-      "portal/src/features/orders/application/ports/_injected-operation.types.example.ts",
+      "portal/src/features/orders/application/ports/_injected-operation-port.types.example.ts",
       "portal/src/features/orders/application/write/_injected-operation.example.ts",
-      "portal/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts",
+      "portal/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts",
       "portal/src/features/orders/composition/_injected-operation.example.ts",
     ];
 
     for (const path of paths) expect(files[path]).toBeDefined();
-    expect(files["portal/src/features/orders/infrastructure/storage/_in-memory-operation.example.ts"]).toBeUndefined();
+    expect(files["portal/src/features/orders/infrastructure/storage/_in-memory-operation-adapter.example.ts"]).toBeUndefined();
     expect(files[paths[3]].content).toContain('from "@/features/orders/application/write/_injected-operation.example.js"');
-    expect(files[paths[3]].content).toContain('from "@/features/orders/infrastructure/adapters/_in-memory-operation.example.js"');
+    expect(files[paths[3]].content).toContain('from "@/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.js"');
     for (const path of ["application/ports", "application/write", "infrastructure/adapters", "composition"])
       expect(project.entries.some((entry) => entry.kind === "directory" && entry.path === `portal/src/features/orders/${path}`)).toBe(true);
   });
@@ -111,7 +111,7 @@ describe("injected-operation seed example", () => {
   it.each([false, true])("runs the injected operation through its in-memory adapter with explicit ports %s", async (explicitPorts) => {
     const files = fileMap(generated({ explicitPorts }));
     const adapterPath = explicitPorts
-      ? "client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts"
+      ? "client/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts"
       : "client/src/features/orders/infrastructure/storage/_in-memory-operation.example.ts";
     const adapter = transpile(files[adapterPath].content);
     const adapterModule = await import(moduleUrl(adapter));
@@ -127,7 +127,7 @@ describe("injected-operation seed example", () => {
     const compositionPath = "client/src/features/orders/composition/_injected-operation.example.ts";
     const composition = transpile(files[compositionPath].content)
       .replace('"@/features/orders/application/use-cases/_injected-operation.example.js"', JSON.stringify(moduleUrl(useCase)))
-      .replace(`"@/features/orders/infrastructure/${explicitPorts ? "adapters" : "storage"}/_in-memory-operation.example.js"`, JSON.stringify(moduleUrl(adapter)));
+      .replace(`"@/features/orders/infrastructure/${explicitPorts ? "adapters/_in-memory-operation-adapter" : "storage/_in-memory-operation"}.example.js"`, JSON.stringify(moduleUrl(adapter)));
     const module = await import(moduleUrl(composition));
 
     await expect(module.runInMemoryInjectedOperation()).resolves.toBe("injected operation");
@@ -135,7 +135,7 @@ describe("injected-operation seed example", () => {
 
   it("emits the HTTP adapter only for a selected example with backend integration and exercises its contract", async () => {
     const files = fileMap(generated({ explicitPorts: true, backendIntegration: true }));
-    const httpPath = "client/src/features/orders/infrastructure/adapters/_http-operation.example.ts";
+    const httpPath = "client/src/features/orders/infrastructure/adapters/_http-operation-adapter.example.ts";
     expect(files[httpPath]).toBeDefined();
     const publicEntry = files["client/src/features/orders/index.ts"]?.content;
     expect(publicEntry).toContain("runInMemoryInjectedOperation");
@@ -176,11 +176,11 @@ describe("injected-operation seed example", () => {
     expect(composition).toContain("export async function runHttpInjectedOperation");
     expect(composition).toContain("const adapter = createHttpOperationAdapter(request);");
     const useCaseSource = transpile(files["client/src/features/orders/application/use-cases/_injected-operation.example.ts"].content);
-    const memorySource = transpile(files["client/src/features/orders/infrastructure/adapters/_in-memory-operation.example.ts"].content);
+    const memorySource = transpile(files["client/src/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.ts"].content);
     const wiredCompositionSource = transpile(composition)
       .replace('"@/features/orders/application/use-cases/_injected-operation.example.js"', JSON.stringify(moduleUrl(useCaseSource)))
-      .replace('"@/features/orders/infrastructure/adapters/_in-memory-operation.example.js"', JSON.stringify(moduleUrl(memorySource)))
-      .replace('"@/features/orders/infrastructure/adapters/_http-operation.example.js"', JSON.stringify(moduleUrl(httpSource)));
+      .replace('"@/features/orders/infrastructure/adapters/_in-memory-operation-adapter.example.js"', JSON.stringify(moduleUrl(memorySource)))
+      .replace('"@/features/orders/infrastructure/adapters/_http-operation-adapter.example.js"', JSON.stringify(moduleUrl(httpSource)));
     const wiredComposition = await import(moduleUrl(wiredCompositionSource));
     let composedRequest;
     await wiredComposition.runHttpInjectedOperation(async (url, options) => {
@@ -204,7 +204,7 @@ describe("injected-operation seed example", () => {
     expect(files[helperPath]).toMatchObject({ technical: true, module: "transport", role: "infrastructure", contentKind: "example", exampleSet: "injected-operation" });
     expect(files[helperPath].content).toContain("export async function requestOperation");
     expect(files[helperPath].content).not.toContain("features/orders/application");
-    expect(files["client/src/features/orders/infrastructure/adapters/_http-operation.example.ts"].content)
+    expect(files["client/src/features/orders/infrastructure/adapters/_http-operation-adapter.example.ts"].content)
       .toContain(`from "${specifier}"`);
   });
 
@@ -217,7 +217,7 @@ describe("injected-operation seed example", () => {
     expect(files[helperPath].provenance.filter((entry) => entry.kind === "example").map((entry) => entry.owner).sort())
       .toEqual(["orders", "payments"]);
     for (const owner of ["orders", "payments"]) {
-      expect(files[`client/src/features/${owner}/infrastructure/adapters/_http-operation.example.ts`].content)
+      expect(files[`client/src/features/${owner}/infrastructure/adapters/_http-operation-adapter.example.ts`].content)
         .toContain('from "@/shared/http/_injected-operation-http.example.js"');
     }
   });

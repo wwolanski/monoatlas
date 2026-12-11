@@ -1,6 +1,10 @@
 import { classifyCoreDependency } from "#src/domain/architecture/core-boundary-contract.js";
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
-import { resolveServerLocation, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
+import {
+  directionalPortAdapterDependency, directionalPortAdapterDependencyIds, directionalPortAdapterRules,
+  evaluateAdapterDeclaration, portAdapterFilenameIssue, portAdapterFilenameRules, portAdapterSourceFile,
+} from "#src/domain/architecture/port-adapter-contract.js";
+import { resolveServerLocation, serverModuleBoundaryPaths, serverPathInside as inside } from "#src/domain/architecture/server-architecture.js";
 import { serverRuntimeRuleApplications, serverRuntimeRuleIds } from "#src/domain/architecture/server-runtime-contract.js";
 import { serverStorageRuleIds } from "#src/domain/architecture/server-storage-contract.js";
 import { runtimeCycles } from "#src/domain/architecture/workspace-graph.js";
@@ -14,7 +18,9 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005", ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005",
+  ...Object.values(directionalPortAdapterRules), ...Object.values(portAdapterFilenameRules).map(({ ruleId }) => ruleId),
+  ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
 
 /** Executable applications and inspection derive their activation from this one catalog. */
 export function serverRuleApplications(app) {
@@ -29,10 +35,26 @@ export function serverRuleApplications(app) {
     const publicEntry = `${unit.path}/${app.architecture.entries.public}`;
     for (const ruleId of ["API-001", "BOUNDARY-057"]) add(ruleId, [publicEntry], unit);
     if (app.architecture.modules[unit.id].portsAndAdapters) {
+      const { ports, adapters, portsIn, portsOut, adaptersIn, adaptersOut } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
       add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
-      add("BOUNDARY-040", [`${unit.path}/${app.roles.application}/ports`], unit, "ports-and-adapters");
+      add("BOUNDARY-040", [portsOut ?? ports], unit, "ports-and-adapters");
       add("BOUNDARY-041", ["api", "storage"].map((part) => `${unit.path}/${app.roles.infrastructure}/${part}`), unit, "ports-and-adapters");
-      add("API-006", [`${unit.path}/${app.roles.infrastructure}/adapters`], unit, "ports-and-adapters");
+      add("API-006", [adaptersOut ?? adapters], unit, "ports-and-adapters");
+      add(portAdapterFilenameRules["port-filename"].ruleId, [ports], unit, "ports-and-adapters", false, "ports-and-adapters");
+      add(portAdapterFilenameRules["adapter-filename"].ruleId, [adapters], unit, "ports-and-adapters", false, "ports-and-adapters");
+      if (portsIn) {
+        const scopes = {
+          "adapter-port-direction": [adaptersIn, adaptersOut],
+          "adapter-direction-isolation": [adaptersIn, adaptersOut],
+          "inbound-port-application-dependencies": [portsIn],
+          "port-direction-isolation": [portsIn, portsOut],
+          "port-adapter-direction-placement": [ports, adapters],
+          "inbound-adapter-port-declaration": [adaptersIn],
+        };
+        for (const [effectId, paths] of Object.entries(scopes)) {
+          add(directionalPortAdapterRules[effectId], paths, unit, "directional", false, "ports-and-adapters");
+        }
+      }
     }
     const storage = app.architecture.modules[unit.id].storage;
     if (storage !== undefined) entries.push({ ruleId: "SERVER-003", paths: [unit.path], activation: "module-storage",
@@ -68,6 +90,13 @@ const fastify = (name) => name === "fastify" || name?.startsWith("fastify/") || 
 const finding = (ruleId, fact, details) => ({ ruleId, path: fact.path, line: fact.line, column: fact.column, details });
 const normalizedPath = (value) => String(value ?? "").replaceAll("\\", "/").split("/").filter((part) => part && part !== ".").join("/");
 const sameUnit = (left, right) => left.unit && right.unit && left.unit.id === right.unit.id;
+function directionalLocation(location) {
+  return {
+    application: location.role === "application",
+    port: location.isPortIn ? "in" : location.isPortOut ? "out" : null,
+    adapter: location.isAdapterIn ? "in" : location.isAdapterOut ? "out" : null,
+  };
+}
 const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
 const applicationWiringRoles = new Set(["app-bootstrap", "app-assembly", "app-plugins"]);
 
@@ -143,9 +172,21 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
         if (source.role === "application" && target.role === "presentation") add("BOUNDARY-055", edge, "Application depends on presentation.");
         if (privateLayers.has(source.role) && target.role === "composition") add("BOUNDARY-013", edge, "An inner layer depends on module composition.");
         if (source.portsAndAdapters) {
-          if (source.role === "infrastructure" && target.role === "application" && !target.isPort) add("BOUNDARY-039", edge, "Infrastructure must consume its own application through declared ports.");
-          if (source.isPort && target.role === "application" && !target.isPort) add("BOUNDARY-040", edge, "A port depends on its own application implementation.");
+          const directional = source.portsAndAdaptersLayout === "directional";
+          const targetsPort = directional ? target.isPortIn || target.isPortOut : target.isPort;
+          if (source.role === "infrastructure" && target.role === "application" && !targetsPort) add("BOUNDARY-039", edge, "Infrastructure must consume its own application through declared ports.");
+          if ((directional ? source.isPortOut : source.isPort) && target.role === "application" && !targetsPort) {
+            add("BOUNDARY-040", edge, "A port depends on its own application implementation.");
+          }
           if (source.technical && target.role === "application") add("BOUNDARY-041", edge, "Technical API/storage code depends on application; implement the operation in an adapter.");
+          if (directional) {
+            const from = directionalLocation(source);
+            const to = directionalLocation(target);
+            for (const effectId of directionalPortAdapterDependencyIds) {
+              const reason = directionalPortAdapterDependency(effectId, from, to);
+              if (reason) add(directionalPortAdapterRules[effectId], edge, reason);
+            }
+          }
         }
       }
     }
@@ -186,7 +227,31 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   }
   for (const point of portsAndAdapters.adapterPoints ?? []) {
     if (!inside(app.root, point.file)) continue;
-    if (["missing", "invalid"].includes(point.status)) add("API-006", { path: point.file, ...point.location }, point.reason);
+    const source = resolveServerLocation(app, point.file);
+    if (source.portsAndAdaptersLayout !== "directional") {
+      if (["missing", "invalid"].includes(point.status)) add("API-006", { path: point.file, ...point.location }, point.reason);
+      continue;
+    }
+    if (!source.isAdapterIn && !source.isAdapterOut) continue;
+    const side = source.isAdapterIn ? "in" : "out";
+    const effectId = side === "in" ? "inbound-adapter-port-declaration" : "adapter-port-declaration";
+    const ruleId = side === "in" ? directionalPortAdapterRules[effectId] : "API-006";
+    const result = evaluateAdapterDeclaration(effectId, point, side);
+    if (result.permission === "forbidden") add(ruleId, { path: point.file, ...point.location }, result.reason);
+    if (result.permission === "unknown") unknown.push({ ruleId, path: point.file, reason: result.reason });
+  }
+  for (const path of fileSet) {
+    if (!portAdapterSourceFile(path) || tests.has(path)) continue;
+    const source = resolveServerLocation(app, path);
+    if (!source.portsAndAdapters || !source.isPort && !source.isAdapter) continue;
+    const requirement = source.isPort ? portAdapterFilenameRules["port-filename"] : portAdapterFilenameRules["adapter-filename"];
+    const filenameIssue = portAdapterFilenameIssue(path, requirement.token);
+    if (filenameIssue) add(requirement.ruleId, { path }, filenameIssue);
+    if (source.portsAndAdaptersLayout === "directional" &&
+        !source.isPortIn && !source.isPortOut && !source.isAdapterIn && !source.isAdapterOut) {
+      add(directionalPortAdapterRules["port-adapter-direction-placement"], { path },
+      "Move this file into the appropriate in or out directory.");
+    }
   }
   const nodeId = (unit) => `${app.id}:${unit.id}`;
   const cycleNodes = new Map(app.units.map((unit) => [nodeId(unit), { managed: true, owner: unit.owner }]));

@@ -80,7 +80,8 @@ function directContext(node, boundary, anchors, explicitPortPolicies, portAdapte
   return { type, role: boundary.role, ...(uiRole ? { uiRole } : {}), owner: boundary.owner, publicApi: boundary.role === "public-api",
     nodeId: boundary.nodeId, module: boundary.module, responsibility: boundary.responsibility, boundaryPath: boundary.path,
     ...(boundary.statePolicy ? { statePolicy: { ...boundary.statePolicy } } : {}),
-    ...(boundary.nodeId === "feature.ports-dir" ? { explicitPortBoundary: boundary.path } : {}),
+    ...(["feature.ports-dir", "feature.ports-in-dir", "feature.ports-out-dir"].includes(boundary.nodeId)
+      ? { explicitPortBoundary: boundary.path } : {}),
     ...(explicitPortPolicy ? { explicitPortApplicability: explicitPortPolicy.effect.applicability } : {}),
     ...(portAdapterPolicy ? { portAdapterApplicability: Object.fromEntries(Object.entries(portAdapterPolicy.effects)
       .map(([id, effect]) => [id, effect.applicability])) } : {}) };
@@ -123,7 +124,7 @@ export function resolveArchitectureImportModel({ references = [], nodes } = {}) 
     const effect = portEffects.find((entry) => entry.owner === owner && entry.definitionId === "explicit-port-dependencies");
     const infrastructure = reference.nodes.find((node) => node.owner === owner && node.nodeId === "feature.infrastructure");
     const boundaryNodes = reference.nodes.filter((node) => node.owner === owner &&
-      ["feature.infrastructure", "feature.application", "feature.ports-dir"].includes(node.nodeId));
+      ["feature.infrastructure", "feature.application", "feature.ports-dir", "feature.ports-in-dir", "feature.ports-out-dir"].includes(node.nodeId));
     return [owner, effect && infrastructure ? {
       effect: { definitionId: effect.definitionId, owner: effect.owner, applicability: effect.applicability },
       reference: { profile: reference.profile, version: reference.version, nodes: boundaryNodes },

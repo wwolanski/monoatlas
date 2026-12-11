@@ -17,8 +17,10 @@ const operations = {
   },
 };
 
-function architecture(portsAndAdapters = true) {
-  const server = createServerArchitecture({ units: ["inventory"], portsAndAdapters, modules: { inventory: { storage: "memory" } } });
+function architecture(portsAndAdapters = true, portsAndAdaptersLayout) {
+  const server = createServerArchitecture({ units: ["inventory"], portsAndAdapters, modules: { inventory: {
+    storage: "memory", ...(portsAndAdaptersLayout ? { portsAndAdaptersLayout } : {}),
+  } } });
   return {
     ...server,
     fastify: { ...createServerHttp(server), routes: [
@@ -45,7 +47,7 @@ describe("repository inventory server entries", () => {
       .toContain("interface StockReservationPort");
     expect(entryAt(entries, "apps/api/src/modules/inventory/application/stock-reservation.ts").content)
       .toContain("reserveStock(available, requested)");
-    expect(entryAt(entries, "apps/api/src/modules/inventory/infrastructure/adapters/in-memory-stock.ts").content)
+    expect(entryAt(entries, "apps/api/src/modules/inventory/infrastructure/adapters/in-memory-stock-adapter.ts").content)
       .toContain('new Map(Object.entries(initial))');
     const composition = entryAt(entries, "apps/api/src/modules/inventory/composition/fastify-plugin.ts").content;
     expect(composition).toContain('"SKU-001": 24');
@@ -68,6 +70,16 @@ describe("repository inventory server entries", () => {
       .toContain('"../application/stock-reservation-port.types.ts"');
     expect(entryAt(entries, "apps/api/src/modules/inventory/composition/fastify-plugin.ts").content)
       .toContain('../infrastructure/in-memory-stock.ts');
+  });
+
+  it("puts the stock port and adapter under directional out boundaries and updates imports", () => {
+    const entries = createInventoryServerEntries({ root: "apps/api", architecture: architecture(true, "directional"), operations });
+
+    expect(entryAt(entries, "apps/api/src/modules/inventory/application/ports/out/stock-reservation-port.types.ts")).toBeDefined();
+    expect(entryAt(entries, "apps/api/src/modules/inventory/infrastructure/adapters/out/in-memory-stock-adapter.ts").content)
+      .toContain('from "../../../application/ports/out/stock-reservation-port.types.ts"');
+    expect(entryAt(entries, "apps/api/src/modules/inventory/composition/fastify-plugin.ts").content)
+      .toContain('../infrastructure/adapters/out/in-memory-stock-adapter.ts');
   });
 
   it("preserves configured runtime handlers in the inventory module facade", () => {

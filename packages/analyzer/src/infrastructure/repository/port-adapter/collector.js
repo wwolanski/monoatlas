@@ -11,6 +11,10 @@ import { createSourceLoader, sourceLocation } from "#src/infrastructure/reposito
 import { moduleRecords, resolveExport } from "#src/infrastructure/repository/port-adapter/modules.js";
 
 const PORT_NODE = "feature.ports-dir";
+const PORT_IN_NODE = "feature.ports-in-dir";
+const PORT_OUT_NODE = "feature.ports-out-dir";
+const ADAPTER_IN_NODE = "feature.adapters-in-dir";
+const ADAPTER_OUT_NODE = "feature.adapters-out-dir";
 const BUILTIN_TYPES = new Set([
   "AbortSignal", "any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "void",
   "Array", "AsyncIterable", "Date", "Error", "Function", "Map", "Promise", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Set",
@@ -173,7 +177,7 @@ export class PortAdapterFactCollector {
     this.unknown.push({ ...location, reason, ...extra });
   }
 
-  addSymbol(owner, file, name, responsibility, declaration) {
+  addSymbol(owner, file, name, responsibility, declaration, direction = null) {
     const relative = slash(path.relative(this.root, file));
     const id = `${owner}::${relative}#${name}`;
     const module = this.loader.load(file);
@@ -181,9 +185,11 @@ export class PortAdapterFactCollector {
     const existing = this.symbols.get(id);
     if (existing) {
       if (!existing.responsibilities.includes(responsibility)) existing.responsibilities.push(responsibility);
+      if (direction && !existing.direction) existing.direction = direction;
       return existing;
     }
-    const symbol = { id, owner, file: relative, name, responsibilities: [responsibility], location };
+    const symbol = { id, owner, file: relative, name, responsibilities: [responsibility], location,
+      ...(direction ? { direction } : {}) };
     this.symbols.set(id, symbol);
     return symbol;
   }
@@ -257,6 +263,22 @@ export class PortAdapterFactCollector {
     return nodeForFile(file, this.root, this.references);
   }
 
+  portDirection(file) {
+    return this.direction(file, PORT_NODE, PORT_IN_NODE, PORT_OUT_NODE);
+  }
+
+  adapterDirection(file) {
+    return this.direction(file, "feature.adapters-dir", ADAPTER_IN_NODE, ADAPTER_OUT_NODE);
+  }
+
+  direction(file, parentNodeId, inNodeId, outNodeId) {
+    if (!this.boundary(file, parentNodeId)) return null;
+    const node = this.nodeForFile(file);
+    if (node?.nodeId === inNodeId) return "in";
+    if (node?.nodeId === outNodeId) return "out";
+    return null;
+  }
+
   isWithinBoundary(file, nodeId) {
     const boundary = this.boundary(file, nodeId);
     return Boolean(boundary && within(slash(path.relative(this.root, file)), boundary.path));
@@ -277,7 +299,8 @@ export class PortAdapterFactCollector {
     }
     const status = portDeclaration(declaration, (indexedAccess) => this.indexedAccessOperation(file, indexedAccess));
     if (status !== true) return { isPort: false, owner: node.owner, unresolved: status === null };
-    return { isPort: true, owner: boundary.owner, expected: boundary.owner === expectedOwner };
+    return { isPort: true, owner: boundary.owner, expected: boundary.owner === expectedOwner,
+      direction: this.portDirection(file) };
   }
 
   resolveTypeOrigin(module, typeName, { allowTypeArguments = false } = {}) {
@@ -604,10 +627,12 @@ export class PortAdapterFactCollector {
     if (checked.unresolved) unknown("unresolved-indexed-port-operation");
     const name = declarationName(origin.declaration) ?? origin.name;
     const node = nodeForFile(origin.file, this.root, this.references);
+    const responsibility = checked.direction === "in" ? "inbound-port" : "outbound-port";
     const symbol = checked.isPort
-      ? this.addSymbol(node?.owner ?? expectedOwner, origin.file, name, "outbound-port", origin.declaration)
+      ? this.addSymbol(node?.owner ?? expectedOwner, origin.file, name, responsibility, origin.declaration, checked.direction)
       : null;
-    targets.push({ symbol, file: origin.file, name, isPort: checked.isPort, sameOwner: checked.owner === expectedOwner });
+    targets.push({ symbol, file: origin.file, name, owner: checked.owner, direction: checked.direction,
+      isPort: checked.isPort, sameOwner: checked.owner === expectedOwner });
     if (checked.isPort && symbol) {
       const location = symbol.location;
       this.addRelation("declaration", symbol.id, symbol.id, location, "named-export-in-ports");

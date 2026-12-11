@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveInjectedOperationExamplePaths } from "#src/domain/architecture/injected-operation-example.js";
+import { authorRepositoryConfiguration, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+import { resolveQueryExamplePaths } from "#src/domain/architecture/query-example.js";
 import {
   createReferenceArchitecture,
   getArchitectureSeedPlan,
@@ -46,8 +49,8 @@ describe("ports and adapters capability", () => {
       expect.objectContaining({ nodeId: "feature.api-gateway", path: "{infrastructure}/api/gateway.ts", description: expect.stringContaining("Keep application-port implementations in the adapters boundary.") }),
     ]));
     expect(architectureDecisionCatalog.examples["injected-operation"].nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ nodeId: "feature.example.injected-operation.adapter", path: "{infrastructure}/adapters/_in-memory-operation.example.ts", module: "ports-and-adapters", responsibility: "outbound-adapter", requires: ["ports-and-adapters"] }),
-      expect.objectContaining({ nodeId: "feature.example.injected-operation.http-adapter", path: "{infrastructure}/adapters/_http-operation.example.ts", requires: ["ports-and-adapters", "backend-integration"] }),
+      expect.objectContaining({ nodeId: "feature.example.injected-operation.adapter", path: "{outboundAdapters}/_in-memory-operation-adapter.example.ts", module: "ports-and-adapters", responsibility: "outbound-adapter", requires: ["ports-and-adapters"] }),
+      expect.objectContaining({ nodeId: "feature.example.injected-operation.http-adapter", path: "{outboundAdapters}/_http-operation-adapter.example.ts", requires: ["ports-and-adapters", "backend-integration"] }),
     ]));
     expect(reference({ extensions: { "ports-and-adapters": false } }).nodes).toEqual(expect.arrayContaining([
       expect.objectContaining({ nodeId: "feature.storage-dir", role: "infrastructure", responsibility: "technical-integration" }),
@@ -60,6 +63,89 @@ describe("ports and adapters capability", () => {
       ["adapter-privacy", ["BOUNDARY-042"]],
       ["adapter-port-declaration", ["API-006"]],
     ]);
+  });
+
+  it("keeps legacy layouts flat and projects both directional roots together", () => {
+    const flat = reference({ extensions: { "ports-and-adapters": true } });
+    const flatPlan = getArchitectureSeedPlan(flat, { selection: { starters: true, examples: [], excluded: [] } });
+    expect(flat.decisionRecord.find(({ id }) => id === "ports-and-adapters-layout")).toMatchObject({ value: "flat", active: true });
+    expect(flatPlan.entries.some(({ path }) => path === "src/features/orders/application/ports/operations-port.ts")).toBe(true);
+    expect(flatPlan.entries.some(({ path }) => path === "src/features/orders/application/ports/out/.gitkeep")).toBe(false);
+
+    const architecture = { extensions: { "ports-and-adapters": true, "backend-integration": true, "server-cache": true },
+      features: { orders: { decisions: { "ports-and-adapters-layout": "directional" } } } };
+    const directional = reference(architecture);
+    const plan = getArchitectureSeedPlan(directional, { selection: { starters: true, examples: [], excluded: [] } });
+    for (const [nodeId, path] of [
+      ["feature.ports-dir", "src/features/orders/application/ports"],
+      ["feature.adapters-dir", "src/features/orders/infrastructure/adapters"],
+      ["feature.ports-in-dir", "src/features/orders/application/ports/in"],
+      ["feature.ports-out-dir", "src/features/orders/application/ports/out"],
+      ["feature.adapters-in-dir", "src/features/orders/infrastructure/adapters/in"],
+      ["feature.adapters-out-dir", "src/features/orders/infrastructure/adapters/out"],
+    ]) {
+      expect(plan.entries.find((entry) => entry.nodeId === nodeId && entry.kind === "directory")?.path).toBe(path);
+    }
+    expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/out/operations-port.ts")).toBe(true);
+    expect(plan.entries.some(({ path }) => path === "src/features/orders/application/ports/operations-port.ts")).toBe(false);
+
+    expect(resolveInjectedOperationExamplePaths(directional).paths).toMatchObject({
+      contract: "src/features/orders/application/ports/out/_injected-operation-port.types.example.ts",
+      adapter: "src/features/orders/infrastructure/adapters/out/_in-memory-operation-adapter.example.ts",
+      httpAdapter: "src/features/orders/infrastructure/adapters/out/_http-operation-adapter.example.ts",
+    });
+    expect(resolveQueryExamplePaths(directional).paths).toMatchObject({
+      port: "src/features/orders/application/ports/out/_orders-port.types.example.ts",
+      adapter: "src/features/orders/infrastructure/adapters/out/_orders-api-adapter.example.ts",
+    });
+    const examplePlan = getArchitectureSeedPlan(directional, { selection: { starters: true,
+      examples: [{ id: "injected-operation", owner: "orders" }], excluded: [] } });
+    expect(examplePlan.entries.map(({ path }) => path)).toContain("src/features/orders/application/ports/out/_injected-operation-port.types.example.ts");
+    expect(examplePlan.entries.map(({ path }) => path)).toContain("src/features/orders/infrastructure/adapters/out/_http-operation-adapter.example.ts");
+    expect(examplePlan.entries.map(({ path }) => path)).not.toContain("src/features/orders/application/ports/_injected-operation-port.types.example.ts");
+    expect(examplePlan.entries.map(({ path }) => path)).not.toContain("src/features/orders/infrastructure/adapters/_http-operation-adapter.example.ts");
+    const inventory = getArchitectureSeedPlan(directional, { selection: { starters: true,
+      examples: [{ id: "inventory-reservation", owner: "orders" }], excluded: [] } });
+    const portPath = "src/features/orders/application/ports/out/_stock-reservation-port.types.example.ts";
+    expect(inventory.entries.map(({ path }) => path)).toContain(portPath);
+    const adapter = inventory.entries.find(({ nodeId }) => nodeId === "feature.example.inventory-reservation.adapter");
+    expect(adapter?.path).toBe("src/features/orders/infrastructure/adapters/out/_memory-stock-reservation-adapter.example.ts");
+    expect(adapter?.content).toContain("@/features/orders/application/ports/out/_stock-reservation-port.types.example.js");
+  });
+
+  it("projects legacy authored client configurations as flat when enabled and null when inactive", () => {
+    const authored = authorRepositoryConfiguration(explicitFixtureConfig());
+    const client = authored.applications.client.architecture;
+    delete client.decisions["ports-and-adapters-layout"];
+    delete client.features.orders.decisions["ports-and-adapters-layout"];
+
+    client.extensions["ports-and-adapters"] = true;
+    client.features.orders.extensions["ports-and-adapters"] = true;
+    expect(validateAuthoredArchitecture(authored)).toEqual([]);
+    let projected = projectRepositoryArchitecture(authored).applications.client.architecture;
+    expect(projected.decisions["ports-and-adapters-layout"]).toBe("flat");
+    expect(projected.features.orders.decisions["ports-and-adapters-layout"]).toBe("flat");
+
+    client.decisions["ports-and-adapters-layout"] = "directional";
+    delete client.features.orders.decisions["ports-and-adapters-layout"];
+    projected = projectRepositoryArchitecture(authored).applications.client.architecture;
+    expect(projected.features.orders.decisions["ports-and-adapters-layout"]).toBe("directional");
+    expect(authorRepositoryConfiguration(authored).applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"])
+      .toBe("directional");
+
+    client.extensions["ports-and-adapters"] = false;
+    client.features.orders.extensions["ports-and-adapters"] = false;
+    delete client.decisions["ports-and-adapters-layout"];
+    delete client.features.orders.decisions["ports-and-adapters-layout"];
+    projected = projectRepositoryArchitecture(authored).applications.client.architecture;
+    expect(projected.decisions["ports-and-adapters-layout"]).toBeNull();
+    expect(projected.features.orders.decisions["ports-and-adapters-layout"]).toBeNull();
+
+    const exported = authorRepositoryConfiguration(authored);
+    expect(exported.applications.client.architecture.decisions["ports-and-adapters-layout"]).toBeNull();
+    expect(exported.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"]).toBeNull();
+    expect(() => reference({ features: { orders: { extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": null } } } })).toThrow(/cannot be null while the decision is active/);
   });
 
   it("rejects the replaced explicit-ports key with a direct configuration update instruction", () => {

@@ -27,7 +27,7 @@ export function UnitLocations({ units, onSelect }: { units: readonly RepositoryB
 }
 
 function applicationRuntimeLocations(app: RepositoryModelReference["applications"][number] | undefined,
-  choice: "fastify" | "schedule" | "workers" | "portsAndAdapters"): { label: string; path: string }[] {
+  choice: "fastify" | "schedule" | "workers" | "portsAndAdapters" | "ports-and-adapters-layout"): { label: string; path: string }[] {
   const architecture = app?.server?.architecture;
   if (!architecture || !app) return [];
   const inWorkspace = (file: string): string => app.root === "." ? file : `${app.root}/${file}`;
@@ -67,13 +67,15 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
   }
   if (options?.apiVersion === "repoatlas.server-architecture-options/v1" && options.options.choices.length) {
     const unit = app?.units.find(({ id }) => id === inspection.unitId);
-    const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path))
+    const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path)).filter((path) => path !== null)
       .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];
     return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => {
       const runtimeId = choice.id === "http" ? "fastify" : choice.id === "ports-and-adapters" ? "portsAndAdapters" : choice.id;
       const locations = unit ? paths : choice.current ? applicationRuntimeLocations(app, runtimeId) : [];
+      const selected = typeof choice.current === "boolean" ? choice.current ? "Enabled" : "Disabled"
+        : choice.current === null ? "Unavailable" : choice.current === "directional" ? "Directional" : "Flat";
       return <section key={choice.id} className={cx("node-choice")}>
-        <h3>{choice.label}</h3><strong>{choice.current ? "Enabled" : "Disabled"}</strong>
+        <h3>{choice.label}</h3><strong>{selected}</strong>
         <p>{choice.options.find(({ value }) => value === choice.current)?.description}</p>
         <span className={cx("choice-source")}>{unit ? `Module · ${inspection.unitId}` : `Application · ${app?.root ?? inspection.path}`}</span>
         {locations.length > 0 && <LocationLinks locations={locations} onSelect={onSelect} />}

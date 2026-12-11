@@ -133,6 +133,27 @@ describe("server seed project renderer", () => {
     expect(fileAt(project, "server/README.md")).toBeDefined();
   });
 
+  it("generates both directional boundaries together and persists their module choice", () => {
+    const project = createServerSeedProject(createServerSeedDesign({
+      units: ["orders"],
+      example: true,
+      modules: { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } },
+    }));
+    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    const module = config.applications.api.architecture.modules.orders;
+
+    expect(module.extensions["ports-and-adapters"]).toBe(true);
+    expect(module.decisions["ports-and-adapters-layout"]).toBe("directional");
+    expect(contentAt(project, "server/src/modules/orders/application/ports/out/example-repository-port.ts")).toContain("ExampleRepository");
+    expect(contentAt(project, "server/src/modules/orders/infrastructure/adapters/out/in-memory-example-repository-adapter.ts"))
+      .toContain("InMemoryExampleRepository");
+    expect(project.entries.find((entry) => entry.path === "server/src/modules/orders/application/ports")?.kind).toBe("directory");
+    expect(project.entries.find((entry) => entry.path === "server/src/modules/orders/infrastructure/adapters")?.kind).toBe("directory");
+    expect(project.entries.find((entry) => entry.path === "server/src/modules/orders/application/ports/in")?.kind).toBe("directory");
+    expect(project.entries.find((entry) => entry.path === "server/src/modules/orders/infrastructure/adapters/in")?.kind).toBe("directory");
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+  });
+
   it("keeps valid module facades for hyphenated module IDs", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["stock-items"], starters: false }));
 
@@ -164,8 +185,8 @@ describe("server seed project renderer", () => {
     expect(fileAt(project, "server/src/modules/catalog/domain/README.md")).toBeUndefined();
     expect(fileAt(project, "server/src/modules/catalog/index.ts").contentKind).toBe("base");
     expect(contentAt(project, "server/src/modules/catalog/application/create-example.ts")).toContain("createExampleUseCase");
-    expect(contentAt(project, "server/src/modules/catalog/application/ports/example-repository.ts")).toContain("interface ExampleRepository");
-    expect(contentAt(project, "server/src/modules/catalog/infrastructure/adapters/in-memory-example-repository.ts")).toContain("InMemoryExampleRepository");
+    expect(contentAt(project, "server/src/modules/catalog/application/ports/example-repository-port.ts")).toContain("interface ExampleRepository");
+    expect(contentAt(project, "server/src/modules/catalog/infrastructure/adapters/in-memory-example-repository-adapter.ts")).toContain("InMemoryExampleRepository");
     expect(contentAt(project, "server/src/modules/catalog/composition/fastify-plugin.ts")).toContain("createExampleRoutePlugin");
     expect(contentAt(project, "server/src/modules/catalog/presentation/http/example-route.ts")).toContain("as const");
   });
@@ -194,6 +215,9 @@ describe("server seed project renderer", () => {
     expect(() => createServerSeedDesign({ units: ["orders"], example: null })).toThrow(/example must be a boolean/);
     expect(() => createServerSeedDesign({ example: true })).toThrow(/requires at least one declared unit/);
     expect(() => createServerSeedDesign({ units: ["orders"], example: true, http: false })).toThrow(/example requires HTTP/);
+    expect(() => createServerSeedDesign({ units: ["orders"], modules: {
+      orders: { portsAndAdapters: false, portsAndAdaptersLayout: "directional" },
+    } })).toThrow(/requires portsAndAdapters to be enabled/);
 
     const incomplete = { ...createServerSeedDesign(), root: undefined };
     expect(() => createServerSeedProject(incomplete)).toThrow(/server seed design.root/);

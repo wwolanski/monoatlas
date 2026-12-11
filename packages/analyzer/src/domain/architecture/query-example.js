@@ -17,6 +17,11 @@ export function resolveQueryExamplePaths(reference) {
     throw new TypeError(`TanStack Query example does not support API operation layout "${apiLayout}".`);
   }
   const portsAndAdapters = reference.extensionRecord.some((entry) => entry.id === "ports-and-adapters" && entry.enabled);
+  const adapterLayout = reference.decisionRecord.find((entry) => entry.id === "ports-and-adapters-layout")?.value ?? "flat";
+  const directional = portsAndAdapters && adapterLayout === "directional";
+  if (!new Set(["flat", "directional"]).has(adapterLayout)) {
+    throw new TypeError(`TanStack Query example does not support ports-and-adapters layout "${adapterLayout}".`);
+  }
   const readUseCases = requiredDirectory(reference,
     operationLayout === "read-write"
       ? "feature.use-case-organization.read-write.application-read"
@@ -25,13 +30,19 @@ export function resolveQueryExamplePaths(reference) {
   const writeUseCases = operationLayout === "read-write"
     ? requiredDirectory(reference, "feature.use-case-organization.read-write.application-write", "write use-case")
     : readUseCases;
-  const ports = portsAndAdapters ? requiredDirectory(reference, "feature.ports-dir", "application ports") : null;
+  const ports = portsAndAdapters
+    ? requiredDirectory(reference, directional ? "feature.ports-out-dir" : "feature.ports-dir", "application ports")
+    : null;
   const applicationPorts = ports ?? readUseCases;
   const api = requiredDirectory(reference, "feature.backend-integration.infrastructure.api", "technical API");
   const cache = requiredDirectory(reference, "feature.server-cache.infrastructure.api.cache", "Query Core cache");
   const composition = requiredDirectory(reference, "feature.composition", "composition");
   const ui = requiredDirectory(reference, "feature.ui-components", "UI components");
-  const adapters = portsAndAdapters ? requiredDirectory(reference, "feature.adapters-dir", "outbound adapters") : api;
+  const adapters = portsAndAdapters
+    ? requiredDirectory(reference, directional ? "feature.adapters-out-dir" : "feature.adapters-dir", "outbound adapters")
+    : api;
+  const portName = portsAndAdapters ? "orders-port.types" : "orders.types";
+  const adapterName = portsAndAdapters ? "orders-api-adapter" : "orders-api";
   const apiRead = apiLayout === "read-write" ? `${api.path}/read` : api.path;
   const apiWrite = apiLayout === "read-write" ? `${api.path}/write` : api.path;
   const dto = reference.nodes.find((entry) => entry.nodeId === "feature.api-contracts.dto.api-dto" && entry.kind === "directory") ?? api;
@@ -42,13 +53,13 @@ export function resolveQueryExamplePaths(reference) {
     portsAndAdapters,
     directories: { applicationPorts, readUseCases, writeUseCases, api, adapters, cache, composition, ui, dto },
     paths: {
-      port: filename(applicationPorts, "orders.types"),
+      port: filename(applicationPorts, portName),
       listUseCase: filename(readUseCases, "list-orders"),
       changeUseCase: filename(writeUseCases, "change-order-status"),
       listApi: filename({ path: apiRead }, "list-orders-api"),
       changeApi: filename({ path: apiWrite }, "change-order-status-api"),
       apiDto: filename(dto, "orders.types"),
-      adapter: filename(adapters, "orders-api"),
+      adapter: filename(adapters, adapterName),
       cacheQueries: filename(cache, "orders-queries"),
       queryOptions: filename(composition, "orders-query-options"),
       featureComponent: `${composition.path}/_orders-feature.example.tsx`,

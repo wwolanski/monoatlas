@@ -119,9 +119,14 @@ export const planRequestTopics = {
     notes: ["Specify one transition per request. Ports changes target a feature. Global styles target the application."],
   },
   "configure-ports-and-adapters": {
-    summary: "Change the ports and adapters boundary for a React feature.",
-    examples: [{ ...orders, extensions: { "ports-and-adapters": true } }],
-    notes: ["Set ports-and-adapters to false to plan a transition away from explicit ports. Review adapter and import tasks."],
+    summary: "Change the ports and adapters boundary or layout for a React feature.",
+    examples: [
+      { ...orders, extensions: { "ports-and-adapters": true } },
+      { ...orders, decisions: { "ports-and-adapters-layout": "directional" } },
+      { ...orders, extensions: { "ports-and-adapters": true }, decisions: { "ports-and-adapters-layout": "directional" } },
+    ],
+    notes: ["The layout choice changes both application/ports and infrastructure/adapters together. Existing configurations without the choice use flat layout.",
+      "Set ports-and-adapters to false to plan a transition away from explicit ports. Review the manual source-location and import tasks."],
   },
   "configure-tests": {
     summary: "Declare testing choices for an application.",

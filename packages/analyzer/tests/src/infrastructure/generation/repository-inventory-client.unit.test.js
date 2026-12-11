@@ -28,7 +28,7 @@ describe("repository inventory client entries", () => {
   it("keeps proxy requests relative to the Vite development server", () => {
     const generated = generate("proxy");
     const transport = generated.find(({ path }) => path.endsWith("/http/client.ts"));
-    const adapter = generated.find(({ path }) => path.endsWith("_http-stock-reservation.example.ts"));
+    const adapter = generated.find(({ path }) => path.endsWith("_http-stock-reservation-adapter.example.ts"));
 
     expect(transport.content).toContain("const url = path;");
     expect(transport.content).not.toContain("VITE_API_URL");

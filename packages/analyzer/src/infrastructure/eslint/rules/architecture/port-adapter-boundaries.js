@@ -1,6 +1,9 @@
 import path from "node:path";
 
-import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
+import {
+  directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
+  portAdapterFilenameRules, portAdapterSourceFile,
+} from "#src/domain/architecture/port-adapter-contract.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { beginRuleObservation } from "#src/infrastructure/eslint/execution-observation.js";
 import { stateContext } from "#src/infrastructure/eslint/rules/architecture/state-context.js";
@@ -16,10 +19,8 @@ const requirements = Object.freeze({
   "port-application-dependencies": { ruleId: "BOUNDARY-040", sourceRoles: ["application"] },
   "technical-application-dependencies": { ruleId: "BOUNDARY-041", sourceRoles: ["infrastructure"] },
   "adapter-privacy": { ruleId: "BOUNDARY-042" },
+  ...Object.fromEntries(directionalPortAdapterDependencyIds.map((id) => [id, { ruleId: directionalPortAdapterRules[id] }])),
 });
-
-const within = (candidate, boundary) => typeof candidate === "string" && Boolean(boundary) &&
-  (candidate === boundary.path || candidate.startsWith(`${boundary.path}/`));
 
 function repositoryPath(target, state) {
   const repositoryRoot = path.resolve(state.cwd, state.settings.root ?? ".");
@@ -55,11 +56,13 @@ function dependencyRule(effectId) {
       const active = configuredEffects(state.effectMetadata, effectId, ruleId)
         .filter((effect) => effect.applicability === "applicable");
       if (!active.length) return {};
+      const sourcePath = repositoryPath(state.filename, state);
+      if (!sourcePath) return {};
       if (effectId !== "adapter-privacy" && active.every((effect) =>
         evaluatePortAdapterEffect(effect, {
           reference: state.reference,
           node: state.node,
-          path: state.node.path,
+          path: sourcePath,
           facts: {},
         }).permission === "out-of-scope")) return {};
 
@@ -91,7 +94,7 @@ function dependencyRule(effectId) {
         if (active.some((effect) => evaluatePortAdapterEffect(effect, {
           reference: state.reference,
           node: state.node,
-          path: state.node.path,
+          path: sourcePath,
           facts,
         }).permission === "forbidden")) {
           context.report({ node: source, messageId: "violation" });
@@ -123,9 +126,7 @@ function sourceLocation(location) {
   return null;
 }
 
-function adapterPointRule() {
-  const ruleId = "API-006";
-  const effectId = "adapter-port-declaration";
+function adapterPointRule(effectId, ruleId) {
   const definition = Object.values(lintMessageRegistry.architecture).find((entry) => entry.code === ruleId);
   return {
     meta: {
@@ -137,13 +138,12 @@ function adapterPointRule() {
     create(context) {
       const state = stateContext(context);
       if (!state?.node || state.node.role !== "infrastructure") return {};
-      const adapterBoundary = state.reference.nodes.find((node) =>
-        node.owner === state.node.owner && node.nodeId === "feature.adapters-dir");
-      const repositoryRoot = path.resolve(state.cwd, state.settings.root ?? ".");
-      const relativeFilename = path.relative(repositoryRoot, state.filename).split(path.sep).join("/");
-      if (!adapterBoundary || !within(relativeFilename, adapterBoundary)) return {};
+      const relativeFilename = repositoryPath(state.filename, state);
+      if (!relativeFilename) return {};
       const active = configuredEffects(state.effectMetadata, effectId, ruleId)
-        .filter((effect) => effect.applicability === "applicable");
+        .filter((effect) => effect.applicability === "applicable" && evaluatePortAdapterEffect(effect, {
+          reference: state.reference, node: state.node, path: relativeFilename,
+        }).permission !== "out-of-scope");
       if (!active.length) return {};
 
       const observation = beginRuleObservation(context, { ruleId, executor: definition.executors[0] });
@@ -167,13 +167,16 @@ function adapterPointRule() {
           observation.uncertain(point.reason ?? `The exported adapter point ${point.name} could not be resolved.`);
           continue;
         }
-        const evaluation = active.map((effect) => evaluatePortAdapterEffect(effect, {
+        const evaluations = active.map((effect) => evaluatePortAdapterEffect(effect, {
           reference: state.reference,
           node: state.node,
           path: relativeFilename,
           facts: { adapterPoint: point },
-        })).find((entry) => entry.permission === "forbidden");
-        if (!evaluation) continue;
+        }));
+        for (const evaluation of evaluations.filter((entry) => entry.permission === "unknown")) {
+          observation.uncertain(evaluation.reason);
+        }
+        if (!evaluations.some((entry) => entry.permission === "forbidden")) continue;
         const loc = sourceLocation(point.location);
         context.report({ ...(loc ? { loc } : { node: context.sourceCode.ast }), messageId: "violation", data: { name: point.name } });
       }
@@ -183,9 +186,43 @@ function adapterPointRule() {
   };
 }
 
+function portAdapterPlacementRule(effectId, ruleId) {
+  const definition = Object.values(lintMessageRegistry.architecture).find((entry) => entry.code === ruleId);
+  return {
+    meta: {
+      type: "problem",
+      schema: [],
+      docs: { description: definition.summary },
+      messages: { violation: definition.message },
+    },
+    create(context) {
+      const state = stateContext(context);
+      if (!state?.node || !portAdapterSourceFile(state.filename)) return {};
+      const relativeFilename = repositoryPath(state.filename, state);
+      const evaluations = configuredEffects(state.effectMetadata, effectId, ruleId)
+        .filter((effect) => effect.applicability === "applicable")
+        .map((effect) => evaluatePortAdapterEffect(effect, {
+          reference: state.reference, node: state.node, path: relativeFilename, facts: { sourceFile: true },
+        }));
+      if (evaluations.every(({ permission }) => permission === "out-of-scope")) return {};
+      const observation = beginRuleObservation(context, { ruleId, executor: definition.executors[0] });
+      return {
+        Program(node) {
+          if (evaluations.some(({ permission }) => permission === "forbidden")) context.report({ node, messageId: "violation" });
+        },
+        "Program:exit": () => observation.complete(),
+      };
+    },
+  };
+}
+
 export const portAdapterBoundaryRules = Object.freeze({
   "port-application-dependencies": dependencyRule("port-application-dependencies"),
   "technical-application-dependencies": dependencyRule("technical-application-dependencies"),
   "adapter-privacy": dependencyRule("adapter-privacy"),
-  "adapter-port-declaration": adapterPointRule(),
+  "adapter-port-declaration": adapterPointRule("adapter-port-declaration", "API-006"),
+  ...Object.fromEntries(directionalPortAdapterDependencyIds.map((id) => [id, dependencyRule(id)])),
+  "port-adapter-direction-placement": portAdapterPlacementRule("port-adapter-direction-placement", "STRUCTURE-008"),
+  "inbound-adapter-port-declaration": adapterPointRule("inbound-adapter-port-declaration", "API-010"),
+  ...Object.fromEntries(Object.entries(portAdapterFilenameRules).map(([id, { ruleId }]) => [id, portAdapterPlacementRule(id, ruleId)])),
 });

@@ -26,7 +26,7 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
   readonly decisions: Readonly<Record<string, never>>;
   readonly modules: Readonly<Record<string, {
     readonly extensions: { readonly "ports-and-adapters": boolean };
-    readonly decisions: { readonly storage?: "memory" | "postgres" };
+    readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional" };
   }>>;
 }
 

@@ -1,7 +1,9 @@
 import { evaluateExplicitPortDependencyEffect } from "#src/domain/architecture/explicit-port-contract.js";
 import { evaluateFeatureImportPolicy } from "#src/domain/architecture/feature-import-policy.js";
 import { createImportBoundaryEvaluator } from "#src/domain/architecture/import-boundary-policies.js";
-import { evaluatePortAdapterEffect } from "#src/domain/architecture/port-adapter-contract.js";
+import {
+  directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
+} from "#src/domain/architecture/port-adapter-contract.js";
 import { modelDependencyForbidden } from "#src/domain/architecture/ui-model-contract.js";
 
 const unique = (values) => [...new Set(values)];
@@ -15,6 +17,7 @@ const portAdapterRuleIds = Object.freeze({
   "port-application-dependencies": "BOUNDARY-040",
   "technical-application-dependencies": "BOUNDARY-041",
   "adapter-privacy": "BOUNDARY-042",
+  ...Object.fromEntries(directionalPortAdapterDependencyIds.map((id) => [id, directionalPortAdapterRules[id]])),
 });
 
 function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy, portAdapterPolicy) {
@@ -41,7 +44,7 @@ function evaluatePair(from, to, targetPath, evaluate, explicitPortPolicy, portAd
         reference: portAdapterPolicy.reference,
         node: sourceNode,
         path: from.boundaryPath ?? sourceNode.path,
-        facts: { targetPath },
+        facts: { targetPath: to.boundaryPath ?? targetPath },
       }) };
     }) : [];
   const portAdapterForbidden = portAdapterResults.filter(({ evaluation }) => evaluation.permission === "forbidden")

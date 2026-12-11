@@ -82,6 +82,48 @@ describe("server role boundary contract", () => {
     expect(codes(edges, false)).not.toEqual(expect.arrayContaining(["BOUNDARY-039", "BOUNDARY-041", "BOUNDARY-042"]));
     expect(serverRuleApplications(fixture(false).app).some(({ ruleId }) => ruleId === "API-006")).toBe(false);
   });
+  it("checks directional module dependencies and source placement without changing a sibling's flat contract", () => {
+    const { config } = fixture();
+    config.applications.api.architecture.modules.orders.portsAndAdaptersLayout = "directional";
+    const application = resolveRepositoryModel(config).applications[0];
+    const edges = [
+      edge("orders/infrastructure/adapters/in/console", "orders/application/ports/in/place-order"),
+      edge("orders/infrastructure/adapters/in/wrong-port", "orders/application/ports/out/repository"),
+      edge("orders/infrastructure/adapters/in/wrong-adapter", "orders/infrastructure/adapters/out/database"),
+      edge("orders/application/ports/in/wrong-implementation", "orders/application/place-order"),
+      edge("orders/application/ports/out/wrong-port", "orders/application/ports/in/place-order"),
+      edge("billing/infrastructure/adapters/in/console", "billing/application/ports/out/repository"),
+    ];
+    const unclassified = file("orders/application/ports/legacy-port");
+    const flat = file("billing/application/ports/existing-port");
+    const { findings } = evaluateServerArchitecture({ application, graph: { edges }, files: [unclassified, flat] });
+    expect(findings.map(({ path, ruleId }) => [path, ruleId])).toEqual([
+      [edges[1].path, "BOUNDARY-059"], [edges[2].path, "BOUNDARY-060"],
+      [edges[3].path, "BOUNDARY-061"], [edges[4].path, "BOUNDARY-062"],
+      [unclassified, "STRUCTURE-008"],
+    ]);
+    expect(serverRuleApplications(application).filter(({ ruleId }) => ruleId === "API-010"))
+      .toMatchObject([{ paths: [`${root}/orders/infrastructure/adapters/in`],
+        repositoryScope: { unitId: "orders" } }]);
+  });
+  it("checks source filenames in flat and directional boundaries only for opted-in modules", () => {
+    const { config } = fixture();
+    config.applications.api.architecture.modules.orders.portsAndAdaptersLayout = "directional";
+    config.applications.api.architecture.modules.billing = { portsAndAdapters: false };
+    const application = resolveRepositoryModel(config).applications[0];
+    const badPort = file("orders/application/ports/in/nested/place-order");
+    const badAdapter = file("orders/infrastructure/adapters/out/postgres");
+    const goodPort = file("orders/application/ports/in/place-order-port.types");
+    const goodAdapter = file("orders/infrastructure/adapters/out/postgres-adapter");
+    const unselected = file("billing/application/ports/existing");
+    const files = [badPort, badAdapter, goodPort, goodAdapter, unselected];
+    const findings = evaluateServerArchitecture({ application, graph: { edges: [] }, files }).findings;
+    expect(findings.map(({ path, ruleId }) => [path, ruleId])).toEqual([
+      [badPort, "STRUCTURE-009"], [badAdapter, "STRUCTURE-010"],
+    ]);
+    expect(evaluateServerArchitecture({ application: fixture().app, graph: { edges: [] },
+      files: [unselected] }).findings).toMatchObject([{ path: unselected, ruleId: "STRUCTURE-009" }]);
+  });
   it("activates module cycle checking only when distinct modules can form a cycle", () => {
     for (const units of [[], ["orders"]]) {
       expect(serverRuleApplications(fixture(true, units).app).some(({ ruleId }) => ruleId === "DEPS-005")).toBe(false);

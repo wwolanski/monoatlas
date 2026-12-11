@@ -38,13 +38,15 @@ file("client/modules/orders/infrastructure/cache/client.ts", "export const clien
 function lint(code, {
   location = "client/modules/orders/infrastructure/storage/client.ts",
   enabled = true,
+  layout = "flat",
   profile = true,
   control,
   raw = false,
 } = {}) {
   const filename = file(location, code);
   const architecture = profile
-    ? { version: 2, extensions: { "ports-and-adapters": enabled, "backend-integration": true, "server-cache": true } }
+    ? { version: 2, extensions: { "ports-and-adapters": enabled, "backend-integration": true, "server-cache": true },
+      ...(enabled ? { decisions: { "ports-and-adapters-layout": layout } } : {}) }
     : null;
   const config = [{
     files: ["**/*.{js,ts,tsx}"],
@@ -199,6 +201,18 @@ describe("ports-and-adapters dependency rules", () => {
       location: "client/modules/orders/infrastructure/adapters/memory.ts",
       source: "export function createAdapter() { return {}; }\n",
     },
+    {
+      code: "STRUCTURE-009",
+      localRule: "local/port-filename",
+      location: "client/modules/orders/application/ports/nested/repository.types.ts",
+      source: "export type Repository = () => string;\n",
+    },
+    {
+      code: "STRUCTURE-010",
+      localRule: "local/adapter-filename",
+      location: "client/modules/orders/infrastructure/adapters/nested/memory.ts",
+      source: "export const version = 1;\n",
+    },
   ])("applies controls, severity, exceptions and activation independently for $code", ({ code, localRule, location, source }) => {
     expect(lint(source, { location })).toContain(localRule);
     expect(lint(source, { location, control: { code, value: { enabled: true, severity: "warning" } }, raw: true })
@@ -209,6 +223,19 @@ describe("ports-and-adapters dependency rules", () => {
     } } })).not.toContain(localRule);
     expect(lint(source, { location, enabled: false })).not.toContain(localRule);
     expect(lint(source, { location, profile: false })).not.toContain(localRule);
+  });
+
+  it("checks names recursively in directional folders", () => {
+    const source = "export type PlaceOrder = () => string;";
+    expect(lint(source, { layout: "directional",
+      location: "client/modules/orders/application/ports/in/nested/place-order.types.ts" }))
+      .toEqual(["local/port-filename"]);
+    expect(lint(source, { layout: "directional",
+      location: "client/modules/orders/application/ports/in/nested/place-order-port.types.ts" }))
+      .toEqual([]);
+    expect(lint("export const version = 1;", { layout: "directional",
+      location: "client/modules/orders/infrastructure/adapters/out/nested/memory-adapter.ts" }))
+      .toEqual([]);
   });
 
   it("checks technical API dependencies while excluding cache and classified test access to adapters", () => {

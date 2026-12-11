@@ -27,6 +27,25 @@ const packageProperties = packages.additionalProperties.properties;
 const serverProperties = serverArchitectureSchema.properties;
 const clientProperties = architectureConfigSchema.properties;
 const packagePolicy = packageProperties.policy.properties;
+const layoutDecisionId = "ports-and-adapters-layout";
+
+const clientFeaturePattern = clientProperties.features.patternProperties["^[a-zA-Z][a-zA-Z0-9_-]*$"];
+const clientFeatures = {
+  ...clientProperties.features,
+  patternProperties: {
+    ...clientProperties.features.patternProperties,
+    "^[a-zA-Z][a-zA-Z0-9_-]*$": {
+      ...clientFeaturePattern,
+      properties: {
+        ...clientFeaturePattern.properties,
+        decisions: {
+          ...clientFeaturePattern.properties.decisions,
+          required: clientFeaturePattern.properties.decisions.required.filter((id) => id !== layoutDecisionId),
+        },
+      },
+    },
+  },
+};
 
 const httpFields = select(fastifyConfigSchema.properties, fastifyConfigSchema.required.filter((key) => key !== "options"));
 const serverHttp = object({ ...httpFields, engine: { const: "fastify" }, decisions: object({
@@ -35,12 +54,14 @@ const serverHttp = object({ ...httpFields, engine: { const: "fastify" }, decisio
 serverHttp.properties.routeCoverage = fastifyConfigSchema.properties.routeCoverage;
 
 const clientOwner = object({ ...select(clientProperties, ["profile", "version", "blueprint", "layers", "extensions"]),
-  decisions: object({ ...clientProperties.decisions.properties, transport: applicationProperties.transport }, clientProperties.decisions.required),
-  features: clientProperties.features,
+  decisions: object({ ...clientProperties.decisions.properties, transport: applicationProperties.transport },
+    clientProperties.decisions.required.filter((id) => id !== layoutDecisionId)),
+  features: clientFeatures,
 });
 
 const serverUnit = object({ extensions: object({ "ports-and-adapters": serverProperties.modules.additionalProperties.properties.portsAndAdapters }),
-  decisions: object({ storage: serverProperties.modules.additionalProperties.properties.storage }, []) });
+  decisions: object({ storage: serverProperties.modules.additionalProperties.properties.storage,
+    "ports-and-adapters-layout": serverProperties.modules.additionalProperties.properties.portsAndAdaptersLayout }, []) });
 const { units: moduleDirectorySchema, ...serverDirectorySchemas } = serverProperties.directories.properties;
 const serverOwner = object({ ...select(serverProperties, ["profile", "version", "layers", "entries"]),
   directories: object({ ...serverDirectorySchemas, modules: moduleDirectorySchema }),
@@ -93,8 +114,11 @@ function authoredApplication({ architecture, transport, ...application }) {
   }
   const { fastify, logging, schedule, workers, modules, directories, ...owner } = architecture;
   const { units: moduleDirectory, ...otherDirectories } = directories;
-  const authoredModules = Object.fromEntries(Object.entries(modules).map(([id, { portsAndAdapters, storage }]) => [id,
-    { extensions: { "ports-and-adapters": portsAndAdapters }, decisions: storage === undefined ? {} : { storage } }]));
+  const authoredModules = Object.fromEntries(Object.entries(modules).map(([id, { portsAndAdapters, portsAndAdaptersLayout, storage }]) => [id,
+    { extensions: { "ports-and-adapters": portsAndAdapters }, decisions: {
+      ...(storage === undefined ? {} : { storage }),
+      ...(portsAndAdaptersLayout === undefined ? {} : { "ports-and-adapters-layout": portsAndAdaptersLayout }),
+    } }]));
   return { ...application, architecture: { ...owner, directories: { ...otherDirectories, modules: moduleDirectory }, modules: authoredModules, decisions: {},
     extensions: { http: fastify ? authoredHttpArchitecture(fastify) : null, logging: logging ?? null, schedule: schedule ?? null, workers: workers ?? null } } };
 }
@@ -102,8 +126,22 @@ function authoredApplication({ architecture, transport, ...application }) {
 function projectApplication({ architecture, ...application }) {
   if (application.profile.id === "react-client") {
     const { transport, ...decisions } = architecture.decisions;
+    if (!Object.hasOwn(decisions, layoutDecisionId)) {
+      decisions[layoutDecisionId] = architecture.extensions["ports-and-adapters"] ? "flat" : null;
+    }
+    const features = Object.fromEntries(Object.entries(architecture.features).map(([name, feature]) => {
+      const { extensions, ...definition } = feature;
+      const featureDecisions = { ...definition.decisions };
+      if (!Object.hasOwn(featureDecisions, layoutDecisionId)) {
+        const enabled = extensions["ports-and-adapters"] ?? architecture.extensions["ports-and-adapters"];
+        const inheritedLayout = architecture.extensions["ports-and-adapters"]
+          ? decisions[layoutDecisionId] : null;
+        featureDecisions[layoutDecisionId] = enabled ? inheritedLayout ?? "flat" : null;
+      }
+      return [name, { ...definition, extensions, decisions: featureDecisions }];
+    }));
     return { ...application, units: Object.keys(architecture.features).sort(), ...(transport ? { transport } : {}),
-      architecture: { ...architecture, decisions } };
+      architecture: { ...architecture, decisions, features } };
   }
   const { modules: authoredModules, extensions, directories, ...owner } = architecture;
   delete owner.decisions;
@@ -111,7 +149,10 @@ function projectApplication({ architecture, ...application }) {
   const runtime = project(Object.fromEntries(Object.entries(extensions).map(([id, value]) => [id,
     id === "http" && value !== null ? projectHttpArchitecture(value) : value])), serverExtensionKeys);
   const modules = Object.fromEntries(Object.entries(authoredModules).map(([id, module]) => [id,
-    { portsAndAdapters: module.extensions["ports-and-adapters"], ...module.decisions }]));
+    { portsAndAdapters: module.extensions["ports-and-adapters"],
+      ...(module.decisions.storage === undefined ? {} : { storage: module.decisions.storage }),
+      ...(module.decisions["ports-and-adapters-layout"] === undefined ? {} : { portsAndAdaptersLayout: module.decisions["ports-and-adapters-layout"] }),
+    }]));
   return { ...application, units: Object.keys(modules).sort(),
     architecture: { ...owner, directories: { ...otherDirectories, units: moduleDirectory }, modules,
       ...Object.fromEntries(Object.entries(runtime).filter(([, value]) => value !== null)) } };
@@ -147,7 +188,26 @@ function mapOwners(entries, convert) {
 
 /** Use this at persistence boundaries; analysis consumes profile projections of the same choices. */
 export function authorRepositoryConfiguration(config) {
-  if (hasAuthoredArchitecture(config)) return structuredClone(config);
+  if (hasAuthoredArchitecture(config)) {
+    const authored = structuredClone(config);
+    for (const application of Object.values(authored.applications ?? {})) {
+      if (application.profile?.id !== "react-client" || !application.architecture) continue;
+      const { architecture } = application;
+      if (architecture.decisions && typeof architecture.decisions === "object" && !Array.isArray(architecture.decisions) &&
+          !Object.hasOwn(architecture.decisions, layoutDecisionId)) {
+        architecture.decisions[layoutDecisionId] = architecture.extensions?.["ports-and-adapters"] ? "flat" : null;
+      }
+      const inheritedLayout = architecture.extensions?.["ports-and-adapters"]
+        ? architecture.decisions?.[layoutDecisionId] : null;
+      for (const feature of Object.values(architecture.features ?? {})) {
+        if (!feature.decisions || typeof feature.decisions !== "object" || Array.isArray(feature.decisions) ||
+            Object.hasOwn(feature.decisions, layoutDecisionId)) continue;
+        const enabled = feature.extensions?.["ports-and-adapters"] ?? architecture.extensions?.["ports-and-adapters"];
+        feature.decisions[layoutDecisionId] = enabled ? inheritedLayout ?? "flat" : null;
+      }
+    }
+    return authored;
+  }
   const { applications: applicationEntries, packages: packageEntries, ...root } = structuredClone(config);
   return { architectureVersion, ...root, applications: mapOwners(applicationEntries, authoredApplication), packages: mapOwners(packageEntries, authoredPackage) };
 }
@@ -175,6 +235,7 @@ export function authoredConfigurationPath(keys) {
     if (field === "modules") {
       if (choice === "portsAndAdapters") return [...root, "modules", entry, "extensions", "ports-and-adapters", ...rest];
       if (choice === "storage") return [...root, "modules", entry, "decisions", "storage", ...rest];
+      if (choice === "portsAndAdaptersLayout") return [...root, "modules", entry, "decisions", "ports-and-adapters-layout", ...rest];
       return keys;
     }
     const extension = idFor(serverExtensionKeys, field);

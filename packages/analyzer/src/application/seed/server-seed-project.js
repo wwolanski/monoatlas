@@ -114,7 +114,7 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
   }
   if (design.starters) for (const unit of design.units) {
     const modulePath = `${design.root}/${architecture.directories.units}/${unit}`;
-    for (const path of Object.values(serverModuleBoundaryPaths(architecture, unit, modulePath))) {
+    for (const path of Object.values(serverModuleBoundaryPaths(architecture, unit, modulePath)).filter(Boolean)) {
       if (!byPath.has(path)) byPath.set(path, directoryEntry(path));
     }
   }

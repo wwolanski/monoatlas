@@ -481,7 +481,7 @@ function expectedRuntimeUnknown(item, externalDependencies, fixture) {
       /(?:route (?:body|response) schema could not be resolved statically|(?:body|Fastify response) schema binding is unresolved)/.test(item.reason ?? "")) {
     return { category: "imported-contract-schema-resolution", path: sourcePath, ruleIds: [...ruleIds].filter((ruleId) => ruleId.startsWith("HTTP-")) };
   }
-  if (sourcePath === "apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository.ts" &&
+  if (sourcePath === "apps/api/src/modules/notes/infrastructure/adapters/postgres-notes-repository-adapter.ts" &&
       item.reason === "class-adapter-unsupported" && ["DatabaseUnavailableError", "SchemaVersionError"].includes(item.name)) {
     return { category: "postgres-adapter-error-class-boundary", path: sourcePath, name: item.name };
   }
