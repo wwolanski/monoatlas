@@ -3,7 +3,6 @@ import path from "node:path";
 import { selectWorkspaceTools, workspaceCommandFlags } from "#src/application/analysis/command-selection.js";
 import { runWorkspacePackageAnalysis } from "#src/composition/workspace-package-analysis.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
-import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js";
 import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
 import { measureAnalysisStage } from "#src/infrastructure/repository/analysis-measurement.js";
 import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, relativeWorkspacePath, workspaceToolConfig, workspaceToolStatusRecord } from "#src/infrastructure/repository/workspace-tool-support.js";
@@ -116,8 +115,11 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
         ...discovered.projects.map(({ path: projectPath, fileNames }) => ({ id: projectPath, files: fileNames.map((file) => relativeWorkspacePath(absoluteRoot, file)) })),
         ...(lintProject.files.length ? [{ id: tooling.typescript.lintProject, files: lintProject.files.map((file) => relativeWorkspacePath(absoluteRoot, file)) }] : []),
       ];
-      const result = measure("eslint", () => runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling,
-        projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") }));
+      const result = await measure("eslint", async () => {
+        const { runWorkspaceEslint } = await import("#src/infrastructure/eslint/workspace-lint.js");
+        return runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling,
+          projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") });
+      });
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
       limitations.push("Generic lint covers repository and server owners using the core rule profile, without loading consumer .monoatlas extensions. React-client and package owners use their own rule profiles.");
     }
