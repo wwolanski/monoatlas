@@ -1,5 +1,5 @@
-import { inspectFastifyRoutes } from "@repoatlas/analyzer/http";
-import { planRepositoryChange, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
+import { planRepositoryChange, saveRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { writeJson } from "#cli/presentation/write-json.js";
 
@@ -141,7 +141,7 @@ export async function runRoutesCommand({ root, forwarded, format = "json", write
     return { ...result, command: "routes", ok: plan.status !== "blocked", diagnostics: [], errors: [] };
   } catch (error) {
     const errors = [{ code: error.code ?? "ROUTES_COMMAND_ERROR", message: error.message }];
-    const result = { apiVersion: "repoatlas.fastify-route-command/v1", command: "routes", applicationId: args?.applicationId ?? null,
+    const result = { apiVersion: "monoatlas.fastify-route-command/v1", command: "routes", applicationId: args?.applicationId ?? null,
       errors, diagnostics: [] };
     if (format === "json") writeJson(write, result);
     else write(`ERROR ${errors[0].code}\n${errors[0].message}`);

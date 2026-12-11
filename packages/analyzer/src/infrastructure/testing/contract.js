@@ -4,8 +4,8 @@ import path from "node:path";
 
 import { minimatch } from "minimatch";
 
-const TEST_RUN_API_VERSION = "repoatlas.test-run/v1";
-export const TEST_BRIDGE_API_VERSION = "repoatlas.test-bridge/v1";
+const TEST_RUN_API_VERSION = "monoatlas.test-run/v1";
+export const TEST_BRIDGE_API_VERSION = "monoatlas.test-bridge/v1";
 
 export const normalizeOutcome = (state) => ({
   pass: "passed", passed: "passed", expected: "passed",

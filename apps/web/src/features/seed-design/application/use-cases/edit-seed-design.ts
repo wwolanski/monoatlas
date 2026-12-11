@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
 
 import { architectureFromConfiguration, createSeedDocument, createSeedDocumentFromPreset } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
 import { featureNameError } from "@web/features/seed-design/domain/feature-name.js";

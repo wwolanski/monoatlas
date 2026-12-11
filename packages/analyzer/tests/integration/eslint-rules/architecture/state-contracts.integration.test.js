@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-state-contracts
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-state-contracts
  * @targets package:analyzer
  * @scenario reports engine definition, binding, and UI API obligations under separate public IDs
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -17,9 +17,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
 import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
 import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
-import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-contracts-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const architecture = {
@@ -58,7 +58,7 @@ function lint(code, location = "ui/state/store/test.ts", changes = {}) {
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { state: { rules: { ...engineRules, ...selectors, ...accessRules } } },
     rules: Object.fromEntries([...Object.keys(engineRules), ...Object.keys(selectors), ...Object.keys(accessRules)].map((name) => [`state/${name}`, "error"])),
-    settings: { repoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
+    settings: { monoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
   }], { filename });
 }
 function codes(...args) { return lint(...args).map((message) => {

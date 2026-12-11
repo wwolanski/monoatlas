@@ -18,7 +18,7 @@ import { discoverWorkspaceInventory } from "#src/infrastructure/repository/works
 
 const roots = [];
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-scope-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-scope-"));
   roots.push(root);
   return root;
 }
@@ -91,7 +91,7 @@ describe("shared testing scope", () => {
   it("uses only declared owner mirrors when testingSystem is available", () => {
     const root = makeRoot();
     const system = {
-      apiVersion: "repoatlas.testing-system/v1",
+      apiVersion: "monoatlas.testing-system/v1",
       owners: [{ ...managedOwner(), testRoot: "engine/tests" }],
       suites: [],
     };
@@ -117,7 +117,7 @@ describe("shared testing scope", () => {
       testRoot: "server/tests", management: "managed", unitPaths: { app: "src" } };
     const child = { owner: "package:child", root: "server/tests/modules/child", sourceRoots: ["server/tests/modules/child/app"],
       testRoot: "server/tests/modules/child/tests", management: "managed", unitPaths: { auth: "app/modules/auth" } };
-    const system = { apiVersion: "repoatlas.testing-system/v1", owners: [parent, child], suites: [
+    const system = { apiVersion: "monoatlas.testing-system/v1", owners: [parent, child], suites: [
       { id: "server-tests", owner: parent.owner, files: { include: ["server/tests/**/*.test.ts"], exclude: [] } },
       { id: "child-tests", owner: child.owner,
         files: { include: ["server/tests/modules/child/tests/**/*.test.ts"], exclude: [] } },
@@ -234,7 +234,7 @@ describe("shared testing scope", () => {
       management: "managed", unitPaths: {} };
     const selectedSuite = (id, runner, filename) => ({ id, owner: owner.owner, runner, runnerVersion: runner === "node-test" ? "24.22.1" : "4.1.12",
       bridgeVersion: null, files: { include: [filename], exclude: [] } });
-    const system = { apiVersion: "repoatlas.testing-system/v1", owners: [owner], suites: [
+    const system = { apiVersion: "monoatlas.testing-system/v1", owners: [owner], suites: [
       selectedSuite("vitest-selected", "vitest", nodeSelectedByVitest),
       selectedSuite("vitest-sibling", "vitest", vitestSibling),
       selectedSuite("node-only", "node-test", nodeOnly),
@@ -278,8 +278,8 @@ describe("shared testing scope", () => {
     expect(inventory.nodes.find(({ workspaceId }) => workspaceId === "tools")).toMatchObject({ manifestPath: null, manifest: {}, technical: true });
     expect(inventory.issues).not.toContainEqual(expect.objectContaining({ field: "package.json", code: "manifest-error" }));
     expect(inventory.issues).toContainEqual(expect.objectContaining({ field: "helper/package.json", code: "nested-manifest" }));
-    expect(testingSuiteRunner({ runner: "external", runnerVersion: "vitest/4.1.12", bridgeVersion: "repoatlas.test-bridge/v1" })).toBe("vitest");
-    expect(testingSuiteRunner({ runner: "external", runnerVersion: "custom/4.1.12", bridgeVersion: "repoatlas.test-bridge/v1" })).toBeNull();
+    expect(testingSuiteRunner({ runner: "external", runnerVersion: "vitest/4.1.12", bridgeVersion: "monoatlas.test-bridge/v1" })).toBe("vitest");
+    expect(testingSuiteRunner({ runner: "external", runnerVersion: "custom/4.1.12", bridgeVersion: "monoatlas.test-bridge/v1" })).toBeNull();
   });
 
   it("keeps an auxiliary manifest inside a technical workspace out of the npm workspace inventory", () => {

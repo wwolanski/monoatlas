@@ -22,7 +22,7 @@ import type { OperationItem } from "@web/features/operations/ui/model/operation-
 import { operationQuery, readOperationQuery } from "@web/features/operations/ui/model/operation-query.js";
 import { browserOperationCatalog } from "@web/features/operations/ui/operation-catalog.js";
 
-import type { BrowserOperationArgument, BrowserOperationTopic } from "@repoatlas/cli/operations";
+import type { BrowserOperationArgument, BrowserOperationTopic } from "@monoatlas/cli/operations";
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
 const groupIcons = { verify: ShieldCheck, setup: SlidersHorizontal, explore: Compass, change: Workflow, policy: BookOpen, help: BookOpen };
@@ -56,7 +56,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const [confirming, setConfirming] = useState(false);
   const [confirmingRoutePlan, setConfirmingRoutePlan] = useState(false);
   const [routeSelection, setRouteSelection] = useState<{ applicationId: string; fingerprint: string; keys: string[] } | null>(null);
-  const [routePlanPath, setRoutePlanPath] = useState(".repoatlas/fastify-routes-plan.json");
+  const [routePlanPath, setRoutePlanPath] = useState(".monoatlas/fastify-routes-plan.json");
   const { workspace, loadingWorkspace, run, runError, submitting, downloadError,
     downloadBusy, fullStdout, hasActiveRun, start, cancel, loadOutput, downloadOutput, clearRun } = useOperationRun(runner);
 
@@ -84,7 +84,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
   const argsCommand = { ...command, options: Object.fromEntries(optionEntries) };
   const args = toArgs(selection.command, argsCommand, form?.id ?? "", positionals, options, testTopic, helpTopic);
   const preview = argsPreview(args);
-  const terminalCommand = seedInput ? `${preview} <<'REPOATLAS_DESIGN'\n${seedInput}\nREPOATLAS_DESIGN` : preview;
+  const terminalCommand = seedInput ? `${preview} <<'MONOATLAS_DESIGN'\n${seedInput}\nMONOATLAS_DESIGN` : preview;
   const hasRequiredValues = argsSchema.filter((argument) => argument.required).every((argument) => (positionals[argument.name] ?? "").trim());
   const hasRequiredOptions = (form?.requiredOptions ?? []).every((flag) => String(options[flag] ?? "").trim());
   const topicMutation = selection.command === "tests" ? activeTopic?.mutation
@@ -247,8 +247,8 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
     <div className={styles.toolbarActions}><CopyButton value={setupLink} label="Copy setup link" hint={usesStdin ? "Copy the command options. A design supplied in this tab stays in this tab." : "Copy this command with its current inputs and options"} /><span className={styles.connection} data-online={Boolean(workspace)} title={workspace?.root}>{workspace?.label ?? (loadingWorkspace ? "Connecting…" : "Terminal preview")}</span></div>
   </div>;
 
-  const usage = activeTopic?.usage.map((suffix) => `repoatlas tests ${testTopic} ${suffix}`.trim()).join("\n")
-    ?? `repoatlas ${selection.command} ${form?.usage ?? command.usage}`.trim();
+  const usage = activeTopic?.usage.map((suffix) => `matlas tests ${testTopic} ${suffix}`.trim()).join("\n")
+    ?? `matlas ${selection.command} ${form?.usage ?? command.usage}`.trim();
   const inspector = <OperationInspector usage={usage} examples={commandExamples} notes={activeTopic?.notes ?? command.notes} />;
 
   return renderWorkspace({
@@ -344,7 +344,7 @@ export function OperationsPage({ renderWorkspace, runner, readSeedPreview }: { r
           {workspace && (!hasRequiredValues || !hasRequiredOptions || (usesStdin && !seedInput)) ? <span className={styles.fieldHelp}>Complete the required inputs to run this command.</span> : null}
           {!workspace && !loadingWorkspace && <details className={styles.connectGuide}>
         <summary>Connect a local repository</summary>
-        <p>In your RepoAtlas checkout, build the app and start its local server with the path to your repository. Open the address printed in the terminal.</p>
+        <p>In your MonoAtlas checkout, build the app and start its local server with the path to your repository. Open the address printed in the terminal.</p>
         <pre><code>{"npm run build:web\nnpm run workspace:web -- --root /path/to/repository"}</code></pre>
       </details>}
           {hasActiveRun && <button type="button" className={styles.subtleButton} onClick={() => { void cancel(); }}><StopIcon aria-hidden="true" />Cancel running task</button>}

@@ -9,7 +9,7 @@ import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-acceptance-"));
 let consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 fs.mkdirSync(consumer);
@@ -22,7 +22,7 @@ function run(executable, args, cwd = consumer, status = 0) {
   assert.ok(acceptedStatuses.includes(result.status), `${executable} ${args.join(" ")} exited ${result.status}; expected ${acceptedStatuses.join(" or ")}\n${result.stdout}\n${result.stderr}`);
   return result.stdout;
 }
-const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const localCli = path.join(repository, "packages/cli/bin/matlas.js");
 let cli = localCli;
 const command = (args, status = 0) => JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 const analyze = (args = ["check"], status = 0) => {
@@ -43,7 +43,7 @@ try {
   assert.deepEqual(fs.readdirSync(consumer), [".git"]);
   const seed = command(["seed", "--feature", "orders"]);
   await assignIsolatedPlaywrightPort(path.join(consumer, "client"));
-  assert.equal(seed.design.apiVersion, "repoatlas.seed-design/v2");
+  assert.equal(seed.design.apiVersion, "monoatlas.seed-design/v2");
   assert.deepEqual(seed.projection, preview.projection);
   assert.equal(fs.existsSync(path.join(consumer, "node_modules")), false);
   console.log("PASS React seed and dry-run agree; dependencies are not installed implicitly");
@@ -56,16 +56,16 @@ try {
   // Install the consumer's pinned stack and the current unpublished packages.
   // --no-save preserves the generated manifest; no symlink to workspace node_modules.
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   const publicAnalysis = analyze();
   assertSeedProviderOutcome(publicAnalysis, { root: consumer, projections: [seed.projection] });
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const analyzerEntry = consumerRequire.resolve("@repoatlas/analyzer/extension");
+  const analyzerEntry = consumerRequire.resolve("@monoatlas/analyzer/extension");
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
   const extensionWorker = path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs");
-  const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
-  const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
+  const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);
   assert.ok(Object.hasOwn(authoredSeedConfig.applications.client.architecture.features, "orders"));
   assert.equal(Object.hasOwn(authoredSeedConfig.applications.client, "units"), false,
@@ -80,12 +80,12 @@ try {
 
   const typeProbeRoot = path.join(scratch, "package-type-locality");
   fs.mkdirSync(typeProbeRoot);
-  for (const relative of ["package.json", ".repoatlas/config.yaml", "client"]) {
+  for (const relative of ["package.json", ".monoatlas/config.yaml", "client"]) {
     fs.cpSync(path.join(consumer, relative), path.join(typeProbeRoot, relative), { recursive: true });
   }
   fs.symlinkSync(path.join(consumer, "node_modules"), path.join(typeProbeRoot, "node_modules"), "junction");
   const yaml = consumerRequire("yaml");
-  const typeConfigPath = path.join(typeProbeRoot, ".repoatlas/config.yaml");
+  const typeConfigPath = path.join(typeProbeRoot, ".monoatlas/config.yaml");
   const typeConfig = yaml.parse(fs.readFileSync(typeConfigPath, "utf8"));
   const packageId = "public-contract";
   const packageRoot = `packages/${packageId}`;
@@ -171,13 +171,13 @@ try {
     "the explicitly declared source contract must resolve without fabricated capability metadata");
   console.log("PASS installed package type-locality: declared pure source contract preserves public and private type semantics");
 
-  const extensionDirectory = path.join(consumer, ".repoatlas");
+  const extensionDirectory = path.join(consumer, ".monoatlas");
   const extensionPath = path.join(extensionDirectory, "index.js");
   const hadExtension = fs.existsSync(extensionPath);
   const originalExtension = hadExtension ? fs.readFileSync(extensionPath) : null;
   const originalExtensionStat = hadExtension ? fs.statSync(extensionPath) : null;
   try {
-    write(".repoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+    write(".monoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
 
 const probe = defineMessage({
   code: "CUSTOM-ACCEPTANCE-001",
@@ -208,7 +208,7 @@ export default defineRepoExtension({
       code: "CUSTOM-ACCEPTANCE-001",
       message: 'Extension check "packed-extension-probe" failed: installed extension executed',
     }]);
-    write(".repoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+    write(".monoatlas/index.js", `import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
 export default defineRepoExtension({
   registry: { custom: { mismatch: defineMessage({
     code: "CUSTOM-ACCEPTANCE-002", summary: "Generated contracts match their source.",
@@ -228,9 +228,9 @@ export default defineRepoExtension({
 
     fs.copyFileSync(new URL("./fixtures/no-legacy-call.mjs", import.meta.url), extensionPath);
 
-    const configApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
-    const eslintApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
-    const registryApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/registry")).href);
+    const configApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/config")).href);
+    const eslintApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/eslint")).href);
+    const registryApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/registry")).href);
     const customExtension = (await import(`${pathToFileURL(extensionPath).href}?acceptance=${Date.now()}`)).default;
     const mergedRegistry = registryApi.mergeRuleRegistries(registryApi.lintMessageRegistry, customExtension.registry);
     const inspection = registryApi.inspectRule(mergedRegistry, "CUSTOM-001");
@@ -269,7 +269,7 @@ export default defineRepoExtension({
       return result.messages;
     };
     const directCall = await lintCustomRule("function legacyCall() {}\nlegacyCall();\n");
-    assert.deepEqual(directCall.map(({ ruleId }) => ruleId), ["repoatlas-custom/no-legacy-call"]);
+    assert.deepEqual(directCall.map(({ ruleId }) => ruleId), ["monoatlas-custom/no-legacy-call"]);
     assert.match(directCall[0].message, /CUSTOM-001/);
     assert.deepEqual(await lintCustomRule("function currentCall() {}\ncurrentCall();\n"), []);
     assert.deepEqual(await lintCustomRule("function legacyCall() {}\nconst call = legacyCall;\nvoid call;\nconst object = { legacyCall() {} };\nobject.legacyCall();\n"), []);
@@ -289,11 +289,11 @@ export default defineRepoExtension({
     assert.throws(() => eslintApi.createConfig({
       config: withRuleControls({ ...repositoryConfig.tooling.rules, "ARCH-028": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
       extension: customExtension,
-    }), /Retired RepoAtlas rule ID/);
+    }), /Retired MonoAtlas rule ID/);
     assert.throws(() => eslintApi.createConfig({
       config: withRuleControls({ ...repositoryConfig.tooling.rules, "CUSTOM-999": { enabled: false, severity: "error", options: {}, exceptions: [] } }),
       extension: customExtension,
-    }), /Unknown or retired RepoAtlas rule ID/);
+    }), /Unknown or retired MonoAtlas rule ID/);
     console.log("PASS installed analyzer executes and inspects a custom ESLint rule");
   } finally {
     if (hadExtension) {
@@ -305,8 +305,8 @@ export default defineRepoExtension({
   console.log("PASS installed analyzer type-locality checks and extension worker execute in the consumer");
 
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   console.log("PASS installed tarballs: complete check, production build and Chromium UI interaction");
 
   const domain = "client/src/features/orders/domain/forbidden-react.ts";
@@ -351,8 +351,8 @@ export function UnsafeRender(): ReactElement {
   assert.equal(fs.readFileSync(path.join(consumer, component), "utf8"), original);
   clean([seed.projection], plan.operations.filter(({ path: file }) => file.startsWith("client/src/features/billing/")));
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   console.log("PASS structural change through installed CLI preserves the working React app");
 
   const installedModules = path.join(consumer, "node_modules");
@@ -378,13 +378,13 @@ export function UnsafeRender(): ReactElement {
   assert.match(fs.readFileSync(path.join(consumer, "web/client/src/features/orders/index.ts"), "utf8"), /reserveStock/);
   clean([customSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   console.log("PASS packaged seed with multiple features, custom paths/layers, extensions and a selected domain example");
   passed = true;
   console.log("React consumer acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
     console.log(`Consumer and evidence retained at ${scratch}`);
   } else fs.rmSync(scratch, { recursive: true, force: true });
 }

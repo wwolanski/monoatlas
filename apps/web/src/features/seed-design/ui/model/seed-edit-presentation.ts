@@ -1,4 +1,4 @@
-import { getSeedPresets } from "@repoatlas/analyzer/architecture";
+import { getSeedPresets } from "@monoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";

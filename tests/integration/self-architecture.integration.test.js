@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-self-architecture
+ * @scenario-id monoatlas-self-architecture
  * @targets repository
  * @scenario applies the repository's declared source boundaries
  * @flow Write workspace manifests and source fixtures → collect architectural findings → compare allowed and rejected cases.
@@ -12,7 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
-import { collectArchitectureFindings } from "../../.repoatlas/rules/architecture/observe.js";
+import { collectArchitectureFindings } from "../../.monoatlas/rules/architecture/observe.js";
 
 const roots = [];
 const analyzerSource = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/analyzer/src");
@@ -46,12 +46,12 @@ function importClosure(entry) {
 }
 
 function repository(files, directories = [], additionalAnalyzerExports = {}, additionalAnalyzerImports = {}, additionalCliImports = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-boundaries-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-boundaries-"));
   roots.push(root);
   const manifests = {
     "packages/analyzer/package.json": { exports: { ".": "./src/public/index.js", "./architecture": { types: "./src/public/architecture.d.ts", browser: "./src/public/architecture.js", import: "./src/public/architecture.js", default: "./src/public/architecture.js" }, "./registry": { browser: "./src/public/registry.js", default: "./src/public/registry.js" }, "./layered": "./src/public/layered/index.js", ...additionalAnalyzerExports }, imports: { "#src/*": "./src/*", "#tests/*": "./tests/*", ...additionalAnalyzerImports } },
     "packages/cli/package.json": { exports: { ".": "./src/run-cli.js" }, imports: { "#cli/*": "./src/*", ...additionalCliImports } },
-    "packages/workspace-routes/package.json": { name: "@repoatlas/workspace-routes", type: "module", exports: { ".": "./src/index.js" } },
+    "packages/workspace-routes/package.json": { name: "@monoatlas/workspace-routes", type: "module", exports: { ".": "./src/index.js" } },
     "apps/web/package.json": { private: true },
   };
   for (const [name, source] of Object.entries({
@@ -76,8 +76,8 @@ describe("architecture enforcement", () => {
   it("allows CLI catalog types in the browser and rejects the Node catalog loader", () => {
     const issues = repository({
       "packages/cli/package.json": JSON.stringify({ exports: { ".": "./src/run-cli.js", "./operations": "./src/browser-operations.js" } }),
-      "apps/web/src/app/catalog.ts": 'import type { BrowserOperationCatalog } from "@repoatlas/cli/operations";',
-      "apps/web/src/app/runtime.ts": 'import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";',
+      "apps/web/src/app/catalog.ts": 'import type { BrowserOperationCatalog } from "@monoatlas/cli/operations";',
+      "apps/web/src/app/runtime.ts": 'import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";',
     });
     expect(issues.filter((issue) => issue.includes("apps/web/src/app/catalog.ts"))).toEqual([]);
     expect(issues).toContainEqual(expect.stringContaining("apps/web/src/app/runtime.ts: Use the architecture, registry or workspace route API in browser code"));
@@ -85,12 +85,12 @@ describe("architecture enforcement", () => {
 
   it("allows the workspace route package public export and rejects undeclared subpaths", () => {
     const issues = repository({
-      "apps/web/src/app/routes.ts": 'import { workspaceRoutes } from "@repoatlas/workspace-routes";',
-      "apps/web/src/app/private-routes.ts": 'import { workspaceRoutes } from "@repoatlas/workspace-routes/private";',
+      "apps/web/src/app/routes.ts": 'import { workspaceRoutes } from "@monoatlas/workspace-routes";',
+      "apps/web/src/app/private-routes.ts": 'import { workspaceRoutes } from "@monoatlas/workspace-routes/private";',
     });
     expect(issues.filter((issue) => issue.includes("apps/web/src/app/routes.ts"))).toEqual([]);
     expect(issues).toContainEqual(expect.stringContaining(
-      "apps/web/src/app/private-routes.ts: Import @repoatlas/workspace-routes/private is not a declared public package export.",
+      "apps/web/src/app/private-routes.ts: Import @monoatlas/workspace-routes/private is not a declared public package export.",
     ));
   });
 
@@ -115,7 +115,7 @@ describe("architecture enforcement", () => {
 
   it("rejects private imports, layer inversions and cross-package source imports", () => {
     const issues = repository({
-      "apps/web/src/app/main.ts": 'import "@repoatlas/analyzer/src/private.js";',
+      "apps/web/src/app/main.ts": 'import "@monoatlas/analyzer/src/private.js";',
       "apps/web/src/features/orders/domain/order.ts": 'import "@web/features/orders/ui/view.js";',
       "apps/web/src/features/orders/ui/view.ts": 'import "../../../../../../packages/analyzer/src/domain/rules/registry/index.js";',
     }).join("\n");
@@ -300,13 +300,13 @@ describe("architecture enforcement", () => {
     const issues = repository({
       "packages/cli/src/run-cli.js": 'import "#private-api"; import "#public-api";',
       "packages/analyzer/src/domain/architecture/model.js": 'import "#self-api";',
-    }, [], {}, { "#self-api": "@repoatlas/analyzer/architecture" }, {
-      "#private-api": "@repoatlas/analyzer/private",
-      "#public-api": "@repoatlas/analyzer/architecture",
+    }, [], {}, { "#self-api": "@monoatlas/analyzer/architecture" }, {
+      "#private-api": "@monoatlas/analyzer/private",
+      "#public-api": "@monoatlas/analyzer/architecture",
     }).join("\n");
-    expect(issues).toContain("Import @repoatlas/analyzer/private is not a declared public package export");
+    expect(issues).toContain("Import @monoatlas/analyzer/private is not a declared public package export");
     expect(issues).toContain("Analyzer modules cannot depend on application packages or import their own package facade");
-    expect(issues).not.toContain("Import @repoatlas/analyzer/architecture is not a declared public package export");
+    expect(issues).not.toContain("Import @monoatlas/analyzer/architecture is not a declared public package export");
   });
 
   it("follows browser-specific package-import conditions from browser exports", () => {

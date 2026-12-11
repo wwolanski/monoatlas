@@ -1,6 +1,6 @@
 import type { ArchitectureExplorerTreeView, ArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.types.js";
 
-import type { ArchitectureImportModel, ArchitectureReferenceNode, DecisionReferenceArchitecture, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureImportModel, ArchitectureReferenceNode, DecisionReferenceArchitecture, SeedProject, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 
 
 type ExplorerProject = Pick<SeedProject, "entries" | "references">;

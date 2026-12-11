@@ -1,4 +1,4 @@
-import type { ArchitectureSelections } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureSelections } from "@monoatlas/analyzer/architecture";
 
 export interface SeedConfiguration {
   options: ArchitectureSelections;

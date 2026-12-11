@@ -8,7 +8,7 @@ import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explan
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionRecord, ArchitectureOptions, ArchitectureOrigin, ArchitecturePresetRecord, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 function sourceLabel(source?: string): string {
   return source === "preset" ? "Feature profile" : source === "feature" ? "Feature override" : source === "configuration" ? "Repository choice" : "Blueprint default";

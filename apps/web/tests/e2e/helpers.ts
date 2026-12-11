@@ -1,8 +1,8 @@
 import { expect } from "@playwright/test";
-import { createSeedDesign, projectOwnerArchitecture, readRepositoryDesign as validateRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, projectOwnerArchitecture, readRepositoryDesign as validateRepositoryDesign } from "@monoatlas/analyzer/architecture";
 
 import type { Locator, Page } from "@playwright/test";
-import type { ArchitectureInput, ClientTestingOptions, RepositoryDesign, RepositoryModelConfig, SeedDesign, SeedSelection } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, ClientTestingOptions, RepositoryDesign, RepositoryModelConfig, SeedDesign, SeedSelection } from "@monoatlas/analyzer/architecture";
 
 export interface ReadRepositoryDesignResult {
   document: RepositoryDesign;
@@ -28,7 +28,7 @@ export function ownerArchitectureEntries(owner: { architecture: unknown }, key: 
 export function readRepositoryDesign(source: string): ReadRepositoryDesignResult {
   const document = JSON.parse(source) as RepositoryDesign;
   expect(document).toMatchObject({
-    apiVersion: "repoatlas.repository-design/v2",
+    apiVersion: "monoatlas.repository-design/v2",
     catalogVersion: 1,
     config: expect.any(Object),
   });

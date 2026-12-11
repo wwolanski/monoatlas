@@ -3,7 +3,7 @@ import { defaultFileIcon, fileIconKind } from "@web/shared/ui/architecture/model
 import { folderIconArtwork } from "@web/shared/ui/architecture/model/folder-icon-artwork.js";
 import { defaultFolderIcon, folderIconKind } from "@web/shared/ui/architecture/model/folder-icon-registry.js";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 import type { FolderIconKind, StructureIconName, StructureIconOverrides, StructureIconTarget } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 

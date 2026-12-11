@@ -6,7 +6,7 @@ import {
   selectWorkspaceTools,
 } from "#src/application/analysis/command-selection.js";
 import { stageExecutorState } from "#src/application/analysis/stages.js";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
@@ -43,7 +43,7 @@ describe("analysis command selection", () => {
 
   it("selects the ESLint command and native lint checks independently", () => {
     const eslint = { provider: "eslint", integration: "command", rule: "eslint" };
-    const native = { provider: "repoatlas", integration: "native", rule: "workspace-graph" };
+    const native = { provider: "monoatlas", integration: "native", rule: "workspace-graph" };
     expect(stageExecutorState(eslint, { config, command: "check", eslintArgs: ["--eslint-only"] }).selected).toBe(true);
     expect(stageExecutorState(eslint, { config, command: "check", eslintArgs: ["--checks-only"] }).selected).toBe(false);
     expect(stageExecutorState(native, { config, command: "lint", eslintArgs: ["--checks-only"] }).selected).toBe(true);

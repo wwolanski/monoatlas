@@ -11,7 +11,7 @@ import { NewOwnerForm } from "@web/features/seed-design/ui/components/repository
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hooks/workspace-draft.types.js";
 
-import type { RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 interface RepositoryWorkspaceControlsProps {

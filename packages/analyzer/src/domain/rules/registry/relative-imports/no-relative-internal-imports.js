@@ -28,7 +28,7 @@ export const noRelativeInternalImports = defineMessage({
     'Replace the relative specifier with the equivalent "{{canonicalAlias}}..." path.',
   capability: "code.imports.canonical-internal-alias",
   certainty: "deterministic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["imports", "architecture"],
   defaultSeverity: "error",
   configuration: {
@@ -88,7 +88,7 @@ export const noRelativeInternalImports = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "internal-import-alias/no-relative-imports",
       file: "src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js",

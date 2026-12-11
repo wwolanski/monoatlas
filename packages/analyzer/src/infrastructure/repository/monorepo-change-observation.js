@@ -158,7 +158,7 @@ export function observeMonorepoChange(root, parsedConfig, { scope, change } = {}
   for (const file of inventory.files) if (sourceExtension.test(file.path) && selectedRoots.some((item) => within(item, file.path))) selectedSourceFiles.add(file.path);
   const entries = new Map();
   const observe = (relative) => {
-    if (!relative || relative === ".repoatlas" || relative === ".repoatlas/.change-execution.lock" || relative.startsWith(".repoatlas/changes/")) return;
+    if (!relative || relative === ".monoatlas" || relative === ".monoatlas/.change-execution.lock" || relative.startsWith(".monoatlas/changes/")) return;
     if (entries.has(relative)) return;
     try { entries.set(relative, observeChangePath(repositoryRoot, relative)); }
     catch (error) {

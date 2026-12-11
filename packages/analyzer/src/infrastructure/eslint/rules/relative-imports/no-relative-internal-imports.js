@@ -81,7 +81,7 @@ export default {
     const canonicalAlias = canonicalAliasPrefix(configuredAlias);
     const relativePolicy =
       context.options[0]?.relativePolicy ?? "forbid-all";
-    const configuredSettings = context.settings?.repoatlas ?? {};
+    const configuredSettings = context.settings?.monoatlas ?? {};
     const settings = configuredSettings.resolverContext
       ? configuredSettings
       : { ...configuredSettings, resolverContext: createResolverContext() };

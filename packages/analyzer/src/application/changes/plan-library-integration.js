@@ -4,7 +4,7 @@ import { generatedBrowserPackageContracts } from "#src/domain/architecture/gener
 import { libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations } from "#src/domain/architecture/library-integrations.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 
-const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
+const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas"]);
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 
 function manifestAt(root, pathName, operations) {
@@ -491,7 +491,7 @@ export function planLibraryIntegration({ root, config, proposed, comparison, wor
   observation.entries = [...new Map(observation.entries.map((entry) => [entry.path, entry])).values()].sort((left, right) => left.path.localeCompare(right.path));
   observation.limitations = [...new Map(observation.limitations.map((entry) => [JSON.stringify(entry), entry])).values()];
   return {
-    apiVersion: "repoatlas.library-change/v1",
+    apiVersion: "monoatlas.library-change/v1",
     transitions,
     before: beforeNames,
     after: afterNames,

@@ -38,7 +38,7 @@ describe("architecture seed projection", () => {
     const reference = createReferenceArchitecture({ featureName: "orders" });
     const before = structuredClone(reference);
     const plan = getArchitectureSeedPlan(reference);
-    expect(plan.apiVersion).toBe("repoatlas.architecture-seed/v2");
+    expect(plan.apiVersion).toBe("monoatlas.architecture-seed/v2");
     expect(plan.entries.map((entry) => entry.path)).toEqual(expect.arrayContaining([
       "src/app/main.ts", "src/app/routes/routes.ts", "src/app/providers/dependencies.ts",
       "src/shared/domain/domain.ts", "src/shared/ui/styles/globals.css",

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-execution-evidence
+ * @scenario-id monoatlas-analyzer-analysis-execution-evidence
  * @targets package:analyzer
  * @scenario reports sorted observed paths for native structural checks
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -25,7 +25,7 @@ const architecture = {
 };
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-execution-evidence-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-execution-evidence-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
   fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "../shared/ui/styles/globals.css";\n');
@@ -48,9 +48,9 @@ function check(root, options = {}) {
 }
 
 function writeConfig(root, contents) {
-  fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
   const config = explicitFixtureConfig({ root: true, ...parse(contents) }, { featureNames: ["orders"] });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), stringify(config));
   const manifestPath = path.join(root, "package.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   const childRoots = Object.values(config.workspaces).map(({ root: workspaceRoot }) => workspaceRoot).filter((workspaceRoot) => workspaceRoot !== ".");
@@ -149,8 +149,8 @@ tools:
 
     const result = await analyzeRepository({ root, command: "repo" });
     const record = result.execution.records.find((item) => item.ruleId === "STRUCTURE-003");
-    expect(result.apiVersion).toBe("repoatlas.analysis/v2");
-    expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false });
+    expect(result.apiVersion).toBe("monoatlas.analysis/v2");
+    expect(result.coverage).toMatchObject({ apiVersion: "monoatlas.workspace-coverage/v1", repoWide: false });
     for (const ruleId of ["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007", "PLACEMENT-003"]) {
       expect(result.execution.records).toEqual(expect.arrayContaining([
         expect.objectContaining({ ruleId, owner: expect.objectContaining({ kind: "application", applicationId: "client" }),
@@ -258,8 +258,8 @@ rules:
   it("does not turn an invoked provider startup failure into a successful analysis", async () => {
     const root = createRoot();
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "evidence-fixture" }));
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{");
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{");
     writeConfig(root, `
 paths:
   source: src
@@ -270,13 +270,13 @@ paths:
 tools:
   eslint: { enabled: false }
   typecheck: { enabled: false }
-  knip: { enabled: true, config: ".repoatlas/knip.json" }
+  knip: { enabled: true, config: ".monoatlas/knip.json" }
 `);
 
     const result = await analyzeRepository({ root, command: "dead-code" });
     const record = result.execution.records.find((item) => item.executor.provider === "knip");
 
-    expect(result.execution.apiVersion).toBe("repoatlas.execution/v2");
+    expect(result.execution.apiVersion).toBe("monoatlas.execution/v2");
     expect(result.ok).toBe(false);
     expect(result.errors).toContainEqual(expect.objectContaining({ stage: "knip", message: expect.stringContaining("Knip JSON config") }));
     expect(record).toMatchObject({

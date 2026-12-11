@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-react-provider-adapter
+ * @scenario-id monoatlas-analyzer-eslint-rules-react-provider-adapter
  * @targets package:analyzer
  * @scenario keeps provider routes and registered React IDs in exact agreement
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -22,8 +22,8 @@ function lint(code, {
   return linter.verify(code, [{
     files: ["**/*.jsx"],
     languageOptions: { ecmaVersion: "latest", sourceType: "module" },
-    plugins: { "repoatlas-react-hooks": plugin },
-    rules: { [`repoatlas-react-hooks/${upstreamRule}`]: "error" },
+    plugins: { "monoatlas-react-hooks": plugin },
+    rules: { [`monoatlas-react-hooks/${upstreamRule}`]: "error" },
   }], { filename });
 }
 

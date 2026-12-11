@@ -1,5 +1,5 @@
 {
-  "apiVersion": "repoatlas.system-integrations/v1",
+  "apiVersion": "monoatlas.system-integrations/v1",
   "integrations": {
     "auth": {
       "label": "Bearer JWT authentication",

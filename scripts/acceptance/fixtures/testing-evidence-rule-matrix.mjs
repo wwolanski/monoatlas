@@ -9,7 +9,7 @@ const OWNER = "application:storefront";
 const TEST_FILE = "apps/storefront/tests/src/features/orders/testing-evidence-matrix.unit.test.js";
 const GHOST_FILE = "apps/storefront/tests/ghost.unit.test.js";
 const MATRIX_REQUIREMENT_ID = "TEST-EVIDENCE-MATRIX-001";
-const EVIDENCE_DIRECTORY = ".repoatlas/config.yaml";
+const EVIDENCE_DIRECTORY = ".monoatlas/config.yaml";
 
 function scenarioHeader(requirementId) {
   return [
@@ -216,7 +216,7 @@ export async function verifyTestingEvidenceRuleMatrix({ testing, architecture, r
       const coverage = { fingerprint, tool: { id: "vitest", version: configuredSuite.runnerVersion }, format: "istanbul",
         files: files.map((sourcePath) => ({ path: sourcePath, lines: { covered: matrixNegative || thresholdNegative ? 0 : 1, total: 1 } })) };
       return {
-        apiVersion: "repoatlas.test-run/v1", suiteId: configuredSuite.id, variantId: configuredVariant.id,
+        apiVersion: "monoatlas.test-run/v1", suiteId: configuredSuite.id, variantId: configuredVariant.id,
         runId: `matrix-${negativeRule ?? "positive"}`, runGroupId: `matrix-${negativeRule ?? "positive"}`,
         runner: { id: configuredSuite.runner, version: configuredSuite.runnerVersion }, status: "completed",
         startedAt: timestamp, finishedAt: timestamp, fingerprint,

@@ -8,8 +8,8 @@ import { parse } from "yaml";
 import { createClientTestingSeed } from "#src/infrastructure/generation/client-testing-seed.js";
 import { createScaffoldConfig } from "#src/infrastructure/generation/discovered-tooling.js";
 import { checkClientTesting } from "#src/infrastructure/repository/checks/client-testing.js";
-import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { createSeedDesign, createSeedProject, resolveClientTesting, resolvePackageTesting } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
@@ -24,12 +24,12 @@ afterEach(() => {
 function scaffoldLayout() {
   return { source: "src", features: "src/features", packages: null, tests: null, testRoots: [],
     typescriptProjects: [], typescriptManifest: [], workspaceDirectories: [], frontendRoot: ".",
-    usesFallbackTsconfig: true, primaryTsconfig: ".repoatlas/tsconfig.json" };
+    usesFallbackTsconfig: true, primaryTsconfig: ".monoatlas/tsconfig.json" };
 }
 
 describe("application and package testing contracts", () => {
   it("leaves testless React adoption unmanaged until explicit test intent exists", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-discovered-testing-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-discovered-testing-"));
     roots.push(root);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { react: "*", "react-dom": "*" } }));
     fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });

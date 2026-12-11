@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-ui-hook-placement
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-ui-hook-placement
  * @targets package:analyzer
  * @scenario places recognized presentation hooks in ui/hooks and rejects component colocations
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-hook-placement-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-hook-placement-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 const baseArchitecture = {
@@ -39,7 +39,7 @@ function lint(code, location, changes = {}) {
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { architecture: { rules: { "ui-hook-placement": hookPlacement } } },
     rules: { "architecture/ui-hook-placement": "error" },
-    settings: { repoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + JSON.stringify(architecture) } },
+    settings: { monoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + JSON.stringify(architecture) } },
   }], { filename });
 }
 

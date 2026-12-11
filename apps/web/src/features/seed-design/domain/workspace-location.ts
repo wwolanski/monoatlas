@@ -1,4 +1,4 @@
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 /** Update declared repository paths. Public import names and HTTP route paths are independent of workspace location. */
 export function relocateWorkspace(config: RepositoryModelConfig, workspaceId: string, root: string): RepositoryModelConfig {

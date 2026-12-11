@@ -4,7 +4,7 @@ import { cx } from "@web/features/architecture-explorer/ui/components/styles.js"
 import { policyTargetExplanation, projectionStatuses } from "@web/features/architecture-explorer/ui/model/inspection-projection.js";
 import type { PolicyTarget, ProjectionStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.types.js";
 
-import type { ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyProjection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 interface ProjectionStatusProps {

@@ -7,7 +7,7 @@ import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/i
 import { workspaceCustomizationEntry } from "#src/infrastructure/extensions/load-extension.js";
 
 const WORKER = fileURLToPath(new URL("./workspace-client-lint-worker.js", import.meta.url));
-const workerEnvironment = () => ({ ...process.env, REPOATLAS_RECORD_ESLINT_EVIDENCE: "1" });
+const workerEnvironment = () => ({ ...process.env, MONOATLAS_RECORD_ESLINT_EVIDENCE: "1" });
 // Bound the effective configs and compiler programs resident in a shared invocation.
 const MAX_BATCH_REQUESTS = 8;
 const MAX_BATCH_FILES = 1024;

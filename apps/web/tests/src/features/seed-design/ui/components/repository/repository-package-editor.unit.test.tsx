@@ -1,4 +1,4 @@
-import { renderPackageBlueprint, type RepositoryPackage } from "@repoatlas/analyzer/architecture";
+import { renderPackageBlueprint, type RepositoryPackage } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

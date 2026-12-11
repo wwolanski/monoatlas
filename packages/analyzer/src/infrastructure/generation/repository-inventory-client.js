@@ -262,8 +262,8 @@ export function createInventoryClientEntries({ root, entries, operations, contra
     const importBlock = renderSeedModuleImports([...importLines, inventoryImport]);
     const body = main.content.split("\n").filter((line) => !line.startsWith("import ")).join("\n").replace(/^\s+/, "");
     const withImport = `${importBlock}\n\n${body}`;
-    const mainContent = withImport.replace('createElement("h1", null, "Your RepoAtlas project"),',
-      'createElement("h1", null, "Your RepoAtlas project"),\n    createElement(InventoryReservationScreen, { key: "inventory-reservation" }),');
+    const mainContent = withImport.replace('createElement("h1", null, "Your MonoAtlas project"),',
+      'createElement("h1", null, "Your MonoAtlas project"),\n    createElement(InventoryReservationScreen, { key: "inventory-reservation" }),');
     if (mainContent === withImport) throw new TypeError("The inventory screen cannot connect to the generated React application view.");
     output.set(main.path, { ...main, content: mainContent });
   }

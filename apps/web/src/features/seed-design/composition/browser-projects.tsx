@@ -1,4 +1,4 @@
-import { authorRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { createBrowserProject, deleteBrowserProject, ensureBrowserProject, isProjectListChange, listBrowserProjects, projectDraftKey, renameBrowserProject, resetBrowserProject, selectBrowserProject } from "@web/features/seed-design/application/use-cases/browser-projects.js";
@@ -12,7 +12,7 @@ import { createBrowserWorkspaceDraftStorage } from "@web/features/seed-design/in
 import { ProjectControls, ProjectStart } from "@web/features/seed-design/ui/components/projects/project-controls.js";
 import { FirstOwnerDialog } from "@web/features/seed-design/ui/components/repository/first-owner-dialog.js";
 
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 interface BrowserProjectsProps {
   renderStart?: (content: ReactNode) => ReactNode;

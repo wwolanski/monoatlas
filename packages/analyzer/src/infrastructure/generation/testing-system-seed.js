@@ -9,7 +9,7 @@ export function generatedTestSuite({ id, owner, kind, runner, runnerVersion, cwd
   const reportsCoverage = runner !== "playwright" && coverage;
   const atRepositoryRoot = (value) => cwd === "." ? value : `${cwd}/${value}`;
   return { id, owner, kind, runner, runnerVersion, cwd, config: config ? atRepositoryRoot(config) : null,
-    bridgeVersion: runner === "external" ? "repoatlas.test-bridge/v1" : null, command: null,
+    bridgeVersion: runner === "external" ? "monoatlas.test-bridge/v1" : null, command: null,
     retryPolicy: { retries: 0 },
     requiredCapabilities: reportsCoverage ? [...commonCapabilities, "coverage"] : commonCapabilities,
     files: { include: files.map(atRepositoryRoot), exclude: [] }, timeoutMs: 120_000, environment,
@@ -25,7 +25,7 @@ export function generatedTestingSystem(config, suites, sourceRootsByOwner = {}, 
   // (for example a new feature) that is not yet reflected in the owner list.
   // Test ownership needs only identity and physical roots, so do not reject
   // that proposal by running full repository validation here.
-  const model = { apiVersion: "repoatlas.repository-model/v1", workspaces: structuredClone(config.workspaces),
+  const model = { apiVersion: "monoatlas.repository-model/v1", workspaces: structuredClone(config.workspaces),
     applications: Object.entries(config.applications ?? {}).map(([id, value]) => {
       const root = config.workspaces[value.workspaceId]?.root ?? ".";
       const source = value.architecture?.directories?.source ?? "src";

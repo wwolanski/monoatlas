@@ -37,7 +37,7 @@ describe("projectMessages", () => {
   it("activates the published declaration dependency requirement as a native repository check", () => {
     expect(projectMessages.publishedTypesDependency).toMatchObject({
       code: "DEPS-016", subject: "dependency-edge",
-      executors: expect.arrayContaining([expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" })]),
+      executors: expect.arrayContaining([expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" })]),
     });
   });
 });

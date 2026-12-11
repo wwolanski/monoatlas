@@ -5,7 +5,7 @@ import { portsAndAdaptersText } from "#cli/presentation/ports-and-adapters.js";
 describe("ports and adapters graph text", () => {
   it("renders the shared graph without treating declarations as execution evidence", () => {
     const lines = portsAndAdaptersText("Recognized relations under target assessment", {
-      apiVersion: "repoatlas.ports-and-adapters/v1",
+      apiVersion: "monoatlas.ports-and-adapters/v1",
       status: "observed",
       boundaries: [{ owner: "orders", path: "src/features/orders/infrastructure/adapters", responsibility: "outbound-adapter", provenance: [] }],
       symbols: [

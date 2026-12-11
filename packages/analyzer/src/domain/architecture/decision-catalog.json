@@ -1,7 +1,7 @@
 {
   "version": 3,
   "policyEffects": {
-    "apiVersion": "repoatlas.policy-effect-definitions/v1",
+    "apiVersion": "monoatlas.policy-effect-definitions/v1",
     "definitions": [
       {
         "id": "ui-hook-placement",
@@ -6208,7 +6208,7 @@
       "options": {
         "none": {
           "label": "No managed library",
-          "description": "Keep the cache boundary without a RepoAtlas-managed library or generated cache implementation.",
+          "description": "Keep the cache boundary without a MonoAtlas-managed library or generated cache implementation.",
           "identity": {
             "icon": "layers",
             "color": "teal"
@@ -6426,7 +6426,7 @@
       "options": {
         "react": {
           "label": "React reducer + context",
-          "description": "Runnable React reducer/context using named hooks in ui/hooks/ui-state/ and named actions. Separate hooks is a RepoAtlas integration convention, not a React requirement. Local component state remains independent.",
+          "description": "Runnable React reducer/context using named hooks in ui/hooks/ui-state/ and named actions. Separate hooks is a MonoAtlas integration convention, not a React requirement. Local component state remains independent.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -6522,7 +6522,7 @@
       "options": {
         "direct": {
           "label": "Direct consumption",
-          "description": "Subscribe in UI components without a separate ui/hooks/ui-state/ binding. Available with Zustand or a custom store; the RepoAtlas React reducer/context integration uses Separate hooks.",
+          "description": "Subscribe in UI components without a separate ui/hooks/ui-state/ binding. Available with Zustand or a custom store; the MonoAtlas React reducer/context integration uses Separate hooks.",
           "identity": {
             "icon": "database",
             "color": "emerald"
@@ -6866,7 +6866,7 @@
       "options": {
         "directory": {
           "label": "UI hooks boundary",
-          "description": "Place ordinary hooks (for example useDebounce) under ui/hooks/ or its general-purpose subfolders. State hooks keep their named subfolders. This optional boundary is the fixed RepoAtlas convention.",
+          "description": "Place ordinary hooks (for example useDebounce) under ui/hooks/ or its general-purpose subfolders. State hooks keep their named subfolders. This optional boundary is the fixed MonoAtlas convention.",
           "identity": {
             "icon": "folder-tree",
             "color": "amber"

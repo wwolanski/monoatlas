@@ -1,4 +1,4 @@
-import { createRepositoryDesign, materializeRepositoryConfig, readRepositoryDesign, type RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, materializeRepositoryConfig, readRepositoryDesign, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 export function createEmptyRepositoryConfig(): RepositoryModelConfig {
   return readRepositoryDesign(createRepositoryDesign(materializeRepositoryConfig({

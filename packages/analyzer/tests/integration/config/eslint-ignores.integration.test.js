@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-eslint-ignores
+ * @scenario-id monoatlas-analyzer-config-eslint-ignores
  * @targets package:analyzer
  * @scenario ignores generated output below nested workspace packages
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe("bundled ESLint ignores", () => {
   it("ignores generated output below nested workspace packages", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "client/dist/assets"), { recursive: true });
     fs.writeFileSync(

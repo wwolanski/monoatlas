@@ -8,7 +8,7 @@ import { ChoiceExplanationContent } from "@web/shared/ui/components/architecture
 import { BorderBeam } from "@web/shared/ui/components/border-beam.js";
 import fieldStyles from "@web/shared/ui/components/fields.module.css";
 
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 import type { ChoiceExplanation } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
 
 interface SelectChoice {

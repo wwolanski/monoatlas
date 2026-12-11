@@ -17,11 +17,11 @@ function renderMessage(rule, descriptor) {
 }
 
 function routeReport({ mapping, descriptor, context, upstreamRule, stack }) {
-  if (Array.isArray(descriptor.repoatlasRoutes)) return descriptor.repoatlasRoutes;
-  if (typeof descriptor.repoatlasRuleId === "string") {
+  if (Array.isArray(descriptor.monoatlasRoutes)) return descriptor.monoatlasRoutes;
+  if (typeof descriptor.monoatlasRuleId === "string") {
     return [{
-      ruleId: descriptor.repoatlasRuleId,
-      ...(descriptor.repoatlasProviderMessageId ? { providerMessageId: descriptor.repoatlasProviderMessageId } : {}),
+      ruleId: descriptor.monoatlasRuleId,
+      ...(descriptor.monoatlasProviderMessageId ? { providerMessageId: descriptor.monoatlasProviderMessageId } : {}),
     }];
   }
   if (typeof mapping.mapReport === "function") {
@@ -38,7 +38,7 @@ function routeReport({ mapping, descriptor, context, upstreamRule, stack }) {
 }
 
 /**
- * Adapt upstream ESLint reports to RepoAtlas controls before ESLint formats or
+ * Adapt upstream ESLint reports to MonoAtlas controls before ESLint formats or
  * fixes them. Provider-specific adapters supply explicit messageId mappings or
  * a structural `mapReport` for plugins that emit no messageId.
  */
@@ -71,14 +71,14 @@ export function createUpstreamRuleAdapter({
         .map((providerId) => `${id}::${providerId}`),
       ...(mapping.providerMessageIds?.[id] ?? []).map((providerId) => `${id}::${providerId}`),
     ]);
-    const messages = Object.fromEntries(outputIds.map((id) => [id, "{{repoatlasMessage}}"]));
+    const messages = Object.fromEntries(outputIds.map((id) => [id, "{{monoatlasMessage}}"]));
     const passes = new WeakMap();
     const createRule = (channel) => ({
       ...upstream,
       meta: {
         ...upstream.meta,
-        repoatlasControls: true,
-        repoatlasUpstreamRule: upstreamRule,
+        monoatlasControls: true,
+        monoatlasUpstreamRule: upstreamRule,
         messages: { ...upstream.meta?.messages, ...messages },
       },
       create(context) {
@@ -107,13 +107,13 @@ export function createUpstreamRuleAdapter({
             const severity = control.severity === null ? "default" : control.severity === "error" ? "error" : "warning";
             const reportingContext = pass.contexts.get(severity) ?? pass.contexts.get("default") ?? context;
 
-            const data = { ...(descriptor.data ?? {}), repoatlasMessage: route.message ?? providerMessage };
+            const data = { ...(descriptor.data ?? {}), monoatlasMessage: route.message ?? providerMessage };
             const providerMessageId = route.providerMessageId ?? descriptor.messageId;
             const outputMessageId = providerMessageId ? `${ruleId}::${providerMessageId}` : ruleId;
             const report = { ...descriptor };
-            delete report.repoatlasRuleId;
-            delete report.repoatlasProviderMessageId;
-            delete report.repoatlasRoutes;
+            delete report.monoatlasRuleId;
+            delete report.monoatlasProviderMessageId;
+            delete report.monoatlasRoutes;
             if (routes.length > 1 || index > 0) {
               delete report.fix;
               delete report.suggest;
@@ -125,8 +125,8 @@ export function createUpstreamRuleAdapter({
       },
     });
     rules[upstreamRule] = createRule("default");
-    rules[`${upstreamRule}--repoatlas-error`] = createRule("error");
-    rules[`${upstreamRule}--repoatlas-warning`] = createRule("warning");
+    rules[`${upstreamRule}--monoatlas-error`] = createRule("error");
+    rules[`${upstreamRule}--monoatlas-warning`] = createRule("warning");
   }
 
   return { meta: { name: namespace }, rules };

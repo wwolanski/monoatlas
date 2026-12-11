@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-state-contracts
+ * @scenario-id monoatlas-analyzer-config-state-contracts
  * @targets package:analyzer
  * @scenario runs the state and presentation executors and normalizes stable diagnostic IDs
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -18,8 +18,8 @@ import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js"
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-config-"));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repoatlas-state-config-fixture", private: true, type: "module" }));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-config-"));
+fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-config-fixture", private: true, type: "module" }));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const sources = {
   // The selected Zustand engine rejects React's state-definition API.

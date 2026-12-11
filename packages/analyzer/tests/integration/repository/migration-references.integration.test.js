@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-migration-references
+ * @scenario-id monoatlas-analyzer-repository-migration-references
  * @targets package:analyzer
  * @scenario observes incoming TypeScript aliases distinct from the configured source alias
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -18,7 +18,7 @@ import { planMigrationReferences } from "#src/infrastructure/repository/migratio
 
 const roots = [];
 function setup(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-refs-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-migration-refs-"));
   roots.push(root);
   for (const [file, contents] of Object.entries(files)) {
     const absolute = path.join(root, file);

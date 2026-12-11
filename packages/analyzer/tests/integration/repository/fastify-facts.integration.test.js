@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-fastify-facts
+ * @scenario-id monoatlas-analyzer-repository-fastify-facts
  * @targets package:analyzer
  * @scenario tracks Fastify factory and receiver aliases while ignoring unrelated and shadowed methods
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -18,7 +18,7 @@ import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-fact
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-facts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-facts-"));
   roots.push(root);
   return root;
 }

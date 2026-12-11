@@ -10,8 +10,8 @@ import { authorRepositoryConfiguration } from "#src/domain/architecture/owner-ar
 import { materializeRepositoryConfig, materializeRepositoryTooling } from "#src/domain/architecture/repository-configuration.js";
 import { generatedTestingSystem } from "#src/infrastructure/generation/testing-system-seed.js";
 
-const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
-const REPOATLAS_ESLINT_TSCONFIG = ".repoatlas/tsconfig.eslint.json";
+const MONOATLAS_TSCONFIG = ".monoatlas/tsconfig.json";
+const MONOATLAS_ESLINT_TSCONFIG = ".monoatlas/tsconfig.eslint.json";
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))];
@@ -75,7 +75,7 @@ export function createScaffoldTsconfig(layout) {
   return `{
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
-    // This project is intentionally standalone. These are RepoAtlas's
+    // This project is intentionally standalone. These are MonoAtlas's
     // portable baseline settings, not settings imported from a consumer
     // repository's tsconfig.json.
     "target": "ES2022",
@@ -86,7 +86,7 @@ export function createScaffoldTsconfig(layout) {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "noEmit": true,
     "skipLibCheck": true,
-    // RepoAtlas detects ambient type packages declared by the source package
+    // MonoAtlas detects ambient type packages declared by the source package
     // and entries from its compilerOptions.types when they are available.
 ${typesOption}${typeRootsOption}    "paths": { "@/*": [${JSON.stringify(`../${layout.source === "." ? "" : `${layout.source}/`}*`)}] },
     // Optional repository-specific settings can be enabled
@@ -101,16 +101,16 @@ ${typesOption}${typeRootsOption}    "paths": { "@/*": [${JSON.stringify(`../${la
   "include": ${formatArray(include)},
   "exclude": [
     "../node_modules/**",
-    "../.repoatlas/**"
+    "../.monoatlas/**"
   ]
 }
 `;
 }
 
 export function createScaffoldEslintTsconfig(layout) {
-  const primaryTsconfig = layout.primaryTsconfig ?? REPOATLAS_TSCONFIG;
+  const primaryTsconfig = layout.primaryTsconfig ?? MONOATLAS_TSCONFIG;
   const extendsPath = path.posix.relative(
-    path.posix.dirname(REPOATLAS_ESLINT_TSCONFIG),
+    path.posix.dirname(MONOATLAS_ESLINT_TSCONFIG),
     primaryTsconfig,
   );
   const include = unique([
@@ -124,7 +124,7 @@ export function createScaffoldEslintTsconfig(layout) {
       extends: extendsPath.startsWith(".") ? extendsPath : `./${extendsPath}`,
       compilerOptions: { noEmit: true },
       include,
-      exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
+      exclude: ["../**/node_modules/**", "../**/dist/**", "../.monoatlas/**"],
     },
     null,
     2,
@@ -132,7 +132,7 @@ export function createScaffoldEslintTsconfig(layout) {
 }
 
 export function isLegacyScaffoldTsconfig(contents, layout) {
-  const parsedResult = ts.parseConfigFileTextToJson(REPOATLAS_TSCONFIG, contents);
+  const parsedResult = ts.parseConfigFileTextToJson(MONOATLAS_TSCONFIG, contents);
   if (parsedResult.error) return false;
   const parsed = parsedResult.config;
   const include = tsconfigPatterns(layout);
@@ -154,7 +154,7 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
       skipLibCheck: true,
     },
     include,
-    exclude: ["../node_modules/**", "../.repoatlas/**"],
+    exclude: ["../node_modules/**", "../.monoatlas/**"],
   };
   if (JSON.stringify(parsed) === JSON.stringify(expectedLegacy)) return true;
 
@@ -171,7 +171,7 @@ export function isLegacyScaffoldTsconfig(contents, layout) {
       skipLibCheck: true,
     },
     include,
-    exclude: ["../node_modules/**", "../.repoatlas/**"],
+    exclude: ["../node_modules/**", "../.monoatlas/**"],
   };
   const withoutTypeRoots = { ...parsed, compilerOptions };
   const hasOnlyGeneratedTypeRoots =
@@ -216,7 +216,7 @@ function childDirectories(root, scope) {
   }
 }
 
-const ignoredTestDiscoveryDirectories = new Set([".git", ".repoatlas", "coverage", "dist", "node_modules"]);
+const ignoredTestDiscoveryDirectories = new Set([".git", ".monoatlas", "coverage", "dist", "node_modules"]);
 
 function containsVitestSourceIntent(repositoryRoot, scopes) {
   const visited = new Set();
@@ -301,11 +301,11 @@ export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
     : "    # directory: client  # set only for a monorepo package; leave commented at the root";
   const testRoots = layout.testRoots ?? [];
   const typescriptProjects = layout.typescriptProjects ?? [];
-  const primaryTsconfig = layout.primaryTsconfig ?? REPOATLAS_TSCONFIG;
+  const primaryTsconfig = layout.primaryTsconfig ?? MONOATLAS_TSCONFIG;
   const knipProject = layout.workspaceDirectories?.length > 1 ? "auto" : primaryTsconfig;
   const projectsYaml = typescriptProjects.length
     ? typescriptProjects.map((project) => `    - ${yamlString(project)}`).join("\n")
-    : `    - ${REPOATLAS_TSCONFIG}`;
+    : `    - ${MONOATLAS_TSCONFIG}`;
   const typecheckProjectsYaml = typescriptProjects.length
     ? `    projects:\n${typescriptProjects
         .map((project) => `      - ${yamlString(project)}`)
@@ -313,8 +313,8 @@ export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
     : "    # projects defaults to paths.tsconfig";
   const typecheckEnabled = !layout.usesFallbackTsconfig;
   const lintProject = layout.usesFallbackTsconfig
-    ? REPOATLAS_TSCONFIG
-    : REPOATLAS_ESLINT_TSCONFIG;
+    ? MONOATLAS_TSCONFIG
+    : MONOATLAS_ESLINT_TSCONFIG;
   const eslintMemoryLimit =
     typescriptProjects.length > 1 || layout.packages ? 4096 : 1536;
   const testRootsYaml = testRoots.length
@@ -326,8 +326,8 @@ export function createScaffoldConfig(layout, repositoryRoot = process.cwd()) {
         .join("\n")
     : "    []";
 
-  const source = `# RepoAtlas tooling defaults. Paths are relative to the repository root.
-# RepoAtlas detects these scopes during init, but you can adjust them when the
+  const source = `# MonoAtlas tooling defaults. Paths are relative to the repository root.
+# MonoAtlas detects these scopes during init, but you can adjust them when the
 # repository uses a different layout. Use null for an optional scope that does
 # not exist. A test scope means a dedicated test directory; colocated tests do
 # not require one.
@@ -338,7 +338,7 @@ paths:
   tests: ${layout.tests ?? "null"}
 
   # Primary production project used by type-locality. Existing frontend
-  # projects are preferred; .repoatlas/tsconfig.json is the fallback.
+  # projects are preferred; .monoatlas/tsconfig.json is the fallback.
   tsconfig: ${primaryTsconfig}
 
 alias: "@"
@@ -381,12 +381,12 @@ tools:
     enabled: true
     maxOldSpaceSizeMb: ${eslintMemoryLimit}
   typecheck:
-    # Existing frontend and package TS projects are checked by RepoAtlas.
+    # Existing frontend and package TS projects are checked by MonoAtlas.
     enabled: ${typecheckEnabled}
 ${typecheckProjectsYaml}
   knip:
     enabled: true
-    config: .repoatlas/knip.json
+    config: .monoatlas/knip.json
 ${knipDirectoryYaml}
     # In a monorepo, let Knip load each workspace's own TypeScript project.
     project: ${knipProject}

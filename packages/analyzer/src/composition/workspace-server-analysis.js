@@ -41,7 +41,7 @@ const inside = (parent, child) => child === parent || (parent === "."
   : typeof child === "string" && child.startsWith(`${parent}/`));
 const joinWorkspacePath = (parent, child) => parent === "." ? child : `${parent}/${child}`;
 
-function record({ ruleId, ruleApplicationId, owner, status, paths, description, error, executor = { provider: "repoatlas", integration: "native", rule: "server-architecture" } }) {
+function record({ ruleId, ruleApplicationId, owner, status, paths, description, error, executor = { provider: "monoatlas", integration: "native", rule: "server-architecture" } }) {
   return { ...createExecutionRecord({
     executor,
     ruleId, status,
@@ -64,7 +64,7 @@ function mergePortGraphs(graphs) {
           : `${item.owner}:${item.nodeId}:${item.path}`,
     item,
   ])).values()];
-  return { apiVersion: "repoatlas.ports-and-adapters/v1", status,
+  return { apiVersion: "monoatlas.ports-and-adapters/v1", status,
     boundaries: unique("boundaries"), symbols: unique("symbols"), relations: unique("relations"),
     bindings: unique("bindings"), compositionEntries: unique("compositionEntries"),
     adapterPoints: unique("adapterPoints"), unknown };
@@ -113,7 +113,7 @@ function asDiagnostic(finding, control, ruleApplicationId) {
   return createDiagnostic({
     ruleId: finding.ruleId,
     capability: definition.capability ?? `architecture.server.${finding.ruleId.toLowerCase()}`,
-    provider: { id: "repoatlas", rule: "server-architecture", version: "1" },
+    provider: { id: "monoatlas", rule: "server-architecture", version: "1" },
     severity: finding.severity ?? control.severity ?? definition.defaultSeverity ?? "error",
     certainty: definition.certainty ?? "static-approximation",
     ...(location ? { location } : {}),
@@ -153,7 +153,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
     const applicationsForRules = composeServerRuleApplications({ ...model, tooling }, app);
     const eligibleFiles = new Set(files);
     const appUnknown = relevantGraphUnknown(graph, app, eligibleFiles).map((entry) => ({ ...entry, applicationId: app.id }));
-    let portsAndAdapters = { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [],
+    let portsAndAdapters = { apiVersion: "monoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [],
       bindings: [], compositionEntries: [], adapterPoints: [], unknown: [] };
     let evaluation = { findings: [], unknown: [] };
     let effectFacts = { effects: [], unknown: [], errors: [] };

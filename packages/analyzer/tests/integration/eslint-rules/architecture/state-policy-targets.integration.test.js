@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-state-policy-targets
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-state-policy-targets
  * @targets package:analyzer
  * @scenario keeps direct writes for the UI store separate from actions-only client and repository stores
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -20,7 +20,7 @@ import atomic from "#src/infrastructure/eslint/rules/architecture/zustand-atomic
 import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import stable from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-policy-targets-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-policy-targets-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function file(name, code) {
@@ -66,7 +66,7 @@ function lint(code, filename, decisions = {}) {
       "state/stable": "error",
       "state/atomic": "error",
     },
-    settings: { repoatlas: { root, alias: "@", paths, architecture: configArchitecture,
+    settings: { monoatlas: { root, alias: "@", paths, architecture: configArchitecture,
       resolverCacheKey: `${filename}:${JSON.stringify(configArchitecture)}` } },
   };
   return new Linter({ cwd: root }).verify(code, [config], { filename: target });

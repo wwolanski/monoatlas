@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-library-dependencies
+ * @scenario-id monoatlas-analyzer-providers-library-dependencies
  * @targets package:analyzer
  * @scenario passes when both declared runtime ranges and installed versions support v5
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -18,7 +18,7 @@ const roots = [];
 const packageNames = ["@tanstack/query-core", "@tanstack/react-query"];
 
 function createRoot({ packageVersions = {}, declared = {} } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tanstack-deps-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tanstack-deps-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });

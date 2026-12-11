@@ -1,4 +1,4 @@
-import { normalizePackageTesting, resolvePackageTesting } from "@repoatlas/analyzer/architecture";
+import { normalizePackageTesting, resolvePackageTesting } from "@monoatlas/analyzer/architecture";
 import { useState, type FormEvent, type ReactElement } from "react";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -6,7 +6,7 @@ import styles from "@web/features/seed-design/ui/components/repository/repositor
 import { TestingListField } from "@web/features/seed-design/ui/components/repository/testing-list-field.js";
 import listStyles from "@web/features/seed-design/ui/components/repository/testing-tooling.module.css";
 
-import type { PackageTestingOptions, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { PackageTestingOptions, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 type TestingRoot = { path: string; ownership: "mirrored" | "external" };
 type PackageTesting = Required<PackageTestingOptions>;
@@ -146,7 +146,7 @@ function PatternSettings({ testing, save }: { testing: RepositoryTestingSettings
 
   return <section className={listStyles.section} aria-label="Repository test discovery">
     <header className={listStyles.sectionHeader}><h2>Discovery patterns</h2>
-      <p>Choose the test files and supporting files RepoAtlas should discover.</p></header>
+      <p>Choose the test files and supporting files MonoAtlas should discover.</p></header>
     <form className={listStyles.form} onSubmit={savePatterns}>
       <details className={listStyles.patternGroup}>
         <summary className={listStyles.patternSummary}><span><strong>Test files</strong><small>Unit and workspace test files</small></span><span className={listStyles.patternCount}>{filePatterns.length}</span></summary>

@@ -30,7 +30,7 @@ function ignored(relative, patterns) {
   if (!relative || relative === ".") return false;
   let current = relative.replace(/\/$/, "");
   while (current && current !== ".") {
-    const probe = current + "/__repoatlas_ignore_probe__";
+    const probe = current + "/__monoatlas_ignore_probe__";
     if (patterns.some((pattern) =>
       matchesPathGlob(current, pattern) ||
       matchesPathGlob(probe, pattern),
@@ -371,7 +371,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     diagnostics.push(createDiagnostic({
       ruleId,
       capability: ruleId === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
-      provider: { id: "repoatlas", rule: ruleId === "STRUCTURE-003" ? "repository-symlink" : "reference-structure", version: "2" },
+      provider: { id: "monoatlas", rule: ruleId === "STRUCTURE-003" ? "repository-symlink" : "reference-structure", version: "2" },
       severity: controls[ruleId].severity ?? "error",
       certainty: "deterministic",
       location: { file: relative },
@@ -386,7 +386,7 @@ export function checkReferenceStructure(config = {}, { onEvidence } = {}) {
     report({
       ruleId: "STRUCTURE-003",
       relative,
-      message: 'Path "' + relative + '" is a symbolic link. RepoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.',
+      message: 'Path "' + relative + '" is a symbolic link. MonoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.',
       evidence: { path: relative, kind: "symbolic-link" },
     });
   };

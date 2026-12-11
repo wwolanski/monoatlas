@@ -1,14 +1,14 @@
-import { architectureDecisionCatalog, authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelReference, projectOwnerArchitecture, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createSeedDesign, getRepositoryModelReference, inspectRepositoryModelReference, projectOwnerArchitecture, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 import type { RepositoryEditorState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { applicationTestingOwnerId, updateGeneratedClientTests, updateRepositoryTestingOwner } from "@web/features/seed-design/domain/repository-testing-system.js";
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
-import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, ClientTestingOptions, RepositoryModelConfig, SeedProject } from "@monoatlas/analyzer/architecture";
 
 export function seedProjectConfig(project: SeedProject): RepositoryModelConfig {
-  const entry = project.entries.find(({ path }) => path === ".repoatlas/config.yaml");
+  const entry = project.entries.find(({ path }) => path === ".monoatlas/config.yaml");
   if (!entry?.content) throw new Error("The seed has no repository configuration.");
   return readRepositoryConfiguration(JSON.parse(entry.content) as unknown);
 }

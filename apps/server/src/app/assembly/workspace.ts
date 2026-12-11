@@ -97,10 +97,10 @@ function sendRunOutput(response: ServerResponse, run: RunRecord, stream: "stdout
   }
   response.writeHead(200, {
     "content-type": "text/plain; charset=utf-8",
-    "content-disposition": `attachment; filename="repoatlas-${run.id}-${stream}.txt"`,
+    "content-disposition": `attachment; filename="monoatlas-${run.id}-${stream}.txt"`,
     "content-length": output.fileBytes,
-    "x-repoatlas-output-bytes": String(output.bytes),
-    "x-repoatlas-output-truncated": String(output.fileTruncated),
+    "x-monoatlas-output-bytes": String(output.bytes),
+    "x-monoatlas-output-truncated": String(output.fileTruncated),
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
   });
@@ -117,16 +117,16 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
   try {
     staticRoot = await fs.realpath(options.staticRoot);
   } catch {
-    throw new Error(`Built RepoAtlas web assets were not found at ${options.staticRoot}. Run npm run build:web before starting the workspace.`);
+    throw new Error(`Built MonoAtlas web assets were not found at ${options.staticRoot}. Run npm run build:web before starting the workspace.`);
   }
-  if (!(await fs.stat(staticRoot)).isDirectory()) throw new Error("Built RepoAtlas web assets must be a directory.");
+  if (!(await fs.stat(staticRoot)).isDirectory()) throw new Error("Built MonoAtlas web assets must be a directory.");
   const cliPath = await fs.realpath(options.cliPath);
   const host = options.host ?? "127.0.0.1";
   const expectedHostname = new URL(`http://${host}`).hostname;
   if (!new Set(["127.0.0.1", "localhost", "[::1]"]).has(expectedHostname)) {
     throw new Error("The workspace server can only bind to a loopback host.");
   }
-  if (!(await fs.stat(cliPath)).isFile()) throw new Error("The installed RepoAtlas CLI executable was not found.");
+  if (!(await fs.stat(cliPath)).isFile()) throw new Error("The installed MonoAtlas CLI executable was not found.");
   const port = options.port ?? 0;
   const token = randomBytes(32).toString("base64url");
   const runs = new WorkspaceRunManager({
@@ -174,7 +174,7 @@ export async function createWorkspaceServer(options: WorkspaceServerOptions): Pr
       });
       return;
     }
-    const receivedToken = request.headers["x-repoatlas-token"];
+    const receivedToken = request.headers["x-monoatlas-token"];
     if (!equalToken(token, typeof receivedToken === "string" ? receivedToken : undefined)) {
       sendJson(response, 403, { error: "The workspace session token is missing or invalid." });
       return;

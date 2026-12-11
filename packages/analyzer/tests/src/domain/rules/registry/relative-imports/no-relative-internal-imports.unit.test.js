@@ -11,7 +11,7 @@ describe("IMPORT-002 no relative internal imports", () => {
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "internal-import-alias/no-relative-imports",
         },

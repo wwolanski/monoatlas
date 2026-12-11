@@ -1,6 +1,6 @@
 import { repositoryNavigation } from "@web/features/seed-design/domain/repository-draft.js";
 
-import type { ArchitectureReferenceNode, RepositoryModelConfig, RepositoryModelReference, RepositorySeedProject, SeedProject, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode, RepositoryModelConfig, RepositoryModelReference, RepositorySeedProject, SeedProject, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryExplorerInput {
   seedProject: RepositorySeedProject | null;

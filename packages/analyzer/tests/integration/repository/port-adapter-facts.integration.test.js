@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-port-adapter-facts
+ * @scenario-id monoatlas-analyzer-repository-port-adapter-facts
  * @targets package:analyzer
  * @scenario collects server memory adapter relations with qualified module ownership
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -17,7 +17,7 @@ import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "#src/inf
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-port-adapter-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-port-adapter-"));
   roots.push(root);
   return root;
 }
@@ -233,7 +233,7 @@ describe("collectPortAdapterFacts", () => {
       files: [ports, barrel, adapter],
     });
 
-    expect(graph.apiVersion).toBe("repoatlas.ports-and-adapters/v1");
+    expect(graph.apiVersion).toBe("monoatlas.ports-and-adapters/v1");
     expect(graph.status).toBe("observed");
     expect(graph.symbols.filter((symbol) => symbol.responsibilities.includes("outbound-port")).map((symbol) => symbol.name).sort())
       .toEqual(["AuditPort", "OrderPort"]);

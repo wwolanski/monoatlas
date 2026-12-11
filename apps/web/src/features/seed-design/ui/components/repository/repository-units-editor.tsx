@@ -7,7 +7,7 @@ import { HelpButton } from "@web/shared/ui/components/help-button.js";
 import { updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-import type { RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 
 export function RepositoryUnitList({ units, label, onSelect, selectedPath }: {
   units: readonly { id: string; path: string }[];

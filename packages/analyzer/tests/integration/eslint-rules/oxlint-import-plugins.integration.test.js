@@ -1,7 +1,7 @@
 /*
- * @scenario-id repoatlas-analyzer-oxlint-import-plugin-bridge
+ * @scenario-id monoatlas-analyzer-oxlint-import-plugin-bridge
  * @targets package:analyzer
- * @scenario preserves import-x resolution and RepoAtlas boundary diagnostics in Oxlint
+ * @scenario preserves import-x resolution and MonoAtlas boundary diagnostics in Oxlint
  * @flow Run identical import rules through Oxlint's JS bridge and the ESLint fallback → compare diagnostics and execution evidence.
  * @expect Oxlint matches ESLint for unresolved aliases, import ordering, and controlled boundaries.
  */
@@ -16,10 +16,10 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
-import { createRepoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
+import { createMonoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
 import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-imports-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-imports-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function write(name, contents) {
@@ -40,7 +40,7 @@ write("src/features/orders/domain/valid.js", "export const valid = {};\n");
 
 const tsconfig = path.join(root, "tsconfig.json");
 const alias = { "@": [path.join(root, "src")] };
-const resolver = createRepoAtlasImportResolver({ project: tsconfig, alias });
+const resolver = createMonoAtlasImportResolver({ project: tsconfig, alias });
 const paths = [
   "src/features/orders/domain/unresolved.js",
   "src/features/orders/domain/order.js",
@@ -58,7 +58,7 @@ const config = applyRuleControls([{
   files: ["src/**/*.js"],
   languageOptions: { ecmaVersion: "latest", sourceType: "module" },
   settings: {
-    repoatlas: { root, oxlintImportResolver: { project: tsconfig, alias } },
+    monoatlas: { root, oxlintImportResolver: { project: tsconfig, alias } },
     "import-x/resolver-next": [resolver],
     "import/resolver": {
       typescript: { project: tsconfig, extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] } },
@@ -86,7 +86,7 @@ const config = applyRuleControls([{
         from: { element: { type: "feature-domain" } },
         disallow: { to: { element: { type: "feature-infrastructure" } } },
         message: boundaryMessage.message,
-        repoatlasRuleId: boundaryMessage.code,
+        monoatlasRuleId: boundaryMessage.code,
       }],
     }],
   },
@@ -116,7 +116,7 @@ describe("Oxlint import plugin bridge", () => {
       "import-x/order",
       "import-x/order",
       "import-x/order",
-      "repoatlas-boundaries/dependencies",
+      "monoatlas-boundaries/dependencies",
     ]);
     expect(oxlint.diagnostics.every(({ file }) => paths.includes(file))).toBe(true);
     expect(oxlint.execution).toEqual(expect.arrayContaining([

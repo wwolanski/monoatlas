@@ -10,13 +10,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
 const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-and-adapters-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-and-adapters-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const rule = "BOUNDARY-039";
 const orders = "client/src/features/orders";
 const billing = "client/src/features/billing";
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 const seedWarningReceipt = [];
 
@@ -65,7 +65,7 @@ function diagnosticsFor(result, relativePath) {
 }
 
 function assertSeedDiagnostics(result, seedRoot, scenario, { optionalTestStarters = true } = {}) {
-  assert.deepEqual(result.errors, [], `${scenario} seed check must have no RepoAtlas errors`);
+  assert.deepEqual(result.errors, [], `${scenario} seed check must have no MonoAtlas errors`);
   const deadWarnings = result.diagnostics.filter(({ ruleId }) => ruleId === "DEAD-001");
   const paths = deadWarnings.map(({ severity, location, evidence, provider }) => {
     assert.equal(severity, "warning", `${scenario} DEAD-001 findings must remain warnings`);
@@ -151,7 +151,7 @@ function assertExecution(result, relativePath, coverage) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const config = parseYaml(fs.readFileSync(configPath, "utf8"));
   mutator(config);
   fs.writeFileSync(configPath, stringifyYaml(config));
@@ -191,7 +191,7 @@ try {
 
   // Keep two feature owners in one consumer so the feature-level switch can be
   // compared with an otherwise identical feature that remains opted out.
-  const initialConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const initialConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(initialConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "explicit ports must be disabled by default");
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false,
@@ -222,12 +222,12 @@ try {
   });
   const analyzerTarballSha256 = createHash("sha256").update(fs.readFileSync(tarballs[0])).digest("hex");
   run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const { createSeedDesign } = await import(pathToFileURL(
-    consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   for (const starters of [true, false]) {
     const seedRoot = path.join(scratch, `seed-without-examples-${starters ? "starters" : "minimal"}`);
     fs.mkdirSync(seedRoot);
@@ -279,7 +279,7 @@ try {
     });
     fs.writeFileSync(path.join(seedRoot, "design.json"), `${JSON.stringify(design, null, 2)}\n`);
     command(["seed", "--design", "design.json"], 0, seedRoot);
-    const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8"));
+    const seedConfig = parseYaml(fs.readFileSync(path.join(seedRoot, ".monoatlas/config.yaml"), "utf8"));
     assert.equal(seedConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], enabled,
       `generated seed config must preserve ports-and-adapters=${enabled} for the feature`);
     assert.equal(seedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], enabled ? "flat" : null);
@@ -588,7 +588,7 @@ export const adapter = billingAdapter;
   assert.ok(plan.tasks.length > 0, "port configuration retains semantic migration tasks");
   assert.ok(plan.operations.length > 0, "port configuration updates its declared architecture");
   assert.deepEqual(plan.operations.map(({ kind, path }) => ({ kind, path })), [
-    { kind: "update-config", path: ".repoatlas/config.yaml" },
+    { kind: "update-config", path: ".monoatlas/config.yaml" },
   ],
     "port configuration changes only the architecture declaration; it does not move or rewrite implementation files");
   const targetClient = plan.targetContract.applications.client;
@@ -614,7 +614,7 @@ export const adapter = billingAdapter;
   assert.equal(application.ok, true);
   assert.equal(application.status, "requires-work");
   assert.equal(application.verification.status, "not-run");
-  const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const appliedConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(Object.hasOwn(appliedConfig.applications.client, "units"), false,
     "applying a feature transition must keep canonical config free of private top-level units");
   assert.equal(appliedConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
@@ -623,11 +623,11 @@ export const adapter = billingAdapter;
   assert.equal(appliedConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat");
   assert.equal(appliedConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false,
     "applying one feature transition must preserve its opted-out sibling");
-  const afterApply = snapshotFiles(new Set([planPath, ".repoatlas/changes"]));
+  const afterApply = snapshotFiles(new Set([planPath, ".monoatlas/changes"]));
   assert.deepEqual([...afterApply.keys()].sort(), [...beforePlan.keys()].sort(),
     "port configuration must preserve the consumer file set");
   for (const [relative, contents] of beforePlan) {
-    if (relative === ".repoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config.yaml") continue;
     assert.deepEqual(afterApply.get(relative), contents, `port configuration must preserve ${relative}`);
   }
   const repeated = command(["apply", planPath]);
@@ -635,7 +635,7 @@ export const adapter = billingAdapter;
   assert.equal(repeated.status, "requires-work");
   assert.equal(repeated.alreadyApplied, true);
   assert.equal(repeated.verification.status, "not-run");
-  assertSameSnapshot(afterApply, snapshotFiles(new Set([planPath, ".repoatlas/changes"])),
+  assertSameSnapshot(afterApply, snapshotFiles(new Set([planPath, ".monoatlas/changes"])),
     "reapplying a port plan");
 
   const runtimeProbe = run(process.execPath, ["--input-type=module", "--eval", `
@@ -653,7 +653,7 @@ export const adapter = billingAdapter;
     config.applications.client.architecture.features.orders.decisions["api-operations"] = "flat";
     config.applications.client.architecture.features.orders.decisions["api-contracts"] = "dto";
   });
-  const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const enabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(Object.hasOwn(enabledConfig.applications.client, "units"), false);
   assert.equal(enabledConfig.applications.client.architecture.extensions["ports-and-adapters"], false,
     "feature opt-in must not enable the repository-wide default");
@@ -718,7 +718,7 @@ export const adapter = billingAdapter;
   assert.ok(disablePlan.operations.length > 0);
   assert.ok(disablePlan.operations.every((operation) => operation.kind === "update-config"));
   const beforeDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json"]));
-  const beforeDisableFiles = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
+  const beforeDisableFiles = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".monoatlas/changes"]));
   const disablePreview = command(["apply", "disable-orders-ports.plan.json", "--dry-run"]);
   assert.equal(disablePreview.ok, true);
   assert.equal(disablePreview.status, "dry-run");
@@ -727,15 +727,15 @@ export const adapter = billingAdapter;
   assert.equal(disableApplication.ok, true);
   assert.equal(disableApplication.status, "requires-work");
   assert.equal(disableApplication.verification.status, "not-run");
-  const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const disabledConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(Object.hasOwn(disabledConfig.applications.client, "units"), false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.extensions["ports-and-adapters"], false);
   assert.equal(disabledConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], null);
   assert.equal(disabledConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], false);
-  const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".repoatlas/changes"]));
+  const afterDisable = snapshotFiles(new Set(["disable-orders-ports.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisable.keys()].sort(), [...beforeDisableFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableFiles) {
-    if (relative === ".repoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config.yaml") continue;
     assert.deepEqual(afterDisable.get(relative), contents, `disabling ports must preserve ${relative}`);
   }
   result = lint(1);
@@ -792,7 +792,7 @@ export const adapter = billingAdapter;
   result = lint(1);
   assert.deepEqual(diagnosticsFor(result, badTypePath), [], "disabled BOUNDARY-039 must not report diagnostics");
 
-  const directionalSnapshotExclusions = new Set([".repoatlas/changes", ".repoatlas/config.yaml",
+  const directionalSnapshotExclusions = new Set([".monoatlas/changes", ".monoatlas/config.yaml",
     "configure-billing-directional.request.json", "configure-billing-directional.plan.json"]);
   const beforeDirectionalPlan = snapshotFiles(directionalSnapshotExclusions);
   write("configure-billing-directional.request.json", `${JSON.stringify({
@@ -807,11 +807,11 @@ export const adapter = billingAdapter;
   assert.ok(directionalPlan.tasks.some(({ code }) => code === "review-port-adapter-layout"),
     "layout changes must require a human review of file assignment and composition");
   assert.deepEqual(directionalPlan.operations.map(({ kind, path }) => ({ kind, path })), [
-    { kind: "update-config", path: ".repoatlas/config.yaml" },
+    { kind: "update-config", path: ".monoatlas/config.yaml" },
   ], "directional layout planning must never infer source-file moves");
   const directionalApply = command(["apply", "configure-billing-directional.plan.json"]);
   assert.equal(directionalApply.ok, true);
-  const directionalConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const directionalConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(directionalConfig.applications.client.architecture.features.billing.extensions["ports-and-adapters"], true);
   assert.equal(directionalConfig.applications.client.architecture.features.billing.decisions["ports-and-adapters-layout"], "directional");
   assert.equal(directionalConfig.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"], "flat",
@@ -1048,6 +1048,6 @@ export function configureBillingStorageVariant(): (amount: number) => Promise<vo
   passed = true;
   console.log(`Installed ports-and-adapters consumer acceptance passed. Analyzer tarball SHA-256: ${analyzerTarballSha256}. Seed DEAD-001 receipt: ${JSON.stringify(seedWarningReceipt)}`);
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

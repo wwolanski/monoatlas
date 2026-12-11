@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-package-declaration-facts
+ * @scenario-id monoatlas-analyzer-repository-package-declaration-facts
  * @targets package:analyzer
  * @scenario follows an exported interface through local type and import aliases to Fastify
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -35,7 +35,7 @@ function writeTypesPackage(root, name, declarations) {
 }
 
 function fixture({ distribution = "publishable", manifestName = "@shop/contracts", declarations = {} } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-declarations-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-declarations-"));
   roots.push(root);
   write(root, "packages/contracts/package.json", JSON.stringify({ name: manifestName, type: "module" }));
   for (const [filename, contents] of Object.entries(declarations)) write(root, filename, contents);

@@ -14,7 +14,7 @@ export const sourceDirectory = defineMessage({
   fix: "Create the directory or configure rules.STRUCTURE-001.options.directory.",
   capability: "repository.structure.source-directory",
   certainty: "deterministic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["repository-structure"],
   defaultSeverity: "error",
   configuration: {
@@ -42,7 +42,7 @@ export const sourceDirectory = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "source-directory",
       file: "src/infrastructure/repository/checks/source-directory.js",

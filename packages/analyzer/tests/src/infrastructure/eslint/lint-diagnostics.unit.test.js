@@ -77,10 +77,10 @@ describe("structured lint diagnostic mapping", () => {
     });
   });
 
-  it("inspects upstream rule metadata without inventing RepoAtlas controls", () => {
+  it("inspects upstream rule metadata without inventing MonoAtlas controls", () => {
     const inspection = inspectEslintRule("@typescript-eslint/unbound-method");
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.provider-rule-inspection/v1",
+      apiVersion: "monoatlas.provider-rule-inspection/v1",
       rule: {
         id: "@typescript-eslint/unbound-method",
         executorRuleId: "@typescript-eslint/unbound-method",
@@ -99,9 +99,9 @@ describe("structured lint diagnostic mapping", () => {
     expect(() => inspectEslintRule("UNKNOWN-999")).toThrow(/Unknown ESLint provider rule/);
   });
 
-  it("rejects unknown RepoAtlas executor diagnostics", () => {
+  it("rejects unknown MonoAtlas executor diagnostics", () => {
     expect(() => normalize([message({ ruleId: "local/not-registered", messageId: "violation" })]))
-      .toThrow(/Unmapped RepoAtlas ESLint executor/);
+      .toThrow(/Unmapped MonoAtlas ESLint executor/);
   });
 
   it("treats a missing configured ESLint rule as an execution failure, not a finding", () => {

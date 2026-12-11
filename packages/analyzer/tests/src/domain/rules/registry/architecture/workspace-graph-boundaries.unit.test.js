@@ -9,7 +9,7 @@ describe("workspace graph package and application boundary rules", () => {
       const inspection = inspectRule(lintMessageRegistry, ruleId);
       expect(inspection.rule.executors).toEqual(expect.arrayContaining([
         expect.objectContaining({ rule: legacyRule }),
-        expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
+        expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
       ]));
       expect(inspection.configuration.architecture).toMatchObject({ status: "unmapped", effects: [] });
       expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([
@@ -31,7 +31,7 @@ describe("workspace graph package and application boundary rules", () => {
         expect.objectContaining({ path: "workspaceGraph.nodes[].owner", role: "workspace-owner" }),
       ]));
       expect(inspection.rule.executors).toEqual(expect.arrayContaining([
-        expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
+        expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
       ]));
     }
   });

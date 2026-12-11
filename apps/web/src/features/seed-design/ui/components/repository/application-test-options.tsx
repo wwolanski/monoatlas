@@ -1,4 +1,4 @@
-import { clientTestingCatalog, normalizeClientTesting } from "@repoatlas/analyzer/architecture";
+import { clientTestingCatalog, normalizeClientTesting } from "@monoatlas/analyzer/architecture";
 import { useState, type FormEvent, type ReactElement } from "react";
 
 import { ArchitectureChoiceSelect } from "@web/shared/ui/components/architecture/architecture-choice-select.js";
@@ -7,7 +7,7 @@ import type { RepositoryEditorActions } from "@web/features/seed-design/applicat
 import styles from "@web/features/seed-design/ui/components/repository/application-test-options.module.css";
 import { TestingListField } from "@web/features/seed-design/ui/components/repository/testing-list-field.js";
 
-import type { ClientTestingOptions, RepositoryApplication, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { ClientTestingOptions, RepositoryApplication, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 type ClientTesting = Required<ClientTestingOptions>;
 type ServerTesting = Extract<NonNullable<RepositoryApplication["testing"]>, { files: readonly string[] }>;

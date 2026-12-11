@@ -7,7 +7,7 @@ import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
+import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import {
@@ -17,7 +17,7 @@ import {
 
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
-const SKIP_DIRECTORIES = new Set([".git", ".repoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
+const SKIP_DIRECTORIES = new Set([".git", ".monoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
 const WORKER = fileURLToPath(new URL("./workspace-lint-worker.js", import.meta.url));
 
 function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs, ruleControls, fix, eslintOnly }) {
@@ -68,11 +68,11 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
       if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) {
         throw new Error(`ESLint returned an invalid diagnostic for ${relativeWorkspacePath(root, file.filePath)}.`);
       }
-      const executorRule = message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
+      const executorRule = message.ruleId?.replace(/--monoatlas-(?:error|warning)$/, "");
       const candidates = definitions.filter((definition) => definition.executors?.some((executor) => executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
       const hasRegisteredExecutor = definitions.some((definition) => definition.executors?.some((executor) => executor.rule === executorRule));
       const missingProviderRule = candidates.length === 0 && !isInstalledEslintRule(message.ruleId);
-      if (candidates.length !== 1 && (candidates.length > 1 || hasRegisteredExecutor || isRepoAtlasEslintRule(message.ruleId) || missingProviderRule)) {
+      if (candidates.length !== 1 && (candidates.length > 1 || hasRegisteredExecutor || isMonoAtlasEslintRule(message.ruleId) || missingProviderRule)) {
         const location = [relativeWorkspacePath(root, file.filePath), message.line, message.column]
           .filter((value) => value !== undefined && value !== null).join(":");
         unsupported.push(`${location}: ${message.ruleId ?? "unknown"}/${message.messageId ?? "no-message-id"}: ${message.message}`);

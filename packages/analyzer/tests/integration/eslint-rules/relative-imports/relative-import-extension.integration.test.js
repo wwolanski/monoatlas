@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-relative-imports-relative-import-extension
+ * @scenario-id monoatlas-analyzer-eslint-rules-relative-imports-relative-import-extension
  * @targets package:analyzer
  * @scenario relative import extension
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -22,7 +22,7 @@ RuleTester.itOnly = it.only;
 const projectRoot = fixturePath("eslint-rules", "reference-policies");
 const fixture = (...parts) => fixturePath("eslint-rules", "reference-policies", ...parts);
 const settings = {
-  repoatlas: {
+  monoatlas: {
     root: projectRoot,
     alias: "@",
     paths: {
@@ -45,7 +45,7 @@ const extensionOptions = {
 
 const tsExtensionRoot = fixturePath("eslint-rules", "ts-extension-imports");
 const tsExtensionFile = (name) => path.join(tsExtensionRoot, "src", name);
-const tsExtensionSettings = { repoatlas: {
+const tsExtensionSettings = { monoatlas: {
   root: tsExtensionRoot,
   alias: "@",
   paths: { source: "src", features: null, packages: null, tests: null },
@@ -59,7 +59,7 @@ const tsExtensionRuleTester = (project) => new RuleTester({
   },
 });
 const packageImportFile = path.resolve("packages/analyzer/src/domain/architecture/consumer-typescript.js");
-const packageImportSettings = { repoatlas: {
+const packageImportSettings = { monoatlas: {
   root: process.cwd(),
   paths: { source: "packages/analyzer/src", features: null, packages: "packages/analyzer", tests: null },
 } };

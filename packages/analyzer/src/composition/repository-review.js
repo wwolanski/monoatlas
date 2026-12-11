@@ -69,7 +69,7 @@ export function getRepositoryDesignGraphs(config) {
   }
 
   return {
-    apiVersion: "repoatlas.repository-design-graphs/v1",
+    apiVersion: "monoatlas.repository-design-graphs/v1",
     imports: { status: "not-run", edges: [], unknown: [], provenance: null },
     allowedDependencies: { status: packages.length ? "declared" : "unknown", declarations: packages },
     ports: { status: "not-run", unitGraphs, serverDeclarations },

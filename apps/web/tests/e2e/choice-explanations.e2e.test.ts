@@ -2,7 +2,7 @@
  * @scenario-id web-choice-explanations
  * @targets application:web
  * @scenario shows folder responsibilities and changes action layout independently of selectors
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect shows folder responsibilities and changes action layout independently of selectors
  */
 

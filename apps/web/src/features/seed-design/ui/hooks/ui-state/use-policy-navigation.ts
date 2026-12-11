@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import type { ArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 
 interface PolicySelection { effectId: string; owner: string; }
 interface ConfigurationTarget { decisionId: string; owner: string; revision: number; }

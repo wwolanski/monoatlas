@@ -29,7 +29,7 @@ function newReportPath(root, filename) {
 
 function saveReport(target, source) {
   const json = JSON.stringify(source) + "\n";
-  const staging = fs.mkdtempSync(path.join(path.dirname(target), ".repoatlas-report-"));
+  const staging = fs.mkdtempSync(path.join(path.dirname(target), ".monoatlas-report-"));
   try {
     const file = path.join(staging, "report.json");
     fs.writeFileSync(file, json, { flag: "wx", mode: 0o600 });
@@ -46,7 +46,7 @@ function saveReport(target, source) {
 }
 
 function overview(command, source) {
-  if (source?.apiVersion === "repoatlas.analysis/v2") return analysisOverview(source);
+  if (source?.apiVersion === "monoatlas.analysis/v2") return analysisOverview(source);
   if (command === "inspect-rule" && source?.rule) {
     const { id, code, summary, description, reason, fix } = source.rule;
     return { id: id ?? code, summary: summary ?? description, reason, fix };
@@ -95,8 +95,8 @@ export function createCommandOutput({ root, command, output, write, writeOutput 
         } catch (error) {
           throw new Error(`Command ${command} finished (${source?.status ?? (result.ok ? "succeeded" : "failed")}). Could not save --output ${target}: ${error.message}`, { cause: error });
         }
-        write(JSON.stringify({ apiVersion: "repoatlas.output-file/v1", command, path: target,
-          ok: result.ok, status: source?.status, hint: "Use repoatlas report FILE to browse the saved result." }));
+        write(JSON.stringify({ apiVersion: "monoatlas.output-file/v1", command, path: target,
+          ok: result.ok, status: source?.status, hint: "Use matlas report FILE to browse the saved result." }));
       } else if (hasJson) {
         const summarize = (value) => command === "report" ? undefined : overview(command, value);
         const paged = output.select !== undefined || output.offset !== undefined || output.limit !== undefined;
@@ -111,7 +111,7 @@ export function createCommandOutput({ root, command, output, write, writeOutput 
         }
         write(view);
       } else if (omitted) {
-        write(`Output limited. Command ${result.ok ? "succeeded" : "failed"}. See repoatlas help output for field selection and complete reports.`);
+        write(`Output limited. Command ${result.ok ? "succeeded" : "failed"}. See matlas help output for field selection and complete reports.`);
       }
     },
   };

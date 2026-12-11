@@ -20,9 +20,9 @@ describe("static policy control comparison", () => {
   });
 
   it("rejects unknown IDs in built-in families and malformed custom IDs", () => {
-    for (const id of ["BOUNDARY-999", "custom", "repoatlas-custom/check"]) {
+    for (const id of ["BOUNDARY-999", "custom", "monoatlas-custom/check"]) {
       expect(() => comparePolicyControls(config, { ...config, rules: { [id]: false } }))
-        .toThrow(/RepoAtlas rule/);
+        .toThrow(/MonoAtlas rule/);
     }
   });
 

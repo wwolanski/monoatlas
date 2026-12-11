@@ -11,10 +11,10 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-graph-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-workspace-graph-"));
 const npm = resolvePackageManager("npm");
 const corepack = resolvePackageManager("corepack");
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
 const managerCases = [
   { id: "npm", command: npm, versionArgs: ["--version"] },
   { id: "pnpm", command: corepack, versionArgs: ["pnpm@12.16.1", "--version"], prefix: ["pnpm@12.16.1"] },
@@ -93,7 +93,7 @@ function makeConfig() {
 }
 
 function createWorkspace(root, managerId) {
-  const rootManifest = manifest(`repoatlas-${managerId}-workspace`, {
+  const rootManifest = manifest(`monoatlas-${managerId}-workspace`, {
     workspaces: ["apps/*", "services/*", "packages/*"],
     dependencies: { "@example/contracts": managerId === "pnpm" ? "workspace:*" : "1.0.0" },
     devDependencies: nativeTypeScriptDevDependencies,
@@ -134,7 +134,7 @@ function createWorkspace(root, managerId) {
       compilerOptions: { rootDir: "src", outDir: "dist" }, include: ["src/**/*.ts"],
     }, null, 2) + "\n");
   }
-  write(root, ".repoatlas/config.yaml", `${JSON.stringify(makeConfig(), null, 2)}\n`);
+  write(root, ".monoatlas/config.yaml", `${JSON.stringify(makeConfig(), null, 2)}\n`);
 }
 
 function addVitestConfigScenario(root) {
@@ -180,7 +180,7 @@ function cliCommand(cli, root, cwd, args, environment = {}) {
 }
 
 function assertV2(result, enabledTools = new Set()) {
-  assert.equal(result.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(result.apiVersion, "monoatlas.analysis/v2");
   assert.ok(["observed", "partial", "error", "unknown"].includes(result.status), `Unexpected analysis status: ${result.status}`);
   assert.equal(typeof result.ok, "boolean");
   assert.ok(Array.isArray(result.diagnostics));
@@ -299,13 +299,13 @@ try {
 
   const toolsRoot = path.join(scratch, "tarball-consumer");
   fs.mkdirSync(toolsRoot);
-  jsonFile(toolsRoot, "package.json", { name: "repoatlas-workspace-graph-consumer", private: true, type: "module" });
+  jsonFile(toolsRoot, "package.json", { name: "monoatlas-workspace-graph-consumer", private: true, type: "module" });
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs], toolsRoot);
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
-  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const analyzer = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  const cli = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const analyzer = consumerRequire.resolve("@monoatlas/analyzer/architecture");
   assert.ok(fs.existsSync(cli), "CLI must load from the installed tarball consumer");
-  assert.ok(analyzer.startsWith(path.join(toolsRoot, "node_modules", "@repoatlas", "analyzer")), "analyzer must load from the installed tarball consumer");
+  assert.ok(analyzer.startsWith(path.join(toolsRoot, "node_modules", "@monoatlas", "analyzer")), "analyzer must load from the installed tarball consumer");
 
   for (const manager of managerCases) {
     const managerInfo = { id: manager.id };
@@ -390,7 +390,7 @@ try {
         `${manager.id} the diagnostic must point to the closing import edge`);
     });
 
-    const cycleConfigPath = ".repoatlas/config.yaml";
+    const cycleConfigPath = ".monoatlas/config.yaml";
     const cycleConfig = JSON.parse(fs.readFileSync(path.join(root, cycleConfigPath), "utf8"));
     cycleConfig.tooling.rules["DEPS-005"] = false;
     jsonFile(root, cycleConfigPath, cycleConfig);
@@ -450,12 +450,12 @@ try {
       devDependencies: { vitest: "4.0.0" },
       exports: { ".": { types: "./src/index.ts", import: "./src/index.js" }, "./private": null },
     }));
-    const configPath = ".repoatlas/config.yaml";
+    const configPath = ".monoatlas/config.yaml";
     const config = JSON.parse(fs.readFileSync(path.join(root, configPath), "utf8"));
     config.tooling.tools.typecheck.enabled = true;
     jsonFile(root, configPath, config);
     const beforeTypecheck = snapshot(root);
-    const typecheck = cliCommand(cli, root, root, ["typecheck"], { REPOATLAS_TYPECHECK_CACHE: "off" }).json;
+    const typecheck = cliCommand(cli, root, root, ["typecheck"], { MONOATLAS_TYPECHECK_CACHE: "off" }).json;
     assertV2(typecheck, new Set(["typecheck"]));
     assert.deepEqual(snapshot(root), beforeTypecheck, `${manager.id} typecheck must not mutate source, config, lockfile, or emit artifacts`);
     const contractTypecheck = typecheck.execution.records.find((record) =>
@@ -468,7 +468,7 @@ try {
       `${manager.id} contracts project must complete without owner-scoped errors: ${JSON.stringify(typecheck.errors)}`);
 
     const typecheckCache = path.join(scratch, `${manager.id}-typecheck-cache`);
-    const cachedEnvironment = { REPOATLAS_TYPECHECK_CACHE: typecheckCache };
+    const cachedEnvironment = { MONOATLAS_TYPECHECK_CACHE: typecheckCache };
     const cacheBeforeCold = snapshot(root);
     const coldCache = cliCommand(cli, root, root, ["typecheck"], cachedEnvironment).json;
     assertV2(coldCache, new Set(["typecheck"]));
@@ -488,7 +488,7 @@ try {
 
     const cacheBeforeDisabled = snapshot(root);
     const entriesBeforeDisabled = coldEntries.map(({ name, filename }) => [name, fs.readFileSync(filename, "utf8")]);
-    const disabledCache = cliCommand(cli, root, root, ["typecheck"], { REPOATLAS_TYPECHECK_CACHE: "off" }).json;
+    const disabledCache = cliCommand(cli, root, root, ["typecheck"], { MONOATLAS_TYPECHECK_CACHE: "off" }).json;
     assertV2(disabledCache, new Set(["typecheck"]));
     assert.deepEqual(snapshot(root), cacheBeforeDisabled, `${manager.id} disabled typecheck cache must not mutate the consumer`);
     assert.deepEqual(cacheFiles(typecheckCache).map(({ name, filename }) => [name, fs.readFileSync(filename, "utf8")]), entriesBeforeDisabled,
@@ -538,7 +538,7 @@ try {
       "packages/contracts/src/**/*.ts",
       "packages/pure/src/**/*.ts",
     ];
-    write(root, ".repoatlas/index.js", `// Keep repository-owned rules and checks here when the repository needs them.
+    write(root, ".monoatlas/index.js", `// Keep repository-owned rules and checks here when the repository needs them.
 export default {
   name: "repository-custom-rules",
   rules: {},
@@ -572,8 +572,8 @@ export default {
       `${manager.id} installed analyzer must resolve its transitive ESLint modules: ${JSON.stringify(lint.errors)}`);
 
     const extensionMarker = path.join(scratch, `${manager.id}-extension-executed`);
-    const extensionApi = pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/extension")).href;
-    write(root, ".repoatlas/index.js", `import fs from "node:fs";
+    const extensionApi = pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/extension")).href;
+    write(root, ".monoatlas/index.js", `import fs from "node:fs";
 import { defineMessage } from ${JSON.stringify(extensionApi)};
 const customRule = {
   meta: { type: "problem", schema: [], messages: { custom: "Custom extension rule ran." } },
@@ -598,7 +598,7 @@ export default {
           architecture: { status: "unmapped", effects: [], reason: "This acceptance fixture has no architecture effects." },
           inputs: [{ path: "source", role: "checker-facts", description: "The custom extension rule inspects source files." }],
         },
-        executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom" }],
+        executors: [{ provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/custom" }],
       }),
     },
   },
@@ -671,7 +671,7 @@ export default {
 
   passed = true;
 } finally {
-  evidence.scratch = process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed ? scratch : null;
+  evidence.scratch = process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed ? scratch : null;
   if (evidence.scratch) fs.writeFileSync(path.join(scratch, "evidence.json"), `${JSON.stringify(evidence, null, 2)}\n`);
   console.log(`Workspace graph acceptance evidence: ${JSON.stringify(evidence)}`);
   if (!evidence.scratch) fs.rmSync(scratch, { recursive: true, force: true });

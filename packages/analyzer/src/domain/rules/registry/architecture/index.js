@@ -160,7 +160,7 @@ export const architectureMessages = {
   privateInfrastructure: configured(privateInfrastructure),
   infrastructureToUi: configured(infrastructureToUi),
   productionToTests: configuredWithInputs({ ...productionToTests, executors: [...productionToTests.executors, {
-    provider: "repoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js",
+    provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js",
   }] }, [
     { path: "workspaceGraph.packageContractFacts.productionRoots[]", role: "production-scope", description: "Production application source files seed native value-dependency traversal." },
     { path: "workspaceGraph.packageContractFacts.testOnlyPaths[]", role: "test-classification", description: "Recognized test-only source targets are reused for this existing production-to-test requirement." },
@@ -271,7 +271,7 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
   architectureMessages[name] = {
     ...definition,
     executors: [...executors, {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: `local/${definition.code.toLowerCase()}`,
       messageIds: [definition.code],
@@ -288,7 +288,7 @@ const serverExecutors = new Set(["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-004",
 for (const [name, definition] of Object.entries(architectureMessages)) {
   if (!serverExecutors.has(definition.code)) continue;
   architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,
-    { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
+    { provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
   [...definition.configuration.inputs, { path: "applications.<id>.architecture", role: "server-activation",
     description: "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed." }]);
 }
@@ -316,7 +316,7 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
   architectureMessages[name] = {
     ...definition,
     executors: [...definition.executors, {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "style-policy",
       file: "src/infrastructure/repository/checks/styles.js",

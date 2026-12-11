@@ -10,13 +10,13 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-review-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-review-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const npm = path.join(path.dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
-const keepScratch = process.env.REPOATLAS_KEEP_REPOSITORY_REVIEW === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
+const keepScratch = process.env.MONOATLAS_KEEP_REPOSITORY_REVIEW === "1";
 const evidence = {
-  apiVersion: "repoatlas.repository-review-acceptance/v1",
+  apiVersion: "monoatlas.repository-review-acceptance/v1",
   installedConsumer: toolsRoot,
   offline,
   artifacts: [],
@@ -58,7 +58,7 @@ function sha256(filename) {
 
 function installConsumer() {
   fs.mkdirSync(toolsRoot, { recursive: true });
-  jsonFile(toolsRoot, "package.json", { name: "repoatlas-repository-review-consumer", version: "1.0.0", private: true, type: "module" });
+  jsonFile(toolsRoot, "package.json", { name: "monoatlas-repository-review-consumer", version: "1.0.0", private: true, type: "module" });
   const tarballs = ["analyzer", "cli"].map((name) => {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch],
       path.join(repository, "packages", name)).stdout)[0];
@@ -69,11 +69,11 @@ function installConsumer() {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...tarballs.map(({ filename }) => filename)], toolsRoot);
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
-  const analyzerPackage = path.join(toolsRoot, "node_modules/@repoatlas/analyzer/package.json");
-  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const architecture = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  const analyzerPackage = path.join(toolsRoot, "node_modules/@monoatlas/analyzer/package.json");
+  const cli = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const architecture = consumerRequire.resolve("@monoatlas/analyzer/architecture");
   assert.ok(fs.existsSync(cli), "CLI must load from installed tarball");
-  assert.ok(architecture.startsWith(path.join(toolsRoot, "node_modules/@repoatlas/analyzer")), "architecture API must resolve inside installed consumer");
+  assert.ok(architecture.startsWith(path.join(toolsRoot, "node_modules/@monoatlas/analyzer")), "architecture API must resolve inside installed consumer");
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
     name, filename: path.basename(filename), sha256: digest, size, fileCount: files.length,
   })));
@@ -81,7 +81,7 @@ function installConsumer() {
     node: process.version,
     npm: run(npm, ["--version"], toolsRoot).stdout.trim(),
     analyzer: JSON.parse(fs.readFileSync(analyzerPackage, "utf8")).version,
-    cli: JSON.parse(fs.readFileSync(path.join(toolsRoot, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+    cli: JSON.parse(fs.readFileSync(path.join(toolsRoot, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
   };
   return { cli, architecture, tarballs: tarballs.map(({ filename }) => filename) };
 }
@@ -104,7 +104,7 @@ function configForFixture() {
 
 function createAnalysisWorkspace(root, config) {
   jsonFile(root, "package.json", {
-    name: "repoatlas-review-analysis-fixture", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-review-analysis-fixture", version: "1.0.0", private: true, type: "module",
     workspaces: ["apps/*", "services/*", "packages/*"], dependencies: { "@example/contracts": "1.0.0" },
     devDependencies: nativeTypeScriptDevDependencies,
   });
@@ -121,7 +121,7 @@ function createAnalysisWorkspace(root, config) {
   write(root, "packages/contracts/src/index.ts", "export interface OrderContract { readonly id: string }\n");
   write(root, "packages/contracts/dist/index.d.ts", "export interface OrderContract { readonly id: string }\n");
   write(root, ".gitignore", "node_modules/\n");
-  jsonFile(root, ".repoatlas/config.yaml", config);
+  jsonFile(root, ".monoatlas/config.yaml", config);
 }
 
 function cliJson(cli, cwd, args, acceptedStatuses = [0, 1]) {
@@ -177,7 +177,7 @@ try {
   run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : [])], fixtureRoot);
   const check = cliJson(cli, fixtureRoot, ["check"]);
   const report = check.json;
-  assert.equal(report.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(report.apiVersion, "monoatlas.analysis/v2");
   assert.ok(report.configuration?.fingerprint, "real CLI analysis report must include configuration fingerprint");
   assert.ok(report.freshness && Object.hasOwn(report.freshness, "fingerprint"), "real CLI analysis report must include input fingerprint evidence");
   assert.ok(Array.isArray(report.diagnostics) && Array.isArray(report.errors) && Array.isArray(report.unknown));
@@ -194,7 +194,7 @@ try {
   assert.ok(report.graph?.nodes?.length && report.graph.edges, "CLI check must produce observed v2 workspace graph");
   const imported = api.readAnalysisReviewReport(report);
   assert.equal(imported.validation.status, "valid", JSON.stringify(imported.validation));
-  assert.equal(imported.source.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(imported.source.apiVersion, "monoatlas.analysis/v2");
   assert.equal(imported.source.analyzerVersion, report.analyzerVersion ?? null);
   assert.equal(imported.source.configFingerprint, report.configuration.fingerprint);
   assert.equal(imported.source.inputFingerprint, report.freshness.fingerprint);
@@ -218,7 +218,7 @@ try {
   const reportDirectory = path.join(scratch, "analysis-reports");
   const contextResult = cliJson(cli, fixtureRoot, ["context", "packages/contracts/src/index.ts", "--symbol", "OrderContract"]);
   const context = contextResult.json;
-  assert.equal(context.apiVersion, "repoatlas.agent-context/v1");
+  assert.equal(context.apiVersion, "monoatlas.agent-context/v1");
   assert.equal(context.status, "resolved");
   assert.equal(context.declaration.name, "OrderContract");
   assert.equal(context.declaration.path, "packages/contracts/src/index.ts");
@@ -252,11 +252,11 @@ try {
     "export const orderId: string = \"ready\";\nvoid (null as unknown as OrderContract);\n");
   run("git", ["init", "--quiet"], fixtureRoot);
   run("git", ["add", "-A"], fixtureRoot);
-  run("git", ["-c", "user.name=RepoAtlas Acceptance", "-c", "user.email=repoatlas@example.invalid",
+  run("git", ["-c", "user.name=MonoAtlas Acceptance", "-c", "user.email=monoatlas@example.invalid",
     "commit", "--quiet", "-m", "base"], fixtureRoot);
   const baseRevision = run("git", ["rev-parse", "HEAD"], fixtureRoot).stdout.trim();
   const emptySince = cliJson(cli, fixtureRoot, ["check", "--since", baseRevision]).json;
-  assert.equal(emptySince.apiVersion, "repoatlas.analysis-skip/v1");
+  assert.equal(emptySince.apiVersion, "monoatlas.analysis-skip/v1");
   assert.equal(emptySince.status, "not-run");
   assert.equal(emptySince.reason, "no-changed-paths");
   assert.equal(Object.hasOwn(emptySince, "execution"), false, "empty --since must skip analysis providers");
@@ -264,7 +264,7 @@ try {
     'import type { OrderContract } from "@example/contracts";\n' +
     "export const orderId: string = \"changed\";\nvoid (null as unknown as OrderContract);\n");
   const changedSince = cliJson(cli, fixtureRoot, ["check", "--since", baseRevision], [0, 1, 2]).json;
-  assert.equal(changedSince.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(changedSince.apiVersion, "monoatlas.analysis/v2");
   assert.equal(changedSince.scope.mode, "affected");
   assert.equal(changedSince.scope.requested.baseRevision, baseRevision);
   assert.deepEqual(changedSince.scope.requested.paths, ["apps/client/src/features/orders/domain/order.ts"]);
@@ -284,25 +284,25 @@ try {
     "export const orderId: string = \"ready\";\nvoid (null as unknown as OrderContract);\n");
   const beforeReviewResult = cliJson(cli, fixtureRoot, ["check"], [0, 1]);
   assert.deepEqual(beforeReviewResult.json.errors, [], "comparison baseline must have complete provider evidence");
-  assert.equal(beforeReviewResult.json.graph.apiVersion, "repoatlas.workspace-graph/v1");
+  assert.equal(beforeReviewResult.json.graph.apiVersion, "monoatlas.workspace-graph/v1");
   assert.equal(beforeReviewResult.json.graph.adapterVersion, 1);
   assert.deepEqual(beforeReviewResult.json.graph.errors, []);
   assert.deepEqual(beforeReviewResult.json.graph.unknown, [], "comparison baseline must have complete dependency evidence");
   const beforeReportPath = jsonFile(reportDirectory, "before.json", beforeReviewResult.json);
   const changedReviewConfig = structuredClone(configForFixture());
   changedReviewConfig.tooling.rules["DEPS-003"] = false;
-  jsonFile(fixtureRoot, ".repoatlas/config.yaml", changedReviewConfig);
+  jsonFile(fixtureRoot, ".monoatlas/config.yaml", changedReviewConfig);
   write(fixtureRoot, "services/api/src/index.ts",
     'import type { OrderContract } from "@example/contracts";\n' +
     "export const serverReady: boolean = true;\nexport const currentContract: OrderContract = { id: \"ready\" };\n");
   const afterResult = cliJson(cli, fixtureRoot, ["check"], [0, 1, 2]);
-  assert.equal(afterResult.json.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(afterResult.json.apiVersion, "monoatlas.analysis/v2");
   assert.deepEqual(afterResult.json.errors, [], "comparison result must have complete provider evidence");
   const afterReportPath = jsonFile(reportDirectory, "after.json", afterResult.json);
   const review = cliJson(cli, fixtureRoot, ["review", beforeReportPath, afterReportPath]).json;
-  assert.equal(review.apiVersion, "repoatlas.analysis-comparison/v1");
+  assert.equal(review.apiVersion, "monoatlas.analysis-comparison/v1");
   const installedComparison = api.compareAnalysisReports(beforeReviewResult.json, afterResult.json);
-  assert.equal(installedComparison.apiVersion, "repoatlas.analysis-comparison/v1");
+  assert.equal(installedComparison.apiVersion, "monoatlas.analysis-comparison/v1");
   assert.equal(installedComparison.validation.status, "valid", "installed public API must compare two real CLI reports");
   assert.equal(installedComparison.status, review.status, "public API and installed CLI must agree on comparison status");
   assert.ok(installedComparison.policyChanges.changed.some((change) => change.before.ruleId === "DEPS-003" && change.after.ruleId === "DEPS-003"),
@@ -345,7 +345,7 @@ try {
   fs.mkdirSync(seedRoot);
   const seedConfig = configForSeed(api);
   const design = api.createRepositoryDesign(seedConfig);
-  assert.equal(design.apiVersion, "repoatlas.repository-design/v2");
+  assert.equal(design.apiVersion, "monoatlas.repository-design/v2");
   assert.equal(design.config.architectureVersion, 2);
   const declaredGraphs = api.getRepositoryDesignGraphs(design.config);
   assert.equal(declaredGraphs.imports.status, "not-run");
@@ -377,7 +377,7 @@ try {
   assert.deepEqual(written.design.config, apiProject.config);
   assert.deepEqual(written.projection, apiProject.entries);
   assert.deepEqual(written.entries, apiProject.entries);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seedRoot, ".repoatlas/config.yaml"), "utf8")), apiProject.config);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(seedRoot, ".monoatlas/config.yaml"), "utf8")), apiProject.config);
   for (const entry of apiProject.entries.filter(({ kind }) => kind === "file")) {
     assert.equal(fs.readFileSync(path.join(seedRoot, entry.path), "utf8"), entry.content, `seed writer must write ${entry.path}`);
   }
@@ -389,7 +389,7 @@ try {
   run(process.execPath, [tsc, "--noEmit", "-p", seedConfig.tooling.typescript.lintProject], seedRoot);
   record("multi-owner installed seed builds, tests and typechecks", { clients: 2, servers: 1, packages: 1,
     build: "passed", tests: "passed", rootTypecheck: "passed", lintProjectTypecheck: "passed" });
-  const protectedEntry = apiProject.entries.find(({ kind, path: relative }) => kind === "file" && relative !== ".repoatlas/config.yaml");
+  const protectedEntry = apiProject.entries.find(({ kind, path: relative }) => kind === "file" && relative !== ".monoatlas/config.yaml");
   assert.ok(protectedEntry, "seed projection must include a generated file to protect");
   write(seedRoot, protectedEntry.path, "user-owned content\n");
   const beforeRejectedOverwrite = snapshot(seedRoot);

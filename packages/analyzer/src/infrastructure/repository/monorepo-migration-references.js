@@ -122,8 +122,8 @@ export function planMonorepoMigrationReferences({ root, parsed, observation, mov
   for (const move of moves) {
     const from = slash(move?.from ?? "").replace(/^\.\//, "");
     const to = slash(move?.to ?? "").replace(/^\.\//, "");
-    if (!from || !to || !insideRepo(from) || !insideRepo(to) || from === ".repoatlas" || from.startsWith(".repoatlas/")) {
-      blockers.push(blocker("unsafe-move-path", from || null, "Move paths must be repository-relative and cannot traverse outside the repository or enter .repoatlas."));
+    if (!from || !to || !insideRepo(from) || !insideRepo(to) || from === ".monoatlas" || from.startsWith(".monoatlas/")) {
+      blockers.push(blocker("unsafe-move-path", from || null, "Move paths must be repository-relative and cannot traverse outside the repository or enter .monoatlas."));
       continue;
     }
     moveMap.set(from, to);
@@ -132,7 +132,7 @@ export function planMonorepoMigrationReferences({ root, parsed, observation, mov
   const entries = new Map((observation?.entries ?? []).map((entry) => [entry.path, entry]));
   const contentsByPath = new Map();
   const read = (relative) => {
-    if (!insideRepo(relative) || relative === ".repoatlas" || relative.startsWith(".repoatlas/")) {
+    if (!insideRepo(relative) || relative === ".monoatlas" || relative.startsWith(".monoatlas/")) {
       blockers.push(blocker("unsafe-reference-path", relative, "The affected reference path is not a safe repository-relative path."));
       return null;
     }

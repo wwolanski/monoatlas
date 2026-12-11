@@ -125,7 +125,7 @@ export function useWorkspaceDraft(
     const href = URL.createObjectURL(new Blob([`${source}\n`], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = href;
-    link.download = "repoatlas-workspace-draft.json";
+    link.download = "monoatlas-workspace-draft.json";
     link.click();
     URL.revokeObjectURL(href);
   }, [store, tabId]);
@@ -135,7 +135,7 @@ export function useWorkspaceDraft(
     const href = URL.createObjectURL(new Blob([initial.source], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = href;
-    link.download = "repoatlas-unreadable-draft.json";
+    link.download = "monoatlas-unreadable-draft.json";
     link.click();
     URL.revokeObjectURL(href);
   }, [initial.source]);

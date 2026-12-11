@@ -9,7 +9,7 @@ import {
 import {
   stageExecutorState,
 } from "#src/application/analysis/stages.js";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
@@ -49,7 +49,7 @@ const configFor = (overrides = {}) => {
 
 describe("analysis stages", () => {
   it("selects type-locality with checks while keeping it independent of ESLint", () => {
-    const typeLocality = { provider: "repoatlas", integration: "repository-check", rule: "type-locality" };
+    const typeLocality = { provider: "monoatlas", integration: "repository-check", rule: "type-locality" };
     const config = configFor({ tools: { eslint: { enabled: false }, typecheck: { enabled: true }, knip: { enabled: true } } });
 
     expect(stageExecutorState(typeLocality, { config, command: "lint", eslintArgs: ["--eslint-only"] }))
@@ -61,7 +61,7 @@ describe("analysis stages", () => {
   });
 
   it("attributes custom repository checks to lint-stage command selection", () => {
-    const customCheck = { provider: "repoatlas", integration: "repository-check", rule: "custom-audit" };
+    const customCheck = { provider: "monoatlas", integration: "repository-check", rule: "custom-audit" };
     const config = configFor();
 
     expect(stageExecutorState(customCheck, { config, command: "lint", eslintArgs: ["--eslint-only"] }))
@@ -82,7 +82,7 @@ describe("analysis stages", () => {
         manifest: { name: `@fixture/${app.id}` } })),
     ];
     const inventory = { nodes, files: [], excluded: [], issues: [] };
-    const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
+    const graph = { apiVersion: "monoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
       errors: [], unknown: [], prerequisites: [] };
     const operations = {
       fingerprint: vi.fn(() => "stable"),
@@ -103,9 +103,9 @@ describe("analysis stages", () => {
     expect(operations.runTools).toHaveBeenCalledTimes(1);
     expect(result.diagnostics).toEqual([diagnostic]);
     expect(result).toMatchObject({
-      apiVersion: "repoatlas.analysis/v2",
-      execution: { apiVersion: "repoatlas.execution/v2" },
-      coverage: { apiVersion: "repoatlas.workspace-coverage/v1" },
+      apiVersion: "monoatlas.analysis/v2",
+      execution: { apiVersion: "monoatlas.execution/v2" },
+      coverage: { apiVersion: "monoatlas.workspace-coverage/v1" },
     });
     expect(result.execution.records).toContainEqual(expect.objectContaining({ executor, status: "completed" }));
   });

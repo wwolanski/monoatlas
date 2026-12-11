@@ -70,7 +70,7 @@ export function getRuleArchitectureMetadata(ruleId) {
   const supported = effects.length > 0 && effects.every(({ projection }) => projection.support === "spatial");
   const httpOption = getHttpRuntimeRuleOption(rule.code);
   return {
-    apiVersion: "repoatlas.rule-architecture-metadata/v3", ruleId: rule.code,
+    apiVersion: "monoatlas.rule-architecture-metadata/v3", ruleId: rule.code,
     status: descriptor.status, reason: descriptor.reason,
     projection: supported
       ? { support: "spatial", reason: "Policy effects use the shared responsibility evaluator; recognition conditions and execution are separate." }

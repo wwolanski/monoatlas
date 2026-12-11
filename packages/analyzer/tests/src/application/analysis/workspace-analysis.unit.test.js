@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
@@ -24,7 +24,7 @@ describe("R2 analysis orchestration", () => {
   it("reports selected workspace checks without inventing a server executor when none is supplied", async () => {
     const { operations, context, owner } = setup();
     const result = await analyzeWorkspace(operations, context);
-    expect(result).toMatchObject({ apiVersion: "repoatlas.analysis/v2", ok: true, status: "observed", coverage: { repoWide: false }, freshness: { status: "current" } });
+    expect(result).toMatchObject({ apiVersion: "monoatlas.analysis/v2", ok: true, status: "observed", coverage: { repoWide: false }, freshness: { status: "current" } });
     expect(result.execution.records).toEqual(expect.arrayContaining([
       expect.objectContaining({ owner, ruleId: "DEPS-003", status: "completed", scope: expect.objectContaining({ paths: ["api/src/main.ts"], coverage: "observed" }) }),
     ]));
@@ -111,7 +111,7 @@ describe("R2 analysis orchestration", () => {
     const { operations, context, inventory } = setup();
     const source = "api/src/main.ts";
     const owner = inventory.nodes[0].owner;
-    const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes: inventory.nodes, errors: [], prerequisites: [], unknown: [],
+    const graph = { apiVersion: "monoatlas.workspace-graph/v1", nodes: inventory.nodes, errors: [], prerequisites: [], unknown: [],
       edges: [{ path: source, host: "node", kind: "value", runtime: "value", status, reason: `No evidence beyond ${status}`,
         fromWorkspaceId: "api", toWorkspaceId: "missing", packageName: "@shop/missing", specifier: "@shop/missing", target: "packages/missing/src/index.js" }],
       packageContractFacts: { productionRoots: [{ workspaceId: "api", owner, path: source, host: "node" }] } };

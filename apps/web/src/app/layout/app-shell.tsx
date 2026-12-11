@@ -9,7 +9,7 @@ import { workspacePages } from "@web/app/layout/workspace-pages.js";
 
 import type { WorkspaceSlots } from "@web/shared/ui/workspace-slots.types.js";
 
-declare const __REPOATLAS_VERSION__: string;
+declare const __MONOATLAS_VERSION__: string;
 
 interface PanelDialogProps { title: string; children: ReactNode; icon: ReactNode; }
 interface AppShellProps extends WorkspaceSlots { page: keyof typeof workspacePages; topbarActions?: ReactNode; ContentContainer?: "div" | ComponentType<{ className: string; children: ReactNode }>; }
@@ -60,7 +60,7 @@ export function AppShell({ page, sidebar, toolbar, inspector, children, footer, 
       <a className={styles.appBrand} href={workspacePages.structure.href} aria-label="MonoAtlas home" aria-describedby="monoatlas-version">
         <img className={styles.brandSymbol} src={logo} alt="" width="42" height="21" />
         <span>Mono<span className={styles.brandAtlas}>Atlas</span></span>
-        <span id="monoatlas-version" className={styles.brandVersion}>v{__REPOATLAS_VERSION__}</span>
+        <span id="monoatlas-version" className={styles.brandVersion}>v{__MONOATLAS_VERSION__}</span>
       </a>
       <span className={styles.topbarDivider} />
       <nav className={styles.appNav} aria-label="Main navigation">

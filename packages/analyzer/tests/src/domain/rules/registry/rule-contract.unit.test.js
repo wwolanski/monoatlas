@@ -70,7 +70,7 @@ describe("stable rule contract", () => {
   });
   it.each(["ARCH-001", "ARCH-033", "REACT-001", "STRUCTURE-002", "DEPS-006", "TEST-004", "TYPESCRIPT-002", "VITEST-015", "XSTATE-006"])("prevents re-registering retired requirement %s", (code) => {
     expect(() => validateRuleRegistry({ custom: { retired: defineMessage({ code, summary: "A retired requirement." }) } }))
-      .toThrow(/retired RepoAtlas rule ID/);
+      .toThrow(/retired MonoAtlas rule ID/);
   });
 
   const completeRule = () => rule({

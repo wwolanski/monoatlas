@@ -26,9 +26,9 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const identity = (value) => isObject(value) && typeof value.path === "string"
   ? value.path : JSON.stringify(value);
 const INITIAL_SYNC_TARGETS = [
-  ".repoatlas/config.yaml",
-  ".repoatlas/knip.json",
-  ".repoatlas/sync-state.json",
+  ".monoatlas/config.yaml",
+  ".monoatlas/knip.json",
+  ".monoatlas/sync-state.json",
 ];
 
 // Compare generated values with the last discovery, retaining user edits.
@@ -82,7 +82,7 @@ function readState(file, source) {
   if (source === null) return { version: 1, files: {} };
   const state = JSON.parse(source);
   if (state.version !== 1 || !isObject(state.files) || !isObject(state.files["config.yaml"])) {
-    throw new Error(`Invalid ${SYNC_STATE_FILE}; restore its versioned copy before running repoatlas sync.`);
+    throw new Error(`Invalid ${SYNC_STATE_FILE}; restore its versioned copy before running matlas sync.`);
   }
   return state;
 }
@@ -157,14 +157,14 @@ function updateJsonContents(name, source, changes) {
 
 export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   const repositoryRoot = resolveRepositoryRoot(root);
-  const directory = path.join(repositoryRoot, ".repoatlas");
+  const directory = path.join(repositoryRoot, ".monoatlas");
   const configPath = path.join(directory, "config.yaml");
   // Check managed paths before reading them so a linked config cannot redirect
   // the planner to data outside this repository. Missing init files stay valid
   // here so the command can keep its existing initialization error.
   assertSafeWriteTargets(repositoryRoot, INITIAL_SYNC_TARGETS, { allowMissingParents: true });
   if (!fs.existsSync(configPath)) {
-    throw new Error("No .repoatlas/config.yaml found. Run repoatlas init before repoatlas sync.");
+    throw new Error("No .monoatlas/config.yaml found. Run matlas init before matlas sync.");
   }
   // Validate the input before planning writes. Layout validation is deliberately
   // deferred: stale paths are precisely what synchronization can repair.
@@ -173,7 +173,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   const statePath = path.join(directory, SYNC_STATE_FILE);
   const stateSource = fs.existsSync(statePath) ? fs.readFileSync(statePath, "utf8") : null;
   const previous = readState(statePath, stateSource);
-  const configSource = configurationFiles.files.get(".repoatlas/config.yaml").source;
+  const configSource = configurationFiles.files.get(".monoatlas/config.yaml").source;
   const currentConfig = configurationFiles.parsed;
   // Tooling paths are explicit repository-relative executor inputs. Omit null
   // values while discovering metadata so newly present scopes can be proposed;
@@ -214,8 +214,8 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   const files = getScaffoldFiles(repositoryRoot, layout);
   const state = createScaffoldState(files);
   assertSafeWriteTargets(repositoryRoot, [
-    ...Object.keys(state.files).map((name) => `.repoatlas/${name}`),
-    `.repoatlas/${SYNC_STATE_FILE}`,
+    ...Object.keys(state.files).map((name) => `.monoatlas/${name}`),
+    `.monoatlas/${SYNC_STATE_FILE}`,
   ], { allowMissingParents: true });
   // Remember detected tooling defaults, not owner or architecture declarations.
   state.files["config.yaml"].tooling.paths = initialState.files["config.yaml"].tooling.paths;
@@ -228,7 +228,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     const filePath = path.join(directory, name);
     if (!fs.existsSync(filePath)) {
       writes.push({ name, contents: files[name], expected: null });
-      changes.push({ file: `.repoatlas/${name}`, field: "", action: "create", after: next });
+      changes.push({ file: `.monoatlas/${name}`, field: "", action: "create", after: next });
       continue;
     }
     const source = name === "config.yaml" ? configSource : fs.readFileSync(filePath, "utf8");
@@ -238,7 +238,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     const merged = structuredClone(current);
     const fields = managedFields(name);
     for (const keys of fields) {
-      const fieldFile = name === "config.yaml" ? configurationFileForPath(configurationFiles, keys) : `.repoatlas/${name}`;
+      const fieldFile = name === "config.yaml" ? configurationFileForPath(configurationFiles, keys) : `.monoatlas/${name}`;
       const value = getValue(current, keys);
       const generated = getValue(next, keys);
       const after = name === "knip.json" && keys[0] === "workspaces"
@@ -257,7 +257,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
               !Object.hasOwn(after ?? {}, workspace) ||
               equal(configured, getValue(before, keys)?.[workspace])) continue;
           preserved.push({
-            file: `.repoatlas/${name}`,
+            file: `.monoatlas/${name}`,
             field: `workspaces.${workspace}`,
             workspace,
             reason: "removed-workspace-config-preserved",
@@ -285,7 +285,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
         assertSafeWriteTargets(repositoryRoot, configurationWrites.map(({ path: file }) => file), { allowMissingParents: true });
         for (const configurationWrite of configurationWrites) {
           writes.push({
-            name: configurationWrite.path.slice(".repoatlas/".length),
+            name: configurationWrite.path.slice(".monoatlas/".length),
             contents: configurationWrite.contents,
             expected: configurationWrite.expected,
           });
@@ -317,7 +317,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
   // dry-run. No scaffold, provider, extension, or package-script mutation occurs.
   if (!dryRun) {
     writeFilesAtomically(repositoryRoot, writes.map(({ name, contents, expected }) => ({
-      path: `.repoatlas/${name}`,
+      path: `.monoatlas/${name}`,
       contents,
       expected,
     })));
@@ -326,7 +326,7 @@ export function syncWorkspace(root = process.cwd(), { dryRun = false } = {}) {
     root: repositoryRoot,
     dryRun,
     changes,
-    files: writes.map(({ name }) => `.repoatlas/${name}`),
+    files: writes.map(({ name }) => `.monoatlas/${name}`),
     preserved,
     baselineMissing: !previous.files["config.yaml"],
   };

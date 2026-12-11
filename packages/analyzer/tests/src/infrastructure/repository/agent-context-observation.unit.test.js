@@ -9,7 +9,7 @@ import { observeAgentContextSources } from "#src/infrastructure/repository/agent
 const roots = [];
 
 function repository(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-agent-context-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-agent-context-"));
   roots.push(root);
   for (const [filename, source] of Object.entries(files)) {
     const absolute = path.join(root, filename);

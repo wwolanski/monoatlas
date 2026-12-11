@@ -1,9 +1,9 @@
-import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createServerArchitecture, getRepositoryModelReference, isRepositoryDesign, materializeArchitecture, readRepositoryConfiguration, readRepositoryDesign, renderPackageBlueprint, repositoryModelConfigSchema, serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
 
 import type { RepositoryDraftProjection } from "@web/features/seed-design/domain/repository-draft.types.js";
 import { addRepositoryTestingOwnerScope, applicationTestingOwnerId, packageTestingOwnerId } from "@web/features/seed-design/domain/repository-testing-system.js";
 
-import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
+import type { PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryNavigationEntry {
   path: string;

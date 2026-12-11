@@ -1,4 +1,4 @@
-import { compareArchitectureTransitions, createReferenceArchitecture, createSeedDesign, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureTransitions, createReferenceArchitecture, createSeedDesign, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it } from "vitest";

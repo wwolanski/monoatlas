@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
-const outputDirectory = process.env.REPOATLAS_PROFILE_DIR;
-if (!outputDirectory) throw new Error("REPOATLAS_PROFILE_DIR is required for RepoAtlas profiling.");
+const outputDirectory = process.env.MONOATLAS_PROFILE_DIR;
+if (!outputDirectory) throw new Error("MONOATLAS_PROFILE_DIR is required for MonoAtlas profiling.");
 
 const counters = {};
 const originals = new Map();

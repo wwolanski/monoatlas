@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-styles
+ * @scenario-id monoatlas-analyzer-providers-styles
  * @targets package:analyzer
  * @scenario accepts the declared global entry and local CSS Module locations
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -25,7 +25,7 @@ function put(root, relative, contents) {
 }
 
 function createRoot({ globalStyles = true, bootstrap } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-styles-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-styles-"));
   roots.push(root);
   put(root, "src/app/main.tsx", bootstrap ?? 'import "../shared/ui/styles/globals.css";\n');
   put(root, "src/features/orders/index.ts", 'export { default as OrderCard } from "./ui/components/OrderCard.js";\n');

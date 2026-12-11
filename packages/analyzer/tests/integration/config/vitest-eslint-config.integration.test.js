@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-vitest-eslint-config
+ * @scenario-id monoatlas-analyzer-config-vitest-eslint-config
  * @targets package:analyzer
  * @scenario reports independent public severities through the real ESLint API
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -78,13 +78,13 @@ describe("createVitestEslintConfigs", () => {
       paths: { ...paths, packages: "packages" },
       testing: { client: {}, packages: [{ path: "packages/money", tests: "checks" }] },
     });
-    const settings = configs.find((entry) => entry.settings?.repoatlas?.testing)?.settings.repoatlas.testing;
+    const settings = configs.find((entry) => entry.settings?.monoatlas?.testing)?.settings.monoatlas.testing;
     expect(settings.roots).toEqual(expect.arrayContaining([
       { path: "client/tests/src/features", ownership: "mirrored" },
       { path: "packages/money/checks", ownership: "external" },
     ]));
     expect(configs).toContainEqual(expect.objectContaining({
-      name: "repoatlas/vitest/packages/money/checks",
+      name: "monoatlas/vitest/packages/money/checks",
     }));
   });
 
@@ -97,12 +97,12 @@ describe("createVitestEslintConfigs", () => {
     });
     expect(configs).toHaveLength(1);
     expect(configs[0]).toMatchObject({
-      name: "repoatlas/vitest/client/tests",
+      name: "monoatlas/vitest/client/tests",
       files: ["client/tests/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}"],
       ignores: ["client/tests/e2e/**", "**/node_modules/**", "**/dist/**"],
     });
     expect(configs[0].plugins.vitest).not.toBe(vitest);
-    expect(configs[0].plugins.vitest.rules["valid-title"].meta.messages["VITEST-027::emptyTitle"]).toBe("{{repoatlasMessage}}");
+    expect(configs[0].plugins.vitest.rules["valid-title"].meta.messages["VITEST-027::emptyTitle"]).toBe("{{monoatlasMessage}}");
     expect(configs[0].languageOptions).toBeUndefined();
   });
 
@@ -117,7 +117,7 @@ describe("createVitestEslintConfigs", () => {
           include: ["apps/web/tests/**/*.unit.test.ts"], exclude: ["apps/web/tests/generated/**"],
         } },
         { id: "shared-unit", owner: "package:shared", runner: "external",
-          bridgeVersion: "repoatlas.test-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
+          bridgeVersion: "monoatlas.test-bridge/v1", runnerVersion: "vitest/4.1.12", files: {
             include: ["packages/shared/tests/**/*.unit.test.ts"], exclude: ["packages/shared/tests/fixtures/**"],
           } },
         { id: "node-unit", owner: "application:web", runner: "node-test", files: {
@@ -140,9 +140,9 @@ describe("createVitestEslintConfigs", () => {
 
     expect(configs).toHaveLength(2);
     expect(configs.map(({ name, files, ignores }) => ({ name, files, ignores }))).toEqual([
-      { name: "repoatlas/vitest/apps/web/tests/web-unit", files: ["apps/web/tests/**/*.unit.test.ts"],
+      { name: "monoatlas/vitest/apps/web/tests/web-unit", files: ["apps/web/tests/**/*.unit.test.ts"],
         ignores: ["apps/web/tests/generated/**"] },
-      { name: "repoatlas/vitest/packages/shared/tests/shared-unit", files: ["packages/shared/tests/**/*.unit.test.ts"],
+      { name: "monoatlas/vitest/packages/shared/tests/shared-unit", files: ["packages/shared/tests/**/*.unit.test.ts"],
         ignores: ["packages/shared/tests/fixtures/**"] },
     ]);
   });
@@ -198,7 +198,7 @@ describe("createVitestEslintConfigs", () => {
     }));
   });
 
-  it("honors RepoAtlas severity controls and file exceptions", async () => {
+  it("honors MonoAtlas severity controls and file exceptions", async () => {
     const configured = vitestConfig({
       rules: {
         "VITEST-005": {

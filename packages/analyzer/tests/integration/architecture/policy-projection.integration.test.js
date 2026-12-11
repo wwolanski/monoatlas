@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-policy-projection
+ * @scenario-id monoatlas-analyzer-architecture-policy-projection
  * @targets package:analyzer
  * @scenario keeps the component and hook boundary fixed while activating the hook prohibition only for components only
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -15,8 +15,8 @@ import {
   createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
   getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,
   comparePolicyEffects, getControlCoverage, getRuleArchitectureMetadata, architectureDecisionCatalog, getNodeInspection,
-} from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+} from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 
 const reference = (decisions = {}, options = {}) => createReferenceArchitecture({
   featureName: "orders", architecture: { decisions, ...options },
@@ -273,7 +273,7 @@ describe("M3 public policy projections and explanations", () => {
       const executor = definition.executors[0];
       const coverage = getControlCoverage({ path, rules: ["STATE-011"], definitions: [definition],
         controls: { "STATE-011": { enabled: status !== "disabled" } }, exceptedRules: status === "excepted" ? ["STATE-011"] : [],
-        ...(status === "passed" || status === "unknown" ? { execution: { apiVersion: "repoatlas.execution/v1", records: [
+        ...(status === "passed" || status === "unknown" ? { execution: { apiVersion: "monoatlas.execution/v1", records: [
           { executor, ruleId: "STATE-011", status: "completed", scope: { coverage: "observed", paths: status === "passed" ? [path] : [] } },
         ] } } : {}) });
       const explanation = explainArchitectureControl(value, { path, kind: "file", ruleId: "STATE-011", coverage });
@@ -352,7 +352,7 @@ describe("M3 public policy projections and explanations", () => {
         if (/^(node:|eslint|typescript|knip|ajv)/.test(specifier)) throw new Error('Forbidden browser dependency: ' + specifier);
         return next(specifier, context);
       } });
-      const api = await import('@repoatlas/analyzer/architecture');
+      const api = await import('@monoatlas/analyzer/architecture');
       const value = api.resolveArchitecturePolicyModel({references:[api.createReferenceArchitecture({featureName:'orders'})]});
       const projection = api.getArchitecturePolicyProjection(value,{effectId:'ui-local-state'});
       const inspection = api.getArchitecturePolicyInspection(value,{path:'src/features/orders/ui/components/View.tsx',kind:'file'});

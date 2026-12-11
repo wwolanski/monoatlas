@@ -6,7 +6,7 @@ export const granularSelectorsPlugin = granularSelectors;
 export function createZustandEslintConfigs({ files = [] } = {}) {
   if (files.length === 0) return [];
   return [{
-    name: "repoatlas/zustand/subscriptions",
+    name: "monoatlas/zustand/subscriptions",
     files,
     plugins: { "granular-selectors": granularSelectors },
     // The upstream rule is invoked only through the local provenance wrapper.

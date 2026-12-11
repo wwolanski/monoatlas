@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 
-export const ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE = "REPOATLAS_RECORD_ESLINT_EVIDENCE";
+export const ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE = "MONOATLAS_RECORD_ESLINT_EVIDENCE";
 
 const observations = [];
 const inactiveObservation = Object.freeze({

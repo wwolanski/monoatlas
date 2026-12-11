@@ -88,9 +88,9 @@ describe("repository design seed project", () => {
       overrides: { [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     });
     expect(JSON.parse(byPath.get("package.json").content)).not.toHaveProperty("devDependencies");
-    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content)).toEqual(first.config);
-    expect(first.entries.filter(({ path }) => path.endsWith(".repoatlas/AGENTS.md")).map(({ path }) => path))
-      .toEqual([".repoatlas/AGENTS.md"]);
+    expect(JSON.parse(byPath.get(".monoatlas/config.yaml").content)).toEqual(first.config);
+    expect(first.entries.filter(({ path }) => path.endsWith(".monoatlas/AGENTS.md")).map(({ path }) => path))
+      .toEqual([".monoatlas/AGENTS.md"]);
     expect(byPath.has("apps/storefront/src/app/main.ts")).toBe(true);
     expect(byPath.has("apps/admin/src/app/main.ts")).toBe(true);
     expect(byPath.has("services/api/src/app/bootstrap/main.ts")).toBe(true);
@@ -103,8 +103,8 @@ describe("repository design seed project", () => {
     expect(byPath.get("apps/storefront/src/app/main.ts").repositoryOwners).toContainEqual({
       kind: "application", id: "storefront", workspaceId: "storefront",
     });
-    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content).applications.storefront.rules).toEqual(config.applications.storefront.rules);
-    expect(JSON.parse(byPath.get(".repoatlas/config.yaml").content).packages.contracts.architecture)
+    expect(JSON.parse(byPath.get(".monoatlas/config.yaml").content).applications.storefront.rules).toEqual(config.applications.storefront.rules);
+    expect(JSON.parse(byPath.get(".monoatlas/config.yaml").content).packages.contracts.architecture)
       .toEqual(createRepositoryDesign(config).config.packages.contracts.architecture);
     for (const entry of first.entries.filter((item) => item.kind === "file")) {
       expect(entry.contentFingerprint).toEqual(expect.any(String));
@@ -114,7 +114,7 @@ describe("repository design seed project", () => {
 
   it("emits the one-app seed directly as the current repository model", () => {
     const singleApp = createSeedProject(createSeedDesign());
-    const source = JSON.parse(singleApp.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    const source = JSON.parse(singleApp.entries.find((entry) => entry.path === ".monoatlas/config.yaml").content);
     expect(source).not.toHaveProperty("configVersion");
     expect(source).toMatchObject({ catalogVersion: 1,
       workspaces: { client: { root: "client", manifest: "client/package.json" } },
@@ -133,7 +133,7 @@ describe("repository design seed project", () => {
     const rootTypes = JSON.parse(byPath.get("tsconfig.json").content);
     expect(rootTypes.compilerOptions).toMatchObject({ module: "NodeNext", moduleResolution: "NodeNext", jsx: "react-jsx" });
     expect(rootTypes.include).toContain("client/**/*.tsx");
-    expect(JSON.parse(byPath.get(".repoatlas/tsconfig.eslint.json").content).extends).toBe("../tsconfig.json");
+    expect(JSON.parse(byPath.get(".monoatlas/tsconfig.eslint.json").content).extends).toBe("../tsconfig.json");
 
     const withoutStarters = structuredClone(source);
     withoutStarters.applications.client.scaffolding.selection.starters = false;
@@ -155,7 +155,7 @@ describe("repository design seed project", () => {
 
   it("projects independent server module boundaries and the declared Fastify runtime", () => {
     const source = createServerSeedProject(createServerSeedDesign({ units: ["billing", "jobs"], example: true, registration: "autoload" }));
-    const config = projectRepositoryArchitecture(JSON.parse(source.entries.find(({ path }) => path === ".repoatlas/config.yaml").content));
+    const config = projectRepositoryArchitecture(JSON.parse(source.entries.find(({ path }) => path === ".monoatlas/config.yaml").content));
     config.applications.api.architecture.modules.billing.portsAndAdapters = false;
     delete config.applications.api.architecture.modules.billing.portsAndAdaptersLayout;
     const project = createRepositorySeedProject(createRepositoryDesign(config));
@@ -165,7 +165,7 @@ describe("repository design seed project", () => {
     expect(files.get("server/src/modules/billing/infrastructure/in-memory-example-repository-adapter.ts").content).toContain('from "../application/example-repository-port.ts"');
     expect(files.get("server/src/modules/billing/composition/fastify-plugin.ts").content).toContain('from "../infrastructure/in-memory-example-repository-adapter.ts"');
     expect(files.get("server/src/app/assembly/index.ts").content).toContain("@fastify/autoload");
-    expect(JSON.parse(files.get(".repoatlas/config.yaml").content)).toEqual(project.config);
+    expect(JSON.parse(files.get(".monoatlas/config.yaml").content)).toEqual(project.config);
   });
 
   it("round-trips an edited Notes system, runtime plugins, rule controls and mixed module boundaries", () => {
@@ -212,7 +212,7 @@ describe("repository design seed project", () => {
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts").content).toContain('from "../api/notes-request.ts"');
     expect(clientFiles.get("apps/client/src/features/notes/infrastructure/api/notes-request.ts").content).toContain('from "../../../../shared/http/client.ts"');
     expect(clientFiles.has("apps/client/src/shared/http/client.ts")).toBe(true);
-    expect(JSON.parse(clientFiles.get(".repoatlas/config.yaml").content)).toEqual(createRepositoryDesign(config).config);
+    expect(JSON.parse(clientFiles.get(".monoatlas/config.yaml").content)).toEqual(createRepositoryDesign(config).config);
   });
 
   it.each([true, false])("reproduces authored Notes designs with HTTP OpenAPI exposure %s", (exposeOpenApi) => {

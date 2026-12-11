@@ -41,7 +41,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
     : contract?.paths);
   const repositoryScope = change.scope?.kind === "repository";
   const applicationScope = change.scope?.kind === "application";
-  const referenceFeature = repositoryScope || applicationScope ? Object.keys(contract.architecture.features ?? {})[0] ?? "repoatlas" : change.feature;
+  const referenceFeature = repositoryScope || applicationScope ? Object.keys(contract.architecture.features ?? {})[0] ?? "monoatlas" : change.feature;
   const before = createReferenceArchitecture({ architecture: contract.architecture, paths, featureName: referenceFeature });
   const after = createReferenceArchitecture({ architecture: proposal.contract.architecture, paths, featureName: referenceFeature });
   const featurePath = change.kind === "configure-tests"
@@ -93,7 +93,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       : beforeLayout !== afterLayout ? afterLayout === "directional" ? "flat-to-directional" : "directional-to-flat"
         : "unchanged";
     return {
-      apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1",
+      apiVersion: "monoatlas.ports-and-adapters-transition-preview/v1",
       direction,
       targetEnabled: afterEnabled,
       targetContract: {
@@ -146,7 +146,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       (repositoryScope ? node.owner === "repository" && node.module === "global-state" : node.owner === change.feature))
     .map(({ nodeId, path, kind, role, statePolicy }) => ({ nodeId, path, kind, role, ...statePolicy }));
   const stateChange = change.kind === "configure-state" || change.kind === "configure-library" && catalog.modules[catalog.decisions[libraryDecision].module]?.state || change.kind === "add-feature" && stateInventory(after).length > 0
-    ? { apiVersion: "repoatlas.state-change/v1", before: change.kind === "add-feature" ? [] : stateInventory(before), after: stateInventory(after) } : null;
+    ? { apiVersion: "monoatlas.state-change/v1", before: change.kind === "add-feature" ? [] : stateInventory(before), after: stateInventory(after) } : null;
   if (stateChange && proposal.contract.scaffolding?.selection?.examples) {
     proposal.contract.scaffolding.selection.examples = proposal.contract.scaffolding.selection.examples.filter((entry) =>
       entry.owner !== stateOwner || !catalog.examples[entry.id]?.requiresDecisions ||
@@ -156,7 +156,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
     node.owner === (repositoryScope ? "repository" : change.feature) && node.contentKind !== "example" && node.presence !== "illustrative")
     .map(({ nodeId, path, kind, role, module, responsibility, presence }) => ({ nodeId, path, kind, role, module, responsibility: responsibility ?? null, presence }));
   const result = {
-    apiVersion: "repoatlas.architecture-change/v3",
+    apiVersion: "monoatlas.architecture-change/v3",
     comparison: compareArchitectureContracts({ before: contract, after: proposal.contract, paths,
       beforeFeatureNames: [...featureNames, ...(change.kind === "add-feature" ? [] : change.feature ? [change.feature] : [])],
       afterFeatureNames: [...featureNames, ...(change.feature ? [change.feature] : [])],
@@ -173,7 +173,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
       }),
     }),
     supported: proposal.supported,
-    ...(capability ? { contractTransition: { apiVersion: "repoatlas.contract-transition/v1", id: capability.id,
+    ...(capability ? { contractTransition: { apiVersion: "monoatlas.contract-transition/v1", id: capability.id,
       before: transitionLocations(before), after: transitionLocations(after), tasks: [], preservedFiles: [], imports: [], analysis: "not-run" } } : {}),
     ...(portTransition ? { portTransition } : {}),
     ...(stateChange ? { stateChange } : {}),
@@ -206,7 +206,7 @@ export function compareArchitectureChange({ contract, change, observation = { en
 export function compareArchitectureTransitions({ before, after, paths, featureNames = [] }, operations) {
   const owners = [...new Set([...featureNames, ...Object.keys(before.architecture.features ?? {}), ...Object.keys(after.architecture.features ?? {})])];
   const requests = architectureTransitionRequests(before, after, owners, (contract, owner) => createReferenceArchitecture({
-    architecture: contract.architecture, paths: paths ?? contract.paths, featureName: owner === "repository" ? owners[0] ?? "repoatlas" : owner,
+    architecture: contract.architecture, paths: paths ?? contract.paths, featureName: owner === "repository" ? owners[0] ?? "monoatlas" : owner,
   }));
   return requests.map((change) => compareArchitectureChange({ contract: before, change, paths, featureNames: owners }, operations));
 }

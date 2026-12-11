@@ -1,8 +1,8 @@
-import { workspaceRoutes } from "@repoatlas/workspace-routes";
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
 
-import type { RepositoryDesign } from "@repoatlas/analyzer/architecture";
+import type { RepositoryDesign } from "@monoatlas/analyzer/architecture";
 
-const storageKey = "repoatlas.operations.seed-design.v1";
+const storageKey = "monoatlas.operations.seed-design.v1";
 
 export function openSeedPreview(design: RepositoryDesign): void {
   sessionStorage.setItem(storageKey, JSON.stringify(design));

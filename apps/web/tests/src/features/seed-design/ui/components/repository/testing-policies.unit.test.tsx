@@ -1,4 +1,4 @@
-import { validateTestingSystemConfig, type RepositoryModelConfig, type TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import { validateTestingSystemConfig, type RepositoryModelConfig, type TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ function makeConfig(systemPatch: Partial<TestingSystemDeclaration> = {}): Reposi
     catalogVersion: 1, workspaces: { client: { root: "client", manifest: "client/package.json" } },
     applications: { client: { workspaceId: "client", profile: { id: "react-client", version: 1 }, units: [], architecture: null, testing: null, scaffolding: null, rules: {} } },
     packages: {}, unmanaged: {}, tooling: {}, testingSystem: {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: [owner], suites: [suite],
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: [owner], suites: [suite],
       gates: [], requirements: [], quarantine: [], deviations: [], ...systemPatch,
     },
   };

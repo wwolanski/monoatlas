@@ -7,7 +7,7 @@ import { RuntimeFormDialog } from "@web/features/seed-design/ui/components/repos
 import { exportPattern, fieldText, workspaceFile } from "@web/features/seed-design/ui/components/repository/server-runtime-fields.js";
 import styles from "@web/features/seed-design/ui/components/repository/server-runtime.module.css";
 
-import type { ServerRuntimeBootstrap, ServerRuntimeEntry } from "@repoatlas/analyzer/architecture";
+import type { ServerRuntimeBootstrap, ServerRuntimeEntry } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 function StartupFields({ bootstrap, entry }: { bootstrap: ServerRuntimeBootstrap; entry: ServerRuntimeEntry }): ReactElement {

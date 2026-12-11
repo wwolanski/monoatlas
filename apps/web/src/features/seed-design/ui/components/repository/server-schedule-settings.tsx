@@ -8,7 +8,7 @@ import { exportPattern, fieldText, identifierPattern, workspaceFile } from "@web
 import type { RuntimeSettings, RuntimeUpdate, ServerRuntimeProps } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import styles from "@web/features/seed-design/ui/components/repository/server-runtime.module.css";
 
-import type { ServerScheduleConfig } from "@repoatlas/analyzer/architecture";
+import type { ServerScheduleConfig } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 type Job = ServerScheduleConfig["jobs"][number];

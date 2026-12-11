@@ -61,7 +61,7 @@ function rule(ruleId, kind, { packageOnly = false, packageExecutorRule = null } 
       messages: { violation: definition.message },
     },
     create(context) {
-      const settings = context.settings?.repoatlas ?? {};
+      const settings = context.settings?.monoatlas ?? {};
       const cwd = context.cwd ?? process.cwd();
       const filename = context.physicalFilename ?? context.filename;
       const packageRole = packageRoleContext(filename, settings, cwd);

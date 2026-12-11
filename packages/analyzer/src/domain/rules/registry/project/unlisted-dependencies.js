@@ -18,7 +18,7 @@ export const unlistedDependencies = defineMessage({
       rule: "unlisted",
     },
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "workspace-graph",
       file: "src/infrastructure/repository/checks/workspace-graph.js",

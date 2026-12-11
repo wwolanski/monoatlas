@@ -1,7 +1,7 @@
 
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { Cross2Icon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
 import { Badge, Button, Dialog, IconButton, Link, Tooltip } from "@radix-ui/themes";
-import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { type ReactElement } from "react";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-analysis-toolchain
+ * @scenario-id monoatlas-analyzer-repository-analysis-toolchain
  * @targets package:analyzer
  * @scenario reports the consumer's native TypeScript and normalizes repository paths
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -20,7 +20,7 @@ const executableName = process.platform === "win32" ? "tsc.exe" : "tsc";
 
 const roots = [];
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-toolchain-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-toolchain-"));
   roots.push(root);
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "toolchain-fixture", version: "1.0.0" }));
   return root;

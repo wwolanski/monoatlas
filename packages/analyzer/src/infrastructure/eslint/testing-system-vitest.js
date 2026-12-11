@@ -173,7 +173,7 @@ export async function runTestingSystemVitestQuality({ root, config, inventory, s
       suites: [...new Set(files.flatMap((filename) => suiteIdsByFile.get(filename) ?? []))].sort() });
   }
   const limitations = filesByOwner.size ? [
-    "Vitest runner configuration is not loaded by static analysis; registered rule options come from RepoAtlas controls, and runner-config-dependent title policies remain bounded.",
+    "Vitest runner configuration is not loaded by static analysis; registered rule options come from MonoAtlas controls, and runner-config-dependent title policies remain bounded.",
   ] : legacyFilesByOwner.size
     ? ["Vitest files matching an existing explicit client/package lint scope are delegated to that single owner pass."]
     : ["No recognized Vitest files required a testing-system lint pass."];

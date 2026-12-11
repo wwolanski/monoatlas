@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { recoverRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { recoverRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { relativeReportPath } from "#cli/presentation/command-output.js";
 import { writeJson } from "#cli/presentation/write-json.js";
@@ -17,7 +17,7 @@ function readPlan(root, target) {
 
 function textResult(label, result) {
   const mode = label === "recovery" ? "recovery" : "apply";
-  const lines = [`RepoAtlas ${label}: ${result.status}`, `Plan: ${result.planId ?? "unknown"}`, `Root: ${result.root}`, `Mode: ${result.dryRun ? `dry-run ${mode}` : mode}`];
+  const lines = [`MonoAtlas ${label}: ${result.status}`, `Plan: ${result.planId ?? "unknown"}`, `Root: ${result.root}`, `Mode: ${result.dryRun ? `dry-run ${mode}` : mode}`];
   for (const issue of result.issues ?? []) lines.push(`${issue.code}${issue.path ? ` ${issue.path}` : ""}: ${issue.message}`);
   const verification = result.verification;
   if (verification) {
@@ -51,18 +51,18 @@ export async function runApplyCommand({ command, root, repositoryRoot, reportPat
       if (dryRun) throw new Error("--dry-run can only be supplied once.");
       dryRun = true;
     } else if (!argument.startsWith("-") && target === undefined) target = argument;
-    else throw new Error(`Usage: repoatlas ${command} <plan.json> [--dry-run] [--format json|text]`);
+    else throw new Error(`Usage: matlas ${command} <plan.json> [--dry-run] [--format json|text]`);
   }
-  if (!target) throw new Error(`repoatlas ${command} requires a plan JSON path. Run \`repoatlas ${command} --help\`.`);
+  if (!target) throw new Error(`matlas ${command} requires a plan JSON path. Run \`matlas ${command} --help\`.`);
 
   const label = command === "apply" ? "application" : "recovery";
-  const apiVersion = command === "apply" ? "repoatlas.plan-application/v1" : "repoatlas.plan-recovery/v1";
+  const apiVersion = command === "apply" ? "monoatlas.plan-application/v1" : "monoatlas.plan-recovery/v1";
   let result;
   try {
     const plan = readPlan(root, target);
     if (reportPath && !dryRun) {
       const relative = relativeReportPath(reportPath, repositoryRoot);
-      if (relative !== undefined && (relative.startsWith(".repoatlas/changes/") ||
+      if (relative !== undefined && (relative.startsWith(".monoatlas/changes/") ||
           plan?.operations?.some((operation) => operation?.path === relative || operation?.to === relative))) {
         throw Object.assign(new Error(`--output conflicts with a plan or recovery path: ${relative}`), { code: "OUTPUT_CONFLICT" });
       }

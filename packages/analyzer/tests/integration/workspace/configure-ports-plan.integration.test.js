@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-configure-ports-plan
+ * @scenario-id monoatlas-analyzer-workspace-configure-ports-plan
  * @targets package:analyzer
  * @scenario keeps the generic transition equivalent to the legacy request and safely applies configuration
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,15 +12,15 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 const preset = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
 function rootWithOrders(explicitPorts = false, layout = undefined) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-plan-"));
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",
@@ -91,7 +91,7 @@ describe("ports-and-adapters architecture transition", () => {
       targetContract: { extension: { id: "ports-and-adapters", enabled: true }, portsDirectory: "client/src/features/orders/application/ports",
         adaptersDirectory: "client/src/features/orders/infrastructure/adapters" },
       observation: { afterBasis: "current-filesystem-under-target-contract" },
-      relations: { before: { apiVersion: "repoatlas.ports-and-adapters/v1" }, targetAssessment: { apiVersion: "repoatlas.ports-and-adapters/v1" } },
+      relations: { before: { apiVersion: "monoatlas.ports-and-adapters/v1" }, targetAssessment: { apiVersion: "monoatlas.ports-and-adapters/v1" } },
     });
     expect(plan.portTransition.observation.before.files).toContain("client/src/features/orders/infrastructure/order-adapter.ts");
     expect(plan.portTransition.observation.before.imports).toEqual(expect.arrayContaining([
@@ -241,7 +241,7 @@ describe("ports-and-adapters architecture transition", () => {
     const plan = planRepositoryChange({ root, change: {
       kind: "configure-ports-and-adapters", scope: appScope, feature: "orders", extensions: { "ports-and-adapters": false },
     } });
-    expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "repoatlas.change-plan/v2" } }))
+    expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "monoatlas.change-plan/v2" } }))
       .toMatchObject({ valid: false, issues: [expect.objectContaining({ code: "unsupported-plan-version" })] });
   });
 });

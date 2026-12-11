@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-react-platform
+ * @scenario-id monoatlas-analyzer-providers-react-platform
  * @targets package:analyzer
  * @scenario reports the exact source-owning manifest as execution scope
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -17,7 +17,7 @@ import { checkReactPlatform, reactPlatformScope } from "#src/infrastructure/repo
 const roots = [];
 
 function createRoot({ appDependencies = {}, appManifestFields = {}, rootDependencies = {}, versions = {}, withAppManifest = true, parentDirectory = null } = {}) {
-  const root = parentDirectory ? path.join(parentDirectory, "repo") : fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-platform-"));
+  const root = parentDirectory ? path.join(parentDirectory, "repo") : fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-platform-"));
   if (parentDirectory) fs.mkdirSync(root, { recursive: true });
   roots.push(root);
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repo", dependencies: rootDependencies }));
@@ -78,13 +78,13 @@ describe("React package dependency requirements", () => {
 
   it("resolves installed React from the repository root for a scoped workspace check", () => {
     const root = createRoot({ appDependencies: supportedDependencies, versions: reactVersions });
-    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
 
     expect(checkReactPlatform({ root: path.join(root, "apps/web"), paths: { source: "src" } })).toEqual([]);
   });
 
   it("does not resolve React from node_modules above the repository root", () => {
-    const parentDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-parent-"));
+    const parentDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-parent-"));
     roots.push(parentDirectory);
     const root = createRoot({ parentDirectory });
     for (const [name, version] of Object.entries(reactVersions)) {
@@ -114,7 +114,7 @@ describe("React package dependency requirements", () => {
 
   it("rejects source roots or owning manifests that resolve outside the repository", () => {
     const root = createRoot();
-    const external = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-external-"));
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-external-"));
     roots.push(external);
     const source = path.join(root, "apps/web/src");
     fs.rmSync(source, { recursive: true, force: true });

@@ -6,7 +6,7 @@ import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { analyzeTypeLocality } from "#src/infrastructure/repository/type-locality.mjs";
 
 export const TYPE_LOCALITY_RULE_IDS = ["TYPE-001", "TYPE-003", "TYPE-004"];
-export const TYPE_LOCALITY_EXECUTOR = { provider: "repoatlas", integration: "repository-check", rule: "type-locality" };
+export const TYPE_LOCALITY_EXECUTOR = { provider: "monoatlas", integration: "repository-check", rule: "type-locality" };
 
 const relative = (root, target) => path.relative(root, target).split(path.sep).join("/");
 
@@ -79,7 +79,7 @@ export function runWorkspaceTypeLocality({
     const message = definition.message.replaceAll(/\{\{(\w+)\}\}/g, (_match, key) => replacements[key] ?? key);
     const control = getRuleControl(config?.rules, finding.code);
     return createDiagnostic({ ruleId: finding.code, capability: definition.capability ?? "project.types.locality",
-      provider: { id: "repoatlas", rule: "type-locality", version: "2" },
+      provider: { id: "monoatlas", rule: "type-locality", version: "2" },
       severity: control.severity ?? definition.defaultSeverity,
       certainty: definition.certainty ?? "static-approximation", message,
       location: { file: finding.file, line: finding.line, column: finding.column },

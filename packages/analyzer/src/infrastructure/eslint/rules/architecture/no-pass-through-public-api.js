@@ -589,7 +589,7 @@ export default {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    const resolverOptions = context.settings?.repoatlas ?? {};
+    const resolverOptions = context.settings?.monoatlas ?? {};
     const resolverContext =
       resolverOptions.resolverContext ?? createResolverContext();
     const state = resolverContext.cache("no-pass-through-public-api", () => ({

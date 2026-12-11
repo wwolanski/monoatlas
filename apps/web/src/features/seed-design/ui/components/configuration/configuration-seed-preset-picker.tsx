@@ -1,4 +1,4 @@
-import { getSeedPresets } from "@repoatlas/analyzer/architecture";
+import { getSeedPresets } from "@monoatlas/analyzer/architecture";
 import { useState, type ReactElement } from "react";
 
 import layoutStyles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";

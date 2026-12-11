@@ -69,7 +69,7 @@ function setTargetConfiguration(document, plan) {
   const planAuthored = hasAuthoredArchitecture(plan.targetContract);
   const targetContract = planAuthored ? plan.targetContract
     : documentAuthored ? authorRepositoryConfiguration(plan.targetContract) : plan.targetContract;
-  if (plan.monorepoChange?.apiVersion === "repoatlas.monorepo-change/v1") {
+  if (plan.monorepoChange?.apiVersion === "monoatlas.monorepo-change/v1") {
     for (const projectedKeys of plan.monorepoChange.configurationPaths) {
       const keys = documentAuthored && !planAuthored ? authoredConfigurationPath(projectedKeys) : projectedKeys;
       if (!Array.isArray(keys) || !keys.length || keys.some((key) => typeof key !== "string" || ["__proto__", "constructor", "prototype"].includes(key))) throw new TypeError("Invalid reviewed configuration path.");
@@ -277,7 +277,7 @@ export function assertJournal(root, plan, state) {
     if (op.path !== step.path || op.kind !== step.kind || !["pending", "intent", "done", "reverted"].includes(step.state) ||
         (op.kind !== "update-config" && step.after !== op.after) || (op.moveSource && step.moveSource !== op.moveSource) ||
         (op.sourceFingerprint && step.sourceFingerprint !== op.sourceFingerprint)) throw new Error("Journal step differs from the reviewed plan.");
-    if (step.stage && step.stage !== `.repoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
+    if (step.stage && step.stage !== `.monoatlas/changes/${plan.id.slice(7)}-${index}.stage`) throw new Error("Invalid journal stage path.");
     if (step.restoreStage && (!["update-config", "update-file"].includes(step.kind) || step.restoreStage !== `${step.stage}.restore`)) throw new Error("Invalid journal restoration stage path.");
     if (op.kind === "update-config") {
       if (op.logicalPath) {

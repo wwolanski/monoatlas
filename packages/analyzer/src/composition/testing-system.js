@@ -31,7 +31,7 @@ async function compose(options, measurement) {
       : options.config ? resolveRepositoryConfig(options.config, root) : loadConfig(root);
     return { config, system: resolveTestingSystem(config.model, config.testingSystem) };
   });
-  const directory = options.evidenceDirectory ?? path.join(os.tmpdir(), "repoatlas-test-evidence",
+  const directory = options.evidenceDirectory ?? path.join(os.tmpdir(), "monoatlas-test-evidence",
     createHash("sha256").update(root).digest("hex"));
   const evidenceStore = createFileTestEvidenceStore({ directory });
   const withInventory = (args) => {
@@ -128,7 +128,7 @@ async function execute(operation, options = {}) {
   try {
     let result = await dispatch(operation, { ...options, onProgress: measurement.progress }, measurement);
     const performance = await measurement.finish();
-    if (options.signal?.aborted) result = { apiVersion: "repoatlas.test-operation/v1", status: "execution-error", passed: false, exitCode: 2,
+    if (options.signal?.aborted) result = { apiVersion: "monoatlas.test-operation/v1", status: "execution-error", passed: false, exitCode: 2,
       errors: [{ stage: "testing", code: "ABORT_ERR", message: "Test operation cancelled." }] };
     return { ...result, performance };
   } finally {
@@ -171,13 +171,13 @@ async function dispatch(operation, options, measurement) {
     if (results.length === 1) return projection(results[0], system, config);
     const exitCode = results.some((entry) => entry.exitCode === 2) ? 2
       : results.some((entry) => entry.exitCode === 1) ? 1 : results.some((entry) => entry.exitCode !== 0) ? 3 : 0;
-    return projection({ apiVersion: useCase === "discover" ? "repoatlas.test-discovery/v1" : "repoatlas.test-gate/v1",
+    return projection({ apiVersion: useCase === "discover" ? "monoatlas.test-discovery/v1" : "monoatlas.test-gate/v1",
       status: exitCode === 0 ? useCase === "discover" ? "observed" : "passed" : exitCode === 2 ? "execution-error" : "insufficient",
       passed: useCase === "run" && exitCode === 0, exitCode, results, runs: results.flatMap((entry) => entry.runs ?? []),
       suites: results.flatMap((entry) => entry.suites ?? []), findings: results.flatMap((entry) => entry.findings ?? []),
       limitations: results.flatMap((entry) => entry.limitations ?? []) }, system, config);
   } catch (error) {
-    return { apiVersion: "repoatlas.test-operation/v1", status: error.code === "ABORT_ERR" || error.name === "AbortError" ? "execution-error" : "configuration-error", passed: false, exitCode: 2,
+    return { apiVersion: "monoatlas.test-operation/v1", status: error.code === "ABORT_ERR" || error.name === "AbortError" ? "execution-error" : "configuration-error", passed: false, exitCode: 2,
       errors: [{ stage: "testing", code: error.code ?? "TEST_OPERATION_ERROR", message: error.message }] };
   }
 }

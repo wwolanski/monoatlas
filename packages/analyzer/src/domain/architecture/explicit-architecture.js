@@ -102,7 +102,7 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
       issues.push(issue(`architecture.decisions.${id}`, "required", `Architecture must declare decision ${id}.`, "Set a catalog option or explicit null when the decision is inactive."));
     }
     for (const id of Object.keys(value.decisions)) if (!Object.hasOwn(catalog.decisions, id)) {
-      issues.push(issue(`architecture.decisions.${id}`, "unknown", `Unknown architecture decision ${id}.`, "Use a decision declared in RepoAtlas's architecture catalog."));
+      issues.push(issue(`architecture.decisions.${id}`, "unknown", `Unknown architecture decision ${id}.`, "Use a decision declared in MonoAtlas's architecture catalog."));
     }
   }
   if (!isMapping(value.extensions)) {
@@ -116,7 +116,7 @@ export function validateExplicitArchitecture(value, { featureNames = [] } = {}) 
       issues.push(issue(`architecture.extensions.${id}`, "required", `Architecture must declare extension ${id}.`, "Set the extension explicitly to true or false."));
     }
     for (const id of Object.keys(value.extensions)) if (!Object.hasOwn(catalog.extensions, id)) {
-      issues.push(issue(`architecture.extensions.${id}`, "unknown", `Unknown architecture extension ${id}.`, "Use an extension declared in RepoAtlas's architecture catalog."));
+      issues.push(issue(`architecture.extensions.${id}`, "unknown", `Unknown architecture extension ${id}.`, "Use an extension declared in MonoAtlas's architecture catalog."));
     }
   }
   if (!isMapping(value.features)) {

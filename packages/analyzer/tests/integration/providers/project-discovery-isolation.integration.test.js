@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
@@ -25,7 +25,7 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function fixture({ brokenConfig = true, cycle = false, dependency = false, linkTypeScript = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-project-isolation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-project-isolation-"));
   roots.push(root);
   if (linkTypeScript) linkConsumerTypeScript(root);
   const write = (file, value) => {

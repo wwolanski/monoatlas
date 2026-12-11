@@ -16,7 +16,7 @@ import {
   createSeedProject as createComposedSeedProject,
   getArchitectureSeedPlan,
   getSeedCatalogFingerprint,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const applicationOperations = {
   getSeedCatalogFingerprint,
@@ -58,7 +58,7 @@ describe("seed application composition", () => {
   it("keeps the custom-rule scaffold at the repository root without nested metadata manifests", () => {
     const project = createComposedSeedProject(createSeedDesign({ featureNames: ["orders"] }));
     const entries = project.entries.filter((entry) => entry.kind === "file");
-    const extension = entries.filter((entry) => entry.path === ".repoatlas/index.js");
+    const extension = entries.filter((entry) => entry.path === ".monoatlas/index.js");
     const gitignore = entries.find((entry) => entry.path === ".gitignore").content;
 
     expect(extension).toHaveLength(1);
@@ -69,8 +69,8 @@ describe("seed application composition", () => {
     expect(extension[0].repositoryOwners).toContainEqual({
       kind: "application", id: "client", workspaceId: "client",
     });
-    expect(extension[0]).toMatchObject({ owner: "repository", nodeId: "tooling..repoatlas/index.js" });
-    const config = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    expect(extension[0]).toMatchObject({ owner: "repository", nodeId: "tooling..monoatlas/index.js" });
+    const config = JSON.parse(entries.find((entry) => entry.path === ".monoatlas/config.yaml").content);
     expect(config).not.toHaveProperty("configVersion");
     expect(config.workspaces.client).toMatchObject({ root: "client", manifest: "client/package.json" });
     expect(config.tooling.paths.source).toBe("client/src");
@@ -99,16 +99,16 @@ describe("seed application composition", () => {
         "./client": { capabilities: ["browser"], kind: "runtime" },
       } },
     });
-    expect(entries.some((entry) => entry.path === ".repoatlas/README.md")).toBe(true);
-    expect(project.entries.map(({ path }) => path).filter((path) => path.split("/").slice(1).includes(".repoatlas"))).toEqual([]);
-    expect(entries.some((entry) => entry.path === ".repoatlas/package.json")).toBe(false);
-    const lintProject = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/tsconfig.eslint.json").content);
+    expect(entries.some((entry) => entry.path === ".monoatlas/README.md")).toBe(true);
+    expect(project.entries.map(({ path }) => path).filter((path) => path.split("/").slice(1).includes(".monoatlas"))).toEqual([]);
+    expect(entries.some((entry) => entry.path === ".monoatlas/package.json")).toBe(false);
+    const lintProject = JSON.parse(entries.find((entry) => entry.path === ".monoatlas/tsconfig.eslint.json").content);
     expect(lintProject.include.some((glob) => glob.startsWith("../client/"))).toBe(true);
     const rootManifest = JSON.parse(entries.find((entry) => entry.path === "package.json").content);
     expect(rootManifest.type).toBe("module");
     expect(rootManifest).not.toHaveProperty("devDependencies");
-    const knip = JSON.parse(entries.find((entry) => entry.path === ".repoatlas/knip.json").content);
-    const syncStateEntries = entries.filter((entry) => entry.path === ".repoatlas/sync-state.json");
+    const knip = JSON.parse(entries.find((entry) => entry.path === ".monoatlas/knip.json").content);
+    const syncStateEntries = entries.filter((entry) => entry.path === ".monoatlas/sync-state.json");
     expect(syncStateEntries).toHaveLength(1);
     expect(syncStateEntries[0]).toMatchObject({
       owner: "repository", contentKind: "base", role: "repository-metadata", rules: [],
@@ -126,7 +126,7 @@ describe("seed application composition", () => {
     expect(knip.workspaces.client.project).toContain("src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}");
     expect(knip.workspaces.client).not.toHaveProperty("$schema");
     expect(knip.workspaces.client).not.toHaveProperty("rules");
-    expect(knip.workspaces["."].entry).toContain(".repoatlas/index.js");
+    expect(knip.workspaces["."].entry).toContain(".monoatlas/index.js");
   });
 
   it("allows native TypeScript extension imports in the shared no-emit project for generated server owners", () => {
@@ -135,7 +135,7 @@ describe("seed application composition", () => {
       config: toolingOnlyConfig,
       owners: [{ kind: "server", id: "api", workspaceId: "api", root: "server", profile: "node-server", entries: server.entries }],
     });
-    const sharedProject = JSON.parse(repository.entries.find((entry) => entry.path === ".repoatlas/tsconfig.json").content);
+    const sharedProject = JSON.parse(repository.entries.find((entry) => entry.path === ".monoatlas/tsconfig.json").content);
     const serverSource = server.entries.find((entry) => entry.path === "server/src/app/assembly/build-app.ts").content;
 
     expect(serverSource).toMatch(/from "[^"]+\.ts"/);
@@ -200,7 +200,7 @@ describe("seed application composition", () => {
     });
     const project = createComposedSeedProject(design);
     const journey = project.entries.find((entry) => entry.path === "client/tests/e2e/_inventory-orders.example.e2e.test.ts");
-    const config = JSON.parse(project.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    const config = JSON.parse(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml").content);
 
     expect(journey).toMatchObject({ kind: "file", contentKind: "example" });
     expect(config.testingSystem.suites.map(({ id }) => id)).toEqual(["client-e2e"]);
@@ -219,7 +219,7 @@ describe("seed application composition", () => {
       decisions: { "server-cache-library": "tanstack-query" },
     } });
     const project = createComposedSeedProject(design);
-    const config = JSON.parse(project.entries.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    const config = JSON.parse(project.entries.find((entry) => entry.path === ".monoatlas/config.yaml").content);
 
     expect(config.externalPackages["@tanstack/query-core"]).toEqual({ version: "5.104.5", entries: {
       ".": { capabilities: ["browser"], kind: "runtime" },

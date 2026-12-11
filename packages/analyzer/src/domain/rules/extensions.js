@@ -15,8 +15,8 @@ const EXTENSION_KEYS = new Set([
 const DEFAULT_RULE_FILES = Object.freeze(["**/*.{js,jsx,ts,tsx}"]);
 const VALID_SEVERITIES = new Set(["off", "warn", "error", 0, 1, 2]);
 
-export const GENERATED_NOOP_EXTENSION_SOURCE = `// This default extension intentionally has no RepoAtlas import. It lets
-// repoatlas init and repoatlas check work from a monorepo root even when
+export const GENERATED_NOOP_EXTENSION_SOURCE = `// This default extension intentionally has no MonoAtlas import. It lets
+// matlas init and matlas check work from a monorepo root even when
 // the CLI package is installed in a nested workspace such as client/.
 export default {
   name: "repository-custom-rules",
@@ -27,7 +27,7 @@ export default {
 `;
 
 function extensionError(message) {
-  return new TypeError(`RepoAtlas extension.rules: ${message}`);
+  return new TypeError(`MonoAtlas extension.rules: ${message}`);
 }
 
 function isRecord(value) {
@@ -87,7 +87,7 @@ function normalizeRuleDescriptor(ruleName, descriptor) {
       throw extensionError(`rules.${ruleName}.oxlintModule must name a repository-relative JavaScript module`);
     }
     oxlintModule = normalizePath(authored);
-    if (oxlintModule.startsWith("../") || oxlintModule === ".repoatlas/index.js") {
+    if (oxlintModule.startsWith("../") || oxlintModule === ".monoatlas/index.js") {
       throw extensionError(`rules.${ruleName}.oxlintModule must point to a standalone rule module in the repository`);
     }
   }
@@ -104,24 +104,24 @@ function normalizeRuleDescriptor(ruleName, descriptor) {
 
 function validateChecks(checks) {
   if (!Array.isArray(checks)) {
-    throw new TypeError("RepoAtlas extension.checks must be an array.");
+    throw new TypeError("MonoAtlas extension.checks must be an array.");
   }
   const names = new Set();
   for (const [index, check] of checks.entries()) {
     if (!isRecord(check)) {
-      throw new TypeError(`RepoAtlas extension.checks[${index}] must be an object.`);
+      throw new TypeError(`MonoAtlas extension.checks[${index}] must be an object.`);
     }
     if (typeof check.name !== "string" || check.name.trim() === "") {
-      throw new TypeError(`RepoAtlas extension.checks[${index}].name must be a non-empty string.`);
+      throw new TypeError(`MonoAtlas extension.checks[${index}].name must be a non-empty string.`);
     }
     if (typeof check.ruleId !== "string" || check.ruleId.trim() === "") {
-      throw new TypeError(`RepoAtlas extension.checks[${index}].ruleId must be a non-empty string.`);
+      throw new TypeError(`MonoAtlas extension.checks[${index}].ruleId must be a non-empty string.`);
     }
     if (typeof check.run !== "function") {
-      throw new TypeError(`RepoAtlas extension.checks[${index}].run must be a function.`);
+      throw new TypeError(`MonoAtlas extension.checks[${index}].run must be a function.`);
     }
     if (names.has(check.name)) {
-      throw new TypeError(`RepoAtlas extension check name "${check.name}" must be unique.`);
+      throw new TypeError(`MonoAtlas extension check name "${check.name}" must be unique.`);
     }
     names.add(check.name);
   }
@@ -140,22 +140,22 @@ function validateExecutableMetadata(registry, rules, checks) {
   for (const ruleId of executableIds) {
     if (!definitions.has(ruleId)) {
       throw new TypeError(
-        `RepoAtlas extension rule "${ruleId}" must have a defineMessage() entry in extension.registry`,
+        `MonoAtlas extension rule "${ruleId}" must have a defineMessage() entry in extension.registry`,
       );
     }
   }
   const executables = [
-    ...Object.entries(rules).map(([name, { ruleId }]) => ({ ruleId, integration: "custom-eslint-rule", rule: `repoatlas-custom/${name}` })),
+    ...Object.entries(rules).map(([name, { ruleId }]) => ({ ruleId, integration: "custom-eslint-rule", rule: `monoatlas-custom/${name}` })),
     ...checks.map(({ name, ruleId }) => ({ ruleId, integration: "repository-check", rule: name })),
   ];
   for (const executable of executables) {
     const { ruleId, integration, rule } = executable;
     if (!definitions.get(ruleId).executors.some((executor) => executor.integration === integration && executor.rule === rule)) {
-      throw new TypeError(`RepoAtlas extension rule "${ruleId}" must declare executor ${integration} "${rule}" in extension.registry.`);
+      throw new TypeError(`MonoAtlas extension rule "${ruleId}" must declare executor ${integration} "${rule}" in extension.registry.`);
     }
     for (const [otherId, definition] of definitions) {
       if (otherId !== ruleId && definition.executors.some((executor) => executor.integration === integration && executor.rule === rule)) {
-        throw new TypeError(`RepoAtlas extension executor "${rule}" identifies "${ruleId}" but is also declared by "${otherId}". Give each executable one public requirement ID.`);
+        throw new TypeError(`MonoAtlas extension executor "${rule}" identifies "${ruleId}" but is also declared by "${otherId}". Give each executable one public requirement ID.`);
       }
     }
   }
@@ -184,18 +184,18 @@ export function normalizeExtensionRules(rules = {}) {
 
 export function defineRepoExtension(extension = {}) {
   if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
-    throw new TypeError("RepoAtlas extension must be an object.");
+    throw new TypeError("MonoAtlas extension must be an object.");
   }
   for (const key of Object.keys(extension)) {
     if (!EXTENSION_KEYS.has(key)) {
-      throw new TypeError(`Unknown RepoAtlas extension key: ${key}`);
+      throw new TypeError(`Unknown MonoAtlas extension key: ${key}`);
     }
   }
   if (
     extension.extendConfig !== undefined &&
     typeof extension.extendConfig !== "function"
   ) {
-    throw new TypeError("RepoAtlas extension.extendConfig must be a function.");
+    throw new TypeError("MonoAtlas extension.extendConfig must be a function.");
   }
   const checks = validateChecks(extension.checks ?? []);
   const rules = normalizeExtensionRules(extension.rules ?? {});

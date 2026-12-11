@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-analyze-repository
+ * @scenario-id monoatlas-analyzer-analysis-analyze-repository
  * @targets package:analyzer
  * @scenario returns a structured failure when repository configuration is missing
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
@@ -27,14 +27,14 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-analysis-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-analysis-"));
   roots.push(root);
   fs.writeFileSync(path.join(root, ".gitignore"), "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
   return root;
 }
 
 function writeConfig(root, contents) {
-  const directory = path.join(root, ".repoatlas");
+  const directory = path.join(root, ".monoatlas");
   fs.mkdirSync(directory, { recursive: true });
   const input = parse(contents);
   fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig({
@@ -86,7 +86,7 @@ describe("public analyzeRepository API", () => {
 
     expect(result).toMatchObject({
       ok: false, root, command: "typecheck", diagnostics: [],
-      errors: [expect.objectContaining({ stage: "configuration", field: ".repoatlas/config.yaml", message: expect.stringContaining("configuration is missing") })],
+      errors: [expect.objectContaining({ stage: "configuration", field: ".monoatlas/config.yaml", message: expect.stringContaining("configuration is missing") })],
     });
     expect(snapshot(root)).toEqual(before);
   });
@@ -94,7 +94,7 @@ describe("public analyzeRepository API", () => {
   it("accepts an explicit command without depending on CLI argv", async () => {
     const root = createRoot();
     const originalArgv = process.argv;
-    process.argv = [process.execPath, "repoatlas", "check"];
+    process.argv = [process.execPath, "matlas", "check"];
     try {
       await expect(analyzeRepository({ root, command: "unknown" })).rejects.toThrow(
         "Unknown analysis command: unknown",
@@ -114,8 +114,8 @@ describe("public analyzeRepository API", () => {
     });
     const reviewed = { path: "loader.js", line: 1, column: 36, code: "import(specifier)", reason: "The loader receives a runtime extension URL." };
     config.tooling.reviewedDynamicLoads = [reviewed];
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const loader = path.join(root, reviewed.path);
     fs.writeFileSync(loader, "export const load = (specifier) => import(specifier);\n");
 
@@ -172,7 +172,7 @@ describe("public analyzeRepository API", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       name: "analysis-fixture",
       dependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
-      scripts: { check: "repoatlas check", test: "vitest run" },
+      scripts: { check: "matlas check", test: "vitest run" },
     }, null, 2) + "\n");
     for (const [name, version] of [["react", "19.3.1"], ["react-dom", "19.3.1"]]) {
       const packageDirectory = path.join(root, "node_modules", name);

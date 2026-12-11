@@ -20,7 +20,7 @@ import { createFileTestEvidenceStore } from "#src/infrastructure/testing-evidenc
 
 const temporaryDirectories = [];
 async function temporaryDirectory() {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "repoatlas-test-evidence-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "monoatlas-test-evidence-"));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -31,10 +31,10 @@ describe("testing evidence adapters", () => {
     const root = await temporaryDirectory();
     await mkdir(path.join(root, "src"), { recursive: true });
     await mkdir(path.join(root, "tests"), { recursive: true });
-    await mkdir(path.join(root, ".repoatlas"), { recursive: true });
+    await mkdir(path.join(root, ".monoatlas"), { recursive: true });
     await writeFile(path.join(root, "src/order.js"), "export const total = 2;\n");
     await writeFile(path.join(root, "tests/order.unit.test.js"), "test('total', () => {});\n");
-    await writeFile(path.join(root, ".repoatlas/config.yaml"), "testingSystem: current\n");
+    await writeFile(path.join(root, ".monoatlas/config.yaml"), "testingSystem: current\n");
     await writeFile(path.join(root, "package.json"), "{}\n");
     const secretDirectory = await temporaryDirectory();
     const secretStore = createFileTestEvidenceStore({ directory: secretDirectory });
@@ -43,7 +43,7 @@ describe("testing evidence adapters", () => {
     const suite = { id: "money-unit", owner: "package:money", runner: "node-test", runnerVersion: "24.0.0", cwd: ".", files: { include: ["tests/**/*.unit.test.js"], exclude: [] }, timeoutMs: 1000,
       environment: "node", environmentVariables: { API_TOKEN: { classification: "secret", required: false } } };
     const first = await fingerprintTestInputs({ root, system, suite, variant: { id: "linux", shards: ["1/2", "2/2"] }, environment: { API_TOKEN: "first-secret-value" }, fingerprintSecretValue });
-    expect(first.inputs.map((entry) => entry.path)).toEqual(expect.arrayContaining(["src/order.js", "tests/order.unit.test.js", ".repoatlas/config.yaml", "package.json"]));
+    expect(first.inputs.map((entry) => entry.path)).toEqual(expect.arrayContaining(["src/order.js", "tests/order.unit.test.js", ".monoatlas/config.yaml", "package.json"]));
     expect(JSON.stringify(first)).not.toContain("first-secret-value");
     const changedSecret = await fingerprintTestInputs({ root, system, suite, variant: { id: "linux", shards: ["1/2", "2/2"] }, environment: { API_TOKEN: "second-secret-value" }, fingerprintSecretValue });
     expect(changedSecret.value).not.toBe(first.value);
@@ -61,11 +61,11 @@ describe("testing evidence adapters", () => {
 
   it("authenticates local receipts and never upgrades a foreign JSON document by its own provenance", async () => {
     const root = await temporaryDirectory();
-    const directory = path.join(os.tmpdir(), `repoatlas-receipts-${Date.now()}-${Math.random()}`);
+    const directory = path.join(os.tmpdir(), `monoatlas-receipts-${Date.now()}-${Math.random()}`);
     temporaryDirectories.push(directory);
     const store = createFileTestEvidenceStore({ directory });
     expect(await store.read(root)).toEqual([]);
-    const record = { apiVersion: "repoatlas.test-run/v1", runId: "local-1", scope: { suiteId: "unit", variantId: "linux" }, finishedAt: "2026-11-11T10:00:00Z" };
+    const record = { apiVersion: "monoatlas.test-run/v1", runId: "local-1", scope: { suiteId: "unit", variantId: "linux" }, finishedAt: "2026-11-11T10:00:00Z" };
     const filename = await store.save(root, record, { origin: "local-execution" });
     expect((await store.read(root))[0].trust.status).toBe("local");
     const envelope = JSON.parse(await readFile(filename, "utf8"));
@@ -77,7 +77,7 @@ describe("testing evidence adapters", () => {
     expect((await store.read(root)).find((entry) => entry.runId === imported.runId).trust.status).toBe("untrusted");
     const internalDirectory = path.join(root, "internal-evidence");
     await mkdir(internalDirectory);
-    const redirectedDirectory = path.join(os.tmpdir(), `repoatlas-receipt-link-${Date.now()}-${Math.random()}`);
+    const redirectedDirectory = path.join(os.tmpdir(), `monoatlas-receipt-link-${Date.now()}-${Math.random()}`);
     temporaryDirectories.push(redirectedDirectory);
     await symlink(internalDirectory, redirectedDirectory, "dir");
     const redirectedStore = createFileTestEvidenceStore({ directory: redirectedDirectory });
@@ -98,14 +98,14 @@ describe("testing evidence adapters", () => {
     const internalDirectory = path.join(root, "internal-evidence");
     await mkdir(internalDirectory);
     const key = Buffer.alloc(32, 7);
-    const record = { apiVersion: "repoatlas.test-run/v1", runId: "forged-local", scope: { suiteId: "unit", variantId: "linux" } };
+    const record = { apiVersion: "monoatlas.test-run/v1", runId: "forged-local", scope: { suiteId: "unit", variantId: "linux" } };
     const signature = createHmac("sha256", key).update(JSON.stringify(record)).digest("hex");
-    await writeFile(path.join(internalDirectory, ".repoatlas-testing-key"), key, { mode: 0o600 });
+    await writeFile(path.join(internalDirectory, ".monoatlas-testing-key"), key, { mode: 0o600 });
     await writeFile(path.join(internalDirectory, `${record.runId}.json`), JSON.stringify({
-      apiVersion: "repoatlas.test-store/v1", origin: "local-execution", evidence: record, signature,
+      apiVersion: "monoatlas.test-store/v1", origin: "local-execution", evidence: record, signature,
     }));
 
-    const redirectedDirectory = path.join(os.tmpdir(), `repoatlas-receipt-link-${Date.now()}-${Math.random()}`);
+    const redirectedDirectory = path.join(os.tmpdir(), `monoatlas-receipt-link-${Date.now()}-${Math.random()}`);
     temporaryDirectories.push(redirectedDirectory);
     await symlink(internalDirectory, redirectedDirectory, "dir");
     const store = createFileTestEvidenceStore({ directory: redirectedDirectory });
@@ -116,7 +116,7 @@ describe("testing evidence adapters", () => {
   it("does not create an in-repository target through a dangling external symlink", async () => {
     const root = await temporaryDirectory();
     const internalTarget = path.join(root, "created-by-read");
-    const redirectedDirectory = path.join(os.tmpdir(), `repoatlas-dangling-receipt-link-${Date.now()}-${Math.random()}`);
+    const redirectedDirectory = path.join(os.tmpdir(), `monoatlas-dangling-receipt-link-${Date.now()}-${Math.random()}`);
     temporaryDirectories.push(redirectedDirectory);
     await symlink(internalTarget, redirectedDirectory, "dir");
     const store = createFileTestEvidenceStore({ directory: path.join(redirectedDirectory, "evidence") });
@@ -150,7 +150,7 @@ describe("testing application use cases", () => {
         runTestSuite: async ({ variant: selected, expectedFingerprint }) => {
           const file = files[selected.shard === "1/2" ? 0 : 1];
           const selectedFiles = omitSecondFile && selected.shard === "2/2" ? [] : [file];
-          return { apiVersion: "repoatlas.test-run/v1", runId: `run-${selected.shard}`, runner: { id: "node-test", version: "24.0.0" },
+          return { apiVersion: "monoatlas.test-run/v1", runId: `run-${selected.shard}`, runner: { id: "node-test", version: "24.0.0" },
             scope: { suiteId: suite.id, variantId: variant.id, shard: selected.shard }, fingerprint: expectedFingerprint,
             observedFingerprint: { value: "b".repeat(64), inputs: [] }, inputsUnchanged: true,
             discovery: { level: "cases", expectedFiles: [], selectedFiles, cases: selectedFiles.map((filename) => ({ id: filename, file: filename })) },
@@ -179,7 +179,7 @@ describe("testing application use cases", () => {
       environment: "node", participants: [], variants: [{ id: "linux", required: true, project: null, platform: "linux", shards: ["1/2", "2/2"] }],
       coverage: { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] }, retryPolicy: { retries: 0 },
       requiredCapabilities: ["inventory", "imports", "quality", "discovery", "results"], prerequisites: [], command: null };
-    const system = { apiVersion: "repoatlas.testing-system/v1", owners: [{ owner: suite.owner, management: "managed" }], suites: [suite],
+    const system = { apiVersion: "monoatlas.testing-system/v1", owners: [{ owner: suite.owner, management: "managed" }], suites: [suite],
       gates: [{ id: "ci", scopeOwners: [suite.owner], requiredSuites: [{ suite: suite.id, variants: ["linux"] }], requiredCapabilities: [...suite.requiredCapabilities], policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }],
       requirements: [{ id: "checkout-has-result", owner: suite.owner, critical: true, variants: ["linux"], review: { required: true, reviewer: null, reviewedAt: null, scope: null } }], quarantine: [] };
     let revision = 0;
@@ -209,7 +209,7 @@ describe("testing application use cases", () => {
         runTestSuite: async ({ variant: selected, expectedFingerprint }) => {
           runNumber += 1;
           const startedAt = "2026-11-11T10:00:00Z";
-          return { apiVersion: "repoatlas.test-run/v1", runId: `run-${runNumber}`, runner: { id: "node-test", version: "24.0.0" },
+          return { apiVersion: "monoatlas.test-run/v1", runId: `run-${runNumber}`, runner: { id: "node-test", version: "24.0.0" },
             scope: { suiteId: suite.id, variantId: "linux", shard: selected.shard }, fingerprint: expectedFingerprint,
             observedFingerprint: { algorithm: "sha256", value: expectedFingerprint.value, inputs: [] }, inputsUnchanged: true,
             discovery: { level: "cases", expectedFiles: ["tests/src/a.unit.test.js"], selectedFiles: ["tests/src/a.unit.test.js"], cases: [{ id: selected.shard, file: path.join(root, "tests/src/a.unit.test.js"), expectedStatus: "passed" }] },

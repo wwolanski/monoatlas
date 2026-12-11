@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-checks-type-locality-ports
+ * @scenario-id monoatlas-analyzer-checks-type-locality-ports
  * @targets package:analyzer
  * @scenario keeps a single-consumer port with inferred composition: %s
  * @flow Build source and test fixtures → run the repository checker → inspect its diagnostics and evidence.
@@ -28,7 +28,7 @@ const references = [{ nodes: [
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function project(files, options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-port-locality-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-port-locality-"));
   roots.push(root);
   for (const [file, contents] of Object.entries({
     "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, module: "ESNext", moduleResolution: "Bundler" }, include: ["src/**/*.ts"] }),

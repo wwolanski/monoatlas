@@ -4,7 +4,7 @@ import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
 
 const executor = (provider, integration, rule, ruleId) => ({ provider, integration, rule, ...(ruleId ? { ruleId } : {}) });
-const native = (rule, ruleId) => executor("repoatlas", "native", rule, ruleId);
+const native = (rule, ruleId) => executor("monoatlas", "native", rule, ruleId);
 const repositoryCommands = ["check", "repo"];
 
 /** Executor declarations used by inspection and owner-specific analysis. */
@@ -13,7 +13,7 @@ export const analysisStages = Object.freeze([
     executor("eslint", "command", "eslint"),
   ] },
   { id: "type-locality", commands: ["check", "lint", "repo"],
-    executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("repoatlas", "repository-check", "type-locality", ruleId)) },
+    executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("monoatlas", "repository-check", "type-locality", ruleId)) },
   { id: "workspace-graph", commands: ["check", "lint", "repo"],
     executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
       "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
@@ -95,7 +95,7 @@ export function stageExecutorState(executor, { config, command = null, eslintArg
     candidate.provider === executor.provider && candidate.integration === executor.integration && candidate.rule === executor.rule));
   // ESLint rule executors and custom repository checks run inside the lint stage.
   // Built-in type-locality has its own stage and keeps its own command selection.
-  const typeLocality = executor.provider === "repoatlas" &&
+  const typeLocality = executor.provider === "monoatlas" &&
     executor.integration === "repository-check" && executor.rule === "type-locality";
   if (!owners.length && (workspaceTool || executor.integration === "repository-check" && !typeLocality)) {
     owners = stages.filter((stage) => stage.id === "lint");

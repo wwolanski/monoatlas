@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import { builtinRules } from "eslint/use-at-your-own-risk";
 
 // Use native rules where the current ESLint profile does not expose a fix or
-// suggestion to RepoAtlas callers. Registered rules keep their message IDs.
+// suggestion to MonoAtlas callers. Registered rules keep their message IDs.
 const nativeCore = new Set([
   "constructor-super", "for-direction", "getter-return", "no-async-promise-executor",
   "no-class-assign", "no-compare-neg-zero", "no-cond-assign", "no-const-assign",
@@ -30,7 +30,7 @@ const nativeReact = new Set([
   "no-unsafe", "react-in-jsx-scope", "require-render-return",
 ]);
 
-const jsNamespaces = new Set(["internal-import-alias", "local", "repoatlas-boundaries", "repoatlas-react-hooks", "repoatlas-xstate", "react-refresh", "vitest"]);
+const jsNamespaces = new Set(["internal-import-alias", "local", "monoatlas-boundaries", "monoatlas-react-hooks", "monoatlas-xstate", "react-refresh", "vitest"]);
 const jsCore = new Set([...Object.keys(js.configs.recommended.rules), "no-restricted-syntax", "no-var", "prefer-const"]);
 const sharedLiveness = new Set(["no-unused-vars", "@typescript-eslint/no-unused-vars", "react/jsx-uses-vars", "react/jsx-uses-react"]);
 const knownProviders = new Set([
@@ -61,7 +61,7 @@ function canShareLiveness(config, extensionModules) {
     const slash = id.lastIndexOf("/");
     const namespace = id.slice(0, slash);
     return knownProviders.has(namespace) ||
-      namespace === "repoatlas-custom" && Object.hasOwn(extensionModules, id.slice(slash + 1));
+      namespace === "monoatlas-custom" && Object.hasOwn(extensionModules, id.slice(slash + 1));
   });
 }
 
@@ -84,7 +84,7 @@ export function oxlintRule(config, id, registered, file, extensionModules = {}) 
   const { project, projectService, programs } = config.languageOptions.parserOptions ?? {};
   const explicitCompilerOptions = !projectService && !programs && (!project || typeof project === "string");
   if (jsNamespaces.has(namespace) || (!namespace && jsCore.has(name)) ||
-      namespace === "repoatlas-custom" && Object.hasOwn(extensionModules, name) ||
+      namespace === "monoatlas-custom" && Object.hasOwn(extensionModules, name) ||
       namespace === "react" && (jsReact.has(name) || nativeReact.has(name)) ||
       namespace === "@tanstack/query" && (jsQuery.has(name) ||
         name === "no-rest-destructuring" && explicitCompilerOptions && !project) ||

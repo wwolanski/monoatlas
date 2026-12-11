@@ -1,4 +1,4 @@
-import { workspaceRoutes } from "@repoatlas/workspace-routes";
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
 
 export const workspacePages = {
   structure: { href: workspaceRoutes.structure, label: "Structure", main: "Repository explorer", sidebar: "Configuration" },

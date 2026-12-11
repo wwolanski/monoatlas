@@ -2,7 +2,7 @@
  * @scenario-id web-inspector-workspace
  * @targets application:web
  * @scenario keeps check status inside the right-hand icon tooltip on hover and focus
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect keeps check status inside the right-hand icon tooltip on hover and focus
  */
 
@@ -128,8 +128,8 @@ test("follows a server rule from its module and switches to the package and repo
   await expect(dialog.getByLabel("Files in workspace")).toHaveValue("apps/api");
   const search = dialog.getByLabel("Filter generated files", { exact: true });
   await dialog.getByLabel("Files in workspace").selectOption("@root");
-  await search.fill(".repoatlas/config.yaml");
-  await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+  await search.fill(".monoatlas/config.yaml");
+  await expect(dialog.getByRole("radio", { name: ".monoatlas/config.yaml", exact: true })).toBeChecked();
   await expect(dialog.getByTestId("seed-content-preview")).toContainText('"ports-and-adapters": false');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
   await ports.click();
@@ -144,9 +144,9 @@ test("follows a server rule from its module and switches to the package and repo
   await expect(checks).toHaveAccessibleName(`Checks ${count}`);
   await inspector.getByRole("button", { name: /^Why .* applies$/ }).first().click();
   await expect(inspector.getByTestId("rule-inspector-content")).toContainText("packages/core");
-  await page.getByRole("textbox", { name: "Search structure" }).fill(".repoatlas");
-  const configPath = page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true });
-  const expandConfig = page.getByRole("button", { name: "Expand .repoatlas", exact: true });
+  await page.getByRole("textbox", { name: "Search structure" }).fill(".monoatlas");
+  const configPath = page.getByRole("button", { name: "Inspect .monoatlas/config.yaml", exact: true });
+  const expandConfig = page.getByRole("button", { name: "Expand .monoatlas", exact: true });
   if (await expandConfig.count()) await expandConfig.click();
   await expect(configPath).toBeVisible();
   await configPath.click();
@@ -154,10 +154,10 @@ test("follows a server rule from its module and switches to the package and repo
   await expect(inspector.getByRole("heading", { name: "Configuration layout" })).toBeVisible();
   await inspector.getByText("Full file content", { exact: true }).click();
   await expect(inspector.getByTestId("seed-content-preview")).toContainText('"catalogVersion"');
-  await expect(page.locator('[data-tree-path*="/.repoatlas"]')).toHaveCount(0);
+  await expect(page.locator('[data-tree-path*="/.monoatlas"]')).toHaveCount(0);
   await preview.click();
   await expect(dialog.getByLabel("Files in workspace")).toHaveValue("@root");
-  await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: ".monoatlas/config.yaml", exact: true })).toBeChecked();
 });
 
 test("previews the repository example while editing the client and API owners", async ({ page }) => {
@@ -195,8 +195,8 @@ test("previews the repository example while editing the client and API owners", 
   await expect(dialog.getByRole("radio", { name: "apps/client/src/features/inventory/domain/examples/_reserve-stock.example.ts", exact: true })).toBeChecked();
   await expect(dialog.getByTestId("seed-content-preview")).toContainText("reserveStock");
   await dialog.getByLabel("Files in workspace").selectOption("@root");
-  await dialog.getByLabel("Filter generated files", { exact: true }).fill(".repoatlas/config.yaml");
-  await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+  await dialog.getByLabel("Filter generated files", { exact: true }).fill(".monoatlas/config.yaml");
+  await expect(dialog.getByRole("radio", { name: ".monoatlas/config.yaml", exact: true })).toBeChecked();
   await expect(dialog.getByTestId("seed-content-preview")).toContainText('"ports-and-adapters": true');
   await dialog.getByRole("button", { name: "Close seed preview" }).click();
 

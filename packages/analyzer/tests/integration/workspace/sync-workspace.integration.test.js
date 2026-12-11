@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-sync-workspace
+ * @scenario-id monoatlas-analyzer-workspace-sync-workspace
  * @targets package:analyzer
  * @scenario preserves declared application ownership and tooling paths during sync
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -36,17 +36,17 @@ function write(root, file, contents) {
 }
 
 function read(root, file) {
-  return fs.readFileSync(path.join(root, ".repoatlas", file), "utf8");
+  return fs.readFileSync(path.join(root, ".monoatlas", file), "utf8");
 }
 
 function editConfig(root, edit) {
   const config = readRepositoryConfiguration(parse(read(root, "config.yaml")));
   edit(config);
-  write(root, ".repoatlas/config.yaml", stringify(authorRepositoryConfiguration(config)));
+  write(root, ".monoatlas/config.yaml", stringify(authorRepositoryConfiguration(config)));
 }
 
 function createRoot({ fallback = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-sync-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-"));
   roots.push(root);
   write(root, "package.json", { private: true, workspaces: ["client", "packages/*"] });
   write(root, "client/package.json", { name: "client", dependencies: { react: "*" } });
@@ -95,23 +95,23 @@ function declarePackageOwner(root, name, packageRoot = `packages/${name}`, packa
 }
 
 function setPriorToolingPaths(root, paths) {
-  const statePath = path.join(root, ".repoatlas/sync-state.json");
+  const statePath = path.join(root, ".monoatlas/sync-state.json");
   const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
   state.files["config.yaml"].tooling.paths = paths;
-  write(root, ".repoatlas/sync-state.json", state);
+  write(root, ".monoatlas/sync-state.json", state);
 }
 
 function snapshot(root) {
-  return Object.fromEntries(fs.readdirSync(path.join(root, ".repoatlas")).map((name) => [name, {
+  return Object.fromEntries(fs.readdirSync(path.join(root, ".monoatlas")).map((name) => [name, {
     source: read(root, name),
-    mtime: fs.statSync(path.join(root, ".repoatlas", name)).mtimeMs,
-    mode: fs.statSync(path.join(root, ".repoatlas", name)).mode & 0o7777,
+    mtime: fs.statSync(path.join(root, ".monoatlas", name)).mtimeMs,
+    mode: fs.statSync(path.join(root, ".monoatlas", name)).mode & 0o7777,
   }]));
 }
 
 describe("workspace synchronization", () => {
   it("preserves declared application ownership and tooling paths during sync", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-sync-application-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-application-"));
     roots.push(root);
     seedWorkspace(root, { featureName: "orders", applications: { storefront: { kind: "react-client", root: "apps/storefront" } } });
     const before = parse(read(root, "config.yaml"));
@@ -174,17 +174,17 @@ describe("workspace synchronization", () => {
     const config = parse(read(root, "config.yaml"));
     const tooling = config.tooling;
     delete config.tooling;
-    write(root, ".repoatlas/config.yaml", `${stringify(config)}tooling: !include config/tooling.yaml\n`);
-    write(root, ".repoatlas/config/tooling.yaml", stringify(tooling));
+    write(root, ".monoatlas/config.yaml", `${stringify(config)}tooling: !include config/tooling.yaml\n`);
+    write(root, ".monoatlas/config/tooling.yaml", stringify(tooling));
     const entrypointBefore = read(root, "config.yaml");
     const toolingBefore = read(root, "config/tooling.yaml");
 
     const dryRun = syncWorkspace(root, { dryRun: true });
 
-    expect(dryRun.files).toContain(".repoatlas/config/tooling.yaml");
-    expect(dryRun.files).not.toContain(".repoatlas/config.yaml");
+    expect(dryRun.files).toContain(".monoatlas/config/tooling.yaml");
+    expect(dryRun.files).not.toContain(".monoatlas/config.yaml");
     expect(dryRun.changes).toContainEqual(expect.objectContaining({
-      file: ".repoatlas/config/tooling.yaml", field: "tooling.paths",
+      file: ".monoatlas/config/tooling.yaml", field: "tooling.paths",
     }));
     expect(read(root, "config.yaml")).toBe(entrypointBefore);
     expect(read(root, "config/tooling.yaml")).toBe(toolingBefore);
@@ -211,7 +211,7 @@ describe("workspace synchronization", () => {
     expect(JSON.parse(read(root, "knip.json")).workspaces["packages/contract"].entry).toEqual(["src/index.ts"]);
     expect(ts.parseConfigFileTextToJson("lint.json", read(root, "tsconfig.eslint.json")).config.include)
       .toContain("../packages/contract/src/**/*.ts");
-    expect(sync.files).toContain(".repoatlas/sync-state.json");
+    expect(sync.files).toContain(".monoatlas/sync-state.json");
     expect(syncWorkspace(root).files).toEqual([]);
   });
 
@@ -311,10 +311,10 @@ describe("workspace synchronization", () => {
       config.tooling.typescript.projects.push("custom/tsconfig.json");
       config.tooling.tools.typecheck.projects.push("custom/tsconfig.json");
     });
-    write(root, ".repoatlas/index.js", "// Custom extension\nexport default { name: 'custom' };\n");
+    write(root, ".monoatlas/index.js", "// Custom extension\nexport default { name: 'custom' };\n");
     const before = loadConfig(root);
     const configSource = read(root, "config.yaml");
-    write(root, ".repoatlas/config.yaml", `# Repository policy\n${configSource.replace('alias: "~"', 'alias: "~" # custom alias')}`);
+    write(root, ".monoatlas/config.yaml", `# Repository policy\n${configSource.replace('alias: "~"', 'alias: "~" # custom alias')}`);
     addPackage(root, "new");
     syncWorkspace(root);
     const after = loadConfig(root);
@@ -351,7 +351,7 @@ describe("workspace synchronization", () => {
     knip.workspaces["packages/existing"].entry.push("tests/custom.test.ts");
     knip.workspaces["."] = { entry: ["test/root.ts"], project: ["test/**/*.ts"] };
     knip.rules.files = "error";
-    write(root, ".repoatlas/knip.json", knip);
+    write(root, ".monoatlas/knip.json", knip);
     addPackage(root, "new");
     write(root, "packages/existing/tests/custom.test.ts", "export {};\n");
     syncWorkspace(root);
@@ -371,7 +371,7 @@ describe("workspace synchronization", () => {
     const knip = JSON.parse(read(root, "knip.json"));
     knip.workspaces["packages/retired"].project = ["src/public/**/*.ts"];
     knip.workspaces["packages/retired"].entry.push("src/manual-entry.ts");
-    write(root, ".repoatlas/knip.json", knip);
+    write(root, ".monoatlas/knip.json", knip);
     fs.rmSync(path.join(root, "packages/retired"), { recursive: true });
 
     const first = syncWorkspace(root);
@@ -381,7 +381,7 @@ describe("workspace synchronization", () => {
     expect(JSON.parse(read(root, "knip.json")).workspaces["packages/retired"].entry)
       .toContain("src/manual-entry.ts");
     expect(first.preserved).toContainEqual({
-      file: ".repoatlas/knip.json",
+      file: ".monoatlas/knip.json",
       field: "workspaces.packages/retired",
       workspace: "packages/retired",
       reason: "removed-workspace-config-preserved",
@@ -396,7 +396,7 @@ describe("workspace synchronization", () => {
 
     const updated = JSON.parse(read(root, "knip.json"));
     delete updated.workspaces["packages/retired"];
-    write(root, ".repoatlas/knip.json", updated);
+    write(root, ".monoatlas/knip.json", updated);
     const cleared = syncWorkspace(root);
     expect(cleared.preserved).not.toContainEqual(expect.objectContaining({
       reason: "removed-workspace-config-preserved",
@@ -421,7 +421,7 @@ describe("workspace synchronization", () => {
     const root = createRoot();
     const knip = JSON.parse(read(root, "knip.json"));
     knip.ignoreWorkspaces = ["packages/ignored"];
-    write(root, ".repoatlas/knip.json", knip);
+    write(root, ".monoatlas/knip.json", knip);
     editConfig(root, (config) => { config.tooling.ignores.push("packages/hidden/**"); });
     addPackage(root, "ignored");
     addPackage(root, "hidden");
@@ -445,7 +445,7 @@ describe("workspace synchronization", () => {
     const knip = JSON.parse(read(root, "knip.json"));
     expect(knip.ignoreWorkspaces).toEqual(["server"]);
     knip.ignoreWorkspaces.push("packages/ignored");
-    write(root, ".repoatlas/knip.json", knip);
+    write(root, ".monoatlas/knip.json", knip);
     editConfig(root, (config) => {
       config.workspaces.server = { root: "server", manifest: "server/package.json" };
       config.applications.server = { workspaceId: "server", profile: { id: "node-server", version: 1 }, units: [],
@@ -504,7 +504,7 @@ describe("workspace synchronization", () => {
 
   it("updates standalone fallback scope while preserving JSONC comments and compiler choices", () => {
     const root = createRoot({ fallback: true });
-    write(root, ".repoatlas/tsconfig.json", read(root, "tsconfig.json").replace('"strict": true,', '"strict": false, // custom compiler setting'));
+    write(root, ".monoatlas/tsconfig.json", read(root, "tsconfig.json").replace('"strict": true,', '"strict": false, // custom compiler setting'));
     addPackage(root, "new");
     syncWorkspace(root);
     const source = read(root, "tsconfig.json");
@@ -523,17 +523,17 @@ describe("workspace synchronization", () => {
     syncWorkspace(root);
     const config = loadConfig(root);
     expect(config.tooling.paths.tsconfig).toBe("client/tsconfig.json");
-    expect(config.tooling.typescript.lintProject).toBe(".repoatlas/tsconfig.eslint.json");
+    expect(config.tooling.typescript.lintProject).toBe(".monoatlas/tsconfig.eslint.json");
     expect(config.tooling.tools.typecheck.projects).toEqual(["client/tsconfig.json"]);
     expect(config.tooling.tools.typecheck.enabled).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.eslint.json"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".monoatlas/tsconfig.eslint.json"))).toBe(true);
   });
 
   it("does not plan a fallback project when an explicit root tsconfig covers a custom source", () => {
     const root = createRoot({ fallback: true });
     write(root, "src/web/main.tsx", "export {};\n");
     write(root, "tsconfig.json", { include: ["src/web/**/*.tsx"] });
-    fs.rmSync(path.join(root, ".repoatlas/tsconfig.json"));
+    fs.rmSync(path.join(root, ".monoatlas/tsconfig.json"));
     editConfig(root, (config) => {
       config.tooling.paths.source = "src/web";
       config.tooling.paths.tsconfig = "tsconfig.json";
@@ -541,23 +541,23 @@ describe("workspace synchronization", () => {
 
     const sync = syncWorkspace(root, { dryRun: true });
 
-    expect(sync.files).not.toContain(".repoatlas/tsconfig.json");
+    expect(sync.files).not.toContain(".monoatlas/tsconfig.json");
     expect(sync.changes).not.toContainEqual(
-      expect.objectContaining({ file: ".repoatlas/tsconfig.json", action: "create" }),
+      expect.objectContaining({ file: ".monoatlas/tsconfig.json", action: "create" }),
     );
     expect(loadConfig(root).tooling.paths.tsconfig).toBe("tsconfig.json");
   });
 
   it("reconciles without a saved baseline and preserves custom Knip and primary settings", () => {
     const root = createRoot();
-    fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
+    fs.unlinkSync(path.join(root, ".monoatlas/sync-state.json"));
     editConfig(root, (config) => {
       config.tooling.tools.knip.project = "auto";
       config.tooling.tools.typecheck.projects.push("custom/tsconfig.json");
     });
     const knip = JSON.parse(read(root, "knip.json"));
     knip.workspaces.client.project = ["src/**/*.tsx"];
-    write(root, ".repoatlas/knip.json", knip);
+    write(root, ".monoatlas/knip.json", knip);
     addPackage(root, "new");
     declarePackageOwner(root, "new");
     expect(syncWorkspace(root).baselineMissing).toBe(true);
@@ -571,8 +571,8 @@ describe("workspace synchronization", () => {
 
   it("fills missing properties in a legacy JSONC project with valid syntax", () => {
     const root = createRoot();
-    fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
-    write(root, ".repoatlas/tsconfig.eslint.json", '{\n  // Custom compiler options\n  "compilerOptions": { "strict": false } /* Keep comment */,\n}\n');
+    fs.unlinkSync(path.join(root, ".monoatlas/sync-state.json"));
+    write(root, ".monoatlas/tsconfig.eslint.json", '{\n  // Custom compiler options\n  "compilerOptions": { "strict": false } /* Keep comment */,\n}\n');
     syncWorkspace(root);
     const source = read(root, "tsconfig.eslint.json");
     const result = ts.parseConfigFileTextToJson("tsconfig.eslint.json", source);
@@ -586,8 +586,8 @@ describe("workspace synchronization", () => {
 
   it("fills multiple missing fields in an empty legacy project", () => {
     const root = createRoot();
-    fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
-    write(root, ".repoatlas/tsconfig.eslint.json", "{}");
+    fs.unlinkSync(path.join(root, ".monoatlas/sync-state.json"));
+    write(root, ".monoatlas/tsconfig.eslint.json", "{}");
     syncWorkspace(root);
     const result = ts.parseConfigFileTextToJson("tsconfig.eslint.json", read(root, "tsconfig.eslint.json"));
     expect(result.error).toBeUndefined();
@@ -597,12 +597,12 @@ describe("workspace synchronization", () => {
 
   it("keeps a legacy fallback selection when no history identifies it as generated", () => {
     const root = createRoot({ fallback: true });
-    fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
+    fs.unlinkSync(path.join(root, ".monoatlas/sync-state.json"));
     write(root, "client/tsconfig.json", { include: ["src/**/*.tsx"] });
     syncWorkspace(root);
     const config = loadConfig(root);
-    expect(config.tooling.paths.tsconfig).toBe(".repoatlas/tsconfig.json");
-    expect(config.tooling.typescript.lintProject).toBe(".repoatlas/tsconfig.json");
+    expect(config.tooling.paths.tsconfig).toBe(".monoatlas/tsconfig.json");
+    expect(config.tooling.typescript.lintProject).toBe(".monoatlas/tsconfig.json");
     expect(config.tooling.tools.typecheck.projects).toContain("client/tsconfig.json");
     expect(config.tooling.tools.typecheck.enabled).toBe(false);
   });
@@ -619,7 +619,7 @@ describe("workspace synchronization", () => {
 
   it("dry-run leaves contents, timestamps, manifests and discovery history unchanged", () => {
     const root = createRoot();
-    fs.unlinkSync(path.join(root, ".repoatlas/sync-state.json"));
+    fs.unlinkSync(path.join(root, ".monoatlas/sync-state.json"));
     addPackage(root, "new");
     const before = snapshot(root);
     const manifest = fs.readFileSync(path.join(root, "client/package.json"), "utf8");
@@ -631,18 +631,18 @@ describe("workspace synchronization", () => {
   it("fails before writing any files when a managed file or discovery state is invalid", () => {
     const root = createRoot();
     addPackage(root, "new");
-    write(root, ".repoatlas/knip.json", "{ broken");
+    write(root, ".monoatlas/knip.json", "{ broken");
     const before = snapshot(root);
     expect(() => syncWorkspace(root)).toThrow(/knip.json/);
     expect(snapshot(root)).toEqual(before);
-    write(root, ".repoatlas/sync-state.json", { version: 999, files: {} });
+    write(root, ".monoatlas/sync-state.json", { version: 999, files: {} });
     expect(() => syncWorkspace(root)).toThrow(/Invalid sync-state.json/);
   });
 
   it("rejects linked managed files and directory ancestors without changing their targets", () => {
     const targetRoot = createRoot();
     const outsideConfig = path.join(targetRoot, "external-config.yaml");
-    const configPath = path.join(targetRoot, ".repoatlas/config.yaml");
+    const configPath = path.join(targetRoot, ".monoatlas/config.yaml");
     const configSource = fs.readFileSync(configPath, "utf8");
     fs.writeFileSync(outsideConfig, configSource);
     fs.unlinkSync(configPath);
@@ -652,8 +652,8 @@ describe("workspace synchronization", () => {
 
     fs.unlinkSync(configPath);
     fs.writeFileSync(configPath, configSource);
-    const atlasDirectory = path.join(targetRoot, ".repoatlas");
-    const realAtlasDirectory = path.join(targetRoot, ".repoatlas-real");
+    const atlasDirectory = path.join(targetRoot, ".monoatlas");
+    const realAtlasDirectory = path.join(targetRoot, ".monoatlas-real");
     fs.renameSync(atlasDirectory, realAtlasDirectory);
     fs.symlinkSync(realAtlasDirectory, atlasDirectory);
     expect(() => syncWorkspace(targetRoot)).toThrow(/symbolic link/);
@@ -675,14 +675,14 @@ describe("workspace synchronization", () => {
     expect(() => syncWorkspace(root)).toThrow(/all changes were rolled back/);
     expect(renames).toBeGreaterThan(2);
     expect(snapshot(root)).toEqual(before);
-    expect(fs.readdirSync(path.join(root, ".repoatlas")).sort())
+    expect(fs.readdirSync(path.join(root, ".monoatlas")).sort())
       .toEqual(Object.keys(before).sort());
   });
 
   it("requires initialization even in dry-run without creating files", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-sync-empty-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-sync-empty-"));
     roots.push(root);
-    expect(() => syncWorkspace(root, { dryRun: true })).toThrow(/repoatlas init/);
+    expect(() => syncWorkspace(root, { dryRun: true })).toThrow(/matlas init/);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 });

@@ -27,7 +27,7 @@ export const explicitPortDependencies = defineMessage({
     ],
   },
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "custom-eslint-rule",
     rule: "local/explicit-port-dependencies",
     messageIds: ["violation"],

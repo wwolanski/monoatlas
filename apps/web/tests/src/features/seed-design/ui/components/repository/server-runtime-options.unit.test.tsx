@@ -2,7 +2,7 @@ import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig, type ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
+import { createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig, type ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { addRepositoryApplication, repositoryNavigation, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import { ServerRuntimeDetails, ServerRuntimeOptions } from "@web/features/seed-design/ui/components/repository/server-runtime-options.js";
@@ -81,7 +81,7 @@ describe("server runtime options", () => {
       ...app.architecture, fastify: createServerHttp(app.architecture), logging: { requests: true, redact: [] },
     } } } };
     const inspection = inspectRepositoryModelPath(config, "apps/api");
-    if (inspection.options?.apiVersion !== "repoatlas.server-architecture-options/v1") throw new Error("Expected server options.");
+    if (inspection.options?.apiVersion !== "monoatlas.server-architecture-options/v1") throw new Error("Expected server options.");
     const application = getRepositoryModelReference(config).applications.find(({ id }) => id === "api")!;
     const onEdit = (update: (current: RepositoryModelConfig) => RepositoryModelConfig) => {
       config = update(config);

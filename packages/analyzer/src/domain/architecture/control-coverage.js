@@ -10,7 +10,7 @@ export function getControlCoverage({
   exceptedRules = [], ignored = false, ignoredRules = [], availableExecutors = null, unknownExecutors = [],
   providerStates = {}, execution = null, diagnostics = [], ruleApplications = null,
 } = {}) {
-  if (execution && execution.apiVersion !== "repoatlas.execution/v1") {
+  if (execution && execution.apiVersion !== "monoatlas.execution/v1") {
     throw new TypeError("Unsupported execution evidence version");
   }
   const byId = new Map(definitions.map((definition) => [definition.code, definition]));
@@ -92,7 +92,7 @@ export function getControlCoverage({
       configuration, status, executors, findings };
   });
   return {
-    apiVersion: "repoatlas.control-coverage/v1",
+    apiVersion: "monoatlas.control-coverage/v1",
     scope: path === null ? { kind: "repository" } : { kind: "path", path },
     analysis: { status: execution ? "recorded" : "not-run" },
     rules: items,

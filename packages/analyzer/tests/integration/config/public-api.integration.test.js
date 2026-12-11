@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-public-api
+ * @scenario-id monoatlas-analyzer-config-public-api
  * @targets package:analyzer
  * @scenario can be imported from another working directory without writing workspace files
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -19,10 +19,10 @@ const require = createRequire(path.join(process.cwd(), "package.json"));
 
 describe("public config API", () => {
   it("can be imported from another working directory without writing workspace files", () => {
-    const workingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-api-"));
+    const workingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-api-"));
 
     try {
-      const configEntryUrl = pathToFileURL(require.resolve("@repoatlas/analyzer/config")).href;
+      const configEntryUrl = pathToFileURL(require.resolve("@monoatlas/analyzer/config")).href;
       const script = `
         const api = await import(${JSON.stringify(configEntryUrl)});
         if (typeof api.resolveRepositoryConfig !== "function" || typeof api.loadConfig !== "function") {
@@ -46,10 +46,10 @@ describe("public config API", () => {
   });
 
   it("loads the programmatic analyzer API from Node stdin without requiring CLI argv", () => {
-    const workingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-analyzer-api-"));
+    const workingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-analyzer-api-"));
 
     try {
-      const analyzerEntryUrl = pathToFileURL(require.resolve("@repoatlas/analyzer")).href;
+      const analyzerEntryUrl = pathToFileURL(require.resolve("@monoatlas/analyzer")).href;
       const child = spawnSync(
         process.execPath,
         ["--input-type=module", "-"],

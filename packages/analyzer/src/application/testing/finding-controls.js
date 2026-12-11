@@ -11,7 +11,7 @@ export function projectTestingEvidenceFindings({ findings = [], system, rules = 
     const suite = system.suites.find(({ id }) => id === finding.suiteId);
     // Aggregate suite/requirement findings belong to a configuration declaration,
     // while per-file findings retain their actual subject path.
-    const controlPath = file ?? suite?.config ?? ".repoatlas/config.yaml";
+    const controlPath = file ?? suite?.config ?? ".monoatlas/config.yaml";
     const physicalOwner = file ? system.owners.filter(({ root }) => root === "." || file.startsWith(`${root}/`))
       .sort((left, right) => right.root.length - left.root.length)[0]?.owner : null;
     const owner = finding.owner ?? suite?.owner ?? physicalOwner;

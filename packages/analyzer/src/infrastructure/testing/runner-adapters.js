@@ -65,7 +65,7 @@ function vitestReporterAttempts(rawAttempts) {
 async function invokeVitest(context, mode) {
   const packageInfo = packageBinary(context.cwd, "vitest", "vitest");
   validateDeclaredVersion(context.suite, packageInfo.version);
-  const directory = await temporaryDirectory("repoatlas-vitest-");
+  const directory = await temporaryDirectory("monoatlas-vitest-");
   try {
     const coverageDirectory = path.join(directory, "coverage");
     await fs.mkdir(coverageDirectory, { recursive: true });
@@ -88,7 +88,7 @@ async function invokeVitest(context, mode) {
     const result = await runProcess({ executable: packageInfo.executable, cwd: context.cwd,
       args, signal: context.signal,
       timeoutMs: context.suite.timeoutMs,
-      env: { ...process.env, CI: process.env.CI ?? "1", ...(mode === "run" ? { REPOATLAS_VITEST_ATTEMPT_REPORT: attemptsOutput } : {}) },
+      env: { ...process.env, CI: process.env.CI ?? "1", ...(mode === "run" ? { MONOATLAS_VITEST_ATTEMPT_REPORT: attemptsOutput } : {}) },
     });
     const raw = await readJson(output).catch(() => null);
     const reportedCases = mode === "run" ? (await fs.readFile(attemptsOutput, "utf8").catch(() => ""))
@@ -222,7 +222,7 @@ async function invokeNode(context, mode) {
   const retries = mode === "run" ? context.suite.retryPolicy?.retries ?? 0 : 0;
   if (retries > 0 && (context.suite.nodeOptions ?? []).some((option) => typeof option === "string" &&
     (option === "--test-rerun-failures" || option.startsWith("--test-rerun-failures=")))) {
-    throw Object.assign(new Error("RepoAtlas whole-suite retries cannot be combined with Node --test-rerun-failures."),
+    throw Object.assign(new Error("MonoAtlas whole-suite retries cannot be combined with Node --test-rerun-failures."),
       { code: "TEST_RETRY_UNSUPPORTED" });
   }
   const args = ["--test", `--test-reporter=${fileURLToPath(new URL("./node-reporter.js", import.meta.url))}`, "--test-reporter-destination=stdout"];
@@ -232,7 +232,7 @@ async function invokeNode(context, mode) {
   if (shard && shard !== "default") args.push(`--test-shard=${shard}`);
   args.push(...(context.suite.nodeOptions ?? []), ...(context.selectedFiles ?? selectors(context.suite, context.root, context.cwd)));
 
-  const directory = await temporaryDirectory("repoatlas-node-test-");
+  const directory = await temporaryDirectory("monoatlas-node-test-");
   const v8Directory = path.join(directory, "v8-coverage");
   const collectCoverage = mode === "run" && context.suite.coverage?.mode !== "none";
   const deadline = process.hrtime.bigint() + BigInt(context.suite.timeoutMs) * 1_000_000n;
@@ -273,7 +273,7 @@ async function invokeNode(context, mode) {
       const suiteAttempt = runCount + 1;
       const reportPath = path.join(directory, `events-${suiteAttempt}.json`);
       const result = await runProcess({ executable: process.execPath, args, cwd: context.cwd, signal: context.signal,
-        timeoutMs, env: { ...process.env, REPOATLAS_NODE_REPORT: reportPath,
+        timeoutMs, env: { ...process.env, MONOATLAS_NODE_REPORT: reportPath,
           ...(collectCoverage ? { NODE_V8_COVERAGE: v8Directory } : {}) } });
       firstResult ??= result;
       lastResult = result;
@@ -376,7 +376,7 @@ async function invokeNode(context, mode) {
           message: raw.retryIdentityStable !== true
             ? "Node did not provide stable file, source location and full test identity for every case; the failed suite was not retried."
             : "Node reported a failed case that is not an explicitly classified test-code failure; the suite was not retried." });
-        limitations.push("No retry was started because RepoAtlas could not safely map every failed Node case to a stable, retryable test identity.");
+        limitations.push("No retry was started because MonoAtlas could not safely map every failed Node case to a stable, retryable test identity.");
         terminalStatus = "error";
         break;
       }
@@ -559,7 +559,7 @@ async function invokeExternal(context, mode, fingerprint) {
     throw new TypeError("External suites require command.executable and command.args as an argv array.");
   }
   if (context.suite.bridgeVersion !== TEST_BRIDGE_API_VERSION) throw new Error(`External suite bridgeVersion must be ${TEST_BRIDGE_API_VERSION}.`);
-  const directory = await temporaryDirectory("repoatlas-external-test-");
+  const directory = await temporaryDirectory("monoatlas-external-test-");
   const runId = crypto.randomUUID();
   const scope = testRunScope(context.suite, context.variant);
   const request = { apiVersion: TEST_BRIDGE_API_VERSION, runId, operation: mode, scope,
@@ -570,8 +570,8 @@ async function invokeExternal(context, mode, fingerprint) {
   const outputPath = path.join(directory, "report.json");
   const result = await runProcess({ executable: context.suite.command.executable, args: context.suite.command.args,
     cwd: context.cwd, signal: context.signal, timeoutMs: context.suite.timeoutMs,
-    env: { ...process.env, REPOATLAS_TEST_BRIDGE_INPUT: inputPath, REPOATLAS_TEST_BRIDGE_OUTPUT: outputPath,
-      REPOATLAS_TEST_BRIDGE_OPERATION: mode }, });
+    env: { ...process.env, MONOATLAS_TEST_BRIDGE_INPUT: inputPath, MONOATLAS_TEST_BRIDGE_OUTPUT: outputPath,
+      MONOATLAS_TEST_BRIDGE_OPERATION: mode }, });
   let report;
   try {
     report = await readJson(outputPath);
@@ -613,7 +613,7 @@ async function execute({ root, suite, variant = {}, signal, expectedFingerprint,
     if (suite.runner === "external" && suite.bridgeVersion !== TEST_BRIDGE_API_VERSION) throw new Error(`External suite bridgeVersion must be ${TEST_BRIDGE_API_VERSION}.`);
     observedFingerprint = await fingerprintSuite(context, runner, suite.expectedFiles ?? []);
     fingerprint = expectedFingerprint && typeof expectedFingerprint === "object" ? expectedFingerprint
-      : declaredFingerprint ? { algorithm: "repoatlas.expected-fingerprint/v1", value: declaredFingerprint, inputs: [] }
+      : declaredFingerprint ? { algorithm: "monoatlas.expected-fingerprint/v1", value: declaredFingerprint, inputs: [] }
         : observedFingerprint;
     context.fingerprint = fingerprint;
     context.observedFingerprint = observedFingerprint;

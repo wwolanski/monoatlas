@@ -5,7 +5,7 @@ import { HelpButton } from "@web/shared/ui/components/help-button.js";
 import styles from "@web/features/operations/ui/components/operations-page.module.css";
 import type { OptionValues } from "@web/features/operations/ui/model/operation-form.types.js";
 
-import type { BrowserOperationOption } from "@repoatlas/cli/operations";
+import type { BrowserOperationOption } from "@monoatlas/cli/operations";
 
 interface OperationOptionsFormProps {
   entries: Array<[string, BrowserOperationOption]>;

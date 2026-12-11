@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-react-hook-rules
+ * @scenario-id monoatlas-analyzer-config-react-hook-rules
  * @targets package:analyzer
  * @scenario activates exactly the stable preset with matching public default severities
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -19,7 +19,7 @@ import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js"
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-hooks-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-hooks-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const sources = {
@@ -143,10 +143,10 @@ async function diagnostics(rules = {}, extendConfig) {
 describe("React hook rules through the shipped configuration", () => {
   it("activates exactly the stable preset with matching public default severities", async () => {
     const config = await configuredLinter().calculateConfigForFile("src/features/orders/ui/components/valid.tsx");
-    const active = Object.keys(config.rules).filter((rule) => rule.startsWith("repoatlas-react-hooks/") &&
-      !/--repoatlas-(error|warning)$/.test(rule) && config.rules[rule][0] !== 0);
+    const active = Object.keys(config.rules).filter((rule) => rule.startsWith("monoatlas-react-hooks/") &&
+      !/--monoatlas-(error|warning)$/.test(rule) && config.rules[rule][0] !== 0);
     const expected = Object.keys(reactHooks.configs.flat.recommended.rules)
-      .map((rule) => rule.replace("react-hooks/", "repoatlas-react-hooks/"));
+      .map((rule) => rule.replace("react-hooks/", "monoatlas-react-hooks/"));
     expect(active.sort()).toEqual(expected.sort());
     for (const definition of Object.values(lintMessageRegistry.react)) {
       expect(config.rules[definition.executors[0].rule][0]).toBe(definition.defaultSeverity === "error" ? 2 : 1);
@@ -220,7 +220,7 @@ describe("React hook rules through the shipped configuration", () => {
     const result = await diagnostics({}, ({ config }) => [...config, {
       files: ["src/**/*.tsx"],
       rules: {
-        "repoatlas-react-hooks/gating": ["error", { dynamicGating: { source: "./gating-runtime" } }],
+        "monoatlas-react-hooks/gating": ["error", { dynamicGating: { source: "./gating-runtime" } }],
       },
     }]);
     expect(result.filter(({ ruleId }) => ruleId === "REACT-016")).toMatchObject([

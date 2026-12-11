@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getControlCoverage } from "@repoatlas/analyzer/architecture";
+import { getControlCoverage } from "@monoatlas/analyzer/architecture";
 
 import { ControlStatusButton } from "@web/features/architecture-explorer/ui/components/inspector/control-status-button.js";
 
 const path = "src/features/orders";
 const executor = { provider: "fixture", integration: "script", rule: "BOUNDARY-003" };
 const common = { path, rules: ["BOUNDARY-003"], definitions: [{ code: "BOUNDARY-003", executors: [executor] }] };
-const execution = { apiVersion: "repoatlas.execution/v1" as const, records: [{ executor, ruleId: "BOUNDARY-003", status: "completed" as const,
+const execution = { apiVersion: "monoatlas.execution/v1" as const, records: [{ executor, ruleId: "BOUNDARY-003", status: "completed" as const,
   scope: { kind: "paths" as const, paths: [path], coverage: "observed" as const, description: "Checked the selected location" } }] };
 
 describe("control status icons reflect actual coverage evidence", () => {

@@ -5,8 +5,8 @@ import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitec
 import { createServerArchitecture, validateServerArchitecture } from "#src/domain/architecture/server-architecture.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
 
-const DESIGN_API_VERSION = "repoatlas.server-seed-design/v2";
-const HISTORICAL_DESIGN_API_VERSION = "repoatlas.server-seed-design/v1";
+const DESIGN_API_VERSION = "monoatlas.server-seed-design/v2";
+const HISTORICAL_DESIGN_API_VERSION = "monoatlas.server-seed-design/v1";
 const OPTION_KEYS = ["applicationId", "root", "units", "starters", "example", "registration", "http", "schedule", "workers", "httpOptions"];
 const DESIGN_KEYS = ["apiVersion", ...OPTION_KEYS];
 const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype", "repository", "feature-template"]);

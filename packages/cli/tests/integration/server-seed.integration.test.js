@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-server-seed
+ * @scenario-id monoatlas-cli-server-seed
  * @targets package:cli
  * @scenario previews the minimal server profile without writing or installing
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: previews the minimal server profile without writing or installing
  */
 
@@ -12,14 +12,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createServerSeedDesign, createServerSeedProject, createSystemSeedDesign } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { createServerSeedDesign, createServerSeedProject, createSystemSeedDesign } from "@monoatlas/analyzer/architecture";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, expect, it } from "vitest";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 const directory = () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-server-seed-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-server-seed-"));
   roots.push(root);
   return root;
 };
@@ -67,7 +67,7 @@ it("explains the HTTP requirement of a system scaffold and points preview reques
   const preview = options(root, "apps/api", "--decision", "fastify", "--value", "false", "--format", "json", "--full");
   expect(preview.status).toBe(1);
   expect(JSON.parse(preview.stdout).errors).toContainEqual(expect.objectContaining({
-    code: "SERVER_DECISION_PREVIEW_UNSUPPORTED", message: expect.stringContaining("repoatlas help plan configure-server"),
+    code: "SERVER_DECISION_PREVIEW_UNSUPPORTED", message: expect.stringContaining("matlas help plan configure-server"),
   }));
 });
 

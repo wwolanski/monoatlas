@@ -8,9 +8,9 @@ export default defineConfig({
     "@/": fileURLToPath(new URL("./packages/analyzer/src/", import.meta.url)),
   } },
   test: {
-    ...(process.env.REPOATLAS_VITEST_JSON_REPORT ? {
+    ...(process.env.MONOATLAS_VITEST_JSON_REPORT ? {
       reporters: ["default", "json"],
-      outputFile: { json: process.env.REPOATLAS_VITEST_JSON_REPORT },
+      outputFile: { json: process.env.MONOATLAS_VITEST_JSON_REPORT },
     } : {}),
     // CLI integration fixtures start their own analyzers and TypeScript workers.
     maxWorkers: 1,

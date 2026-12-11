@@ -5,7 +5,7 @@ import { SemanticMark } from "@web/shared/ui/components/architecture/architectur
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode, Ref } from "react";
 
 // Keep current state and activation in this row. Open the editor for detailed choices.

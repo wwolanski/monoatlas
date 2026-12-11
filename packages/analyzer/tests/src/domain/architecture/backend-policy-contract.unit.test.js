@@ -6,7 +6,7 @@ import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
 import { getArchitecturePolicyProjection } from "#src/domain/architecture/policy-projection.js";
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

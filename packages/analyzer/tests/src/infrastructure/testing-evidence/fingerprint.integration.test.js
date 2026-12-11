@@ -18,7 +18,7 @@ import { createTestInputFingerprintSession, fingerprintTestInputs, fingerprintTe
 
 const temporaryDirectories = [];
 async function temporaryDirectory() {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "repoatlas-input-fingerprint-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "monoatlas-input-fingerprint-"));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -192,12 +192,12 @@ describe("testing input fingerprints", () => {
 
   it("rehashes content at each checkpoint despite unchanged size and mtime and isolates concurrent sessions", async () => {
     const root = await temporaryDirectory();
-    for (const directory of ["src", "tests", "scripts", ".repoatlas"]) await mkdir(path.join(root, directory));
+    for (const directory of ["src", "tests", "scripts", ".monoatlas"]) await mkdir(path.join(root, directory));
     const source = path.join(root, "src/app.js");
     const helper = path.join(root, "scripts/helper.js");
     await writeFile(path.join(root, "package.json"), "{}\n");
     await writeFile(path.join(root, "package-lock.json"), "lock-1");
-    await writeFile(path.join(root, ".repoatlas/config.yaml"), "config-1");
+    await writeFile(path.join(root, ".monoatlas/config.yaml"), "config-1");
     await writeFile(source, "value-1");
     await writeFile(path.join(root, "scripts/runner.js"), "runner-1");
     await writeFile(helper, "helper-1");
@@ -221,7 +221,7 @@ describe("testing input fingerprints", () => {
     let previous = independent;
     for (const mutate of [
       () => writeFile(helper, "helper-2"),
-      () => writeFile(path.join(root, ".repoatlas/config.yaml"), "config-2"),
+      () => writeFile(path.join(root, ".monoatlas/config.yaml"), "config-2"),
       () => writeFile(path.join(root, "package-lock.json"), "lock-2"),
       () => writeFile(path.join(root, "src/added.js"), "added"),
       () => rename(path.join(root, "src/added.js"), path.join(root, "src/renamed.js")),

@@ -27,7 +27,7 @@ import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-
 import { identifyImportBoundaryPolicy } from "#src/infrastructure/eslint/import-boundary-policies.js";
 import { createLibraryEslintConfigs, libraryEslintPlugins } from "#src/infrastructure/eslint/library-eslint-config.js";
 import { localArchitectureRules } from "#src/infrastructure/eslint/local-architecture-plugin.js";
-import { createRepoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
+import { createMonoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
 import { createReactProviderAdapter, reactProviderRecommendedRules } from "#src/infrastructure/eslint/react-provider-adapter.js";
 import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import { libraryBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
@@ -105,7 +105,7 @@ export function hasBuiltinEslintExecutor(executor) {
   const plugins = {
     ...libraryEslintPlugins,
     local: localArchitectureRules,
-    "repoatlas-react-hooks": createReactProviderAdapter({ ruleControls: {}, root: process.cwd() }),
+    "monoatlas-react-hooks": createReactProviderAdapter({ ruleControls: {}, root: process.cwd() }),
     vitest: vitestEslintPlugin,
     boundaries,
     "@typescript-eslint": tseslint.plugin,
@@ -115,11 +115,11 @@ export function hasBuiltinEslintExecutor(executor) {
   const separator = executor.rule.lastIndexOf("/");
   const namespace = executor.rule.slice(0, separator);
   const providers = {
-    local: "repoatlas",
-    "repoatlas-xstate": "repoatlas",
-    "relative-import-extension": "repoatlas",
-    "internal-import-alias": "repoatlas",
-    "repoatlas-react-hooks": "eslint-plugin-react-hooks",
+    local: "monoatlas",
+    "monoatlas-xstate": "monoatlas",
+    "relative-import-extension": "monoatlas",
+    "internal-import-alias": "monoatlas",
+    "monoatlas-react-hooks": "eslint-plugin-react-hooks",
     vitest: "@vitest/eslint-plugin",
     boundaries: "eslint-plugin-boundaries",
     "@typescript-eslint": "typescript-eslint",
@@ -183,7 +183,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     : null;
   const nodeToolingPatterns = [
     "scripts/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
-    ".repoatlas/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
+    ".monoatlas/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}",
     "*.config.{cjs,cts,js,mjs,mts,ts}",
   ];
   const clientRuntimePatterns = clientRuntime
@@ -193,7 +193,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         ...(clientTesting ? [nestedGlob(clientTesting.e2eRoot, "**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}")] : []),
       ])
     : [];
-  const disabledFeaturePath = "__repoatlas_features_disabled__";
+  const disabledFeaturePath = "__monoatlas_features_disabled__";
   const featurePath = (suffix) =>
     features
       ? nestedGlob(features, `*/${architecture?.layers[suffix] ?? suffix}`)
@@ -210,7 +210,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     ? {
         files: featurePublicEntrypointPatterns,
         settings: {
-          repoatlas: {
+          monoatlas: {
             resolverContext,
             root: repositoryRoot,
             alias,
@@ -238,7 +238,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         files: testOnlyFilePatterns,
         languageOptions: { parser: tseslint.parser },
         settings: {
-          repoatlas: {
+          monoatlas: {
             resolverContext,
             root: repositoryRoot,
             alias,
@@ -320,7 +320,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
 
   const applicationAlias = effectiveConfig.owner?.kind === "application"
     ? { [alias]: [path.resolve(repositoryRoot, source)] } : null;
-  // Keep the resolver's serializable inputs beside the RepoAtlas settings so
+  // Keep the resolver's serializable inputs beside the MonoAtlas settings so
   // the Oxlint bridge can reconstruct the resolver instance in its JS runtime.
   const oxlintImportResolver = parserProject || applicationAlias ? {
     ...(parserProject ? { project: parserProject } : {}),
@@ -328,7 +328,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   } : null;
   const typeScriptResolver = parserProject || applicationAlias ? {
     "import-x/resolver-next": [
-      createRepoAtlasImportResolver({
+      createMonoAtlasImportResolver({
         extensionAlias: { ".js": [".ts", ".tsx", ".js", ".jsx"] },
         ...(parserProject ? { project: parserProject } : {}),
         // JavaScript uses the explicit application alias without needing
@@ -350,7 +350,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
   {
     files: compact([sourceModuleFiles, packageFiles]),
     settings: {
-      repoatlas: {
+      monoatlas: {
         resolverContext,
         root: repositoryRoot,
         alias,
@@ -502,7 +502,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
         },
         {
           type: "feature-ui",
-          pattern: architecture ? "__repoatlas_legacy_overlays_disabled__" : featurePath("overlays"),
+          pattern: architecture ? "__monoatlas_legacy_overlays_disabled__" : featurePath("overlays"),
           capture: ["feature"],
           partialMatch: false,
         },
@@ -687,16 +687,16 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     settings: { react: { version: "detect" } },
     plugins: {
       react,
-      "repoatlas-react-hooks": reactHooksAdapter,
+      "monoatlas-react-hooks": reactHooksAdapter,
       "react-refresh": reactRefresh,
     },
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs["jsx-runtime"].rules,
       ...Object.fromEntries(Object.entries(reactProviderRecommendedRules)
-        .map(([name, severity]) => [`repoatlas-react-hooks/${name.slice("react-hooks/".length)}`, severity])),
-      // RepoAtlas treats stale reactive dependencies as correctness errors.
-      "repoatlas-react-hooks/exhaustive-deps": "error",
+        .map(([name, severity]) => [`monoatlas-react-hooks/${name.slice("react-hooks/".length)}`, severity])),
+      // MonoAtlas treats stale reactive dependencies as correctness errors.
+      "monoatlas-react-hooks/exhaustive-deps": "error",
       "react/jsx-no-target-blank": "off",
       "react-refresh/only-export-components": [
         "error",

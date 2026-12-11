@@ -1,7 +1,7 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 
-import type { PolicyEffectComparisonEntry, PolicyEffectLocation, ResolvedPolicyEffect, SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { PolicyEffectComparisonEntry, PolicyEffectLocation, ResolvedPolicyEffect, SemanticIdentity } from "@monoatlas/analyzer/architecture";
 
 export const CHANGE_LABELS = { added: "Added", removed: "Removed", changed: "Changed", "origins-only": "Source only", unchanged: "Unchanged" };
 const ASPECT_LABELS = { scope: "Scope", conditions: "Conditions", origins: "Value sources", parameters: "Values" };

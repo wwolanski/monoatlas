@@ -5,7 +5,7 @@ import {
   createReferenceArchitecture,
   getArchitectureOptions,
   type DecisionReferenceArchitecture,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 
 describe("shared architecture API types", () => {

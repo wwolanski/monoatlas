@@ -6,7 +6,7 @@ import styles from "@web/features/seed-design/ui/components/configuration/config
 import { ConfigurationRuleApplication } from "@web/features/seed-design/ui/components/configuration/configuration-rule-application.js";
 import { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
-import type { ArchitectureDecisionPreview, ResolvedPolicyEffect, RuleApplication } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionPreview, ResolvedPolicyEffect, RuleApplication } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { CSSProperties, ReactElement } from "react";
 

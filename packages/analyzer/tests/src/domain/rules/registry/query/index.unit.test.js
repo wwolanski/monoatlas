@@ -36,7 +36,7 @@ describe("queryMessages", () => {
     }
   });
 
-  it("does not expose provider allowlists as RepoAtlas configuration", () => {
+  it("does not expose provider allowlists as MonoAtlas configuration", () => {
     expect(() =>
       validateRuleConfiguration(lintMessageRegistry, {
         "QUERY-001": { options: { allowlist: { variables: ["user"] } } },

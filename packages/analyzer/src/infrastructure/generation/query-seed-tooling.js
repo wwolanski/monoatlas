@@ -40,7 +40,7 @@ function send(response, status, body) {
 export function ordersDemoApi() {
   const ordersByFeature = new Map(Object.entries(initialOrders).map(([feature, orders]) => [feature, orders.map((order) => ({ ...order }))]));
   return {
-    name: "repoatlas-demo-orders-api",
+    name: "monoatlas-demo-orders-api",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url ?? "/", "http://127.0.0.1");

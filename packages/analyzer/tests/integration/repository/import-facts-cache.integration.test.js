@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-import-facts-cache
+ * @scenario-id monoatlas-analyzer-repository-import-facts-cache
  * @targets package:analyzer
  * @scenario returns identical facts on a cold write and warm read
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -31,8 +31,8 @@ const options = (root, cacheDirectory) => ({ root, cacheDirectory, recognizerDig
 
 describe("opt-in parsed import facts cache", () => {
   it("returns identical facts on a cold write and warm read", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
-    const cacheDirectory = path.join(makeDirectory("repoatlas-cache-external-"), "facts");
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
     const coldCache = createImportFactsCache(options(root, cacheDirectory));
     const cold = coldCache.get(input);
     expect(cold.facts).toBeNull();
@@ -45,8 +45,8 @@ describe("opt-in parsed import facts cache", () => {
   });
 
   it("caches syntactically valid facts whose imports need dynamic resolution", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
-    const cacheDirectory = path.join(makeDirectory("repoatlas-cache-external-"), "facts");
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
     const first = createImportFactsCache(options(root, cacheDirectory));
     const dynamicInput = { ...input, source: "import(getModuleName());\n" };
     const { key } = first.get(dynamicInput);
@@ -57,7 +57,7 @@ describe("opt-in parsed import facts cache", () => {
   });
 
   it("reuses parsed facts in memory when the disk cache is disabled", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
+    const root = makeDirectory("monoatlas-cache-repository-");
     const memoryOptions = { root, recognizerDigest: "recognizer-a", typescriptVersion: "5.9.3" };
     const first = createImportFactsCache(memoryOptions);
     const cold = first.get({ ...input, relativePath: "memory-only/main.ts" });
@@ -69,8 +69,8 @@ describe("opt-in parsed import facts cache", () => {
   });
 
   it("treats corrupted entries as misses and replaces them atomically", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
-    const cacheDirectory = path.join(makeDirectory("repoatlas-cache-external-"), "facts");
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
     const first = createImportFactsCache(options(root, cacheDirectory));
     const cacheInput = { ...input, relativePath: "corrupted/file.ts" };
     const { key } = first.get(cacheInput);
@@ -86,8 +86,8 @@ describe("opt-in parsed import facts cache", () => {
   });
 
   it("reuses validated memory facts and invalidates changed recognizer or TypeScript identities", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
-    const cacheDirectory = path.join(makeDirectory("repoatlas-cache-external-"), "facts");
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
     const initial = createImportFactsCache(options(root, cacheDirectory));
     const cacheInput = { ...input, relativePath: "versioned/file.ts" };
     const { key } = initial.get(cacheInput);
@@ -102,8 +102,8 @@ describe("opt-in parsed import facts cache", () => {
   });
 
   it("rejects repository-internal cache directories", () => {
-    const root = makeDirectory("repoatlas-cache-repository-");
-    expect(() => createImportFactsCache(options(root, path.join(root, ".repoatlas", "cache"))))
+    const root = makeDirectory("monoatlas-cache-repository-");
+    expect(() => createImportFactsCache(options(root, path.join(root, ".monoatlas", "cache"))))
       .toThrow(/outside the repository/);
     expect(() => createImportFactsCache(options(root, "relative-cache")))
       .toThrow(/must be absolute/);

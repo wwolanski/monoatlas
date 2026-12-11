@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-openapi-contract-import
+ * @scenario-id monoatlas-openapi-contract-import
  * @targets package:analyzer
  * @scenario imports validated local OpenAPI 3.0 and 3.1 documents into explicit Fastify route contracts
  * @flow Parse a bounded local specification → validate OpenAPI structure and references → project routes through explicit source mappings.
@@ -15,14 +15,14 @@ import { parse, parseDocument } from "yaml";
 
 import { loadConfigurationFiles, patchConfigurationFiles, readConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { resolveOpenApiContracts } from "#src/infrastructure/configuration/openapi-contracts.js";
-import { authorRepositoryConfiguration, getDisabledHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, getDisabledHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-openapi-contracts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-openapi-contracts-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "apps/api"), { recursive: true });
   return root;
@@ -101,7 +101,7 @@ describe("OpenAPI Fastify contract input", () => {
       openapi: mappings(),
     };
     const authored = authorRepositoryConfiguration(config);
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     fs.writeFileSync(configPath, JSON.stringify(authored));
     const specPath = path.join(root, "services/api/openapi/api.yaml");
@@ -115,13 +115,13 @@ describe("OpenAPI Fastify contract input", () => {
     target.applications.api.architecture.fastify.routes.push(manual);
     const writes = patchConfigurationFiles(loaded, target);
 
-    expect(writes.map(({ path: file }) => file)).toEqual([".repoatlas/config.yaml"]);
+    expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config.yaml"]);
     const persisted = parse(writes[0].contents);
     const authoredHttp = persisted.applications.api.architecture.extensions.http;
     expect(authoredHttp.decisions["openapi-import"]).toEqual(mappings());
     expect(authoredHttp.openapiEvidence).toBeUndefined();
     expect(authoredHttp.routes).toEqual([manual]);
-    const updated = readConfigurationFiles((file) => file === ".repoatlas/config.yaml" ? writes[0].contents : undefined, { root });
+    const updated = readConfigurationFiles((file) => file === ".monoatlas/config.yaml" ? writes[0].contents : undefined, { root });
     expect(updated.parsed.applications.api.architecture.fastify.routes.map(({ url }) => url)).toEqual(["/health", "/orders/:orderId"]);
     expect(updated.parsed.applications.api.architecture.fastify.routes[0]).toEqual(manual);
     expect(updated.authored.applications.api.architecture.extensions.http.openapiEvidence).toBeUndefined();
@@ -167,8 +167,8 @@ describe("OpenAPI Fastify contract input", () => {
     expect(fastify.routes[0].errors).toEqual([]);
     expect(fastify.openapiEvidence.limitations.map(({ reason }) => reason)).toEqual([
       "Response 204 is defined as bodyless by HTTP and is not an exact content-schema requirement.",
-      "Response status '4XX' cannot be represented as an exact RepoAtlas response requirement.",
-      "Response status 'default' cannot be represented as an exact RepoAtlas response requirement.",
+      "Response status '4XX' cannot be represented as an exact MonoAtlas response requirement.",
+      "Response status 'default' cannot be represented as an exact MonoAtlas response requirement.",
     ]);
   });
 
@@ -246,7 +246,7 @@ describe("OpenAPI Fastify contract input", () => {
 
   it("rejects symbolic links instead of following them outside the application", () => {
     const root = repository();
-    const outside = path.join(os.tmpdir(), `repoatlas-openapi-${process.pid}.yaml`);
+    const outside = path.join(os.tmpdir(), `monoatlas-openapi-${process.pid}.yaml`);
     fs.writeFileSync(outside, JSON.stringify(document("3.1.1")));
     fs.mkdirSync(path.join(root, "apps/api/openapi"));
     fs.symlinkSync(outside, path.join(root, "apps/api/openapi/api.yaml"));
@@ -260,13 +260,13 @@ describe("OpenAPI Fastify contract input", () => {
 
   it("keeps generated routes out of route fragments while verifying the assembled contract", () => {
     const root = repository();
-    fs.mkdirSync(path.join(root, ".repoatlas/config"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".monoatlas/config"), { recursive: true });
     write(root, "openapi/api.yaml", JSON.stringify(document("3.1.1")));
     const route = {
       file: "src/modules/orders/presentation/routes.ts", kind: "business", method: "GET", url: "/health",
       body: false, query: false, success: [], errors: [],
     };
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), [
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), [
       "catalogVersion: 1",
       "workspaces:",
       "  api: { root: apps/api }",
@@ -274,7 +274,7 @@ describe("OpenAPI Fastify contract input", () => {
       "  api: !include config/api.yaml",
       "",
     ].join("\n"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config/api.yaml"), [
+    fs.writeFileSync(path.join(root, ".monoatlas/config/api.yaml"), [
       "workspaceId: api",
       "profile: { id: node-server, version: 1 }",
       "units: [orders]",
@@ -294,7 +294,7 @@ describe("OpenAPI Fastify contract input", () => {
       "        - { method: GET, url: /v1/orders/:orderId, file: src/modules/orders/presentation/routes.ts, kind: business }",
       "",
     ].join("\n"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config/routes.yaml"), JSON.stringify([route], null, 2));
+    fs.writeFileSync(path.join(root, ".monoatlas/config/routes.yaml"), JSON.stringify([route], null, 2));
 
     const loaded = loadConfigurationFiles(root);
     expect(loaded.parsed.applications.api.architecture.fastify.routes.map(({ url }) => url))
@@ -303,16 +303,16 @@ describe("OpenAPI Fastify contract input", () => {
     target.applications.api.architecture.fastify.routes.unshift({ ...route, url: "/ready" });
     target.applications.api.description = "Reviewed update";
 
-    const originalRoutes = fs.readFileSync(path.join(root, ".repoatlas/config/routes.yaml"), "utf8");
+    const originalRoutes = fs.readFileSync(path.join(root, ".monoatlas/config/routes.yaml"), "utf8");
     const writes = patchConfigurationFiles(loaded, target);
 
     expect(writes.map(({ path: file }) => file)).toEqual([
-      ".repoatlas/config/api.yaml", ".repoatlas/config/routes.yaml",
+      ".monoatlas/config/api.yaml", ".monoatlas/config/routes.yaml",
     ]);
-    const routesWrite = writes.find(({ path: file }) => file === ".repoatlas/config/routes.yaml");
+    const routesWrite = writes.find(({ path: file }) => file === ".monoatlas/config/routes.yaml");
     const serializedRoutes = parseDocument(routesWrite.contents).toJS();
     expect(serializedRoutes.map(({ url }) => url)).toEqual(["/ready", "/health"]);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config/routes.yaml"), "utf8")).toBe(originalRoutes);
-    expect(writes.find(({ path: file }) => file === ".repoatlas/config/api.yaml").contents).not.toContain("openapiEvidence");
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config/routes.yaml"), "utf8")).toBe(originalRoutes);
+    expect(writes.find(({ path: file }) => file === ".monoatlas/config/api.yaml").contents).not.toContain("openapiEvidence");
   });
 });

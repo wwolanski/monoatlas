@@ -18,7 +18,7 @@ import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/m
 import { TREE_HIGHLIGHT_DURATION_MS, TREE_LAYOUT_TRANSITION } from "@web/features/architecture-explorer/ui/model/tree-animation.js";
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
-import type { ArchitectureImportProjection, ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureImportProjection, ArchitecturePolicyProjection } from "@monoatlas/analyzer/architecture";
 import type { FolderIconKind, StructureIconOverrides } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
@@ -54,7 +54,7 @@ const ReferenceRow = memo(function ReferenceRow({ node, declaredIconKinds, iconO
   const workspace = ownersByRoot?.get(node.path);
   const group = ownerGroups?.get(node.path);
   const iconTarget = structureIconTarget(node, workspace?.kind, declaredIconKinds?.get(node.path));
-  const repositorySettings = node.path === ".repoatlas";
+  const repositorySettings = node.path === ".monoatlas";
   const ownerLabel = workspace ? workspaceKindLabels[workspace.kind] : group ?? (repositorySettings ? "Repository configuration" : undefined);
   const outsideOwner = activeOwnerRoot && ownersByRoot && owningWorkspace(ownersByRoot, node.path)?.root !== activeOwnerRoot && !activeOwnerRoot.startsWith(node.path + "/");
 

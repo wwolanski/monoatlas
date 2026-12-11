@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-cli-complete-check-list
+ * @scenario-id monoatlas-cli-complete-check-list
  * @targets package:cli
  * @scenario Show complete check findings by default and execution details on request.
  * @flow Analyze a consumer through the CLI and render execution records independently of legacy provider headings.
@@ -9,12 +9,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
-vi.mock("@repoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
+vi.mock("@monoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
 
 let root;
 const api = { kind: "application", applicationId: "api", workspaceId: "api" };
@@ -25,21 +25,21 @@ function result() {
     executor: { provider, integration: "native", rule }, status,
     scope: { kind: "paths", paths: ["server/main.js"], coverage } });
   return {
-    apiVersion: "repoatlas.analysis/v2", command: "check", root, ok: false, status: "error", format: "text",
-    diagnostics: [{ ruleId: "BOUNDARY-007", severity: "error", certainty: "deterministic", provider: { id: "repoatlas" },
+    apiVersion: "monoatlas.analysis/v2", command: "check", root, ok: false, status: "error", format: "text",
+    diagnostics: [{ ruleId: "BOUNDARY-007", severity: "error", certainty: "deterministic", provider: { id: "monoatlas" },
       location: { file: "server/main.js", line: 1 }, message: "Server finding" }],
     summary: { problems: 1, errors: 1, warnings: 0, info: 0 }, errors: [], limitations: [], unknown: [],
     scope: { mode: "full", requested: null },
     workspace: { nodes: [{ id: "api", owner: api }, { id: "shared", owner: shared }], files: [] },
-    execution: { records: [record(api, "repoatlas", "server-architecture"), record(shared, "repoatlas", "package-contract"),
+    execution: { records: [record(api, "monoatlas", "server-architecture"), record(shared, "monoatlas", "package-contract"),
       record({ kind: "repository" }, "knip", "knip"), record(api, "eslint", "eslint", "disabled", "unknown")] },
   };
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-check-list-"));
-  fs.mkdirSync(path.join(root, ".repoatlas"));
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "test: config\n");
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-check-list-"));
+  fs.mkdirSync(path.join(root, ".monoatlas"));
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), "test: config\n");
   vi.clearAllMocks();
 });
 
@@ -56,19 +56,19 @@ describe("check execution list", () => {
     });
     const lines = [];
     const streams = [];
-    const returned = await runRepoAtlas({ root, argv: ["check", "--detailed", "--format", "text"], write: line => lines.push(line),
+    const returned = await runMonoAtlas({ root, argv: ["check", "--detailed", "--format", "text"], write: line => lines.push(line),
       writeOutput: (message, stream) => streams.push({ message, stream }) });
     const text = lines.join("\n");
     expect(returned).toBe(report);
     expect(text).toContain("Analysis execution (4 records)");
-    for (const name of ["Application api", "Package shared", "repoatlas/server-architecture", "repoatlas/package-contract", "knip/knip", "eslint/eslint"]) {
+    for (const name of ["Application api", "Package shared", "monoatlas/server-architecture", "monoatlas/package-contract", "knip/knip", "eslint/eslint"]) {
       expect(text).toContain(name);
     }
     expect(text).toContain("disabled (unknown)");
     expect(text).not.toContain("=== eslint (renderer) ===");
     expect(text).toContain("Provider retained output");
     expect(streams).toEqual([{ message: "Provider stderr\n", stream: "stderr" }]);
-    expect(text.indexOf("repoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
+    expect(text.indexOf("monoatlas/server-architecture")).toBeLessThan(text.indexOf("Server finding"));
   });
 
   it("shows findings, errors and execution totals with no raw provider logs by default", async () => {
@@ -83,7 +83,7 @@ describe("check execution list", () => {
     });
     const lines = [];
     const writeOutput = vi.fn();
-    const returned = await runRepoAtlas({ root, argv: ["check"], write: line => lines.push(line), writeOutput });
+    const returned = await runMonoAtlas({ root, argv: ["check"], write: line => lines.push(line), writeOutput });
     const text = lines.join("\n");
     expect(returned).toBe(report);
     expect(text).toContain("Server finding");
@@ -113,14 +113,14 @@ describe("check execution list", () => {
     analyzeRepository.mockResolvedValue(report);
     const lines = [];
 
-    await runRepoAtlas({ root, argv: ["check"], write: (line) => lines.push(line) });
+    await runMonoAtlas({ root, argv: ["check"], write: (line) => lines.push(line) });
 
     expect(lines).toContain("\n282 problems (282 errors, 0 warnings, 0 info)");
     const findings = lines.filter((line) => line.startsWith("\nERROR BOUNDARY-007\n"));
     expect(findings).toHaveLength(report.diagnostics.length);
     expect(findings).toEqual(
       report.diagnostics.map(({ location, message }) =>
-        `\nERROR BOUNDARY-007\n${location.file}:${location.line}\n${message}\ncertainty: deterministic | provider: repoatlas`),
+        `\nERROR BOUNDARY-007\n${location.file}:${location.line}\n${message}\ncertainty: deterministic | provider: monoatlas`),
     );
     expect(lines.filter((line) => line.startsWith("ERROR eslint "))).toEqual(
       report.errors.map(({ field, message, hint }) => `ERROR eslint ${field}\n${message}\nHint: ${hint}`),
@@ -139,7 +139,7 @@ describe("check execution list", () => {
     });
     const lines = [];
     const writeOutput = vi.fn();
-    await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (line) => lines.push(line), writeOutput });
+    await runMonoAtlas({ root, argv: ["check", "--detailed"], write: (line) => lines.push(line), writeOutput });
     expect(lines.join("\n")).toContain("Late provider output");
     expect(writeOutput).toHaveBeenCalledExactlyOnceWith(providerError, "stderr");
   });
@@ -151,7 +151,7 @@ describe("check execution list", () => {
     analyzeRepository.mockImplementation(async ({ write }) => { write("\n=== eslint (renderer) ==="); return report; });
     const lines = [];
     const writeOutput = vi.fn();
-    await runRepoAtlas({ root, argv: ["check", ...flags, "--format", "json"], write: line => lines.push(line), writeOutput });
+    await runMonoAtlas({ root, argv: ["check", ...flags, "--format", "json"], write: line => lines.push(line), writeOutput });
     expect(lines).toEqual([before]);
     expect(writeOutput).not.toHaveBeenCalled();
     expect(JSON.stringify(report)).toBe(before);

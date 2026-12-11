@@ -1,6 +1,6 @@
 import { eligible } from "#src/application/changes/change-execution-policy.js";
 
-const configPath = ".repoatlas/config.yaml";
+const configPath = ".monoatlas/config.yaml";
 const issue = (code, message) => ({ code, message });
 const requiresWorkResult = (result, plan) => {
   result.ok = true;
@@ -31,7 +31,7 @@ export async function executeRepositoryChangePlan({ root, plan, dryRun = false, 
     unchangedInheritedConfiguration, rollbackChangeJournal, saveChangeJournal } = operations;
   if (typeof dryRun !== "boolean") throw new TypeError("dryRun must be a boolean.");
   const repositoryRoot = resolveRepositoryRoot(root);
-  const result = { apiVersion: "repoatlas.plan-application/v1", ok: false, status: "rejected", root: repositoryRoot,
+  const result = { apiVersion: "monoatlas.plan-application/v1", ok: false, status: "rejected", root: repositoryRoot,
     planId: plan?.id, dryRun, issues: [], verification: { status: "not-run" } };
   result.issues = eligible(plan, contentFingerprint);
   if (result.issues.length) return result;
@@ -105,7 +105,7 @@ export async function executeRepositoryChangePlan({ root, plan, dryRun = false, 
       const validation = validateRepositoryChangePlan({ root: repositoryRoot, plan });
       if (!validation.valid) { result.issues = validation.issues; return result; }
       const steps = makeSteps(repositoryRoot, plan);
-      for (const step of steps) assertSafeWriteTargets(repositoryRoot, [step.kind === "create-directory" ? `${step.path}/.repoatlas-probe` : step.path], { allowMissingParents: true });
+      for (const step of steps) assertSafeWriteTargets(repositoryRoot, [step.kind === "create-directory" ? `${step.path}/.monoatlas-probe` : step.path], { allowMissingParents: true });
       result.operations = plan.operations;
       if (dryRun) return { ...result, ok: true, status: "dry-run" };
       state = startChangeJournal(repositoryRoot, plan, steps);
@@ -186,7 +186,7 @@ export function recoverRepositoryChangePlan({ root, plan, dryRun = false }, oper
     unchangedInheritedConfiguration, rollbackChangeJournal } = operations;
   if (typeof dryRun !== "boolean") throw new TypeError("dryRun must be a boolean.");
   const repositoryRoot = resolveRepositoryRoot(root);
-  const result = { apiVersion: "repoatlas.plan-recovery/v1", ok: false, status: "rejected", root: repositoryRoot,
+  const result = { apiVersion: "monoatlas.plan-recovery/v1", ok: false, status: "rejected", root: repositoryRoot,
     planId: plan?.id, dryRun, issues: eligible(plan, contentFingerprint), verification: { status: "not-run" } };
   if (result.issues.length) return result;
   let lock;

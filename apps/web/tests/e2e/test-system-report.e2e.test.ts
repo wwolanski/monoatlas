@@ -1,26 +1,26 @@
 /*
  * @scenario-id testing-report-untrusted-import
  * @targets application:web
- * @scenario Developer reviews a saved RepoAtlas test gate report in the web app.
+ * @scenario Developer reviews a saved MonoAtlas test gate report in the web app.
  * @flow Structure page → testing report panel → select JSON report → inspect status and suite scope.
  * @expect The panel shows suite ownership, runner, expected location and gaps while preserving unverified provenance.
  */
 import { expect, test } from "@playwright/test";
 
-test("imports a RepoAtlas gate projection and marks unverified evidence as not accepted", async ({ page }) => {
+test("imports a MonoAtlas gate projection and marks unverified evidence as not accepted", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
+  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
     name: "gate-report.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({
-      apiVersion: "repoatlas.test-gate/v1", status: "passed", passed: true,
+      apiVersion: "monoatlas.test-gate/v1", status: "passed", passed: true,
       fingerprint: { algorithm: "sha256", value: "abc123" },
       freshness: { status: "current" }, provenance: { trust: "local" },
       gateId: "ci", suites: [{ suiteId: "checkout", owner: "application:client", level: "e2e", runner: "playwright",
         status: "passed", variantId: "chromium", expectedLocation: "apps/client/tests/e2e",
         participants: [{ owner: "application:server", kind: "mock" }], observedCases: 3, fingerprint: "abc123", reasons: [] }],
-      runs: [{ apiVersion: "repoatlas.test-run/v1", runId: "run-1",
+      runs: [{ apiVersion: "monoatlas.test-run/v1", runId: "run-1",
         scope: { suiteId: "checkout", variantId: "chromium", shard: "1/1" },
         execution: { status: "completed" }, fingerprint: { algorithm: "sha256", value: "abc123" }, inputsUnchanged: true,
         discovery: { level: "dynamic", expectedFiles: ["tests/checkout.e2e.test.js", "tests/missing.e2e.test.js"],
@@ -67,10 +67,10 @@ test("imports a RepoAtlas gate projection and marks unverified evidence as not a
 test("previews discovered files and warns before leaving the report for the testing workspace", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
+  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
     name: "discovery.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "repoatlas.test-discovery/v1", status: "discovered",
+    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-discovery/v1", status: "discovered",
       suiteId: "orders-unit", variantId: "node", selectedFiles: ["tests/orders.unit.test.js"] })),
   });
 
@@ -90,7 +90,7 @@ test("previews discovered files and warns before leaving the report for the test
 test("rejects oversized report uploads with a visible recovery instruction", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
+  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
     name: "oversized.json",
     mimeType: "application/json",
     buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
@@ -102,11 +102,11 @@ test("rejects oversized report uploads with a visible recovery instruction", asy
 test("routes imported evidence to the accepted import topic", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
+  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
     name: "import-report.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "repoatlas.test-import/v1", status: "recorded",
-      evidencePath: ".repoatlas/evidence/run.json" })),
+    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-import/v1", status: "recorded",
+      evidencePath: ".monoatlas/evidence/run.json" })),
   });
 
   const dialog = page.getByRole("dialog", { name: "Testing report" });
@@ -115,16 +115,16 @@ test("routes imported evidence to the accepted import topic", async ({ page }) =
   await page.goto(await operationLink.getAttribute("href") ?? "");
   await expect(page.getByRole("combobox", { name: "Testing operation" })).toHaveValue("import");
   await page.getByText(/^More options/).click();
-  await expect(page.getByRole("textbox", { name: "--evidence" })).toHaveValue(".repoatlas/evidence/run.json");
+  await expect(page.getByRole("textbox", { name: "--evidence" })).toHaveValue(".monoatlas/evidence/run.json");
 });
 
 test("keeps unknown operation reports viewable and routes them to inspection", async ({ page }) => {
   await page.goto("/structure");
   await page.getByRole("button", { name: "Testing report" }).click();
-  await page.getByLabel("RepoAtlas testing JSON report").setInputFiles({
+  await page.getByLabel("MonoAtlas testing JSON report").setInputFiles({
     name: "unknown-operation.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ apiVersion: "repoatlas.test-operation/v1", operation: "future-operation",
+    buffer: Buffer.from(JSON.stringify({ apiVersion: "monoatlas.test-operation/v1", operation: "future-operation",
       status: "unknown", errors: [{ code: "UNKNOWN", message: "Operation is not known to this version." }] })),
   });
 

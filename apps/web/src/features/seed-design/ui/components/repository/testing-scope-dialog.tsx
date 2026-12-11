@@ -1,5 +1,5 @@
+import { testingSystemConfigSchema } from "@monoatlas/analyzer/architecture";
 import { Button, Dialog, IconButton } from "@radix-ui/themes";
-import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
 import { Pencil, X } from "lucide-react";
 import { useState, type FormEvent, type ReactElement } from "react";
 
@@ -7,7 +7,7 @@ import type { RepositoryEditorActions } from "@web/features/seed-design/applicat
 import styles from "@web/features/seed-design/ui/components/repository/repository-tests.module.css";
 import { TestingListField } from "@web/features/seed-design/ui/components/repository/testing-list-field.js";
 
-import type { TestingOwnerDeclaration } from "@repoatlas/analyzer/architecture";
+import type { TestingOwnerDeclaration } from "@monoatlas/analyzer/architecture";
 
 const schema = testingSystemConfigSchema.properties as {
   owners: { items: { properties: { management: { enum: TestingOwnerDeclaration["management"][] } } } };

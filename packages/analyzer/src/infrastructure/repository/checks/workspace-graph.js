@@ -8,7 +8,7 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry)
   .map(({ definition }) => [definition.code, definition]));
 
-/** Convert workspace graph findings into controlled RepoAtlas diagnostics. */
+/** Convert workspace graph findings into controlled MonoAtlas diagnostics. */
 export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = process.cwd() } = {}) {
   const evaluation = evaluateWorkspaceGraphResult(graph);
   if (graph && Array.isArray(graph.unknown)) {
@@ -33,7 +33,7 @@ export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = pr
     return [createDiagnostic({
       ruleId: finding.ruleId,
       capability: definition.capability ?? `repository.workspace-graph.${finding.ruleId.toLowerCase()}`,
-      provider: { id: "repoatlas", rule: "workspace-graph", version: "2" },
+      provider: { id: "monoatlas", rule: "workspace-graph", version: "2" },
       severity: control.severity ?? definition.defaultSeverity ?? "error",
       certainty: definition.certainty ?? "static-approximation",
       location: {

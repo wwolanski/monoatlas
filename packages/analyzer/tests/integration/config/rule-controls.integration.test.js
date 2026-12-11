@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-rule-controls
+ * @scenario-id monoatlas-analyzer-config-rule-controls
  * @targets package:analyzer
  * @scenario normalizes severity aliases and options mappings
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -53,7 +53,7 @@ function hasCode(messages, code) {
   return messages.some((message) => message.message.startsWith(`${code}:`));
 }
 
-describe("RepoAtlas rule controls", () => {
+describe("MonoAtlas rule controls", () => {
   it("normalizes severity aliases and options mappings", () => {
     expect(
       normalizeRuleControls({
@@ -234,14 +234,14 @@ describe("RepoAtlas rule controls", () => {
   it("rejects unknown rule identifiers", () => {
     expect(() =>
       createConfig({ config: { rules: { "UNKNOWN-999": false } } }),
-    ).toThrow(/Unknown.*RepoAtlas rule.*"UNKNOWN-999"/);
+    ).toThrow(/Unknown.*MonoAtlas rule.*"UNKNOWN-999"/);
   });
 
   it.each([
     ["local/public-entrypoint-only", "BOUNDARY-007"],
     ["boundaries/dependencies", "BOUNDARY-001"],
-    ["repoatlas-boundaries/dependencies", "BOUNDARY-001"],
-    ["repoatlas-boundaries/dependencies-warning", "BOUNDARY-001"],
+    ["monoatlas-boundaries/dependencies", "BOUNDARY-001"],
+    ["monoatlas-boundaries/dependencies-warning", "BOUNDARY-001"],
     ["internal-import-alias/no-relative-imports", "IMPORT-002"],
   ])("rejects executor %s with its public replacement", (executor, replacement) => {
     expect(() => createConfig({ config: { rules: { [executor]: false } } }))

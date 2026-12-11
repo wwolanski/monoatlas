@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-package-creation
+ * @scenario-id monoatlas-analyzer-changes-package-creation
  * @targets package:analyzer
  * @scenario rejects invalid package name %s before rendering source
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -16,9 +16,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, parseDocument, stringify } from "yaml";
 
 import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { authorRepositoryConfiguration, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { authorRepositoryConfiguration, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { makeSteps } from "../../../src/infrastructure/workspace/change-execution.js";
@@ -47,7 +47,7 @@ function write(root, relative, contents) {
 }
 
 function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false, canonical = false } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-creation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-creation-"));
   roots.push(root);
   const config = repositoryModelConfig({
     apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: [] }],
@@ -57,7 +57,7 @@ function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false
   });
   if (testingSystem) {
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1",
+      apiVersion: "monoatlas.testing-system/v1",
       convention: "owner-mirror/v1",
       owners: [{ owner: "application:storefront", sourceRoots: ["src"], testRoot: "tests",
         management: "unmanaged", reason: "Fixture owner has no primary suite." }],
@@ -76,7 +76,7 @@ function fixture({ packages = [], workspaces = ["apps/*"], testingSystem = false
       deviations: [],
     };
   }
-  write(root, ".repoatlas/config.yaml", stringify(canonical ? authorRepositoryConfiguration(config) : config));
+  write(root, ".monoatlas/config.yaml", stringify(canonical ? authorRepositoryConfiguration(config) : config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, workspaces }, null, 2)}\n`);
   write(root, "apps/storefront/package.json", `${JSON.stringify({ name: "@shop/storefront", private: true }, null, 2)}\n`);
   write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: [{ path: "./apps/storefront" }] }, null, 2)}\n`);
@@ -94,7 +94,7 @@ function snapshot(root) {
 }
 
 function addToolingComments(root) {
-  const relative = ".repoatlas/config.yaml";
+  const relative = ".monoatlas/config.yaml";
   const filename = path.join(root, relative);
   const document = parseDocument(fs.readFileSync(filename, "utf8"));
   const commentedPaths = [
@@ -122,7 +122,7 @@ describe("package blueprint matrix", () => {
     });
 
   it.each(blueprintMatrix)("builds and tests $label exports", ({ blueprint, distribution, examples }) => {
-    const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-blueprint-"));
+    const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-blueprint-"));
     roots.push(packageRoot);
     const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint, distribution, examples });
     for (const file of rendered.files) write(packageRoot, file.path, file.contents);
@@ -164,7 +164,7 @@ describe("add-package change planning", () => {
     });
     expect(planned.targetContract.packages.money).not.toHaveProperty("policy");
     expect(validateRepositoryChangePlan({ root, plan: planned }).valid).toBe(true);
-    const configStep = makeSteps(root, planned).find(({ path: target }) => target === ".repoatlas/config.yaml");
+    const configStep = makeSteps(root, planned).find(({ path: target }) => target === ".monoatlas/config.yaml");
     const after = parse(configStep.after);
     expect(after.architectureVersion).toBe(2);
     expect(after.packages.money.architecture.extensions["package-policy"]).toBe(true);
@@ -175,7 +175,7 @@ describe("add-package change planning", () => {
     const root = fixture();
     const planned = plan(root, { blueprint });
     expect(planned).toMatchObject({
-      apiVersion: "repoatlas.change-plan/v3",
+      apiVersion: "monoatlas.change-plan/v3",
       status: "requires-work",
       scope: { kind: "package", packageId: "money", path: "packages/money" },
       targetContract: { packages: { money: { contract: { kind: blueprint, distribution: "publishable" }, scaffolding: { examples: true } } } },
@@ -235,7 +235,7 @@ describe("add-package change planning", () => {
     expect(() => plan(traversalRoot, { root: "packages/../outside" })).toThrow("root must be a normalized");
 
     const ancestorRoot = fixture();
-    const ancestorTarget = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-symlink-"));
+    const ancestorTarget = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-symlink-"));
     roots.push(ancestorTarget);
     fs.symlinkSync(ancestorTarget, path.join(ancestorRoot, "packages"), "dir");
     const ancestorPlan = plan(ancestorRoot);
@@ -243,7 +243,7 @@ describe("add-package change planning", () => {
     expect(ancestorPlan.blockers).toContainEqual(expect.objectContaining({ code: "symlink-target" }));
 
     const targetRoot = fixture();
-    const target = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-target-"));
+    const target = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-target-"));
     roots.push(target);
     fs.mkdirSync(path.join(targetRoot, "packages"));
     fs.symlinkSync(target, path.join(targetRoot, "packages/money"), "dir");
@@ -366,7 +366,7 @@ describe("add-package change planning", () => {
     const applied = await applyRepositoryChangePlan({ root, plan: planned });
     expect(applied).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))).toMatchObject({
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"))).toMatchObject({
       packages: { money: { workspaceId: "money", name: "@shop/money", contract: { kind: "pure", distribution: "publishable" } } },
       workspaces: { money: { root: "packages/money", manifest: "packages/money/package.json" } },
       tooling: { typescript: { projects: expect.arrayContaining(["packages/money/tsconfig.json"]), manifest: expect.arrayContaining(["packages/money/src/**/*.ts"]) },
@@ -377,17 +377,17 @@ describe("add-package change planning", () => {
     const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
     expect(scripts["build:money"]).toBe("npm run build --workspace @shop/money");
     expect(scripts["test:money"]).toBe("npm run test --workspace @shop/money");
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(recoverRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true, status: "requires-work" });
   });
 
   it("applies package additions across multiple included configuration fragments", async () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
-    fs.mkdirSync(path.join(root, ".repoatlas/config"));
+    fs.mkdirSync(path.join(root, ".monoatlas/config"));
     for (const section of ["workspaces", "packages", "tooling"]) {
-      write(root, `.repoatlas/config/${section}.yaml`, stringify(config[section]));
+      write(root, `.monoatlas/config/${section}.yaml`, stringify(config[section]));
       delete config[section];
     }
     const rootSource = stringify(config) + ["workspaces", "packages", "tooling"]
@@ -396,7 +396,7 @@ describe("add-package change planning", () => {
 
     const planned = plan(root);
     expect(planned.operations.find(({ kind }) => kind === "update-config")?.configurationFiles.map(({ path: file }) => file))
-      .toEqual([".repoatlas/config/workspaces.yaml", ".repoatlas/config/packages.yaml", ".repoatlas/config/tooling.yaml"]);
+      .toEqual([".monoatlas/config/workspaces.yaml", ".monoatlas/config/packages.yaml", ".monoatlas/config/tooling.yaml"]);
     const before = snapshot(root);
     expect(await applyRepositoryChangePlan({ root, plan: planned, dryRun: true }))
       .toMatchObject({ ok: true, status: "dry-run" });
@@ -404,11 +404,11 @@ describe("add-package change planning", () => {
 
     const applied = await applyRepositoryChangePlan({ root, plan: planned });
     expect(applied).toMatchObject({ ok: true, status: "requires-work" });
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/workspaces.yaml"), "utf8")))
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config/workspaces.yaml"), "utf8")))
       .toHaveProperty("money.root", "packages/money");
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/packages.yaml"), "utf8")))
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config/packages.yaml"), "utf8")))
       .toHaveProperty("money.name", "@shop/money");
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "utf8")))
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), "utf8")))
       .toHaveProperty("typescript.projects", expect.arrayContaining(["packages/money/tsconfig.json"]));
     expect(recoverRepositoryChangePlan({ root, plan: planned }))
       .toMatchObject({ ok: true, status: "requires-work" });
@@ -420,10 +420,10 @@ describe("add-package change planning", () => {
     const planned = plan(root);
     expect(planned.targetContract.tooling.typescript.projects.slice(0, 1)).toEqual(parse(original).tooling.typescript.projects);
     expect(await applyRepositoryChangePlan({ root, plan: planned, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(original);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(original);
 
     expect(await applyRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true, status: "requires-work" });
-    const appliedConfig = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const appliedConfig = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
     for (const marker of ["retain-ts-projects-header", "retain-ts-projects-item", "retain-ts-manifest-header",
       "retain-ts-manifest-item", "retain-typecheck-projects-header", "retain-typecheck-projects-item"]) {
       expect(appliedConfig).toContain(marker);
@@ -432,7 +432,7 @@ describe("add-package change planning", () => {
     expect(parse(appliedConfig).tooling.typescript.manifest.at(-1)).toBe("packages/money/src/**/*.ts");
     expect(parse(appliedConfig).tooling.tools.typecheck.projects.at(-1)).toBe("packages/money/tsconfig.json");
     expect(recoverRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true, status: "requires-work" });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(appliedConfig);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(appliedConfig);
   });
 
   it("dry-runs only the exact package testing-owner and gate-scope additions", async () => {
@@ -506,8 +506,8 @@ describe("add-package change planning", () => {
     const recovered = recoverRepositoryChangePlan({ root, plan: planned });
     expect(recovered.issues).toEqual([]);
     expect(recovered).toMatchObject({ ok: true, status: "rolled-back" });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(originalConfig);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(originalConfig);
     expect(fs.existsSync(path.join(root, "packages/money"))).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 });

@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-output-safety
+ * @scenario-id monoatlas-cli-output-safety
  * @targets package:cli
  * @scenario selects and exports CLI results without changing the command outcome
- * @flow Run RepoAtlas on a temporary repository → request selection, a file export, or a saved report → inspect the result and files.
+ * @flow Run MonoAtlas on a temporary repository → request selection, a file export, or a saved report → inspect the result and files.
  * @expect Output errors leave planned writes untouched, and the result of a failing operation remains accessible.
  */
 
@@ -16,11 +16,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createCommandOutput } from "#cli/presentation/command-output.js";
 
-const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cliPath = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 const dirs = [];
 
 function workspace() {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-output-safety-"));
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-output-safety-"));
   dirs.push(parent);
   const root = path.join(parent, "repository");
   fs.mkdirSync(root);
@@ -61,7 +61,7 @@ describe("CLI report safety", () => {
     const preview = cli(root, "seed", "--dry-run", "--select", "/files", "--limit", "1");
     expect(preview.status).toBe(0);
     expect(JSON.parse(preview.stdout)).toMatchObject({
-      apiVersion: "repoatlas.output-page/v1", pointer: "/files", nextOffset: 1, value: [expect.any(String)],
+      apiVersion: "monoatlas.output-page/v1", pointer: "/files", nextOffset: 1, value: [expect.any(String)],
     });
     expect(fs.readdirSync(root)).toEqual([]);
 
@@ -87,9 +87,9 @@ describe("CLI report safety", () => {
     expect(fs.readdirSync(root)).toEqual([]);
 
     expect(cli(root, "init", "--no-install-scripts").status).toBe(0);
-    const syncState = path.join(root, ".repoatlas", "sync-state.json");
+    const syncState = path.join(root, ".monoatlas", "sync-state.json");
     fs.rmSync(syncState);
-    const sync = cli(root, "sync", "--output", ".repoatlas/sync-state.json");
+    const sync = cli(root, "sync", "--output", ".monoatlas/sync-state.json");
     expect(sync.status).toBe(1);
     expect(sync.stderr).toContain("--output conflicts with a file managed by sync");
     expect(fs.existsSync(syncState)).toBe(false);
@@ -100,11 +100,11 @@ describe("CLI report safety", () => {
     const result = cli(root, "check", "--output", "result.json");
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({
-      apiVersion: "repoatlas.output-file/v1", ok: false, status: "error",
+      apiVersion: "monoatlas.output-file/v1", ok: false, status: "error",
     });
     const stored = fs.readFileSync(path.join(root, "result.json"), "utf8");
     expect(JSON.parse(stored)).toMatchObject({
-      apiVersion: "repoatlas.analysis/v2", status: "error", errors: [{ message: expect.stringContaining("is missing") }],
+      apiVersion: "monoatlas.analysis/v2", status: "error", errors: [{ message: expect.stringContaining("is missing") }],
     });
     const secondRun = cli(root, "check", "--output", "result.json");
     expect(secondRun.status).toBe(1);
@@ -127,7 +127,7 @@ describe("CLI report safety", () => {
     const outside = path.join(parent, "apply.json");
     const failed = cli(root, "apply", "missing.json", "--output", outside);
     expect(failed.status).toBe(1);
-    expect(JSON.parse(failed.stdout)).toMatchObject({ apiVersion: "repoatlas.output-file/v1", ok: false });
+    expect(JSON.parse(failed.stdout)).toMatchObject({ apiVersion: "monoatlas.output-file/v1", ok: false });
     expect(JSON.parse(fs.readFileSync(outside, "utf8"))).toMatchObject({ status: "failed" });
     expect(fs.readdirSync(root).sort()).toEqual(["apply.json", "plan.json"]);
   });

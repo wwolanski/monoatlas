@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 describe("package rule applications", () => {
   it("keeps package-role and feature applications distinct and controls separate from activation", () => {

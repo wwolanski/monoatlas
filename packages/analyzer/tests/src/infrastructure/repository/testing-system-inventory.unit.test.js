@@ -25,8 +25,8 @@ describe("scenario header parser", () => {
     });
 
   it("compares scenario IDs only across active test files, not compiled header copies", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scenario-inventory-"));
-    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scenario-facts-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-scenario-inventory-"));
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-scenario-facts-"));
     const write = (file, source) => {
       const target = path.join(root, ...file.split("/"));
       fs.mkdirSync(path.dirname(target), { recursive: true });

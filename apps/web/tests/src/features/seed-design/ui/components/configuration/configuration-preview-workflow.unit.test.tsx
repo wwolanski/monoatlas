@@ -1,12 +1,12 @@
 import { Theme } from "@radix-ui/themes";
-import { createSeedDesign, createSeedProject, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { ConfigurationChoiceImpact } from "@web/features/seed-design/ui/components/configuration/configuration-choice-impact.js";
 import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
 
-import type { ArchitectureInput, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, SeedProject } from "@monoatlas/analyzer/architecture";
 
 const projectFor = (architecture: ArchitectureInput) => createSeedProject(createSeedDesign({ architecture, featureNames: ["orders", "billing"] }));
 const openChecks = () => fireEvent.mouseDown(screen.getByRole("tab", { name: /^Linked checks/ }), { button: 0 });

@@ -145,7 +145,7 @@ export function checkLibraryDependencies(config = {}) {
         diagnostics.push(createDiagnostic({
           ruleId,
           capability: "project.dependencies.required-packages",
-          provider: { id: "repoatlas", rule: "library-dependencies", version: "2" },
+          provider: { id: "monoatlas", rule: "library-dependencies", version: "2" },
           severity: control.severity ?? "error",
           certainty: "deterministic",
           location: { file: manifestRelative },

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   architectureConfigSchema, architectureDecisionCatalog, createReferenceArchitecture,
   getArchitectureOptions, getNodeInspection, materializeArchitecture, normalizeArchitecture, validateArchitectureCatalog,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const selection = (preset) => ({ presets: { "backend-integration": { preset, version: 1 } } });
 const architecture = (features = {}, extra = {}) => ({ version: 2, extensions: { "backend-integration": true }, features, ...extra });

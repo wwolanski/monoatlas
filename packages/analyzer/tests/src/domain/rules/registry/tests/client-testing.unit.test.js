@@ -11,17 +11,17 @@ describe("atomic client testing registry rules", () => {
     ["exactRunnerCoverageVersion", "DEPS-014", "DEPS", "package-manifest", "client-test-tooling"],
   ])("declares %s as a fixed native requirement", (name, code, family, subject, executor) => {
     expectRegistryRule(clientTestRules[name], {
-      code, family, subject, provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "native", rule: executor, file: "src/infrastructure/repository/checks/client-testing.js" }],
+      code, family, subject, provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
+      executors: [{ provider: "monoatlas", integration: "native", rule: executor, file: "src/infrastructure/repository/checks/client-testing.js" }],
     });
   });
 
   it("declares the shared owner mirror rule with both static checkers", () => {
     expectRegistryRule(testingSystemMessages.mirroredTestDirectories, {
-      code: "TEST-008", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      code: "TEST-008", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "repoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
-        { provider: "repoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" },
+        { provider: "monoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
+        { provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" },
       ],
     });
   });

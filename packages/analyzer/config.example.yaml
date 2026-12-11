@@ -151,7 +151,7 @@ tooling:
       enabled: false
       config: null
       directory: null
-      project: .repoatlas/tsconfig.json
+      project: .monoatlas/tsconfig.json
     output:
       format: text
   rulePolicy: registry

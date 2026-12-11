@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-plan
+ * @scenario-id monoatlas-cli-plan
  * @targets package:cli
  * @scenario renders monorepo scope, tasks and verification commands without feature-only fields
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: renders monorepo scope, tasks and verification commands without feature-only fields
  */
 
@@ -12,28 +12,28 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createServerSeedDesign } from "@repoatlas/analyzer/architecture";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { createServerSeedDesign } from "@monoatlas/analyzer/architecture";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 function fixture(change = { kind: "add-feature", feature: "billing" }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-plan-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-plan-cli-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   const scopedChange = change.scope
     ? change
     : { ...change, scope: { kind: "application", applicationId: "client" } };
   fs.writeFileSync(path.join(root, "request.json"), JSON.stringify(scopedChange));
-  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Planning must not execute extensions");\n');
+  fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("Planning must not execute extensions");\n');
   return root;
 }
 async function run(root, argv) {
   const output = [];
-  const result = await runRepoAtlas({ root, argv, write: (line) => output.push(line) });
+  const result = await runMonoAtlas({ root, argv, write: (line) => output.push(line) });
   return { result, output: output.join("\n") };
 }
 function tree(root) {
@@ -44,7 +44,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { force: true,
 
 describe("CLI change plans", () => {
   it("renders monorepo scope, tasks and verification commands without feature-only fields", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-plan-text-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-plan-text-"));
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "services/api", units: ["orders"], starters: false }) });
     fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({
@@ -66,13 +66,13 @@ describe("CLI change plans", () => {
     const { result, output } = await run(root, ["plan", "request.json", "--full"]);
     expect(result.ok).toBe(true);
     const plan = JSON.parse(output);
-    expect(plan.apiVersion).toBe("repoatlas.change-plan/v3");
+    expect(plan.apiVersion).toBe("monoatlas.change-plan/v3");
     expect(plan.executable).toBe(false);
     const expected = plan.operations.filter((operation) => operation.path.startsWith("client/src/features/billing/"));
     expect(expected.length).toBeGreaterThan(0);
-    expect(plan.operations.map((operation) => operation.path)).toContain(".repoatlas/config.yaml");
-    const configuration = plan.operations.find((operation) => operation.path === ".repoatlas/config.yaml");
-    expect(configuration).toMatchObject({ path: ".repoatlas/config.yaml", automatic: true });
+    expect(plan.operations.map((operation) => operation.path)).toContain(".monoatlas/config.yaml");
+    const configuration = plan.operations.find((operation) => operation.path === ".monoatlas/config.yaml");
+    expect(configuration).toMatchObject({ path: ".monoatlas/config.yaml", automatic: true });
     for (const file of expected.filter((entry) => entry.kind === "file")) {
       expect(plan.operations.find((operation) => operation.path === file.path)).toMatchObject({ contents: file.content, templateId: file.templateId, templateVersion: file.templateVersion });
     }
@@ -98,7 +98,7 @@ describe("CLI change plans", () => {
     expect(planned.result.ok).toBe(true);
     expect(preview.result.ok).toBe(true);
     const comparison = JSON.parse(planned.output).comparison;
-    expect(comparison).toMatchObject({ apiVersion: "repoatlas.architecture-contract-comparison/v1", execution: { status: "not-run" } });
+    expect(comparison).toMatchObject({ apiVersion: "monoatlas.architecture-contract-comparison/v1", execution: { status: "not-run" } });
     expect(comparison.requirements).toEqual(preview.result.preview.requirements);
     expect(comparison.validations).toEqual(preview.result.preview.validations);
     expect(comparison.requirements.enable.map(({ ruleId }) => ruleId)).toEqual(expect.arrayContaining(["PURITY-001", "PURITY-002", "BOUNDARY-031"]));
@@ -163,7 +163,7 @@ describe("CLI change plans", () => {
     const root = fixture({ kind: "configure-library", feature: "orders", decisions: { "server-cache-library": "tanstack-query" } });
     const { result, output } = await run(root, ["plan", "request.json", "--format", "text"]);
     expect(result.ok).toBe(true);
-    expect(output).toContain("RepoAtlas change plan — requires-work");
+    expect(output).toContain("MonoAtlas change plan — requires-work");
     expect(output).toContain("Execution: mechanical operations can be applied");
     expect(output).toContain("semantic tasks remain and verification will not run");
     expect(output).toContain("Manual task:");
@@ -171,14 +171,14 @@ describe("CLI change plans", () => {
 
   it("resolves input/output paths from the invocation directory and uses the repository root", async () => {
     const root = fixture();
-    const nested = path.join(root, ".repoatlas");
+    const nested = path.join(root, ".monoatlas");
     fs.copyFileSync(path.join(root, "request.json"), path.join(nested, "request.json"));
     const { result, output } = await run(nested, ["plan", "request.json", "--save=plan.json", "--full"]);
     expect(result.ok).toBe(true);
     expect(JSON.parse(output).root).toBe(root);
-    expect(result.saved.path).toBe(".repoatlas/plan.json");
+    expect(result.saved.path).toBe(".monoatlas/plan.json");
     const validation = await run(nested, ["validate-plan", "plan.json"]);
-    expect(JSON.parse(validation.output)).toMatchObject({ apiVersion: "repoatlas.plan-validation/v1", valid: true });
+    expect(JSON.parse(validation.output)).toMatchObject({ apiVersion: "monoatlas.plan-validation/v1", valid: true });
     const original = fs.readFileSync(path.join(nested, "plan.json"));
     expect((await run(nested, ["plan", "request.json", "--save", "plan.json"])).result.ok).toBe(false);
     expect(fs.readFileSync(path.join(nested, "plan.json"))).toEqual(original);
@@ -206,12 +206,12 @@ describe("CLI change plans", () => {
 
   it.each(["missing-config", "invalid-json", "invalid-request", "symlink-config"])("reports %s as JSON without writes", async (scenario) => {
     const root = fixture();
-    if (scenario === "missing-config") fs.rmSync(path.join(root, ".repoatlas/config.yaml"));
+    if (scenario === "missing-config") fs.rmSync(path.join(root, ".monoatlas/config.yaml"));
     if (scenario === "invalid-json") fs.writeFileSync(path.join(root, "request.json"), "{");
     if (scenario === "invalid-request") fs.writeFileSync(path.join(root, "request.json"), JSON.stringify({ kind: "add-feature", feature: "../outside" }));
     if (scenario === "symlink-config") {
-      fs.renameSync(path.join(root, ".repoatlas/config.yaml"), path.join(root, "config-backup.yaml"));
-      fs.symlinkSync("../config-backup.yaml", path.join(root, ".repoatlas/config.yaml"));
+      fs.renameSync(path.join(root, ".monoatlas/config.yaml"), path.join(root, "config-backup.yaml"));
+      fs.symlinkSync("../config-backup.yaml", path.join(root, ".monoatlas/config.yaml"));
     }
     const before = tree(root);
     const { result, output } = await run(root, ["plan", "request.json"]);

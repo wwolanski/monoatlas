@@ -87,7 +87,7 @@ export function assertSeedProviderOutcome(analysis, {
     generatedE2e.add(relativePath);
   }
   assert.deepEqual(analysis.execution.records.filter(({ status, ruleId, executor, scope }) => status === "failed" || status === "unknown" &&
-    !(ruleId === "TEST-025" && executor.provider === "repoatlas" && executor.rule === "testing-system" && scope.coverage === "unknown" &&
+    !(ruleId === "TEST-025" && executor.provider === "monoatlas" && executor.rule === "testing-system" && scope.coverage === "unknown" &&
       scope.paths.length > 0 && scope.paths.every((file) => generatedE2e.has(file)))), [],
   "only static participant inspection of projected or explicitly named browser scenarios may retain unknown execution coverage");
 

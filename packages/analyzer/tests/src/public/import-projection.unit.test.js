@@ -148,13 +148,13 @@ describe("architecture import projection", () => {
 
   it("keeps tooling, assets, package roots and test sources outside eligible production sources", () => {
     const { model } = projectModel({ paths: { packages: "packages" } });
-    for (const source of [".repoatlas", "client/src/assets", "packages", "e2e", "client/src/features/missing/ui"]) {
+    for (const source of [".monoatlas", "client/src/assets", "packages", "e2e", "client/src/features/missing/ui"]) {
       expect(model.sources).not.toContain(source);
       const projection = getArchitectureImportProjection(model, source);
       expect(projection.available).toBe(false);
       expect(projection.targets.every((entry) => entry.status === "unavailable")).toBe(true);
     }
-    expect(target(model, "client/src/features/orders/ui", ".repoatlas/config.yaml").status).toBe("unavailable");
+    expect(target(model, "client/src/features/orders/ui", ".monoatlas/config.yaml").status).toBe("unavailable");
   });
 
   it("respects exclusions and does not project absent destinations", () => {
@@ -171,7 +171,7 @@ describe("architecture import projection", () => {
     expect(getArchitectureImportProjection(roundtrip, "client/src/features/orders/ui")).toEqual(getArchitectureImportProjection(model, "client/src/features/orders/ui"));
     expect(model.enforcement).toBe("not-evaluated");
     expect(JSON.stringify(reference)).toBe(before);
-    expect(() => getArchitectureImportProjection({ apiVersion: "wrong" }, "src")).toThrow("repoatlas.import-model/v1");
+    expect(() => getArchitectureImportProjection({ apiVersion: "wrong" }, "src")).toThrow("monoatlas.import-model/v1");
   });
 
   it("groups equivalent sources without losing same-feature versus foreign privacy", () => {

@@ -142,13 +142,13 @@ function runtimeSourceCycles(nodes, edges) {
 
 function packageAllowedDependencies(node) {
   if (Array.isArray(node?.allowedDependencies) && node.allowedDependencies.every(text)) return node.allowedDependencies;
-  const policy = node?.packagePolicy ?? node?.policy ?? node?.manifest?.repoatlas?.packagePolicy;
+  const policy = node?.packagePolicy ?? node?.policy ?? node?.manifest?.monoatlas?.packagePolicy;
   if (Array.isArray(policy?.allowedDependencies) && policy.allowedDependencies.every(text)) return policy.allowedDependencies;
   return null;
 }
 
 function packagePolicy(node) {
-  return node?.packagePolicy ?? node?.policy ?? node?.manifest?.repoatlas?.packagePolicy ?? null;
+  return node?.packagePolicy ?? node?.policy ?? node?.manifest?.monoatlas?.packagePolicy ?? null;
 }
 
 function packagePolicyEnabled(node) {

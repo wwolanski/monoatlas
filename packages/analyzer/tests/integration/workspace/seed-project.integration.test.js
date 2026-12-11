@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-seed-project
+ * @scenario-id monoatlas-analyzer-workspace-seed-project
  * @targets package:analyzer
  * @scenario checks TypeScript module extensions added to a generated feature
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -14,14 +14,14 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository, inspectRepositoryPath } from "@monoatlas/analyzer";
+import { createSeedDesign as createSeedDesignWithPaths, createSeedProject, normalizeSeedSelection, architectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace as seedWorkspaceWithPaths, planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-project-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-seed-project-"));
   roots.push(root);
   return root;
 }
@@ -132,7 +132,7 @@ describe("portable seed projection", () => {
       .filter((entry) => entry.path.startsWith("client/src/features/billing") && entry.templateId !== "seed.runtime.react-vite");
     expect(plan.status).toBe("reviewable");
     expect(plan.operations.map((entry) => entry.path).sort()).toEqual([
-      ".repoatlas/config.yaml",
+      ".monoatlas/config.yaml",
       ...projection.map((entry) => entry.path), "client/src/features/billing/index.ts",
     ].sort());
     expect(plan.operations.some((entry) => entry.path.includes("greeting"))).toBe(false);
@@ -203,11 +203,11 @@ describe("portable seed projection", () => {
     expect(reopenedProject.references).toHaveLength(2);
     expect(reopenedProject.entries.some(({ path }) => path === "client/src/features/billing/index.ts")).toBe(true);
     expect(reopenedProject.entries.some(({ path }) => path === "client/src/features/orders/index.ts")).toBe(true);
-    expect(() => createSeedProject({ ...multiFeature, apiVersion: "repoatlas.seed-design/v999" }))
-      .toThrow("Expected repoatlas.seed-design/v2. Export a new seed design.");
+    expect(() => createSeedProject({ ...multiFeature, apiVersion: "monoatlas.seed-design/v999" }))
+      .toThrow("Expected monoatlas.seed-design/v2. Export a new seed design.");
     const root = repository();
     seedWorkspace(root);
-    const file = path.join(root, ".repoatlas/config.yaml");
+    const file = path.join(root, ".monoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
     config.applications.client.scaffolding.version = 999;
     fs.writeFileSync(file, JSON.stringify(config));

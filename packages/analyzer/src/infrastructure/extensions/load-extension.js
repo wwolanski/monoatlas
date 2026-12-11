@@ -19,14 +19,14 @@ export async function loadWorkspaceCustomization(root = process.cwd()) {
   }
   const modified = fs.statSync(scaffold.entryPath).mtimeMs;
   const moduleUrl = pathToFileURL(scaffold.entryPath);
-  moduleUrl.searchParams.set("repoatlas_mtime", String(modified));
+  moduleUrl.searchParams.set("monoatlas_mtime", String(modified));
   let loaded;
   try { loaded = await import(moduleUrl.href); }
   catch (error) {
     if (["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"].includes(error?.code) &&
-        error.message.includes("@repoatlas/analyzer")) {
+        error.message.includes("@monoatlas/analyzer")) {
       const failure = new Error(`Cannot load repository extension "${scaffold.entryPath}": ${error.message}`, { cause: error });
-      failure.hint = `Run npm install --save-dev @repoatlas/analyzer from ${repositoryRoot}, then retry the command.`;
+      failure.hint = `Run npm install --save-dev @monoatlas/analyzer from ${repositoryRoot}, then retry the command.`;
       throw failure;
     }
     throw error;
@@ -34,12 +34,12 @@ export async function loadWorkspaceCustomization(root = process.cwd()) {
   const extension = loaded.default;
   if (!extension || typeof extension !== "object" || Array.isArray(extension)) {
     throw new TypeError(
-      `${path.relative(repositoryRoot, entryPath)} must default-export a RepoAtlas extension object.`,
+      `${path.relative(repositoryRoot, entryPath)} must default-export a MonoAtlas extension object.`,
     );
   }
   return { ...scaffold, extension: defineRepoExtension(extension) };
 }
 
 export function workspaceCustomizationEntry(root) {
-  return path.join(resolveRepositoryRoot(root), ".repoatlas", "index.js");
+  return path.join(resolveRepositoryRoot(root), ".monoatlas", "index.js");
 }

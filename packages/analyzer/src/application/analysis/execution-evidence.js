@@ -1,4 +1,4 @@
-const EXECUTION_EVIDENCE_API_VERSION = "repoatlas.execution/v1";
+const EXECUTION_EVIDENCE_API_VERSION = "monoatlas.execution/v1";
 
 export function createExecutionEvidence(records = []) {
   return {

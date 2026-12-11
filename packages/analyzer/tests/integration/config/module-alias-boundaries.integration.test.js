@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-module-alias-boundaries
+ * @scenario-id monoatlas-analyzer-config-module-alias-boundaries
  * @targets package:analyzer
  * @scenario checks %s dependencies using the configured resolver
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-module-aliases-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-aliases-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
   name: "module-aliases-fixture", type: "module",

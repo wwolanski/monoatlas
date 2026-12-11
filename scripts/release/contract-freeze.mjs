@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, getHttpRuntimeOptionsDefinition, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry, collectRuleDefinitions } from "@repoatlas/analyzer/registry";
+import { architectureDecisionCatalog, applicationsConfigSchema, architectureConfigSchema, getHttpRuntimeOptionsDefinition, repositoryConfigSchema, repositoryModelCatalog, repositoryModelConfigSchema, resolveRuleApplications, testingSystemCatalog } from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry, collectRuleDefinitions } from "@monoatlas/analyzer/registry";
 import { contractBaselinePath } from "./baseline-paths.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -32,8 +32,8 @@ function manifestProjection(manifest, packageName) {
   const result = Object.fromEntries(manifestFields
     .filter((field) => Object.hasOwn(manifest, field))
     .map((field) => [field, manifest[field]]));
-  if (packageName === "@repoatlas/cli") {
-    result.analyzerDependency = manifest.dependencies?.["@repoatlas/analyzer"] ?? null;
+  if (packageName === "@monoatlas/cli") {
+    result.analyzerDependency = manifest.dependencies?.["@monoatlas/analyzer"] ?? null;
   }
   return result;
 }
@@ -162,8 +162,8 @@ function projectRegistry(registry) {
 export function buildContractSnapshot({ root = repositoryRoot, registry = lintMessageRegistry } = {}) {
   const packages = {};
   for (const [packageName, relativeRoot] of [
-    ["@repoatlas/analyzer", "packages/analyzer"],
-    ["@repoatlas/cli", "packages/cli"],
+    ["@monoatlas/analyzer", "packages/analyzer"],
+    ["@monoatlas/cli", "packages/cli"],
   ]) {
     const manifest = readJson(path.join(root, relativeRoot, "package.json"));
     packages[packageName] = {
@@ -171,9 +171,9 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
       publicFiles: readPublicFiles(root, relativeRoot, manifest),
     };
   }
-  const publicDeclarations = packages["@repoatlas/analyzer"].publicFiles;
+  const publicDeclarations = packages["@monoatlas/analyzer"].publicFiles;
   return stable({
-    format: "repoatlas.contract-freeze/v1",
+    format: "monoatlas.contract-freeze/v1",
     packages,
     catalogs: {
       testingSystem: testingSystemCatalog,
@@ -191,32 +191,32 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
     modelVersions: {
       declaredInPublicTypes: declarationApiVersions(publicDeclarations),
       runtime: {
-        analysis: "repoatlas.analysis/v2",
-        agentContext: "repoatlas.agent-context/v1",
-        analysisComparison: "repoatlas.analysis-comparison/v1",
-        analysisSkip: "repoatlas.analysis-skip/v1",
-        analysisPolicy: "repoatlas.analysis-policy/v1",
-        execution: "repoatlas.execution/v2",
-        ruleInspectionV3: "repoatlas.rule-inspection/v3",
-        cliRuleInspectionV4: "repoatlas.rule-inspection/v4",
-        cliRuleDiscovery: "repoatlas.rule-discovery/v3",
-        cliOutputOverview: "repoatlas.output-overview/v1",
-        cliOutputFile: "repoatlas.output-file/v1",
-        cliOutputPage: "repoatlas.output-page/v1",
-        repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
-        repositoryModel: "repoatlas.repository-model/v1",
-        repositoryDesign: "repoatlas.repository-design/v2",
-        changePlan: "repoatlas.change-plan/v3",
-        planValidation: "repoatlas.plan-validation/v1",
-        workspaceAnalysisScope: "repoatlas.workspace-analysis-scope/v1",
-        architectureOptions: "repoatlas.architecture-options/v1",
-        testingSystem: "repoatlas.testing-system/v1",
-        testingInspection: "repoatlas.testing-inspection/v1",
-        testDiscovery: "repoatlas.test-discovery/v1",
-        testRun: "repoatlas.test-run/v1",
-        testImport: "repoatlas.test-import/v1",
-        testGate: "repoatlas.test-gate/v1",
-        testBridge: "repoatlas.test-bridge/v1",
+        analysis: "monoatlas.analysis/v2",
+        agentContext: "monoatlas.agent-context/v1",
+        analysisComparison: "monoatlas.analysis-comparison/v1",
+        analysisSkip: "monoatlas.analysis-skip/v1",
+        analysisPolicy: "monoatlas.analysis-policy/v1",
+        execution: "monoatlas.execution/v2",
+        ruleInspectionV3: "monoatlas.rule-inspection/v3",
+        cliRuleInspectionV4: "monoatlas.rule-inspection/v4",
+        cliRuleDiscovery: "monoatlas.rule-discovery/v3",
+        cliOutputOverview: "monoatlas.output-overview/v1",
+        cliOutputFile: "monoatlas.output-file/v1",
+        cliOutputPage: "monoatlas.output-page/v1",
+        repositoryPathInspection: "monoatlas.repository-path-inspection/v1",
+        repositoryModel: "monoatlas.repository-model/v1",
+        repositoryDesign: "monoatlas.repository-design/v2",
+        changePlan: "monoatlas.change-plan/v3",
+        planValidation: "monoatlas.plan-validation/v1",
+        workspaceAnalysisScope: "monoatlas.workspace-analysis-scope/v1",
+        architectureOptions: "monoatlas.architecture-options/v1",
+        testingSystem: "monoatlas.testing-system/v1",
+        testingInspection: "monoatlas.testing-inspection/v1",
+        testDiscovery: "monoatlas.test-discovery/v1",
+        testRun: "monoatlas.test-run/v1",
+        testImport: "monoatlas.test-import/v1",
+        testGate: "monoatlas.test-gate/v1",
+        testBridge: "monoatlas.test-bridge/v1",
       },
       architectureCatalog: architectureDecisionCatalog.version,
       repositoryModelCatalog: repositoryModelCatalog.version,

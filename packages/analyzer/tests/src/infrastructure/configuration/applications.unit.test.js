@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
 import { applicationsConfigSchema, clientTestingCatalog, createSeedDesign, createSeedProject, normalizeApplications, resolveClientApplication,
-  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
@@ -31,7 +31,7 @@ describe("identified application boundaries", () => {
     const design = createSeedDesign({ applications, paths: { packages: "packages" } });
     const project = createSeedProject(JSON.parse(JSON.stringify(design)));
     const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file").map((entry) => [entry.path, entry.content]));
-    const config = JSON.parse(files[".repoatlas/config.yaml"]);
+    const config = JSON.parse(files[".monoatlas/config.yaml"]);
     expect(config).not.toHaveProperty("configVersion");
     expect(config).toMatchObject({ catalogVersion: 1,
       workspaces: { storefront: { root: "apps/storefront", manifest: "apps/storefront/package.json" } },
@@ -60,7 +60,7 @@ describe("identified application boundaries", () => {
   });
 
   it("explains derived paths without suggesting overrides and permits absent optional feature test subtrees", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-app-layout-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-app-layout-"));
     try {
       fs.mkdirSync(path.join(root, "apps/storefront/src/features"), { recursive: true });
       fs.mkdirSync(path.join(root, "apps/storefront/src/app"), { recursive: true });
@@ -115,7 +115,7 @@ describe("identified application boundaries", () => {
     { first: { kind: "react-client", root: "first" }, second: { kind: "react-client", root: "second" } },
     { client: { kind: "server", root: "server" } },
     { "invalid/id": { kind: "react-client", root: "client" } },
-    ...[".", "", "../client", "/client", "client/../other", "client//web", ".repoatlas", "node_modules/client"].map((root) => ({ client: { kind: "react-client", root } })),
+    ...[".", "", "../client", "/client", "client/../other", "client//web", ".monoatlas", "node_modules/client"].map((root) => ({ client: { kind: "react-client", root } })),
     { client: { kind: "react-client", root: "client", source: "custom" } },
   ])("rejects unsupported or ambiguous declarations: %j", (value) => {
     expect(() => normalizeApplications(value)).toThrow();

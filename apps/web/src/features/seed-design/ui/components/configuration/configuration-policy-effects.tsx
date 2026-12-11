@@ -15,7 +15,7 @@ import { usePolicyCheckFeedback } from "@web/features/seed-design/ui/hooks/ui-st
 import { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 import { policySelectionChange } from "@web/features/seed-design/ui/model/policy-selection-change.js";
 
-import type { ResolvedPolicyEffect, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ResolvedPolicyEffect, SeedProject } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 

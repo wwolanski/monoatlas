@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-api-migration
+ * @scenario-id monoatlas-cli-api-migration
  * @targets package:cli
  * @scenario plans, validates, previews and applies explicit API file assignments through the CLI
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: plans, validates, previews and applies explicit API file assignments through the CLI
  */
 
@@ -12,17 +12,17 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 const source = (relative) => path.join("client", "src", "features", "orders", "infrastructure", "api", relative);
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-migration-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-api-migration-cli-"));
   roots.push(root);
   seedWorkspace(root, {
     applications: { client: { kind: "react-client", root: "client" } },
@@ -54,7 +54,7 @@ function fixture() {
   rewriteSeededAliases(path.join(root, "client/src"));
   rewriteSeededAliases(path.join(root, "client/tests"));
 
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   // This migration fixture deliberately exercises a legacy colocated test.
   // Model the pre-adoption input explicitly; test-system adoption is a separate
@@ -183,17 +183,17 @@ describe("CLI API migration", () => {
 
     const validated = run(root, "validate-plan", "migration.json");
     expect(validated.status).toBe(0);
-    expect(JSON.parse(validated.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-validation/v1", valid: true });
+    expect(JSON.parse(validated.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-validation/v1", valid: true });
 
     const beforePreview = snapshot(root);
     const preview = run(root, "apply", "migration.json", "--dry-run", "--full");
     expect(preview.status).toBe(0);
-    expect(JSON.parse(preview.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: true });
+    expect(JSON.parse(preview.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-application/v1", ok: true, dryRun: true });
     expect(snapshot(root)).toEqual(beforePreview);
 
     const applied = run(root, "apply", "migration.json", "--full");
     expect(applied.status, applied.stdout).toBe(0);
-    expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
+    expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-application/v1", ok: true, dryRun: false });
     expect(publicBehavior(root).status).toBe(0);
     expect(publicBehavior(root).stdout.trim()).toBe('["order:7","saved:7"]');
     expect(fs.readFileSync(path.join(root, source("read/load.ts")), "utf8")).toContain("@migration/source/features/orders/infrastructure/api/read/order.types.js");
@@ -205,10 +205,10 @@ describe("CLI API migration", () => {
 
     const inspected = run(root, "inspect", "client/src/features/orders/infrastructure/api/read", "--format", "json", "--full");
     expect(inspected.status).toBe(0);
-    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });
+    expect(JSON.parse(inspected.stdout)).toMatchObject({ apiVersion: "monoatlas.repository-path-inspection/v1", status: "declared" });
     const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status).toBe(0);
-    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
+    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
   }, 60000);
 
   it.each(["ambiguous-import", "destination-collision"])("blocks %s without writing", (scenario) => {

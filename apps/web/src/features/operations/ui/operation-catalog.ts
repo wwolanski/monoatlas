@@ -1,7 +1,7 @@
-import type { BrowserOperationCatalog } from "@repoatlas/cli/operations";
+import type { BrowserOperationCatalog } from "@monoatlas/cli/operations";
 
-declare const __REPOATLAS_OPERATION_CATALOG__: BrowserOperationCatalog;
+declare const __MONOATLAS_OPERATION_CATALOG__: BrowserOperationCatalog;
 
-const browserOperationCatalog: BrowserOperationCatalog = __REPOATLAS_OPERATION_CATALOG__;
+const browserOperationCatalog: BrowserOperationCatalog = __MONOATLAS_OPERATION_CATALOG__;
 
 export { browserOperationCatalog };

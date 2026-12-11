@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "files": {
+    "config.yaml": {
+      "tooling": {
+        "paths": {
+          "source": "apps/web/src",
+          "features": "apps/web/src/features",
+          "packages": "packages",
+          "tests": "apps/web/tests",
+          "tsconfig": "apps/web/tsconfig.json"
+        },
+        "testing": {
+          "roots": [
+            {
+              "path": "tests",
+              "ownership": "mirrored"
+            },
+            {
+              "path": "apps/web/tests",
+              "ownership": "mirrored"
+            }
+          ]
+        },
+        "typescript": {
+          "projects": [
+            "apps/web/tsconfig.json",
+            "apps/web/tsconfig.tools.json",
+            "apps/server/tsconfig.json",
+            "packages/analyzer/tsconfig.json",
+            "packages/cli/tsconfig.json",
+            "packages/workspace-routes/tsconfig.json"
+          ],
+          "manifest": [
+            "apps/web/src/**/*.ts",
+            "apps/web/src/**/*.tsx",
+            "apps/web/src/**/*.mts",
+            "apps/web/src/**/*.cts",
+            "apps/web/src/features/**/*.ts",
+            "apps/web/src/features/**/*.tsx",
+            "apps/web/src/features/**/*.mts",
+            "apps/web/src/features/**/*.cts",
+            "apps/web/tests/**/*.ts",
+            "apps/web/tests/**/*.tsx",
+            "apps/web/tests/**/*.mts",
+            "apps/web/tests/**/*.cts",
+            "tests/**/*.ts",
+            "tests/**/*.tsx",
+            "tests/**/*.mts",
+            "tests/**/*.cts",
+            "apps/web/vite.config.ts",
+            "apps/web/playwright.config.ts",
+            "apps/server/src/**/*.ts",
+            "apps/server/tests/**/*.ts",
+            "packages/analyzer/src/**/*.d.ts",
+            "packages/cli/src/**/*.d.ts",
+            "packages/workspace-routes/src/**/*.ts",
+            "packages/workspace-routes/tests/**/*.ts"
+          ],
+          "lintProject": ".monoatlas/tsconfig.eslint.json"
+        },
+        "tools": {
+          "typecheck": {
+            "projects": [
+              "apps/web/tsconfig.json",
+              "apps/web/tsconfig.tools.json",
+              "apps/server/tsconfig.json",
+              "packages/analyzer/tsconfig.json",
+              "packages/cli/tsconfig.json",
+              "packages/workspace-routes/tsconfig.json"
+            ]
+          },
+          "knip": {
+            "directory": null,
+            "project": "auto"
+          }
+        }
+      }
+    },
+    "knip.json": {
+      "workspaces": {
+        "apps/server": {
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "apps/web": {
+          "entry": [
+            "src/app/routes/rules-entry.tsx"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "packages/analyzer": {
+          "entry": [
+            "src/public/index.js",
+            "src/public/architecture.js",
+            "src/public/config.js",
+            "src/public/testing.js",
+            "src/public/core.js",
+            "src/public/eslint.js",
+            "src/public/http.js",
+            "src/public/extension.js",
+            "src/public/providers.js",
+            "src/public/registry-browser.js",
+            "src/public/registry.js",
+            "src/public/workspace.js",
+            "src/public/eslint-config.js"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "packages/cli": {
+          "entry": [
+            "src/run-cli.js",
+            "src/browser-operations.js"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "bin/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        },
+        "packages/workspace-routes": {
+          "entry": [
+            "src/index.ts"
+          ],
+          "project": [
+            "src/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}",
+            "tests/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"
+          ]
+        }
+      }
+    },
+    "tsconfig.eslint.json": {
+      "include": [
+        "../apps/web/src/**/*.ts",
+        "../apps/web/src/**/*.tsx",
+        "../apps/web/src/**/*.mts",
+        "../apps/web/src/**/*.cts",
+        "../apps/web/src/features/**/*.ts",
+        "../apps/web/src/features/**/*.tsx",
+        "../apps/web/src/features/**/*.mts",
+        "../apps/web/src/features/**/*.cts",
+        "../apps/web/tests/**/*.ts",
+        "../apps/web/tests/**/*.tsx",
+        "../apps/web/tests/**/*.mts",
+        "../apps/web/tests/**/*.cts",
+        "../tests/**/*.ts",
+        "../tests/**/*.tsx",
+        "../tests/**/*.mts",
+        "../tests/**/*.cts",
+        "../apps/web/vite.config.ts",
+        "../apps/web/playwright.config.ts",
+        "../apps/server/src/**/*.ts",
+        "../apps/server/tests/**/*.ts",
+        "../packages/analyzer/src/**/*.d.ts",
+        "../packages/cli/src/**/*.d.ts",
+        "../packages/workspace-routes/src/**/*.ts",
+        "../packages/workspace-routes/tests/**/*.ts"
+      ],
+      "extends": "../apps/web/tsconfig.json"
+    }
+  }
+}

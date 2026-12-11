@@ -40,7 +40,7 @@ export function packageBinary(root, packageName, binaryName) {
   return { ...pkg, executable: process.execPath, args: [path.resolve(path.dirname(pkg.manifest), binary)] };
 }
 
-export async function temporaryDirectory(prefix = "repoatlas-test-run-") {
+export async function temporaryDirectory(prefix = "monoatlas-test-run-") {
   return fs.mkdtemp(path.join(os.tmpdir(), prefix));
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { compareRepositoryDesigns, createRepositoryDesign, createServerHttp, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { compareRepositoryDesigns, createRepositoryDesign, createServerHttp, getRepositoryDesignGraphs, readAnalysisReviewReport } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { analyzeWorkspace } from "../../../../src/application/analysis/analyze-workspace.js";
@@ -9,7 +9,7 @@ import { compareAnalysisReports } from "../../../../src/domain/architecture/anal
 
 function report(overrides = {}) {
   return {
-    apiVersion: "repoatlas.analysis/v2",
+    apiVersion: "monoatlas.analysis/v2",
     version: "2.0.0",
     status: "observed",
     ok: true,
@@ -22,7 +22,7 @@ function report(overrides = {}) {
     freshness: { status: "current", fingerprint: "input-a" },
     repository: { packages: [{ id: "contracts", name: "@example/contracts", policy: { allowedDependencies: ["@example/domain"] } }] },
     graph: {
-      apiVersion: "repoatlas.workspace-graph/v1",
+      apiVersion: "monoatlas.workspace-graph/v1",
       status: "observed",
       nodes: [],
       edges: [{ path: "apps/storefront/src/index.ts", specifier: "@example/contracts", kind: "type", runtime: "unknown",
@@ -31,7 +31,7 @@ function report(overrides = {}) {
       errors: [],
       packageContractFacts: { entries: [{ workspaceId: "contracts", key: ".", host: "browser", status: "resolved" }], declarationEntries: [], unknown: [], errors: [] },
     },
-    server: { portsAndAdapters: { apiVersion: "repoatlas.ports-and-adapters/v1", status: "not-run", symbols: [], relations: [], unknown: [] } },
+    server: { portsAndAdapters: { apiVersion: "monoatlas.ports-and-adapters/v1", status: "not-run", symbols: [], relations: [], unknown: [] } },
     ...overrides,
   };
 }
@@ -66,7 +66,7 @@ describe("browser-safe repository review API", () => {
       files: [{ path: "api/src/main.ts", workspaceId: "api", owner }], excluded: [], issues: [] };
     const operations = { fingerprint: vi.fn(() => "stable"), discover: vi.fn(() => inventory),
       discoverProjects: vi.fn(() => ({ projects: [], errors: [] })),
-      observe: vi.fn(() => ({ apiVersion: "repoatlas.workspace-graph/v1", nodes: inventory.nodes,
+      observe: vi.fn(() => ({ apiVersion: "monoatlas.workspace-graph/v1", nodes: inventory.nodes,
         edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [] })),
       evaluate: vi.fn(() => []), runTools: vi.fn(async () => ({ diagnostics: [], errors: [], execution: [] })),
       runClients: vi.fn(async () => ({ diagnostics: [], errors: [], execution: [] })) };
@@ -81,7 +81,7 @@ describe("browser-safe repository review API", () => {
 
     expect(result.validation.status).toBe("valid");
     expect(result.report).toBe(input);
-    expect(result.source).toMatchObject({ apiVersion: "repoatlas.analysis/v2", analyzerVersion: null,
+    expect(result.source).toMatchObject({ apiVersion: "monoatlas.analysis/v2", analyzerVersion: null,
       configFingerprint: "config-a", inputFingerprint: "input-a" });
     expect(result.freshness).toMatchObject({ status: "current", configuration: { status: "current" }, input: { status: "current" } });
     expect(result.graphs.imports.edges[0]).toMatchObject({ kind: "type", runtime: "unknown", status: "unknown" });
@@ -99,7 +99,7 @@ describe("browser-safe repository review API", () => {
     const unrestricted = readAnalysisReviewReport(report({ repository: { packages: [{ id: "contracts", policy: { allowedDependencies: null } }] } }));
     expect(unrestricted.validation.status).toBe("valid");
     expect(unrestricted.graphs.allowedDependencies.declarations[0].status).toBe("unrestricted");
-    const recognized = readAnalysisReviewReport(report({ graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1,
+    const recognized = readAnalysisReviewReport(report({ graph: { apiVersion: "monoatlas.workspace-graph/v1", adapterVersion: 1,
       nodes: [], edges: [], unknown: [], errors: [], packageContractFacts: { entries: [], declarationEntries: [], unknown: [], errors: [] } } }));
     expect(recognized.graphs.imports.status).toBe("observed");
     expect(recognized.graphs.api.status).toBe("observed");
@@ -146,7 +146,7 @@ describe("browser-safe repository review API", () => {
   });
 
   it("reports validation and analysis errors without discarding the source report", () => {
-    const unsupported = { apiVersion: "repoatlas.analysis/v99", freshness: { status: "stale" } };
+    const unsupported = { apiVersion: "monoatlas.analysis/v99", freshness: { status: "stale" } };
     const invalid = readAnalysisReviewReport(unsupported);
     expect(invalid.validation.status).toBe("invalid");
     expect(invalid.validation.issues[0].code).toBe("unsupported-version");
@@ -160,7 +160,7 @@ describe("browser-safe repository review API", () => {
     expect(readAnalysisReviewReport(report({ unknown: {} })).validation.status).toBe("invalid");
     expect(readAnalysisReviewReport(report({ limitations: "unstructured" })).validation.status).toBe("invalid");
     expect(readAnalysisReviewReport(report({ analyzerVersion: {} })).validation.status).toBe("invalid");
-    const malformed = readAnalysisReviewReport({ apiVersion: "repoatlas.analysis/v2", diagnostics: [{ nope: true }], errors: [],
+    const malformed = readAnalysisReviewReport({ apiVersion: "monoatlas.analysis/v2", diagnostics: [{ nope: true }], errors: [],
       configuration: { fingerprint: "x" }, graph: { edges: [] } });
     expect(malformed.validation.issues.map(({ code }) => code)).toEqual(expect.arrayContaining([
       "invalid-diagnostic", "invalid-graph-field",
@@ -171,27 +171,27 @@ describe("browser-safe repository review API", () => {
 
   it("compares findings, policy, dependencies, declared package entries, and verification evidence", () => {
     const before = report({
-      policy: { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls: [
+      policy: { apiVersion: "monoatlas.analysis-policy/v1", status: "observed", controls: [
         { scope: { kind: "application", id: "storefront" }, ruleId: "RULE-A", enabled: true, severity: "error", exceptions: [] },
       ] },
       diagnostics: [{ ruleId: "RULE-A", message: "Use the public entry.", severity: "error",
         location: { file: "apps/storefront/src/index.ts", line: 2 }, evidence: { specifier: "@example/contracts/private" } }],
-      graph: { apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [
+      graph: { apiVersion: "monoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [
         { path: "apps/storefront/src/index.ts", line: 2, specifier: "@example/contracts/private", kind: "value", status: "resolved", fromWorkspaceId: "storefront", toWorkspaceId: "contracts",
           fromOwner: { kind: "application", applicationId: "storefront" }, toOwner: { kind: "package", packageId: "contracts" } },
       ], unknown: [], errors: [], packageContractFacts: { entries: [{ workspaceId: "contracts", key: ".", host: "browser", status: "resolved" }], declarationEntries: [], unknown: [], errors: [] } },
-      execution: { records: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "completed",
+      execution: { records: [{ executor: { provider: "monoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "completed",
         scope: { kind: "paths", paths: ["apps/storefront/src/index.ts"], coverage: "observed" } }] },
     });
     const after = report({
       configuration: { fingerprint: "config-b" },
-      policy: { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls: [
+      policy: { apiVersion: "monoatlas.analysis-policy/v1", status: "observed", controls: [
         { scope: { kind: "application", id: "storefront" }, ruleId: "RULE-A", enabled: false, severity: "error", exceptions: [] },
       ] },
       diagnostics: [],
-      graph: { apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [], unknown: [], errors: [],
+      graph: { apiVersion: "monoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [], unknown: [], errors: [],
         packageContractFacts: { entries: [], declarationEntries: [], unknown: [], errors: [] } },
-      execution: { records: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "disabled",
+      execution: { records: [{ executor: { provider: "monoatlas", rule: "workspace-graph" }, ruleId: "RULE-A", status: "disabled",
         scope: { kind: "paths", paths: ["apps/storefront/src/index.ts"], coverage: "unknown" } }] },
     });
     const comparison = compareAnalysisReports(before, after);
@@ -241,8 +241,8 @@ describe("browser-safe repository review API", () => {
   });
 
   it("ignores line and column movement in findings and imports while matching execution by its actual scope", () => {
-    const coverage = (description) => ({ apiVersion: "repoatlas.workspace-coverage/v1", repoWide: true,
-      repositoryExecutors: [{ executor: { provider: "repoatlas", rule: "workspace-graph" }, ruleId: "DEPS-003", owner: "repository",
+    const coverage = (description) => ({ apiVersion: "monoatlas.workspace-coverage/v1", repoWide: true,
+      repositoryExecutors: [{ executor: { provider: "monoatlas", rule: "workspace-graph" }, ruleId: "DEPS-003", owner: "repository",
         status: "completed", scope: { kind: "paths", paths: ["src/module.ts"], exceptions: [], coverage: "observed", description } }],
       owners: [{ owner: { kind: "application", applicationId: "storefront" }, workspaceId: "storefront", selected: true, status: "selected",
         declared: ["src/module.ts"], records: [] }], excluded: [], description: `Coverage narrative ${description}` });
@@ -251,15 +251,15 @@ describe("browser-safe repository review API", () => {
     const edge = (line) => ({ path: "src/module.ts", line, column: 1, specifier: "@example/contracts", kind: "type", status: "resolved",
       fromWorkspaceId: "storefront", toWorkspaceId: "contracts", fromOwner: { kind: "application", applicationId: "storefront" },
       toOwner: { kind: "package", packageId: "contracts" } });
-    const execution = (description) => ({ executor: { provider: "repoatlas", integration: "native", rule: "workspace-graph" },
+    const execution = (description) => ({ executor: { provider: "monoatlas", integration: "native", rule: "workspace-graph" },
       ruleId: "DEPS-003", owner: { kind: "application", applicationId: "storefront" }, status: "completed",
       scope: { kind: "paths", paths: ["src/module.ts"], exceptions: [], coverage: "observed", description } });
     const common = { command: "check", scope: { full: true }, freshness: { status: "current", fingerprint: "input" } };
     const before = report({ ...common, diagnostics: [diagnostic(4)], coverage: coverage("0 finding(s) emitted"),
-      graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(4)], unknown: [], errors: [] },
+      graph: { apiVersion: "monoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(4)], unknown: [], errors: [] },
       execution: { records: [execution("0 finding(s) emitted")] } });
     const after = report({ ...common, diagnostics: [diagnostic(9)], coverage: coverage("2 finding(s) emitted"),
-      graph: { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(9)], unknown: [], errors: [] },
+      graph: { apiVersion: "monoatlas.workspace-graph/v1", adapterVersion: 1, status: "observed", nodes: [], edges: [edge(9)], unknown: [], errors: [] },
       execution: { records: [execution("2 finding(s) emitted")] } });
 
     const comparison = compareAnalysisReports(before, after);
@@ -277,7 +277,7 @@ describe("browser-safe repository review API", () => {
     const comparison = compareAnalysisReports("{", report());
     expect(comparison.status).toBe("invalid");
     expect(comparison.validation.before[0].code).toBe("invalid-json");
-    const malformedPolicy = readAnalysisReviewReport(report({ policy: { apiVersion: "repoatlas.analysis-policy/v1", controls: [{ ruleId: "RULE-A" }] } }));
+    const malformedPolicy = readAnalysisReviewReport(report({ policy: { apiVersion: "monoatlas.analysis-policy/v1", controls: [{ ruleId: "RULE-A" }] } }));
     expect(malformedPolicy.validation.issues.map(({ code }) => code)).toContain("invalid-policy-control");
     const malformedExecution = readAnalysisReviewReport(report({ execution: { records: [null] } }));
     expect(malformedExecution.validation.issues.map(({ code }) => code)).toContain("invalid-execution-record");
@@ -420,7 +420,7 @@ describe("browser-safe repository review API", () => {
     const edge = { path: "apps/storefront/src/index.ts", specifier: "@example/contracts", kind: "value", runtime: "value",
       status: "resolved", fromWorkspaceId: "storefront", toWorkspaceId: "contracts" };
     const reportFor = (fingerprint) => report({ configuration: { fingerprint }, graph: {
-      apiVersion: "repoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [edge], unknown: [], errors: [],
+      apiVersion: "monoatlas.workspace-graph/v1", status: "observed", nodes: [], edges: [edge], unknown: [], errors: [],
     } });
     const rootChange = compareRepositoryDesigns(before, after, {
       beforeReport: reportFor(resolveRepositoryModel(before).fingerprint), afterReport: reportFor(afterModel.fingerprint),

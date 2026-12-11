@@ -9,11 +9,11 @@ import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-acceptance-"));
 const installer = path.join(scratch, "installer");
 const appRoot = path.join(scratch, "generated-app");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const localCli = path.join(repository, "packages/cli/bin/matlas.js");
 const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 let passed = false;
 
@@ -49,7 +49,7 @@ function check(directory, cli, projection, { additionalParticipantFiles = [] } =
     env: { ...process.env, CI: "1", NO_COLOR: "1" },
   });
   if (result.error) throw result.error;
-  assert.ok(result.status === 0 || result.status === 1, `RepoAtlas check exited ${result.status}\n${result.stderr}`);
+  assert.ok(result.status === 0 || result.status === 1, `MonoAtlas check exited ${result.status}\n${result.stderr}`);
   const report = JSON.parse(result.stdout);
   assertSeedProviderOutcome(report, { root: directory, projections: [projection], additionalParticipantFiles });
 }
@@ -104,14 +104,14 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
 
   const installedModules = path.join(installer, "node_modules");
   const installerRequire = createRequire(path.join(installer, "package.json"));
   const { parse: parseYaml } = await import(pathToFileURL(path.join(installedModules, "yaml/dist/index.js")).href);
-  const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const installedCli = path.join(installedModules, "@monoatlas/cli/bin/matlas.js");
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    installerRequire.resolve("@monoatlas/analyzer/architecture")).href);
 
   const lifecycleRoot = path.join(scratch, "installed-cli-lifecycle");
   fs.mkdirSync(lifecycleRoot, { recursive: true });
@@ -119,7 +119,7 @@ try {
   const lifecycleDesign = createInstalledSeedDesign({ runtime: "react-vite", featureNames: ["orders"] });
   write(lifecycleRoot, "design.json", `${JSON.stringify(lifecycleDesign, null, 2)}\n`);
   run(process.execPath, [installedCli, "seed", "--design", "design.json", "--format", "json"], lifecycleRoot);
-  const configPath = path.join(lifecycleRoot, ".repoatlas/config.yaml");
+  const configPath = path.join(lifecycleRoot, ".monoatlas/config.yaml");
   const featureConfigBefore = parseYaml(fs.readFileSync(configPath, "utf8")).applications?.client?.architecture?.features;
   const optionsOutput = run(process.execPath, [installedCli, "options", "client/src/app/state", "--format", "json", "--full"], lifecycleRoot);
   assert.match(optionsOutput, /global-state-engine/);
@@ -219,10 +219,10 @@ test("repository state is shared above feature views and resets on remount", asy
   check(appRoot, installedCli, project.entries, {
     additionalParticipantFiles: [`${testRoot}/global-state.e2e.test.ts`],
   });
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"], appRoot);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, "zustand@5.0.15"], installer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs, "zustand@5.0.15"], installer);
 
   const variants = [
     ["react-directory", { "global-state-selectors": "directory" }],
@@ -246,8 +246,8 @@ test("repository state is shared above feature views and resets on remount", asy
     if (name === "zustand-colocated-hooks" || name === "zustand-directory-direct") {
       write(variantRoot, `${variantProject.design.paths.tests}/e2e/global-state.e2e.test.ts`,
         fs.readFileSync(path.join(appRoot, `${testRoot}/global-state.e2e.test.ts`), "utf8"));
-      run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], variantRoot);
-      run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], variantRoot);
+      run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"], variantRoot);
+      run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"], variantRoot);
     }
   }
   const mixedComposition = createSeedProject(createInstalledSeedDesign({

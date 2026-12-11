@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
 import { ReferenceRows } from "@web/features/architecture-explorer/ui/components/tree/reference-rows.js";
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 const exampleSet = "product-filters";
 const example = catalog.examples[exampleSet];

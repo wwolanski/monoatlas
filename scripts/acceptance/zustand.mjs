@@ -10,11 +10,11 @@ import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs"
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-acceptance-"));
 const installer = path.join(scratch, "installer");
 const appRoot = path.join(scratch, "generated-app");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const localCli = path.join(repository, "packages/cli/bin/matlas.js");
 const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 let passed = false;
 
@@ -59,7 +59,7 @@ function check(directory, cli, projection, { additionalParticipantFiles = [] } =
   });
   if (execution.error) throw execution.error;
   assert.ok(execution.status === 0 || execution.status === 1,
-    `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
+    `MonoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
   assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles });
 }
@@ -94,12 +94,12 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
   const installedModules = path.join(installer, "node_modules");
-  const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const installedCli = path.join(installedModules, "@monoatlas/cli/bin/matlas.js");
   const installerRequire = createRequire(path.join(installer, "package.json"));
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    installerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = sources(project);
   const dependencies = JSON.parse(files["client/package.json"]).dependencies;
@@ -120,8 +120,8 @@ try {
   }
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli, project.entries);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS installed Zustand application/UI state and Query examples build, check, and retain the greeting behavior");
 
   write(appRoot, "client/tests/e2e/cart-order-examples.e2e.test.ts", `/*
@@ -157,7 +157,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
   await expect(cart.getByRole("listitem")).toHaveCount(0);
 });
 `);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/cart-order-examples.e2e.test.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1", "tests/e2e/cart-order-examples.e2e.test.ts"], appRoot);
   console.log("PASS selected cart and order-draft scenarios run through scenario-specific example source");
 
   const featureNames = [];
@@ -232,7 +232,7 @@ test("selected cart and order-draft examples expose their scenario actions", asy
       decisions: { "state-engine": engine, "ui-state-engine": engine },
     }, null, 2));
     const command = (args) => JSON.parse(run(process.execPath, [installedCli, ...args, "--format", "json", "--full"], noDemoRoot));
-    const configPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
+    const configPath = path.join(noDemoRoot, ".monoatlas/config.yaml");
     const configBefore = fs.readFileSync(configPath, "utf8");
     const manifestBefore = fs.readFileSync(manifestPath, "utf8");
     const plan = command(["plan", "configure-state.request.json", "--save", `configure-${engine}.plan.json`]);
@@ -334,7 +334,7 @@ function App(): ReactElement {
   return createElement(StrictMode, null,
     createElement(ApplicationProviders, null,
       createElement("main", null,
-        createElement("h1", null, "Your RepoAtlas project"),
+        createElement("h1", null, "Your MonoAtlas project"),
         createElement("button", { type: "button", "data-testid": "remount-first", onClick: () => setFirstMount((value) => value + 1) }, "Remount first feature"),
         createElement(FeatureInstance, { id: "instance-a", scopeKey: String(firstMount) }),
         createElement(FeatureInstance, { id: "instance-b", scopeKey: "second" }),
@@ -427,10 +427,10 @@ test("Zustand stores isolate mounted instances, reset/remount independently, and
       "client/tests/e2e/zustand-runtime.e2e.test.ts",
     ],
   });
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/zustand-runtime.e2e.test.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1", "tests/e2e/zustand-runtime.e2e.test.ts"], appRoot);
   console.log("PASS browser instance isolation, independent reset/remount, stable actions, provider errors, and Query cache/draft separation");
   passed = true;
 } finally {
-  if (passed && process.env.REPOATLAS_KEEP_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  if (passed && process.env.MONOATLAS_KEEP_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
   else console.log(`Acceptance workspace retained at ${scratch}`);
 }

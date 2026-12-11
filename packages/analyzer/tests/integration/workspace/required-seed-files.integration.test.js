@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-required-seed-files
+ * @scenario-id monoatlas-analyzer-workspace-required-seed-files
  * @targets package:analyzer
  * @scenario generates exact required files only within selected parents and the checker enforces the same contract
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -41,7 +41,7 @@ it("generates exact required files only within selected parents and the checker 
   });
   const { seedWorkspace } = await import("#src/composition/seed-workspace.js");
   const { checkReferenceStructure } = await import("#src/infrastructure/repository/checks/reference-structure.js");
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-required-seed-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client", root: "client" } };
   const options = { applications, featureNames: ["example"] };

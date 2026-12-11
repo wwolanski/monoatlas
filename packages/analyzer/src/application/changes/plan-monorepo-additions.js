@@ -5,11 +5,11 @@ import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
 import { normalizeServerSeedDesign } from "#src/domain/architecture/server-seed.js";
 
-const configPath = ".repoatlas/config.yaml";
+const configPath = ".monoatlas/config.yaml";
 const packageNamePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
 const applicationIdPattern = /^[a-z][a-z0-9-]*$/;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
-const defaultPackageName = (applicationId) => `@repoatlas/${applicationId}`;
+const defaultPackageName = (applicationId) => `@monoatlas/${applicationId}`;
 
 function closedRecord(value, label, keys) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -157,7 +157,7 @@ function addServerWorkspaceIntegration(context, operations, design, name, genera
   const knipPath = context.target.tooling.tools.knip?.config;
   const generatedWorkspace = generatedKnip?.workspaces?.[design.root];
   if (typeof knipPath !== "string" || !generatedWorkspace) {
-    context.task("configure-server-knip", typeof knipPath === "string" ? knipPath : ".repoatlas/knip.json",
+    context.task("configure-server-knip", typeof knipPath === "string" ? knipPath : ".monoatlas/knip.json",
       "Add the server bootstrap, tests and source files to the repository Knip workspace configuration.");
     return;
   }
@@ -219,12 +219,12 @@ function planServer(context, change, operations) {
   if (typeof operations.createServerSeedProject !== "function") throw new TypeError("add-server requires the server seed project renderer.");
   const project = operations.createServerSeedProject(design);
   const configEntry = project.entries.find((entry) => entry.path === configPath && entry.kind === "file");
-  const knipEntry = project.entries.find((entry) => entry.path === ".repoatlas/knip.json" && entry.kind === "file");
+  const knipEntry = project.entries.find((entry) => entry.path === ".monoatlas/knip.json" && entry.kind === "file");
   if (!configEntry || !knipEntry) throw new TypeError("The server seed renderer must include its complete config and Knip workspace declarations.");
   const generatedConfig = readRepositoryConfiguration(jsonObject(configEntry.content, configPath));
   const generatedApplication = generatedConfig.applications[design.applicationId];
   if (!generatedApplication) throw new TypeError("The server seed renderer must declare the requested application.");
-  const generatedKnip = jsonObject(knipEntry.content, ".repoatlas/knip.json");
+  const generatedKnip = jsonObject(knipEntry.content, ".monoatlas/knip.json");
   checkServerCollisions(context, design, name);
   const rootState = context.observe(design.root);
   if (rootState.kind !== "missing") {
@@ -256,7 +256,7 @@ function planServer(context, change, operations) {
       if (entry.path === design.root || entry.path.startsWith(`${design.root}/`)) context.mkdir(entry.path);
       continue;
     }
-    if (entry.kind !== "file" || entry.path === "package.json" || entry.path === configPath || entry.path === ".repoatlas/knip.json") continue;
+    if (entry.kind !== "file" || entry.path === "package.json" || entry.path === configPath || entry.path === ".monoatlas/knip.json") continue;
     let contents = entry.content.replaceAll(oldName, name);
     if (entry.path === `${design.root}/package.json`) {
       const manifest = jsonObject(contents, entry.path);
@@ -314,7 +314,7 @@ function planModule(context, change, operations) {
     });
   }
   const design = normalizeServerSeedDesign({
-    apiVersion: "repoatlas.server-seed-design/v1",
+    apiVersion: "monoatlas.server-seed-design/v1",
     applicationId: change.application,
     root: workspace.root === "." ? "server" : workspace.root,
     units: [change.unit],

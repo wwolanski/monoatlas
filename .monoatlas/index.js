@@ -1,4 +1,4 @@
-import { defineRepoExtension } from "@repoatlas/analyzer/extension";
+import { defineRepoExtension } from "@monoatlas/analyzer/extension";
 import globals from "globals";
 
 import { architectureChecks, architectureRegistry } from "./rules/architecture/checks.js";

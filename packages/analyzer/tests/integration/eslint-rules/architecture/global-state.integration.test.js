@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-global-state
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-global-state
  * @targets package:analyzer
  * @scenario accepts named global selectors and store creation with a custom source root
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -21,7 +21,7 @@ import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-
 import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-state-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 function file(name, code) {
   const target = path.join(root, name);
@@ -51,7 +51,7 @@ function lint(code, filename = "client/app/hooks/global-state/use-value.ts", dec
     files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { state: { rules: { ...accessRules, ...engineRules, ...selectors, library, selected } } },
     rules: Object.fromEntries([...Object.keys(accessRules), ...Object.keys(engineRules), ...Object.keys(selectors), "library", "selected"].map((name) => [`state/${name}`, "error"])),
-    settings: { repoatlas: settings },
+    settings: { monoatlas: settings },
   }], { filename: target }).map((message) => {
     const accessIds = new Map([["state-006", "owner"], ["boundary-032", "reverse"], ["state-007", "binding"], ["state-008", "runtime"], ["state-009", "write"], ["state-010", "selector"]]);
     const suffix = message.ruleId?.match(/state\/(state-\d+|boundary-\d+)$/)?.[1];

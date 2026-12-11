@@ -16,7 +16,7 @@ import { runTestingSystemVitestQuality } from "#src/infrastructure/eslint/testin
 const roots = [];
 
 async function run(source, rules = {}, { filename = "packages/example/tests/src/unit.test.js", language = "javascript", testing = {}, standalone = false, files = {}, root: existingRoot = null } = {}) {
-  const root = existingRoot ?? await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-vitest-quality-"));
+  const root = existingRoot ?? await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-vitest-quality-"));
   if (!existingRoot) roots.push(root);
   const absolute = path.join(root, filename);
   await fs.mkdir(path.dirname(absolute), { recursive: true });
@@ -111,7 +111,7 @@ describe("testing-system Vitest ESLint adapter", () => {
       it("uses the imported helper", () => { checkRegistry(); });
     `;
     const helperPath = "packages/example/tests/src/support/registry-helper.js";
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-vitest-helper-refresh-"));
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-vitest-helper-refresh-"));
     roots.push(root);
     const valid = await run(source, {}, { root, filename, files: { [helperPath]: `
       import { expect } from "vitest";

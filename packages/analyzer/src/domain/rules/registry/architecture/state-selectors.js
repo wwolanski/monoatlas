@@ -35,7 +35,7 @@ export const selectorRuntimeDependencies = defineMessage({
   capability: "architecture.state.selectors.runtime",
   certainty: "deterministic",
   tags: ["architecture", "state", "selectors"],
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-runtime-dependencies", messageIds: ["runtime"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-runtime-dependencies", messageIds: ["runtime"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" }],
 });
 
 export const selectorExternalEffects = defineMessage({
@@ -56,8 +56,8 @@ export const selectorExternalEffects = defineMessage({
   certainty: "deterministic",
   tags: ["architecture", "state", "selectors"],
   executors: [
-    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
-    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
   ],
 });
 
@@ -79,7 +79,7 @@ export const selectorInputMutation = defineMessage({
   certainty: "deterministic",
   tags: ["architecture", "state", "selectors"],
   executors: [
-    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
-    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
   ],
 });

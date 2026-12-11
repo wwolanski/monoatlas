@@ -15,7 +15,7 @@ export const passThrough = defineMessage({
   fix: 'Re-export "{{symbol}}" directly from its actual owner in the module root public API, or make the intermediate layer a genuine owner by adding the behavior or composition that belongs there.',
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-pass-through-public-api",
       file: "src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js",

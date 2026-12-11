@@ -119,7 +119,7 @@ function sourceRepresentatives(group, targetOwner) {
 
 /** Project potential imports for one source folder; this is not a lint result. */
 export function getArchitectureImportProjection(model, sourcePath) {
-  if (model?.apiVersion !== "repoatlas.import-model/v1") throw new TypeError("Expected repoatlas.import-model/v1.");
+  if (model?.apiVersion !== "monoatlas.import-model/v1") throw new TypeError("Expected monoatlas.import-model/v1.");
   const source = model.nodes.find((node) => node.path === sourcePath);
   const available = model.sources.includes(sourcePath) && Boolean(source?.sourceContexts.length);
   const evaluate = createImportBoundaryEvaluator({ version: 1, policies: model.policies });
@@ -147,5 +147,5 @@ export function getArchitectureImportProjection(model, sourcePath) {
     const results = node.targetContexts.map((to) => evaluateTarget(to, node.path));
     return { path: node.path, ...summarize(results) };
   });
-  return { apiVersion: "repoatlas.import-projection/v1", sourcePath, available, targets, limitations: [...limitations] };
+  return { apiVersion: "monoatlas.import-projection/v1", sourcePath, available, targets, limitations: [...limitations] };
 }

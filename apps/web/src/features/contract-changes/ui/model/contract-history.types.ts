@@ -1,4 +1,4 @@
-import type { ArchitectureChangeComparison, ArchitecturePolicyModel, PolicyEffectComparisonEntry } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitecturePolicyModel, PolicyEffectComparisonEntry } from "@monoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
 
 export interface ContractHistoryEntry {

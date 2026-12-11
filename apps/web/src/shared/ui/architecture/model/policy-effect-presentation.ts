@@ -1,6 +1,6 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 
-import type { PolicyEffectInstance } from "@repoatlas/analyzer/architecture";
+import type { PolicyEffectInstance } from "@monoatlas/analyzer/architecture";
 
 type PolicyEffectOrigin = PolicyEffectInstance["origins"][number];
 

@@ -1,5 +1,5 @@
+import { getArchitectureImportProjection, getArchitecturePolicyProjection, resolveArchitecturePolicyModel, resolveArchitectureImportModel } from "@monoatlas/analyzer/architecture";
 import { IconButton, Tooltip } from "@radix-ui/themes";
-import { getArchitectureImportProjection, getArchitecturePolicyProjection, resolveArchitecturePolicyModel, resolveArchitectureImportModel } from "@repoatlas/analyzer/architecture";
 import { ChevronsDownUp, ChevronsUpDown, FolderTree } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 
@@ -32,7 +32,7 @@ import {
   selectTreeSource,
 } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 
-import type { SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+import type { SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 
 function ProjectEntryInspector({ entry, icon }: { entry: SeedProjectEntry; icon?: ReactNode }): ReactElement {
   return <div className={cx("project-entry-inspector")}><div className={cx("node-identity")}><div className={cx("node-heading")}>{icon && <span className={cx("node-avatar", "role-gray")}>{icon}</span>}<div><h3>{entry.path.split("/").at(-1)}</h3><span className={cx("muted")}>{entry.contentKind} · {entry.kind}</span></div></div><code className={cx("node-path")} data-testid="node-path">{entry.path}</code><p className={cx("node-description")}>{entry.description}</p>{entry.templateId && <p className={cx("field-hint")}>Template {entry.templateId}@{entry.templateVersion}</p>}</div>{entry.content !== undefined && <section className={cx("inspector-content-preview")} data-testid="seed-content-preview"><h3>Full file content</h3><pre><code>{entry.content}</code></pre></section>}</div>;

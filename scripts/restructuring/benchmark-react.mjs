@@ -13,10 +13,10 @@ const milliseconds = (value) => Math.round(value * 100) / 100;
 const sampleHelper = `import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 const started = performance.now();
-const { runRepoAtlas } = await import("@repoatlas/cli");
+const { runMonoAtlas } = await import("@monoatlas/cli");
 const imported = performance.now();
 let output = "";
-const result = await runRepoAtlas({ argv: ["check", "--format=json", "--full"], write: (value) => { output = value; } });
+const result = await runMonoAtlas({ argv: ["check", "--format=json", "--full"], write: (value) => { output = value; } });
 const completed = performance.now();
 const report = JSON.parse(output);
 if (!result.ok || report.errors.length || report.diagnostics.length) {
@@ -79,30 +79,30 @@ function checkSample(samplePath, root) {
 }
 
 async function benchmark(runs, keep) {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-m6-react-benchmark-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-m6-react-benchmark-"));
   const consumer = path.join(scratch, "consumer");
   fs.mkdirSync(consumer);
   let passed = false;
   try {
     run("git", ["init", "--quiet"], consumer);
-    run(process.execPath, [path.join(repository, "packages/cli/bin/repoatlas.js"), "seed", "--feature", "orders"], consumer);
+    run(process.execPath, [path.join(repository, "packages/cli/bin/matlas.js"), "seed", "--feature", "orders"], consumer);
     const tarballs = ["analyzer", "cli"].map((name) => {
       const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
       return path.join(scratch, packed[0].filename);
     });
     run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-      ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], consumer, 300_000);
-    const samplePath = path.join(consumer, "node_modules/.cache/repoatlas-m6-check-sample.mjs");
+      ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], consumer, 300_000);
+    const samplePath = path.join(consumer, "node_modules/.cache/monoatlas-m6-check-sample.mjs");
     fs.mkdirSync(path.dirname(samplePath), { recursive: true });
     fs.writeFileSync(samplePath, sampleHelper);
-    const analyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/analyzer/package.json"), "utf8"));
-    const cliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8"));
+    const analyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/analyzer/package.json"), "utf8"));
+    const cliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8"));
     const fixture = treeDigest(consumer);
     const samples = [];
     for (let index = 0; index < runs; index += 1) samples.push(checkSample(samplePath, consumer));
     passed = true;
     return {
-      apiVersion: "repoatlas.m6-react-performance/v1",
+      apiVersion: "monoatlas.m6-react-performance/v1",
       sourceRevision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim(),
       node: process.version,
       npm: execFileSync(npm, ["--version"], { cwd: consumer, encoding: "utf8" }).trim(),
@@ -114,7 +114,7 @@ async function benchmark(runs, keep) {
       fixture,
       methodology: {
         consumer: "Generated React Vite orders seed; analyzer and CLI are independently npm-packed and installed into a temporary consumer with its declared dependencies.",
-        process: "One fresh Node helper process per full check imports the independently installed @repoatlas/cli and calls its public runRepoAtlas API with check. The helper CWD is the consumer; the bin shim and Node process startup are excluded. Package installation and seed generation are outside timed samples.",
+        process: "One fresh Node helper process per full check imports the independently installed @monoatlas/cli and calls its public runMonoAtlas API with check. The helper CWD is the consumer; the bin shim and Node process startup are excluded. Package installation and seed generation are outside timed samples.",
         timing: "totalMs includes analyzer/CLI imports, filesystem inspection, configured checks and child workers inside one fresh Node process. Node process startup is excluded. OS filesystem caches are not flushed; importMs and checkMs split totalMs.",
         memory: "rssMiB is the sample helper process RSS after the check; peakRssMiB is that same process maximum RSS. Worker subprocess memory is not summed.",
         outcome: "Every sample must return ok=true with empty errors and diagnostics. outcomeSha256 fingerprints the stable status, diagnostics/errors counts and executor/status records.",
@@ -123,7 +123,7 @@ async function benchmark(runs, keep) {
       statistics: summarize(samples),
     };
   } finally {
-    if (keep || process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
+    if (keep || process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
       console.log(`React benchmark consumer retained at ${consumer}`);
     } else fs.rmSync(scratch, { recursive: true, force: true });
   }

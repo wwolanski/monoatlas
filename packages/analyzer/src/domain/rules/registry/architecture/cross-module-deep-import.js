@@ -38,7 +38,7 @@ export const crossModuleDeepImport = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/public-entrypoint-only",
       file: "src/infrastructure/eslint/rules/architecture/public-entrypoint-only.js",

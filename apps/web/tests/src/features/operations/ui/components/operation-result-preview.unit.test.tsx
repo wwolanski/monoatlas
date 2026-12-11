@@ -21,7 +21,7 @@ describe("operation result browser", () => {
   });
 
   it("leaves text and incomplete JSON to the raw output view", () => {
-    const { rerender } = render(<OperationResultPreview stdout="RepoAtlas help" truncated={false} />);
+    const { rerender } = render(<OperationResultPreview stdout="MonoAtlas help" truncated={false} />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();
     rerender(<OperationResultPreview stdout='{"message":"fragment"}' truncated />);
     expect(screen.queryByRole("region")).not.toBeInTheDocument();

@@ -108,12 +108,12 @@ export function resolvePolicyModel(catalog, { references = [], nodes } = {}) {
     }
   }
   return {
-    apiVersion: "repoatlas.policy-model/v1", status: references.length ? "ready" : "no-profile",
+    apiVersion: "monoatlas.policy-model/v1", status: references.length ? "ready" : "no-profile",
     effects, boundaries: [...boundaries.values()].sort((a, b) => a.path.localeCompare(b.path)),
     nodes: [...visible.values()].sort((a, b) => a.path.localeCompare(b.path)),
   };
 }
 
 export function assertPolicyModel(model) {
-  if (model?.apiVersion !== "repoatlas.policy-model/v1") throw new TypeError("Expected repoatlas.policy-model/v1.");
+  if (model?.apiVersion !== "monoatlas.policy-model/v1") throw new TypeError("Expected monoatlas.policy-model/v1.");
 }

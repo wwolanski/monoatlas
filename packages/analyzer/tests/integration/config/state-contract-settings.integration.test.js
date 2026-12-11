@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-state-contract-settings
+ * @scenario-id monoatlas-analyzer-config-state-contract-settings
  * @targets package:analyzer
  * @scenario reuses the owner reference across independent files without borrowing another owner's policy
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -21,7 +21,7 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-contract-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contract-"));
   roots.push(root);
   return { root, paths: { source: "client", features: "client/features" }, resolverContext: createResolverContext(),
     architecture: { features: { orders: { decisions: { "ui-local-state": "components-and-hooks" } } } } };

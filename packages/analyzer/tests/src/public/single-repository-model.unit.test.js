@@ -6,7 +6,7 @@ import { authorRepositoryConfiguration, createSeedDesign, createSeedProject, cre
 import { resolveRepositoryConfig } from "../../../src/public/config.js";
 
 const seedConfig = () => JSON.parse(createSeedProject(createSeedDesign()).entries
-  .find((entry) => entry.path === ".repoatlas/config.yaml").content);
+  .find((entry) => entry.path === ".monoatlas/config.yaml").content);
 const addTestingOwner = (config, { owner, root }) => {
   const existing = config.testingSystem.owners.find(({ owner: id }) => id.startsWith("application:"));
   const ownerDeclaration = { ...structuredClone(existing), owner, sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null };

@@ -21,8 +21,8 @@ import { getSeedExampleAvailability, selectActiveSeedSelection } from "#src/doma
  */
 
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
-const seedDesignVersion = "repoatlas.seed-design/v2";
-const historicalSeedDesignVersion = "repoatlas.seed-design/v1";
+const seedDesignVersion = "monoatlas.seed-design/v2";
+const historicalSeedDesignVersion = "monoatlas.seed-design/v1";
 const isAuthoredReactArchitecture = (value) => value !== null && typeof value === "object" && !Array.isArray(value) &&
   value.profile === "feature-layered" && Object.hasOwn(value, "version") && Object.hasOwn(value, "blueprint") &&
   Object.hasOwn(value, "layers") && Object.hasOwn(value, "extensions") && Object.hasOwn(value, "decisions") &&
@@ -122,7 +122,7 @@ function seedOptions(input, getSeedCatalogFingerprint) {
       featureNames: input.featureNames, selection: input.selection, runtime: input.runtime };
   }
   if (input.apiVersion !== seedDesignVersion) throw new TypeError(`Expected ${seedDesignVersion}. Export a new seed design.`);
-  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
+  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed MonoAtlas version.");
   const issues = validateDeclarations(ownerArchitectureSchemas["react-client"], input.architecture);
   if (issues.length) throw new TypeError(`Invalid seed architecture ${issues[0].field}: ${issues[0].message}`);
   return { architecture: input.architecture, applications: input.applications, paths: { packages: input.paths?.packages },
@@ -137,7 +137,7 @@ function seedOptions(input, getSeedCatalogFingerprint) {
 export function createSeedProject(input, operations, { compose = true, connectedInventory = false, allowEmptyFeatures = false } = {}) {
   const { getSeedCatalogFingerprint, createSeedRuntime, createSeedTooling, composeRepositorySeed } = operations;
   const options = seedOptions(input, getSeedCatalogFingerprint);
-  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed RepoAtlas version.");
+  if (input.catalogFingerprint !== getSeedCatalogFingerprint()) throw new TypeError("Seed catalog/templates changed. Export a design using the installed MonoAtlas version.");
   const design = createSeedDesign(options, operations);
   if (design.architecture.decisions.transport) {
     throw new TypeError("The standalone React seed renderer does not implement application transport. Use a repository or system design with an API owner.");
@@ -155,9 +155,9 @@ export function createSeedProject(input, operations, { compose = true, connected
   const declared = new Map(source.references.flatMap((reference) => reference.nodes).map((node) => [node.path, node]));
   const technicalNode = (name, kind) => ({
     path: name, nodeId: `tooling.${name}`, owner: "repository", kind, contentKind: "structural",
-    technical: true, role: "tooling", description: "RepoAtlas configuration or tooling for this project.",
+    technical: true, role: "tooling", description: "MonoAtlas configuration or tooling for this project.",
     presence: "optional", required: false, open: false, allowFiles: false, coverage: "guidance",
-    rules: [], provenance: [], reason: { code: "tooling", message: "RepoAtlas configuration or analysis tooling for the new repository." },
+    rules: [], provenance: [], reason: { code: "tooling", message: "MonoAtlas configuration or analysis tooling for the new repository." },
   });
   for (const [name, content] of Object.entries(runtime.tooling)) {
     if (byPath.has(name)) throw new TypeError(`Seed tooling conflicts with a source path: ${name}.`);
@@ -183,13 +183,13 @@ export function createSeedProject(input, operations, { compose = true, connected
   const ownerEntries = [...byPath.values()].map((entry) => entry.kind === "file"
     ? { ...entry, contentFingerprint: seedContentFingerprint(entry.content) } : entry)
     .sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
-  if (!compose) return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
+  if (!compose) return { apiVersion: "monoatlas.seed-project/v1", design, architecture: design.architecture,
     references: source.references, entries: ownerEntries, fingerprint: seedDataFingerprint(ownerEntries) };
   if (typeof composeRepositorySeed !== "function") throw new TypeError("Seed project operations require composeRepositorySeed.");
-  const configuration = projectRepositoryArchitecture(JSON.parse(runtime.tooling[".repoatlas/config.yaml"]));
+  const configuration = projectRepositoryArchitecture(JSON.parse(runtime.tooling[".monoatlas/config.yaml"]));
   const [[id, application]] = Object.entries(design.applications);
   const projection = composeRepositorySeed({ config: configuration, owners: [{ kind: "application", id, workspaceId: id,
     root: application.root, profile: "react-client", entries: ownerEntries }] });
-  return { apiVersion: "repoatlas.seed-project/v1", design, architecture: design.architecture,
+  return { apiVersion: "monoatlas.seed-project/v1", design, architecture: design.architecture,
     references: source.references, entries: projection.entries, fingerprint: projection.fingerprint };
 }

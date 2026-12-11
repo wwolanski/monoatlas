@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-package-inspection
+ * @scenario-id monoatlas-analyzer-analysis-package-inspection
  * @targets package:analyzer
  * @scenario projects custom layered package roots and semantic reviews without feature choices or execution
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -12,15 +12,15 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { inspectRepositoryPath } from "@repoatlas/analyzer";
-import { inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryPath } from "@monoatlas/analyzer";
+import { inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 
 function fixture({ packages = {}, rules = {}, applications } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-inspection-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-inspection-"));
   roots.push(root);
   const config = explicitFixtureConfig({
     ...(applications ? { applications } : {}),
@@ -52,9 +52,9 @@ function fixture({ packages = {}, rules = {}, applications } = {}) {
       },
     };
   }
-  fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
-  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
+  fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+  fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
   return root;
 }
 
@@ -85,7 +85,7 @@ describe("package repository path inspection", () => {
       "src/use-cases/submit-order.ts": "export {};\n",
     });
 
-    const before = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const before = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
     const result = inspectRepositoryPath({ root, target: `${packagePath}/src/model` });
     const authoredConfig = JSON.parse(before);
     const pureResult = inspectRepositoryModelPath(authoredConfig, `${packagePath}/src/model`);
@@ -114,7 +114,7 @@ describe("package repository path inspection", () => {
     expect(result.ruleApplications.every(({ execution }) => execution.status === "not-run")).toBe(true);
     expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-010").configuration.enabled).toBe(false);
     expect(result.coverage.rules.find(({ ruleId }) => ruleId === "BOUNDARY-045").status).toBe("excepted");
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(before);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(before);
   });
 
   it("reports flat and auto package identities while activating only real layered auto roots", () => {

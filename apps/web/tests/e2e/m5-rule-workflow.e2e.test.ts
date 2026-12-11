@@ -2,7 +2,7 @@
  * @scenario-id web-m5-rule-workflow
  * @targets application:web
  * @scenario keeps selector requirements and inspector navigation with their feature across engines
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect keeps selector requirements and inspector navigation with their feature across engines
  */
 

@@ -7,12 +7,12 @@ describe("TYPE-001 exportedTypeOutsideTypeFile", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(exportedTypeOutsideTypeFile, {
       code: "TYPE-001",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "repository-check",
           rule: "type-locality",
           file: "src/infrastructure/repository/type-locality.mjs",

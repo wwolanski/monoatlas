@@ -1,4 +1,4 @@
-export type { FastifyRouteInspection as BrowserFastifyRouteInspection } from "@repoatlas/analyzer/http";
+export type { FastifyRouteInspection as BrowserFastifyRouteInspection } from "@monoatlas/analyzer/http";
 
 export interface BrowserOperationArgument {
   name: string;

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-monorepo-migration-references
+ * @scenario-id monoatlas-analyzer-repository-monorepo-migration-references
  * @targets package:analyzer
  * @scenario rewrites moved-file internal references, incoming public API imports, and renamed package prefixes
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -27,7 +27,7 @@ function write(root, filename, source) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-migration-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-migration-"));
   roots.push(root);
   write(root, "src/feature.js", 'import util from "./util.js?raw";\nimport api from "@old/core/sub";\nexport { util, api };\n');
   write(root, "src/util.js", "export default 1;\n");
@@ -131,7 +131,7 @@ describe("monorepo migration reference planning", () => {
   });
 
   it("fingerprints manifest-declared consumers and unresolved imports inside actual consumers", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-observer-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-observer-"));
     roots.push(root);
     const config = repositoryModelConfig({ apps: [{ id: "app", workspaceId: "app", root: "apps/app", units: [] }], servers: [],
       packages: [{ id: "lib", workspaceId: "lib", root: "packages/lib", name: "@scope/lib", capabilities: ["node"] }], unmanaged: [] });

@@ -154,7 +154,7 @@
         "Create independent instances through a factory. Composition chooses their lifetime; React providers and subscription hooks belong to UI.",
         "With colocated selectors, keep pure derived reads beside this store. The directory selector choice gives those reads a separate boundary.",
         "For a custom engine, implement and test the subscription and update contract. This starter comment is guidance, not a required public API.",
-        "Run repoatlas inspect on this file to see its owner and active choices; use repoatlas options on the feature to review changes."
+        "Run matlas inspect on this file to see its owner and active choices; use matlas options on the feature to review changes."
       ]
     },
     "seed.starter.view-model": {
@@ -193,7 +193,7 @@
         "Keep reads pure: do not mutate the snapshot, fetch data, create actors or call React hooks here.",
         "Return stable values where consumers subscribe by reference. Copy arrays before sorting; imported helper purity still needs review.",
         "The selected layout places selectors in state/selectors/; colocated selectors stay beside their store.",
-        "Run repoatlas inspect on this file to identify the state owner and its selected policy."
+        "Run matlas inspect on this file to identify the state owner and its selected policy."
       ]
     },
     "seed.base.cache": {
@@ -338,7 +338,7 @@
         "Keep the state model pure. React context/providers share a running instance; hooks expose reads and actions to components.",
         "Local component state does not need this shared store. Do not copy server cache or application process state here.",
         "React and Zustand seeds provide working implementations for their selected contracts. A custom engine needs your own implementation and behavior tests.",
-        "Run repoatlas inspect on this file to see the active engine, selector layout and access policy."
+        "Run matlas inspect on this file to see the active engine, selector layout and access policy."
       ]
     },
     "seed.starter.workflow": {
@@ -349,7 +349,7 @@
         "Use injected ports for external effects. Keep React subscriptions and actor startup/cleanup outside the definition.",
         "Composition connects effects and owns each running actor's lifetime; providers/hooks expose the process to UI when needed.",
         "The XState seed provides a working actor integration. A custom workflow needs an implementation and tests for its own process contract.",
-        "Test late results and cleanup explicitly: canceling a client request does not undo a server write. Run repoatlas inspect on this file for its architectural contract."
+        "Test late results and cleanup explicitly: canceling a client request does not undo a server write. Run matlas inspect on this file for its architectural contract."
       ]
     },
     "seed.example.react-ui-state": {

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-workspace-client-lint-session
+ * @scenario-id monoatlas-analyzer-workspace-workspace-client-lint-session
  * @targets package:analyzer
  * @scenario reuses one worker while preserving separate owner/project controls and standalone evidence
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { createWorkspaceClientLintSession, runWorkspaceClientLint } from "../../../src/infrastructure/eslint/workspace-client-lint.js";
@@ -43,7 +43,7 @@ function put(root, file, content) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-session-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-session-"));
   roots.push(root);
   put(root, "package.json", JSON.stringify({ name: "eslint-session-fixture", private: true, type: "module" }));
   const authored = repositoryModelConfig({ apps: ["storefront", "admin"].map((id) =>
@@ -132,7 +132,7 @@ describe("workspace ESLint session", () => {
 
   it("isolates extension module state and recovers after a timeout or crash", async () => {
     const { root, config } = fixture();
-    put(root, ".repoatlas/index.js", `import fs from "node:fs";
+    put(root, ".monoatlas/index.js", `import fs from "node:fs";
     let configurations = 0;
     export default { name: "session-probe", extendConfig({ config }) {
       if (++configurations !== 1) throw new Error("Extension state leaked between jobs.");

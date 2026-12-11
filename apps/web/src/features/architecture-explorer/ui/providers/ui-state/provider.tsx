@@ -4,7 +4,7 @@ import { ArchitectureExplorerUIStateContext } from "@web/features/architecture-e
 import type { ArchitectureExplorerUIRuntime } from "@web/features/architecture-explorer/ui/providers/ui-state/provider.types.js";
 import { architectureExplorerUIReducer, createArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.js";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 export function ArchitectureExplorerUIStateProvider({ revealPath, activeOwnerRoot, ownerRoots, policySubject = null, activeFeatureName, referenceNodes, availableImportSourcesByScope, children }: {
   revealPath?: string;

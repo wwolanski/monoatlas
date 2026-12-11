@@ -2,7 +2,7 @@
  * @scenario-id web-import-directions
  * @targets application:web
  * @scenario highlights allowed and forbidden destinations and clears by toggle or view change
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect highlights allowed and forbidden destinations and clears by toggle or view change
  */
 

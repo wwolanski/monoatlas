@@ -14,7 +14,7 @@ export const internalReExport = defineMessage({
   fix: 'Remove the forwarding export and update consumers to import "{{symbol}}" directly from its owner. For an intended public API, use the feature entrypoint or declare the package source entrypoint via package.json exports and its build rootDir/outDir; use packages.<id>.architecture.decisions.source-entrypoints when that mapping is ambiguous.',
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-internal-reexports",
       file: "src/infrastructure/eslint/rules/architecture/no-internal-reexports.js",

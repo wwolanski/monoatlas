@@ -3,7 +3,7 @@ import {
   createReferenceArchitecture,
   getSeedExampleAvailability,
   type ArchitectureInput,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 interface SeedExampleSelection {
   excluded: Array<{ nodeId: string; owner: string }>;

@@ -6,8 +6,8 @@ import Ajv from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
-import { inspectRepositoryPath } from "@repoatlas/analyzer";
-import { inspectRepositoryModelPath, resolveRepositoryModel, repositoryModelConfigSchema, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryPath } from "@monoatlas/analyzer";
+import { inspectRepositoryModelPath, resolveRepositoryModel, repositoryModelConfigSchema, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -103,17 +103,17 @@ describe("explicit package contracts", () => {
   });
 
   it("Node inspection observes empty layer directories without running checks", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-contract-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-contract-"));
     roots.push(root);
     const config = configFor();
     config.packages.money.policy.layout = "auto";
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), stringify(config));
     for (const role of ["domain", "application"]) fs.mkdirSync(path.join(root, "packages/money", config.packages.money.policy.layers[role]), { recursive: true });
     const result = inspectRepositoryPath({ root, target: `packages/money/${config.packages.money.policy.layers.domain}/value.ts` });
     expect(result.role).toBe("domain");
     expect(result.package.contract.kind).toBe("pure");
     expect(result.analysis.status).toBe("not-run");
-    expect(result.coverage).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", analysis: { status: "not-run" } });
+    expect(result.coverage).toMatchObject({ apiVersion: "monoatlas.control-coverage/v1", analysis: { status: "not-run" } });
   });
 });

@@ -18,7 +18,7 @@ export interface RuleApplication {
   readonly execution: { readonly status: "not-run" };
 }
 export interface RuleApplicationModel {
-  readonly apiVersion: "repoatlas.rule-applications/v1";
+  readonly apiVersion: "monoatlas.rule-applications/v1";
   readonly applications: readonly RuleApplication[];
 }
 export interface RuleApplicationChange {

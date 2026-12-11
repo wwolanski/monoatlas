@@ -44,7 +44,7 @@ export const architectureConfigSchemas = Object.freeze({
 
 export const repositoryModelConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
-  title: "RepoAtlas explicit repository configuration",
+  title: "MonoAtlas explicit repository configuration",
   ...object({
     catalogVersion: { const: catalog.version },
     workspaces: record(workspaceDeclaration),

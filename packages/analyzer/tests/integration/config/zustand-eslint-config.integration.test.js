@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-zustand-eslint-config
+ * @scenario-id monoatlas-analyzer-config-zustand-eslint-config
  * @targets package:analyzer
  * @scenario scopes granular-selectors to resolved integration files and leaves its unsafe direct rule disabled
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -13,11 +13,11 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/infrastructure/eslint/zustand-eslint-config.js";
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
-const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-public-config-"));
+const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
 
 async function publicDiagnostics(subscriptionPolicy, rules = {}, { integrationEnabled = true } = {}) {
@@ -33,7 +33,7 @@ async function publicDiagnostics(subscriptionPolicy, rules = {}, { integrationEn
   write("src/features/orders/ui/components/missing.js", source("export function useValue() { return useStore(store); }"));
   write("src/features/orders/ui/components/unstable.js", source("export function useValue() { return useStore(store, (state) => ({ count: state.count })); }"));
   write("src/features/orders/ui/components/atomic.js", source("export function useAtomic() { const { count } = useStore(store, (state) => state); return count; }"));
-  write(".repoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
+  write(".monoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null },
     tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },

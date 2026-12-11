@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-relative-imports-no-relative-internal-imports
+ * @scenario-id monoatlas-analyzer-eslint-rules-relative-imports-no-relative-internal-imports
  * @targets package:analyzer
  * @scenario uses each application's explicit IMPORT-002 canonicalAlias option
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -31,7 +31,7 @@ const ruleTester = new RuleTester({
 const projectRoot = fixturePath("eslint-rules", "reference-policies");
 const fixture = (...parts) => fixturePath("eslint-rules", "reference-policies", ...parts);
 const projectSettings = {
-  repoatlas: {
+  monoatlas: {
     root: projectRoot,
     alias: "@",
     paths: {
@@ -43,9 +43,9 @@ const projectSettings = {
   },
 };
 const packageSettings = {
-  repoatlas: {
-    ...projectSettings.repoatlas,
-    paths: { ...projectSettings.repoatlas.paths, packages: "packages" },
+  monoatlas: {
+    ...projectSettings.monoatlas,
+    paths: { ...projectSettings.monoatlas.paths, packages: "packages" },
   },
 };
 

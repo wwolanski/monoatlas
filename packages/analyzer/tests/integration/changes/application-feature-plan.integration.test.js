@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-application-feature-plan
+ * @scenario-id monoatlas-analyzer-changes-application-feature-plan
  * @targets package:analyzer
  * @scenario rejects unknown repository change kinds without invoking a second planner model
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -18,9 +18,9 @@ import { parse, stringify } from "yaml";
 import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
 import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { authorRepositoryConfiguration, createRepositoryDesign, renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { authorRepositoryConfiguration, createRepositoryDesign, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -33,7 +33,7 @@ function write(root, relative, contents) {
 }
 
 function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }], packages = [] } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-application-feature-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-application-feature-"));
   roots.push(root);
   const config = repositoryModelConfig({ apps, servers: [], packages, unmanaged: [] });
   config.externalPackages = generatedBrowserPackageContracts(config.applications[apps[0].id].architecture);
@@ -47,13 +47,13 @@ function fixture({ apps = [{ id: "renderer", workspaceId: "renderer", root: "app
     ...apps.map((app) => `${app.root}/tsconfig.json`),
     ...packages.map((pkg) => `${pkg.root}/tsconfig.json`),
   ].sort();
-  config.tooling.paths.tsconfig = ".repoatlas/tsconfig.json";
+  config.tooling.paths.tsconfig = ".monoatlas/tsconfig.json";
   config.tooling.typescript.projects = projects;
   config.tooling.typescript.lintProject = null;
   config.tooling.typescript.manifest = ["apps/*/**/*.ts", "apps/*/**/*.tsx", "packages/*/**/*.ts", "packages/*/**/*.tsx"];
   config.tooling.tools.typecheck.projects = projects;
   seedWorkspace(root, { design: createRepositoryDesign(config) });
-  write(root, ".repoatlas/tsconfig.json", `${JSON.stringify({ files: [], references: [] }, null, 2)}\n`);
+  write(root, ".monoatlas/tsconfig.json", `${JSON.stringify({ files: [], references: [] }, null, 2)}\n`);
   const appProject = {
     compilerOptions: {
       target: "ES2022", module: "ESNext", moduleResolution: "Bundler", jsx: "react-jsx",
@@ -148,7 +148,7 @@ describe("application-scoped add-feature plans", () => {
 
     const validation = validateRepositoryChangePlan({ root, plan });
     expect(validation).toMatchObject({ valid: true, issues: [] });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const configBefore = fs.readFileSync(configPath, "utf8");
     const dryRun = await applyRepositoryChangePlan({ root, plan, dryRun: true });
     expect(dryRun).toMatchObject({ ok: true, status: "dry-run" });
@@ -210,8 +210,8 @@ describe("application-scoped add-feature plans", () => {
     const { root, config } = fixture();
     const authored = authorRepositoryConfiguration(config);
     const { applications, ...rootConfiguration } = authored;
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), `# Canonical owner map stays included.\n${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
-    write(root, ".repoatlas/config/applications.yaml", `# React features belong to this owner.\n${JSON.stringify(applications, null, 2)}\n`);
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), `# Canonical owner map stays included.\n${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
+    write(root, ".monoatlas/config/applications.yaml", `# React features belong to this owner.\n${JSON.stringify(applications, null, 2)}\n`);
 
     const plan = planRepositoryChange({ root, change: request("renderer", "billing") });
 
@@ -225,7 +225,7 @@ describe("application-scoped add-feature plans", () => {
     expect(plan.architectureReview.comparison.configurationChanges.every(({ path: field }) => !field.includes("applications.renderer.applications"))).toBe(true);
     expect(plan.architectureReview.choices.explicit.some(({ field }) => field.startsWith("architecture.features.billing."))).toBe(true);
 
-    const configStep = makeSteps(root, plan).find(({ path: target }) => target === ".repoatlas/config/applications.yaml");
+    const configStep = makeSteps(root, plan).find(({ path: target }) => target === ".monoatlas/config/applications.yaml");
     expect(configStep.after).toContain("# React features belong to this owner.");
     const updated = parse(configStep.after);
     expect(updated.renderer).not.toHaveProperty("units");

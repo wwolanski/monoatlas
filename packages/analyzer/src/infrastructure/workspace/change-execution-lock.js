@@ -5,9 +5,9 @@ import path from "node:path";
 
 import { assertSafeWriteTargets } from "#src/infrastructure/workspace/safe-write.js";
 
-const lockDirectory = ".repoatlas/.change-execution.lock";
-const lockStagePrefix = ".repoatlas/.change-execution-lock-stage-";
-const ownerVersion = "repoatlas.change-execution-lock/v1";
+const lockDirectory = ".monoatlas/.change-execution.lock";
+const lockStagePrefix = ".monoatlas/.change-execution-lock-stage-";
+const ownerVersion = "monoatlas.change-execution-lock/v1";
 
 class ChangeExecutionLockError extends Error {
   constructor(message) {
@@ -56,7 +56,7 @@ function ownerFilename(token) {
 function readOwnerFile(absolute, expectedToken) {
   const before = fs.lstatSync(absolute);
   if (!before.isFile() || before.isSymbolicLink()) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock owner is not a regular file. Preserve it for review.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock owner is not a regular file. Preserve it for review.");
   }
   const noFollow = fs.constants.O_NOFOLLOW ?? 0;
   const descriptor = fs.openSync(absolute, fs.constants.O_RDONLY | noFollow);
@@ -70,18 +70,18 @@ function readOwnerFile(absolute, expectedToken) {
   }
   const after = fs.lstatSync(absolute);
   if (!sameIdentity(before, opened) || !sameIdentity(opened, after)) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock owner changed while it was being read. Retry after the active operation finishes.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock owner changed while it was being read. Retry after the active operation finishes.");
   }
   let owner;
   try {
     owner = JSON.parse(source);
   } catch {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock owner is incomplete or invalid. Preserve it for review.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock owner is incomplete or invalid. Preserve it for review.");
   }
   if (owner.apiVersion !== ownerVersion || typeof owner.host !== "string" ||
       !Number.isSafeInteger(owner.pid) || owner.pid < 1 || typeof owner.token !== "string" ||
       owner.token !== expectedToken || !(owner.processStart === null || typeof owner.processStart === "string")) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock has an unknown owner format. Preserve it for review.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock has an unknown owner format. Preserve it for review.");
   }
   return { owner, identity: identity(opened) };
 }
@@ -89,7 +89,7 @@ function readOwnerFile(absolute, expectedToken) {
 function inspectLockDirectory(root) {
   const absolute = path.join(root, lockDirectory);
   // This checks the repository ancestors and rejects a symlink at the lock path.
-  assertSafeWriteTargets(root, [`.repoatlas/${path.basename(lockDirectory)}/owner-probe`], { allowMissingParents: true });
+  assertSafeWriteTargets(root, [`.monoatlas/${path.basename(lockDirectory)}/owner-probe`], { allowMissingParents: true });
   let stat;
   try {
     stat = fs.lstatSync(absolute);
@@ -98,21 +98,21 @@ function inspectLockDirectory(root) {
     throw error;
   }
   if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock is not a real directory. Preserve it for review.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock is not a real directory. Preserve it for review.");
   }
   const names = fs.readdirSync(absolute);
   const directoryIdentity = identity(stat);
   if (names.length === 0) return { directoryIdentity, empty: true };
   if (names.length !== 1) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock contains unexpected entries. Preserve it for review.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock contains unexpected entries. Preserve it for review.");
   }
   const match = names[0].match(/^owner-([a-f0-9-]{36})\.json$/);
-  if (!match) throw new ChangeExecutionLockError("The RepoAtlas change lock contains an unknown owner file. Preserve it for review.");
+  if (!match) throw new ChangeExecutionLockError("The MonoAtlas change lock contains an unknown owner file. Preserve it for review.");
   const ownerPath = path.join(absolute, names[0]);
   const owner = readOwnerFile(ownerPath, match[1]);
   const after = fs.lstatSync(absolute);
   if (!sameIdentity(after, directoryIdentity)) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock changed while it was being inspected. Retry after the active operation finishes.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock changed while it was being inspected. Retry after the active operation finishes.");
   }
   return { ...owner, directoryIdentity, empty: false, ownerPath };
 }
@@ -178,7 +178,7 @@ function publishLock(root, owner) {
   }
   const published = inspectLockDirectory(root);
   if (!published || published.empty || published.owner.token !== owner.token) {
-    throw new ChangeExecutionLockError("The RepoAtlas change lock changed during publication. Preserve the journal and inspect concurrent activity.");
+    throw new ChangeExecutionLockError("The MonoAtlas change lock changed during publication. Preserve the journal and inspect concurrent activity.");
   }
   return published;
 }
@@ -227,7 +227,7 @@ function leaseFor(root, observed) {
     if (!current || current.empty || current.owner.token !== observed.owner.token ||
         !sameIdentity(current.identity, observed.identity) ||
         !sameIdentity(current.directoryIdentity, observed.directoryIdentity)) {
-      throw new ChangeExecutionLockError("This RepoAtlas change operation no longer owns the repository lock. Preserve the journal and inspect concurrent activity.");
+      throw new ChangeExecutionLockError("This MonoAtlas change operation no longer owns the repository lock. Preserve the journal and inspect concurrent activity.");
     }
   };
   const release = () => {
@@ -248,11 +248,11 @@ function leaseFor(root, observed) {
 /** Serialize apply and recovery, including asynchronous verification. Dry-runs only inspect. */
 export function acquireChangeExecutionLock(root, { dryRun = false } = {}) {
   if (typeof dryRun !== "boolean") throw new TypeError("dryRun must be a boolean.");
-  assertSafeWriteTargets(root, [".repoatlas/config.yaml"]);
+  assertSafeWriteTargets(root, [".monoatlas/config.yaml"]);
   if (dryRun) {
     const existing = inspectLockDirectory(root);
     if (existing && !existing.empty && ownerLiveness(existing.owner) !== "dead") {
-      throw new ChangeExecutionLockError("Another RepoAtlas change operation is active or its owner cannot be confirmed. Retry after it finishes.");
+      throw new ChangeExecutionLockError("Another MonoAtlas change operation is active or its owner cannot be confirmed. Retry after it finishes.");
     }
     return { assertOwned() {}, release() {} };
   }
@@ -269,9 +269,9 @@ export function acquireChangeExecutionLock(root, { dryRun = false } = {}) {
       continue;
     }
     if (ownerLiveness(existing.owner) !== "dead") {
-      throw new ChangeExecutionLockError("Another RepoAtlas change operation is active or its owner cannot be confirmed. Retry after it finishes.");
+      throw new ChangeExecutionLockError("Another MonoAtlas change operation is active or its owner cannot be confirmed. Retry after it finishes.");
     }
     if (!reclaimDeadOwner(root, existing)) continue;
   }
-  throw new ChangeExecutionLockError("Could not acquire the RepoAtlas change lock after stale-owner recovery. Retry the operation.");
+  throw new ChangeExecutionLockError("Could not acquire the MonoAtlas change lock after stale-owner recovery. Retry the operation.");
 }

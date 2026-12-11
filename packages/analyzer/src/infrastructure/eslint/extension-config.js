@@ -13,7 +13,7 @@ export function createExtensionRuleConfig(rules = {}) {
 
   for (const [ruleName, descriptor] of Object.entries(normalizedRules)) {
     pluginRules[ruleName] = descriptor.rule;
-    bindings.set(descriptor.ruleId, new Set([`repoatlas-custom/${ruleName}`]));
+    bindings.set(descriptor.ruleId, new Set([`monoatlas-custom/${ruleName}`]));
   }
 
   if (Object.keys(pluginRules).length === 0) {
@@ -21,15 +21,15 @@ export function createExtensionRuleConfig(rules = {}) {
   }
 
   const plugin = {
-    meta: { name: "repoatlas-custom" },
+    meta: { name: "monoatlas-custom" },
     rules: pluginRules,
   };
   for (const [ruleName, descriptor] of Object.entries(normalizedRules)) {
     config.push({
       files: [...descriptor.files],
-      plugins: { "repoatlas-custom": plugin },
+      plugins: { "monoatlas-custom": plugin },
       rules: {
-        [`repoatlas-custom/${ruleName}`]: [
+        [`monoatlas-custom/${ruleName}`]: [
           descriptor.severity,
           ...descriptor.options,
         ],

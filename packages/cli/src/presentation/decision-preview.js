@@ -48,7 +48,7 @@ export function comparisonText(preview) {
 }
 
 export function decisionPreviewText(preview) {
-  return [`RepoAtlas decision preview — ${preview.status}`, `Owner: ${preview.request.owner ?? "unresolved"}`,
+  return [`MonoAtlas decision preview — ${preview.status}`, `Owner: ${preview.request.owner ?? "unresolved"}`,
     `Scope: ${preview.request.scope ?? "unresolved"}; module: ${preview.request.module ?? "unresolved"}`,
     `Decision: ${preview.request.decision}=${preview.request.value} (${JSON.stringify(preview.request.before)} → ${JSON.stringify(preview.request.after)})`,
     comparisonText(preview)].join("\n");

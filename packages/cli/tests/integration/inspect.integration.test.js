@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-inspect
+ * @scenario-id monoatlas-cli-inspect
  * @targets package:cli
  * @scenario explains effective UI effects and disabled controls without executing extensions
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: explains effective UI effects and disabled controls without executing extensions
  */
 
@@ -12,33 +12,33 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createServerArchitecture, createServerHttp, getDisabledHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryPath } from "@monoatlas/analyzer";
+import { createServerArchitecture, createServerHttp, getDisabledHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
-const cliPath = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cliPath = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspect-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-inspect-cli-"));
   roots.push(root);
   return root;
 }
 function fixture() {
   const root = temporaryRoot();
-  fs.mkdirSync(path.join(root, ".repoatlas"));
+  fs.mkdirSync(path.join(root, ".monoatlas"));
   fs.mkdirSync(path.join(root, "src/features/orders/adapters/api"), { recursive: true });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null },
     architecture: { version: 2, layers: { infrastructure: "adapters" },
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "read-write" } } } },
   }, { featureNames: ["orders"] })));
-  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not load extensions");\n');
+  fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("Inspection must not load extensions");\n');
   return root;
 }
 function snapshot(root) {
@@ -52,7 +52,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 describe("inspect command", () => {
   it("explains effective UI effects and disabled controls without executing extensions", async () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     config.applications.client.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.applications.client.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
@@ -63,7 +63,7 @@ describe("inspect command", () => {
     fs.writeFileSync(path.join(root, target), "export {};\n");
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
 
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
@@ -78,7 +78,7 @@ describe("inspect command", () => {
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect", target, "--format=text", "--full"], write: (line) => text.push(line) });
+    await runMonoAtlas({ root, argv: ["inspect", target, "--format=text", "--full"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Effect: ui-local-state");
     expect(text[0]).toContain("Effective parameters:");
     expect(text[0]).toContain("ui-hooks=directory");
@@ -89,15 +89,15 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--full"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     const inspection = JSON.parse(output[0]);
-    expect(inspection).toMatchObject({ apiVersion: "repoatlas.rule-inspection/v4", rule: { id: "STATE-012" } });
+    expect(inspection).toMatchObject({ apiVersion: "monoatlas.rule-inspection/v4", rule: { id: "STATE-012" } });
     const mode = inspection.architecture.effects[0].inputs.find(({ parameter }) => parameter === "mode");
     expect(mode.decision.options.map(({ value }) => value)).toEqual(["components", "components-and-hooks"]);
     expect(mode.decision).not.toHaveProperty("value");
     expect(inspection.architecture.projection.support).toBe("spatial");
-    expect(inspection.architecture.apiVersion).toBe("repoatlas.rule-architecture-metadata/v3");
+    expect(inspection.architecture.apiVersion).toBe("monoatlas.rule-architecture-metadata/v3");
     expect(inspection.architecture.effects[0].projection.support).toBe("spatial");
     const uiState = inspection.architecture.effects[0].inputs.find(({ source }) => source === "state-contract")
       .contracts.find(({ module }) => module === "ui-state");
@@ -106,12 +106,12 @@ describe("inspect command", () => {
     expect(uiState.decisions.engineDecision).not.toHaveProperty("value");
     expect(snapshot(root)).toEqual(before);
 
-    await expect(runRepoAtlas({ root, argv: ["inspect-rule", "CUSTOM-101"], write() {} }))
-      .rejects.toThrow(/Unknown RepoAtlas rule ID/);
+    await expect(runMonoAtlas({ root, argv: ["inspect-rule", "CUSTOM-101"], write() {} }))
+      .rejects.toThrow(/Unknown MonoAtlas rule ID/);
     expect(snapshot(root)).toEqual(before);
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--format=text", "--full"], write: (line) => text.push(line) });
+    await runMonoAtlas({ root, argv: ["inspect-rule", "STATE-012", "--format=text", "--full"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Decision dependency: ui-local-state");
     expect(text[0]).toContain("effective value requires repository context");
     expect(text[0]).toContain("Candidate state contract: ui-state");
@@ -123,7 +123,7 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["options", "src/features/orders/adapters/api", "--full"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["options", "src/features/orders/adapters/api", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     expect(JSON.parse(output[0])).toEqual(inspectRepositoryPath({ root, target: "src/features/orders/adapters/api" }));
     expect(result.inspection.options.decisions.some((decision) => decision.id === "api-operations")).toBe(true);
@@ -131,26 +131,26 @@ describe("inspect command", () => {
   });
   it("lists and previews typed HTTP runtime options for a qualified application owner", async () => {
     const root = temporaryRoot();
-    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
     const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }], packages: [], unmanaged: [] });
     const architecture = createServerArchitecture({ units: ["orders"] });
     architecture.fastify = createServerHttp(architecture, {
       ...getDisabledHttpRuntimeOptions(), rateLimit: { max: 100, timeWindowMs: 60_000 },
     });
     config.applications.api.architecture = architecture;
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(configPath, JSON.stringify(config));
     const before = snapshot(root);
 
     const output = [];
-    const listing = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => output.push(line) });
+    const listing = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => output.push(line) });
     expect(listing.ok).toBe(true);
     expect(JSON.parse(output[0])).toMatchObject({
-      apiVersion: "repoatlas.http-runtime-options/v1",
+      apiVersion: "monoatlas.http-runtime-options/v1",
       owner: { kind: "application", id: "api" },
       current: { "rate-limit": { max: 100, timeWindowMs: 60_000 } },
       ownerChoices: {
-        apiVersion: "repoatlas.owner-architecture-choices/v1",
+        apiVersion: "monoatlas.owner-architecture-choices/v1",
         owner: { kind: "application", applicationId: "api" },
         choices: expect.arrayContaining([
           expect.objectContaining({ kind: "extension", id: "http" }),
@@ -162,7 +162,7 @@ describe("inspect command", () => {
     expect(JSON.parse(output[0]).ownerChoices.choices.map(({ id }) => id)).toEqual(expect.arrayContaining(["http", "schedule", "workers"]));
 
     const previewOutput = [];
-    const preview = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", 'rate-limit={"max":25,"timeWindowMs":120000}', "--full"], write: (line) => previewOutput.push(line) });
+    const preview = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", 'rate-limit={"max":25,"timeWindowMs":120000}', "--full"], write: (line) => previewOutput.push(line) });
     expect(preview.ok).toBe(true);
     expect(JSON.parse(previewOutput[0]).preview).toMatchObject({
       version: 1,
@@ -174,7 +174,7 @@ describe("inspect command", () => {
       issues: [],
     });
     const text = [];
-    await runRepoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", 'rate-limit={"max":25,"timeWindowMs":120000}', "--format=text"], write: (line) => text.push(line) });
+    await runMonoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", 'rate-limit={"max":25,"timeWindowMs":120000}', "--format=text"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Expected entry: services/api/src/app/assembly/build-app.ts");
     expect(text[0]).toContain("Owner architecture choices:");
     expect(text[0]).toContain("extension schedule:");
@@ -184,15 +184,15 @@ describe("inspect command", () => {
   it("keeps server owner choices visible while HTTP is inactive", async () => {
     const root = temporaryRoot();
     const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }], packages: [], unmanaged: [] });
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
-    const result = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => output.push(line) });
 
     expect(result.ok).toBe(true);
     expect(JSON.parse(output[0])).toMatchObject({
-      apiVersion: "repoatlas.http-runtime-options/v1",
+      apiVersion: "monoatlas.http-runtime-options/v1",
       http: "disabled",
       ownerChoices: { choices: expect.arrayContaining([
         expect.objectContaining({ kind: "extension", id: "http", enabled: false }),
@@ -216,39 +216,39 @@ describe("inspect command", () => {
     fs.mkdirSync(path.join(root, "apps/api"), { recursive: true });
     fs.mkdirSync(path.join(root, "packages/api/src/domain"), { recursive: true });
     fs.mkdirSync(path.join(root, "packages/api/src/application"), { recursive: true });
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
 
     const reactSummary = [];
-    const reactDefault = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => reactSummary.push(line) });
+    const reactDefault = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api"], write: (line) => reactSummary.push(line) });
     expect(reactDefault.ok).toBe(true);
     expect(JSON.parse(reactSummary[0]).ownerChoices).toMatchObject({
-      apiVersion: "repoatlas.owner-architecture-choices/v1",
+      apiVersion: "monoatlas.owner-architecture-choices/v1",
       owner: { kind: "application", applicationId: "api", workspaceId: "react-api" },
     });
 
     const packageSummary = [];
-    const packageDefault = await runRepoAtlas({ root, argv: ["options", "--owner", "package:api"], write: (line) => packageSummary.push(line) });
+    const packageDefault = await runMonoAtlas({ root, argv: ["options", "--owner", "package:api"], write: (line) => packageSummary.push(line) });
     expect(packageDefault.ok).toBe(true);
     expect(JSON.parse(packageSummary[0]).ownerChoices).toMatchObject({
-      apiVersion: "repoatlas.owner-architecture-choices/v1",
+      apiVersion: "monoatlas.owner-architecture-choices/v1",
       owner: { kind: "package", packageId: "api", workspaceId: "package-api" },
     });
 
     const reactOutput = [];
-    const react = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api", "--full"], write: (line) => reactOutput.push(line) });
+    const react = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api", "--full"], write: (line) => reactOutput.push(line) });
     expect(react.ok).toBe(true);
     expect(JSON.parse(reactOutput[0])).toMatchObject({
-      apiVersion: "repoatlas.repository-path-inspection/v1",
+      apiVersion: "monoatlas.repository-path-inspection/v1",
       owner: { kind: "application", applicationId: "api", workspaceId: "react-api" },
       profile: { id: "react-client" },
     });
 
     const packageOutput = [];
-    const pkg = await runRepoAtlas({ root, argv: ["options", "--owner", "package:api", "--full"], write: (line) => packageOutput.push(line) });
+    const pkg = await runMonoAtlas({ root, argv: ["options", "--owner", "package:api", "--full"], write: (line) => packageOutput.push(line) });
     expect(pkg.ok).toBe(true);
     expect(JSON.parse(packageOutput[0])).toMatchObject({
-      apiVersion: "repoatlas.repository-path-inspection/v1",
+      apiVersion: "monoatlas.repository-path-inspection/v1",
       owner: { kind: "package", packageId: "api", workspaceId: "package-api" },
       package: {
         layout: "auto",
@@ -257,15 +257,15 @@ describe("inspect command", () => {
       },
     });
 
-    const setReact = await runRepoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", "rate-limit=null"], write() {} });
+    const setReact = await runMonoAtlas({ root, argv: ["options", "--owner", "application:api", "--set", "rate-limit=null"], write() {} });
     expect(setReact.ok).toBe(false);
     expect(setReact.errors[0].message).toContain("only supported for HTTP server options");
-    const setPackage = await runRepoAtlas({ root, argv: ["options", "--owner", "package:api", "--set", "rate-limit=null"], write() {} });
+    const setPackage = await runMonoAtlas({ root, argv: ["options", "--owner", "package:api", "--set", "rate-limit=null"], write() {} });
     expect(setPackage.ok).toBe(false);
     expect(setPackage.errors[0].message).toContain("only supported for HTTP server options");
-    await expect(runRepoAtlas({ root, argv: ["options", "--owner", "workspace:api"], write() {} }))
+    await expect(runMonoAtlas({ root, argv: ["options", "--owner", "workspace:api"], write() {} }))
       .rejects.toThrow(/application:<id> or package:<id>/);
-    const mismatched = await runRepoAtlas({ root, argv: ["options", "--owner", "application:missing"], write() {} });
+    const mismatched = await runMonoAtlas({ root, argv: ["options", "--owner", "application:missing"], write() {} });
     expect(mismatched.ok).toBe(false);
     expect(mismatched.errors[0].message).toContain("Application owner application:missing is not declared");
   });
@@ -279,7 +279,7 @@ describe("inspect command", () => {
   });
   it("renders options even when the disabled global-state extension has no node", async () => {
     const output = [];
-    await runRepoAtlas({ root: fixture(), argv: ["options", "src/app/state", "--format=text", "--full"], write: (line) => output.push(line) });
+    await runMonoAtlas({ root: fixture(), argv: ["options", "src/app/state", "--format=text", "--full"], write: (line) => output.push(line) });
     expect(output[0]).toContain("Options: global-state-engine");
     expect(output[0]).toContain("Extension option: global-state=true");
     expect(output[0]).toContain("unavailable");
@@ -287,7 +287,7 @@ describe("inspect command", () => {
 
   it("explains application scope, parameters, controls and real origins in both formats", async () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     config.applications.client.architecture.features.orders.extensions["ui-state"] = true;
     Object.assign(config.applications.client.architecture.features.orders.decisions, {
@@ -297,13 +297,13 @@ describe("inspect command", () => {
     config.tooling.rules["PURITY-001"] = { enabled: false, severity: null, exceptions: [], options: {} };
     fs.writeFileSync(configPath, JSON.stringify(config));
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=json"], write() {} });
+    const result = await runMonoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=json"], write() {} });
     expect(result.errors).toEqual([]);
     expect(result.inspection.ruleApplications).toContainEqual(expect.objectContaining({
       ruleId: "PURITY-001", repositoryOwner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
       repositoryScope: { kind: "business-unit", applicationId: "client", unitId: "orders" }, applicability: "applicable", controls: expect.objectContaining({ enabled: false }), execution: { status: "not-run" },
     }));
-    await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text", "--full"], write: (line) => output.push(line) });
+    await runMonoAtlas({ root, argv: ["inspect", "src/features/orders/ui/state/selectors", "--format=text", "--full"], write: (line) => output.push(line) });
     for (const text of ["Requirement: PURITY-001", "enabled: false", "Decision: ui-state-selectors=directory", "Checks: not run; policies describe declared intent."])
       expect(output[0]).toContain(text);
   });
@@ -314,13 +314,13 @@ describe("inspect command", () => {
     const before = snapshot(root);
     const writeOutput = vi.fn();
 
-    const result = await runRepoAtlas({ root, argv: ["inspect", target, ...options, "--full"], write: (line) => output.push(line), writeOutput });
+    const result = await runMonoAtlas({ root, argv: ["inspect", target, ...options, "--full"], write: (line) => output.push(line), writeOutput });
 
     expect(result).toMatchObject({ ok: true, command: "inspect", errors: [], diagnostics: [] });
     expect(output).toHaveLength(1);
     const json = JSON.parse(output[0]);
     expect(json).toEqual(inspectRepositoryPath({ root, target }));
-    expect(json).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared",
+    expect(json).toMatchObject({ apiVersion: "monoatlas.repository-path-inspection/v1", status: "declared",
       owner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
       scope: { kind: "business-unit", applicationId: "client", unitId: "orders" }, analysis: { status: "not-run" } });
     expect(json.context.decisions).toContainEqual(expect.objectContaining({ id: "api-operations", value: "read-write", source: "feature", owner: "orders" }));
@@ -331,7 +331,7 @@ describe("inspect command", () => {
   it("renders architectural context, provenance, presence and declared policies as text", async () => {
     const root = fixture();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text", "--full"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect", "src/features/orders/adapters/api", "--format=text", "--full"], write: (line) => output.push(line) });
     expect(result.ok).toBe(true);
     expect(output).toHaveLength(1);
     for (const text of ["declared", 'Owner: {"kind":"business-unit","applicationId":"client","unitId":"orders","workspaceId":"client"}',
@@ -340,7 +340,7 @@ describe("inspect command", () => {
       expect(output[0]).toContain(text);
     }
     const styleOutput = [];
-    const style = await runRepoAtlas({ root, argv: ["inspect", "src/features/orders/ui/components/View.tsx", "--format=text"], write: (line) => styleOutput.push(line) });
+    const style = await runMonoAtlas({ root, argv: ["inspect", "src/features/orders/ui/components/View.tsx", "--format=text"], write: (line) => styleOutput.push(line) });
     expect(style.inspection.policy.effects.some(({ effect }) => effect.definitionId === "style-placement")).toBe(true);
   });
 
@@ -352,7 +352,7 @@ describe("inspect command", () => {
     const root = fixture();
     const before = snapshot(root);
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect", target, "--full"], write: (line) => output.push(line) });
     expect(result).toMatchObject({ ok: true, inspection: { status, analysis: { status: "not-run" } } });
     expect(JSON.parse(output[0]).status).toBe(status);
     expect(snapshot(root)).toEqual(before);
@@ -361,7 +361,7 @@ describe("inspect command", () => {
   it("returns a configuration error for an entirely unprepared root", async () => {
     const root = temporaryRoot();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", "src/api"], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect", "src/api"], write: (line) => output.push(line) });
     expect(result).toMatchObject({ ok: false, errors: [expect.objectContaining({ stage: "configuration" })] });
     expect(JSON.parse(output[0]).errors[0].message).toContain("Repository configuration is missing");
     expect(fs.readdirSync(root)).toEqual([]);
@@ -371,15 +371,15 @@ describe("inspect command", () => {
     const root = fixture();
     const config = explicitFixtureConfig({ architecture: null });
     config.applications.client.architecture = { profile: "feature-layered", version };
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
-    const result = await runRepoAtlas({ root, argv: ["inspect", "src"], write() {} });
+    const result = await runMonoAtlas({ root, argv: ["inspect", "src"], write() {} });
     expect(result.ok).toBe(false);
     expect(result.errors[0].stage).toBe("configuration");
     expect(snapshot(root)).toEqual(before);
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect", "src", "--format=text"], write: (line) => text.push(line) });
-    expect(text[0]).toContain("RepoAtlas configuration is invalid");
+    await runMonoAtlas({ root, argv: ["inspect", "src", "--format=text"], write: (line) => text.push(line) });
+    expect(text[0]).toContain("MonoAtlas configuration is invalid");
   });
 
   it("finds the root configuration and interprets the path from a nested cwd", async () => {
@@ -387,23 +387,23 @@ describe("inspect command", () => {
     fs.mkdirSync(path.join(root, ".git"));
     const nested = path.join(root, "src/features/orders");
     const before = snapshot(root);
-    const result = await runRepoAtlas({ root: nested, argv: ["inspect", "adapters/api"], write() {} });
+    const result = await runMonoAtlas({ root: nested, argv: ["inspect", "adapters/api"], write() {} });
     expect(result).toMatchObject({ ok: true, inspection: { root, path: "src/features/orders/adapters/api", status: "declared" } });
     expect(snapshot(root)).toEqual(before);
   });
 
   it("inspects an explicitly seeded consumer", async () => {
     const root = temporaryRoot();
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-operations=read-write"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true", "--decision", "api-operations=read-write"], write() {} });
     const before = snapshot(root);
-    const result = await runRepoAtlas({ root, argv: ["inspect", "client/src/features/orders/infrastructure/api/read"], write() {} });
+    const result = await runMonoAtlas({ root, argv: ["inspect", "client/src/features/orders/infrastructure/api/read"], write() {} });
     expect(result).toMatchObject({ ok: true, inspection: { status: "declared", existence: { exists: true }, node: { presence: "optional" } } });
     expect(snapshot(root)).toEqual(before);
   });
 
   it.each([[], ["src", "extra"], ["--unknown"]].map((options) => [options]))("rejects invalid arguments before writing: %j", async (options) => {
     const root = temporaryRoot();
-    await expect(runRepoAtlas({ root, argv: ["inspect", ...options], write() {} })).rejects.toThrow(/Usage: repoatlas inspect <path>/);
+    await expect(runMonoAtlas({ root, argv: ["inspect", ...options], write() {} })).rejects.toThrow(/Usage: matlas inspect <path>/);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
@@ -414,11 +414,11 @@ describe("inspect command", () => {
       fs.symlinkSync(os.tmpdir(), path.join(root, "linked"));
       target = "linked/missing";
     } else if (scenario === "yaml") {
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "paths: [");
+      fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), "paths: [");
       target = "src";
     }
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
+    const result = await runMonoAtlas({ root, argv: ["inspect", target], write: (line) => output.push(line) });
     expect(result.ok).toBe(false);
     expect(output).toHaveLength(1);
     expect(JSON.parse(output[0]).errors).toMatchObject([{ stage: scenario === "yaml" ? "configuration" : "inspection" }]);
@@ -434,7 +434,7 @@ describe("inspect command", () => {
     const result = spawnSync(process.execPath, [cliPath, "inspect", "src/features/orders/adapters/api", "--full"], { cwd: root, encoding: "utf8" });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", status: "declared" });
+    expect(JSON.parse(result.stdout)).toMatchObject({ apiVersion: "monoatlas.repository-path-inspection/v1", status: "declared" });
     expect(snapshot(root)).toEqual(before);
   });
 });

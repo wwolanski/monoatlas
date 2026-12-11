@@ -64,7 +64,7 @@ const deviationSchema = object({ ruleId: { type: "string", pattern: "^[A-Z][A-Z0
 
 /** Explicit v1 test architecture. It describes intent and never serves as run evidence. */
 export const testingSystemConfigSchema = object({
-  apiVersion: { const: "repoatlas.testing-system/v1" },
+  apiVersion: { const: "monoatlas.testing-system/v1" },
   convention: { const: "owner-mirror/v1" },
   owners: { type: "array", items: ownerSchema },
   suites: { type: "array", items: suiteSchema },
@@ -100,10 +100,10 @@ const RUNNER_MATRIX = Object.freeze(Object.fromEntries([...VITEST_RULE_IDS, ...T
     supported.includes(runner) ? "supported" : "not-applicable"])))];
 })));
 export const testingSystemCatalog = Object.freeze({
-  version: 1, apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+  version: 1, apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
   runnerVersions: Object.freeze({ vitest: ["4.1.12"], "node-test": ["24.22.1", "26.12.1"],
     playwright: ["1.64.1"] }),
-  bridgeVersions: Object.freeze(["repoatlas.test-bridge/v1"]),
+  bridgeVersions: Object.freeze(["monoatlas.test-bridge/v1"]),
   capabilities: Object.freeze(["inventory", "imports", "quality", "discovery", "results", "coverage"]),
   runnerProfiles: RUNNER_PROFILES,
   ruleRunners: RUNNER_MATRIX,
@@ -161,8 +161,8 @@ function supportsRunnerVersion(runner, version) {
 /** Semantic validation after schema validation. References always use the repository model's owner identities. */
 export function validateTestingSystemConfig(value, model) {
   const issues = [];
-  if (!value || value.apiVersion !== "repoatlas.testing-system/v1" || value.convention !== "owner-mirror/v1") {
-    issue(issues, "testingSystem", "unsupported-version", "Declare repoatlas.testing-system/v1 with the owner-mirror/v1 convention.");
+  if (!value || value.apiVersion !== "monoatlas.testing-system/v1" || value.convention !== "owner-mirror/v1") {
+    issue(issues, "testingSystem", "unsupported-version", "Declare monoatlas.testing-system/v1 with the owner-mirror/v1 convention.");
     return issues;
   }
   if (!Array.isArray(value.owners) || !Array.isArray(value.suites) || !Array.isArray(value.gates) ||
@@ -338,14 +338,14 @@ export function proposeTestingSystem(model, { sourceRootsByOwner = {}, suites = 
       management: knownSources ? "managed" : "unmanaged",
       reason: knownSources ? null : "Source roots require an explicit owner-specific declaration before test checks can be enabled." };
   });
-  return { apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: declarations,
+  return { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: declarations,
     suites: structuredClone(suites), gates: structuredClone(gates), requirements: structuredClone(requirements),
     quarantine: structuredClone(quarantine), deviations: structuredClone(deviations) };
 }
 
 /** Resolve explicit testing declarations against the one repository owner model. */
 export function resolveTestingSystem(model, declaration) {
-  if (model?.apiVersion !== "repoatlas.repository-model/v1") throw new TestingSystemError([{ field: "model.apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-model/v1." }]);
+  if (model?.apiVersion !== "monoatlas.repository-model/v1") throw new TestingSystemError([{ field: "model.apiVersion", code: "unsupported-version", message: "Expected monoatlas.repository-model/v1." }]);
   const issues = validateTestingSystemConfig(declaration, model);
   if (issues.length) throw new TestingSystemError(issues);
   const resolvedOwners = declaration.owners.map((entry) => {
@@ -366,7 +366,7 @@ export function resolveTestingSystem(model, declaration) {
 
 /** Resolve an observed path to its deepest declared owner; an explicit suite breaks equal-root ties. */
 export function resolveTestingFileOwner(system, path, { suiteId = null, preferredOwner = null } = {}) {
-  if (!system || system.apiVersion !== "repoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved repoatlas.testing-system/v1." }]);
+  if (!system || system.apiVersion !== "monoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved monoatlas.testing-system/v1." }]);
   if (!normalizedPath(path)) throw new TypeError("Test path must be normalized and repository-relative.");
   const selectedSuite = suiteId ? system.suites.find(({ id }) => id === suiteId) : null;
   if (suiteId && !selectedSuite) return { status: "unknown", owner: null, candidates: [], reason: `Unknown suite ${suiteId}.` };
@@ -383,7 +383,7 @@ export function resolveTestingFileOwner(system, path, { suiteId = null, preferre
 
 /** Infer the required location from the physical owner, subjects, and assigned suite. */
 export function inspectTestFile(system, { path, owner: declaredOwner = null, level, targets = [], responsibility = null, suiteId = null }) {
-  if (!system || system.apiVersion !== "repoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved repoatlas.testing-system/v1." }]);
+  if (!system || system.apiVersion !== "monoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved monoatlas.testing-system/v1." }]);
   if (!normalizedPath(path)) throw new TypeError("Test path must be normalized and repository-relative.");
   const ownership = resolveTestingFileOwner(system, path, { suiteId, preferredOwner: declaredOwner });
   const physicalOwner = declaredOwner ?? ownership.owner;
@@ -479,7 +479,7 @@ function testNameStatus(file) {
 
 /** Evaluate independent repository-test obligations from classified files and parser facts. */
 export function evaluateTestingSystemFile(system, file, { allFiles = [file] } = {}) {
-  if (!system || system.apiVersion !== "repoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved repoatlas.testing-system/v1." }]);
+  if (!system || system.apiVersion !== "monoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved monoatlas.testing-system/v1." }]);
   const findings = [];
   if (!isTestRole(file)) return findings;
   const namedLevel = levelFromFilename(file.path);
@@ -585,8 +585,8 @@ function activationFor(ruleId, suites) {
 
 /** Browser-safe declaration projection. It reports controls and activation while all execution stays not-run. */
 export function getTestingSystemProjection(system, controls = {}) {
-  if (!system || system.apiVersion !== "repoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved repoatlas.testing-system/v1." }]);
-  return { apiVersion: "repoatlas.testing-system-inspection/v1", convention: system.convention,
+  if (!system || system.apiVersion !== "monoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved monoatlas.testing-system/v1." }]);
+  return { apiVersion: "monoatlas.testing-system-inspection/v1", convention: system.convention,
     owners: system.owners.map((owner) => {
       const suites = system.suites.filter((suite) => suite.owner === owner.owner);
       const requirements = system.requirements.filter((requirement) => requirement.owner === owner.owner);

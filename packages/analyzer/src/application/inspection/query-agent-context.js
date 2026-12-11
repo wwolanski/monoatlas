@@ -34,7 +34,7 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
   const matches = symbol ? declarations.filter((entry) => entry.name === symbol || entry.qualifiedName === symbol) : [];
   if (symbol && matches.length !== 1) {
     return {
-      apiVersion: "repoatlas.agent-context/v1",
+      apiVersion: "monoatlas.agent-context/v1",
       status: matches.length ? "ambiguous" : "not-found",
       query: { target: target ?? null, symbol },
       candidates: matches.map(({ name, qualifiedName, path, line, kind }) => ({ name, qualifiedName, path, line, kind })),
@@ -100,8 +100,8 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
     ...(application.applicability === "unknown" ? {
       unresolvedInputs: application.unresolvedInputs ?? [],
       reason: application.origins?.length && application.origins.every((origin) => origin.kind === "registry")
-        ? "Only a catalog entry is available. RepoAtlas cannot confirm that the rule applies here."
-        : "RepoAtlas could not resolve the conditions that determine whether the rule applies here.",
+        ? "Only a catalog entry is available. MonoAtlas cannot confirm that the rule applies here."
+        : "MonoAtlas could not resolve the conditions that determine whether the rule applies here.",
     } : {}),
     enabled: application.controls?.enabled ?? null,
     severity: application.controls?.severity ?? null,
@@ -121,7 +121,7 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
   }
 
   return {
-    apiVersion: "repoatlas.agent-context/v1",
+    apiVersion: "monoatlas.agent-context/v1",
     status: inspection?.status === "declared" || declaration ? "resolved" : inspection?.status ?? "unmanaged",
     query: { target: target ?? null, symbol: symbol ?? null },
     declaration,

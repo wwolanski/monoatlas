@@ -12,7 +12,7 @@ export const publishedTypesDependency = defineMessage({
   tags: ["workspace", "packages", "dependencies", "types"],
   details: ["Type-only dependencies satisfy this requirement when declared in a consumer-installed dependency section. The checker follows declaration surfaces selected by public exports and does not prove arbitrary type transformations."],
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "native",
     rule: "workspace-graph",
     file: "src/infrastructure/repository/checks/workspace-graph.js",

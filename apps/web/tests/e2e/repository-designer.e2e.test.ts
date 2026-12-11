@@ -2,16 +2,16 @@
  * @scenario-id web-repository-designer
  * @targets application:web
  * @scenario edits isolated React owners and exports one canonical repository seed
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect edits isolated React owners and exports one canonical repository seed
  */
 
 import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
-import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign } from "@monoatlas/analyzer/architecture";
 import type { Page } from "@playwright/test";
-import type { RepositoryDesign } from "@repoatlas/analyzer/architecture";
+import type { RepositoryDesign } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { closeRepositoryActions, openRepositoryActions, openRepositoryConfiguration, ownerArchitectureEntries, repositoryDesignExportLink } from "./helpers.js";
@@ -122,7 +122,7 @@ test("keeps imported report evidence across Structure edits and shows the reposi
   await page.goto("/structure");
   await importDesign(page, createRepositoryDesign(config));
   const design = await exportedDesign(page);
-  const report = { apiVersion: "repoatlas.analysis/v2", status: "error", ok: false,
+  const report = { apiVersion: "monoatlas.analysis/v2", status: "error", ok: false,
     configuration: { fingerprint: design.fingerprint }, freshness: { status: "current", fingerprint: "captured-input" },
     diagnostics: [{ ruleId: "BOUNDARY-007", severity: "error", message: "Use the declared public entry.", location: { file: "apps/storefront/src/main.ts", line: 4 }, repair: "Import from the public entry." }],
     errors: [{ stage: "typescript", message: "Build the declared package before checking this consumer." }],
@@ -140,7 +140,7 @@ test("keeps imported report evidence across Structure edits and shows the reposi
   await page.getByRole("button", { name: "Close analysis report", exact: true }).click();
   await expect(reportDialog).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Inspect .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect .monoatlas", exact: true }).click();
   const pathInput = page.getByRole("textbox", { name: "Repository inspection path", exact: true });
   await page.getByText("Full inspection model", { exact: true }).click();
   await expect(pathInput).toBeVisible();
@@ -281,7 +281,7 @@ test("keeps the workspace usable and offers a backup when browser storage is ina
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download workspace backup", exact: true }).click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe("repoatlas-workspace-draft.json");
+  expect(download.suggestedFilename()).toBe("monoatlas-workspace-draft.json");
 });
 
 test("reveals the selected workspace and keeps neighbouring owners available", async ({ page }) => {

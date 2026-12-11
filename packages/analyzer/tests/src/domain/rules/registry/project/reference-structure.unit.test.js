@@ -12,8 +12,8 @@ describe("atomic reference structure rules", () => {
     ["executableOutsideAssets", "PLACEMENT-003", "PLACEMENT", "responsibility-location"],
   ])("declares %s with a fixed subject and native adapter", (name, code, family, subject) => {
     const expectedExecutors = [
-      { provider: "repoatlas", integration: "native", rule: "reference-structure", file: "src/infrastructure/repository/checks/reference-structure.js" },
-      ...(code === "STRUCTURE-003" ? [{ provider: "repoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" }] : []),
+      { provider: "monoatlas", integration: "native", rule: "reference-structure", file: "src/infrastructure/repository/checks/reference-structure.js" },
+      ...(code === "STRUCTURE-003" ? [{ provider: "monoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" }] : []),
     ];
     expect(referenceStructureRules[name]).toMatchObject({
       code, family, subject, capability: code === "PLACEMENT-003" ? "repository.placement.assets" : "repository.structure.reference",
@@ -24,7 +24,7 @@ describe("atomic reference structure rules", () => {
 
   it("routes symbolic-link findings from both source and test scanners through the same native requirement", () => {
     expect(referenceStructureRules.realEntries.executors).toContainEqual({
-      provider: "repoatlas", integration: "native", rule: "repository-symlink",
+      provider: "monoatlas", integration: "native", rule: "repository-symlink",
       file: "src/infrastructure/repository/checks/client-testing.js",
     });
   });

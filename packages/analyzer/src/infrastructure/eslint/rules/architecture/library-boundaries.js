@@ -30,7 +30,7 @@ function allowedLocations(definition, state) {
 }
 
 function createListeners(context, dispatch) {
-  const settings = context.settings?.repoatlas ?? {};
+  const settings = context.settings?.monoatlas ?? {};
   if (!settings.libraryIntegrations?.length || !settings.paths?.features) return {};
   const cwd = context.cwd ?? process.cwd();
   const raw = context.physicalFilename ?? context.filename;

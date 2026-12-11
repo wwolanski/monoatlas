@@ -23,8 +23,8 @@ describe("XState rule catalog", () => {
   it.each(expected)("publishes %s with a local executor and actionable guidance", (code, name, rule, messageIds) => {
     const definition = xstateMessages[name];
     expectRegistryRule(definition, {
-      code, provider: "repoatlas", certainty: "static-approximation", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${rule}`, ...(messageIds ? { messageIds } : {}), file: "src/infrastructure/eslint/rules/xstate/index.js" }],
+      code, provider: "monoatlas", certainty: "static-approximation", defaultSeverity: "error",
+      executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${rule}`, ...(messageIds ? { messageIds } : {}), file: "src/infrastructure/eslint/rules/xstate/index.js" }],
     });
     expect(definition.fix.length).toBeGreaterThan(30);
     expect(definition.reason.length).toBeGreaterThan(30);

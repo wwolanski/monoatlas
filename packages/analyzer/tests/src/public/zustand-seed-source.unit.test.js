@@ -50,7 +50,7 @@ describe("Zustand seed runtime", () => {
     expect(output["client/src/features/orders/ui/components/ui-state-panel.tsx"]).toContain("Empty draft");
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.zustand")
       .every((entry) => entry.contentKind === "starter" && entry.required === false && entry.exampleSet === undefined)).toBe(true);
-    const knip = JSON.parse(output[".repoatlas/knip.json"]);
+    const knip = JSON.parse(output[".monoatlas/knip.json"]);
     expect(knip.workspaces.client.entry).toContain("src/features/orders/ui/hooks/application-state/use-application-state.ts");
     expect(JSON.parse(output["client/package.json"]).dependencies.zustand).toBe("5.0.15");
   });
@@ -139,7 +139,7 @@ describe("Zustand seed runtime", () => {
     const output = files(generated({ examples: false, root: "web/client" }));
     expect(output["web/client/src/features/orders/ui/providers/application-state/application-state-provider.tsx"])
       .toContain('from "@/features/orders/application/state/store/store.js"');
-    expect(JSON.parse(output[".repoatlas/knip.json"]).workspaces["web/client"].entry)
+    expect(JSON.parse(output[".monoatlas/knip.json"]).workspaces["web/client"].entry)
       .toContain("src/features/orders/ui/hooks/application-state/use-application-state.ts");
   });
 });

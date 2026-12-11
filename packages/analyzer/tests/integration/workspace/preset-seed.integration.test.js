@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-preset-seed
+ * @scenario-id monoatlas-analyzer-workspace-preset-seed
  * @targets package:analyzer
  * @scenario seeds %s with zero provider errors and reports a removed required API boundary
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -14,14 +14,14 @@ import { afterEach, expect, it } from "vitest";
 
 import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createReferenceArchitecture, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository, inspectRepositoryPath } from "@monoatlas/analyzer";
+import { createReferenceArchitecture, getArchitectureOptions } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-preset-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-preset-"));
   roots.push(root);
   return root;
 }

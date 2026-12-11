@@ -41,7 +41,7 @@ describe("test evidence diagnostic controls", () => {
     ["TEST-031", { file: finding.file }, finding.file],
     ["TEST-032", { suiteId: "client" }, "apps/client/vitest.config.js"],
     ["TEST-033", { suiteId: "client" }, "apps/client/vitest.config.js"],
-    ["TEST-034", { owner: "application:client" }, ".repoatlas/config.yaml"],
+    ["TEST-034", { owner: "application:client" }, ".monoatlas/config.yaml"],
   ])("keeps %s evidence failed while independently controlling its diagnostic", (ruleId, subject, controlPath) => {
     const observed = { ruleId, ...subject, passed: false, status: "violation" };
     const project = (control) => projectTestingEvidenceFindings({ system, findings: [observed], rules: { [ruleId]: control } });

@@ -64,7 +64,7 @@ export default {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    const settings = context.settings?.repoatlas ?? {};
+    const settings = context.settings?.monoatlas ?? {};
     if (
       !isTypeScriptImplementationFile(filename) ||
       !isDedicatedTypeFile(filename)

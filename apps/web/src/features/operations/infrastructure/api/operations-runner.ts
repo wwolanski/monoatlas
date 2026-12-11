@@ -35,7 +35,7 @@ export class OperationsRunner implements OperationsRunnerPort {
     const workspace = await this.workspace();
     return requestJson<QueuedOperation>("/api/runs", {
       method: "POST",
-      headers: { "content-type": "application/json", "X-RepoAtlas-Token": workspace.token },
+      headers: { "content-type": "application/json", "X-MonoAtlas-Token": workspace.token },
       body: JSON.stringify({ args, stdin }),
     });
   }
@@ -45,7 +45,7 @@ export class OperationsRunner implements OperationsRunnerPort {
     const cached = this.statusSnapshots.get(id);
     try {
       const response = await requestConditional(`/api/runs/${encodeURIComponent(id)}`, {
-        headers: { "X-RepoAtlas-Token": token, ...(cached ? { "If-None-Match": cached.etag } : {}) },
+        headers: { "X-MonoAtlas-Token": token, ...(cached ? { "If-None-Match": cached.etag } : {}) },
       });
       if (response.status === 304) {
         if (!cached) throw new Error("The local runner returned an unchanged status without a cached snapshot.");
@@ -74,14 +74,14 @@ export class OperationsRunner implements OperationsRunnerPort {
     const { token } = await this.workspace();
     await request(`/api/runs/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      headers: { "X-RepoAtlas-Token": token },
+      headers: { "X-MonoAtlas-Token": token },
     });
   }
 
   async output(id: string, stream: "stdout" | "stderr"): Promise<Blob> {
     const { token } = await this.workspace();
     const response = await request(`/api/runs/${encodeURIComponent(id)}/output?stream=${stream}`, {
-      headers: { "X-RepoAtlas-Token": token },
+      headers: { "X-MonoAtlas-Token": token },
     });
     return response.blob();
   }

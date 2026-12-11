@@ -35,7 +35,7 @@ function design(overrides = {}) {
     }], overrides.exposeHeadRoutes ?? true);
   }
   return {
-    apiVersion: "repoatlas.system-seed-design/v3",
+    apiVersion: "monoatlas.system-seed-design/v3",
     applications: {
       api: { architecture: authorOwnerArchitecture("node-server", { ...apiArchitecture, ...(logging ? { logging } : {}) }) },
       client: { architecture: authorOwnerArchitecture("react-client", clientProjection.architecture,
@@ -60,7 +60,7 @@ describe("system server runtime renderer", () => {
     const architecture = createServerArchitecture({ units: ["notes"], entries: { public: "module-api.ts" } });
     const runtime = createSystemRuntime(projectSystemSeedDesign(design()), architecture);
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
-    const config = JSON.parse(files.get(".repoatlas/config.yaml"));
+    const config = JSON.parse(files.get(".monoatlas/config.yaml"));
 
     expect(files.has("apps/api/src/modules/notes/module-api.ts")).toBe(true);
     expect(files.has("apps/api/src/modules/notes/index.ts")).toBe(false);
@@ -83,7 +83,7 @@ describe("system server runtime renderer", () => {
     expect(memoryFiles.has("apps/api/src/modules/notes/infrastructure/adapters/out/in-memory-notes-repository-adapter.ts")).toBe(true);
     expect(memoryFiles.get("apps/api/src/modules/notes/infrastructure/adapters/out/in-memory-notes-repository-adapter.ts"))
       .toContain("../../../application/ports/out/notes-repository-port.types.ts");
-    expect(memoryFiles.get(".repoatlas/config.yaml")).toContain('"ports-and-adapters-layout": "directional"');
+    expect(memoryFiles.get(".monoatlas/config.yaml")).toContain('"ports-and-adapters-layout": "directional"');
 
     const postgres = renderSystem({ persistence: "postgres" }, architecture);
     expect(postgres.entries.some(({ path }) => path === "apps/api/src/modules/notes/infrastructure/adapters/out/postgres-notes-repository-adapter.ts")).toBe(true);
@@ -265,7 +265,7 @@ describe("system server runtime renderer", () => {
     const files = new Map(runtime.entries.map(({ path, content }) => [path, content]));
     const apiManifest = JSON.parse(files.get("apps/api/package.json"));
     const apiBuildConfig = JSON.parse(files.get("apps/api/tsconfig.build.json"));
-    const knip = JSON.parse(files.get(".repoatlas/knip.json"));
+    const knip = JSON.parse(files.get(".monoatlas/knip.json"));
     const apiEntries = knip.workspaces["apps/api"].entry;
 
     expect(apiManifest.scripts.test).toBe(

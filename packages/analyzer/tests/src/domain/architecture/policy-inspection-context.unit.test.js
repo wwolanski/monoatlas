@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   createReferenceArchitecture, resolveArchitecturePolicyModel,
   getArchitecturePolicyInspection, explainArchitectureControl,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 function model(architecture = {}) {
   return resolveArchitecturePolicyModel({ references: [createReferenceArchitecture({ featureName: "orders", architecture })] });

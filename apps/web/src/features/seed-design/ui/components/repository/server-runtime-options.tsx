@@ -1,5 +1,5 @@
+import { createServerHttp, createServerSchedule, createServerWorkers } from "@monoatlas/analyzer/architecture";
 import { AlertDialog, Button, Switch } from "@radix-ui/themes";
-import { createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
 import { useRef, useState } from "react";
 
 import { EducationHelp } from "@web/shared/ui/components/education-help.js";
@@ -16,7 +16,7 @@ import styles from "@web/features/seed-design/ui/components/repository/server-ru
 import { ServerScheduleSettings } from "@web/features/seed-design/ui/components/repository/server-schedule-settings.js";
 import { ServerWorkerSettings } from "@web/features/seed-design/ui/components/repository/server-worker-settings.js";
 
-import type { SemanticIdentity, ServerArchitectureConfig } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity, ServerArchitectureConfig } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 const mechanisms = {

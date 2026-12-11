@@ -186,7 +186,7 @@ export function analyzeRepositoryWorkspace(context) {
       const choices = projectOwnerArchitectureChoices({ applications: context.config.model.applications,
         packages: context.config.model.packages, config: context.config,
         authored: context.config.ownerConfigurationVersion === 2 });
-      return { ...report, ownerChoices: { apiVersion: "repoatlas.owner-architecture-choices-report/v1",
+      return { ...report, ownerChoices: { apiVersion: "monoatlas.owner-architecture-choices-report/v1",
         applications: choices.applications, packages: choices.packages } };
     });
 }

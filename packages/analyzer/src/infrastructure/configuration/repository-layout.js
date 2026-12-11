@@ -6,7 +6,7 @@ import ts from "typescript";
 import { readPackageManifest, scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
 import { matchesWorkspace, resolveWorkspacePatterns } from "#src/infrastructure/repository/workspace-patterns.js";
 
-const REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
+const MONOATLAS_TSCONFIG = ".monoatlas/tsconfig.json";
 
 const SOURCE_CANDIDATES = [
   "src",
@@ -311,7 +311,7 @@ function typesForPackages(root, packageDirectories) {
         types.push(...parsed.config.compilerOptions.types);
       }
     } catch {
-      // A package does not need its own tsconfig. The RepoAtlas project is
+      // A package does not need its own tsconfig. The MonoAtlas project is
       // generated independently when this optional hint is unavailable.
     }
   }
@@ -350,7 +350,7 @@ export function detectRepositoryLayout(root, { paths = {}, managedWorkspaceRoots
       : null;
   const hasExistingConfiguredTsconfig =
     configuredTsconfig !== null &&
-    configuredTsconfig !== REPOATLAS_TSCONFIG &&
+    configuredTsconfig !== MONOATLAS_TSCONFIG &&
     isFile(root, configuredTsconfig);
   const configuredProjectDirectory = hasExistingConfiguredTsconfig
     ? path.posix.dirname(configuredTsconfig)
@@ -364,7 +364,7 @@ export function detectRepositoryLayout(root, { paths = {}, managedWorkspaceRoots
   ]);
   const usesFallbackTsconfig = sourceProjects.length === 0;
   const frontendProjects = unique([
-    ...(usesFallbackTsconfig ? [REPOATLAS_TSCONFIG] : sourceProjects),
+    ...(usesFallbackTsconfig ? [MONOATLAS_TSCONFIG] : sourceProjects),
     ...testRoots.flatMap((testRoot) =>
       tsconfigFilesInDirectory(root, testRoot.path, visiblePath),
     ),
@@ -377,7 +377,7 @@ export function detectRepositoryLayout(root, { paths = {}, managedWorkspaceRoots
   const typescriptProjects = unique([...frontendProjects, ...packageProjects]);
   const primaryTsconfig = hasExistingConfiguredTsconfig
     ? configuredTsconfig
-    : sourceProjects[0] ?? REPOATLAS_TSCONFIG;
+    : sourceProjects[0] ?? MONOATLAS_TSCONFIG;
   const unmanagedScopes = UNMANAGED_SCOPE_CANDIDATES.filter((candidate) =>
     isDirectory(root, candidate),
   ).filter((candidate) => candidate !== frontendRoot && !managedWorkspaceRoots?.includes(candidate));

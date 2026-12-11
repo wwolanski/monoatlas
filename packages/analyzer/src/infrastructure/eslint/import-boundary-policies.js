@@ -36,15 +36,15 @@ function compilePolicy(policy, message, entrypoint) {
     ...(policy.dependencyKind === "export" ? { dependency: { nodeKind: "export" } } : {}),
     disallow: { to: toSelector(policy) },
     message,
-    repoatlasRuleId: policy.ruleId,
+    monoatlasRuleId: policy.ruleId,
   };
   return compiled;
 }
 
 /** Read the compiled policy identity as structured metadata, before formatting. */
 export function getImportBoundaryPolicyRuleId(policy) {
-  return policy && typeof policy === "object" && typeof policy.repoatlasRuleId === "string"
-    ? policy.repoatlasRuleId : null;
+  return policy && typeof policy === "object" && typeof policy.monoatlasRuleId === "string"
+    ? policy.monoatlasRuleId : null;
 }
 
 /** Attach a public identity to a provider policy created outside the catalog compiler. */
@@ -52,7 +52,7 @@ export function identifyImportBoundaryPolicy(policy, ruleId) {
   if (!policy || typeof policy !== "object" || typeof ruleId !== "string" || ruleId.trim() === "") {
     throw new TypeError("An import-boundary policy and public rule ID are required.");
   }
-  policy.repoatlasRuleId = ruleId;
+  policy.monoatlasRuleId = ruleId;
   return policy;
 }
 

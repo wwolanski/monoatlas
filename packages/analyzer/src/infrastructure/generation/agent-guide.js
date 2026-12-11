@@ -1,11 +1,11 @@
-export const REPOSITORY_AGENT_GUIDE = `# Working with RepoAtlas
+export const REPOSITORY_AGENT_GUIDE = `# Working with MonoAtlas
 
-\`repoatlas check\` runs the enabled checks for repository structure, module boundaries
+\`matlas check\` runs the enabled checks for repository structure, module boundaries
 and code quality. With the repository's dependencies installed, the local CLI is
-available from the repository root through \`npm exec --no -- repoatlas\` or \`pnpm exec repoatlas\`.
+available from the repository root through \`npm exec --no -- matlas\` or \`pnpm exec matlas\`.
 
 \`\`\`bash
-npm exec --no -- repoatlas check
+npm exec --no -- matlas check
 \`\`\`
 
 \`check --since HEAD\` checks workspaces affected by changes since \`HEAD\`.
@@ -32,6 +32,6 @@ npm exec --no -- repoatlas check
   \`sync --dry-run\` previews tooling metadata updates.
   \`help plan add-feature\` shows an example request.
 
-\`repoatlas --help\` lists command groups. \`repoatlas COMMAND --help\` shows the
+\`matlas --help\` lists command groups. \`matlas COMMAND --help\` shows the
 syntax and options for a command.
 `;

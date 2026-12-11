@@ -17,7 +17,7 @@ export const domainToInfrastructureFramework = defineMessage({
       file: "src/infrastructure/eslint/create-config.js",
     },
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/package-domain-infrastructure-boundary",
       messageIds: ["violation"],

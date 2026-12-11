@@ -6,7 +6,7 @@ import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 function configurationFailure({ command, root, format = "text", issues }) {
   const summary = diagnosticsSummary([]);
   return {
-    apiVersion: "repoatlas.analysis/v2",
+    apiVersion: "monoatlas.analysis/v2",
     ok: false,
     status: "error",
     command,
@@ -17,14 +17,14 @@ function configurationFailure({ command, root, format = "text", issues }) {
     lintResults: [],
     summary,
     providerSummary: summary,
-    execution: { ...createExecutionEvidence(), apiVersion: "repoatlas.execution/v2" },
+    execution: { ...createExecutionEvidence(), apiVersion: "monoatlas.execution/v2" },
     coverage: null,
     configuration: { status: "invalid", fingerprint: null },
     repository: null,
     limitations: [],
     unknown: [],
     freshness: { status: "unknown", fingerprint: null },
-    performance: { apiVersion: "repoatlas.analysis-performance/v1", stages: [], counts: {}, inputFingerprint: null },
+    performance: { apiVersion: "monoatlas.analysis-performance/v1", stages: [], counts: {}, inputFingerprint: null },
     portsAndAdapters: createPortAdapterGraph(),
   };
 }
@@ -54,7 +54,7 @@ export async function analyzeRepository(operations, {
     return configurationFailure({ command, root: repositoryRoot,
       issues: Array.isArray(error?.issues) && error.issues.length > 0
         ? error.issues
-        : [{ field: ".repoatlas/config.yaml", message: error instanceof Error ? error.message : String(error) }],
+        : [{ field: ".monoatlas/config.yaml", message: error instanceof Error ? error.message : String(error) }],
       write });
   }
 
@@ -71,7 +71,7 @@ export async function analyzeRepository(operations, {
     customization = await loadWorkspaceCustomization(repositoryRoot);
   } catch (error) {
     return configurationFailure({ command, root: repositoryRoot, format: config.tooling?.tools?.output?.format,
-      issues: [{ field: ".repoatlas/index.js", message: error instanceof Error ? error.message : String(error),
+      issues: [{ field: ".monoatlas/index.js", message: error instanceof Error ? error.message : String(error),
         ...(typeof error?.hint === "string" ? { hint: error.hint } : {}) }] });
   }
 

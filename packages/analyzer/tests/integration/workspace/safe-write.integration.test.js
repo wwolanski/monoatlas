@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-safe-write
+ * @scenario-id monoatlas-analyzer-workspace-safe-write
  * @targets package:analyzer
  * @scenario rejects symbolic-link targets and directory ancestors
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-safe-write-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-safe-write-"));
   roots.push(root);
-  fs.mkdirSync(path.join(root, ".repoatlas"));
+  fs.mkdirSync(path.join(root, ".monoatlas"));
   return root;
 }
 
@@ -34,26 +34,26 @@ describe("safe workspace writes", () => {
   it("rejects symbolic-link targets and directory ancestors", () => {
     const root = createRoot();
     const outside = path.join(root, "outside.yaml");
-    const target = path.join(root, ".repoatlas/config.yaml");
+    const target = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(outside, "outside\n");
     fs.symlinkSync(outside, target);
 
-    expect(() => assertSafeWriteTargets(root, [".repoatlas/config.yaml"]))
+    expect(() => assertSafeWriteTargets(root, [".monoatlas/config.yaml"]))
       .toThrow(/symbolic link/);
     expect(() => writeFilesAtomically(root, [{
-      path: ".repoatlas/config.yaml",
+      path: ".monoatlas/config.yaml",
       contents: "changed\n",
       expected: null,
     }])).toThrow(/symbolic link/);
     expect(fs.readFileSync(outside, "utf8")).toBe("outside\n");
 
     fs.unlinkSync(target);
-    const linkedDirectory = path.join(root, "linked-repoatlas");
+    const linkedDirectory = path.join(root, "linked-monoatlas");
     fs.mkdirSync(linkedDirectory);
-    fs.symlinkSync(linkedDirectory, path.join(root, ".repoatlas-link"));
-    fs.rmdirSync(path.join(root, ".repoatlas"));
-    fs.symlinkSync(path.join(root, ".repoatlas-link"), path.join(root, ".repoatlas"));
-    expect(() => assertSafeWriteTargets(root, [".repoatlas/config.yaml"]))
+    fs.symlinkSync(linkedDirectory, path.join(root, ".monoatlas-link"));
+    fs.rmdirSync(path.join(root, ".monoatlas"));
+    fs.symlinkSync(path.join(root, ".monoatlas-link"), path.join(root, ".monoatlas"));
+    expect(() => assertSafeWriteTargets(root, [".monoatlas/config.yaml"]))
       .toThrow(/symbolic link/);
   });
 
@@ -63,44 +63,44 @@ describe("safe workspace writes", () => {
     const alias = path.join(root, "linked-parent");
     fs.symlinkSync(parent, alias);
 
-    expect(() => assertSafeWriteTargets(path.join(alias, path.basename(root)), [".repoatlas/config.yaml"]))
+    expect(() => assertSafeWriteTargets(path.join(alias, path.basename(root)), [".monoatlas/config.yaml"]))
       .toThrow(/symbolic link/);
   });
 
   it("replaces files atomically while preserving their mode and removing temporary files", () => {
     const root = createRoot();
-    const target = path.join(root, ".repoatlas/config.yaml");
+    const target = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(target, "before\n", { mode: 0o640 });
     fs.chmodSync(target, 0o640);
 
     writeFilesAtomically(root, [{
-      path: ".repoatlas/config.yaml",
+      path: ".monoatlas/config.yaml",
       contents: "after\n",
       expected: "before\n",
     }]);
 
     expect(fs.readFileSync(target, "utf8")).toBe("after\n");
     expect(fs.statSync(target).mode & 0o777).toBe(0o640);
-    expect(fs.readdirSync(path.join(root, ".repoatlas"))).toEqual(["config.yaml"]);
+    expect(fs.readdirSync(path.join(root, ".monoatlas"))).toEqual(["config.yaml"]);
   });
 
   it("refuses to replace a target that changed after planning", () => {
     const root = createRoot();
-    const target = path.join(root, ".repoatlas/config.yaml");
+    const target = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(target, "manual update\n");
 
     expect(() => writeFilesAtomically(root, [{
-      path: ".repoatlas/config.yaml",
+      path: ".monoatlas/config.yaml",
       contents: "planned update\n",
       expected: "older contents\n",
     }])).toThrow(/changed while synchronization was being planned/);
     expect(fs.readFileSync(target, "utf8")).toBe("manual update\n");
-    expect(fs.readdirSync(path.join(root, ".repoatlas"))).toEqual(["config.yaml"]);
+    expect(fs.readdirSync(path.join(root, ".monoatlas"))).toEqual(["config.yaml"]);
   });
 
   it("removes an incomplete stage file when staging fails", () => {
     const root = createRoot();
-    const target = path.join(root, ".repoatlas/config.yaml");
+    const target = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(target, "before\n");
     const originalWrite = fs.writeFileSync;
     let failed = false;
@@ -115,7 +115,7 @@ describe("safe workspace writes", () => {
     try {
       fs.writeFileSync = writeSpy;
       expect(() => writeFilesAtomically(root, [{
-        path: ".repoatlas/config.yaml",
+        path: ".monoatlas/config.yaml",
         contents: "after\n",
         expected: "before\n",
       }])).toThrow(/simulated stage failure/);
@@ -124,6 +124,6 @@ describe("safe workspace writes", () => {
     }
 
     expect(fs.readFileSync(target, "utf8")).toBe("before\n");
-    expect(fs.readdirSync(path.join(root, ".repoatlas"))).toEqual(["config.yaml"]);
+    expect(fs.readdirSync(path.join(root, ".monoatlas"))).toEqual(["config.yaml"]);
   });
 });

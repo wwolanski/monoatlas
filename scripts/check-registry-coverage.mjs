@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { lintMessageRegistry, validateRuleRegistry } from "@repoatlas/analyzer/registry";
-import { validatePolicyEffectRegistry } from "@repoatlas/analyzer/architecture";
+import { lintMessageRegistry, validateRuleRegistry } from "@monoatlas/analyzer/registry";
+import { validatePolicyEffectRegistry } from "@monoatlas/analyzer/architecture";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(scriptPath), "..");

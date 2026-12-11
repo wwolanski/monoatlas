@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-workspace-tools
+ * @scenario-id monoatlas-analyzer-providers-workspace-tools
  * @targets package:analyzer
  * @scenario discovers configured TypeScript projects and follows references without building
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -23,7 +23,7 @@ import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtur
 const roots = [];
 
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-tools-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-workspace-tools-"));
   roots.push(root);
   return root;
 }
@@ -153,7 +153,7 @@ describe("workspace tools", () => {
     assert.deepEqual(record.scope.paths, [file]);
     assert.equal(record.scope.coverage, "observed");
     assert.equal(record.status, "completed");
-    assert.ok(result.limitations.some((entry) => entry.includes("consumer .repoatlas extensions")));
+    assert.ok(result.limitations.some((entry) => entry.includes("consumer .monoatlas extensions")));
   });
 
   it("preserves every upstream ESLint finding as a located diagnostic", async () => {
@@ -336,7 +336,7 @@ export function callback({}) {}
 
   it("keeps Knip at repository scope and reports a missing config as an execution failure", async () => {
     const root = makeRoot();
-    const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "dead-code", config: { tooling: { tools: { knip: { enabled: true, config: ".repoatlas/missing.json", directory: null, project: "auto" } } } } });
+    const result = await runWorkspaceTools({ root, inventory: inventory(root), command: "dead-code", config: { tooling: { tools: { knip: { enabled: true, config: ".monoatlas/missing.json", directory: null, project: "auto" } } } } });
     const record = result.execution.find(({ executor }) => executor.provider === "knip");
     assert.deepEqual(record.owner, { kind: "repository" });
     assert.equal(record.status, "failed");

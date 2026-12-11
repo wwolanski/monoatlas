@@ -1,6 +1,6 @@
 
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { Badge, Code, ScrollArea, Tabs, Text } from "@radix-ui/themes";
-import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { ArrowUpRight, Lightbulb, Wrench } from "lucide-react";
 import { memo, type ReactElement, type ReactNode } from "react";
 

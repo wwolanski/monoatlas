@@ -119,7 +119,7 @@ export async function runWorkspaceTools({ root, config, inventory, graph, projec
       const result = measure("eslint", () => runWorkspaceEslint({ root: absoluteRoot, inventory: scopedInventory, tooling,
         projects: projectDescriptors, timeoutMs: effectiveTimeoutMs, fix: eslintArgs.includes("--fix"), eslintOnly: eslintArgs.includes("--eslint-only") }));
       diagnostics.push(...result.diagnostics); errors.push(...result.errors); execution.push(...result.records);
-      limitations.push("Generic lint covers repository and server owners using the core rule profile, without loading consumer .repoatlas extensions. React-client and package owners use their own rule profiles.");
+      limitations.push("Generic lint covers repository and server owners using the core rule profile, without loading consumer .monoatlas extensions. React-client and package owners use their own rule profiles.");
     }
   }
   if (runs("packages")) {

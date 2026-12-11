@@ -6,7 +6,7 @@ import {
   updateRepositoryTestingOwner,
 } from "@web/features/seed-design/domain/repository-testing-system.js";
 
-import type { RepositoryModelConfig, TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
   "declare its suite before treating testing as managed.";
@@ -40,7 +40,7 @@ const clientSuite: TestingSystemDeclaration["suites"][number] = {
 };
 
 const testingSystem: TestingSystemDeclaration = {
-  apiVersion: "repoatlas.testing-system/v1",
+  apiVersion: "monoatlas.testing-system/v1",
   convention: "owner-mirror/v1",
   owners: [{ owner: clientOwner, sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
   suites: [clientSuite],

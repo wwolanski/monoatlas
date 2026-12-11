@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 /** Exercise server ESLint reporting through the installed analyzer's public API. */
 export async function verifyTestingProviderExtras({ consumer, arch, run, write, writeJson, require, scratch }) {
-  const { analyzeRepository } = await import(pathToFileURL(require.resolve("@repoatlas/analyzer")).href);
+  const { analyzeRepository } = await import(pathToFileURL(require.resolve("@monoatlas/analyzer")).href);
   const root = path.join(scratch, "testing-provider-extras");
   fs.mkdirSync(root, { recursive: true });
   await run("git", ["init", "--quiet"], root, [0]);
@@ -23,7 +23,7 @@ export async function verifyTestingProviderExtras({ consumer, arch, run, write, 
   config.tooling.tools.typecheck.enabled = false;
   config.tooling.tools.knip.enabled = false;
   config.tooling.tools.eslint.enabled = true;
-  writeJson(root, ".repoatlas/config.yaml", config);
+  writeJson(root, ".monoatlas/config.yaml", config);
   const file = "services/api/src/sanitizer.js";
   const source = String.raw`export const pattern = /\x00/;
 export const escape = /\:/;

@@ -8,14 +8,14 @@ import { fileURLToPath } from "node:url";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const defaultExecbook = path.resolve(repository, "../execbook");
-const pinnedRepoAtlas = "0f50022d2f53f67d8fc9b105f1b1b366831338bf";
+const pinnedMonoAtlas = "0f50022d2f53f67d8fc9b105f1b1b366831338bf";
 const pinnedExecbook = "7e74e1efc6a61183bc2fb4bd38c4c9570668f70e";
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 function parseArguments(argv) {
-  const options = { execbook: defaultExecbook, repoAtlas: "working-tree", execbookRevision: "working-tree",
-    baselineRepoAtlas: pinnedRepoAtlas, baselineExecbook: pinnedExecbook,
+  const options = { execbook: defaultExecbook, monoAtlas: "working-tree", execbookRevision: "working-tree",
+    baselineMonoAtlas: pinnedMonoAtlas, baselineExecbook: pinnedExecbook,
     samples: 3, workers: 2, memoryBudget: 6144, workerMemory: 3072, timeout: 240000,
     mode: "warm", scenario: "none", variant: "both", textSample: false, output: null, keep: false };
   for (let index = 0; index < argv.length; index += 1) {
@@ -26,9 +26,9 @@ function parseArguments(argv) {
       return next;
     };
     if (argument === "--execbook") options.execbook = path.resolve(value());
-    else if (argument === "--repoatlas-revision") options.repoAtlas = value();
+    else if (argument === "--monoatlas-revision") options.monoAtlas = value();
     else if (argument === "--execbook-revision") options.execbookRevision = value();
-    else if (argument === "--baseline-repoatlas-revision") options.baselineRepoAtlas = value();
+    else if (argument === "--baseline-monoatlas-revision") options.baselineMonoAtlas = value();
     else if (argument === "--baseline-execbook-revision") options.baselineExecbook = value();
     else if (argument === "--samples") options.samples = Number(value());
     else if (argument === "--workers") options.workers = Number(value());
@@ -108,9 +108,9 @@ async function archive(repositoryPath, revision, destination) {
   return { revision: head, dirty: Boolean(patch || untracked) };
 }
 
-function pack(repoAtlasRoot, scratch) {
+function pack(monoAtlasRoot, scratch) {
   return ["analyzer", "cli"].map((name) => {
-    const packageRoot = path.join(repoAtlasRoot, "packages", name);
+    const packageRoot = path.join(monoAtlasRoot, "packages", name);
     const output = run(npm, ["pack", "--json", "--pack-destination", scratch], packageRoot);
     const metadata = JSON.parse(output)[0];
     const filename = path.join(scratch, metadata.filename);
@@ -224,17 +224,17 @@ function cacheEnvironment(cacheRoot) {
   fs.mkdirSync(analysis, { recursive: true });
   fs.mkdirSync(typecheck, { recursive: true });
   return { ...process.env, CI: "1", NO_COLOR: "1",
-    REPOATLAS_ANALYSIS_CACHE: analysis, REPOATLAS_TYPECHECK_CACHE: typecheck,
+    MONOATLAS_ANALYSIS_CACHE: analysis, MONOATLAS_TYPECHECK_CACHE: typecheck,
     npm_config_audit: "false", npm_config_fund: "false" };
 }
 
-async function prepareVariant({ label, repoAtlasRevision, execbookRevision, execbook, scratch, outputRoot, result }) {
+async function prepareVariant({ label, monoAtlasRevision, execbookRevision, execbook, scratch, outputRoot, result }) {
   const variantRoot = path.join(scratch, label);
-  const repoAtlasRoot = path.join(variantRoot, "repoatlas");
+  const monoAtlasRoot = path.join(variantRoot, "monoatlas");
   const consumerRoot = path.join(variantRoot, "execbook");
-  const repoAtlasSnapshot = await archive(repository, repoAtlasRevision, repoAtlasRoot);
+  const monoAtlasSnapshot = await archive(repository, monoAtlasRevision, monoAtlasRoot);
   const execbookSnapshot = await archive(execbook, execbookRevision, consumerRoot);
-  const artifacts = pack(repoAtlasRoot, variantRoot);
+  const artifacts = pack(monoAtlasRoot, variantRoot);
   const tarballDirectory = path.join(outputRoot + ".artifacts", "tarballs", label);
   fs.mkdirSync(tarballDirectory, { recursive: true });
   for (const artifact of artifacts) {
@@ -251,13 +251,13 @@ async function prepareVariant({ label, repoAtlasRevision, execbookRevision, exec
     run(npm, ["run", "build", "--workspace", `@execbook/${workspace}`], consumerRoot, { timeout: 1800000 });
   }
   run(npm, ["run", "build:server"], consumerRoot, { timeout: 1800000 });
-  const cli = path.join(consumerRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  assert.ok(fs.existsSync(cli), "RepoAtlas CLI must resolve from its installed tarball.");
+  const cli = path.join(consumerRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
+  assert.ok(fs.existsSync(cli), "MonoAtlas CLI must resolve from its installed tarball.");
   const generalHelp = run(process.execPath, [cli, "--help"], consumerRoot);
-  const fullOutput = generalHelp.includes("repoatlas help output");
+  const fullOutput = generalHelp.includes("matlas help output");
   const analysisCache = path.join(variantRoot, "cache", "analysis");
   const cacheRoot = path.join(variantRoot, "cache");
-  result.variants[label] = { repoatlas: repoAtlasSnapshot, execbook: execbookSnapshot,
+  result.variants[label] = { monoatlas: monoAtlasSnapshot, execbook: execbookSnapshot,
     consumerLockSha256: sha256(fs.readFileSync(path.join(consumerRoot, "package-lock.json"))),
     artifactDirectory: tarballDirectory,
     artifacts: artifacts.map(({ name, sha256: digest, size, reportPath }) => ({ name, sha256: digest, size, reportPath })) };
@@ -370,28 +370,28 @@ async function main() {
   if (options.help) {
     process.stdout.write("Usage: node scripts/performance/execbook.mjs --output <report.json> [options]\n\n" +
       "Defaults compare pinned baseline revisions with the current working trees.\n" +
-      "Options: --repoatlas-revision <revision|working-tree>, --execbook-revision <revision|working-tree>,\n" +
-      "        --baseline-repoatlas-revision <revision>, --baseline-execbook-revision <revision>,\n" +
+      "Options: --monoatlas-revision <revision|working-tree>, --execbook-revision <revision|working-tree>,\n" +
+      "        --baseline-monoatlas-revision <revision>, --baseline-execbook-revision <revision>,\n" +
       "        --samples <count>, --workers <count>, --memory-budget <MiB>, --worker-memory <MiB>,\n" +
       "        --timeout <ms>, --mode cold|warm, --scenario none|leaf|export, --variant both|baseline|candidate, --text-sample, --keep.\n");
     return;
   }
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-execbook-performance-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-execbook-performance-"));
   const reportDirectory = `${options.output}.artifacts`;
   fs.mkdirSync(path.dirname(options.output), { recursive: true });
   fs.mkdirSync(reportDirectory, { recursive: true });
-  const result = { schema: "repoatlas.execbook-benchmark/v2", createdAt: new Date().toISOString(), options,
-    revisions: { baseline: { repoatlas: options.baselineRepoAtlas, execbook: options.baselineExecbook },
-      candidate: { repoatlas: options.repoAtlas, execbook: options.execbookRevision } },
+  const result = { schema: "monoatlas.execbook-benchmark/v2", createdAt: new Date().toISOString(), options,
+    revisions: { baseline: { monoatlas: options.baselineMonoAtlas, execbook: options.baselineExecbook },
+      candidate: { monoatlas: options.monoAtlas, execbook: options.execbookRevision } },
     host: { platform: process.platform, architecture: process.arch, node: process.version,
       cpu: os.cpus()[0]?.model, logicalCPUs: os.cpus().length, totalMemoryGiB: +(os.totalmem() / 1024 ** 3).toFixed(1) },
     variants: {}, samples: {} };
   try {
-    for (const [label, repoAtlasRevision, execbookRevision] of [
-      ["baseline", options.baselineRepoAtlas, options.baselineExecbook], ["candidate", options.repoAtlas, options.execbookRevision],
+    for (const [label, monoAtlasRevision, execbookRevision] of [
+      ["baseline", options.baselineMonoAtlas, options.baselineExecbook], ["candidate", options.monoAtlas, options.execbookRevision],
     ]) {
       if (options.variant !== "both" && options.variant !== label) continue;
-      const variant = await prepareVariant({ label, repoAtlasRevision, execbookRevision, execbook: options.execbook,
+      const variant = await prepareVariant({ label, monoAtlasRevision, execbookRevision, execbook: options.execbook,
         scratch, outputRoot: options.output, result });
       await measureVariant(variant, options, reportDirectory, result);
       if (!options.keep) fs.rmSync(variant.root, { recursive: true, force: true });

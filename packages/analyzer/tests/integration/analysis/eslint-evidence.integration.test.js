@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-eslint-evidence
+ * @scenario-id monoatlas-analyzer-analysis-eslint-evidence
  * @targets package:analyzer
  * @scenario keeps evidence identical when ESLint finishes the same files in a different order
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -22,7 +22,7 @@ import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
-const executor = { provider: "repoatlas", integration: "eslint-plugin", rule: "repoatlas-boundaries/dependencies" };
+const executor = { provider: "monoatlas", integration: "eslint-plugin", rule: "monoatlas-boundaries/dependencies" };
 
 afterEach(() => {
   drainRuleObservations();
@@ -176,11 +176,11 @@ describe("ESLint per-rule execution evidence", () => {
   });
 
   it("uses real ESLint parser output as an operational failure and preserves another file's lint error", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-evidence-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-evidence-"));
     try {
-      fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+      fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "eslint-evidence-fixture", private: true, type: "module" }));
-      fs.writeFileSync(path.join(root, ".repoatlas", "config.yaml"), JSON.stringify(explicitFixtureConfig({
+      fs.writeFileSync(path.join(root, ".monoatlas", "config.yaml"), JSON.stringify(explicitFixtureConfig({
         applicationRoot: ".",
         paths: { source: "src", features: null, packages: null, tests: "tests", tsconfig: null },
         tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },

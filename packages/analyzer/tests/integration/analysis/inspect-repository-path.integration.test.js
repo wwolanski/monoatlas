@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-inspect-repository-path
+ * @scenario-id monoatlas-analyzer-analysis-inspect-repository-path
  * @targets package:analyzer
  * @scenario returns effective parameters and their real feature origins independently of execution coverage
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -12,14 +12,14 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createReferenceArchitecture, getNodeInspection } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryPath } from "@monoatlas/analyzer";
+import { createReferenceArchitecture, getNodeInspection } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspection-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-inspection-"));
   roots.push(root);
   return root;
 }
@@ -31,9 +31,9 @@ function fixture() {
       extensions: { "backend-integration": true },
       features: { orders: { decisions: { "api-operations": "read-write", "api-contracts": "dto" } } } },
   }, { featureNames: ["orders", "billing"] });
-  fs.mkdirSync(path.join(root, ".repoatlas"));
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
-  fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
+  fs.mkdirSync(path.join(root, ".monoatlas"));
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
+  fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("Inspection must not execute repository code");\n');
   for (const directory of ["orders/adapters/api/read", "orders/domain", "billing/adapters/api"]) {
     fs.mkdirSync(path.join(root, "client/src/features", directory), { recursive: true });
   }
@@ -62,7 +62,7 @@ describe("public repository path inspection", () => {
     config.applications.client.architecture.features.orders.decisions["ui-hooks"] = "directory";
     config.applications.client.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.tooling.rules["STATE-011"] = { enabled: false, severity: null, exceptions: [], options: {} };
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const target = "client/src/features/orders/ui/components/View.tsx";
     fs.mkdirSync(path.dirname(path.join(root, target)), { recursive: true });
     fs.writeFileSync(path.join(root, target), "export {};\n");
@@ -87,7 +87,7 @@ describe("public repository path inspection", () => {
     const { root, config } = fixture();
     config.applications.client.architecture.features.orders.decisions["ui-local-state"] = "components-and-hooks";
     config.applications.client.architecture.features.billing.decisions["ui-local-state"] = "components";
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const orders = inspectRepositoryPath({ root, target: "client/src/features/orders/ui/components" });
     const billing = inspectRepositoryPath({ root, target: "client/src/features/billing/ui/components" });
     const effect = (result) => result.policy.effects.find(({ effect }) => effect.definitionId === "ui-local-state").effect;
@@ -119,9 +119,9 @@ describe("public repository path inspection", () => {
     }).map(([ruleId, value]) => [ruleId, { enabled: typeof value === "boolean" ? value : true,
       severity: null, exceptions: [], options: {}, ...(typeof value === "boolean" ? {} : value) }]));
     config.tooling.tools.eslint.enabled = false;
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig(config, { featureNames: ["orders", "billing"] })));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig(config, { featureNames: ["orders", "billing"] })));
     const result = inspectRepositoryPath({ root, target });
-    expect(result.options).toMatchObject({ apiVersion: "repoatlas.architecture-options/v1", scope: "feature", owner: "orders" });
+    expect(result.options).toMatchObject({ apiVersion: "monoatlas.architecture-options/v1", scope: "feature", owner: "orders" });
     expect(result.options.decisions.find((decision) => decision.id === "http-client").options.every((option) => !option.available && option.reasons.some((reason) => reason.code === "repository-scope"))).toBe(true);
     expect(result.options.decisions.find((decision) => decision.id === "api-operations").options.every((option) => option.available)).toBe(true);
     expect(result.coverage).toMatchObject({ analysis: { status: "not-run" }, scope: { kind: "path", path: target } });
@@ -166,7 +166,7 @@ describe("public repository path inspection", () => {
 
     const result = inspectRepositoryPath({ root, target });
 
-    expect(result).toMatchObject({ apiVersion: "repoatlas.repository-path-inspection/v1", root, path: target,
+    expect(result).toMatchObject({ apiVersion: "monoatlas.repository-path-inspection/v1", root, path: target,
       status: "declared", existence: { exists: true, kind: "directory" }, profile: { id: "react-client", version: 1 },
       owner: { kind: "business-unit", applicationId: "client", unitId: "orders", workspaceId: "client" },
       scope: { kind: "business-unit", applicationId: "client", unitId: "orders" },
@@ -303,8 +303,8 @@ describe("public repository path inspection", () => {
   ])("requires a complete configuration before returning an architecture profile (config=$configured)", ({ configured, message }) => {
     const root = temporaryRoot();
     if (configured) {
-      fs.mkdirSync(path.join(root, ".repoatlas"));
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ architecture: null })));
+      fs.mkdirSync(path.join(root, ".monoatlas"));
+      fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({ architecture: null })));
     }
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow(message);
@@ -313,10 +313,10 @@ describe("public repository path inspection", () => {
 
   it.each([{ version: 1 }, { version: 3 }, { profile: "unknown", version: 9 }])("reports an unsupported contract without migrating it: %j", (architecture) => {
     const root = temporaryRoot();
-    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
     const config = explicitFixtureConfig({ architecture: null });
     config.applications.client.architecture = architecture;
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "client/src/api" })).toThrow(/incomplete or invalid explicit configuration/);
     expect(snapshot(root)).toEqual(before);
@@ -324,10 +324,10 @@ describe("public repository path inspection", () => {
 
   it.each([{ apiStyle: "flat" }, { uiStyle: "split" }, { httpClient: "shared" }])("rejects unversioned legacy architecture fields as invalid configuration: %j", (architecture) => {
     const root = temporaryRoot();
-    fs.mkdirSync(path.join(root, ".repoatlas"));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
     const config = explicitFixtureConfig({ architecture: null });
     config.applications.client.architecture = architecture;
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "src/api" })).toThrow();
     expect(snapshot(root)).toEqual(before);
@@ -335,13 +335,13 @@ describe("public repository path inspection", () => {
 
   it.each(["paths: [", "tools: { output: { format: yaml } }", "architecture: []", 'architecture: { version: "2" }'])("rejects invalid configuration: %s", (source) => {
     const root = temporaryRoot();
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    if (source === "paths: [") fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), source);
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    if (source === "paths: [") fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), source);
     else {
       const config = explicitFixtureConfig({ architecture: null });
       if (source.startsWith("tools:")) config.tooling.tools.output.format = "yaml";
       else config.applications.client.architecture = source === "architecture: []" ? [] : { version: "2" };
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+      fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     }
     const before = snapshot(root);
     expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow();
@@ -358,7 +358,7 @@ describe("public repository path inspection", () => {
     expect(relative).toEqual(inspectRepositoryPath({ root, target: path.join(nested, target) }));
   });
 
-  it.each(["../outside", "/outside", "../repoatlas-inspection-prefix-neighbor/src"])("refuses a path outside the repository: %s", (target) => {
+  it.each(["../outside", "/outside", "../monoatlas-inspection-prefix-neighbor/src"])("refuses a path outside the repository: %s", (target) => {
     const { root } = fixture();
     expect(() => inspectRepositoryPath({ root, target })).toThrow(/outside repository/);
   });
@@ -375,13 +375,13 @@ describe("public repository path inspection", () => {
     const root = temporaryRoot();
     const external = temporaryRoot();
     fs.writeFileSync(path.join(external, "config.yaml"), "invalid: [");
-    fs.symlinkSync(external, path.join(root, ".repoatlas"));
+    fs.symlinkSync(external, path.join(root, ".monoatlas"));
     expect(() => inspectRepositoryPath({ root, target: "src" })).toThrow(/symbolic link/);
   });
 
   it("rejects non-regular configuration entries before reading them", () => {
     const { root } = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const originalLstat = fs.lstatSync;
     vi.spyOn(fs, "lstatSync").mockImplementation((candidate, ...args) => {
       if (candidate === configPath) {

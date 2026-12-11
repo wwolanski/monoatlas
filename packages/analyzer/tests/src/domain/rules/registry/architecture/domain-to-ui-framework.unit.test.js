@@ -18,7 +18,7 @@ describe("BOUNDARY-011 domainToUiFramework", () => {
           file: "src/infrastructure/eslint/create-config.js",
         },
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/package-domain-presentation-boundary",
           messageIds: ["violation"],

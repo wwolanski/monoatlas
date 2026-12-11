@@ -2,7 +2,7 @@
  * @scenario-id web-configuration-attention
  * @targets application:web
  * @scenario highlights the exact select after rule navigation, replays on repeat navigation and clears on interaction
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect highlights the exact select after rule navigation, replays on repeat navigation and clears on interaction
  */
 

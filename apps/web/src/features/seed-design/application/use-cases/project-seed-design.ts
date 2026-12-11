@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, projectOwnerArchitecture, type ArchitectureInput, type ExplicitArchitecture } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createSeedDesign, createSeedDesignFromPreset, createSeedProject, getSeedPresets, projectOwnerArchitecture, type ArchitectureInput, type ExplicitArchitecture } from "@monoatlas/analyzer/architecture";
 
 import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 

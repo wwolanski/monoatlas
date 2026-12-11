@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
-import { resolveWorkspacePage } from "@repoatlas/workspace-routes";
+import { resolveWorkspacePage } from "@monoatlas/workspace-routes";
 
 export function sendText(response: ServerResponse, status: number, text: string): void {
   response.writeHead(status, {

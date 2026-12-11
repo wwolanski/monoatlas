@@ -107,7 +107,7 @@ export function runLint({
       if (equals !== -1 && argument.slice(equals + 1)) continue;
       if (equals === -1 && forwardedEslintArgs[index + 1] && !forwardedEslintArgs[index + 1].startsWith("-")) { index += 1; continue; }
     }
-    throw new Error("RepoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .repoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
+    throw new Error("MonoAtlas owns the ESLint configuration, scope, diagnostic format and failure policy; configure rules through .monoatlas. Only --fix, --fix-dry-run, --fix-type, --cache, --cache-location and --cache-strategy can be forwarded.");
   }
   const extensionChecker = fileURLToPath(
     new URL("../extensions/run-extension-check.mjs", import.meta.url),

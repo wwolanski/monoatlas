@@ -2,7 +2,7 @@
  * @scenario-id web-tree-expansion
  * @targets application:web
  * @scenario middle click opens a folder and its direct subfolders only
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect middle click opens a folder and its direct subfolders only
  */
 
@@ -47,8 +47,8 @@ test("opens only the active feature path and expands folders one level at a time
   for (const path of ["client", "client/src", "client/src/features", "client/src/features/orders"]) {
     await expect(collapse(path)).toBeVisible();
   }
-  await expect(expand(".repoatlas")).toBeVisible();
-  await expect(inspect(".repoatlas/config.yaml")).toHaveCount(0);
+  await expect(expand(".monoatlas")).toBeVisible();
+  await expect(inspect(".monoatlas/config.yaml")).toHaveCount(0);
   await expect(expand("client/tests")).toBeVisible();
   await expect(expand("client/src/features/orders/application")).toBeVisible();
   await expect(inspect("client/src/features/orders/application/state")).toHaveCount(0);
@@ -77,14 +77,14 @@ test("opens only the active feature path and expands folders one level at a time
 test("navigates visible paths and inspects a file from the keyboard", async ({ page }) => {
   await page.goto("/structure");
   const paths = page.getByRole("list", { name: "Repository paths" });
-  const first = paths.getByRole("button", { name: "Inspect .repoatlas", exact: true });
+  const first = paths.getByRole("button", { name: "Inspect .monoatlas", exact: true });
   const next = paths.getByRole("button", { name: "Inspect client", exact: true });
   await next.focus();
   await next.press("ArrowUp");
   await expect(first).toBeFocused();
   await first.press("ArrowRight");
   await first.press("ArrowRight");
-  const guide = paths.getByRole("button", { name: "Inspect .repoatlas/AGENTS.md", exact: true });
+  const guide = paths.getByRole("button", { name: "Inspect .monoatlas/AGENTS.md", exact: true });
   await expect(guide).toBeFocused();
   await guide.press("Enter");
   await expect(guide).toHaveAttribute("aria-pressed", "true");

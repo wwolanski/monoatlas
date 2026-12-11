@@ -107,7 +107,7 @@ export class WorkspaceRunManager {
   constructor(options: RunManagerOptions) {
     this.repositoryRoot = options.repositoryRoot;
     this.cliPath = options.cliPath;
-    this.outputDirectory = options.outputDirectory ?? resolve(tmpdir(), `repoatlas-web-${process.pid}-${randomUUID()}`);
+    this.outputDirectory = options.outputDirectory ?? resolve(tmpdir(), `monoatlas-web-${process.pid}-${randomUUID()}`);
     this.runTimeoutMs = options.runTimeoutMs ?? RUN_TIMEOUT_MS;
     this.maxOutputFileBytes = options.maxOutputFileBytes ?? MAX_OUTPUT_FILE_BYTES;
     if (!Number.isSafeInteger(this.maxOutputFileBytes) || this.maxOutputFileBytes < 1 || this.maxOutputFileBytes > MAX_OUTPUT_FILE_BYTES) {
@@ -138,8 +138,8 @@ export class WorkspaceRunManager {
       outputLimitBytes: this.maxOutputFileBytes,
       outputTruncated: { stdout: run.stdout.truncated, stderr: run.stderr.truncated },
       outputDownloads: {
-        stdout: { filename: `repoatlas-${run.id}-stdout.txt`, bytes: run.stdout.fileBytes, complete: !run.stdout.fileTruncated },
-        stderr: { filename: `repoatlas-${run.id}-stderr.txt`, bytes: run.stderr.fileBytes, complete: !run.stderr.fileTruncated },
+        stdout: { filename: `monoatlas-${run.id}-stdout.txt`, bytes: run.stdout.fileBytes, complete: !run.stdout.fileTruncated },
+        stderr: { filename: `monoatlas-${run.id}-stderr.txt`, bytes: run.stderr.fileBytes, complete: !run.stderr.fileTruncated },
       },
     };
   }

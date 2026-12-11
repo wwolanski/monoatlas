@@ -5,7 +5,7 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
 import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };
 
-const INSPECTION_API_VERSION = "repoatlas.rule-inspection/v3";
+const INSPECTION_API_VERSION = "monoatlas.rule-inspection/v3";
 const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 export function collectRuleDefinitions(registry) {
@@ -46,7 +46,7 @@ function dataValidatorFor(definition, field) {
 function controlSchema(definition) {
   return {
     $schema: JSON_SCHEMA_DIALECT,
-    title: `RepoAtlas configuration for ${definition.code}`,
+    title: `MonoAtlas configuration for ${definition.code}`,
     description:
       `Value accepted at rules.${definition.code}. A boolean is shorthand for enabled.`,
     oneOf: [
@@ -102,20 +102,20 @@ function validatorFor(definition) {
 
 export function inspectRule(registry, ruleId) {
   if (typeof ruleId !== "string" || ruleId.trim() === "") {
-    throw new TypeError("A non-empty RepoAtlas rule ID is required.");
+    throw new TypeError("A non-empty MonoAtlas rule ID is required.");
   }
   const requestedId = ruleId.trim().toUpperCase();
   const match = collectRuleDefinitions(registry).find(
     ({ definition }) => definition.code?.toUpperCase() === requestedId,
   );
   if (!match) {
-    if (ruleIdMigration[requestedId]) throw new TypeError(`Retired RepoAtlas rule ID "${requestedId}". Migrate its controls to: ${ruleIdMigration[requestedId].join(", ")}. See the atomic rule ID migration map.`);
+    if (ruleIdMigration[requestedId]) throw new TypeError(`Retired MonoAtlas rule ID "${requestedId}". Migrate its controls to: ${ruleIdMigration[requestedId].join(", ")}. See the atomic rule ID migration map.`);
     const available = collectRuleDefinitions(registry)
       .map(({ definition }) => definition.code)
       .filter(Boolean)
       .sort();
     throw new Error(
-      `Unknown RepoAtlas rule ID "${ruleId}". Available IDs: ${available.join(", ")}`,
+      `Unknown MonoAtlas rule ID "${ruleId}". Available IDs: ${available.join(", ")}`,
     );
   }
 
@@ -170,8 +170,8 @@ function definitionForControl(registry, identifier) {
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition);
   const definition = definitions.find(({ code }) => code === identifier);
   if (definition) return definition;
-  const executorName = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(identifier) ? "boundaries/dependencies" : identifier;
-  if (identifier === "local/state-selectors") throw new TypeError("Retired executor local/state-selectors. Use public RepoAtlas IDs: BOUNDARY-031, PURITY-001, PURITY-002.");
+  const executorName = ["monoatlas-boundaries/dependencies", "monoatlas-boundaries/dependencies-warning"].includes(identifier) ? "boundaries/dependencies" : identifier;
+  if (identifier === "local/state-selectors") throw new TypeError("Retired executor local/state-selectors. Use public MonoAtlas IDs: BOUNDARY-031, PURITY-001, PURITY-002.");
   const retiredStateExecutors = {
     "local/state-engine": "ARCH-028",
     "local/state-access": "ARCH-030",
@@ -182,9 +182,9 @@ function definitionForControl(registry, identifier) {
     throw new TypeError(`Retired executor ${identifier}. Migrate its controls to: ${ruleIdMigration[retiredRuleId].join(", ")}. See the atomic rule ID migration map.`);
   }
   const replacements = definitions.filter(({ executors }) => executors.some(({ rule }) => rule === executorName || identifier.startsWith("boundaries/") && rule.startsWith("boundaries/"))).map(({ code }) => code).sort();
-  if (replacements.length) throw new TypeError(`rules.${identifier} is an executor name. Use public RepoAtlas IDs: ${replacements.join(", ")}. Configure native provider options in the provider configuration.`);
-  if (ruleIdMigration[identifier]) throw new TypeError(`Retired RepoAtlas rule ID "${identifier}". Migrate its controls to: ${ruleIdMigration[identifier].join(", ")}. See the atomic rule ID migration map.`);
-  throw new TypeError(`Unknown or retired RepoAtlas rule ID "${identifier}". Use an active public ID from repoatlas rules; consult the rule migration map for retired IDs.`);
+  if (replacements.length) throw new TypeError(`rules.${identifier} is an executor name. Use public MonoAtlas IDs: ${replacements.join(", ")}. Configure native provider options in the provider configuration.`);
+  if (ruleIdMigration[identifier]) throw new TypeError(`Retired MonoAtlas rule ID "${identifier}". Migrate its controls to: ${ruleIdMigration[identifier].join(", ")}. See the atomic rule ID migration map.`);
+  throw new TypeError(`Unknown or retired MonoAtlas rule ID "${identifier}". Use an active public ID from matlas rules; consult the rule migration map for retired IDs.`);
 }
 
 function assertDefinition(definition, location) {
@@ -253,7 +253,7 @@ export function validateRuleRegistry(registry) {
     assertDefinition(definition, location);
     if (ruleIdMigration[definition.code] || definition.code.startsWith("ARCH-")) {
       const successors = ruleIdMigration[definition.code];
-      throw new TypeError(`${location} declares retired RepoAtlas rule ID "${definition.code}". ${successors ? `Use: ${successors.join(", ")}. ` : ""}See the atomic rule ID migration map.`);
+      throw new TypeError(`${location} declares retired MonoAtlas rule ID "${definition.code}". ${successors ? `Use: ${successors.join(", ")}. ` : ""}See the atomic rule ID migration map.`);
     }
     assertCompleteDefinition(definition, location);
     normalizeRuleContract(definition, [definition.diagnosticSummary ?? definition.summary, definition.reason, ...definition.details, definition.fix]);
@@ -388,7 +388,7 @@ export function formatRuleInspection(inspection) {
   lines.push(
     `Provider options exposed: ${configuration.providerOptions.exposed ? "yes" : "no"} — ${configuration.providerOptions.reason}`,
   );
-  lines.push(`Machine-readable schema: repoatlas inspect-rule ${rule.id} --format json`);
+  lines.push(`Machine-readable schema: matlas inspect-rule ${rule.id} --format json`);
   return lines.join("\n");
 }
 

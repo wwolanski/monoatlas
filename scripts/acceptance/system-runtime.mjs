@@ -10,13 +10,13 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-system-runtime-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-system-runtime-"));
 const toolsRoot = path.join(scratch, "installed-tools");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
-const keepScratch = process.env.REPOATLAS_KEEP_SYSTEM_ACCEPTANCE === "1";
-const receiptPath = process.env.REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT
-  ? path.resolve(process.env.REPOATLAS_SYSTEM_ACCEPTANCE_RECEIPT)
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
+const keepScratch = process.env.MONOATLAS_KEEP_SYSTEM_ACCEPTANCE === "1";
+const receiptPath = process.env.MONOATLAS_SYSTEM_ACCEPTANCE_RECEIPT
+  ? path.resolve(process.env.MONOATLAS_SYSTEM_ACCEPTANCE_RECEIPT)
   : null;
 const pluginPackages = {
   jwt: "@fastify/jwt",
@@ -27,7 +27,7 @@ const pluginPackages = {
   openapiExport: "@fastify/swagger",
 };
 const evidence = {
-  apiVersion: "repoatlas.system-runtime-acceptance/v1",
+  apiVersion: "monoatlas.system-runtime-acceptance/v1",
   versions: { node: process.version },
   platform: { os: process.platform, architecture: process.arch },
   artifacts: [],
@@ -196,7 +196,7 @@ function npmRun(fixture, args, options = {}) {
 async function installToolTarballs() {
   fs.mkdirSync(toolsRoot, { recursive: true });
   jsonFile(toolsRoot, "package.json", {
-    name: "repoatlas-system-runtime-installed-tools",
+    name: "monoatlas-system-runtime-installed-tools",
     version: "1.0.0",
     private: true,
     type: "module",
@@ -216,14 +216,14 @@ async function installToolTarballs() {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...tarballs.map(({ filename }) => filename)], toolsRoot);
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
-  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cli = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "CLI must be loaded from its installed npm tarball");
-  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
+  const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
   const architecture = await import(pathToFileURL(architectureEntry).href);
-  const workspaceEntry = consumerRequire.resolve("@repoatlas/analyzer/workspace");
+  const workspaceEntry = consumerRequire.resolve("@monoatlas/analyzer/workspace");
   evidence.versions.npm = run(npm, ["--version"], toolsRoot).stdout.trim();
-  evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@repoatlas/analyzer/package.json")).version;
-  evidence.versions.cli = readJson(path.join(toolsRoot, "node_modules/@repoatlas/cli/package.json")).version;
+  evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@monoatlas/analyzer/package.json")).version;
+  evidence.versions.cli = readJson(path.join(toolsRoot, "node_modules/@monoatlas/cli/package.json")).version;
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
     name, filename: path.basename(filename), sha256: digest, size, fileCount: files.length,
   })));
@@ -240,7 +240,7 @@ async function createFixture(name, designOptions, installed) {
   assert.equal(typeof architecture.createSystemSeedDesign, "function", "installed public architecture entry must export createSystemSeedDesign");
   assert.equal(typeof architecture.createSystemSeedProject, "function", "installed public architecture entry must export createSystemSeedProject");
   const design = architecture.createSystemSeedDesign(designOptions);
-  assert.equal(design.apiVersion, "repoatlas.system-seed-design/v3");
+  assert.equal(design.apiVersion, "monoatlas.system-seed-design/v3");
   assert.equal(Object.hasOwn(design, "modules"), false, "system v3 seed must not persist top-level module projections");
   assert.ok(design.applications.api.architecture.extensions.http,
     "system v3 API architecture must declare HTTP under owner extensions");
@@ -328,16 +328,16 @@ function installWorkspace(fixture, installed) {
   // into node_modules below, without turning those local tarballs into invalid
   // workspace-link declarations in the repository being analyzed.
   const installManifest = structuredClone(rootManifest);
-  delete installManifest.devDependencies["@repoatlas/analyzer"];
-  delete installManifest.devDependencies["@repoatlas/cli"];
+  delete installManifest.devDependencies["@monoatlas/analyzer"];
+  delete installManifest.devDependencies["@monoatlas/cli"];
   jsonFile(fixture.root, "package.json", installManifest);
   const result = npmRun(fixture, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund"]);
   const toolInstall = npmRun(fixture, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund",
     "--no-save", "--no-package-lock", installed.analyzerTarball, installed.cliTarball]);
   const installedRequire = createRequire(path.join(fixture.root, "package.json"));
-  assert.ok(installedRequire.resolve("@repoatlas/analyzer/architecture").startsWith(path.join(fixture.root, "node_modules")),
+  assert.ok(installedRequire.resolve("@monoatlas/analyzer/architecture").startsWith(path.join(fixture.root, "node_modules")),
     "consumer analyzer must resolve from the installed analyzer tarball");
-  assert.ok(fs.existsSync(path.join(fixture.root, "node_modules/@repoatlas/cli/bin/repoatlas.js")),
+  assert.ok(fs.existsSync(path.join(fixture.root, "node_modules/@monoatlas/cli/bin/matlas.js")),
     "consumer CLI must resolve from the installed CLI tarball");
   // Restore the authored semver declarations after populating node_modules.
   // Their versions remain ordinary consumer declarations; the acceptance
@@ -370,7 +370,7 @@ function assertHttpOptionDependencies(fixture) {
 }
 
 function runGeneratedSuite(fixture, suite, environment, minimumCases = 1) {
-  const result = cliCommand(path.join(fixture.root, "node_modules/@repoatlas/cli/bin/repoatlas.js"), fixture.root,
+  const result = cliCommand(path.join(fixture.root, "node_modules/@monoatlas/cli/bin/matlas.js"), fixture.root,
     ["tests", "run", "--suite", suite, "--variant", "default"], [0], environment);
   assert.equal(result.status, "passed", `the generated ${suite} suite must run through the installed testing API`);
   const attempts = result.runs.flatMap(({ attempts }) => attempts);
@@ -429,8 +429,8 @@ function verifyOpenApiExport(fixture) {
   assert.ok(document.paths?.["/api/v1/notes"]?.post);
   assert.equal(document.paths?.["/api/v1/notes"]?.head, undefined,
     "OpenAPI export must not invent an explicit HEAD operation for Fastify's automatic HEAD sibling");
-  assert.doesNotMatch(result.stdout, /repoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
-  assert.doesNotMatch(JSON.stringify(document), /repoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
+  assert.doesNotMatch(result.stdout, /monoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
+  assert.doesNotMatch(JSON.stringify(document), /monoatlas-system-acceptance-jwt-secret-0001|private\.acceptance\.marker/);
   fs.rmSync(outputPath);
   record("S153", { command: "npm run build", regeneration: "npm run openapi:export", output: "apps/api/openapi.json", format: document.openapi,
     handlers: "built app initialized with in-memory repository", databaseAccess: false, automaticHead: "served by Fastify, omitted from OpenAPI" });
@@ -603,7 +603,7 @@ function withRuleMutation(installed, fixture, {
   expectedSeverity = "error",
   evidenceId = `installed-rule-controls:${ruleId}`,
 }) {
-  const configPath = path.join(fixture.root, ".repoatlas/config.yaml");
+  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
   const configOriginal = fs.readFileSync(configPath, "utf8");
   const sourcePath = path.join(fixture.root, relativePath);
   const sourceOriginal = fs.readFileSync(sourcePath, "utf8");
@@ -620,7 +620,7 @@ function withRuleMutation(installed, fixture, {
       options: {},
       exceptions: [],
     };
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const warningReport = readOnlySystemCheck(installed, fixture, `${ruleId} warning control`);
     const warning = assertOneRuleFinding(warningReport, ruleId, `${ruleId} warning control`);
     assert.equal(warning.severity, "warning", `${ruleId} severity control must reach the installed analyzer`);
@@ -631,7 +631,7 @@ function withRuleMutation(installed, fixture, {
       options: {},
       exceptions: [],
     };
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const disabledReport = readOnlySystemCheck(installed, fixture, `${ruleId} disabled control`);
     assert.deepEqual(ruleFindings(disabledReport, ruleId), [], `${ruleId} disabled control must suppress the finding`);
 
@@ -641,7 +641,7 @@ function withRuleMutation(installed, fixture, {
       options: {},
       exceptions: [relativePath],
     };
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const exceptedReport = readOnlySystemCheck(installed, fixture, `${ruleId} exception control`);
     assert.deepEqual(ruleFindings(exceptedReport, ruleId), [], `${ruleId} matching path exception must suppress the finding`);
     record(evidenceId, {
@@ -703,14 +703,14 @@ function verifyBaseSystemRuleProbes(installed, fixture) {
     },
   });
 
-  const configPath = path.join(fixture.root, ".repoatlas/config.yaml");
+  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
   const configOriginal = fs.readFileSync(configPath, "utf8");
   try {
     const config = JSON.parse(configOriginal);
     config.system.environment.keys.DATABASE_URL = {
       classification: "secret", browserExports: ["client"], browserUses: [],
     };
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const report = readOnlySystemCheck(installed, fixture, "ENV-001 secret browser-export mutation");
     const finding = assertOneRuleFinding(report, "ENV-001", "DATABASE_URL browser-export mutation");
     assert.equal(finding.severity, "error");
@@ -736,13 +736,13 @@ function verifyBaseSystemRuleProbes(installed, fixture) {
 }
 
 function verifyAuthDeclarationRule(installed, fixture) {
-  const configPath = path.join(fixture.root, ".repoatlas/config.yaml");
+  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
   const original = fs.readFileSync(configPath, "utf8");
   try {
     const config = JSON.parse(original);
     assert.equal(config.system.authentication.applications.api.active, true, "AUTH-001 requires authentication to be active for the API");
     delete config.system.authentication.routes["create-note"];
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const report = readOnlySystemCheck(installed, fixture, "AUTH-001 missing route access declaration");
     const finding = assertOneRuleFinding(report, "AUTH-001", "create-note missing access declaration");
     assert.match(finding.message, /POST \/api\/v1\/notes/);
@@ -776,7 +776,7 @@ function verifyContractArtifactDrift(installed, fixture) {
 }
 
 function verifyContractVersionMigration(installed, fixture) {
-  const configPath = path.join(fixture.root, ".repoatlas/config.yaml");
+  const configPath = path.join(fixture.root, ".monoatlas/config.yaml");
   const manifestPath = path.join(fixture.root, "packages/contracts/package.json");
   const v2Path = path.join(fixture.root, "packages/contracts/src/v2.ts");
   const consumerSources = [
@@ -800,7 +800,7 @@ function verifyContractVersionMigration(installed, fixture) {
     source: "src/v2.ts", capabilities: ["browser", "node"], kind: "runtime",
   };
   manifest.exports["./v2"] = { types: "./dist/v2.d.ts", import: "./dist/v2.js" };
-  jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+  jsonFile(fixture.root, ".monoatlas/config.yaml", config);
   jsonFile(fixture.root, "packages/contracts/package.json", manifest);
   write(fixture.root, "packages/contracts/src/v2.ts", 'export * from "./v1.js";\n');
   for (const filename of consumerSources) {
@@ -818,7 +818,7 @@ function verifyContractVersionMigration(installed, fixture) {
     record("S100", { compatibleVersions: ["1.0.0", "2.0.0"], existingConsumerPreserved: "notes-v1" });
 
     config.system.consumers.client.version = "2.0.0";
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     const incompatible = cliAnalysis(installed, fixture);
     const compatibilityFindings = (incompatible.diagnostics ?? []).filter(({ ruleId }) => ruleId === "API-009");
     assert.equal(compatibilityFindings.length, 1,
@@ -826,7 +826,7 @@ function verifyContractVersionMigration(installed, fixture) {
 
     config.system.consumers.client.contract = "notes-v2";
     config.system.consumers.client.publicEntry = "./v2";
-    jsonFile(fixture.root, ".repoatlas/config.yaml", config);
+    jsonFile(fixture.root, ".monoatlas/config.yaml", config);
     for (const filename of consumerSources) {
       const source = fs.readFileSync(filename, "utf8");
       fs.writeFileSync(filename, source.replaceAll("@example/contracts/v1", "@example/contracts/v2"));
@@ -1171,16 +1171,16 @@ async function verifyIdempotencyAndTenantIsolation(page, apiUrl, { tokens = null
 }
 
 async function startPostgres() {
-  const explicitBin = process.env.REPOATLAS_POSTGRES_BIN;
+  const explicitBin = process.env.MONOATLAS_POSTGRES_BIN;
   const candidates = explicitBin ? [explicitBin] : ["/usr/lib/postgresql/18/bin", "/usr/lib/postgresql/16/bin"];
   const bin = candidates.find((candidate) => fs.existsSync(path.join(candidate, "initdb")) && fs.existsSync(path.join(candidate, "pg_ctl")));
-  assert.ok(bin, `real PostgreSQL is required for R6 acceptance; install PostgreSQL 18 or 16, or set REPOATLAS_POSTGRES_BIN to its bin directory (checked: ${candidates.join(", ")})`);
+  assert.ok(bin, `real PostgreSQL is required for R6 acceptance; install PostgreSQL 18 or 16, or set MONOATLAS_POSTGRES_BIN to its bin directory (checked: ${candidates.join(", ")})`);
   const data = path.join(scratch, "postgres-data");
   const log = path.join(scratch, "postgres.log");
   const port = await availablePort();
   const currentUser = os.userInfo().username;
   run(path.join(bin, "initdb"), ["-D", data, "--no-locale", "--encoding=UTF8", "-A", "trust", "-U", currentUser], scratch);
-  const postgresState = { bin, data, log, port, currentUser, running: false, databaseName: "repoatlas_system_acceptance" };
+  const postgresState = { bin, data, log, port, currentUser, running: false, databaseName: "monoatlas_system_acceptance" };
   postgres = postgresState;
   const start = () => {
     run(path.join(bin, "pg_ctl"), ["-D", data, "-l", log, "-o", `-h 127.0.0.1 -p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, "-w", "start"], scratch);
@@ -1308,9 +1308,9 @@ function verifyPostgresResourceProbes(fixture, cluster) {
     async function verifyQueryAbort() {
       const tenantId = "abort-" + randomUUID();
       const title = "aborted while waiting on a locked notes table";
-      const blockerPool = new Pool({ connectionString, max: 1, application_name: "repoatlas-system-acceptance-lock" });
+      const blockerPool = new Pool({ connectionString, max: 1, application_name: "monoatlas-system-acceptance-lock" });
       const blocker = await blockerPool.connect();
-      const monitorPool = new Pool({ connectionString, max: 1, application_name: "repoatlas-system-acceptance-monitor" });
+      const monitorPool = new Pool({ connectionString, max: 1, application_name: "monoatlas-system-acceptance-monitor" });
       const repository = createPostgresNotesRepository({ connectionString });
       const controller = new AbortController();
       let blockerInTransaction = false;
@@ -1409,9 +1409,9 @@ const authorization = process.env.AUTHORIZATION_TOKEN;
 const origin = process.env.CORS_ORIGIN;
 assert.ok(connectionString && apiOrigin && authorization && origin);
 
-const blockerPool = new Pool({ connectionString, max: 1, application_name: "repoatlas-system-acceptance-http-lock" });
+const blockerPool = new Pool({ connectionString, max: 1, application_name: "monoatlas-system-acceptance-http-lock" });
 const blocker = await blockerPool.connect();
-const monitorPool = new Pool({ connectionString, max: 1, application_name: "repoatlas-system-acceptance-http-monitor" });
+const monitorPool = new Pool({ connectionString, max: 1, application_name: "monoatlas-system-acceptance-http-monitor" });
 const tenantId = "s144-http-abort-tenant";
 const title = "S144 HTTP cancelled note " + randomUUID();
 const recoveryTitle = "S144 HTTP recovery note " + randomUUID();
@@ -1510,7 +1510,7 @@ try {
 }
 
 async function verifyReadinessAndExplicitMigration(installed, fixture, cluster, baseEnv) {
-  const databaseName = "repoatlas_system_readiness_acceptance";
+  const databaseName = "monoatlas_system_readiness_acceptance";
   run(path.join(cluster.bin, "createdb"), ["-h", "127.0.0.1", "-p", String(cluster.port), "-U", cluster.currentUser, databaseName], scratch);
   const databaseUrl = postgresUrl(cluster, databaseName);
   const env = { ...baseEnv, DATABASE_URL: databaseUrl, CORS_ORIGIN: "http://127.0.0.1:65535" };
@@ -1524,7 +1524,7 @@ async function verifyReadinessAndExplicitMigration(installed, fixture, cluster, 
     const beforeDesign = architecture.createSystemSeedDesign();
     const proposedDesign = fixture.design;
     const preview = architecture.createSystemSeedProject(proposedDesign);
-    assert.equal(preview.apiVersion, "repoatlas.seed-project/v1");
+    assert.equal(preview.apiVersion, "monoatlas.seed-project/v1");
     const integrationPlan = architecture.createSystemIntegrationPlan(beforeDesign, proposedDesign);
     assert.equal(integrationPlan.execution, "not-run");
     assert.equal(integrationPlan.status, "requires-work");
@@ -1534,7 +1534,7 @@ async function verifyReadinessAndExplicitMigration(installed, fixture, cluster, 
     const seeded = await workspace.seedWorkspace(seedRoot, { design: proposedDesign });
     assert.ok(seeded.projection.some(({ path: entryPath }) => entryPath === "apps/api/package.json"));
     const repositoryReport = cliAnalysis(installed, fixture, ["repo"], [0, 1], env);
-    assert.deepEqual(repositoryReport.errors, [], "installed RepoAtlas repository analysis should not need or mutate the database");
+    assert.deepEqual(repositoryReport.errors, [], "installed MonoAtlas repository analysis should not need or mutate the database");
     const cliSeedRoot = path.join(scratch, "consumers", "no-db-cli-preview");
     fs.mkdirSync(cliSeedRoot, { recursive: true });
     const seedPreview = cliCommand(installed.cli, cliSeedRoot,
@@ -1568,20 +1568,20 @@ async function verifyReadinessAndExplicitMigration(installed, fixture, cluster, 
       "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")) > 0,
     "the explicit migration command should create the schema");
     assert.equal(postgresQuery(cluster, databaseName,
-      "SELECT version FROM repoatlas_schema_version WHERE singleton = true"), "1");
+      "SELECT version FROM monoatlas_schema_version WHERE singleton = true"), "1");
     const ready = await fetch(`${origin}/ready`);
     assert.equal(ready.status, 200);
     assert.deepEqual(await ready.json(), { status: "ready" });
 
     postgresQuery(cluster, databaseName,
-      "UPDATE repoatlas_schema_version SET version = 2 WHERE singleton = true");
+      "UPDATE monoatlas_schema_version SET version = 2 WHERE singleton = true");
     const mismatch = await fetch(`${origin}/ready`);
     const mismatchBody = await mismatch.json();
     assert.equal(mismatch.status, 503, "readiness must reject an unsupported schema version");
     assert.deepEqual(Object.keys(mismatchBody).sort(), ["code", "message"]);
     assert.equal(mismatchBody.code, "DEPENDENCY_UNAVAILABLE");
     postgresQuery(cluster, databaseName,
-      "UPDATE repoatlas_schema_version SET version = 1 WHERE singleton = true");
+      "UPDATE monoatlas_schema_version SET version = 1 WHERE singleton = true");
     record("S151", { healthBeforeMigration: 200, readyBeforeMigration: 503, startupCreatedTables: false,
       explicitMigration: "npm run migrate --workspace @example/api", readyAfterMigration: 200, schemaVersionMismatch: 503 });
   } finally {
@@ -1974,7 +1974,7 @@ function copyProductionFiles(fixture, artifactRoot) {
   const workspacePaths = ["apps/api", "packages/contracts", "packages/core"];
   const allowedFiles = new Set(["package.json"]);
   const productionRoot = {
-    name: "repoatlas-system-production-artifact",
+    name: "monoatlas-system-production-artifact",
     version: rootManifest.version,
     private: true,
     type: "module",
@@ -2038,7 +2038,7 @@ async function verifyProductionArtifact(fixture) {
   const installedRequire = createRequire(path.join(artifactRoot, "package.json"));
   assert.ok(installedRequire.resolve("fastify"), "production install must include the API's runtime framework");
   assert.throws(() => installedRequire.resolve("typescript"), "production install must omit build tooling");
-  assert.throws(() => installedRequire.resolve("@repoatlas/cli"), "production install must not depend on RepoAtlas at runtime");
+  assert.throws(() => installedRequire.resolve("@monoatlas/cli"), "production install must not depend on MonoAtlas at runtime");
 
   const port = await availablePort();
   const apiUrl = `http://127.0.0.1:${port}`;
@@ -2118,7 +2118,7 @@ async function verifyDatabaseUnavailable(fixture, server, cluster, validToken) {
 async function verifyInvalidRuntimeEnvironment(fixture, cluster = null) {
   const validEnvironment = cluster ? {
     DATABASE_URL: cluster.databaseUrl,
-    JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001",
+    JWT_SECRET: "monoatlas-system-acceptance-jwt-secret-0001",
     CORS_ORIGIN: "http://127.0.0.1:5173",
   } : {};
   const invalidPortStartedAt = Date.now();
@@ -2129,7 +2129,7 @@ async function verifyInvalidRuntimeEnvironment(fixture, cluster = null) {
   const invalidPortOutput = `${result.stdout}\n${result.stderr}`;
   assert.match(invalidPortOutput, /Server startup failed\./i,
     "startup errors should use the generic sanitized failure message");
-  assert.doesNotMatch(invalidPortOutput, /repoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
+  assert.doesNotMatch(invalidPortOutput, /monoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
   assert.ok(invalidPortElapsedMs < 15_000);
   const evidence150 = { invalidPort: { exit: result.status, elapsedMs: invalidPortElapsedMs, failFast: true, sanitizedFailure: true } };
   if (cluster && fixture.model.applications.api.architecture.modules.notes.storage === "postgres" &&
@@ -2142,7 +2142,7 @@ async function verifyInvalidRuntimeEnvironment(fixture, cluster = null) {
     const missingDatabaseOutput = `${missingDatabase.stdout}\n${missingDatabase.stderr}`;
     assert.match(missingDatabaseOutput, /Server startup failed\./i,
       "missing PostgreSQL configuration should fail fast with the generic sanitized message");
-    assert.doesNotMatch(missingDatabaseOutput, /repoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
+    assert.doesNotMatch(missingDatabaseOutput, /monoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
     const missingDatabaseElapsedMs = Date.now() - missingDatabaseStartedAt;
     assert.ok(missingDatabaseElapsedMs < 15_000);
 
@@ -2154,7 +2154,7 @@ async function verifyInvalidRuntimeEnvironment(fixture, cluster = null) {
     const missingJwtOutput = `${missingJwt.stdout}\n${missingJwt.stderr}`;
     assert.match(missingJwtOutput, /Server startup failed\./i,
       "auth-enabled startup without its required secret should fail fast with the generic sanitized message");
-    assert.doesNotMatch(missingJwtOutput, /repoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
+    assert.doesNotMatch(missingJwtOutput, /monoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\//);
     const missingJwtElapsedMs = Date.now() - missingJwtStartedAt;
     assert.ok(missingJwtElapsedMs < 15_000);
     evidence150.missingDatabaseUrl = { exit: missingDatabase.status, elapsedMs: missingDatabaseElapsedMs, failFast: true, sanitizedFailure: true };
@@ -2197,7 +2197,7 @@ async function main() {
   assert.ok(!Object.hasOwn(basePackages, "@fastify/jwt"));
   runBuildChecks(base);
   await verifyProductionArtifact(base);
-  if (process.env.REPOATLAS_SYSTEM_ARTIFACT_ONLY === "1") {
+  if (process.env.MONOATLAS_SYSTEM_ARTIFACT_ONLY === "1") {
     successful = true;
     evidence.scratch = keepScratch ? scratch : "removed-on-exit";
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
@@ -2257,7 +2257,7 @@ async function main() {
   const active = await createFixture("cors-postgres-http-options", createCanonicalActiveSystemDesign(architectureApi), installed);
   installWorkspace(active, installed);
   assertHttpOptionDependencies(active);
-  const activeBuildEnv = { JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001", DATABASE_URL: "postgresql://private.acceptance.marker/not-for-browser",
+  const activeBuildEnv = { JWT_SECRET: "monoatlas-system-acceptance-jwt-secret-0001", DATABASE_URL: "postgresql://private.acceptance.marker/not-for-browser",
     CORS_ORIGIN: "http://127.0.0.1:5173" };
   runBuildChecks(active, { environment: activeBuildEnv });
   verifyOpenApiExport(active);
@@ -2265,16 +2265,16 @@ async function main() {
   const activeBundles = fs.readdirSync(path.join(active.root, "apps/client/dist/assets"))
     .map((name) => path.join(active.root, "apps/client/dist/assets", name)).filter((filename) => fs.statSync(filename).isFile());
   const activeBundleText = activeBundles.map((filename) => fs.readFileSync(filename, "utf8")).join("\n");
-  assert.doesNotMatch(activeBundleText, /repoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\/private\.acceptance\.marker|DATABASE_URL/);
+  assert.doesNotMatch(activeBundleText, /monoatlas-system-acceptance-jwt-secret-0001|postgresql:\/\/private\.acceptance\.marker|DATABASE_URL/);
   const cluster = await startPostgres();
-  const pgEnv = postgresEnv(cluster, { JWT_SECRET: "repoatlas-system-acceptance-jwt-secret-0001" });
+  const pgEnv = postgresEnv(cluster, { JWT_SECRET: "monoatlas-system-acceptance-jwt-secret-0001" });
   npmRun(active, ["run", "migrate", "--workspace", "@example/api"], { env: pgEnv });
   npmRun(active, ["run", "test:postgres", "--workspace", "@example/api"], { env: pgEnv });
   runGeneratedSuite(active, "api-postgres-integration", pgEnv, 6);
   const postgresResourceEvidence = verifyPostgresResourceProbes(active, cluster);
   await verifyInvalidRuntimeEnvironment(active, cluster);
   const schemaBeforeAnalysis = postgresQuery(cluster, cluster.databaseName,
-    "SELECT version FROM repoatlas_schema_version WHERE singleton = true");
+    "SELECT version FROM monoatlas_schema_version WHERE singleton = true");
   const activeBeforeAnalysis = snapshotWorkspace(active.root);
   const activeAnalysis = cliAnalysis(installed, active, ["repo"], [0, 1], pgEnv);
   assert.deepEqual(snapshotWorkspace(active.root), activeBeforeAnalysis, "installed CLI PostgreSQL analysis must not write to the consumer");
@@ -2282,7 +2282,7 @@ async function main() {
     activeSystemRules: ["API-008", "API-009", "ARTIFACT-001", "ENV-002", "AUTH-001"],
   });
   assert.equal(postgresQuery(cluster, cluster.databaseName,
-    "SELECT version FROM repoatlas_schema_version WHERE singleton = true"), schemaBeforeAnalysis,
+    "SELECT version FROM monoatlas_schema_version WHERE singleton = true"), schemaBeforeAnalysis,
   "the installed CLI's positive repository check must not mutate durable schema state");
   record("S104", { publicPureCorePackage: "@example/core", applicationUseCaseSharedByImport: false,
     packageBoundary: "installed CLI repo analysis completed read-only; see its reported status and known scoped unknowns", positiveConsumers: [

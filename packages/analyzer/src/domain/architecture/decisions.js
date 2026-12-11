@@ -117,7 +117,7 @@ export function resolveArchitectureSelections(architecture, featureName) {
         const selected = catalog.decisions[entry.id];
         const required = catalog.decisions[id];
         const labels = values.map((value) => `"${required.options[value].label}"`).join(" or ");
-        throw new TypeError(`Decision ${entry.id}=${entry.value} requires ${id}=${values.join(" or ")} in ${featureName ?? "the feature template"}. The selected RepoAtlas contract "${selected.label}: ${selected.options[entry.value].label}" requires "${required.label}" to use ${labels}.`);
+        throw new TypeError(`Decision ${entry.id}=${entry.value} requires ${id}=${values.join(" or ")} in ${featureName ?? "the feature template"}. The selected MonoAtlas contract "${selected.label}: ${selected.options[entry.value].label}" requires "${required.label}" to use ${labels}.`);
       }
     }
   }

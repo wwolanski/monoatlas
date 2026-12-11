@@ -64,7 +64,7 @@ export function buildWorkspaceAdoptionProposal({ inventory, mapping } = {}) {
     { id: "complete-configuration", status: "required", message: "Complete and review all required declarations before using a configuration for analysis." },
   ];
   return {
-    apiVersion: "repoatlas.workspace-adoption-proposal/v1",
+    apiVersion: "monoatlas.workspace-adoption-proposal/v1",
     root: inventory.root,
     inventory: {
       packageManager: inventory.manager,

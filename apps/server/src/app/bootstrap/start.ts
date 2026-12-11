@@ -31,11 +31,11 @@ function parseArguments(argv: string[]): { repositoryRoot: string; port: number 
 }
 
 async function cliBinPath(): Promise<string> {
-  const manifestPath = findPackageJSON(import.meta.resolve("@repoatlas/cli"));
-  if (!manifestPath) throw new Error("Could not resolve the installed @repoatlas/cli package.");
+  const manifestPath = findPackageJSON(import.meta.resolve("@monoatlas/cli"));
+  if (!manifestPath) throw new Error("Could not resolve the installed @monoatlas/cli package.");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { bin?: string | Record<string, string> };
-  const binPath = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.repoatlas;
-  if (!binPath) throw new Error("The installed @repoatlas/cli package does not declare its repoatlas executable.");
+  const binPath = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.matlas;
+  if (!binPath) throw new Error("The installed @monoatlas/cli package does not declare its matlas executable.");
   return resolve(dirname(manifestPath), binPath);
 }
 
@@ -45,7 +45,7 @@ async function startFromCommandLine(): Promise<void> {
   const cliPath = await cliBinPath();
   const handle = await createWorkspaceServer({ repositoryRoot, staticRoot, cliPath, port });
   const { host: addressHost, port: addressPort } = handle.address();
-  process.stdout.write(`RepoAtlas workspace for ${repositoryRoot} at http://${addressHost}:${addressPort}\n`);
+  process.stdout.write(`MonoAtlas workspace for ${repositoryRoot} at http://${addressHost}:${addressPort}\n`);
   const shutdown = () => { void handle.close().finally(() => process.exit(0)); };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);

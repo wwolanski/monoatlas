@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-resolver-context
+ * @scenario-id monoatlas-analyzer-repository-resolver-context
  * @targets package:analyzer
  * @scenario observes package entrypoint additions, changes, and removals in fresh contexts
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -22,7 +22,7 @@ import { createResolverContext } from "#src/infrastructure/repository/resolver-c
 const temporaryRoots = [];
 
 function makeRepository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-context-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-context-"));
   temporaryRoots.push(root);
   return root;
 }

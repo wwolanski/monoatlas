@@ -1,7 +1,7 @@
 import type { RestoredRepositoryDraft } from "@web/features/seed-design/application/use-cases/repository-workspace.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { AuthoredRepositoryConfig } from "@repoatlas/analyzer/architecture";
+import type { AuthoredRepositoryConfig } from "@monoatlas/analyzer/architecture";
 
 export interface WorkspaceDraft {
   version: 1;

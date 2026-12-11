@@ -57,10 +57,10 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     discover: ["--suite ID", "--variant ID", "tests discover --suite"],
     run: ["--gate ID", "--force", "--format text|json", "tests run --gate"],
     verify: ["--evidence FILE", "tests verify --gate"],
-    example: ["--profile NAME", "repoatlas.test-bridge/v1"],
+    example: ["--profile NAME", "monoatlas.test-bridge/v1"],
   };
   for (const [operation, details] of Object.entries(operationHelp)) {
-    assert.ok(testsHelp.stdout.includes(`repoatlas help tests ${operation}`));
+    assert.ok(testsHelp.stdout.includes(`matlas help tests ${operation}`));
     const detail = await run(process.execPath, [cli, "help", "tests", operation], consumerRoot, [0]);
     for (const entry of details) {
       assert.ok(detail.stdout.includes(entry), `installed tests ${operation} help must document ${entry}`);
@@ -69,34 +69,34 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
 
   // Ask the installed CLI for the exact public schema and complete authoring examples.
   const schema = outputJson(await command(cli, ["tests", "schema"], [0], consumerRoot), "tests schema");
-  assert.equal(schema.apiVersion, "repoatlas.testing-schema/v1");
+  assert.equal(schema.apiVersion, "monoatlas.testing-schema/v1");
   assert.equal(schema.configField, "testingSystem");
   assert.deepEqual(schema.schema, arch.testingSystemConfigSchema, "CLI and installed architecture API must expose one schema object");
   const exampleOutput = outputJson(await command(cli, ["tests", "example"], [0], consumerRoot), "tests example");
-  assert.equal(exampleOutput.apiVersion, "repoatlas.testing-example/v1");
+  assert.equal(exampleOutput.apiVersion, "monoatlas.testing-example/v1");
   for (const profile of ["javascript-typescript", "technical-bridge"]) {
     const configuration = exampleOutput.profiles?.[profile]?.configuration;
     assert.ok(configuration?.testingSystem, `${profile} must contain a complete testingSystem declaration`);
     assert.ok(configuration?.tooling?.testing, `${profile} must retain the complete tooling.testing declaration`);
-    writeJson(consumerRoot, ".repoatlas/config.yaml", configuration);
+    writeJson(consumerRoot, ".monoatlas/config.yaml", configuration);
     const validation = await command(cli, ["config", "--proposal"], [0], consumerRoot);
-    assert.ok(validation.stdout || validation.value, `${profile} should be consumable by repoatlas config`);
-    assert.equal(JSON.parse(readFile(consumerRoot, ".repoatlas/config.yaml")).testingSystem.apiVersion, "repoatlas.testing-system/v1");
+    assert.ok(validation.stdout || validation.value, `${profile} should be consumable by matlas config`);
+    assert.equal(JSON.parse(readFile(consumerRoot, ".monoatlas/config.yaml")).testingSystem.apiVersion, "monoatlas.testing-system/v1");
   }
   const exampleConfig = exampleOutput.profiles["javascript-typescript"].configuration;
-  writeJson(consumerRoot, ".repoatlas/config.yaml", exampleConfig);
+  writeJson(consumerRoot, ".monoatlas/config.yaml", exampleConfig);
   const validReader = await command(cli, ["config", "--proposal"], [0], consumerRoot);
   assert.ok(validReader.stdout || validReader.value, "the complete example must pass the installed strict configuration reader");
   const missingExecutorDeclaration = structuredClone(exampleConfig);
   delete missingExecutorDeclaration.tooling.testing;
-  writeJson(consumerRoot, ".repoatlas/config.yaml", missingExecutorDeclaration);
+  writeJson(consumerRoot, ".monoatlas/config.yaml", missingExecutorDeclaration);
   const missingToolingResult = await command(cli, ["config", "--proposal"], [1], consumerRoot);
   assert.match(`${missingToolingResult.stdout ?? ""}${missingToolingResult.stderr ?? ""}${JSON.stringify(missingToolingResult.value ?? "")}`, /tooling\.testing|testing/i);
   const planHelp = await run(process.execPath, [cli, "plan", "--help"], consumerRoot, [0]);
   assert.match(planHelp.stdout, /configure-testing-system/);
   assert.ok(exampleOutput.scenarioTargets.some(({ target }) => target === "repository"));
   assert.match(exampleOutput.notes.join(" "), /#unit.*#responsibility/);
-  writeJson(consumerRoot, ".repoatlas/config.yaml", exampleConfig);
+  writeJson(consumerRoot, ".monoatlas/config.yaml", exampleConfig);
   writeText(consumerRoot, "scripts/release.test.js", 'import test from "node:test";\ntest("release contract", () => {});\n');
   writeJson(consumerRoot, "configure-testing-system.request.json", {
     kind: "configure-testing-system", testingSystem: exampleConfig.testingSystem,
@@ -105,7 +105,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   });
   const planResult = await command(cli, ["plan", "configure-testing-system.request.json"], [0], consumerRoot);
   const plan = planResult.value?.plan ?? planResult.value;
-  assert.equal(plan.apiVersion, "repoatlas.change-plan/v3");
+  assert.equal(plan.apiVersion, "monoatlas.change-plan/v3");
   assert.ok(Array.isArray(plan.tasks) && plan.tasks.length > 0, "configure-testing-system should return reviewable tasks");
   assert.ok(Array.isArray(plan.blockers), "configure-testing-system should report blockers explicitly");
   gate("testing schema and complete examples are available from installed CLI and pass strict reader", {
@@ -113,9 +113,9 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     configureTestingSystemDiscoverable: true, configureTestingSystemProducesPlan: true, repositoryTargetHasNoQualifiers: true,
   });
 
-  // Provider rules remain inspectable without becoming public RepoAtlas controls.
+  // Provider rules remain inspectable without becoming public MonoAtlas controls.
   const provider = outputJson(await command(cli, ["inspect-rule", "--provider-rule", "@typescript-eslint/unbound-method"], [0], consumerRoot), "provider rule inspection");
-  assert.equal(provider.apiVersion, "repoatlas.provider-rule-inspection/v1");
+  assert.equal(provider.apiVersion, "monoatlas.provider-rule-inspection/v1");
   const providerRule = provider.rule ?? provider;
   assert.equal(providerRule.rule?.id ?? providerRule.id, "@typescript-eslint/unbound-method");
   assert.equal(provider.configuration?.controlsSupported, false);
@@ -135,7 +135,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
     const control = { enabled: true, severity: "error", exceptions: [], options: {} };
     delete control[required];
     incomplete.tooling.rules["QUALITY-002"] = control;
-    writeJson(consumerRoot, ".repoatlas/config.yaml", incomplete);
+    writeJson(consumerRoot, ".monoatlas/config.yaml", incomplete);
     const rejection = await command(cli, ["config", "--proposal"], [1], consumerRoot);
     assert.match(`${rejection.stdout ?? ""}${rejection.stderr ?? ""}${JSON.stringify(rejection.value ?? "")}`, /QUALITY-002|enabled|severity|exceptions|options/i,
       `reader should reject QUALITY-002 without ${required}`);
@@ -143,7 +143,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   for (const control of [true, { enabled: true, severity: null, exceptions: [], options: {} }]) {
     const candidate = structuredClone(exampleConfig);
     candidate.tooling.rules["QUALITY-002"] = control;
-    writeJson(consumerRoot, ".repoatlas/config.yaml", candidate);
+    writeJson(consumerRoot, ".monoatlas/config.yaml", candidate);
     await command(cli, ["config", "--proposal"], [0], consumerRoot);
   }
   gate("provider inspection is versioned and outside public controls; public control schema is complete and reader-valid", {
@@ -177,7 +177,7 @@ export async function verifyTestingBacklog({ consumer, cli, arch, testing, run, 
   config.tooling.ignores = ["**/.venv/**", "**/release-cache/**", "**/output/**"];
   config.tooling.testing.roots = [];
   config.testingSystem = {
-    apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+    apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
     owners: [{ owner: "repository", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [
       suite({ id: "vitest-unit", runner: "vitest", kind: "unit", include: ["tests/src/vitest.unit.test.mjs", "tests/src/runtime-skip.unit.test.mjs", "tests/src/disabled.unit.test.mjs", "tests/src/malformed-declaration.unit.test.mjs"] }),
@@ -232,7 +232,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     "tests/backlog-unusual/runner-smoke.test.mjs": 'import test from "node:test";\nimport assert from "node:assert/strict";\ntest("runs an untracked suite-selected test", () => assert.equal(2 + 2, 4));\n',
     "tests/e2e/awaited.e2e.test.mjs": `${scenario("browser-awaited")}import { test, expect } from "@playwright/test";\ntest("observes browser assertion", async ({ page }) => { await expect(page.locator("body")).toBeVisible().catch((error) => { throw error; }); });\n`,
     "tests/e2e/floating.e2e.test.mjs": `${scenario("browser-floating")}import { test, expect } from "@playwright/test";\ntest("does not observe browser assertion", async ({ page }) => { void expect(page.locator("body")).toBeVisible(); });\n`,
-    "tests/e2e/runtime-skip.e2e.test.mjs": `${scenario("browser-runtime-skip")}import { test, expect } from "@playwright/test";\ntest("runtime conditional skip", async ({ page }) => { test.skip(process.env.REPOATLAS_SKIP_BROWSER === "1", "explicit runtime condition"); await expect(page.locator("body")).toBeVisible(); });\n`,
+    "tests/e2e/runtime-skip.e2e.test.mjs": `${scenario("browser-runtime-skip")}import { test, expect } from "@playwright/test";\ntest("runtime conditional skip", async ({ page }) => { test.skip(process.env.MONOATLAS_SKIP_BROWSER === "1", "explicit runtime condition"); await expect(page.locator("body")).toBeVisible(); });\n`,
     "tests/e2e/duplicate.e2e.test.mjs": `${scenario("browser-runtime-skip")}import { test, expect } from "@playwright/test";\ntest("duplicate scenario identity", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
     "tests/e2e/invalid-target.e2e.test.mjs": `${scenario("browser-invalid-target", "repository#responsibility:src")}import { test, expect } from "@playwright/test";\ntest("invalid repository target qualifier", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
     "tests/.venv/lib/test_ignored.e2e.test.mjs": `${scenario("virtualenv-ignored")}import { test, expect } from "@playwright/test";\ntest("ignored virtualenv payload", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
@@ -240,7 +240,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     "tests/output/test_ignored.e2e.test.mjs": `${scenario("output-ignored")}import { test, expect } from "@playwright/test";\ntest("ignored output payload", async ({ page }) => { await expect(page.locator("body")).toBeVisible(); });\n`,
   };
   for (const [relative, text] of Object.entries(sources)) writeText(root, relative, text);
-  writeJson(root, ".repoatlas/config.yaml", config);
+  writeJson(root, ".monoatlas/config.yaml", config);
   const report = await inspect(root, config);
   const inventory = report.files ?? [];
   assert.ok(inventory.some(({ path: file }) => file === "tests/src/node.unit.test.mjs"), "Node test must be inventoried");
@@ -346,7 +346,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
   legacyScopeConfig.tooling.paths.packages = "packages";
   legacyScopeConfig.tooling.testing.packages = [{ path: "packages/demo", source: "src", tests: "tests", environment: "node", coverage: "none" }];
   legacyScopeConfig.testingSystem = {
-    apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+    apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
     owners: [{ owner: "package:demo", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [
       { ...suite({ id: "legacy-demo-node", runner: "node-test", kind: "unit", include: ["packages/demo/tests/node.unit.test.mjs"] }), owner: "package:demo", cwd: "packages/demo", runnerVersion: nodeVersion },
@@ -355,7 +355,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     gates: [], requirements: [], quarantine: [], deviations: [],
   };
   legacyScopeConfig.testingSystem.suites.find(({ id }) => id === "legacy-demo-node").runnerVersion = nodeVersion;
-  writeJson(legacyRoot, ".repoatlas/config.yaml", legacyScopeConfig);
+  writeJson(legacyRoot, ".monoatlas/config.yaml", legacyScopeConfig);
   const legacyScope = await inspect(legacyRoot, legacyScopeConfig);
   assert.ok(legacyScope.files.some(({ path: file, runner, owner }) => file === "packages/demo/tests/node.unit.test.mjs" && runner === "node-test" && owner === "package:demo"),
     "testingSystem suite selection owns the package-level Node test");
@@ -363,8 +363,8 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     "broad legacy packages Vitest patterns must not create VITEST-007 for declared Node tests");
   assert.ok(findingsFor(legacyScope, "VITEST-007", "packages/demo/tests/vitest.unit.test.mjs").length,
     "the declared Vitest suite still rejects node:test imports");
-  const publicConfigApi = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/config")).href);
-  const publicEslintApi = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/eslint")).href);
+  const publicConfigApi = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/config")).href);
+  const publicEslintApi = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/eslint")).href);
   const packageEslintConfig = publicEslintApi.createConfig({
     config: publicConfigApi.resolveRepositoryConfig(legacyScopeConfig, legacyRoot), packageId: "demo", clientRuntime: false,
   });
@@ -384,7 +384,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
   });
 
   // The installed ESLint API owns legacy Vitest scoping and option validation; no runner is launched.
-  const eslintSpecifier = require.resolve("@repoatlas/analyzer/eslint");
+  const eslintSpecifier = require.resolve("@monoatlas/analyzer/eslint");
   const eslintApi = await import(pathToFileURL(eslintSpecifier).href);
   const { ESLint } = require("eslint");
   const legacyConfig = arch.materializeRepositoryConfig();
@@ -395,12 +395,12 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
   legacyConfig.tooling.paths.features = "src/features";
   legacyConfig.tooling.paths.tests = "tests";
   legacyConfig.testingSystem = {
-    apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+    apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
     owners: [{ owner: "repository", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [suite({ id: "eslint-vitest-unit", runner: "vitest", kind: "unit", include: ["tests/src/*.unit.test.js"] })],
     gates: [], requirements: [], quarantine: [], deviations: [],
   };
-  const configApi = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/config")).href);
+  const configApi = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/config")).href);
   const resolvedLegacyConfig = configApi.resolveRepositoryConfig(legacyConfig, root);
   const flatConfig = eslintApi.createConfig({ config: resolvedLegacyConfig });
   const linter = new ESLint({ cwd: root, overrideConfigFile: true, overrideConfig: flatConfig, allowInlineConfig: false });
@@ -456,7 +456,7 @@ test("checks references and matcher inputs", () => {
     unboundMethods: 1, unsafeAssignments: 2, installedTypedProject: "tsconfig.backlog.json",
   });
 
-  const { analyzeRepository } = await import(pathToFileURL(require.resolve("@repoatlas/analyzer")).href);
+  const { analyzeRepository } = await import(pathToFileURL(require.resolve("@monoatlas/analyzer")).href);
   const configureNative = (value) => {
     value.tooling.typescript.projects = [];
     value.tooling.typescript.lintProject = null;
@@ -489,7 +489,7 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
   }));
   nativeConfig.tooling.testing.roots = [];
   nativeConfig.tooling.ignores = ["tools/host/**"];
-  nativeConfig.testingSystem = { apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+  nativeConfig.testingSystem = { apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
     owners: [
       { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
       { owner: "technical:host", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
@@ -500,7 +500,7 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
   writeJson(nativeRoot, "tools/host/package.json", { name: "independent-host", private: true, packageManager: "pnpm@12.16.1" });
   writeText(nativeRoot, "tools/host/src/value.mjs", "export const value = 3;\n");
   writeText(nativeRoot, "tools/host/tests/src/value.unit.test.mjs", "import test from 'node:test'; import assert from 'node:assert/strict'; test('host', () => assert.equal(3, 3));\n");
-  writeJson(nativeRoot, ".repoatlas/config.yaml", nativeConfig);
+  writeJson(nativeRoot, ".monoatlas/config.yaml", nativeConfig);
   const native = await analyzeRepository({ root: nativeRoot, command: "repo" });
   assert.deepEqual(native.errors.filter(({ stage }) => stage === "workspace-discovery"), [],
     "a technical root's exact helper manifest is not an npm-owned undeclared workspace");
@@ -510,9 +510,9 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
     "the public inspector should accept a resolved owner, unit and responsibility target");
   assert.ok(native.diagnostics.some(({ location, ruleId }) => location?.file === foreignTest && ruleId === "TEST-001"),
     "a white-box mirror does not grant access to a foreign module's private implementation");
-  const { formatDiagnostic } = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/core")).href);
+  const { formatDiagnostic } = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/core")).href);
   const foreignDiagnostic = native.diagnostics.find(({ location, ruleId }) => location?.file === foreignTest && ruleId === "TEST-001");
-  assert.equal(foreignDiagnostic.provider.id, "repoatlas");
+  assert.equal(foreignDiagnostic.provider.id, "monoatlas");
   assert.equal(typeof foreignDiagnostic.capability, "string");
   assert.match(formatDiagnostic(foreignDiagnostic), /TEST-001/,
     "a test-convention finding from the installed public API must support the ordinary text formatter");
@@ -537,7 +537,7 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
     test("exchanges messages with the plugin", () => assert.deepEqual(JSON.parse('{"value":1}'), { value: 1 }));\n`;
   writeText(nativeRoot, bridgePath, bridgeSource);
   writeText(nativeRoot, "tools/host/plugin/src/Plugin.cs", "class Plugin {}\n");
-  writeJson(nativeRoot, ".repoatlas/config.yaml", bridgeConfig);
+  writeJson(nativeRoot, ".monoatlas/config.yaml", bridgeConfig);
   const hosted = outputJson(await command(cli, ["tests", "inspect"], [0, 1, 3], nativeRoot), "hosted scenario inspect");
   assert.ok(findingsFor(hosted, "TEST-011", bridgePath).some(({ status }) => status === "passed"));
   assert.equal(hosted.architecture.owners.find(({ owner }) => owner === "technical:host").suites.find(({ id }) => id === "host-bridge").crossOwnerPlacement,
@@ -564,7 +564,7 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
 
   nativeConfig.tooling.ignores = [];
   writeJson(nativeRoot, "tools/host/nested/package.json", { name: "undeclared-nested", private: true });
-  writeJson(nativeRoot, ".repoatlas/config.yaml", nativeConfig);
+  writeJson(nativeRoot, ".monoatlas/config.yaml", nativeConfig);
   const nested = await analyzeRepository({ root: nativeRoot, command: "repo" });
   assert.ok(nested.errors.some(({ code, field }) => code === "nested-manifest" && field === "tools/host/nested/package.json"),
     "an auxiliary root manifest does not legalize an arbitrary nested npm workspace");
@@ -591,7 +591,7 @@ test('reaches another private module', () => assert.equal(other, 2));\n`);
     writeText(projectRoot, `apps/${id}/src/value.ts`, "export const value = 1;\n");
   }
   writeText(projectRoot, "apps/broken/tsconfig.json", "not-json\n");
-  writeJson(projectRoot, ".repoatlas/config.yaml", projectConfig);
+  writeJson(projectRoot, ".monoatlas/config.yaml", projectConfig);
   const projectResult = await analyzeRepository({ root: projectRoot, command: "repo" });
   assert.equal(projectResult.graph.edges.find(({ path: file, specifier }) => file === "apps/good/src/main.ts" && specifier === "@good/value.js")?.status, "resolved",
     "the installed analyzer retains valid project aliases beside an invalid project configuration");

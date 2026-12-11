@@ -37,7 +37,7 @@ function inspectNodes(document, value, { trackAliases = false } = {}) {
       if (!withinMapping || !keys.length || !isScalar(node)) {
         throw new Error(`${includeTag} must be an unanchored mapping value outside sequences.`);
       }
-      const file = `.repoatlas/${node.value}`;
+      const file = `.monoatlas/${node.value}`;
       if (!isConfigFragmentPath(file)) throw new Error(`${includeTag} must name a YAML file under config/: ${node.value}`);
       includes.push({ keys, file });
     }

@@ -4,7 +4,7 @@ import { resolveStateFile } from "#src/infrastructure/eslint/state-contract-sett
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 export function stateContext(context) {
-  const settings = context.settings?.repoatlas;
+  const settings = context.settings?.monoatlas;
   if (!settings?.architecture || !settings.paths?.features) return null;
   const cwd = context.cwd ?? process.cwd();
   const raw = context.physicalFilename ?? context.filename;

@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createRepositorySeedProject, createSeedDesign, createSeedProject, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, createSeedDesign, createSeedProject, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
@@ -16,7 +16,7 @@ describe("POS and WMS repository example", () => {
       "packages/core/tsconfig.json",
     ];
 
-    expect(config.tooling.typescript).toMatchObject({ projects, lintProject: ".repoatlas/tsconfig.eslint.json" });
+    expect(config.tooling.typescript).toMatchObject({ projects, lintProject: ".monoatlas/tsconfig.eslint.json" });
     expect(config.tooling.tools).toMatchObject({ typecheck: { enabled: true, projects } });
     expect(config.tooling.paths).toMatchObject({ tsconfig: "tsconfig.json" });
   });

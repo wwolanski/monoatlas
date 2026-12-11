@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-no-public-api-export-alias
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-no-public-api-export-alias
  * @targets package:analyzer
  * @scenario keeps aliases outside the module root public API unreported
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.

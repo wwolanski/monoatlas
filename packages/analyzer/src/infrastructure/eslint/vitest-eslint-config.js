@@ -130,7 +130,7 @@ export function createVitestEslintConfigs({ paths = {}, testing = {}, packagePla
   };
   return plans.map((resolved) => ({
     ...vitest.configs.recommended,
-    name: `repoatlas/vitest/${[resolved.root === "." ? "" : resolved.root, resolved.suiteId].filter(Boolean).join("/") || "."}`,
+    name: `monoatlas/vitest/${[resolved.root === "." ? "" : resolved.root, resolved.suiteId].filter(Boolean).join("/") || "."}`,
     files: resolved.include,
     ignores: resolved.exclude,
     rules: {
@@ -168,7 +168,7 @@ export function createTestingSystemVitestEslintConfig({ files = [], ruleControls
   for (const [rule, options] of optionsByRule) rules[rule] = ["error", options];
   const config = {
     ...vitest.configs.recommended,
-    name: "repoatlas/vitest/testing-system",
+    name: "monoatlas/vitest/testing-system",
     files,
     languageOptions: {
       ...vitest.configs.recommended.languageOptions,

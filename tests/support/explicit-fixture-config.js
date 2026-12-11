@@ -1,4 +1,4 @@
-import { materializeArchitecture, materializeRepositoryConfig, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { materializeArchitecture, materializeRepositoryConfig, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { isDeepStrictEqual } from "node:util";
 
 const clone = (value) => structuredClone(value);
@@ -103,7 +103,7 @@ export function explicitFixtureConfig(input = {}, options = {}) {
 /** Extract authored declarations only from a value that exactly matches reader output. */
 export function authoredFixtureConfig(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) || typeof input.root !== "string" ||
-      input.model?.apiVersion !== "repoatlas.repository-model/v1") {
+      input.model?.apiVersion !== "monoatlas.repository-model/v1") {
     return clone(input);
   }
   const { model, ...authored } = clone(input);

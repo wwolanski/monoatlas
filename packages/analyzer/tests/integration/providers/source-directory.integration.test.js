@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-source-directory
+ * @scenario-id monoatlas-analyzer-providers-source-directory
  * @targets package:analyzer
  * @scenario passes only when the default src path is a directory
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-source-dir-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-source-dir-"));
   roots.push(root);
   return root;
 }

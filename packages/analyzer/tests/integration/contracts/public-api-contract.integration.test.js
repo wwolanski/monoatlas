@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-contracts-public-api-contract
+ * @scenario-id monoatlas-analyzer-contracts-public-api-contract
  * @targets package:analyzer
  * @scenario loads current public export modules and assigns source owners
  * @flow Read the declared public contract → inspect or exercise the consumer-facing package boundary → compare its result.
@@ -14,23 +14,23 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
+import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
 import { comparePolicyEffects, createReferenceArchitecture, createSeedDesign, createSeedProject,
   explainArchitectureControl, getArchitecturePolicyInspection, getArchitecturePolicyProjection,
   getRuleArchitectureMetadata, resolveArchitecturePolicyModel, previewArchitectureDecision,
-  reconcileArchitectureDecision, resolveRuleApplications, compareRuleApplications } from "@repoatlas/analyzer/architecture";
+  reconcileArchitectureDecision, resolveRuleApplications, compareRuleApplications } from "@monoatlas/analyzer/architecture";
 import { loadConfig, readRepositoryConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig,
-  validateRepositoryConfigValues, validateRepositoryLayout } from "@repoatlas/analyzer/config";
-import { createConfig } from "@repoatlas/analyzer/eslint";
+  validateRepositoryConfigValues, validateRepositoryLayout } from "@monoatlas/analyzer/config";
+import { createConfig } from "@monoatlas/analyzer/eslint";
 import { loadWorkspaceCustomization, planRepositoryChange, recoverRepositoryChangePlan, saveRepositoryChangePlan,
-  seedWorkspace, syncWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+  seedWorkspace, syncWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const repository = fileURLToPath(new URL("../../../../..", import.meta.url));
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-api-"));
   roots.push(root);
   return root;
 }
@@ -67,19 +67,19 @@ describe("public API contracts", () => {
     expect(synchronous(validateRepositoryLayout(config))).toEqual([]);
     expect(Array.isArray(synchronous(createConfig({ config, applicationId: "client" })))).toBe(true);
     expect(synchronous(inspectRepositoryPath({ root, target: "client/src/features/example" })).apiVersion)
-      .toBe("repoatlas.repository-path-inspection/v1");
+      .toBe("monoatlas.repository-path-inspection/v1");
 
     const design = synchronous(createSeedDesign({ selection: { starters: false } }));
-    expect(synchronous(createSeedProject(design)).apiVersion).toBe("repoatlas.seed-project/v1");
+    expect(synchronous(createSeedProject(design)).apiVersion).toBe("monoatlas.seed-project/v1");
     const reference = synchronous(createReferenceArchitecture());
     expect(reference.nodes.length).toBeGreaterThan(0);
     const applications = synchronous(resolveRuleApplications({ references: [reference] }));
     expect(synchronous(compareRuleApplications(applications, applications)).enable).toEqual([]);
     expect(synchronous(previewArchitectureDecision({ architecture: {}, featureName: "example", decision: "ui-model", value: "directory" })))
-      .toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", execution: { status: "not-run" } });
+      .toMatchObject({ apiVersion: "monoatlas.decision-preview/v1", execution: { status: "not-run" } });
     expect(synchronous(reconcileArchitectureDecision({ architecture: {}, featureName: "example", decision: "ui-model", value: "directory" })).status).toBe("ready");
     const policyModel = synchronous(resolveArchitecturePolicyModel({ references: [reference], nodes: reference.nodes }));
-    expect(policyModel).toMatchObject({ apiVersion: "repoatlas.policy-model/v1", status: "ready" });
+    expect(policyModel).toMatchObject({ apiVersion: "monoatlas.policy-model/v1", status: "ready" });
     const effect = policyModel.effects.find(({ definitionId }) => definitionId === "ui-local-state");
     expect(effect).toMatchObject({ label: expect.any(String), description: expect.any(String),
       projection: { support: "spatial" } });
@@ -90,7 +90,7 @@ describe("public API contracts", () => {
     const effectLocation = effect.locations.find(({ permission, presence }) =>
       permission !== "out-of-scope" || presence !== "out-of-scope");
     const inspected = synchronous(getArchitecturePolicyInspection(policyModel, { path: effectLocation.path }));
-    expect(inspected.apiVersion).toBe("repoatlas.policy-inspection/v1");
+    expect(inspected.apiVersion).toBe("monoatlas.policy-inspection/v1");
     const explanation = inspected.effects.find(({ effect: candidate }) => candidate.instanceId === effect.instanceId);
     expect(explanation).toMatchObject({ effect, evaluation: { permission: expect.any(String),
       presence: expect.any(String), conditions: expect.any(Array), reason: expect.any(String) }, execution: null });
@@ -98,10 +98,10 @@ describe("public API contracts", () => {
     expect(synchronous(explainArchitectureControl(policyModel, { ruleId: effect.checks[0].rule,
       path: effectLocation.path })).execution).toBeNull();
     expect(synchronous(comparePolicyEffects(policyModel, policyModel))).toMatchObject({
-      apiVersion: "repoatlas.policy-comparison/v1", status: "unchanged", semanticChange: false,
+      apiVersion: "monoatlas.policy-comparison/v1", status: "unchanged", semanticChange: false,
     });
     expect(getRuleArchitectureMetadata(effect.checks[0].rule)).toMatchObject({
-      apiVersion: "repoatlas.rule-architecture-metadata/v3", projection: { support: expect.any(String) },
+      apiVersion: "monoatlas.rule-architecture-metadata/v3", projection: { support: expect.any(String) },
     });
     expect(synchronous(syncWorkspace(root, { dryRun: true })).dryRun).toBe(true);
     const plan = synchronous(planRepositoryChange({ root, change: { kind: "add-feature", scope: { kind: "application", applicationId: "client" }, feature: "billing" } }));

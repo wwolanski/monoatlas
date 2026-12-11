@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { PackageTestingSettings, TestingTooling } from "@web/features/seed-design/ui/components/repository/testing-tooling.js";
 
-import type { PackageTestingOptions, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { PackageTestingOptions, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 type TestTooling = { paths: { packages: string | null }; testing: { supportPatterns: string[]; packages: Required<PackageTestingOptions>[] | null } };
 

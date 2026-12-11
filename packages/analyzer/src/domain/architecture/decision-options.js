@@ -2,7 +2,7 @@ import { architectureDecisionCatalog as catalog, resolveArchitectureSelections }
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 
-const API_VERSION = "repoatlas.architecture-options/v1";
+const API_VERSION = "monoatlas.architecture-options/v1";
 
 function unique(values) { return [...new Set(values)]; }
 
@@ -26,7 +26,7 @@ function referencePaths(reference) {
 function compositionIssue(reference, candidate, featureName) {
   try {
     const paths = referencePaths(reference);
-    let templateName = "repoatlasOptionsTemplate";
+    let templateName = "monoatlasOptionsTemplate";
     while (Object.hasOwn(candidate.features ?? {}, templateName)) templateName += "1";
     const names = featureName === undefined ? [templateName, ...Object.keys(candidate.features ?? {})] : [featureName];
     resolveArchitectureSelections(candidate, featureName);
@@ -115,7 +115,7 @@ export function getArchitectureOptions(reference, node, { featureName } = {}) {
               : { kind: "configure-state", feature: featureName, extensions: { [id]: false } };
             reasons.push({
               code: "supported-transition",
-              message: `To plan disabling this state extension and retire its scoped choices, save ${JSON.stringify(request)} as disable-state.json and run repoatlas plan disable-state.json. The plan preserves existing source for manual migration.`,
+              message: `To plan disabling this state extension and retire its scoped choices, save ${JSON.stringify(request)} as disable-state.json and run matlas plan disable-state.json. The plan preserves existing source for manual migration.`,
             });
           }
         }

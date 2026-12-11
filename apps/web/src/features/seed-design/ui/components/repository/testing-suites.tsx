@@ -1,5 +1,5 @@
+import { getTestingCapabilities, testingSystemCatalog, testingSystemConfigSchema, type RepositoryModelConfig, type TestingOwnerReference, type TestingSuiteDeclaration } from "@monoatlas/analyzer/architecture";
 import { AlertDialog, Button, Dialog, IconButton, Tabs } from "@radix-ui/themes";
-import { getTestingCapabilities, testingSystemCatalog, testingSystemConfigSchema, type RepositoryModelConfig, type TestingOwnerReference, type TestingSuiteDeclaration } from "@repoatlas/analyzer/architecture";
 import { Beaker, Code2, GitBranch, MonitorPlay, Plus, Server, Trash2, X } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactElement } from "react";
 

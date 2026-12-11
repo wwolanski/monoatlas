@@ -98,7 +98,7 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
   if (!Array.isArray(rendered?.entries)) throw new TypeError("createServerRuntime must return an entries array.");
 
   const byPath = new Map();
-  const technicalRootFiles = new Set(["package.json", ".repoatlas/config.yaml", ".repoatlas/knip.json", ".repoatlas/AGENTS.md", CODEGRAPH_GITIGNORE_PATH]);
+  const technicalRootFiles = new Set(["package.json", ".monoatlas/config.yaml", ".monoatlas/knip.json", ".monoatlas/AGENTS.md", CODEGRAPH_GITIGNORE_PATH]);
   for (const entry of rendered.entries) {
     if (!entry || typeof entry !== "object" || entry.kind !== "file" || typeof entry.path !== "string" || typeof entry.content !== "string") {
       throw new TypeError("Server runtime entries must be files with normalized paths and string content.");
@@ -132,7 +132,7 @@ export function createServerSeedProject(input, operations, declaredRuntime = {})
   const entries = [...byPath.values()].sort((left, right) =>
     left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
   return {
-    apiVersion: "repoatlas.seed-project/v1",
+    apiVersion: "monoatlas.seed-project/v1",
     design: publicDesign,
     architecture,
     entries,

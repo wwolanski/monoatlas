@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";

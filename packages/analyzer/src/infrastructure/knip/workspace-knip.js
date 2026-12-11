@@ -25,7 +25,7 @@ export function runWorkspaceKnip(root, config, inventory, timeoutMs, invoke = in
   } catch (error) {
     return configurationFailure(workspaceToolErrorMessage(error));
   }
-  const knipConfig = options.config ?? ".repoatlas/knip.json";
+  const knipConfig = options.config ?? ".monoatlas/knip.json";
   const absoluteConfig = path.resolve(root, knipConfig);
   if (!fs.existsSync(absoluteConfig)) {
     const message = `Knip config "${knipConfig}" could not be found at "${absoluteConfig}".`;

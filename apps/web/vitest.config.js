@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { defineProject } from "vitest/config";
-import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
+import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";
 
 const browserOperationCatalog = JSON.stringify(await loadBrowserOperationCatalog());
 const { version: productVersion } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
@@ -9,8 +9,8 @@ const { version: productVersion } = JSON.parse(readFileSync(new URL("../../packa
 export default defineProject({
   root: fileURLToPath(new URL(".", import.meta.url)),
   define: {
-    __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
-    __REPOATLAS_VERSION__: JSON.stringify(productVersion),
+    __MONOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
+    __MONOATLAS_VERSION__: JSON.stringify(productVersion),
   },
   resolve: {
     alias: { "@web/": fileURLToPath(new URL("./src/", import.meta.url)) },

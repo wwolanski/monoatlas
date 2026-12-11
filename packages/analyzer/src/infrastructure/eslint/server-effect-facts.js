@@ -148,7 +148,7 @@ export function runServerEffectsOxlint({ root, files, settings = {} }) {
   const filesByPath = Map.groupBy(files, (file) => path.resolve(root, file));
   const deadline = Date.now() + 120_000;
   for (const batch of oxlintInputBatches(filesByPath.keys())) {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-effects-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-effects-"));
     try {
       const plugin = path.join(directory, "plugin.mjs");
       const configFile = path.join(directory, "config.json");
@@ -165,7 +165,7 @@ export function runServerEffectsOxlint({ root, files, settings = {} }) {
         jsPlugins: [plugin],
         overrides: [{
           files: batch.map(oxlintFilePattern),
-          rules: { "repoatlas-server-effects/collect": "warn" },
+          rules: { "monoatlas-server-effects/collect": "warn" },
         }],
       }));
 

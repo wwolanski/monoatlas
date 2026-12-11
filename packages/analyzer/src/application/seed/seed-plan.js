@@ -242,5 +242,5 @@ export function getArchitectureSeedPlan(reference, { includeRoots = [], selectio
   }
 
   entries.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
-  return { apiVersion: "repoatlas.architecture-seed/v2", entries };
+  return { apiVersion: "monoatlas.architecture-seed/v2", entries };
 }

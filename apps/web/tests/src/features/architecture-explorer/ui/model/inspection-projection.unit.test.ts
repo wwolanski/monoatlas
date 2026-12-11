@@ -1,4 +1,4 @@
-import { createReferenceArchitecture, getArchitecturePolicyProjection, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, getArchitecturePolicyProjection, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { policyTargetExplanation, policyTargetStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.js";

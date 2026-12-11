@@ -54,7 +54,7 @@ export const vitestMessages = Object.fromEntries(definitions.map((
     ...(ids ? { messageIds: ids.map((messageId) => `${code}::${messageId}`) } : {}),
   }));
   const commonExecutors = runnerNeutralRules.has(code) ? ["node-test", "playwright"].map((runner) => ({
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "native",
     rule: `testing-quality/${runner}`,
     file: "src/infrastructure/repository/testing-quality.js",

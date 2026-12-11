@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-monorepo-corpus
+ * @scenario-id monoatlas-monorepo-corpus
  * @targets repository, package:analyzer
  * @scenario materializes a deterministic client, shared package graph, and explicit server workspace
  * @flow Materialize paired repository fixtures → analyze the client and package boundaries → compare observed results.
@@ -12,13 +12,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "vitest";
 import { ESLint } from "eslint";
-import { createConfig } from "@repoatlas/analyzer/eslint";
-import { loadConfig } from "@repoatlas/analyzer/config";
+import { createConfig } from "@monoatlas/analyzer/eslint";
+import { loadConfig } from "@monoatlas/analyzer/config";
 import { materializeR0Corpus, r0ScenarioManifest } from "../../scripts/baselines/monorepo-r0-corpus.mjs";
 
 const temporaryRoots = [];
 function corpus() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r0-corpus-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r0-corpus-test-"));
   temporaryRoots.push(root);
   materializeR0Corpus(root);
   return root;
@@ -45,7 +45,7 @@ describe("R0 monorepo corpus", () => {
     }
     const root = json(first, "reference/package.json");
     assert.deepEqual(root.workspaces, ["apps/client", "packages/contracts", "packages/pure", "packages/server"]);
-    assert.equal(root.name, "repoatlas-r0-root");
+    assert.equal(root.name, "monoatlas-r0-root");
     assert.equal(root.dependencies, undefined);
     assert.equal(root.devDependencies, undefined);
     assert.equal(root.scripts.build, "npm run build --workspaces --if-present");
@@ -78,8 +78,8 @@ describe("R0 monorepo corpus", () => {
     const referenceRoot = path.join(root, "reference");
     const adoptionRoot = path.join(root, "adoption");
     const makeEslint = (projectRoot) => {
-      const generatedConfig = json(projectRoot, ".repoatlas/config.yaml");
-      fs.writeFileSync(path.join(projectRoot, ".repoatlas/config.yaml"), JSON.stringify(generatedConfig));
+      const generatedConfig = json(projectRoot, ".monoatlas/config.yaml");
+      fs.writeFileSync(path.join(projectRoot, ".monoatlas/config.yaml"), JSON.stringify(generatedConfig));
       const config = loadConfig(projectRoot);
       return {
         config,
@@ -103,7 +103,7 @@ describe("R0 monorepo corpus", () => {
     assert.deepEqual(clean[0].messages, []);
     assert.equal(bad[0].fatalErrorCount, 0);
     assert.ok(bad[0].messages.some(({ ruleId, message }) =>
-      ruleId === "repoatlas-boundaries/dependencies" && message.includes("BOUNDARY-014")),
+      ruleId === "monoatlas-boundaries/dependencies" && message.includes("BOUNDARY-014")),
     `Expected BOUNDARY-014, got: ${bad[0].messages.map(({ ruleId, message }) => `${ruleId}: ${message}`).join("; ")}`);
     assert.equal(adoption.config.rules?.["BOUNDARY-014"]?.enabled, undefined);
   });

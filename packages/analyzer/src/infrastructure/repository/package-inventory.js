@@ -6,7 +6,7 @@ const SKIP_DIRECTORIES = new Set([
   "dist",
   "coverage",
   ".git",
-  ".repoatlas",
+  ".monoatlas",
 ]);
 
 const comparePaths = (left, right) => left < right ? -1 : left > right ? 1 : 0;

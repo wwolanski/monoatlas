@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-server-runtime-analysis
+ * @scenario-id monoatlas-analyzer-workspace-server-runtime-analysis
  * @targets package:analyzer
  * @scenario checks declared schedules and workers in their owning workspace
  * @flow Seed runtime declarations and source → run workspace analysis → inspect diagnostics and execution records.
@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
-import { createServerArchitecture, createServerSchedule, createServerWorkers, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, createServerSchedule, createServerWorkers, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -26,7 +26,7 @@ const moduleEntry = "src/modules/orders/index.ts";
 const scoped = (file) => `${appRoot}/${file}`;
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-runtime-analysis-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-runtime-analysis-"));
   scratch.add(root);
   const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
     servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders"] }] });

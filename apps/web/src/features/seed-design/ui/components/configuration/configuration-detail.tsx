@@ -6,7 +6,7 @@ import { SemanticMark } from "@web/shared/ui/components/architecture/architectur
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode } from "react";
 
 export function ConfigurationDetail({ title, context, identity, onClose, back, children }: {

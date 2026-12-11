@@ -1,6 +1,6 @@
-import { getDeclaredPortAdapterRelations } from "@repoatlas/analyzer/architecture";
+import { getDeclaredPortAdapterRelations } from "@monoatlas/analyzer/architecture";
 
-import type { DecisionReferenceArchitecture, SeedSelection } from "@repoatlas/analyzer/architecture";
+import type { DecisionReferenceArchitecture, SeedSelection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function PortsAndAdaptersDeclarations({ reference, examples, owner }: {

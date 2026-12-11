@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-shared-boundaries
+ * @scenario-id monoatlas-analyzer-config-shared-boundaries
  * @targets package:analyzer
  * @scenario rejects feature dependency: %s
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -22,7 +22,7 @@ afterAll(() => {
 });
 
 function project(source = "src", features = `${source}/features`, alias = "@") {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-shared-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-shared-"));
   roots.push(root);
   const write = (file, contents) => {
     const filename = path.join(root, file);

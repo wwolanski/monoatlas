@@ -20,7 +20,7 @@ const normalizedPath = (value) => repositoryPath(value) && value !== "." &&
   value.split("/").every((part) => part && part !== "." && part !== ".." && !part.startsWith(".") && !["node_modules", "dist", "coverage"].includes(part));
 
 function isRepositoryMetadataWorkspace(config, id, workspace) {
-  if (workspace.root !== ".repoatlas" || workspace.manifest !== ".repoatlas/package.json") return false;
+  if (workspace.root !== ".monoatlas" || workspace.manifest !== ".monoatlas/package.json") return false;
   const owners = ["applications", "packages", "technical", "unmanaged"].flatMap((kind) =>
     Object.values(config[kind] ?? {}).filter((entry) => entry.workspaceId === id).map(() => kind));
   return owners.length === 1 && owners[0] === "unmanaged";
@@ -221,7 +221,7 @@ export function resolveRepositoryModel(declaration) {
   const unmanaged = Object.entries(config.unmanaged).map(([id, value]) => ({ id, ...value, root: config.workspaces[value.workspaceId].root }));
   const technical = Object.entries(config.technical ?? {}).map(([id, value]) => ({ id, ...structuredClone(value),
     root: config.workspaces[value.workspaceId].root, owner: { kind: "technical", technicalId: id, workspaceId: value.workspaceId } }));
-  return { apiVersion: "repoatlas.repository-model/v1", catalogVersion: catalog.version,
+  return { apiVersion: "monoatlas.repository-model/v1", catalogVersion: catalog.version,
     fingerprint: seedDataFingerprint(config), workspaces: structuredClone(config.workspaces), applications, packages, technical, unmanaged,
     ...(config.testingSystem === undefined ? {} : { testingSystem: structuredClone(config.testingSystem) }),
     tooling: structuredClone(config.tooling), ...(config.system === undefined ? {} : { system: structuredClone(config.system) }),
@@ -231,7 +231,7 @@ export function resolveRepositoryModel(declaration) {
 
 /** A path outside declared boundaries stays unmanaged, regardless of its directory name. */
 export function resolveRepositoryOwner(model, path) {
-  if (model?.apiVersion !== "repoatlas.repository-model/v1") throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-model/v1." }]);
+  if (model?.apiVersion !== "monoatlas.repository-model/v1") throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected monoatlas.repository-model/v1." }]);
   if (model.catalogVersion !== catalog.version) throw new RepositoryModelError([{ field: "catalogVersion", code: "unsupported-version", message: `Repository reports require catalogVersion ${catalog.version}.` }]);
   if (!repositoryPath(path)) throw new TypeError("Inspection path must be normalized and repository-relative.");
   const owningWorkspaceId = Object.entries(model.workspaces)

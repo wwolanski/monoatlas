@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useTreeFeedback } from "@web/features/architecture-explorer/ui/hooks/use-tree-feedback.js";
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 function node(path: string): ArchitectureReferenceNode {
   return { path, nodeId: path, owner: "repository", contentKind: "structural", kind: "directory",

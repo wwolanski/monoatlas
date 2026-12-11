@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 import { seedDesignCommand } from "@web/features/seed-design/ui/model/seed-command.js";
 
 describe("web seed projection", () => {
@@ -38,7 +38,7 @@ describe("web seed projection", () => {
     const command = seedDesignCommand(design, "preview");
     const json = command.split("\n").slice(1, -1).join("\n");
 
-    expect(command).toContain("repoatlas seed --design - --dry-run <<'REPOATLAS_DESIGN'");
+    expect(command).toContain("matlas seed --design - --dry-run <<'MONOATLAS_DESIGN'");
     expect(JSON.parse(json)).toEqual(design);
     expect(command).toContain('"workspace/packages"');
     expect(command).toContain('"inventory-reservation"');

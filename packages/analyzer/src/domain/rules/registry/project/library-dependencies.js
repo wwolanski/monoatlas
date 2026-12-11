@@ -11,9 +11,9 @@ const make = (code, summary, reason, fix) => defineMessage({
   certainty: "deterministic",
   tags: ["dependencies", "libraries", "runtime", "tests"],
   executors: [
-    { provider: "repoatlas", integration: "native", rule: "library-dependencies", file: "src/infrastructure/repository/checks/library-dependencies.js" },
-    { provider: "repoatlas", integration: "native", rule: "react-platform", file: "src/infrastructure/repository/checks/react-platform.js" },
-    { provider: "repoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" },
+    { provider: "monoatlas", integration: "native", rule: "library-dependencies", file: "src/infrastructure/repository/checks/library-dependencies.js" },
+    { provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/infrastructure/repository/checks/react-platform.js" },
+    { provider: "monoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" },
   ],
 });
 

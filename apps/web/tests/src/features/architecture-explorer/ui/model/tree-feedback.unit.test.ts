@@ -5,7 +5,7 @@ import {
   finishTreeFeedback,
   updateTreeFeedback,
 } from "@web/features/architecture-explorer/ui/model/tree-feedback.js";
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 function node(path: string): ArchitectureReferenceNode {
   return {

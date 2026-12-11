@@ -35,7 +35,7 @@ function jsonCommand(cli, root, args, allowedStatuses = [0]) {
   try {
     value = JSON.parse(result.stdout);
   } catch (error) {
-    throw new Error(`Expected JSON from repoatlas ${args[0]}: ${error.message}\n${result.stdout}\n${result.stderr}`);
+    throw new Error(`Expected JSON from matlas ${args[0]}: ${error.message}\n${result.stdout}\n${result.stderr}`);
   }
   return { ...result, value };
 }
@@ -201,11 +201,11 @@ export function isOrder(value: unknown): value is Order {
   run("git", ["init", "--quiet"], root);
 
   run(npm, ["install", "--no-audit", "--no-fund", "--ignore-scripts", "--omit=dev", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], root);
-  const cli = path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], root);
+  const cli = path.join(root, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "The packed CLI must be installed in the consumer fixture");
   const analyzerRequire = createRequire(path.join(root, "package.json"));
-  const configEntry = analyzerRequire.resolve("@repoatlas/analyzer/config");
+  const configEntry = analyzerRequire.resolve("@monoatlas/analyzer/config");
   const configApi = await import(pathToFileURL(configEntry).href);
   const typescript = createRequire(configEntry)("typescript");
   assert.equal(typeof typescript.transpileModule, "function",
@@ -241,8 +241,8 @@ export function isOrder(value: unknown): value is Order {
   const changedByInit = sentinels.filter((relative) =>
     fs.readFileSync(path.join(root, relative), "utf8") !== sourceBeforeInit[relative]);
   assert.deepEqual(changedByInit, [], "init must preserve existing manifests, TS config, and source bytes");
-  const configPath = path.join(root, ".repoatlas/config.yaml");
-  assert.ok(fs.existsSync(configPath), "init must materialize a complete RepoAtlas config");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
+  assert.ok(fs.existsSync(configPath), "init must materialize a complete MonoAtlas config");
   const initializedConfig = configApi.loadConfig(root);
   const initializedAuthoredConfig = configApi.readRepositoryConfig(root).parsed;
   const rootApplication = Object.entries(initializedConfig.applications ?? {}).find(([, application]) =>
@@ -493,11 +493,11 @@ export function isOrder(value: unknown): value is Order {
   ];
 
   const report = {
-    apiVersion: "repoatlas.pilot-adoption/v1",
+    apiVersion: "monoatlas.pilot-adoption/v1",
     root,
     phases: {
       initialization: {
-        command: "repoatlas init --no-install-scripts",
+        command: "matlas init --no-install-scripts",
         output: init.stdout.trim(),
         preservedFiles: sentinels,
         changedPreservedFiles: changedByInit,
@@ -519,7 +519,7 @@ export function isOrder(value: unknown): value is Order {
         unregisteredManifestRemovedForCleanPhases: unregisteredManifestRemovedForAnalysis,
       },
       proposal: {
-        command: "repoatlas config --proposal --format json --full",
+        command: "matlas config --proposal --format json --full",
         ok: proposalResult.value.ok,
         introducedDeclarations: proposalResult.value.introducedDeclarations,
         originalContractIssues: proposalResult.value.originalContractIssues,

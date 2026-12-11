@@ -39,7 +39,7 @@ export default {
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
     const cwd = context.cwd ?? process.cwd();
-    if (isDesignatedPublicApi(filename, cwd, context.settings?.repoatlas)) {
+    if (isDesignatedPublicApi(filename, cwd, context.settings?.monoatlas)) {
       return {};
     }
 

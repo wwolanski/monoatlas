@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-configure-tests-plan
+ * @scenario-id monoatlas-analyzer-workspace-configure-tests-plan
  * @targets package:analyzer
  * @scenario plans the contract and only creates missing test tooling, with E2E excluded
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -14,19 +14,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tests-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tests-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   fs.writeFileSync(path.join(root, "client/vite.config.js"), "export default {};\n");
   fs.rmSync(path.join(root, "client/tests"), { recursive: true, force: true });
   fs.rmSync(path.join(root, "vitest.config.js"), { force: true });
   fs.rmSync(path.join(root, "client/vitest.config.js"), { force: true });
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
   config.applications.client.testing = null;
   fs.writeFileSync(configPath, stringify(config));
@@ -42,7 +42,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 describe("configure-tests repository lifecycle plan", () => {
   it("plans the contract and only creates missing test tooling, with E2E excluded", () => {
     const root = fixture();
-    const before = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const before = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
     const plan = planRepositoryChange({ root, change: configureTests });
     expect(plan.status).toBe("requires-work");
     expect(plan.scope).toMatchObject({ kind: "application", application: "client", path: "client/tests", module: "tests" });
@@ -51,7 +51,7 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(plan.targetContract.applications.client.workspaceId).toBe("client");
     expect(plan.targetContract.applications.client.testing).toEqual({ runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" });
     expect(plan.operations.map(({ path: file }) => file)).toEqual(expect.arrayContaining([
-      "client/tests", "client/tests/setup.ts", "client/vitest.config.js", ".repoatlas/config.yaml",
+      "client/tests", "client/tests/setup.ts", "client/vitest.config.js", ".monoatlas/config.yaml",
     ]));
     const vitest = plan.operations.find((entry) => entry.path === "client/vitest.config.js").contents;
     expect(vitest).toContain('"tests/e2e/**"');
@@ -60,7 +60,7 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(plan.tasks.some((entry) => entry.code === "add-client-test-script")).toBe(true);
     expect(plan.tasks.some((entry) => entry.code === "review-client-test-types" && entry.path === "client/tsconfig.json")).toBe(true);
     expect(plan.tasks.some((entry) => entry.code === "review-client-test-knip" && entry.path === "knip.json")).toBe(true);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(before);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(before);
   });
 
   it("rejects legacy testing fields and missing application identity", () => {
@@ -76,7 +76,7 @@ describe("configure-tests repository lifecycle plan", () => {
 
   it("preserves existing application test choices when a request changes only part of them", () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.client.testing = { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "none" };
     fs.writeFileSync(configPath, stringify(config));
@@ -142,7 +142,7 @@ describe("configure-tests repository lifecycle plan", () => {
 
   it("uses the declared application identity and derives its tests root from the application root", () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.workspaces.storefront = { root: "apps/storefront", manifest: "apps/storefront/package.json" };
     delete config.workspaces.client;
@@ -182,7 +182,7 @@ describe("configure-tests repository lifecycle plan", () => {
   it("invalidates a reviewed plan when its application root changes", () => {
     const root = fixture();
     const plan = planRepositoryChange({ root, change: configureTests });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.workspaces.client.root = "apps/storefront";
     config.workspaces.client.manifest = "apps/storefront/package.json";
@@ -227,6 +227,6 @@ describe("configure-tests repository lifecycle plan", () => {
     expect(applied.status).toBe("requires-work");
     expect(fs.existsSync(path.join(root, "client/tests/setup.ts"))).toBe(true);
     expect(fs.existsSync(path.join(root, "client/vitest.config.js"))).toBe(true);
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).applications.client.testing.coverage).toBe("v8");
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).applications.client.testing.coverage).toBe("v8");
   });
 });

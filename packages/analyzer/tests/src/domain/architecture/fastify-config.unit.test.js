@@ -13,7 +13,7 @@ import {
   previewRepositoryHttpRuntimeOptions,
   resolveRepositoryModel,
   validateRepositoryModelConfig,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

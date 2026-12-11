@@ -5,7 +5,7 @@ import {
   createReferenceArchitecture,
   getArchitecturePolicyProjection,
   resolveArchitecturePolicyModel,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const featureReference = (featureName, decisions = {}) => createReferenceArchitecture({
   featureName,

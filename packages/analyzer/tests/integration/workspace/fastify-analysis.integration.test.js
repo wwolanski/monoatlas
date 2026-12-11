@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-fastify-analysis
+ * @scenario-id monoatlas-analyzer-workspace-fastify-analysis
  * @targets package:analyzer
  * @scenario collects real route facts and checks declared request and response schemas
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createServerArchitecture, getDisabledHttpRuntimeOptions, getRepositoryModelReference, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, getDisabledHttpRuntimeOptions, getRepositoryModelReference, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
@@ -23,7 +23,7 @@ const activeRoots = new Set();
 function makeWorkspace({ apps = [{ id: "api", root: "services/api", routeSource:
   'import type { FastifyInstance } from "fastify";\nexport default async function routes(app: FastifyInstance) { app.post("/orders/:id", async (request, reply) => reply.send({ ok: true })); }\n' }],
   controls = {}, registration = "explicit", knipEntries = [], command = "repo", eslintArgs = [] } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-analysis-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-analysis-"));
   activeRoots.add(root);
   const servers = apps.map(({ id, root: appRoot }) => ({ id, workspaceId: id, root: appRoot, units: ["orders"] }));
   const config = repositoryModelConfig({ apps: [], servers, packages: [], unmanaged: [] });

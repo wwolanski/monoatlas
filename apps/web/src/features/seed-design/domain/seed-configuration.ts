@@ -1,10 +1,10 @@
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture, reconcileArchitectureDecision, setArchitectureExtension } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture, reconcileArchitectureDecision, setArchitectureExtension } from "@monoatlas/analyzer/architecture";
 
 import { architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
-import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 /** Honor the chosen option and reconcile the other options that depend on it. */
 export function setSeedDecision(configuration: SeedConfiguration, featureName: string | undefined, id: string, value: string, featureNames: readonly string[] = Object.keys(configuration.featureConfigurations)): SeedConfiguration {

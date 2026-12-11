@@ -51,11 +51,11 @@ function unsupportedRuleReason(config, id, executor, runtimeExtension) {
     return reason("shared-variable-usage", "The rule shares variable usage with a configured plugin that requires ESLint.");
   }
   const implementation = ruleImplementation(config, id);
-  if (implementation?.meta?.docs?.requiresTypeChecking || /--repoatlas-(?:error|warning)$/u.test(id) && executor ||
+  if (implementation?.meta?.docs?.requiresTypeChecking || /--monoatlas-(?:error|warning)$/u.test(id) && executor ||
       id === "@tanstack/query/no-void-query-fn" || id === "@tanstack/query/no-rest-destructuring") {
     return reason("typescript-eslint-parser-services-required", "The JavaScript rule needs TypeScript parser services unavailable in Oxlint.");
   }
-  if (id.startsWith("repoatlas-custom/")) {
+  if (id.startsWith("monoatlas-custom/")) {
     return reason("extension-rule-module-required", "The extension rule has no standalone module that Oxlint can load in its plugin process.");
   }
   if (runtimeExtension && isExternalPluginRule(id)) {

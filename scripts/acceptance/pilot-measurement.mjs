@@ -9,7 +9,7 @@ const GNU_TIME = "/usr/bin/time";
 const PROCESS_TIMEOUT_MS = 240_000;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const EXCLUDED_DIRECTORIES = new Set([
-  ".git", "node_modules", ".repoatlas", "dist", "build", "out", "coverage", ".next", ".turbo",
+  ".git", "node_modules", ".monoatlas", "dist", "build", "out", "coverage", ".next", ".turbo",
   "test-results", "playwright-report",
 ]);
 const SOURCE_EXTENSIONS = new Set([
@@ -102,7 +102,7 @@ export async function measurePilotAnalysis({ root, cli, samples = 3 }) {
     assert.ok(memoryAvailable,
       `Linux pilot requires GNU time at ${GNU_TIME} to report max RSS; the executable is missing or not a file`);
   }
-  const temporary = mkdtempSync(path.join(tmpdir(), "repoatlas-pilot-measurement-"));
+  const temporary = mkdtempSync(path.join(tmpdir(), "monoatlas-pilot-measurement-"));
   const measurements = [];
 
   try {

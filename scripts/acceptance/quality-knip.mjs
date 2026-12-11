@@ -9,13 +9,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-quality-knip-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-quality-knip-"));
 const consumer = path.join(scratch, "consumer");
 const fixtureRoot = path.join(scratch, "fixture");
 const vitestPluginRoot = path.join(scratch, "vitest-plugin");
 const browserRuntimeRoot = path.join(scratch, "browser-runtime-canonical");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const timeoutMs = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
+const timeoutMs = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
 let passed = false;
 
 function run(executable, args, cwd, acceptedStatuses = [0]) {
@@ -89,7 +89,7 @@ function createFixture() {
   write(fixtureRoot, "packages/shared/dist/generated.js", "export const generated = true;\n");
   fs.mkdirSync(path.join(fixtureRoot, "node_modules/@r7"), { recursive: true });
   fs.symlinkSync(path.join(fixtureRoot, "packages/shared"), path.join(fixtureRoot, "node_modules/@r7/shared"), "junction");
-  jsonFile(fixtureRoot, ".repoatlas/knip.json", {
+  jsonFile(fixtureRoot, ".monoatlas/knip.json", {
     workspaces: {
       ".": { entry: ["tools/check.mjs"], project: ["tools/**/*.mjs"] },
       "apps/*": {
@@ -122,15 +122,15 @@ function installConsumer() {
     return { name, filename };
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs.map(({ filename }) => filename)], consumer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs.map(({ filename }) => filename)], consumer);
   const installedRequire = createRequire(path.join(consumer, "package.json"));
-  const analyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/analyzer/package.json"), "utf8"));
-  const cliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8"));
+  const analyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/analyzer/package.json"), "utf8"));
+  const cliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8"));
   return {
-    analysisPath: installedRequire.resolve("@repoatlas/analyzer"),
-    providersPath: installedRequire.resolve("@repoatlas/analyzer/providers"),
-    architecturePath: installedRequire.resolve("@repoatlas/analyzer/architecture"),
-    cliPath: path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js"),
+    analysisPath: installedRequire.resolve("@monoatlas/analyzer"),
+    providersPath: installedRequire.resolve("@monoatlas/analyzer/providers"),
+    architecturePath: installedRequire.resolve("@monoatlas/analyzer/architecture"),
+    cliPath: path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js"),
     analyzerVersion: analyzerManifest.version,
     cliVersion: cliManifest.version,
   };
@@ -152,7 +152,7 @@ function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = 
         typecheck: { enabled: false },
         knip: {
           enabled: true,
-          config: ".repoatlas/knip.jsonc",
+          config: ".monoatlas/knip.jsonc",
           project: "auto",
           analysis,
         },
@@ -176,7 +176,7 @@ function configForMode(materializeRepositoryConfig, analysis, { eslintEnabled = 
 }
 
 function writeConsumerConfig(materializeRepositoryConfig, analysis, options) {
-  jsonFile(fixtureRoot, ".repoatlas/config.yaml", configForMode(materializeRepositoryConfig, analysis, options));
+  jsonFile(fixtureRoot, ".monoatlas/config.yaml", configForMode(materializeRepositoryConfig, analysis, options));
 }
 
 function cliDeadCode(cliPath, acceptedStatuses = [0, 1]) {
@@ -204,7 +204,7 @@ try {
   const { materializeRepositoryConfig } = await import(pathToFileURL(architecturePath).href);
   const { version: knipVersion } = rawKnipRuntime(providersPath);
   createFixture();
-  const analyze = (options = {}) => runKnip({ root: fixtureRoot, config: ".repoatlas/knip.json", project: "auto", ...options });
+  const analyze = (options = {}) => runKnip({ root: fixtureRoot, config: ".monoatlas/knip.json", project: "auto", ...options });
 
   const comprehensive = analyze({ analysis: { production: false, strict: false } });
   assert.ok(comprehensive.diagnostics.some(({ ruleId, location }) => ruleId === "DEAD-001" && location.file === "apps/client/tests/unused.js"));
@@ -222,7 +222,7 @@ try {
   assert.ok(ignoredAndExcepted.diagnostics.some(({ ruleId, location }) => ruleId === "DEAD-001" && location?.file === "packages/shared/src/unused.js"));
 
   // Exercise the canonical configuration reader and CLI with the installed tarballs.
-  write(fixtureRoot, ".repoatlas/knip.jsonc", `// Knip accepts JSONC config files.\n${JSON.stringify(JSON.parse(fs.readFileSync(path.join(fixtureRoot, ".repoatlas/knip.json"), "utf8")), null, 2)}\n`);
+  write(fixtureRoot, ".monoatlas/knip.jsonc", `// Knip accepts JSONC config files.\n${JSON.stringify(JSON.parse(fs.readFileSync(path.join(fixtureRoot, ".monoatlas/knip.json"), "utf8")), null, 2)}\n`);
   writeConsumerConfig(materializeRepositoryConfig, { production: false, strict: false });
   const cliComprehensive = cliDeadCode(cliPath);
   assert.ok(cliComprehensive.diagnostics.some(({ ruleId, location }) => ruleId === "DEAD-001" && location?.file === "apps/client/tests/unused.js"));
@@ -279,15 +279,15 @@ try {
   assert.ok(!strict.diagnostics.some(({ location }) => location?.file === "apps/client/tests/unused.js"));
   assert.ok(!strict.diagnostics.some(({ ruleId }) => ruleId === "DEPS-003"));
 
-  const staticConfig = JSON.parse(fs.readFileSync(path.join(fixtureRoot, ".repoatlas/knip.json"), "utf8"));
-  write(fixtureRoot, ".repoatlas/knip.config.mjs", `export default ${JSON.stringify(staticConfig)};\n`);
-  const executableConfig = analyze({ config: ".repoatlas/knip.config.mjs" });
+  const staticConfig = JSON.parse(fs.readFileSync(path.join(fixtureRoot, ".monoatlas/knip.json"), "utf8"));
+  write(fixtureRoot, ".monoatlas/knip.config.mjs", `export default ${JSON.stringify(staticConfig)};\n`);
+  const executableConfig = analyze({ config: ".monoatlas/knip.config.mjs" });
   assert.ok(executableConfig.diagnostics.some(({ location }) => location?.file === "apps/client/src/unused.js"));
 
   const override = structuredClone(staticConfig);
   override.workspaces["apps/*"].entry = ["src/index.js!", "tests/run.js"];
-  jsonFile(fixtureRoot, ".repoatlas/knip-entry-override.json", override);
-  const overriddenEntries = analyze({ config: ".repoatlas/knip-entry-override.json" });
+  jsonFile(fixtureRoot, ".monoatlas/knip-entry-override.json", override);
+  const overriddenEntries = analyze({ config: ".monoatlas/knip-entry-override.json" });
   assert.ok(overriddenEntries.diagnostics.some(({ ruleId, location }) => ruleId === "DEAD-001" && location.file === "apps/client/src/plugins/autoloaded.js"));
 
   jsonFile(vitestPluginRoot, "package.json", {
@@ -300,11 +300,11 @@ try {
   write(vitestPluginRoot, "tests/default.test.ts", "export const defaultTest = true;\n");
   write(vitestPluginRoot, "custom/run-tests.js", "export const customTest = true;\n");
   const analyzeVitestPlugin = (entry) => {
-    jsonFile(vitestPluginRoot, ".repoatlas/knip.json", {
+    jsonFile(vitestPluginRoot, ".monoatlas/knip.json", {
       project: ["**/*.js", "**/*.ts"],
       ...(entry === undefined ? {} : { vitest: { entry } }),
     });
-    return runKnip({ root: vitestPluginRoot, config: ".repoatlas/knip.json", project: "auto" }).diagnostics
+    return runKnip({ root: vitestPluginRoot, config: ".monoatlas/knip.json", project: "auto" }).diagnostics
       .filter(({ ruleId }) => ruleId === "DEAD-001")
       .map(({ location }) => location.file);
   };
@@ -341,7 +341,7 @@ try {
   browserRuntimeConfig.tooling.tools.knip.enabled = false;
   browserRuntimeConfig.tooling.tools.output.format = "json";
   browserRuntimeConfig.packages.browser.policy.layout = "flat";
-  jsonFile(browserRuntimeRoot, ".repoatlas/config.yaml", browserRuntimeConfig);
+  jsonFile(browserRuntimeRoot, ".monoatlas/config.yaml", browserRuntimeConfig);
   jsonFile(browserRuntimeRoot, "packages/browser/package.json", {
     name: "@r7/browser",
     version: "1.0.0",
@@ -355,7 +355,7 @@ try {
     command: "lint",
     eslintArgs: ["--eslint-only"],
   });
-  assert.equal(browserRuntime.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(browserRuntime.apiVersion, "monoatlas.analysis/v2");
   assert.deepEqual(browserRuntime.errors, [], JSON.stringify(browserRuntime, null, 2));
   assert.ok(browserRuntime.ok, JSON.stringify(browserRuntime, null, 2));
   assert.ok(!browserRuntime.diagnostics.some(({ ruleId }) => ruleId === "no-undef" || ruleId.startsWith("REACT-")),
@@ -378,23 +378,23 @@ try {
   jsonFile(rootOnly, "node_modules/root-only-tool/package.json", { name: "root-only-tool", version: "1.0.0", type: "module", exports: "./index.js" });
   write(rootOnly, "node_modules/root-only-tool/index.js", "export const value = true;\n");
   write(rootOnly, "apps/client/src/index.js", 'import "root-only-tool";\nexport const value = true;\n');
-  jsonFile(rootOnly, ".repoatlas/knip.json", { workspaces: { ".": { entry: ["tools/check.mjs"], project: ["tools/**/*.mjs"] }, "apps/*": { entry: ["src/index.js!"], project: ["src/**/*.js!"] } } });
+  jsonFile(rootOnly, ".monoatlas/knip.json", { workspaces: { ".": { entry: ["tools/check.mjs"], project: ["tools/**/*.mjs"] }, "apps/*": { entry: ["src/index.js!"], project: ["src/**/*.js!"] } } });
   write(rootOnly, "tools/check.mjs", "export const check = true;\n");
   const { bin, version } = rawKnipRuntime(providersPath);
-  const strictProbe = run(process.execPath, [bin, "--reporter", "json", "--no-progress", "--include", "unlisted", "--strict", "--config", path.join(rootOnly, ".repoatlas/knip.json")], rootOnly, [1]);
+  const strictProbe = run(process.execPath, [bin, "--reporter", "json", "--no-progress", "--include", "unlisted", "--strict", "--config", path.join(rootOnly, ".monoatlas/knip.json")], rootOnly, [1]);
   assert.ok(JSON.parse(strictProbe.stdout).issues.some(({ file, unlisted = [] }) => file === "apps/client/src/index.js" && unlisted.some(({ name }) => name === "root-only-tool")));
-  assert.throws(() => analyze({ config: ".repoatlas/missing-knip.json" }), /could not be found/);
-  write(fixtureRoot, ".repoatlas/broken-knip.json", "{ invalid json\n");
-  assert.throws(() => analyze({ config: ".repoatlas/broken-knip.json" }), /Knip|JSON|config/i);
+  assert.throws(() => analyze({ config: ".monoatlas/missing-knip.json" }), /could not be found/);
+  write(fixtureRoot, ".monoatlas/broken-knip.json", "{ invalid json\n");
+  assert.throws(() => analyze({ config: ".monoatlas/broken-knip.json" }), /Knip|JSON|config/i);
 
   passed = true;
   const npmVersion = run(npm, ["--version"], consumer).stdout.trim();
-  const receiptPath = process.env.REPOATLAS_KNIP_RECEIPT_PATH;
+  const receiptPath = process.env.MONOATLAS_KNIP_RECEIPT_PATH;
   if (receiptPath) {
     const target = path.resolve(repository, receiptPath);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, `${JSON.stringify({
-      apiVersion: "repoatlas.quality-knip-consumer/v1",
+      apiVersion: "monoatlas.quality-knip-consumer/v1",
       status: "passed",
       versions: { node: process.version, npm: npmVersion, analyzer: analyzerVersion, cli: cliVersion, knip: version },
       checks: ["installed-canonical-cli-config-reader", "comprehensive", "production", "strict", "mode-and-runtime-version-ledger",
@@ -404,13 +404,13 @@ try {
         "vitest-plugin-entry-replacement", "vitest-plugin-entry-explicit-union", "public-v2-browser-package-runtime",
         "browser-global-accepted", "node-global-rejected", "strict-unlisted-isolation-raw-knip",
         "installed-cli-inline-suppression-overrides-rejected"],
-      limitations: ["Knip --strict unlisted output is intentionally excluded from the RepoAtlas provider because native DEPS-003 owns that public contract.",
+      limitations: ["Knip --strict unlisted output is intentionally excluded from the MonoAtlas provider because native DEPS-003 owns that public contract.",
         "Knip completed status records retain coverage unknown; clean output is not proof of file coverage."],
     }, null, 2)}\n`);
   }
   console.log(`PASS installed analyzer and CLI Knip matrix (analyzer ${analyzerVersion}, CLI ${cliVersion}, Knip ${version})`);
 } finally {
-  if (passed || process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE !== "1") {
+  if (passed || process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE !== "1") {
     fs.rmSync(scratch, { recursive: true, force: true });
   } else {
     console.error(`Retained Knip acceptance workspace at ${scratch}`);

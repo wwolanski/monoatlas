@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 import { buildReferenceTree, filterReferenceTree } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
 import { selectActiveReference, selectArchitectureExplorerSelection, selectProjectTreeEntries, selectTreeSource } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 import { createArchitectureExplorerUIState } from "@web/features/architecture-explorer/ui/state/store/store.js";

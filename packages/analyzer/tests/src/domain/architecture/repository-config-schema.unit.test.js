@@ -6,9 +6,9 @@ import Ajv from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { authorRepositoryConfiguration, materializeRepositoryConfig, repositoryConfigSchema } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
@@ -58,11 +58,11 @@ describe("repository configuration JSON schema", () => {
   });
 
   it("accepts configuration documents emitted by seed materialization", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-schema-seed-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-schema-seed-"));
     roots.push(root);
     const seed = seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
-    expect(seed.files).toContain(".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
+    expect(seed.files).toContain(".monoatlas/config.yaml");
     const parsed = parse(fs.readFileSync(configPath, "utf8"));
     expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
     expect(parsed.architectureVersion).toBe(2);

@@ -259,7 +259,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
       toWorkspaceId: inventory.nodes.find((target) => target.manifest.name === name)?.id ?? null,
       name, range, kind, manifest: node.manifestPath }))));
   const packageContractFacts = collectPackageContractFacts({ root, inventory, resolver, edges });
-  return { apiVersion: "repoatlas.workspace-graph/v1", adapterVersion: 1,
+  return { apiVersion: "monoatlas.workspace-graph/v1", adapterVersion: 1,
     nodes: inventory.nodes, edges, manifests: manifestEdges, errors: [...errors, ...packageContractFacts.errors], packageContractFacts,
     ...(config?.model?.externalPackages === undefined ? {} : { externalPackages: structuredClone(config.model.externalPackages) }),
     unknown: [...edges.filter((edge) => edge.status === "unknown" || edge.runtime === "unknown"), ...packageContractFacts.unknown],

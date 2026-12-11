@@ -11,11 +11,11 @@ import { resolvePackageManager } from "./package-manager.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const npm = resolvePackageManager("npm");
-const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "repoatlas-testing-session-"));
+const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "monoatlas-testing-session-"));
 const consumer = path.join(scratch, "consumer");
 const artifacts = path.join(scratch, "artifacts");
-const keepScratch = process.env.REPOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE === "1";
-const receiptPath = process.env.REPOATLAS_TESTING_SESSION_RECEIPT;
+const keepScratch = process.env.MONOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE === "1";
+const receiptPath = process.env.MONOATLAS_TESTING_SESSION_RECEIPT;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 const commands = [];
 const measurements = [];
@@ -35,7 +35,7 @@ function run(executable, args, cwd = consumer, accepted = [0]) {
   const result = spawnSync(executable, args, { cwd, encoding: "utf8", timeout: 600_000,
     maxBuffer: 64 * 1024 * 1024,
     env: { ...process.env, CI: "1", NO_COLOR: "1", npm_config_audit: "false", npm_config_fund: "false",
-      ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? { npm_config_offline: "true" } : {}) } });
+      ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? { npm_config_offline: "true" } : {}) } });
   commands.push({ executable, args, cwd: path.relative(scratch, cwd), status: result.status,
     elapsedMs: Math.round(performance.now() - begin), outputSha256: sha256(`${result.stdout}\n${result.stderr}`) });
   if (result.error) throw result.error;
@@ -62,7 +62,7 @@ function pack(name) {
 }
 
 function testingCommand(args, format, accepted) {
-  const cliPath = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cliPath = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   const outputArgs = format === "json" ? ["--format", "json", "--full"] : ["--format", format];
   return run(process.execPath, [cliPath, "tests", ...args, ...outputArgs], consumer, accepted);
 }
@@ -83,7 +83,7 @@ function cli(args, accepted = [0]) {
 }
 
 function passed(report, label) {
-  assert.equal(report.apiVersion, "repoatlas.test-gate/v1", label);
+  assert.equal(report.apiVersion, "monoatlas.test-gate/v1", label);
   assert.equal(report.passed, true, `${label}: status=${report.status}, exitCode=${report.exitCode}`);
   assert.equal(report.status, "passed", label);
   assert.equal(report.exitCode, 0, label);
@@ -101,12 +101,12 @@ const runIds = (report) => (report.runs ?? report.results.flatMap((entry) => ent
 
 async function main() {
   fs.mkdirSync(consumer, { recursive: true });
-  writeJson("package.json", { name: "repoatlas-testing-session-consumer", version: "1.0.0", private: true, type: "module" });
+  writeJson("package.json", { name: "monoatlas-testing-session-consumer", version: "1.0.0", private: true, type: "module" });
   const analyzerArchive = pack("analyzer");
   const cliArchive = pack("cli");
   run(npm.executable, [...npm.args, "install", "--no-audit", "--no-fund", analyzerArchive, cliArchive]);
   const require = createRequire(path.join(consumer, "package.json"));
-  assert.ok(require.resolve("@repoatlas/analyzer/testing").startsWith(path.join(consumer, "node_modules")));
+  assert.ok(require.resolve("@monoatlas/analyzer/testing").startsWith(path.join(consumer, "node_modules")));
   fs.copyFileSync(fileURLToPath(new URL("./fixtures/testing-system.mjs", import.meta.url)), path.join(consumer, "fixture.mjs"));
   const { testingSystemFixture, testingSystemSources } = await import(pathToFileURL(path.join(consumer, "fixture.mjs")).href);
   const config = testingSystemFixture({ nodeVersion: process.version.slice(1) });
@@ -134,7 +134,7 @@ async function main() {
     write(`tests/scripts/${name}.unit.test.mjs`, sources["tests/scripts/identity.unit.test.mjs"]
       .replace("reports the repository test runner", `${name} reports the repository test runner`));
   }
-  writeJson(".repoatlas/config.yaml", config);
+  writeJson(".monoatlas/config.yaml", config);
 
   const cache = "tests/scripts/__pycache__";
   write(`${cache}/identity.cpython-324.pyc`, "compiled Python payload\n");
@@ -142,7 +142,7 @@ async function main() {
   assert.equal(inspection.static.capabilitiesBySuite.alpha.inventory.status, "observed");
   assert.equal(inspection.static.capabilitiesBySuite.alpha.inventory.reasons, undefined);
   const inspectionText = testingCommand(["inspect"], "text", [0]).stdout;
-  assert.match(inspectionText, /^RepoAtlas tests inspect: observed/m);
+  assert.match(inspectionText, /^MonoAtlas tests inspect: observed/m);
   assert.match(inspectionText, /^Scope: repository/m);
   assert.match(inspectionText, /^Inventory: \d+ files, 3 executable tests, 2 suites/m);
   assert.match(inspectionText, /^Test execution: not-run/m);
@@ -186,7 +186,7 @@ async function main() {
   const alpha = system.suites[0];
   const originalFiles = alpha.files;
   alpha.files = { include: ["tests/scripts/**/alpha-*.unit.test.mjs"], exclude: [] };
-  writeJson(".repoatlas/config.yaml", config);
+  writeJson(".monoatlas/config.yaml", config);
   const overlapping = cli(["inspect"], [0, 1]);
   const blockedInventory = overlapping.static.capabilitiesBySuite.alpha.inventory;
   assert.equal(blockedInventory.status, "unavailable");
@@ -206,11 +206,11 @@ async function main() {
   assert.ok(runText.includes(expectedReasonText("beta")));
   assert.doesNotMatch(runText, /^\s*\{"apiVersion"/m);
   alpha.files.exclude.push(`${cache}/**`);
-  writeJson(".repoatlas/config.yaml", config);
+  writeJson(".monoatlas/config.yaml", config);
   assert.equal(cli(["inspect"]).static.capabilitiesBySuite.alpha.inventory.status, "observed");
   passed(cli(["run", "--gate", gate.id]), "gate with explicitly excluded cache payload");
   alpha.files = originalFiles;
-  writeJson(".repoatlas/config.yaml", config);
+  writeJson(".monoatlas/config.yaml", config);
   fs.rmSync(path.join(consumer, cache), { recursive: true });
 
   const missingAssertion = "tests/scripts/alpha-a.unit.test.mjs";
@@ -219,24 +219,24 @@ async function main() {
   const violations = cli(["inspect"], [1]);
   assert.ok(violations.static.diagnostics.some(({ ruleId, location }) => ruleId === "VITEST-001" && location.file === missingAssertion));
   const violationText = testingCommand(["inspect"], "text", [1]).stdout;
-  assert.match(violationText, /^RepoAtlas tests inspect: failed/m);
+  assert.match(violationText, /^MonoAtlas tests inspect: failed/m);
   assert.match(violationText, /^ERROR VITEST-001\ntests\/scripts\/alpha-a\.unit\.test\.mjs/m);
   assert.doesNotMatch(violationText, /^\s*\{"apiVersion"/m);
   write(missingAssertion, originalTest);
-  writeJson(".repoatlas/config.yaml", {});
+  writeJson(".monoatlas/config.yaml", {});
   assert.equal(cli(["inspect"], [2]).status, "configuration-error");
   const configurationText = testingCommand(["inspect"], "text", [2]).stdout;
-  assert.match(configurationText, /^RepoAtlas tests inspect: configuration-error/m);
-  assert.match(configurationText, /^ERROR .*\.repoatlas\/config\.yaml/m);
-  writeJson(".repoatlas/config.yaml", config);
+  assert.match(configurationText, /^MonoAtlas tests inspect: configuration-error/m);
+  assert.match(configurationText, /^ERROR .*\.monoatlas\/config\.yaml/m);
+  writeJson(".monoatlas/config.yaml", config);
 
   if (process.argv.includes("--benchmark")) {
-    const testing = await import(pathToFileURL(require.resolve("@repoatlas/analyzer/testing")).href);
+    const testing = await import(pathToFileURL(require.resolve("@monoatlas/analyzer/testing")).href);
     for (const count of [1, 10, 50]) {
       system.suites = [{ ...structuredClone(base), id: "batch", files: { include: ["tests/scripts/*.unit.test.mjs"], exclude: [] },
         variants: Array.from({ length: count }, (_, index) => variant(`variant-${index + 1}`)) }];
       system.gates = [{ ...gate, requiredSuites: [{ suite: "batch", variants: system.suites[0].variants.map(({ id }) => id) }] }];
-      writeJson(".repoatlas/config.yaml", config);
+      writeJson(".monoatlas/config.yaml", config);
       const options = { root: consumer, gate: gate.id, evidenceDirectory: path.join(scratch, `evidence-${count}`) };
       for (const mode of ["cold", "warm", "force"]) {
         const begin = performance.now();
@@ -277,7 +277,7 @@ async function main() {
       { ...structuredClone(base), id: "beta", files: { include: ["tests/scripts/beta-*.unit.test.mjs"], exclude: [] }, variants: [variant("node")] },
     ];
     system.gates = [gate];
-    writeJson(".repoatlas/config.yaml", config);
+    writeJson(".monoatlas/config.yaml", config);
   }
 
   // A child changes the source manifest while its first shard executes.
@@ -314,7 +314,7 @@ async function main() {
     fs.symlinkSync("identity.js", path.join(consumer, "scripts/repointed.js"));
   }
   const mutationText = testingCommand(gateRun, "text", [3]).stdout;
-  assert.match(mutationText, /^RepoAtlas tests run: stale/m);
+  assert.match(mutationText, /^MonoAtlas tests run: stale/m);
   assert.match(mutationText, /^Added test input: scripts\/added\.js$/m);
   assert.match(mutationText, /^Removed test input: scripts\/removed\.js$/m);
   assert.match(mutationText, /^Modified test input: scripts\/identity\.js$/m);
@@ -336,7 +336,7 @@ async function main() {
         fs.renameSync(${JSON.stringify(marker + ".tmp")}, ${JSON.stringify(marker)});
         await new Promise((resolve) => setTimeout(resolve, 60_000));
       }`));
-    const child = spawn(process.execPath, [path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js"),
+    const child = spawn(process.execPath, [path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js"),
       "tests", "run", "--suite", "beta", "--variant", "node", "--format", "json", "--full"], {
       cwd: consumer, stdio: ["ignore", "pipe", "ignore"],
     });
@@ -384,11 +384,11 @@ try {
     .map(({ operation, variants, mode, elapsedMs, session, staticAnalyses }) => ({ operation, variants,
       mode: mode ?? "separate", elapsedMs, staticAnalyses: session?.staticAnalyses ?? staticAnalyses })));
 } finally {
-  const receipt = { apiVersion: "repoatlas.testing-session-acceptance/v1", status: successful ? "passed" : "failed",
+  const receipt = { apiVersion: "monoatlas.testing-session-acceptance/v1", status: successful ? "passed" : "failed",
     elapsedMs: Math.round(performance.now() - started), environment: { node: process.version, platform: process.platform, arch: process.arch,
       os: os.release(), maxRssKiB: process.resourceUsage().maxRSS },
     consumerLockfileSha256: fs.existsSync(path.join(consumer, "package-lock.json")) ? sha256(fs.readFileSync(path.join(consumer, "package-lock.json"))) : null,
-    configurationSha256: fs.existsSync(path.join(consumer, ".repoatlas/config.yaml")) ? sha256(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"))) : null,
+    configurationSha256: fs.existsSync(path.join(consumer, ".monoatlas/config.yaml")) ? sha256(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"))) : null,
     packages: packed, commands, measurements,
     limitations: ["Native Node runner only; timings describe this host and include real subprocess execution.",
       "Batch benchmarks call the installed public API in one process; cold and warm refer to the evidence store.",
@@ -399,7 +399,7 @@ try {
   }
   if (keepScratch) console.log(`Testing session scratch: ${scratch}`);
   else {
-    fs.rmSync(path.join(os.tmpdir(), "repoatlas-test-evidence", sha256(consumer)), { recursive: true, force: true });
+    fs.rmSync(path.join(os.tmpdir(), "monoatlas-test-evidence", sha256(consumer)), { recursive: true, force: true });
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 }

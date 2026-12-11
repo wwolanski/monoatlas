@@ -26,12 +26,12 @@ function packageFor(context, packageId) {
   if (typeof packageId !== "string" || !packageIdPattern.test(packageId)) throw new TypeError("packageId must be a normalized package ID.");
   const pkg = context.target.packages?.[packageId];
   if (!pkg) {
-    context.block("package-not-found", `.repoatlas/config.yaml`, `Declare package "${packageId}" before changing its public contract.`);
+    context.block("package-not-found", `.monoatlas/config.yaml`, `Declare package "${packageId}" before changing its public contract.`);
     return null;
   }
   const workspace = context.target.workspaces?.[pkg.workspaceId];
   if (!workspace) {
-    context.block("package-workspace-missing", ".repoatlas/config.yaml", `Package "${packageId}" has no explicit workspace declaration.`);
+    context.block("package-workspace-missing", ".monoatlas/config.yaml", `Package "${packageId}" has no explicit workspace declaration.`);
     return null;
   }
   return { pkg, root: workspace.root, manifest: workspace.manifest };
@@ -164,9 +164,9 @@ export function planMonorepoContract(input, operations) {
       impact = { owners: [change.packageId], publicEntrypoints: change.kind === "add-subpath" ? [`${packageInfo.root}/package.json#${change.subpath}`] : [] };
       if (change.kind === "add-subpath") {
         if (!object(pkg.contract) || !object(pkg.contract.entries)) {
-          context.block("package-contract-missing", ".repoatlas/config.yaml", `Declare package "${change.packageId}" with an explicit package contract before adding a subpath.`);
+          context.block("package-contract-missing", ".monoatlas/config.yaml", `Declare package "${change.packageId}" with an explicit package contract before adding a subpath.`);
         } else if (Object.hasOwn(pkg.contract.entries, change.subpath)) {
-          context.block("package-subpath-exists", ".repoatlas/config.yaml", `Preserve the existing "${change.subpath}" contract entry and review this change separately.`);
+          context.block("package-subpath-exists", ".monoatlas/config.yaml", `Preserve the existing "${change.subpath}" contract entry and review this change separately.`);
         } else {
           pkg.contract.entries[change.subpath] = structuredClone(change.entry);
           addManifestSubpath(context, packageInfo, change.subpath, change.entry);
@@ -209,13 +209,13 @@ export function planMonorepoContract(input, operations) {
   } else {
     const application = context.target.applications?.[change.application];
     if (!application || application.profile?.id !== "node-server") {
-      context.block("server-application-not-found", ".repoatlas/config.yaml", `Application "${change.application}" must be an explicitly declared node-server application.`);
+      context.block("server-application-not-found", ".monoatlas/config.yaml", `Application "${change.application}" must be an explicitly declared node-server application.`);
       scope = { kind: "application", application: change.application };
       impact = { owners: [change.application], publicEntrypoints: [] };
       summary = { requested: { application: change.application, architecture: structuredClone(request.architecture) } };
     } else {
       const workspace = context.target.workspaces?.[application.workspaceId];
-      if (!workspace) context.block("server-workspace-missing", ".repoatlas/config.yaml", `Server application "${change.application}" has no explicit workspace declaration.`);
+      if (!workspace) context.block("server-workspace-missing", ".monoatlas/config.yaml", `Server application "${change.application}" has no explicit workspace declaration.`);
       const previousArchitecture = structuredClone(application.architecture);
       application.architecture = structuredClone(change.architecture);
       scope = { kind: "application", application: change.application,
@@ -228,9 +228,9 @@ export function planMonorepoContract(input, operations) {
         workspace, previousArchitecture, nextArchitecture: change.architecture });
       if (!isServerRuntimeSettingsChange(previousArchitecture, change.architecture) ||
           !httpOptions.handled && !backgroundRuntime.handled) {
-        context.task("wire-server-architecture", workspace?.root ?? ".repoatlas/config.yaml",
+        context.task("wire-server-architecture", workspace?.root ?? ".monoatlas/config.yaml",
           "Wire the server's declared layers, modules, entrypoints, and composition into source code; add positive and negative architecture fixtures and consumer-facing contract tests.");
-        context.task("verify-server-integration", workspace?.root ?? ".repoatlas/config.yaml",
+        context.task("verify-server-integration", workspace?.root ?? ".monoatlas/config.yaml",
           "Verify runtime assembly, public application entrypoints, and integration behavior against the declared server architecture.");
       }
     }

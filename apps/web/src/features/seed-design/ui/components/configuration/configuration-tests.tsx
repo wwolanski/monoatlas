@@ -1,4 +1,4 @@
-import { clientTestingCatalog, resolveClientApplication, resolveClientTesting } from "@repoatlas/analyzer/architecture";
+import { clientTestingCatalog, resolveClientApplication, resolveClientTesting } from "@monoatlas/analyzer/architecture";
 
 import { ArchitectureChoiceSelect } from "@web/shared/ui/components/architecture/architecture-choice-select.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";

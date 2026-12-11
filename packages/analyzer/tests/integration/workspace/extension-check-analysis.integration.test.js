@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-extension-check-analysis
+ * @scenario-id monoatlas-analyzer-workspace-extension-check-analysis
  * @targets package:analyzer
  * @scenario executes declared checks and reports registry-backed diagnostics with evidence
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
-import { defineMessage } from "@repoatlas/analyzer/extension";
+import { defineMessage } from "@monoatlas/analyzer/extension";
 
 const definition = defineMessage({
   code: "CUSTOM-WARN-001",
@@ -32,7 +32,7 @@ describe("workspace repository extension checks", () => {
   it("executes declared checks and reports registry-backed diagnostics with evidence", async () => {
     const result = await runWorkspaceExtensionChecks({ root: "/repo", config, extension: extension(() => false), command: "repo" });
     expect(result.errors).toEqual([]);
-    expect(result.diagnostics).toMatchObject([{ ruleId: "CUSTOM-WARN-001", severity: "warning", provider: { id: "repoatlas", rule: "stale-generated" } }]);
+    expect(result.diagnostics).toMatchObject([{ ruleId: "CUSTOM-WARN-001", severity: "warning", provider: { id: "monoatlas", rule: "stale-generated" } }]);
     expect(result.execution).toMatchObject([{ executor: { provider: "workspace", integration: "repository-check", rule: "stale-generated" },
       owner: { kind: "repository" }, ruleId: "CUSTOM-WARN-001", status: "completed" }]);
   });

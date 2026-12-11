@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { evaluateServerArchitecture, serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
-import { createServerArchitecture, resolveRepositoryModel, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, resolveRepositoryModel, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

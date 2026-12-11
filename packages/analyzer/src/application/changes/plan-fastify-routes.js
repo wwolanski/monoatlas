@@ -67,7 +67,7 @@ export function planFastifyRoutes(input = {}, operations) {
   }
 
   const inspected = operations.inspectFastifyRoutes({ root: context.root, applicationId: application.id });
-  if (inspected.apiVersion !== "repoatlas.fastify-route-inspection/v1" || inspected.applicationId !== application.id) {
+  if (inspected.apiVersion !== "monoatlas.fastify-route-inspection/v1" || inspected.applicationId !== application.id) {
     context.block("route-inspection-invalid", application.root, "Fastify route inspection returned an unsupported or mismatched result.");
   }
   if (inspected.fingerprint !== change.expectedFingerprint) {

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-extension-rules
+ * @scenario-id monoatlas-analyzer-extension-rules
  * @targets package:analyzer
  * @scenario registers a custom rule and applies ruleId controls globally and per path
  * @flow Load a declared repository extension → execute its checker against source facts → inspect mapped diagnostics.
@@ -12,7 +12,7 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 import { fixturePath } from "#tests/support/fixture-path.js";
-import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
 
 import { createConfig } from "../../support/create-config.js";
 
@@ -52,9 +52,9 @@ const customRegistry = {
       },
       executors: [
         {
-          provider: "repoatlas-custom",
+          provider: "monoatlas-custom",
           integration: "custom-eslint-rule",
-          rule: "repoatlas-custom/no-forbidden",
+          rule: "monoatlas-custom/no-forbidden",
         },
       ],
     }),
@@ -89,7 +89,7 @@ async function lintWithRules(rules = {}) {
 }
 
 function customMessages(messages) {
-  return messages.filter((message) => message.ruleId === "repoatlas-custom/no-forbidden");
+  return messages.filter((message) => message.ruleId === "monoatlas-custom/no-forbidden");
 }
 
 describe("extension.rules", () => {
@@ -111,8 +111,8 @@ describe("extension.rules", () => {
   });
 
   it("rejects the generated plugin rule name and identifies its public replacement", async () => {
-    await expect(lintWithRules({ "repoatlas-custom/no-forbidden": false }))
-      .rejects.toThrow(/repoatlas-custom\/no-forbidden.*CUSTOM-001/);
+    await expect(lintWithRules({ "monoatlas-custom/no-forbidden": false }))
+      .rejects.toThrow(/monoatlas-custom\/no-forbidden.*CUSTOM-001/);
   });
 
   it("passes extension rule config to extendConfig before final controls", () => {
@@ -127,7 +127,7 @@ describe("extension.rules", () => {
       },
       extendConfig({ config }) {
         sawRuleConfig = config.some(
-          (entry) => entry.rules?.["repoatlas-custom/no-forbidden"],
+          (entry) => entry.rules?.["monoatlas-custom/no-forbidden"],
         );
         return config;
       },
@@ -165,7 +165,7 @@ describe("extension.rules", () => {
     expect(() => defineRepoExtension({
       registry: customRegistry,
       rules: { "different-name": { ruleId: "CUSTOM-001", rule: noForbiddenIdentifier } },
-    })).toThrow(/CUSTOM-001.*custom-eslint-rule.*repoatlas-custom\/different-name/);
+    })).toThrow(/CUSTOM-001.*custom-eslint-rule.*monoatlas-custom\/different-name/);
   });
 
   it("rejects metadata naming a different repository check", () => {

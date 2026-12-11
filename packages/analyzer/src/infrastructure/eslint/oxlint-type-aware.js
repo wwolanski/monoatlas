@@ -17,7 +17,7 @@ const verifyThroughEslint = new Set([
   "no-unnecessary-type-assertion", "require-await", "unbound-method",
 ]);
 const misusedPromises = "@typescript-eslint/no-misused-promises";
-const misusedPromisesChannels = [misusedPromises, `${misusedPromises}--repoatlas-error`, `${misusedPromises}--repoatlas-warning`];
+const misusedPromisesChannels = [misusedPromises, `${misusedPromises}--monoatlas-error`, `${misusedPromises}--monoatlas-warning`];
 // These option shapes were compared between Oxlint 1.96.0's configuration
 // schema and typescript-eslint 8.70.0's rule schemas. Keep this explicit so a
 // new upstream or native option is not silently treated as equivalent.
@@ -95,7 +95,7 @@ export function oxlintTypeAwareRoute(config, id, { file, root, registered, hasMe
     }
     if (!registered || !hasMessageIds) {
       return fallback("upstream-message-registry-required", "capability",
-        "Oxlint's native rule cannot preserve this RepoAtlas rule's message registry or configured channels.");
+        "Oxlint's native rule cannot preserve this MonoAtlas rule's message registry or configured channels.");
     }
   }
   if (!verifyWithEslintOnFinding && registered && hasMessageIds) {
@@ -129,7 +129,7 @@ export function oxlintTypeAwareRoute(config, id, { file, root, registered, hasMe
     verifyWithEslintOnFinding,
     ...(verifyWithEslintOnFinding ? { verificationReason: {
       code: "upstream-diagnostic-contract",
-      message: "ESLint restores typescript-eslint message IDs, fixes, suggestions, and RepoAtlas diagnostic mappings for Oxlint findings.",
+      message: "ESLint restores typescript-eslint message IDs, fixes, suggestions, and MonoAtlas diagnostic mappings for Oxlint findings.",
     } } : {}),
   }, reason: null };
 }

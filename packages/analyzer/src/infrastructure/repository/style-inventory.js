@@ -24,7 +24,7 @@ export function observeStyleInventory(config) {
   const files = new Map();
   const unknown = [];
   const featureNames = new Set(Object.keys(config.architecture.features ?? {}));
-  const omitted = new Set(["node_modules", ".git", ".repoatlas", "dist", "coverage", "playwright-report", "test-results"]);
+  const omitted = new Set(["node_modules", ".git", ".monoatlas", "dist", "coverage", "playwright-report", "test-results"]);
   const walk = (file) => {
     const name = relative(root, file);
     if (omitted.has(path.basename(file)) || isIgnoredPath(name, config.ignores ?? [])) return;

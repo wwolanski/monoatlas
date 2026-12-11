@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-server-analysis
+ * @scenario-id monoatlas-analyzer-workspace-server-analysis
  * @targets package:analyzer
  * @scenario dispatches owned source, maps findings, and respects per-rule disable controls
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -65,7 +65,7 @@ function input({ root = "/repo", rules = {}, command = "repo", eslintArgs = [], 
 describe("workspace server analysis dispatch", () => {
   beforeEach(() => {
     state.effectFacts = { effects: [], unknown: [], errors: [] };
-    state.portGraph = { apiVersion: "repoatlas.ports-and-adapters/v1", status: "observed", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
+    state.portGraph = { apiVersion: "monoatlas.ports-and-adapters/v1", status: "observed", boundaries: [], symbols: [], relations: [], adapterPoints: [], unknown: [] };
     state.evaluation = { findings: [{ ruleId: "BOUNDARY-001", path: "api/src/modules/orders/domain/model.ts",
       line: 4, column: 2, details: "Domain imports an application module." },
     { ruleId: "BOUNDARY-007", path: "api/src/modules/orders/domain/model.ts", line: 5,
@@ -109,11 +109,11 @@ describe("workspace server analysis dispatch", () => {
   });
 
   it("reports a confirmed missing configured composition binding and keeps unknown bindings separate", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-port-bindings-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-port-bindings-"));
     const compositionFile = "api/src/modules/orders/composition/setup.ts";
     const entry = { file: compositionFile, export: "setupOrders" };
     state.portGraph = {
-      apiVersion: "repoatlas.ports-and-adapters/v1",
+      apiVersion: "monoatlas.ports-and-adapters/v1",
       status: "unknown",
       boundaries: [{ owner: "server-orders", nodeId: "feature.composition", path: "api/src/modules/orders/composition",
         repositoryOwner: { applicationId: "api", unitId: "orders" } }],
@@ -205,7 +205,7 @@ describe("workspace server analysis dispatch", () => {
   });
 
   it("uses root-app module entries for public type locality and excludes a nested owner", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-type-locality-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-type-locality-"));
     try {
       const source = "src/modules/orders/index.ts";
       const dedicated = "src/modules/orders/domain/public.types.ts";

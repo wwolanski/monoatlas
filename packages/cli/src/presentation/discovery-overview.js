@@ -87,7 +87,7 @@ function contextOverview(value) {
 }
 
 function referenceOverview(value) {
-  if (value.apiVersion === "repoatlas.repository-model/v1") {
+  if (value.apiVersion === "monoatlas.repository-model/v1") {
     const owner = ({ id, root }) => ({ id, root });
     return {
       analysis: value.analysis,
@@ -132,11 +132,11 @@ export function testingInspectionOverview(value, full = false) {
 }
 
 export function discoveryOverview(command, value) {
-  if (command === "decisions" && value.apiVersion === "repoatlas.architecture-decisions/v1") return catalogOverview(value);
-  if (command === "inspect" && value.apiVersion === "repoatlas.repository-path-inspection/v1") return inspectionOverview(value);
-  if (command === "options" && value.apiVersion === "repoatlas.repository-path-inspection/v1") return optionsOverview(value);
-  if (command === "options" && value.apiVersion === "repoatlas.decision-preview/v1") return previewOverview(value);
-  if (command === "context" && value.apiVersion === "repoatlas.agent-context/v1") return contextOverview(value);
-  if (command === "reference" && ["repoatlas.repository-model/v1", "repoatlas.reference/v2"].includes(value.apiVersion)) return referenceOverview(value);
+  if (command === "decisions" && value.apiVersion === "monoatlas.architecture-decisions/v1") return catalogOverview(value);
+  if (command === "inspect" && value.apiVersion === "monoatlas.repository-path-inspection/v1") return inspectionOverview(value);
+  if (command === "options" && value.apiVersion === "monoatlas.repository-path-inspection/v1") return optionsOverview(value);
+  if (command === "options" && value.apiVersion === "monoatlas.decision-preview/v1") return previewOverview(value);
+  if (command === "context" && value.apiVersion === "monoatlas.agent-context/v1") return contextOverview(value);
+  if (command === "reference" && ["monoatlas.repository-model/v1", "monoatlas.reference/v2"].includes(value.apiVersion)) return referenceOverview(value);
   if (command === "tests" && value.operation === "inspect" && Array.isArray(value.files)) return testingInspectionOverview(value);
 }

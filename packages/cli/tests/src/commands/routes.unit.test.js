@@ -6,13 +6,13 @@ const { inspectFastifyRoutes, planRepositoryChange, saveRepositoryChangePlan } =
   saveRepositoryChangePlan: vi.fn(),
 }));
 
-vi.mock("@repoatlas/analyzer/http", () => ({ inspectFastifyRoutes }));
-vi.mock("@repoatlas/analyzer/workspace", () => ({ planRepositoryChange, saveRepositoryChangePlan }));
+vi.mock("@monoatlas/analyzer/http", () => ({ inspectFastifyRoutes }));
+vi.mock("@monoatlas/analyzer/workspace", () => ({ planRepositoryChange, saveRepositoryChangePlan }));
 
 import { runRoutesCommand } from "#cli/commands/routes.js";
 
 const inspection = {
-  apiVersion: "repoatlas.fastify-route-inspection/v1",
+  apiVersion: "monoatlas.fastify-route-inspection/v1",
   applicationId: "api",
   fingerprint: `sha256:${"a".repeat(64)}`,
   routes: [
@@ -29,7 +29,7 @@ describe("routes command", () => {
     vi.clearAllMocks();
     inspectFastifyRoutes.mockReturnValue(inspection);
     planRepositoryChange.mockReturnValue({ status: "reviewable", operations: [] });
-    saveRepositoryChangePlan.mockReturnValue({ path: ".repoatlas/changes/routes.json" });
+    saveRepositoryChangePlan.mockReturnValue({ path: ".monoatlas/changes/routes.json" });
   });
 
   it("prints the shared analyzer inventory as read-only output", async () => {
@@ -44,7 +44,7 @@ describe("routes command", () => {
   it("requires reviewed route selections and passes the exact inspected fingerprint to planning", async () => {
     const output = [];
     await runRoutesCommand({ root: "/fixture", forwarded: ["api", "--adopt", "post /orders", "--adopt=GET /orders/:id",
-      "--expected-fingerprint", inspection.fingerprint, "--save", ".repoatlas/changes/routes.json"], write: (value) => output.push(value) });
+      "--expected-fingerprint", inspection.fingerprint, "--save", ".monoatlas/changes/routes.json"], write: (value) => output.push(value) });
 
     expect(planRepositoryChange).toHaveBeenCalledWith({ root: "/fixture", change: {
       kind: "configure-fastify-routes", scope: { kind: "application", applicationId: "api" },
@@ -52,8 +52,8 @@ describe("routes command", () => {
       expectedFingerprint: inspection.fingerprint,
     } });
     expect(saveRepositoryChangePlan).toHaveBeenCalledWith({ root: "/fixture", plan: { status: "reviewable", operations: [] },
-      target: ".repoatlas/changes/routes.json" });
-    expect(JSON.parse(output[0]).saved.path).toBe(".repoatlas/changes/routes.json");
+      target: ".monoatlas/changes/routes.json" });
+    expect(JSON.parse(output[0]).saved.path).toBe(".monoatlas/changes/routes.json");
   });
 
   it("rejects stale reviewed inventories and routes without complete proposals", async () => {

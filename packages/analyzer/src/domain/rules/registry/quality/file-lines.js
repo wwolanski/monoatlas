@@ -15,7 +15,7 @@ export const fileLines = defineMessage({
   fix: "Review the file's responsibilities. Extract independent responsibilities into their owning modules; keep cohesive code together and document a narrow exception when the size is justified.",
   capability: "code.file.lines",
   certainty: "heuristic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["quality"],
   defaultSeverity: "warning",
   configuration: {
@@ -44,7 +44,7 @@ export const fileLines = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "file-lines",
     },

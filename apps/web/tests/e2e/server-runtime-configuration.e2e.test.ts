@@ -7,12 +7,12 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
 
-import type { RepositoryDesign, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import type { Page } from "@playwright/test";
 
 const backend = "services/api";

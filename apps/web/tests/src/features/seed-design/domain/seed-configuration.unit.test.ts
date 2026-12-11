@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture, createSeedDesign, createSeedProject, getArchitectureOptions } from "@monoatlas/analyzer/architecture";
 import { architectureRequirementIds } from "@web/shared/lib/architecture-requirements.js";
 import { getSeedDecisionAvailability, setSeedDecision, setSeedExtension } from "@web/features/seed-design/domain/seed-configuration.js";
 import { architectureFromConfiguration } from "@web/features/seed-design/application/use-cases/project-seed-design.js";

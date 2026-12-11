@@ -7,12 +7,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-type-locality-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-type-locality-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
 const feature = "client/src/features/orders";
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -72,7 +72,7 @@ function pack(packageName) {
 }
 
 function setRuleControl(ruleId, control) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const requireFromAnalyzer = createRequire(path.join(repository, "packages/analyzer/package.json"));
   const { parse, stringify } = requireFromAnalyzer("yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
@@ -87,7 +87,7 @@ try {
 
   const tarballs = [pack("analyzer"), pack("cli")];
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
 
   const colocatedTypes = `${feature}/application/use-cases/order-query.types.ts`;
@@ -202,6 +202,6 @@ try {
   passed = true;
   console.log("Installed type-locality acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-workspace-graph
+ * @scenario-id monoatlas-analyzer-providers-workspace-graph
  * @targets package:analyzer
  * @scenario emits controlled diagnostics with location and graph evidence
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -43,7 +43,7 @@ describe("workspace graph diagnostic adapter", () => {
       ruleId: "DEPS-015",
       severity: "error",
       certainty: "static-approximation",
-      provider: { id: "repoatlas", rule: "workspace-graph", version: "2" },
+      provider: { id: "monoatlas", rule: "workspace-graph", version: "2" },
       location: { file: "apps/client/src/use.ts", line: 7, column: 3 },
       evidence: { path: "apps/client/src/use.ts", line: 7, column: 3 },
     });

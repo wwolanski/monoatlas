@@ -10,7 +10,7 @@ export function previewArchitectureDecision({ architecture, paths = {}, decision
   const fingerprint = decisionPreviewFingerprint(input);
   const definition = catalog.decisions[decision];
   if (expectedFingerprint !== undefined && expectedFingerprint !== fingerprint) return {
-    apiVersion: "repoatlas.decision-preview/v1", status: "unresolved", outcome: "unresolved",
+    apiVersion: "monoatlas.decision-preview/v1", status: "unresolved", outcome: "unresolved",
     request: { decision, value, before: null, after: value, scope: definition?.scope ?? null, module: definition?.module ?? null,
       owner: definition?.scope === "repository" ? "repository" : featureName ?? null, fingerprint },
     configurationChanges: [], candidate: null, candidateModel: null, applications: null, requirements: null, validations: null, counts: null, comparedOwners: [], effects: null, consequences: null,
@@ -22,7 +22,7 @@ export function previewArchitectureDecision({ architecture, paths = {}, decision
   const current = beforeArchitecture && definition ? resolveArchitectureSelections(beforeArchitecture, featureName).decisionRecord.find(({ id }) => id === decision)?.value : null;
   const request = { decision, value, before: current ?? null, after: value, scope: definition?.scope ?? null, module: definition?.module ?? null,
     owner: definition?.scope === "repository" ? "repository" : featureName ?? null, fingerprint };
-  const base = { apiVersion: "repoatlas.decision-preview/v1", status: reconciliation.status, request,
+  const base = { apiVersion: "monoatlas.decision-preview/v1", status: reconciliation.status, request,
     configurationChanges: reconciliation.changes, candidate: reconciliation.candidate,
     conflicts: reconciliation.conflicts, execution: { status: "not-run" },
     limitations: ["The preview describes configuration requirements, not the number of violations in source.",

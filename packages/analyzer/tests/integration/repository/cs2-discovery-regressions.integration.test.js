@@ -1,9 +1,9 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-cs2-discovery-regressions
+ * @scenario-id monoatlas-analyzer-repository-cs2-discovery-regressions
  * @targets package:analyzer
- * @scenario accepts only the explicitly unmanaged .repoatlas root and its package manifest
+ * @scenario accepts only the explicitly unmanaged .monoatlas root and its package manifest
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
- * @expect The analyzer reports the verified result: accepts only the explicitly unmanaged .repoatlas root and its package manifest
+ * @expect The analyzer reports the verified result: accepts only the explicitly unmanaged .monoatlas root and its package manifest
  */
 
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
@@ -31,7 +31,7 @@ function write(root, filename, value) {
 }
 
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-discovery-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cs2-discovery-"));
   roots.push(root);
   return root;
 }
@@ -56,25 +56,25 @@ function resolver(root, config, projects = []) {
   return createWorkspaceResolver({ root, config, inventory, projects, resolverContext: createResolverContext() });
 }
 
-describe("RepoAtlas workspace discovery audit regressions", () => {
-  it("accepts only the explicitly unmanaged .repoatlas root and its package manifest", () => {
-    const config = modelConfig({ unmanaged: [{ id: "metadata", workspaceId: "metadata", root: ".repoatlas", reason: "Repository metadata." }] });
+describe("MonoAtlas workspace discovery audit regressions", () => {
+  it("accepts only the explicitly unmanaged .monoatlas root and its package manifest", () => {
+    const config = modelConfig({ unmanaged: [{ id: "metadata", workspaceId: "metadata", root: ".monoatlas", reason: "Repository metadata." }] });
     const root = makeRoot();
     write(root, "package.json", { name: "root", private: true, packageManager: "npm@10.0.0" });
-    write(root, ".repoatlas/package.json", { name: "@repoatlas/metadata", private: true });
+    write(root, ".monoatlas/package.json", { name: "@monoatlas/metadata", private: true });
 
     const inventory = discoverWorkspaceInventory({ root, config });
     expect(inventory.issues).toEqual([]);
     expect(inventory.nodes.find(({ id }) => id === "metadata")).toMatchObject({
-      root: ".repoatlas", manifestPath: ".repoatlas/package.json", managed: false,
+      root: ".monoatlas", manifestPath: ".monoatlas/package.json", managed: false,
     });
 
     const otherHiddenRoot = repositoryModelConfig({ apps: [], servers: [], packages: [],
-      unmanaged: [{ id: "metadata", workspaceId: "metadata", root: ".repoatlas/private", reason: "Nested metadata." }] });
+      unmanaged: [{ id: "metadata", workspaceId: "metadata", root: ".monoatlas/private", reason: "Nested metadata." }] });
     expect(() => resolveRepositoryModel(otherHiddenRoot)).toThrow(/normalized repository-relative workspace directory/);
 
     const managedMetadataRoot = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
-      { id: "metadata", workspaceId: "metadata", root: ".repoatlas", name: "@repoatlas/metadata", capabilities: ["node"] },
+      { id: "metadata", workspaceId: "metadata", root: ".monoatlas", name: "@monoatlas/metadata", capabilities: ["node"] },
     ] });
     expect(() => resolveRepositoryModel(managedMetadataRoot)).toThrow(/normalized repository-relative workspace directory/);
   });
@@ -103,7 +103,7 @@ describe("RepoAtlas workspace discovery audit regressions", () => {
     const root = makeRoot();
     write(root, "package.json", { name: "root", private: true, packageManager: "npm@10.0.0", workspaces: ["services/*"] });
     write(root, "package-lock.json", "lock-one");
-    write(root, ".repoatlas/config.yaml", "repository: one\n");
+    write(root, ".monoatlas/config.yaml", "repository: one\n");
     write(root, "services/api/package.json", { name: "@fixture/api", version: "1.0.0" });
     write(root, "out/project/tsconfig.json", { compilerOptions: { strict: true } });
     const generated = write(root, "out/generated.js", "first");
@@ -130,7 +130,7 @@ describe("RepoAtlas workspace discovery audit regressions", () => {
     write(root, "package-lock.json", "lock-two");
     expect(workspaceInputFingerprint(root, [], config)).not.toBe(afterManifest);
     const afterLockfile = workspaceInputFingerprint(root, [], config);
-    write(root, ".repoatlas/config.yaml", "repository: two\n");
+    write(root, ".monoatlas/config.yaml", "repository: two\n");
     expect(workspaceInputFingerprint(root, [], config)).not.toBe(afterLockfile);
   });
 

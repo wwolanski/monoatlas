@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-style-facts
+ * @scenario-id monoatlas-analyzer-repository-style-facts
  * @targets package:analyzer
  * @scenario finds CSS imports, composes sources, selectors and global effects with locations
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.

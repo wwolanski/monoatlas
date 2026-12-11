@@ -6,12 +6,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-core-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-core-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const xstateVersion = "5.33.4";
 const ids = ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"];
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -73,7 +73,7 @@ function executionFor(result, relativePath, ruleId) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   mutator(config);
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -171,15 +171,15 @@ const packageEntry = (layout, overrides = {}) => ({
 try {
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
-  run(process.execPath, [path.join(repository, "packages/cli/bin/repoatlas.js"), "seed", "--feature", "orders", "--format", "json"]);
+  run(process.execPath, [path.join(repository, "packages/cli/bin/matlas.js"), "seed", "--feature", "orders", "--format", "json"]);
 
   const tarballs = ["analyzer", "cli"].map((name) => {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
-  const installMode = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? "--offline" : "--prefer-offline";
+  const installMode = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? "--offline" : "--prefer-offline";
   run(npm, ["install", installMode, "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs, `xstate@${xstateVersion}`]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must run the installed CLI tarball");
   write("node_modules/axios/package.json", JSON.stringify({
     name: "axios", version: "0.0.0-acceptance", type: "module", main: "index.mjs", exports: { ".": "./index.mjs" },
@@ -227,7 +227,7 @@ try {
   }
 
   // Every package is a real workspace source package, but the consumer installs
-  // only RepoAtlas. Package names and exports are discovered from local manifests.
+  // only MonoAtlas. Package names and exports are discovered from local manifests.
   write(`${packagePaths.layered}/package.json`, packageManifest("@example/layered", undefined, { xstate: xstateVersion }));
   write(`${packagePaths.layered}/src/index.mjs`, 'export const api = "layered";\n');
   write(`${packagePaths.layered}/src/adapters/runtime.mjs`, 'export const load = async () => ({ id: "one" });\n');

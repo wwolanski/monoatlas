@@ -1,4 +1,4 @@
-import type { RepositoryModelConfig, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 
 export interface RepositoryDraftProjection {
   config: RepositoryModelConfig | null;

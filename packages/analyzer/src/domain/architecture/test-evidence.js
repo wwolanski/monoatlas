@@ -37,7 +37,7 @@ export function evaluateTestExecution({ suite, variant, evidence, expectedFinger
   if (!suite || !variant) return { status: "configuration-error", passed: false, reasons: ["unknown-suite-or-variant"], limitations, errors };
   if (!isObject(evidence)) return { status: "insufficient", passed: false, reasons: ["missing-execution-evidence"], limitations, errors };
 
-  if (evidence.apiVersion !== "repoatlas.test-run/v1") reasons.push("unsupported-evidence-version");
+  if (evidence.apiVersion !== "monoatlas.test-run/v1") reasons.push("unsupported-evidence-version");
   const runSuiteId = evidence.suiteId ?? evidence.scope?.suiteId;
   const runVariantId = evidence.variantId ?? evidence.scope?.variantId;
   const runStatus = evidence.status ?? evidence.execution?.status;
@@ -358,7 +358,7 @@ export function aggregateTestRuns(runs, suiteId, variantId) {
   const trustStatuses = new Set(runs.map((run) => run.trust?.status ?? "unknown"));
   const trustStatus = trustStatuses.size !== 1 ? "untrusted" : [...trustStatuses][0];
   const runners = new Set(runs.map((run) => JSON.stringify(run.runner)));
-  return { apiVersion: "repoatlas.test-run/v1", suiteId, variantId, runId: runs.map((run) => run.runId).join(","), runner: runners.size === 1 ? first.runner : null,
+  return { apiVersion: "monoatlas.test-run/v1", suiteId, variantId, runId: runs.map((run) => run.runId).join(","), runner: runners.size === 1 ? first.runner : null,
     status: runs.every((run) => run.execution?.status === "completed") ? "completed" : "incomplete",
     fingerprint: { sha256: hashes.size === 1 ? identity(first) : "mismatch" },
     observedFingerprint: runs[0].observedFingerprint ?? null,

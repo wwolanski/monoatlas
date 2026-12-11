@@ -4,7 +4,7 @@ import { IconButton, Tooltip } from "@radix-ui/themes";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/components/tree/projection-status.js";
 
-import type { ArchitectureImportProjection } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureImportProjection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function ImportProjectionBanner({ projection }: { projection: ArchitectureImportProjection }): ReactElement {

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-knip-runtime
+ * @scenario-id monoatlas-analyzer-providers-knip-runtime
  * @targets package:analyzer
  * @scenario locates the CLI when Knip exports its public entry and hides package.json
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -16,7 +16,7 @@ import { expect, it } from "vitest";
 import { resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
 
 it("locates the CLI when Knip exports its public entry and hides package.json", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-knip-exports-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-knip-exports-"));
   try {
     const packageRoot = path.join(root, "node_modules/knip");
     fs.mkdirSync(path.join(packageRoot, "dist"), { recursive: true });

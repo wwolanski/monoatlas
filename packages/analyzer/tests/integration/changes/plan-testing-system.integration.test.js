@@ -15,8 +15,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -27,14 +27,14 @@ function write(root, relative, contents) {
   fs.writeFileSync(target, contents);
 }
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-system-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-system-plan-"));
   roots.push(root);
-  write(root, ".repoatlas/config.yaml", stringify(repositoryModelConfig({ apps: [], servers: [], packages: [], unmanaged: [] })));
+  write(root, ".monoatlas/config.yaml", stringify(repositoryModelConfig({ apps: [], servers: [], packages: [], unmanaged: [] })));
   write(root, "scripts/release.test.js", "test('release keeps the package contract', () => {});\n");
   return root;
 }
 const declaration = {
-  apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+  apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
   owners: [{ owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null }],
   suites: [{ id: "repository-unit", owner: "repository", kind: "unit", runner: "node-test", runnerVersion: "24.22.1",
     bridgeVersion: null, cwd: ".", config: null, command: null, retryPolicy: { retries: 0 },
@@ -98,7 +98,7 @@ describe("testing system migration plan", () => {
 
   it("preserves surrounding YAML bytes during a testing policy update and recovery", async () => {
     const root = fixture();
-    const filename = ".repoatlas/config.yaml";
+    const filename = ".monoatlas/config.yaml";
     const absolute = path.join(root, filename);
     const flowIgnores = Array.from({ length: 12 }, (_, index) => "fixtures/reviewed-path-" + index + "/**").join(", ");
     const configuration = fs.readFileSync(absolute, "utf8").replace(/^ {2}ignores:\n(?: {4}- [^\n]*\n)+/m,
@@ -134,7 +134,7 @@ describe("testing system migration plan", () => {
 
   it("updates an existing testing policy inside a flow-style repository document", async () => {
     const root = fixture();
-    const filename = ".repoatlas/config.yaml";
+    const filename = ".monoatlas/config.yaml";
     const absolute = path.join(root, filename);
     const config = parse(fs.readFileSync(absolute, "utf8"));
     const prefix = '{ "testingSystem": ';

@@ -7,11 +7,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-background-runtime-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-background-runtime-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const projectRoot = path.join(scratch, "generated-project");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
 
 function run(executable, args, cwd, expected = [0], timeout = 600_000) {
   const result = spawnSync(executable, args, {
@@ -35,7 +35,7 @@ function write(root, relative, contents) {
 
 function installTools() {
   fs.mkdirSync(toolsRoot, { recursive: true });
-  write(toolsRoot, "package.json", JSON.stringify({ name: "repoatlas-server-background-consumer", version: "1.0.0", private: true, type: "module" }, null, 2));
+  write(toolsRoot, "package.json", JSON.stringify({ name: "monoatlas-server-background-consumer", version: "1.0.0", private: true, type: "module" }, null, 2));
   const tarballs = ["analyzer", "cli"].map((name) => {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name)).stdout)[0];
     return path.join(scratch, packed.filename);
@@ -43,8 +43,8 @@ function installTools() {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-save", "--no-package-lock", ...tarballs], toolsRoot);
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
   return {
-    architecture: consumerRequire("@repoatlas/analyzer/architecture"),
-    cli: path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js"),
+    architecture: consumerRequire("@monoatlas/analyzer/architecture"),
+    cli: path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js"),
     tarballs,
   };
 }
@@ -67,7 +67,7 @@ function cliCheck(cli, expected = [0]) {
 try {
   const { architecture: api, cli } = installTools();
   const design = api.createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"], starters: false, example: false, http: false });
-  assert.equal(design.apiVersion, "repoatlas.server-seed-design/v2");
+  assert.equal(design.apiVersion, "monoatlas.server-seed-design/v2");
   assert.ok(design.architecture.modules.orders,
     "canonical server owner architecture must declare modules in its named module map");
   assert.equal(Object.hasOwn(design.architecture.modules.orders, "portsAndAdapters"), false,
@@ -90,7 +90,7 @@ try {
   materialize(api.createServerSeedProject(design).entries);
   run("git", ["init", "--quiet"], projectRoot);
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund"], projectRoot);
-  run(npm, ["run", "typecheck", "--workspace", "@repoatlas/api"], projectRoot);
+  run(npm, ["run", "typecheck", "--workspace", "@monoatlas/api"], projectRoot);
 
   write(projectRoot, "server/src/app/assembly/custom-worker-adapter.ts", `import type { QueueMessage, WorkerRegistration, WorkerRuntime } from "../../shared/server-runtime.types.ts";
 
@@ -155,10 +155,10 @@ test("the project-owned worker runtime delivers to its registered consumer", asy
     assert.ok(clean.execution?.records?.some((entry) => entry.ruleId === ruleId && entry.status === "completed"),
       `expected a completed ${ruleId} execution in the installed consumer report`);
   }
-  run(npm, ["test", "--workspace", "@repoatlas/api"], projectRoot);
-  run(npm, ["run", "typecheck", "--workspace", "@repoatlas/api"], projectRoot);
-  run(npm, ["run", "build", "--workspace", "@repoatlas/api"], projectRoot);
-  const workerProcess = run(npm, ["run", "start:workers", "--workspace", "@repoatlas/api"], projectRoot);
+  run(npm, ["test", "--workspace", "@monoatlas/api"], projectRoot);
+  run(npm, ["run", "typecheck", "--workspace", "@monoatlas/api"], projectRoot);
+  run(npm, ["run", "build", "--workspace", "@monoatlas/api"], projectRoot);
+  const workerProcess = run(npm, ["run", "start:workers", "--workspace", "@monoatlas/api"], projectRoot);
   assert.match(workerProcess.stdout, /custom-worker-adapter-started/,
     "expected the emitted worker bootstrap to instantiate its authored adapter");
 
@@ -171,6 +171,6 @@ test("the project-owned worker runtime delivers to its registered consumer", asy
 
   console.log("Server background runtime installed-consumer acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_KEEP_SERVER_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  if (process.env.MONOATLAS_KEEP_SERVER_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
   else console.log(`Kept acceptance workspace at ${scratch}`);
 }

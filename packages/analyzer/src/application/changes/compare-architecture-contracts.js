@@ -69,7 +69,7 @@ export function compareArchitectureContracts({ before: previous, after: candidat
     reviews: compareRecords(reviewRecords(beforeReferences), reviewRecords(afterReferences)),
   };
   const comparedOwners = [...new Set([...beforeReferences, ...afterReferences].flatMap(({ nodes }) => nodes.map(({ owner }) => owner)))].sort();
-  return { apiVersion: "repoatlas.architecture-contract-comparison/v1", outcome, configurationChanges,
+  return { apiVersion: "monoatlas.architecture-contract-comparison/v1", outcome, configurationChanges,
     applications, requirements, validations, counts, comparedOwners, effects, consequences,
     ...(includeCandidateModel ? { candidateModel: { applications: after.applications, effects: candidatePolicy.effects } } : {}),
     execution: { status: "not-run" }, limitations: ["The comparison describes configuration requirements, not violations in source."] };

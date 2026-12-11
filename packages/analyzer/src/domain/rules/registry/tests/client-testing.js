@@ -5,7 +5,7 @@ const make = (code, family, subject, summary, reason, fix, rule) => defineMessag
   capability: code.startsWith("DEPS-") ? "project.dependencies.testing" : "tests.client.layout",
   certainty: "deterministic",
   tags: code.startsWith("DEPS-") ? ["dependencies", "tests", "client"] : ["tests", "repository-structure", "client"],
-  executors: [{ provider: "repoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/client-testing.js" }],
+  executors: [{ provider: "monoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/client-testing.js" }],
 });
 
 export const clientTestRules = {
@@ -16,7 +16,7 @@ export const clientTestRules = {
   requiredTestFiles: make("TEST-007", "TEST", "file-presence",
     "Files required by the selected testing plan must exist as regular files.",
     "The selected plan depends on its configuration and setup files being available to the test runner.",
-    "Create each missing required file at the path reported by RepoAtlas.", "client-test-required-files"),
+    "Create each missing required file at the path reported by MonoAtlas.", "client-test-required-files"),
   exactRunnerCoverageVersion: make("DEPS-014", "DEPS", "package-manifest",
     "Installed Vitest and its selected V8 coverage provider must have the same exact version.",
     "Vitest and its selected coverage provider need matching releases to work as one test toolchain.",

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-workspace-resolution
+ * @scenario-id monoatlas-analyzer-repository-workspace-resolution
  * @targets package:analyzer
  * @scenario ignores installer links inside workspace node_modules without following them
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -14,7 +14,7 @@ import path from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { resolveWorkspaceAnalysisScope } from "../../../src/domain/architecture/analysis-scope.js";
@@ -32,7 +32,7 @@ const write = (root, filename, value) => {
   fs.writeFileSync(path.join(root, filename), typeof value === "string" ? value : JSON.stringify(value));
 };
 function fixture(manager = "npm") {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-resolution-")); roots.push(root);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-workspace-resolution-")); roots.push(root);
   const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }],
     packages: [{ id: "contracts", workspaceId: "contracts", root: "packages/nested/contracts", name: "@shop/contracts", capabilities: ["node", "browser"] }], unmanaged: [] });
   config.tooling.reviewedDynamicLoads ??= [];
@@ -130,7 +130,7 @@ describe("R2 workspace discovery", () => {
 
   it("ignores installer links inside workspace node_modules without following them", () => {
     const { root, inventory } = fixture();
-    const installed = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-installed-link-")); roots.push(installed);
+    const installed = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-installed-link-")); roots.push(installed);
     write(installed, "package.json", { name: "installed-link-target" });
     write(installed, "src/should-not-be-observed.ts", "export {};");
     fs.symlinkSync(installed, path.join(root, "services/api/node_modules"), "dir");
@@ -145,7 +145,7 @@ describe("R2 workspace discovery", () => {
     write(root, "packages/nested/contracts/tests/support/test-helper.ts", "export const helper = true;\n");
     write(root, "packages/nested/contracts/tests/src/contract.unit.test.js", "import { test } from 'vitest'; test('contract', () => {});\n");
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
         { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
@@ -180,7 +180,7 @@ describe("R2 workspace discovery", () => {
     write(root, "node_modules/@playwright/test/package.json", { name: "@playwright/test", version: "1.64.1", main: "index.js" });
     write(root, "node_modules/@playwright/test/index.js", "exports.expect = () => {}; exports.test = () => {};\n");
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "application:api", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "This fixture exercises package-owned E2E dependency classification only." },
         { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
@@ -233,53 +233,53 @@ describe("R2 workspace discovery", () => {
   });
   it.each(["tgz", "tar.gz"]) ("treats an installed file: .%s package archive as external", (suffix) => {
     const { root, inventory, resolver } = fixture();
-    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-ąż-")); roots.push(archiveRoot);
-    const archive = path.join(archiveRoot, `repoatlas-analyzer-2.0.0.${suffix}`);
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas tarball-ąż-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, `monoatlas-analyzer-2.0.0.${suffix}`);
     // Inventory recognizes the package-manager artifact by path and file type; it never parses archive contents.
     fs.writeFileSync(archive, "not parsed as source or ownership data");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
-      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
-    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "2.0.0",
+      dependencies: { "@monoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@monoatlas/analyzer/package.json", { name: "@monoatlas/analyzer", version: "2.0.0",
       exports: { ".": "./index.js", "./private/*": null } });
-    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+    write(root, "node_modules/@monoatlas/analyzer/index.js", "export {};\n");
 
     expect(inventory().issues).toEqual([]);
-    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
-      .toMatchObject({ status: "resolved", packageName: "@repoatlas/analyzer", toWorkspaceId: null, installedVersion: "2.0.0" });
-    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer/private/internal" }))
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@monoatlas/analyzer" }))
+      .toMatchObject({ status: "resolved", packageName: "@monoatlas/analyzer", toWorkspaceId: null, installedVersion: "2.0.0" });
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@monoatlas/analyzer/private/internal" }))
       .toMatchObject({ status: "blocked", public: false });
   });
   it("fails closed for a missing local tarball and a missing installed tarball package", () => {
     const { root, inventory, resolver } = fixture();
-    const archive = path.join(os.tmpdir(), "repoatlas-missing-local-package-2.0.0.tgz");
+    const archive = path.join(os.tmpdir(), "monoatlas-missing-local-package-2.0.0.tgz");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
-      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+      dependencies: { "@monoatlas/analyzer": `file:${archive}` } });
     expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: "dependency-tarball" })]));
 
-    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
-    const presentArchive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas tarball-")); roots.push(archiveRoot);
+    const presentArchive = path.join(archiveRoot, "monoatlas-analyzer-2.0.0.tgz");
     fs.writeFileSync(presentArchive, "opaque tarball bytes");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
-      dependencies: { "@repoatlas/analyzer": `file:${presentArchive}` } });
+      dependencies: { "@monoatlas/analyzer": `file:${presentArchive}` } });
     expect(inventory().issues).toEqual([]);
-    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@monoatlas/analyzer" }))
       .toMatchObject({ status: "unresolved", reason: expect.stringContaining("not installed") });
   });
   it("does not treat unsupported file archive suffixes as package tarballs", () => {
     const { root, inventory } = fixture();
-    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas unsupported-archive-")); roots.push(archiveRoot);
-    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tar");
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas unsupported-archive-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "monoatlas-analyzer-2.0.0.tar");
     fs.writeFileSync(archive, "opaque archive bytes");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
-      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
+      dependencies: { "@monoatlas/analyzer": `file:${archive}` } });
     expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
       code: "workspace-link",
-      field: "services/api/package.json#dependencies.@repoatlas/analyzer",
+      field: "services/api/package.json#dependencies.@monoatlas/analyzer",
     })]));
   });
   it.each(["file", "link"]) ("continues to reject %s: directories outside the repository as workspace ownership links", (protocol) => {
     const { root, inventory } = fixture();
-    const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-external-workspace-")); roots.push(externalDirectory);
+    const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-external-workspace-")); roots.push(externalDirectory);
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
       dependencies: { "@shop/contracts": `${protocol}:${externalDirectory}` } });
     expect(inventory().issues).toEqual(expect.arrayContaining([expect.objectContaining({
@@ -289,26 +289,26 @@ describe("R2 workspace discovery", () => {
   });
   it("checks installed tarball package name and semantic version", () => {
     const { root, inventory, resolver } = fixture();
-    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
-    const archive = path.join(archiveRoot, "repoatlas-analyzer-2.0.0.tgz");
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas tarball-")); roots.push(archiveRoot);
+    const archive = path.join(archiveRoot, "monoatlas-analyzer-2.0.0.tgz");
     fs.writeFileSync(archive, "opaque tarball bytes");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
-      dependencies: { "@repoatlas/analyzer": `file:${archive}` } });
-    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@wrong/analyzer", version: "not-semver",
+      dependencies: { "@monoatlas/analyzer": `file:${archive}` } });
+    write(root, "node_modules/@monoatlas/analyzer/package.json", { name: "@wrong/analyzer", version: "not-semver",
       exports: { ".": "./index.js" } });
-    write(root, "node_modules/@repoatlas/analyzer/index.js", "export {};\n");
+    write(root, "node_modules/@monoatlas/analyzer/index.js", "export {};\n");
     expect(inventory().issues).toEqual([]);
-    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@monoatlas/analyzer" }))
       .toMatchObject({ status: "unresolved", reason: expect.stringContaining("identity") });
 
-    write(root, "node_modules/@repoatlas/analyzer/package.json", { name: "@repoatlas/analyzer", version: "not-semver",
+    write(root, "node_modules/@monoatlas/analyzer/package.json", { name: "@monoatlas/analyzer", version: "not-semver",
       exports: { ".": "./index.js" } });
-    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@repoatlas/analyzer" }))
+    expect(resolver().resolve({ path: "services/api/src/main.ts", specifier: "@monoatlas/analyzer" }))
       .toMatchObject({ status: "unresolved", reason: expect.stringContaining("invalid or missing version") });
   });
   it("does not let an external tarball replace a declared workspace owner", () => {
     const { root, inventory, resolver } = fixture();
-    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas tarball-")); roots.push(archiveRoot);
+    const archiveRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas tarball-")); roots.push(archiveRoot);
     const archive = path.join(archiveRoot, "shop-contracts-1.0.0.tgz");
     fs.writeFileSync(archive, "opaque tarball bytes");
     write(root, "services/api/package.json", { name: "@shop/api", version: "1.0.0",
@@ -428,7 +428,7 @@ describe("R2 shared workspace resolver", () => {
     const suite = { ...testingSuite("api-e2e", "application:api", importer), kind: "e2e", runner: "playwright",
       runnerVersion: "1.64.1", config: "playwright.config.ts", environment: "browser" };
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
         { owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "no-executable", reason: "Test helpers only." },
@@ -594,7 +594,7 @@ describe("R2 shared workspace resolver", () => {
     write(root, importer, 'import { value } from "../../../../packages/nested/contracts/src/index.js";\n');
     write(root, repositoryImporter, 'import { value } from "../../packages/nested/contracts/src/index.js";\n');
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: [
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1", owners: [
         { owner: "repository", sourceRoots: [], testRoot: "tests", management: "managed", reason: null },
         { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
         { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
@@ -632,7 +632,7 @@ describe("R2 shared workspace resolver", () => {
     { runner: "vitest", runnerVersion: "4.1.12", environment: "node", bridgeVersion: null, command: null },
     { runner: "playwright", runnerVersion: "1.64.1", environment: "browser", bridgeVersion: null, command: null },
     { runner: "external", runnerVersion: "playwright/1.64.1", environment: "browser",
-      bridgeVersion: "repoatlas.test-bridge/v1", command: { executable: "node", args: ["scripts/playwright-bridge.mjs"] } },
+      bridgeVersion: "monoatlas.test-bridge/v1", command: { executable: "node", args: ["scripts/playwright-bridge.mjs"] } },
   ])("resolves local TypeScript peers for a declared $runner suite", (runner) => {
     const { root, config, resolver } = fixture();
     const tests = "services/api/tests/integration";
@@ -645,7 +645,7 @@ describe("R2 shared workspace resolver", () => {
       ...runner, kind: "integration" };
     suite.files.exclude.push(excluded);
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
         { owner: "package:contracts", sourceRoots: [], testRoot: "tests", management: "unmanaged", reason: "No fixture tests." },
@@ -772,7 +772,7 @@ describe("R2 shared workspace resolver", () => {
     write(root, "services/api/src/assets/two.wav", "two");
     write(root, "services/api/src/assets/one.json", "{}");
     write(root, "services/api/src/assets/two.json", "{}");
-    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-vite-import-facts-"));
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-vite-import-facts-"));
     roots.push(cacheDirectory);
     const observe = () => observeWorkspaceImports({
       root, config, inventory: inventory(), projects: [], resolverContext: createResolverContext(), cacheDirectory,
@@ -928,7 +928,7 @@ describe("R2 shared workspace resolver", () => {
 
   it("reuses only parsed syntax facts while resolving changed exports and host conditions afresh", () => {
     const { root, config, inventory } = fixture();
-    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-facts-"));
     roots.push(cacheParent);
     const cacheDirectory = path.join(cacheParent, "cache");
     write(root, "packages/nested/contracts/src/next.ts", "export const order = 1;\n");
@@ -966,7 +966,7 @@ describe("R2 shared workspace resolver", () => {
 
   it("keys syntax facts by source bytes even when a source file keeps its mtime", () => {
     const { root, config, inventory } = fixture();
-    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-facts-"));
     roots.push(cacheParent);
     const cacheDirectory = path.join(cacheParent, "cache");
     const observe = () => observeWorkspaceImports({ root, config, inventory: inventory(), projects: [],
@@ -985,7 +985,7 @@ describe("R2 shared workspace resolver", () => {
 
   it("re-resolves cached syntax after project path configuration changes", () => {
     const { root, config, inventory } = fixture();
-    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-facts-"));
+    const cacheParent = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-facts-"));
     roots.push(cacheParent);
     const cacheDirectory = path.join(cacheParent, "cache");
     const importer = path.join(root, "services/api/src/main.ts");

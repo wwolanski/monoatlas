@@ -10,12 +10,12 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.resolve(scriptDirectory, "../..");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-lifecycle-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-lifecycle-"));
 const packageManagerBin = path.dirname(process.execPath);
 const npm = path.join(packageManagerBin, process.platform === "win32" ? "npm.cmd" : "npm");
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
-const timeoutMs = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
-const keepOnFailure = process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const timeoutMs = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
+const keepOnFailure = process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
 const apiConsumer = path.join(scratch, "api-consumer");
 const generatedRepository = path.join(scratch, "generated-repository");
 const publishedConsumer = path.join(scratch, "published-consumer");
@@ -113,13 +113,13 @@ function writeInitialWorkspace() {
   evidence.versions = {
     node: process.version,
     npm: run(npm, ["--version"], generatedRepository).stdout.trim(),
-    analyzer: packageVersionFromRepository("@repoatlas/analyzer"),
-    cli: packageVersionFromRepository("@repoatlas/cli"),
+    analyzer: packageVersionFromRepository("@monoatlas/analyzer"),
+    cli: packageVersionFromRepository("@monoatlas/cli"),
     ...tools,
   };
 
   jsonFile(generatedRepository, "package.json", {
-    name: "repoatlas-r3-generated-workspace",
+    name: "monoatlas-r3-generated-workspace",
     version: "1.0.0",
     private: true,
     type: "module",
@@ -142,7 +142,7 @@ function writeInitialWorkspace() {
     private: true,
     type: "module",
   });
-  jsonFile(generatedRepository, ".repoatlas/config.yaml", repositoryModelConfig({
+  jsonFile(generatedRepository, ".monoatlas/config.yaml", repositoryModelConfig({
     apps: [{ id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] }],
     servers: [{ id: "server", workspaceId: "server", root: "services/server", units: ["orders"] }],
     packages: [],
@@ -181,7 +181,7 @@ function pack(sourceDirectory, destinationDirectory, label) {
 function createTarballs() {
   fs.mkdirSync(apiConsumer, { recursive: true });
   jsonFile(apiConsumer, "package.json", {
-    name: "repoatlas-r3-api-consumer",
+    name: "monoatlas-r3-api-consumer",
     version: "1.0.0",
     private: true,
     type: "module",
@@ -189,13 +189,13 @@ function createTarballs() {
   const analyzer = pack(path.join(repository, "packages/analyzer"), path.join(scratch, "repo-tarballs"), "analyzer");
   const cli = pack(path.join(repository, "packages/cli"), path.join(scratch, "repo-tarballs"), "cli");
   run(npm, npmArgs(["install", "--no-save", "--no-package-lock", analyzer.filename, cli.filename]), apiConsumer);
-  assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@repoatlas/analyzer/package.json")));
-  assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@repoatlas/cli/bin/repoatlas.js")));
+  assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@monoatlas/analyzer/package.json")));
+  assert.ok(fs.existsSync(path.join(apiConsumer, "node_modules/@monoatlas/cli/bin/matlas.js")));
   const cliHelp = run(process.execPath, [
-    path.join(apiConsumer, "node_modules/@repoatlas/cli/bin/repoatlas.js"),
+    path.join(apiConsumer, "node_modules/@monoatlas/cli/bin/matlas.js"),
     "--help",
   ], apiConsumer);
-  assert.match(cliHelp.stdout, /repoatlas|Usage|Commands/i);
+  assert.match(cliHelp.stdout, /monoatlas|Usage|Commands/i);
   record("packed analyzer and CLI installed outside repository", {
     status: "passed",
     analyzerSha256: analyzer.artifact.sha256,
@@ -210,8 +210,8 @@ function createApiRunner() {
     'import assert from "node:assert/strict";',
     'import fs from "node:fs";',
     'import path from "node:path";',
-    'import { planRepositoryChange, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";',
-    'import { applyRepositoryChangePlan } from "@repoatlas/analyzer";',
+    'import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";',
+    'import { applyRepositoryChangePlan } from "@monoatlas/analyzer";',
     "",
     'const root = path.resolve(process.argv[2]);',
     'const request = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));',
@@ -285,7 +285,7 @@ function createPublicApiAnalysisRunner() {
     'import crypto from "node:crypto";',
     'import fs from "node:fs";',
     'import path from "node:path";',
-    'import { analyzeRepository, inspectRepositoryPath } from "@repoatlas/analyzer";',
+    'import { analyzeRepository, inspectRepositoryPath } from "@monoatlas/analyzer";',
     "",
     'const root = path.resolve(process.argv[2]);',
     'const resultPath = path.resolve(process.argv[3]);',
@@ -330,7 +330,7 @@ function createPublicApiAnalysisRunner() {
     '  return { result, facts, diagnostics };',
     '}',
     'function setConfig(control) {',
-    '  const filename = path.join(root, ".repoatlas/config.yaml");',
+    '  const filename = path.join(root, ".monoatlas/config.yaml");',
     '  const config = JSON.parse(fs.readFileSync(filename, "utf8"));',
     '  if (control === undefined) delete config.tooling.rules["API-007"];',
     '  else config.tooling.rules["API-007"] = control;',
@@ -392,7 +392,7 @@ function createPublicApiAnalysisRunner() {
 function createPublicApiAnalysisWorkspace() {
   fs.mkdirSync(publicApiRepository, { recursive: true });
   jsonFile(publicApiRepository, "package.json", {
-    name: "repoatlas-r3-public-api-analysis",
+    name: "monoatlas-r3-public-api-analysis",
     version: "1.0.0",
     private: true,
     type: "module",
@@ -417,7 +417,7 @@ function createPublicApiAnalysisWorkspace() {
   config.tooling.typescript.projects = ["packages/contracts/tsconfig.json"];
   config.tooling.typescript.lintProject = "packages/contracts/tsconfig.json";
   config.tooling.tools.typecheck.projects = ["packages/contracts/tsconfig.json"];
-  jsonFile(publicApiRepository, ".repoatlas/config.yaml", config);
+  jsonFile(publicApiRepository, ".monoatlas/config.yaml", config);
   jsonFile(publicApiRepository, "packages/contracts/package.json", {
     name: "@example/contracts",
     version: "1.0.0",
@@ -581,7 +581,7 @@ function installGeneratedWorkspace() {
 function createPublishedConsumer(tarball, tools) {
   fs.mkdirSync(publishedConsumer, { recursive: true });
   jsonFile(publishedConsumer, "package.json", {
-    name: "repoatlas-r3-published-consumer",
+    name: "monoatlas-r3-published-consumer",
     version: "1.0.0",
     private: true,
     type: "module",

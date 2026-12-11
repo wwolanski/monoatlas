@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-seed-design
+ * @scenario-id monoatlas-cli-seed-design
  * @targets package:cli
  * @scenario projects multiple feature-local presets, selections, and custom roots
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: projects multiple feature-local presets, selections, and custom roots
  */
 
@@ -12,15 +12,15 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createSeedDesign, createSeedProject, projectOwnerArchitecture } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, projectOwnerArchitecture } from "@monoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it } from "vitest";
 
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 
 function rootDirectory() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-design-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-seed-design-"));
   roots.push(root);
   return root;
 }
@@ -66,7 +66,7 @@ describe("seed design API and CLI transport", () => {
     const project = createSeedProject(design);
 
     expect(design).toMatchObject({
-      apiVersion: "repoatlas.seed-design/v2",
+      apiVersion: "monoatlas.seed-design/v2",
       architecture: { features: { billing: expect.any(Object), orders: expect.any(Object) } },
       applications: { client: { kind: "react-client", root: "app" } },
       paths: { packages: "modules" },
@@ -117,13 +117,13 @@ describe("seed design API and CLI transport", () => {
   it("rejects stale or unsupported design versions before producing a project", () => {
     const design = designFixture();
     expect(() => createSeedProject({ ...design, catalogFingerprint: "stale" })).toThrow(/catalog\/templates changed/i);
-    expect(() => createSeedProject({ ...design, apiVersion: "repoatlas.seed-design/v99" })).toThrow(/seed-design\/v2/i);
+    expect(() => createSeedProject({ ...design, apiVersion: "monoatlas.seed-design/v99" })).toThrow(/seed-design\/v2/i);
   });
 
   it("accepts a complete historical v1 design through the compatibility adapter and emits v2", () => {
     const root = rootDirectory();
     const current = designFixture();
-    const historical = { ...current, apiVersion: "repoatlas.seed-design/v1",
+    const historical = { ...current, apiVersion: "monoatlas.seed-design/v1",
       architecture: projectOwnerArchitecture("react-client", current.architecture).architecture,
       featureNames: Object.keys(current.architecture.features), runtime: "react-vite" };
     const filename = path.join(root, "historical.json");
@@ -132,7 +132,7 @@ describe("seed design API and CLI transport", () => {
     const result = runCli(root, ["seed", "--design", "historical.json", "--dry-run", "--format=json", "--full"]);
 
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout).design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(JSON.parse(result.stdout).design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(fs.readdirSync(root)).toEqual(["historical.json"]);
   });
 

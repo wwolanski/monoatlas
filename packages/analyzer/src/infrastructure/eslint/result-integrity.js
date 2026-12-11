@@ -5,7 +5,7 @@ export function eslintSuppressionErrors(results, root) {
   return results.flatMap((file) => (file.suppressedMessages ?? []).map((message) => {
     const filename = path.relative(root, path.resolve(root, file.filePath)).split(path.sep).join("/");
     const line = Number.isInteger(message.line) ? `:${message.line}` : "";
-    return `ESLint suppressed ${message.ruleId ?? "an unknown rule"} at ${filename}${line}: ${message.message} Review the finding and its explicit configuration; use .repoatlas controls for registered rules. Native suppressions do not establish checked coverage.`;
+    return `ESLint suppressed ${message.ruleId ?? "an unknown rule"} at ${filename}${line}: ${message.message} Review the finding and its explicit configuration; use .monoatlas controls for registered rules. Native suppressions do not establish checked coverage.`;
   }));
 }
 

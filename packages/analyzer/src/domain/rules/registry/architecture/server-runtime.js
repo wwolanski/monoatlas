@@ -110,6 +110,6 @@ export const serverRuntimeMessages = Object.fromEntries(definitions.map(([
       ],
     },
     details: ["Static analysis observes source files and recognized declarations and calls in the owning Node application. The behavior of an adapter, task execution, message delivery and process shutdown require runtime tests."],
-    executors: [{ provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
+    executors: [{ provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
   })];
 }));

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-vitest-typed-eslint-context
+ * @scenario-id monoatlas-vitest-typed-eslint-context
  * @targets package:analyzer#responsibility:src/infrastructure/eslint
  * @scenario Vitest assertion DSL context narrows typed method and asymmetric matcher findings.
  * @flow A real TypeScript project and ESLint API apply the adapted typed rules to temporary fixtures.

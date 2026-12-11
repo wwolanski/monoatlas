@@ -7,14 +7,14 @@ import { minimatch } from "minimatch";
 import ts from "typescript";
 
 import { resolveClientTesting, resolvePackageTesting } from "#src/domain/architecture/client-testing.js";
-import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
+import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { requiredIntegrationDependencies } from "#src/infrastructure/repository/library-integration-manifests.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { declaredScaffoldNode } from "#src/infrastructure/repository/scaffold-observation.js";
 
-export const KNIP_NO_TSCONFIG = ".repoatlas/.repoatlas-no-tsconfig.json";
+export const KNIP_NO_TSCONFIG = ".monoatlas/.monoatlas-no-tsconfig.json";
 
 const ISSUE_GUIDANCE = Object.freeze({
   files: "Verify actual runtime and framework entrypoints. Remove the file if it has no intended consumer; retain it only with a real use or an accurately configured runtime entrypoint.",
@@ -342,9 +342,9 @@ export function normalizeKnipReport(
 
 export function runKnip({
   root = process.cwd(),
-  config = ".repoatlas/knip.json",
+  config = ".monoatlas/knip.json",
   directory = null,
-  project = DEFAULT_REPOATLAS_TSCONFIG,
+  project = DEFAULT_MONOATLAS_TSCONFIG,
   analysis,
   ruleControls = {},
   ignores = [],

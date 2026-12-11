@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { evaluateUiPolicyEffect, getUiPolicyEffectContext, getUiPolicyEffectProjection, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
-import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
 function reference(decisions = {}, extensions = {}) {
   return createReferenceArchitecture({ featureName: "orders", architecture: { decisions, extensions } });

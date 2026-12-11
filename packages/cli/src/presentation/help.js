@@ -3,7 +3,7 @@ import { helpGroups, outputTopic, testingTopics } from "#cli/presentation/help-t
 import { planRequestTopics } from "#cli/presentation/plan-requests.js";
 
 const helpOption = ["-h, --help", "Show help for this topic."];
-const outputHint = "Output options: repoatlas help output";
+const outputHint = "Output options: matlas help output";
 
 function rows(entries) {
   const width = Math.max(...entries.map(([label]) => label.length));
@@ -20,32 +20,32 @@ function optionRows(entries) {
 }
 
 function menu(path, entries) {
-  return rows(Object.entries(entries).map(([name, { summary }]) => [`repoatlas help ${path} ${name}`, summary]));
+  return rows(Object.entries(entries).map(([name, { summary }]) => [`matlas help ${path} ${name}`, summary]));
 }
 
 function rootHelp() {
   return [
-    "RepoAtlas — repository structure, architecture and code quality",
-    `Usage:\n${rows([["repoatlas check [options]", commandCatalog.check.summary]])}\n  repoatlas <command> [arguments] [options]`,
-    `More commands:\n${rows(Object.entries(helpGroups).map(([name, description]) => [`repoatlas help ${name}`, description]))}`,
-    ["Command help: repoatlas <command> --help", outputHint].join("\n"),
+    "MonoAtlas — repository structure, architecture and code quality",
+    `Usage:\n${rows([["matlas check [options]", commandCatalog.check.summary]])}\n  matlas <command> [arguments] [options]`,
+    `More commands:\n${rows(Object.entries(helpGroups).map(([name, description]) => [`matlas help ${name}`, description]))}`,
+    ["Command help: matlas <command> --help", outputHint].join("\n"),
   ];
 }
 
 function groupHelp(group) {
   const commands = Object.fromEntries(Object.entries(commandCatalog).filter(([, definition]) => definition.group === group));
   return [
-    `RepoAtlas — ${helpGroups[group]}`,
-    block("Usage", [`repoatlas help ${group} <command>`]),
+    `MonoAtlas — ${helpGroups[group]}`,
+    block("Usage", [`matlas help ${group} <command>`]),
     `Commands:\n${menu(group, commands)}`,
-    "Run commands directly with repoatlas <command>.",
-    ...(group === "setup" ? ["Repository configuration: .repoatlas/config.yaml"] : []),
+    "Run commands directly with matlas <command>.",
+    ...(group === "setup" ? ["Repository configuration: .monoatlas/config.yaml"] : []),
   ];
 }
 
 function outputHelp() {
   return [
-    `RepoAtlas — ${outputTopic.summary}`,
+    `MonoAtlas — ${outputTopic.summary}`,
     block("Usage", outputTopic.usage),
     `Options:\n${optionRows(presentationOptions)}`,
     block("Examples", outputTopic.examples),
@@ -59,20 +59,20 @@ async function planHelp(kind) {
   const requests = Array.isArray(examples) ? examples : await examples();
   const filename = `${kind}.request.json`;
   return [
-    `RepoAtlas plan — ${summary}`,
-    block("Usage", [`repoatlas plan ${filename} [--save PLAN.json]`]),
+    `MonoAtlas plan — ${summary}`,
+    block("Usage", [`matlas plan ${filename} [--save PLAN.json]`]),
     block("Request JSON", [
       `Save one object as ${filename} and adapt the IDs and paths to your repository.`,
       ...requests.flatMap((request) => ["", ...JSON.stringify({ kind, ...request }, null, 2).split("\n")]),
     ]),
     ...(notes.length ? [block("Notes", notes)] : []),
-    "Plan options and request kinds: repoatlas help plan",
+    "Plan options and request kinds: matlas help plan",
   ];
 }
 
 function testingHelp(operation) {
   const { summary, usage, flags, examples, notes } = testingTopics[operation];
-  const command = `repoatlas tests ${operation}`;
+  const command = `matlas tests ${operation}`;
   const options = Object.fromEntries([...flags, "--format"].map((flag) => [flag, commandCatalog.tests.options[flag]]));
   return [
     `${command} — ${summary}`,
@@ -94,7 +94,7 @@ async function commandHelp(command) {
   const topics = command === "tests" ? `Operations:\n${menu(command, testingTopics)}` :
     command === "plan" ? `Request kinds:\n${menu(command, planRequestTopics)}` : undefined;
   return [
-    `repoatlas ${command} — ${definition.summary}`,
+    `matlas ${command} — ${definition.summary}`,
     block("Usage", [commandUsage(command)]),
     ...(definition.arguments.length ? [`Arguments:\n${rows(definition.arguments.map(({ name, description }) => [name, description]))}`] : []),
     ...(topics ? [topics] : []),

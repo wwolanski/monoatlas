@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-module-specifier-resolver-cache
+ * @scenario-id monoatlas-analyzer-repository-module-specifier-resolver-cache
  * @targets package:analyzer
  * @scenario keeps entrypoint observations with their originating feature context
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -24,7 +24,7 @@ import { createResolverContext } from "#src/infrastructure/repository/resolver-c
 const temporaryRoots = [];
 
 function makeRepository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-resolver-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-resolver-"));
   temporaryRoots.push(root);
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
   return root;

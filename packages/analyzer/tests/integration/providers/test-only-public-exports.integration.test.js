@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-test-only-public-exports
+ * @scenario-id monoatlas-analyzer-providers-test-only-public-exports
  * @targets package:analyzer
  * @scenario sees a public entrypoint added after an unresolved import without resetting caches
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function createProject() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-test-api-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-test-api-"));
   roots.push(root);
   for (const directory of [
     "src/features/alpha",

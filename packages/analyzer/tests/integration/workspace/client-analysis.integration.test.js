@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-client-analysis
+ * @scenario-id monoatlas-analyzer-workspace-client-analysis
  * @targets package:analyzer
  * @scenario builds a private context from the selected canonical application
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn }));
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { projectWorkspaceClientConfig, runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
@@ -117,7 +117,7 @@ describe("workspace client owner context", () => {
   });
 
   it("uses the owning nonstandard TypeScript project for native style imports", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-style-alias-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-style-alias-"));
     roots.push(root);
     const repository = repositoryModelConfig({
       apps: [{ id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders"] }],
@@ -245,7 +245,7 @@ describe("workspace client owner context", () => {
   });
 
   it("fails type-locality when an owned source file is missing from the owner's project", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-type-coverage-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-type-coverage-"));
     roots.push(root);
     const repository = repositoryModelConfig({
       apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
@@ -289,7 +289,7 @@ describe("workspace client owner context", () => {
   });
 
   it("matches repository-relative TypeScript manifest globs for a nested application", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-manifest-glob-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-manifest-glob-"));
     roots.push(root);
     const repository = repositoryModelConfig({
       apps: [{ id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders"] }],
@@ -321,7 +321,7 @@ describe("workspace client owner context", () => {
   });
 
   it("reports React manifest diagnostics at repository paths for root and nested owners", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-platform-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-platform-"));
     roots.push(root);
     const repository = repositoryModelConfig({
       apps: [

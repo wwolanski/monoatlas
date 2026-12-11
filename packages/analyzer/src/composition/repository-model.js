@@ -60,7 +60,7 @@ export function previewRepositoryHttpRuntimeOptions(config, applicationId, propo
   const app = model.applications.find(({ id }) => id === applicationId);
   const http = app?.profile.id === "node-server" ? app.architecture.fastify : undefined;
   const field = `applications.${applicationId}.architecture.extensions.http.decisions`;
-  if (!http) return { apiVersion: "repoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target: null, issues: [{
+  if (!http) return { apiVersion: "monoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target: null, issues: [{
     field, code: "http-runtime-inactive", message: "Choose a server application with HTTP enabled.",
   }] };
 
@@ -73,14 +73,14 @@ export function previewRepositoryHttpRuntimeOptions(config, applicationId, propo
   const entry = app.root === "." ? http.entry.file : `${app.root}/${http.entry.file}`;
   const target = { owner: app.owner, entry, manifest: model.workspaces[app.workspaceId].manifest };
   if (Object.keys(internalProposed).length !== declaredOptions.length) return {
-    apiVersion: "repoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target, issues: [{
+    apiVersion: "monoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target, issues: [{
       field, code: "duplicate-http-decision", message: "Declare each HTTP decision once using its canonical ID.",
     }],
   };
-  if (issues.length) return { apiVersion: "repoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target, issues };
+  if (issues.length) return { apiVersion: "monoatlas.owner-http-runtime-preview/v1", version: 1, changes: [], ruleApplications: null, target, issues };
 
   const candidateModel = resolveRepositoryModel(candidate);
-  const optionRules = (sourceModel, owner) => ({ apiVersion: "repoatlas.rule-applications/v1",
+  const optionRules = (sourceModel, owner) => ({ apiVersion: "monoatlas.rule-applications/v1",
     applications: composeServerRuleApplications(sourceModel, owner).filter(({ ruleId }) => httpRuntimeOptionRuleIds.includes(ruleId)) });
   const after = candidateModel.applications.find(({ id }) => id === applicationId);
   const preview = previewHttpRuntimeOptions(http.options, internalProposed);
@@ -98,7 +98,7 @@ export function previewRepositoryHttpRuntimeOptions(config, applicationId, propo
     const suffix = parts.slice(keyIndex >= 0 ? keyIndex : 0).join(".");
     return { ...issue, field: `applications.${applicationId}.architecture.extensions.http.decisions.${suffix}` };
   });
-  return { ...preview, apiVersion: "repoatlas.owner-http-runtime-preview/v1", changes, issues: [...issues, ...optionIssues], target,
+  return { ...preview, apiVersion: "monoatlas.owner-http-runtime-preview/v1", changes, issues: [...issues, ...optionIssues], target,
     ruleApplications: compareRuleApplications(optionRules(model, app), optionRules(candidateModel, after)) };
 }
 
@@ -177,7 +177,7 @@ function serverOptions(app, location, ruleApplications, model) {
   const mechanisms = unit ? null : applicationMechanismOptions(app, model);
   const http = unit ? null : app.architecture.fastify;
   return {
-    apiVersion: "repoatlas.server-architecture-options/v1",
+    apiVersion: "monoatlas.server-architecture-options/v1",
     decisions: unit ? [{
       id: "ports-and-adapters",
       label: "Ports and adapters",
@@ -343,7 +343,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     } : null;
     const effects = app.server.effects.filter((effect) => effect.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
-    return { apiVersion: "repoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
+    return { apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
       ...location, path, role, boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection(node, [], [], [], []) : null,
       options: serverOptions(app, { ...serverLocation, role, path: boundary }, ruleApplications, inspectionReference),
@@ -398,7 +398,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     if (applicationNode) options = getArchitectureOptions(unitReference, applicationNode);
   }
   const policy = app?.policy ? getArchitecturePolicyInspection(app.policy, { path, coverage }) : null;
-  return { apiVersion: "repoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
+  return { apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
     context, options, policy,
     ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices) : ownerChoicesFor(app?.ownerChoices, location.unitId),

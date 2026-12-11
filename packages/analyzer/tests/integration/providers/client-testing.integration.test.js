@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-client-testing
+ * @scenario-id monoatlas-analyzer-providers-client-testing
  * @targets package:analyzer
  * @scenario accepts mirrored client tests, helpers, setup, and the separate E2E tree
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -25,7 +25,7 @@ function touch(root, relative, contents = "export {};") {
 }
 
 function createRoot({ completeTooling = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-client-testing-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-testing-"));
   roots.push(root);
   touch(root, "client/src/app/main.tsx");
   touch(root, "client/src/features/orders/orders.ts");
@@ -153,7 +153,7 @@ describe("atomic native client testing checks", () => {
   });
 
   it("checks package tests with their own node environment and package-local config", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-testing-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-testing-"));
     roots.push(root);
     touch(root, "packages/domain/src/index.js");
     touch(root, "packages/domain/tests/src/index.unit.test.js");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { fastifySeedRoutes } from "#src/domain/architecture/fastify-config.js";
 import { authorOwnerArchitecture, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
-import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createServerSeedDesign, createServerSeedProject, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 const fileAt = (project, path) => project.entries.find((entry) => entry.kind === "file" && entry.path === path);
 const contentAt = (project, path) => fileAt(project, path)?.content;
@@ -12,25 +12,25 @@ describe("server seed project renderer", () => {
     const design = createServerSeedDesign();
     const project = createServerSeedProject(design);
 
-    expect(project.apiVersion).toBe("repoatlas.seed-project/v1");
+    expect(project.apiVersion).toBe("monoatlas.seed-project/v1");
     expect(project.design).toEqual(design);
     expect(project.fingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(project.entries).toContainEqual(expect.objectContaining({ kind: "directory", path: "server", technical: true }));
     expect(project.entries.every((entry) => entry.technical && entry.reason?.message)).toBe(true);
-    expect(contentAt(project, ".repoatlas/AGENTS.md")).toContain("npm exec --no -- repoatlas check");
+    expect(contentAt(project, ".monoatlas/AGENTS.md")).toContain("npm exec --no -- matlas check");
     expect(contentAt(project, ".gitignore")).toContain("# Keep source ports and adapters in the CodeGraph index.\n!**/application/ports/out/\n!**/infrastructure/adapters/out/");
     const rootManifest = JSON.parse(contentAt(project, "package.json"));
     const serverManifest = JSON.parse(contentAt(project, "server/package.json"));
     const baseTsconfig = JSON.parse(contentAt(project, "server/tsconfig.json"));
     const buildTsconfig = JSON.parse(contentAt(project, "server/tsconfig.build.json"));
-    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    const config = JSON.parse(contentAt(project, ".monoatlas/config.yaml"));
     expect(config).not.toHaveProperty("configVersion");
     expect(config.catalogVersion).toBe(1);
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     expect(project.design.architecture.modules).toEqual({});
     expect(project.design.architecture).not.toHaveProperty("units");
     expect(config.applications.api).not.toHaveProperty("units");
-    expect(rootManifest.scripts.knip).toBe("knip --config .repoatlas/knip.json");
+    expect(rootManifest.scripts.knip).toBe("knip --config .monoatlas/knip.json");
     expect(rootManifest.devDependencies.knip).toBe("6.44.0");
     expect(rootManifest.engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(contentAt(project, "server/.node-version")).toBe("24.22.1\n");
@@ -88,7 +88,7 @@ describe("server seed project renderer", () => {
       body: false, query: false, success: [{ status: 200, contentType: "application/json" }], errors: [] });
     architecture.fastify = { ...fastify, routes: fastifySeedRoutes(routes) };
     const design = createServerSeedDesign({
-      apiVersion: "repoatlas.server-seed-design/v2",
+      apiVersion: "monoatlas.server-seed-design/v2",
       applicationId: base.applicationId,
       root: base.root,
       starters: base.starters,
@@ -102,7 +102,7 @@ describe("server seed project renderer", () => {
 
   it("keeps declared units registered when optional layer directories are disabled", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["orders"], starters: false }));
-    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    const config = JSON.parse(contentAt(project, ".monoatlas/config.yaml"));
     const unitFacade = "server/src/modules/orders/index.ts";
 
     expect(fileAt(project, unitFacade)).toBeDefined();
@@ -140,7 +140,7 @@ describe("server seed project renderer", () => {
       example: true,
       modules: { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } },
     }));
-    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    const config = JSON.parse(contentAt(project, ".monoatlas/config.yaml"));
     const module = config.applications.api.architecture.modules.orders;
 
     expect(module.extensions["ports-and-adapters"]).toBe(true);
@@ -160,7 +160,7 @@ describe("server seed project renderer", () => {
 
     expect(contentAt(project, "server/src/modules/stock-items/index.ts")).toBe("export {};\n");
     expect(contentAt(project, "server/src/modules/stock-items/register-http.ts")).toContain("export { default }");
-    expect(contentAt(project, ".repoatlas/config.yaml")).toContain('"stock-items": "src/modules/stock-items/register-http.ts"');
+    expect(contentAt(project, ".monoatlas/config.yaml")).toContain('"stock-items": "src/modules/stock-items/register-http.ts"');
   });
 
   it("renders the optional business example through a declared module and typed schemas", () => {
@@ -169,7 +169,7 @@ describe("server seed project renderer", () => {
       example: true,
       registration: "explicit",
     }));
-    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
+    const config = JSON.parse(contentAt(project, ".monoatlas/config.yaml"));
     const fastify = config.applications.api.architecture.extensions.http;
 
     expect(fastify.routes).toContainEqual(expect.objectContaining({
@@ -195,8 +195,8 @@ describe("server seed project renderer", () => {
   it("supports autoload without broadening dynamic discovery beyond declared plugins", () => {
     const project = createServerSeedProject(createServerSeedDesign({ units: ["billing"], registration: "autoload" }));
     const manifest = JSON.parse(contentAt(project, "server/package.json"));
-    const config = JSON.parse(contentAt(project, ".repoatlas/config.yaml"));
-    const knip = JSON.parse(contentAt(project, ".repoatlas/knip.json"));
+    const config = JSON.parse(contentAt(project, ".monoatlas/config.yaml"));
+    const knip = JSON.parse(contentAt(project, ".monoatlas/knip.json"));
     const fastify = config.applications.api.architecture.extensions.http;
 
     expect(manifest.dependencies["@fastify/autoload"]).toBe("6.5.1");

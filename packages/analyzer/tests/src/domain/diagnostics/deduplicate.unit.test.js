@@ -7,7 +7,7 @@ const finding = (ruleId, file, evidence) => ({ ruleId, location: { file }, evide
 describe("deduplicateDiagnostics", () => {
   it("deduplicates one public fact reported by multiple scanners while keeping distinct facts", () => {
     const source = finding("STRUCTURE-003", "src/shared/link", { path: "src/shared/link", kind: "symbolic-link" });
-    const duplicate = { ...source, provider: { id: "repoatlas", rule: "repository-symlink" } };
+    const duplicate = { ...source, provider: { id: "monoatlas", rule: "repository-symlink" } };
     const testLink = finding("STRUCTURE-003", "tests/shared/link", { path: "tests/shared/link", kind: "symbolic-link" });
     const otherRule = finding("TEST-007", "src/shared/link", { path: "src/shared/link", kind: "symbolic-link" });
 

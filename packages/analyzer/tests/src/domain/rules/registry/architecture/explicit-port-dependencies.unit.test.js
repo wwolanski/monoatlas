@@ -7,11 +7,11 @@ describe("BOUNDARY-039 explicit port dependencies", () => {
   it("publishes one fixed application-owned contract dependency requirement", () => {
     expectRegistryRule(explicitPortDependencies, {
       code: "BOUNDARY-039",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [expect.objectContaining({
-        provider: "repoatlas",
+        provider: "monoatlas",
         integration: "custom-eslint-rule",
         rule: "local/explicit-port-dependencies",
       })],

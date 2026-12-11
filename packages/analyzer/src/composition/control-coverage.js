@@ -42,7 +42,7 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
     for (const executor of definition.executors) {
       const extensionAvailable = executor.integration === "repository-check" && extension?.checks?.some((check) => check.name === executor.rule && check.ruleId === definition.code) ||
         executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>
-          rule.ruleId === definition.code && executor.rule === `repoatlas-custom/${name}` && typeof rule.rule?.create === "function");
+          rule.ruleId === definition.code && executor.rule === `monoatlas-custom/${name}` && typeof rule.rule?.create === "function");
       if (builtinAvailable(executor, builtinExecutors) || extensionAvailable) availableExecutors.push(executor);
       else unknownExecutors.push(executor);
       const operation = testingOperationExecutors.find((entry) => entry.provider === executor.provider &&

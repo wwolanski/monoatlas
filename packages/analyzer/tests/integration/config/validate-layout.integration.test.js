@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-validate-layout
+ * @scenario-id monoatlas-analyzer-config-validate-layout
  * @targets package:analyzer
  * @scenario accepts a declared root application and disabled optional tools
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-layout-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-layout-"));
   roots.push(root);
   return root;
 }
@@ -82,7 +82,7 @@ describe("repository layout validation", () => {
       tools: {
         eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
         typecheck: { enabled: true, projects: ["client/tsconfig.json"] },
-        knip: { enabled: true, config: ".repoatlas/knip.json", directory: null, project: ".repoatlas/tsconfig.json" },
+        knip: { enabled: true, config: ".monoatlas/knip.json", directory: null, project: ".monoatlas/tsconfig.json" },
         output: { format: "text" },
       },
     }), { command: "check" });

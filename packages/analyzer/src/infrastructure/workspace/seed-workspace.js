@@ -153,7 +153,7 @@ function planSeed(root, options, { createSeedDesign, createSeedProject }) {
   });
   const project = createSeedProject(design);
   const files = [], directories = [], unchanged = [], entries = [];
-  const initialized = [".repoatlas/config.yaml", ".repoatlas/sync-state.json"].some((name) => inspectTarget(rootPath, name));
+  const initialized = [".monoatlas/config.yaml", ".monoatlas/sync-state.json"].some((name) => inspectTarget(rootPath, name));
   for (const entry of project.entries) {
     const state = inspectTarget(rootPath, entry.path);
     if (entry.kind === "directory") {
@@ -198,7 +198,7 @@ export function seedWorkspace(root, options, operations) {
       throw error;
     }
   }
-  return { apiVersion: "repoatlas.seed/v2", dryRun, root: plan.root,
+  return { apiVersion: "monoatlas.seed/v2", dryRun, root: plan.root,
     files: plan.files, directories: plan.directories, unchanged: plan.unchanged,
     architecture: plan.project.architecture, design: plan.project.design,
     entries: plan.entries, projection: plan.project.entries, fingerprint: plan.project.fingerprint };

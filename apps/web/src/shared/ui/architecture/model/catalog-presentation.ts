@@ -1,4 +1,4 @@
-import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, type ArchitectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
 import { ArrowRightLeft, Braces, CalendarClock, CircleCheck, Database, FileCode2, FilePenLine, Filter, FolderTree, GitBranch, Globe, Group, Layers3, Link2, ListFilter, ListTodo, Network, Package, PackageCheck, PanelsTopLeft, Plug, PlugZap, Radio, RefreshCw, Router, Scale, ShoppingCart, Warehouse, Workflow, type LucideIcon } from "lucide-react";
 
 interface StructureRoleInfo { label: string; color: string; }

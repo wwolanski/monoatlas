@@ -6,8 +6,8 @@ import { isStructureIconName, structureIconName } from "@web/shared/ui/architect
 
 import type { StructureIconName, StructureIconOverrides, StructureIconTarget } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 
-const folderStorageKey = "repoatlas.structure.folder-icons.v1";
-const fileStorageKey = "repoatlas.structure.file-icons.v1";
+const folderStorageKey = "monoatlas.structure.folder-icons.v1";
+const fileStorageKey = "monoatlas.structure.file-icons.v1";
 
 function readOverrides<Key extends string>(
   storageKey: string,

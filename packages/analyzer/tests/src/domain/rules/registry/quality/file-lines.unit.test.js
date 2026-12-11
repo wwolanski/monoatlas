@@ -7,12 +7,12 @@ describe("QUALITY-001 fileLines", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(fileLines, {
       code: "QUALITY-001",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "heuristic",
       defaultSeverity: "warning",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "file-lines",
         },

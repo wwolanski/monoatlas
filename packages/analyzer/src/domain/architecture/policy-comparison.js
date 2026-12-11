@@ -114,7 +114,7 @@ export function comparePolicyEffects(before, after) {
             : `The resolved effect was ${status}.`,
       before: oldEffect, after: newEffect };
   });
-  return { apiVersion: "repoatlas.policy-comparison/v1",
+  return { apiVersion: "monoatlas.policy-comparison/v1",
     status: changes.every(({ status }) => status === "unchanged") ? "unchanged" : "changed",
     semanticChange: changes.some(({ semanticChange }) => semanticChange), changes,
     description: !changes.length ? "Neither contract has a policy profile; there are no resolved effects to compare."

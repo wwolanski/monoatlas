@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-repoatlas
+ * @scenario-id monoatlas-cli-monoatlas
  * @targets package:cli
  * @scenario documents the stable quality commands
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: documents the stable quality commands
  */
 
@@ -12,10 +12,10 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { loadConfig, readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { loadConfig, readRepositoryConfig } from "@monoatlas/analyzer/config";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
@@ -48,16 +48,16 @@ afterEach(() => {
   }
 });
 
-describe("repoatlas CLI", () => {
+describe("monoatlas CLI", () => {
   it.each([
-    ["verify", ["repoatlas help verify typecheck", "repoatlas help verify dead-code", "repoatlas help verify report"]],
-    ["explore", ["repoatlas help explore context", "repoatlas help explore options"]],
-    ["policy", ["repoatlas help policy rules", "repoatlas help policy inspect-rule"]],
-    ["setup", ["repoatlas help setup sync", ".repoatlas/config.yaml"]],
+    ["verify", ["matlas help verify typecheck", "matlas help verify dead-code", "matlas help verify report"]],
+    ["explore", ["matlas help explore context", "matlas help explore options"]],
+    ["policy", ["matlas help policy rules", "matlas help policy inspect-rule"]],
+    ["setup", ["matlas help setup sync", ".monoatlas/config.yaml"]],
   ])("documents the stable commands under %s help", async (topic, entries) => {
     const output = [];
     await expect(
-      runRepoAtlas({ argv: ["help", topic], write: (line) => output.push(line) }),
+      runMonoAtlas({ argv: ["help", topic], write: (line) => output.push(line) }),
     ).resolves.toMatchObject({ ok: true, command: "help" });
     for (const entry of entries) expect(output.join("\n")).toContain(entry);
     expect(output.join("\n")).not.toMatch(/^\s*--dry-run(?:\s|$)/m);
@@ -65,7 +65,7 @@ describe("repoatlas CLI", () => {
 
   it("inspects full rule metadata as versioned JSON or text on request", async () => {
     const jsonOutput = [];
-    const jsonResult = await runRepoAtlas({
+    const jsonResult = await runMonoAtlas({
       argv: ["inspect-rule", "IMPORT-002", "--full"],
       write: (line) => jsonOutput.push(line),
     });
@@ -73,7 +73,7 @@ describe("repoatlas CLI", () => {
 
     expect(jsonResult).toMatchObject({ ok: true, command: "inspect-rule" });
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v4",
+      apiVersion: "monoatlas.rule-inspection/v4",
       rule: { id: "IMPORT-002" },
       configuration: {
         path: "rules.IMPORT-002",
@@ -85,7 +85,7 @@ describe("repoatlas CLI", () => {
     ).toMatchObject({ type: "array", "x-defaultFrom": "paths.source" });
 
     const textOutput = [];
-    await runRepoAtlas({
+    await runMonoAtlas({
       argv: ["inspect-rule", "structure-001", "--format", "text", "--full"],
       write: (line) => textOutput.push(line),
     });
@@ -97,46 +97,46 @@ describe("repoatlas CLI", () => {
 
   it("rejects missing and unknown inspect-rule identifiers", async () => {
     await expect(
-      runRepoAtlas({ argv: ["inspect-rule"], write() {} }),
+      runMonoAtlas({ argv: ["inspect-rule"], write() {} }),
     ).rejects.toThrow(/inspect-rule <ID>/);
     await expect(
-      runRepoAtlas({ argv: ["inspect-rule", "UNKNOWN-999"], write() {} }),
-    ).rejects.toThrow(/^Unknown RepoAtlas rule ID "UNKNOWN-999"\. Run repoatlas rules --search <QUERY> to find matching IDs\. Use repoatlas inspect-rule --workspace <ID> for repository rules\.$/);
-    await expect(runRepoAtlas({
+      runMonoAtlas({ argv: ["inspect-rule", "UNKNOWN-999"], write() {} }),
+    ).rejects.toThrow(/^Unknown MonoAtlas rule ID "UNKNOWN-999"\. Run matlas rules --search <QUERY> to find matching IDs\. Use matlas inspect-rule --workspace <ID> for repository rules\.$/);
+    await expect(runMonoAtlas({
       argv: ["inspect-rule", "--workspace", "UNKNOWN-999", "--provider-rule", "no-console"], write() {},
-    })).rejects.toThrow(/Use repoatlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>/);
+    })).rejects.toThrow(/Use matlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>/);
   });
 
   it("inspects installed provider rules through an explicit upstream path", async () => {
     const output = [];
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       argv: ["inspect-rule", "--provider-rule", "@typescript-eslint/unbound-method"],
       write: (line) => output.push(line),
     });
     expect(result).toMatchObject({ ok: true, command: "inspect-rule" });
     expect(JSON.parse(output.join(""))).toMatchObject({
-      apiVersion: "repoatlas.provider-rule-inspection/v1",
+      apiVersion: "monoatlas.provider-rule-inspection/v1",
       rule: { id: "@typescript-eslint/unbound-method", description: expect.any(String) },
       provider: { id: "typescript-eslint", version: expect.any(String) },
       publicRuleIds: [],
       configuration: { controlsSupported: false },
     });
 
-    await expect(runRepoAtlas({
+    await expect(runMonoAtlas({
       argv: ["inspect-rule", "--provider-rule", "UNKNOWN-999"], write() {},
     })).rejects.toThrow(/Unknown ESLint provider rule/);
-    await expect(runRepoAtlas({
+    await expect(runMonoAtlas({
       argv: ["inspect-rule", "ARCH-029"], write() {},
-    })).rejects.toThrow(/Retired RepoAtlas rule ID/);
+    })).rejects.toThrow(/Retired MonoAtlas rule ID/);
   });
 
   it("discovers and explicitly inspects repository-owned rule metadata", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inspect-custom-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-inspect-custom-"));
     roots.push(root);
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    const extensionUrl = pathToFileURL(createRequire(import.meta.url).resolve("@repoatlas/analyzer/extension")).href;
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    const extensionUrl = pathToFileURL(createRequire(import.meta.url).resolve("@monoatlas/analyzer/extension")).href;
     fs.writeFileSync(
-      path.join(root, ".repoatlas/index.js"),
+      path.join(root, ".monoatlas/index.js"),
       `import { defineMessage, defineRepoExtension } from ${JSON.stringify(extensionUrl)};\n` +
         "export default defineRepoExtension({\n" +
         "  registry: { custom: { localRule: defineMessage({\n" +
@@ -150,7 +150,7 @@ describe("repoatlas CLI", () => {
     );
 
     const output = [];
-    await runRepoAtlas({
+    await runMonoAtlas({
       root,
       argv: ["rules", "--search", "custom-101", "--format", "json"],
       write: (line) => output.push(line),
@@ -161,18 +161,18 @@ describe("repoatlas CLI", () => {
       summary: "Repository-owned policy.",
     };
     expect(JSON.parse(output.join("")).rules).toEqual([discovered]);
-    await expect(runRepoAtlas({ root, argv: ["inspect-rule", discovered.id], write() {} }))
+    await expect(runMonoAtlas({ root, argv: ["inspect-rule", discovered.id], write() {} }))
       .rejects.toThrow(/inspect-rule --workspace <ID>/);
 
     const json = [];
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["inspect-rule", "--workspace", "custom-101", "--full"],
       write: (line) => json.push(line),
     });
     expect(JSON.parse(json[0])).toEqual(result.inspection);
     expect(result.inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v3",
+      apiVersion: "monoatlas.rule-inspection/v3",
       rule: {
         ...discovered,
         reason: "This repository-owned policy records a local requirement.",
@@ -185,16 +185,16 @@ describe("repoatlas CLI", () => {
     });
 
     const text = [];
-    await runRepoAtlas({ root, argv: ["inspect-rule", "--workspace=CUSTOM-101", "--format=text"], write: (line) => text.push(line) });
+    await runMonoAtlas({ root, argv: ["inspect-rule", "--workspace=CUSTOM-101", "--format=text"], write: (line) => text.push(line) });
     expect(text[0]).toContain("Configuration path: rules.CUSTOM-101");
     expect(text[0]).toContain(result.inspection.rule.fix);
-    await expect(runRepoAtlas({ root, argv: ["inspect-rule", "--workspace=IMPORT-002"], write() {} }))
-      .resolves.toMatchObject({ inspection: { apiVersion: "repoatlas.rule-inspection/v4", architecture: { ruleId: "IMPORT-002" } } });
+    await expect(runMonoAtlas({ root, argv: ["inspect-rule", "--workspace=IMPORT-002"], write() {} }))
+      .resolves.toMatchObject({ inspection: { apiVersion: "monoatlas.rule-inspection/v4", architecture: { ruleId: "IMPORT-002" } } });
   });
 
   it("prints a compact first page of rule IDs and summaries by default", async () => {
     const output = [];
-    await runRepoAtlas({
+    await runMonoAtlas({
       argv: ["rules"],
       write: (line) => output.push(line),
     });
@@ -204,20 +204,20 @@ describe("repoatlas CLI", () => {
     expect(lines.slice(0, -2)).toHaveLength(20);
     expect(lines.slice(0, -2).every((line) => /^[A-Z0-9-]+ — \S/.test(line))).toBe(true);
     expect(lines.at(-2)).toContain("--offset 20");
-    expect(lines.at(-1)).toContain("repoatlas inspect-rule <ID>");
-    expect(lines.at(-1)).toContain("repoatlas inspect-rule --workspace <ID>");
+    expect(lines.at(-1)).toContain("matlas inspect-rule <ID>");
+    expect(lines.at(-1)).toContain("matlas inspect-rule --workspace <ID>");
   });
 
   it("filters discovery before paging and returns a versioned compact JSON payload", async () => {
     const discover = async (...options) => {
       const output = [];
-      await runRepoAtlas({ argv: ["rules", "--format=json", ...options], write: (line) => output.push(line) });
+      await runMonoAtlas({ argv: ["rules", "--format=json", ...options], write: (line) => output.push(line) });
       return JSON.parse(output[0]);
     };
 
     const first = await discover("--search=tYpE-00", "--limit", "2");
     expect(first).toMatchObject({
-      apiVersion: "repoatlas.rule-discovery/v3",
+      apiVersion: "monoatlas.rule-discovery/v3",
       pagination: { total: expect.any(Number), offset: 0, limit: 2, nextOffset: 2 },
     });
     expect(first.rules.map(({ id }) => id)).toEqual(["TYPE-001", "TYPE-002"]);
@@ -249,29 +249,29 @@ describe("repoatlas CLI", () => {
     [["--search", "  "], /--search requires a value/],
     [["--limit=1", "--limit=2"], /--limit may only be specified once/],
   ])("rejects invalid discovery options %j", async (args, error) => {
-    await expect(runRepoAtlas({ argv: ["rules", ...args], write() {} })).rejects.toThrow(error);
+    await expect(runMonoAtlas({ argv: ["rules", ...args], write() {} })).rejects.toThrow(error);
   });
 
   it("keeps the discovery page bounded when full output is requested", async () => {
     const output = [];
-    await runRepoAtlas({ argv: ["rules", "--full", "--limit=3", "--format=json"], write: (line) => output.push(line) });
+    await runMonoAtlas({ argv: ["rules", "--full", "--limit=3", "--format=json"], write: (line) => output.push(line) });
     const discovery = JSON.parse(output[0]);
     expect(discovery.rules).toHaveLength(3);
     expect(discovery.pagination).toMatchObject({ offset: 0, limit: 3, nextOffset: 3 });
   });
 
-  it("initializes .repoatlas without overwriting files", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-"));
+  it("initializes .monoatlas without overwriting files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(configPath, "rules: {}\n");
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
     expect(fs.readFileSync(configPath, "utf8")).toBe("rules: {}\n");
   });
 
   it("proposes workspace adoption in JSON and text without requiring config or writing files", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-adoption-"));
     roots.push(root);
     const manifest = '{\n  "name": "existing-root",\n  "workspaces": ["apps/*"]\n}\n';
     fs.writeFileSync(path.join(root, "package.json"), manifest);
@@ -280,7 +280,7 @@ describe("repoatlas CLI", () => {
     const before = snapshot(root);
 
     const jsonOutput = [];
-    const jsonResult = await runRepoAtlas({
+    const jsonResult = await runMonoAtlas({
       root,
       argv: ["init", "--proposal", "--format", "json"],
       write: (line) => jsonOutput.push(line),
@@ -288,7 +288,7 @@ describe("repoatlas CLI", () => {
     const proposal = JSON.parse(jsonOutput.join(""));
     expect(jsonResult).toMatchObject({ ok: true, command: "init" });
     expect(proposal).toMatchObject({
-      apiVersion: "repoatlas.workspace-adoption-proposal/v1",
+      apiVersion: "monoatlas.workspace-adoption-proposal/v1",
       command: "init",
       ok: true,
       configCandidate: null,
@@ -297,14 +297,14 @@ describe("repoatlas CLI", () => {
     expect(snapshot(root)).toEqual(before);
 
     const textOutput = [];
-    await runRepoAtlas({ root, argv: ["init", "--proposal", "--format", "text"], write: (line) => textOutput.push(line) });
-    expect(textOutput.join("\n")).toContain("RepoAtlas workspace adoption proposal");
+    await runMonoAtlas({ root, argv: ["init", "--proposal", "--format", "text"], write: (line) => textOutput.push(line) });
+    expect(textOutput.join("\n")).toContain("MonoAtlas workspace adoption proposal");
     expect(textOutput.join("\n")).toContain("configuration candidate remains incomplete");
     expect(snapshot(root)).toEqual(before);
   });
 
   it("proposes a complete canonical config for an unambiguous root React application without writing it", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-react-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-adoption-react-"));
     roots.push(root);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       name: "root-react-app",
@@ -315,7 +315,7 @@ describe("repoatlas CLI", () => {
     const before = snapshot(root);
     const output = [];
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["init", "--proposal", "--format", "json", "--full"],
       write: (line) => output.push(line),
@@ -341,7 +341,7 @@ describe("repoatlas CLI", () => {
   });
 
   it("leaves root-app proposals incomplete when another package or system scope needs ownership", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-adoption-ambiguous-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-adoption-ambiguous-"));
     roots.push(root);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       name: "root-react-app",
@@ -353,7 +353,7 @@ describe("repoatlas CLI", () => {
     const before = snapshot(root);
     const output = [];
 
-    await runRepoAtlas({
+    await runMonoAtlas({
       root,
       argv: ["init", "--proposal", "--format", "json"],
       write: (line) => output.push(line),
@@ -366,7 +366,7 @@ describe("repoatlas CLI", () => {
   });
 
   it("keeps init on the canonical model and preserves existing configuration and manual files", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-init-model-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-init-model-"));
     roots.push(root);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       private: true,
@@ -374,28 +374,28 @@ describe("repoatlas CLI", () => {
     }));
     fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/features/orders/index.ts"), "export {};\n");
-    const initialized = await runRepoAtlas({ root, argv: ["init"], write() {} });
+    const initialized = await runMonoAtlas({ root, argv: ["init"], write() {} });
     expect(initialized.ok).toBe(true);
 
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const initialConfig = fs.readFileSync(configPath, "utf8");
     const extension = 'export default { name: "manual-extension" };\n';
     const notes = "Keep this repository-specific note.\n";
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), extension);
-    fs.writeFileSync(path.join(root, ".repoatlas/manual-notes.md"), notes);
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), extension);
+    fs.writeFileSync(path.join(root, ".monoatlas/manual-notes.md"), notes);
     const model = loadConfig(root).model;
     expect(model.applications).toHaveLength(1);
     expect(model.applications[0]).toMatchObject({ root: ".", units: [{ id: "orders" }] });
     expect(fs.readFileSync(configPath, "utf8")).not.toMatch(/configVersion|architecture:\n[ ]{2}profile/);
 
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
     expect(fs.readFileSync(configPath, "utf8")).toBe(initialConfig);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/index.js"), "utf8")).toBe(extension);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/manual-notes.md"), "utf8")).toBe(notes);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/index.js"), "utf8")).toBe(extension);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/manual-notes.md"), "utf8")).toBe(notes);
   });
 
   it("does not activate Vitest when init adopts a React application without test intent", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-init-testless-react-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-init-testless-react-"));
     roots.push(root);
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       private: true,
@@ -404,7 +404,7 @@ describe("repoatlas CLI", () => {
     fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/features/orders/index.js"), "export {};");
 
-    const initialized = await runRepoAtlas({ root, argv: ["init"], write() {} });
+    const initialized = await runMonoAtlas({ root, argv: ["init"], write() {} });
     expect(initialized.ok).toBe(true);
     const config = loadConfig(root);
     expect(config.model.applications).toHaveLength(1);
@@ -415,41 +415,41 @@ describe("repoatlas CLI", () => {
   });
 
   it("previews sync as JSON from a nested directory and then applies the same changes", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-sync-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-sync-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, ".git"));
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const original = fs.readFileSync(configPath, "utf8");
     fs.mkdirSync(path.join(root, "packages/new"), { recursive: true });
     fs.writeFileSync(path.join(root, "packages/new/tsconfig.json"), "{}");
     const output = [];
-    const preview = await runRepoAtlas({
+    const preview = await runMonoAtlas({
       root: path.join(root, "client"), argv: ["sync", "--dry-run", "--format=json"],
       write: (line) => output.push(line),
     });
     expect(preview).toMatchObject({ ok: true, command: "sync" });
     expect(JSON.parse(output.join(""))).toMatchObject({ command: "sync", root, dryRun: true });
     expect(fs.readFileSync(configPath, "utf8")).toBe(original);
-    const applied = await runRepoAtlas({ root, argv: ["sync"], write() {} });
+    const applied = await runMonoAtlas({ root, argv: ["sync"], write() {} });
     expect(applied.sync.changes).toEqual(preview.sync.changes);
     expect(loadConfig(root).tooling.paths.packages).toBe("packages");
     const repeated = [];
-    await runRepoAtlas({ root, argv: ["sync"], write: (line) => repeated.push(line) });
+    await runMonoAtlas({ root, argv: ["sync"], write: (line) => repeated.push(line) });
     expect(repeated.join("\n")).toContain("up to date");
   });
 
   it("rejects unknown sync options without initializing the repository", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-sync-invalid-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-sync-invalid-"));
     roots.push(root);
-    await expect(runRepoAtlas({ root, argv: ["sync", "--force"], write() {} }))
-      .rejects.toThrow(/Unknown repoatlas sync option/);
+    await expect(runMonoAtlas({ root, argv: ["sync", "--force"], write() {} }))
+      .rejects.toThrow(/Unknown matlas sync option/);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
   it("adds a missing frontend check script and preserves existing scripts", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-script-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-script-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     const manifestPath = path.join(root, "client/package.json");
@@ -463,28 +463,28 @@ describe("repoatlas CLI", () => {
     );
     fs.writeFileSync(path.join(root, "client/tsconfig.json"), "{}\n");
 
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     expect(manifest.scripts).toEqual({
       typecheck: "tsc --noEmit",
       build: "vite build",
-      check: "repoatlas check",
+      check: "matlas check",
     });
-    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/tsconfig.json"))).toBe(false);
     expect(
-      fs.existsSync(path.join(root, ".repoatlas/tsconfig.eslint.json")),
+      fs.existsSync(path.join(root, ".monoatlas/tsconfig.eslint.json")),
     ).toBe(true);
   });
 
   it("can leave package scripts untouched during init", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-no-script-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-no-script-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "src"));
     const manifestPath = path.join(root, "package.json");
     fs.writeFileSync(manifestPath, JSON.stringify({ name: "frontend" }));
 
-    await runRepoAtlas({
+    await runMonoAtlas({
       root,
       argv: ["init", "--no-install-scripts"],
       write() {},
@@ -496,13 +496,13 @@ describe("repoatlas CLI", () => {
   });
 
   it("initializes detected mirrored and external test roots end to end", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-tests-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-tests-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "src/features/canvas"), { recursive: true });
     fs.mkdirSync(path.join(root, "tests/unit/canvas"), { recursive: true });
     fs.mkdirSync(path.join(root, "e2e/specs"), { recursive: true });
 
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
 
     expect(loadConfig(root).tooling.testing.roots).toEqual([
       { path: "tests", ownership: "mirrored" },
@@ -512,31 +512,31 @@ describe("repoatlas CLI", () => {
   });
 
   it("initializes at the Git root when invoked from a nested directory", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-root-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-root-"));
     roots.push(root);
     const nested = path.join(root, "client");
     fs.mkdirSync(path.join(root, ".git"));
     fs.mkdirSync(nested);
 
-    await runRepoAtlas({ root: nested, argv: ["init"], write() {} });
+    await runMonoAtlas({ root: nested, argv: ["init"], write() {} });
 
-    expect(fs.existsSync(path.join(root, ".repoatlas/config.yaml"))).toBe(true);
-    expect(fs.existsSync(path.join(nested, ".repoatlas"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/config.yaml"))).toBe(true);
+    expect(fs.existsSync(path.join(nested, ".monoatlas"))).toBe(false);
   });
 
   it("explains how to fix a custom extension import that is unavailable from the root", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-link-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-link-"));
     roots.push(root);
     linkConsumerTypeScript(root);
-    await runRepoAtlas({ root, argv: ["init"], write() {} });
+    await runMonoAtlas({ root, argv: ["init"], write() {} });
     fs.writeFileSync(
-      path.join(root, ".repoatlas/index.js"),
-      'import { defineRepoExtension } from "@repoatlas/analyzer/extension";\n\n' +
+      path.join(root, ".monoatlas/index.js"),
+      'import { defineRepoExtension } from "@monoatlas/analyzer/extension";\n\n' +
         "export default defineRepoExtension({ name: 'custom' });\n",
     );
     const output = [];
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["check"],
       write: (line) => output.push(line),
@@ -545,21 +545,21 @@ describe("repoatlas CLI", () => {
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toMatchObject({
       stage: "configuration",
-      field: ".repoatlas/index.js",
+      field: ".monoatlas/index.js",
     });
     expect(output.join("\n")).toContain(
-      "npm install --save-dev @repoatlas/analyzer",
+      "npm install --save-dev @monoatlas/analyzer",
     );
     expect(output.join("\n")).toContain(root);
   });
 
   it("can run the generated extension from a monorepo root with a React client", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-monorepo-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-monorepo-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["repo"],
       write() {},
@@ -573,16 +573,16 @@ describe("repoatlas CLI", () => {
   });
 
   it("runs repository checks with typecheck disabled", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-js-repo-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-js-repo-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     const config = readRepositoryConfig(root).parsed;
     config.tooling.tools.typecheck.enabled = false;
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["repo"],
       write: (line) => output.push(line),
@@ -597,16 +597,16 @@ describe("repoatlas CLI", () => {
   });
 
   it("runs the configurable STRUCTURE-001 source-directory check", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-structure-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-structure-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = readRepositoryConfig(root).parsed;
     config.tooling.rules["STRUCTURE-001"] = { enabled: true, severity: null, options: { directory: "application/src" }, exceptions: [] };
     fs.writeFileSync(configPath, JSON.stringify(config));
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["repo"],
       write() {},
@@ -622,20 +622,20 @@ describe("repoatlas CLI", () => {
 
   it("rejects unknown commands instead of forwarding them to ESLint", async () => {
     await expect(
-      runRepoAtlas({ argv: ["unknown-command"], write() {} }),
-    ).rejects.toThrow("Unknown RepoAtlas command");
+      runMonoAtlas({ argv: ["unknown-command"], write() {} }),
+    ).rejects.toThrow("Unknown MonoAtlas command");
   });
 
   it("stops check with explicit layout errors before loading or running providers", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-layout-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-layout-"));
     roots.push(root);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     const config = readRepositoryConfig(root).parsed;
     config.workspaces.client.manifest = "client/missing-package.json";
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
-    const result = await runRepoAtlas({
+    const result = await runMonoAtlas({
       root,
       argv: ["check"],
       write: (line) => output.push(line),

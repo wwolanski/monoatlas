@@ -119,7 +119,7 @@ export function getArchitecturePolicyProjection(model, { effectId, policyId, own
   const nodes = projectionEntries(model, selected);
   const visible = new Set(model.nodes.map(({ path }) => path));
   return {
-    apiVersion: "repoatlas.policy-projection/v1",
+    apiVersion: "monoatlas.policy-projection/v1",
     status: model.status === "no-profile" ? "no-profile" : selected.some((effect) => effect.projection.support === "spatial") ? "ready" : "unsupported",
     subject: { ...(effectId ? { effectId } : { policyId }), ...(owner ? { owner } : {}) },
     effects: selected, nodes,
@@ -156,7 +156,7 @@ export function getArchitecturePolicyInspection(model, { path, kind = "unknown",
     coverage: coverage?.rules.find((entry) => entry.ruleId === ruleId) ?? null, execution: null,
   }));
   return {
-    apiVersion: "repoatlas.policy-inspection/v1", path,
+    apiVersion: "monoatlas.policy-inspection/v1", path,
     status: model.status === "no-profile" ? "no-profile" : match.node || effects.length || path === "." ? "available" : "unrecognized",
     effects, controls,
   };
@@ -167,7 +167,7 @@ export function explainArchitectureControl(model, { ruleId, ...options } = {}) {
   const inspection = getArchitecturePolicyInspection(model, options);
   const id = ruleId.trim().toUpperCase();
   const control = inspection.controls.find((entry) => entry.ruleId === id);
-  return { apiVersion: "repoatlas.control-explanation/v1", path: inspection.path, ruleId: id,
+  return { apiVersion: "monoatlas.control-explanation/v1", path: inspection.path, ruleId: id,
     status: control ? "available" : inspection.status === "no-profile" ? "no-profile" : "unsupported",
     effects: control?.effects ?? [], coverage: control?.coverage ?? options.coverage?.rules.find((entry) => entry.ruleId === id) ?? null,
     execution: null };

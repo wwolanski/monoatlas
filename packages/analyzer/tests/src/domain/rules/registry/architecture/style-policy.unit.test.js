@@ -36,7 +36,7 @@ describe("CSS ownership rule registry", () => {
         configuration: { architecture: { status: "declared", effects: [effectId] } },
         parametersSchema,
         executors: [{
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "style-policy",
           file: "src/infrastructure/repository/checks/styles.js",
@@ -49,7 +49,7 @@ describe("CSS ownership rule registry", () => {
     for (const ruleId of ["BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009", "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]) {
       const definition = Object.values(architectureMessages).find(({ code }) => code === ruleId);
       expect(definition.executors).toContainEqual(expect.objectContaining({
-        provider: "repoatlas",
+        provider: "monoatlas",
         integration: "native",
         rule: "style-policy",
       }));

@@ -29,6 +29,20 @@ typescript:
     - packages/cli/src/**/*.d.ts
     - packages/workspace-routes/src/**/*.ts
     - packages/workspace-routes/tests/**/*.ts
+    - apps/web/src/**/*.mts
+    - apps/web/src/**/*.cts
+    - apps/web/src/features/**/*.ts
+    - apps/web/src/features/**/*.tsx
+    - apps/web/src/features/**/*.mts
+    - apps/web/src/features/**/*.cts
+    - apps/web/tests/**/*.mts
+    - apps/web/tests/**/*.cts
+    - tests/**/*.ts
+    - tests/**/*.tsx
+    - tests/**/*.mts
+    - tests/**/*.cts
+    - apps/web/vite.config.ts
+    - apps/web/playwright.config.ts
   defaultProjectFiles: []
   projects: &typescript-projects
     - apps/web/tsconfig.json
@@ -37,18 +51,26 @@ typescript:
     - packages/analyzer/tsconfig.json
     - packages/cli/tsconfig.json
     - packages/workspace-routes/tsconfig.json
-  lintProject: .repoatlas/tsconfig.eslint.json
+  lintProject: .monoatlas/tsconfig.eslint.json
 typeLocality:
   ignoredPrefixes: []
 testing:
   packages: null
-  roots: []
+  roots:
+    [
+      { path: tests, ownership: mirrored },
+      { path: apps/web/tests, ownership: mirrored }
+    ]
   filePatterns:
     - "**/__tests__/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
     - "**/{test,tests}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
     - "**/*.{test,spec}.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"
   externalPatterns: []
-  supportPatterns: [ "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}" ]
+  supportPatterns:
+    [
+      "**/{fixtures,mocks,__mocks__,testing}/**/*.{cjs,cts,js,jsx,mjs,mts,ts,\
+        tsx}"
+    ]
 tools:
   eslint: { enabled: true, maxOldSpaceSizeMb: 1536 }
   typecheck:

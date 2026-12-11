@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-r10-typecheck-scope
+ * @scenario-id monoatlas-analyzer-analysis-r10-typecheck-scope
  * @targets package:analyzer
  * @scenario excludes ignored TypeScript files from uncovered scope but preserves explicit project membership
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -19,7 +19,7 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r10-ts-scope-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r10-ts-scope-"));
   roots.push(root);
   linkConsumerTypeScript(root);
   fs.mkdirSync(path.join(root, "pkg/src"), { recursive: true });

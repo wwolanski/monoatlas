@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-cs2-port-regressions
+ * @scenario-id monoatlas-analyzer-repository-cs2-port-regressions
  * @targets package:analyzer
  * @scenario observes ports and unresolved composition calls through a TypeScript alias distinct from tooling.alias
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -17,7 +17,7 @@ import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-ada
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-port-regressions-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cs2-port-regressions-"));
   roots.push(root);
   return root;
 }

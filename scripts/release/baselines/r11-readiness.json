@@ -1,5 +1,5 @@
 {
-  "schema": "repoatlas.r11-readiness/v1",
+  "schema": "monoatlas.r11-readiness/v1",
   "title": "R11 release-readiness evidence register",
   "sources": {
     "historicalReports": [
@@ -1503,7 +1503,7 @@
     },
     {
       "id": "S-113",
-      "title": "Oxlint type-aware i JS custom plugin na RepoAtlas rules.",
+      "title": "Oxlint type-aware i JS custom plugin na MonoAtlas rules.",
       "expected": [
         "P"
       ],
@@ -1516,7 +1516,7 @@
     },
     {
       "id": "S-114",
-      "title": "Biome native/types/plugins vs wymagania RepoAtlas.",
+      "title": "Biome native/types/plugins vs wymagania MonoAtlas.",
       "expected": [
         "U"
       ],
@@ -2466,7 +2466,7 @@
           "receipt": "docs/archive/vision/implementation/monorepo-r11/linux-node26.json",
           "sha256": "4497302b7f5598c49f0283f1e4233e8429a61ba208e648d0cc22d817b0f1ff0a",
           "assertion": "Linux smoke for supported Node 26: clean install, build/check and installed tarball consumer; full Linux integration is the Node 24 reference lane.",
-          "command": "node scripts/release/run-lane.mjs --output /home/vv/.cache/repoatlas-r11-verification-vhswsv5m/accepted-evidence/linux-node26.json",
+          "command": "node scripts/release/run-lane.mjs --output /home/vv/.cache/monoatlas-r11-verification-vhswsv5m/accepted-evidence/linux-node26.json",
           "exitCode": 0,
           "commit": "16b6dd40024750516dfc581bdc0299c43f021291",
           "inputFingerprint": "989066874fe6d7e67c8cd983ff661bd54115352cc98cd658e73b3685d5ebd739",

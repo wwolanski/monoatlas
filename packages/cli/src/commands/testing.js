@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { testingSystemConfigSchema } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
-import { formatDiagnostic } from "@repoatlas/analyzer/core";
+import { testingSystemConfigSchema } from "@monoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
+import { formatDiagnostic } from "@monoatlas/analyzer/core";
 
 import { createTestingExampleConfiguration, testingExamples } from "#cli/commands/testing-examples.js";
 import { testingInspectionOverview } from "#cli/presentation/discovery-overview.js";
@@ -31,7 +31,7 @@ const operationExitCode = (result = {}) => {
 export function parseTestingArguments(forwarded) {
   const [operation, ...args] = forwarded;
   if (!Object.hasOwn(operationOptions, operation)) {
-    throw new Error("Choose a testing operation. See repoatlas help tests.");
+    throw new Error("Choose a testing operation. See matlas help tests.");
   }
   const options = {};
   for (let index = 0; index < args.length; index += 1) {
@@ -44,22 +44,22 @@ export function parseTestingArguments(forwarded) {
     const [flag, inline] = argument.split(/=(.*)/s);
     const key = flag.slice(2);
     if (!["--suite", "--variant", "--gate", "--evidence", "--profile"].includes(flag)) {
-      throw new Error(`Unknown repoatlas tests ${operation} option: ${argument}`);
+      throw new Error(`Unknown matlas tests ${operation} option: ${argument}`);
     }
     if (Object.hasOwn(options, key)) throw new Error(`${flag} may only be specified once.`);
     const value = inline ?? args[++index];
     if (!value || value.startsWith("-")) throw new Error(`${flag} requires a value.`);
     options[key] = value;
   }
-  if (options.force && (operation !== "run" || !options.gate)) throw new Error("--force is only supported with repoatlas tests run --gate ID.");
+  if (options.force && (operation !== "run" || !options.gate)) throw new Error("--force is only supported with matlas tests run --gate ID.");
   for (const key of Object.keys(options)) {
-    if (!operationOptions[operation].includes(key)) throw new Error(`repoatlas tests ${operation} does not accept --${key}. See repoatlas help tests ${operation}.`);
+    if (!operationOptions[operation].includes(key)) throw new Error(`matlas tests ${operation} does not accept --${key}. See matlas help tests ${operation}.`);
   }
-  if (operation === "discover" && !options.suite) throw new Error("repoatlas tests discover requires --suite ID.");
-  if (operation === "run" && !options.suite && !options.gate) throw new Error("repoatlas tests run requires --suite ID or --gate ID.");
-  if (operation === "run" && options.suite && options.gate) throw new Error("repoatlas tests run accepts either --suite ID or --gate ID, not both.");
-  if (operation === "verify" && !options.gate) throw new Error("repoatlas tests verify requires --gate ID.");
-  if (operation === "import" && !options.evidence) throw new Error("repoatlas tests import requires --evidence FILE.");
+  if (operation === "discover" && !options.suite) throw new Error("matlas tests discover requires --suite ID.");
+  if (operation === "run" && !options.suite && !options.gate) throw new Error("matlas tests run requires --suite ID or --gate ID.");
+  if (operation === "run" && options.suite && options.gate) throw new Error("matlas tests run accepts either --suite ID or --gate ID, not both.");
+  if (operation === "verify" && !options.gate) throw new Error("matlas tests verify requires --gate ID.");
+  if (operation === "import" && !options.evidence) throw new Error("matlas tests import requires --evidence FILE.");
   if (operation === "example" && options.profile && !Object.hasOwn(testingExamples, options.profile)) {
     throw new Error(`Unknown testing example profile "${options.profile}". Choose: ${Object.keys(testingExamples).join(", ")}.`);
   }
@@ -133,7 +133,7 @@ function reasonText(entry) {
 }
 
 function formatTestingResult(operation, result, options, full) {
-  const lines = [`RepoAtlas tests ${operation}: ${result.status ?? (result.ok ? "passed" : "insufficient")}`];
+  const lines = [`MonoAtlas tests ${operation}: ${result.status ?? (result.ok ? "passed" : "insufficient")}`];
   const append = (entries, label, format, limit = 8) => {
     const visible = full ? entries : entries.slice(0, limit);
     for (const entry of visible) lines.push(format(entry));
@@ -149,7 +149,7 @@ function formatTestingResult(operation, result, options, full) {
   if (result.provenance?.trust) lines.push(`Evidence trust: ${result.provenance.trust}`);
   if (result.evidencePath) lines.push(`Stored evidence: ${result.evidencePath}`);
   if (operation === "import" && result.status === "configuration-error" && !result.errors?.length) {
-    lines.push("Expected a repoatlas.test-run/v1 evidence receipt.");
+    lines.push("Expected a monoatlas.test-run/v1 evidence receipt.");
   }
   const errors = [...(result.errors ?? []), ...runs.flatMap((run) => run.errors ?? [])];
   append(errors, "errors", (entry) => `ERROR ${entry.stage ?? entry.phase ?? "testing"}${entry.code ? ` ${entry.code}` : ""}: ${reasonText(entry)}`);
@@ -190,7 +190,7 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     else write(formatTestingResult(operation, value, options, full));
   };
   if (operation === "schema") {
-    const result = { apiVersion: "repoatlas.testing-schema/v1", configField: "testingSystem", schema: testingSystemConfigSchema };
+    const result = { apiVersion: "monoatlas.testing-schema/v1", configField: "testingSystem", schema: testingSystemConfigSchema };
     writeResult(result);
     return { ...result, command: "tests", operation, exitCode: 0, ok: true, diagnostics: [], errors: [] };
   }
@@ -198,13 +198,13 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     const selected = options.profile ? { [options.profile]: testingExamples[options.profile] } : testingExamples;
     const profiles = Object.fromEntries(await Promise.all(Object.entries(selected).map(async ([name, example]) =>
       [name, { description: example.description, configuration: await createTestingExampleConfiguration(example) }])));
-    const result = { apiVersion: "repoatlas.testing-example/v1", configField: "testingSystem", profiles,
+    const result = { apiVersion: "monoatlas.testing-example/v1", configField: "testingSystem", profiles,
       scenarioTargets: [
         { target: "repository", meaning: "Repository-wide target; repository targets cannot include #unit or #responsibility." },
         { target: "application:client", meaning: "Typed owner without optional unit/responsibility qualifiers." },
         { target: "package:analyzer#responsibility:src/commands", meaning: "Typed owner with an optional owner-relative responsibility." },
       ],
-      notes: ["Each profile contains a full canonical repository configuration that can be saved as .repoatlas/config.yaml or used as a template after repoatlas init.",
+      notes: ["Each profile contains a full canonical repository configuration that can be saved as .monoatlas/config.yaml or used as a template after matlas init.",
         "Keep tooling.testing present and complete for static testing discovery; tooling.testing is executor input, while testingSystem is the authoritative owner/suite model.",
         "Scenario targets accept repository by itself; #unit and #responsibility are not valid on repository. Typed application/package/technical owners may omit those qualifiers or add supported owner-relative qualifiers.",
         "These are reviewed examples, not implicit analysis defaults. Replace paths, commands, versions, and owner references with the consumer's explicit facts."] };
@@ -222,7 +222,7 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     if (details === lastProgress) return;
     lastProgress = details;
     lastProgressAt = performance.now();
-    stderr(`RepoAtlas tests run: ${details}`);
+    stderr(`MonoAtlas tests run: ${details}`);
   };
   const isRun = operation === "run";
   if (isRun) onProgress({ phase: "starting", gateId: options.gate, suiteId: options.suite });
@@ -233,21 +233,21 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     config = loaded.parsed;
     if (!config) throw new Error("The complete repository configuration could not be loaded.");
   } catch (error) {
-    const result = { apiVersion: "repoatlas.test-operation/v1", command: "tests", operation, status: "configuration-error",
+    const result = { apiVersion: "monoatlas.test-operation/v1", command: "tests", operation, status: "configuration-error",
       ok: false, errors: [{ stage: "configuration", code: error.code ?? "CONFIGURATION_ERROR", message: error.message }] };
     writeResult(result);
     return { ...result, exitCode: 2, diagnostics: [] };
   }
 
   try {
-    const testingApi = api ?? await import("@repoatlas/analyzer/testing");
+    const testingApi = api ?? await import("@monoatlas/analyzer/testing");
     const apiName = { inspect: "inspectTestingSystem", discover: "discoverTestingSystem", run: "runTestingSystem",
       verify: "verifyTestingEvidence", import: "importTestingEvidence" }[operation];
     const invoke = testingApi[apiName] ?? testingApi[operation];
-    if (typeof invoke !== "function") throw new Error(`Testing operation "${operation}" is unavailable in this RepoAtlas installation.`);
+    if (typeof invoke !== "function") throw new Error(`Testing operation "${operation}" is unavailable in this MonoAtlas installation.`);
     const evidence = options.evidence ? loadEvidence(repositoryRoot, options.evidence) : undefined;
     const heartbeat = isRun ? setInterval(() => {
-      if (performance.now() - lastProgressAt >= 5000) stderr(`RepoAtlas tests run: still running (${lastProgress})`);
+      if (performance.now() - lastProgressAt >= 5000) stderr(`MonoAtlas tests run: still running (${lastProgress})`);
     }, 5000) : null;
     heartbeat?.unref?.();
     let result;
@@ -266,13 +266,13 @@ export async function runTestingCommand({ repositoryRoot, forwarded, format = "j
     } finally {
       if (heartbeat) clearInterval(heartbeat);
     }
-    const normalized = { apiVersion: "repoatlas.test-operation/v1", command: "tests", operation, ...result };
+    const normalized = { apiVersion: "monoatlas.test-operation/v1", command: "tests", operation, ...result };
     const exitCode = operationExitCode(normalized);
     writeResult(normalized);
     return { ...normalized, exitCode, ok: exitCode === 0, diagnostics: normalized.diagnostics ?? [], errors: normalized.errors ?? [] };
   } catch (error) {
     const configError = error.stage === "configuration" || error.code?.includes("CONFIG");
-    const result = { apiVersion: "repoatlas.test-operation/v1", command: "tests", operation,
+    const result = { apiVersion: "monoatlas.test-operation/v1", command: "tests", operation,
       status: configError ? "configuration-error" : "execution-error", ok: false,
       errors: [{ stage: configError ? "configuration" : "execution", code: error.code ?? "TEST_OPERATION_ERROR", message: error.message }] };
     writeResult(result);

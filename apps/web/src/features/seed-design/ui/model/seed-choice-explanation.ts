@@ -1,8 +1,8 @@
-import { architectureDecisionCatalog as catalog, libraryIntegrationCatalog, seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, libraryIntegrationCatalog, seedRuntimeCatalog } from "@monoatlas/analyzer/architecture";
 
 import { choiceLocation, decisionExplanationNode, extensionRelationships } from "@web/shared/ui/architecture/model/choice-explanation.js";
 
-import type { ArchitectureReferenceNode, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 import type { ChoiceExplanation, ChoiceRelationship, ExplanationNode } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
 
 

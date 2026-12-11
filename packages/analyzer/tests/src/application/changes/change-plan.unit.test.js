@@ -10,14 +10,14 @@ import {
   saveRepositoryChangePlan,
   seedWorkspace,
   validateRepositoryChangePlan,
-} from "@repoatlas/analyzer/workspace";
+} from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 const simple = { presets: { "backend-integration": { preset: "simple", version: 1 } } };
 
 function rootWithOrders() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-change-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-change-plan-"));
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",
@@ -44,7 +44,7 @@ function write(root, relative, contents) {
 }
 
 function editConfig(root, edit) {
-  const file = path.join(root, ".repoatlas/config.yaml");
+  const file = path.join(root, ".monoatlas/config.yaml");
   const config = parse(fs.readFileSync(file, "utf8"));
   edit(config);
   fs.writeFileSync(file, stringify(config));
@@ -58,7 +58,7 @@ afterEach(() => {
 describe("repository change planning public API", () => {
   it("plans without writes or extension execution and is independent of request key order", () => {
     const root = rootWithOrders();
-    write(root, ".repoatlas/index.js", 'throw new Error("Planning must never execute this extension");\n');
+    write(root, ".monoatlas/index.js", 'throw new Error("Planning must never execute this extension");\n');
     const before = new Map();
     function snapshot(dir = root) {
       for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -121,7 +121,7 @@ describe("repository change planning public API", () => {
     const root = rootWithOrders();
     const change = { kind: "add-feature", scope: appScope, feature: "returns" };
     const plan = planRepositoryChange({ root, change });
-    const configFile = path.join(root, ".repoatlas/config.yaml");
+    const configFile = path.join(root, ".monoatlas/config.yaml");
     const parsed = parse(fs.readFileSync(configFile, "utf8"));
     fs.writeFileSync(configFile, stringify(Object.fromEntries(Object.entries(parsed).reverse())));
     expect(planRepositoryChange({ root, change })).toEqual(plan);
@@ -341,21 +341,21 @@ describe("repository change planning public API", () => {
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
     expect(validateRepositoryChangePlan({ root, plan: { ...plan, status: "tampered" } }).issues)
       .toContainEqual(expect.objectContaining({ code: "plan-modified" }));
-    expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "repoatlas.change-plan/v0" } }).issues)
+    expect(validateRepositoryChangePlan({ root, plan: { ...plan, apiVersion: "monoatlas.change-plan/v0" } }).issues)
       .toContainEqual(expect.objectContaining({ code: "unsupported-plan-version" }));
   });
 
   it("saves only to a new in-repository path and rejects overwrite, outside paths, and symlinks", () => {
     const root = rootWithOrders();
-    fs.mkdirSync(path.join(root, ".repoatlas/plans"));
-    const external = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-change-plan-external-"));
+    fs.mkdirSync(path.join(root, ".monoatlas/plans"));
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-change-plan-external-"));
     roots.push(external);
     fs.symlinkSync(external, path.join(root, "linked"), "dir");
     const plan = planRepositoryChange({ root, change: { kind: "add-feature", scope: appScope, feature: "returns" } });
-    expect(saveRepositoryChangePlan({ root, plan, target: ".repoatlas/plans/returns.json" }))
-      .toMatchObject({ path: ".repoatlas/plans/returns.json", id: plan.id });
-    expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/plans/returns.json"), "utf8"))).toEqual(plan);
-    expect(() => saveRepositoryChangePlan({ root, plan, target: ".repoatlas/plans/returns.json" })).toThrow(/already exists/);
+    expect(saveRepositoryChangePlan({ root, plan, target: ".monoatlas/plans/returns.json" }))
+      .toMatchObject({ path: ".monoatlas/plans/returns.json", id: plan.id });
+    expect(JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/plans/returns.json"), "utf8"))).toEqual(plan);
+    expect(() => saveRepositoryChangePlan({ root, plan, target: ".monoatlas/plans/returns.json" })).toThrow(/already exists/);
     expect(() => saveRepositoryChangePlan({ root, plan, target: "../outside.json" })).toThrow();
     expect(() => saveRepositoryChangePlan({ root, plan, target: "linked/plan.json" })).toThrow(/symbolic link/);
     expect(fs.existsSync(path.join(external, "plan.json"))).toBe(false);

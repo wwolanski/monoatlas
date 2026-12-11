@@ -17,11 +17,11 @@ function command(root, args) {
 }
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-git-scope-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-git-scope-"));
   roots.push(root);
   command(root, ["init", "--quiet"]);
-  command(root, ["config", "user.email", "repoatlas@example.test"]);
-  command(root, ["config", "user.name", "RepoAtlas tests"]);
+  command(root, ["config", "user.email", "monoatlas@example.test"]);
+  command(root, ["config", "user.name", "MonoAtlas tests"]);
   fs.writeFileSync(path.join(root, ".gitignore"), "ignored.txt\n");
   fs.writeFileSync(path.join(root, "retained.txt"), "retained\n");
   fs.writeFileSync(path.join(root, "renamed.txt"), "rename me\n");

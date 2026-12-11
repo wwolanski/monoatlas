@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analysis-selected-scope-owner-model
+ * @scenario-id monoatlas-analysis-selected-scope-owner-model
  * @targets package:analyzer
  * @scenario Selected analysis executes only requested owners while shared declarations keep resolving the complete repository model.
  * @flow Configure application, server, and package owners with a complete testing system → select each owner through the public API → inspect execution and errors.
@@ -11,14 +11,14 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selected-owner-model-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-selected-owner-model-"));
   roots.push(root);
   return root;
 }
@@ -77,7 +77,7 @@ describe("public selected analysis owner model", () => {
     config.tooling.typescript.lintProject = "tsconfig.json";
     config.tooling.tools.typecheck.projects = ["tsconfig.json"];
     config.testingSystem = {
-      apiVersion: "repoatlas.testing-system/v1",
+      apiVersion: "monoatlas.testing-system/v1",
       convention: "owner-mirror/v1",
       owners: [managedOwner("application:storefront"), managedOwner("application:api"), managedOwner("package:contracts")],
       suites: [nodeSuite("client-unit", "application:storefront", "apps/storefront"),
@@ -99,7 +99,7 @@ describe("public selected analysis owner model", () => {
     write(root, "apps/storefront/src/main.js", "export const storefront = true;\n");
     write(root, "services/api/src/main.js", "export const api = true;\n");
     write(root, "packages/contracts/src/index.js", "export const contract = true;\n");
-    write(root, ".repoatlas/config.yaml", JSON.stringify(config));
+    write(root, ".monoatlas/config.yaml", JSON.stringify(config));
 
     for (const selectedOwner of ["contracts", "server", "client"]) {
       const result = await analyzeRepository({ root, command: "repo", scope: { mode: "selected", owners: [selectedOwner] } });

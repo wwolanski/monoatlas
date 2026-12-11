@@ -18,7 +18,7 @@ function fixture({ fallback = false, optimized = true } = {}) {
   const makeSuite = (id, variants) => ({ id, owner: "repository", runner: "node-test", runnerVersion: "24",
     files: { include: [`tests/${id}/*.test.js`], exclude: [] }, variants,
     requiredCapabilities: capabilities, retryPolicy: { retries: 1 }, coverage: { mode: "none" } });
-  const system = { apiVersion: "repoatlas.testing-system/v1", owners: [{ owner: "repository", management: "managed" }],
+  const system = { apiVersion: "monoatlas.testing-system/v1", owners: [{ owner: "repository", management: "managed" }],
     suites: [makeSuite("alpha", [{ id: "linux", required: true, shards: ["1/2", "2/2"] }, { id: "windows", required: true, shards: [] }]),
       makeSuite("beta", [{ id: "default", required: true, shards: [] }])],
     gates: [{ id: "full", scopeOwners: ["repository"], requiredSuites: [{ suite: "alpha", variants: ["linux", "windows"] },
@@ -61,7 +61,7 @@ function fixture({ fallback = false, optimized = true } = {}) {
       const suiteFiles = files.filter((file) => file.path.startsWith(`tests/${suite.id}/`));
       const selectedFiles = (variant.shards.length ? [suiteFiles[variant.shard === "1/2" ? 0 : 1]] : suiteFiles).map((file) => file.path);
       const cases = selectedFiles.map((file) => ({ id: `${suite.id}:${variant.id}:${file}`, file: path.join(root, file) }));
-      const run = { apiVersion: "repoatlas.test-run/v1", runId: `run-${state.runnerCalls.length}`,
+      const run = { apiVersion: "monoatlas.test-run/v1", runId: `run-${state.runnerCalls.length}`,
         runner: { id: suite.runner, version: suite.runnerVersion }, scope: { suiteId: suite.id, variantId: variant.id, shard: variant.shard },
         fingerprint: expectedFingerprint, observedFingerprint: expectedFingerprint, inputsUnchanged: true,
         discovery: { level: "cases", expectedFiles: selectedFiles.map((file) => path.join(root, file)),

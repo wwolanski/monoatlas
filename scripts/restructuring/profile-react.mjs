@@ -81,16 +81,16 @@ function treeDigest(root) {
 }
 
 const root = path.resolve(process.argv[2] ?? "");
-if (!process.argv[2] || !fs.existsSync(path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js"))) {
-  throw new Error("Pass the root of a React consumer with independently installed @repoatlas/cli and @repoatlas/analyzer packages.");
+if (!process.argv[2] || !fs.existsSync(path.join(root, "node_modules/@monoatlas/cli/bin/matlas.js"))) {
+  throw new Error("Pass the root of a React consumer with independently installed @monoatlas/cli and @monoatlas/analyzer packages.");
 }
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-m6-profile-"));
-const cli = path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-m6-profile-"));
+const cli = path.join(root, "node_modules/@monoatlas/cli/bin/matlas.js");
 try {
   const scenarios = [
     { name: "packed-react-check", args: [cli, "check", "--format", "json", "--full"] },
-    { name: "analyzer-eslint-import", args: ["--input-type=module", "-e", "await import('@repoatlas/analyzer/eslint')"] },
-    { name: "analyzer-eslint-config-import", args: ["--input-type=module", "-e", "await import('@repoatlas/analyzer/eslint/config')"] },
+    { name: "analyzer-eslint-import", args: ["--input-type=module", "-e", "await import('@monoatlas/analyzer/eslint')"] },
+    { name: "analyzer-eslint-config-import", args: ["--input-type=module", "-e", "await import('@monoatlas/analyzer/eslint/config')"] },
   ];
   const scenarioData = [];
   for (const scenario of scenarios) {
@@ -99,7 +99,7 @@ try {
     const nodeOptions = [process.env.NODE_OPTIONS, `--import=${pathToFileURL(instrumentation).href}`,
       "--cpu-prof", `--cpu-prof-dir=${profileDirectory}`].filter(Boolean).join(" ");
     const stdout = run(process.execPath, scenario.args, root,
-      { ...process.env, NODE_OPTIONS: nodeOptions, REPOATLAS_PROFILE_DIR: profileDirectory, CI: "1", NO_COLOR: "1" });
+      { ...process.env, NODE_OPTIONS: nodeOptions, MONOATLAS_PROFILE_DIR: profileDirectory, CI: "1", NO_COLOR: "1" });
     if (scenario.name === "packed-react-check") {
       const report = JSON.parse(stdout);
       assert.deepEqual(report.errors, [], "Profiled packed React check returned errors");
@@ -116,7 +116,7 @@ try {
       });
   }
   const result = {
-    apiVersion: "repoatlas.m6-performance-profile/v1",
+    apiVersion: "monoatlas.m6-performance-profile/v1",
     sourceRevision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim(),
     node: process.version,
     platform: process.platform,
@@ -138,6 +138,6 @@ try {
     console.log(`Wrote profile evidence to ${path.relative(repository, destination)}.`);
   } else console.log(JSON.stringify(result, null, 2));
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1") console.log(`Raw profile artifacts retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1") console.log(`Raw profile artifacts retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

@@ -102,7 +102,7 @@ function collectFacts({ root, settings, references, files, sources, resolveTypeS
     !contractFileSet || contractFileSet.has(path.resolve(collector.root, symbol.file)));
   const contracts = contractFileSet ? { inboundContracts, publicSignatures: collectPublicPortSignatures(collector) } : null;
   return {
-    apiVersion: "repoatlas.ports-and-adapters/v1",
+    apiVersion: "monoatlas.ports-and-adapters/v1",
     status: collector.unknown.length > 0 ? "unknown" : "observed",
     symbols: [...collector.symbols.values()].sort((left, right) => left.id.localeCompare(right.id)),
     relations: collector.relations.sort((left, right) =>

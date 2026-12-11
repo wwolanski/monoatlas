@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-no-internal-reexports
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-no-internal-reexports
  * @targets package:analyzer
  * @scenario maps conditional and subpath dist exports through tsconfig.build.json
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -78,7 +78,7 @@ afterEach(() => {
 });
 
 function createPackageRoot(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-api-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-api-"));
   temporaryRoots.push(root);
   for (const [relativePath, contents] of Object.entries(files)) {
     const filePath = path.join(root, relativePath);

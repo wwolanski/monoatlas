@@ -7,12 +7,12 @@ describe("API-004 publicApiExportAlias", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(publicApiExportAlias, {
       code: "API-004",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-public-api-export-alias",
           file: "src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js",

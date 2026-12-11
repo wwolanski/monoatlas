@@ -1,7 +1,7 @@
 import { parseArguments } from "#cli/arguments.js";
 import { printHelp } from "#cli/presentation/help.js";
 
-export async function runRepoAtlas({
+export async function runMonoAtlas({
   root = process.cwd(),
   argv = [],
   write = (message) => console.log(message),
@@ -28,7 +28,7 @@ async function executeCommand({ command, format: requestedFormat, detailed, outp
     const { runReportCommand } = await import("#cli/commands/report.js");
     return runReportCommand({ root, forwarded, full: output.full, write });
   }
-  const { resolveRepositoryRoot } = await import("@repoatlas/analyzer/workspace");
+  const { resolveRepositoryRoot } = await import("@monoatlas/analyzer/workspace");
   const repositoryRoot = resolveRepositoryRoot(root);
   if (command === "context") {
     const { runContextCommand } = await import("#cli/commands/context.js");

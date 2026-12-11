@@ -11,12 +11,12 @@ import {
   getArchitectureSeedPlan,
   getSeedCatalogFingerprint,
   resolveArchitecturePolicyModel,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
-const featureSizes = (process.env.REPOATLAS_BENCH_FEATURE_SIZES ?? "10,20,40").split(",").map(Number);
-const sampleCount = Number(process.env.REPOATLAS_BENCH_SAMPLES ?? 5);
-const warmupCount = Number(process.env.REPOATLAS_BENCH_WARMUPS ?? 1);
-const outputDirectory = process.env.REPOATLAS_BENCH_OUTPUT ?? "docs/vision/implementation/evidence/policy-projection-m6";
+const featureSizes = (process.env.MONOATLAS_BENCH_FEATURE_SIZES ?? "10,20,40").split(",").map(Number);
+const sampleCount = Number(process.env.MONOATLAS_BENCH_SAMPLES ?? 5);
+const warmupCount = Number(process.env.MONOATLAS_BENCH_WARMUPS ?? 1);
+const outputDirectory = process.env.MONOATLAS_BENCH_OUTPUT ?? "docs/vision/implementation/evidence/policy-projection-m6";
 const targetFeature = "feature-000";
 const targetEffect = "ui-hook-local-state";
 const expectedCatalogFingerprint = "226148c0be0d2713aafa3dfb21802172022ff265efb69a519db9a8b0d6feb82b";
@@ -25,10 +25,10 @@ const productionSourceChanges = execFileSync("git", ["status", "--porcelain", "-
   { encoding: "utf8" }).trim().split("\n").filter(Boolean);
 
 if (!featureSizes.length || featureSizes.some((size) => !Number.isInteger(size) || size < 2)) {
-  throw new TypeError("REPOATLAS_BENCH_FEATURE_SIZES must be comma-separated integers >= 2.");
+  throw new TypeError("MONOATLAS_BENCH_FEATURE_SIZES must be comma-separated integers >= 2.");
 }
-if (!Number.isInteger(sampleCount) || sampleCount < 1) throw new TypeError("REPOATLAS_BENCH_SAMPLES must be an integer >= 1.");
-if (!Number.isInteger(warmupCount) || warmupCount < 0) throw new TypeError("REPOATLAS_BENCH_WARMUPS must be a non-negative integer.");
+if (!Number.isInteger(sampleCount) || sampleCount < 1) throw new TypeError("MONOATLAS_BENCH_SAMPLES must be an integer >= 1.");
+if (!Number.isInteger(warmupCount) || warmupCount < 0) throw new TypeError("MONOATLAS_BENCH_WARMUPS must be a non-negative integer.");
 
 const buildReferences = (size, changed) => Array.from({ length: size }, (_, index) => {
   const featureName = `feature-${String(index).padStart(3, "0")}`;
@@ -128,7 +128,7 @@ const afterPlanJson = JSON.stringify(planAfter);
 assert.equal(afterPlanJson, beforePlanJson, "the local-state policy choice must not change seed entries");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const scaleEvidence = {
-  apiVersion: "repoatlas.policy-projection-benchmark/v1",
+  apiVersion: "monoatlas.policy-projection-benchmark/v1",
   generatedAt: new Date().toISOString(),
   revision: sourceRevision,
   productionComparison: {
@@ -170,7 +170,7 @@ const scaleEvidence = {
 };
 
 const materializationEvidence = {
-  apiVersion: "repoatlas.policy-projection-materialization/v1",
+  apiVersion: "monoatlas.policy-projection-materialization/v1",
   generatedAt: scaleEvidence.generatedAt,
   revision: scaleEvidence.revision,
   catalogFingerprint: fingerprint,

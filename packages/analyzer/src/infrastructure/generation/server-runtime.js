@@ -21,12 +21,12 @@ function rootManifest(design, packageName, architecture) {
   const scripts = Object.fromEntries(["build", "dev", "start", "test", "typecheck"].map((name) => [name, script(name)]));
   if (architecture.fastify?.options.openapiExport) scripts["openapi:export"] = `npm run build --workspace ${packageName}`;
   return {
-    name: `repoatlas-${design.applicationId}-workspace`,
+    name: `monoatlas-${design.applicationId}-workspace`,
     version: "1.0.0",
     private: true,
     type: "module",
     workspaces: [design.root],
-    scripts: { ...scripts, knip: "knip --config .repoatlas/knip.json" },
+    scripts: { ...scripts, knip: "knip --config .monoatlas/knip.json" },
     devDependencies: { ...runtimeCatalog.rootDevDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER },
     engines: { node: runtimeCatalog.node.engines },
   };
@@ -83,7 +83,7 @@ function serverConfig(design, architecture, dependencies) {
     tools: {
       eslint: { enabled: false },
       typecheck: { enabled: true, projects: [paths.tsconfig] },
-      knip: { enabled: true, config: ".repoatlas/knip.json", project: paths.tsconfig },
+      knip: { enabled: true, config: ".monoatlas/knip.json", project: paths.tsconfig },
     },
   });
   const config = materializeRepositoryConfig({
@@ -584,10 +584,10 @@ ${standardExport ? "export " : ""}function buildApp(options: AppOptions = {}): F
     error: "Not Found",
     message: "Route not found.",
   }));
-  // repoatlas:managed-http-options:v1
+  // monoatlas:managed-http-options:v1
 ${options.setup.join("\n")}
 ${options.registrations.join("\n")}
-  // repoatlas:managed-http-options:v1:end
+  // monoatlas:managed-http-options:v1:end
   app.register(registerApplication);
   return app;
 }
@@ -816,7 +816,7 @@ import type { JsonSchemaToTsProvider } from "@fastify/type-provider-json-schema-
 ${appFactoryImport(architecture, "tests/integration/server-runtime.integration.test.ts")}
 import { readRuntimeConfig, startServer${hasTopLevelBackground ? ", closeTopLevelBackground" : ""} } from "../../src/app/bootstrap/main.ts";
 
-// repoatlas:managed-http-test-environment:v1
+// monoatlas:managed-http-test-environment:v1
 const environment = Object.fromEntries(${JSON.stringify(Object.entries(testFixtures.environment))});
 const app = buildApp({ environment });
 const bodySchema = ${body};
@@ -894,9 +894,9 @@ test("server shutdown removes the signal listeners it owns", async () => {
   assert.equal(process.listenerCount("SIGTERM"), beforeTerm);
 });
 ${exampleAssertions}
-// repoatlas:managed-rate-limit-test:v1
+// monoatlas:managed-rate-limit-test:v1
 ${testFixtures.rateLimit}
-// repoatlas:managed-rate-limit-test:v1:end
+// monoatlas:managed-rate-limit-test:v1:end
 `;
   return isolateHttpTestRequests(content);
 }
@@ -981,7 +981,7 @@ function readme(design, packageName, architecture) {
   const registration = !architecture.fastify ? "HTTP routes are not enabled for this application." : architecture.fastify.registration === "autoload"
     ? "The app loads the health plugin and declared module assembly plugins with `@fastify/autoload`."
     : "The app registers the health plugin and declared module assembly plugins explicitly.";
-  const guidePath = "../".repeat(design.root.split("/").length) + ".repoatlas/AGENTS.md";
+  const guidePath = "../".repeat(design.root.split("/").length) + ".monoatlas/AGENTS.md";
   return `# ${design.applicationId} Node server\n\n` +
     `This is a Node.js ${design.applicationId} server using TypeScript ESM${architecture.fastify ? " and Fastify 5" : ""}. The runtime reference is Node v${runtimeCatalog.node.reference}; supported versions: ${runtimeCatalog.node.engines}.\n\n` +
     `- Build: \`npm run build --workspace ${packageName}\`\n` +
@@ -990,7 +990,7 @@ function readme(design, packageName, architecture) {
     `- Tests: \`npm test --workspace ${packageName}\`\n\n` +
     `${architecture.fastify?.options?.openapiExport ? `- OpenAPI export: \`npm run openapi:export\` (writes \`${architecture.fastify.options.openapiExport.artifact}\`)\n\n` : ""}` +
     `- Dependency analysis: \`npm run knip\` from the repository root\n\n` +
-    `\`repoatlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
+    `\`matlas check\` runs the enabled repository checks. Other commands are listed in the [CLI reference](${guidePath}).\n\n` +
     `${registration}\n\n` +
     `${architecture.fastify ? "The technical health route is `GET /health`. " : ""}Set \`HOST\` and \`PORT\` in the environment; defaults are \`127.0.0.1\` and \`3000\`. Copy \`.env.example\` to \`.env\` for local development.\n`;
 }
@@ -998,7 +998,7 @@ function readme(design, packageName, architecture) {
 /** Render Node-only source and workspace metadata for the server seed design. */
 export function createServerRuntime(design, architecture) {
   const root = design.root;
-  const packageName = `@repoatlas/${design.applicationId}`;
+  const packageName = `@monoatlas/${design.applicationId}`;
   const scheduledHandlers = architecture.schedule?.jobs ?? [];
   const workerHandlers = architecture.workers?.consumers ?? [];
   const producerUnit = workerExampleProducerUnit(architecture);
@@ -1014,9 +1014,9 @@ export function createServerRuntime(design, architecture) {
   const entries = [
     generatedEntry(".gitignore", `${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`),
     generatedEntry("package.json", json(rootManifest(design, packageName, architecture))),
-    generatedEntry(".repoatlas/config.yaml", authoredRepositoryConfigJson(serverConfig(design, architecture, manifest.dependencies))),
-    generatedEntry(".repoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
-    generatedEntry(".repoatlas/knip.json", json(knipConfig(design, architecture))),
+    generatedEntry(".monoatlas/config.yaml", authoredRepositoryConfigJson(serverConfig(design, architecture, manifest.dependencies))),
+    generatedEntry(".monoatlas/AGENTS.md", REPOSITORY_AGENT_GUIDE),
+    generatedEntry(".monoatlas/knip.json", json(knipConfig(design, architecture))),
     generatedEntry(`${root}/package.json`, json(manifest)),
     generatedEntry(`${root}/tsconfig.json`, json(tsconfig())),
     generatedEntry(`${root}/tsconfig.build.json`, json(buildTsconfig())),

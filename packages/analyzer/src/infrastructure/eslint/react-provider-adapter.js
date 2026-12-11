@@ -42,7 +42,7 @@ function instrumentReactProvider(source) {
     ].map(([line, expected, ruleId, providerMessageId]) => ({
       line,
       expected,
-      fields: [`                repoatlasRuleId: "${ruleId}",`, `                repoatlasProviderMessageId: "${providerMessageId}",`],
+      fields: [`                monoatlasRuleId: "${ruleId}",`, `                monoatlasProviderMessageId: "${providerMessageId}",`],
     })),
     ...[
       [55250, "context.report({ node: hook, message });", "REACT-017", "conditionalOrder"],
@@ -53,7 +53,7 @@ function instrumentReactProvider(source) {
     ].map(([line, expected, ruleId, providerMessageId]) => ({
       line,
       expected,
-      fields: [`__REPLACE__context.report({ repoatlasRuleId: "${ruleId}", repoatlasProviderMessageId: "${providerMessageId}", node: hook, message });`],
+      fields: [`__REPLACE__context.report({ monoatlasRuleId: "${ruleId}", monoatlasProviderMessageId: "${providerMessageId}", node: hook, message });`],
     })),
     ...[
       [132, "reportProblem({", "REACT-025", "asyncEffect"],
@@ -75,21 +75,21 @@ function instrumentReactProvider(source) {
     ].map(([line, expected, ruleId, providerMessageId]) => ({
       line,
       expected,
-      fields: [`                    repoatlasRuleId: "${ruleId}",`, `                    repoatlasProviderMessageId: "${providerMessageId}",`],
+      fields: [`                    monoatlasRuleId: "${ruleId}",`, `                    monoatlasProviderMessageId: "${providerMessageId}",`],
     })),
     {
       line: 669,
       expected: "reportProblem({",
       fields: [
-        "                    repoatlasRuleId: 'REACT-030',",
-        "                    repoatlasProviderMessageId: 'unstableConstruction',",
+        "                    monoatlasRuleId: 'REACT-030',",
+        "                    monoatlasProviderMessageId: 'unstableConstruction',",
       ],
     },
     {
       line: 907,
       expected: "reportProblem({",
       fields: [
-        "                repoatlasRoutes: [",
+        "                monoatlasRoutes: [",
         "                    ...(missingDependencies.size > 0 ? [{",
         "                        ruleId: 'REACT-022',",
         "                        providerMessageId: 'missingDependencies',",
@@ -106,7 +106,7 @@ function instrumentReactProvider(source) {
     {
       line: 52036,
       expected: "context.report({",
-      fields: ["                        ...resolveRepoAtlasCompilerRoute(detail),"],
+      fields: ["                        ...resolveMonoAtlasCompilerRoute(detail),"],
     },
     ...[
       [42537, "REACT-032", "missingMemoCallback"],
@@ -119,7 +119,7 @@ function instrumentReactProvider(source) {
     ].map(([line, ruleId, providerMessageId]) => ({
       line,
       expected: "category: ErrorCategory.UseMemo,",
-      fields: [`            repoatlasRuleId: '${ruleId}',`, `            repoatlasProviderMessageId: '${providerMessageId}',`],
+      fields: [`            monoatlasRuleId: '${ruleId}',`, `            monoatlasProviderMessageId: '${providerMessageId}',`],
     })),
     ...[
       [45007, "REACT-037", "refRead"],
@@ -132,14 +132,14 @@ function instrumentReactProvider(source) {
     ].map(([line, ruleId, providerMessageId]) => ({
       line,
       expected: "category: ErrorCategory.Refs,",
-      fields: [`                repoatlasRuleId: '${ruleId}',`, `                repoatlasProviderMessageId: '${providerMessageId}',`],
+      fields: [`                monoatlasRuleId: '${ruleId}',`, `                monoatlasProviderMessageId: '${providerMessageId}',`],
     })),
   ];
 
   let instrumented = insertFieldsAfterLines(source, insertions);
   instrumented = instrumented.replace(
     "function makeRule(rule) {",
-    `function resolveRepoAtlasCompilerRoute(detail) {\n    if (detail.category === ErrorCategory.UseMemo || detail.category === ErrorCategory.Refs) {\n        return { repoatlasRuleId: detail.options.repoatlasRuleId, repoatlasProviderMessageId: detail.options.repoatlasProviderMessageId };\n    }\n    return {};\n}\nfunction makeRule(rule) {`,
+    `function resolveMonoAtlasCompilerRoute(detail) {\n    if (detail.category === ErrorCategory.UseMemo || detail.category === ErrorCategory.Refs) {\n        return { monoatlasRuleId: detail.options.monoatlasRuleId, monoatlasProviderMessageId: detail.options.monoatlasProviderMessageId };\n    }\n    return {};\n}\nfunction makeRule(rule) {`,
   );
   return instrumented;
 }
@@ -162,9 +162,9 @@ const reactHooks = loadInstrumentedReactHooks();
 export const reactProviderRecommendedRules = Object.freeze({ ...reactHooks.configs.flat.recommended.rules });
 
 const split = (publicIds, providerMessageIds = {}) => ({ publicIds, providerMessageIds, mapReport: ({ descriptor }) => {
-  if (Array.isArray(descriptor.repoatlasRoutes)) return descriptor.repoatlasRoutes;
-  if (descriptor.repoatlasRuleId) return [{ ruleId: descriptor.repoatlasRuleId, providerMessageId: descriptor.repoatlasProviderMessageId }];
-  throw new Error("Pinned React provider report did not carry a structured RepoAtlas route");
+  if (Array.isArray(descriptor.monoatlasRoutes)) return descriptor.monoatlasRoutes;
+  if (descriptor.monoatlasRuleId) return [{ ruleId: descriptor.monoatlasRuleId, providerMessageId: descriptor.monoatlasProviderMessageId }];
+  throw new Error("Pinned React provider report did not carry a structured MonoAtlas route");
 } });
 const fixed = (id) => ({ publicIds: [id], mapReport: () => id });
 
@@ -215,7 +215,7 @@ const mappings = {
 
 /** Plugin namespace installed by create-base-eslint-config for React checks. */
 export function createReactProviderAdapter({ ruleControls, root }) {
-  return createUpstreamRuleAdapter({ plugin: reactHooks, namespace: "repoatlas-react-hooks", mappings, ruleControls, root });
+  return createUpstreamRuleAdapter({ plugin: reactHooks, namespace: "monoatlas-react-hooks", mappings, ruleControls, root });
 }
 
 export const reactProviderMappings = mappings;

@@ -29,10 +29,10 @@ function gitRoot(start) {
   return findAncestor(start, (directory) => exists(path.join(directory, ".git")));
 }
 
-function repoAtlasRoot(start) {
+function monoAtlasRoot(start) {
   return findAncestor(
     start,
-    (directory) => exists(path.join(directory, ".repoatlas")),
+    (directory) => exists(path.join(directory, ".monoatlas")),
   );
 }
 
@@ -51,7 +51,7 @@ function contains(parent, child) {
  * Resolve the repository root for a command started in any subdirectory.
  *
  * A Git worktree is the strongest signal because a monorepo can contain
- * several package.json files. Outside Git, an existing .repoatlas directory
+ * several package.json files. Outside Git, an existing .monoatlas directory
  * or the nearest package.json provides a useful fallback. If none exists,
  * the caller's directory is treated as the root (which keeps init usable in
  * a newly created or non-JavaScript repository).
@@ -61,13 +61,13 @@ export function resolveRepositoryRoot(start = process.cwd()) {
   const repositoryGitRoot = gitRoot(directory);
   if (repositoryGitRoot) return repositoryGitRoot;
 
-  const atlasRoot = repoAtlasRoot(directory);
+  const atlasRoot = monoAtlasRoot(directory);
   const repositoryPackageRoot = packageRoot(directory);
   if (!atlasRoot) return repositoryPackageRoot ?? directory;
   if (!repositoryPackageRoot) return atlasRoot;
 
   // Both paths are ancestors of the starting directory. Prefer the outer
-  // marker when an old nested .repoatlas and a package root disagree.
+  // marker when an old nested .monoatlas and a package root disagree.
   if (contains(atlasRoot, repositoryPackageRoot)) return atlasRoot;
   if (contains(repositoryPackageRoot, atlasRoot)) return repositoryPackageRoot;
   return atlasRoot;

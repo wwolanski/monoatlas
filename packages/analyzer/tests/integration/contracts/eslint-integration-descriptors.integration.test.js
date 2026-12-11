@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-contracts-eslint-integration-descriptors
+ * @scenario-id monoatlas-analyzer-contracts-eslint-integration-descriptors
  * @targets package:analyzer
  * @scenario confirms descriptors against real plugin implementations and registered identities
  * @flow Read the declared public contract → inspect or exercise the consumer-facing package boundary → compare its result.
@@ -49,7 +49,7 @@ describe("shipped ESLint integration descriptors", () => {
 
   it("keeps registry-only and mismatched executor identities unknown", () => {
     for (const executor of [
-      { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/not-shipped" },
+      { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/not-shipped" },
       { provider: "other-plugin", integration: "eslint-plugin", rule: "react-hooks/rules-of-hooks" },
       { provider: "eslint", integration: "eslint-plugin", rule: "no-restricted-syntax" },
     ]) {

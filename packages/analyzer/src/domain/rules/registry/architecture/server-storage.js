@@ -26,6 +26,6 @@ export const serverStorageMessages = {
       "Only the generated Notes repository wrapper and Inventory composition forms are recognized. Recognition follows imported adapter bindings and direct factory calls, not file names alone.",
       "Custom or unresolved composition, and externally supplied storage without the recognized generated fallback binding, remain unknown.",
     ],
-    executors: [{ provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
+    executors: [{ provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
   }),
 };

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-presentation-purity-visitors
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-presentation-purity-visitors
  * @targets package:analyzer
  * @scenario recognizes direct and aliased parameter writes, destructuring and mutator calls
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.

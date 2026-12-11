@@ -1,10 +1,10 @@
-import type { RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { FolderIconKind, FolderIconName } from "@web/shared/ui/architecture/model/structure-icons.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 const defaults = {
   default: "folder",
-  ".repoatlas": "config",
+  ".monoatlas": "config",
   actions: "script",
   adapters: "plugin",
   api: "api",

@@ -5,17 +5,17 @@ import { seedDataFingerprint } from "#src/domain/architecture/seed-fingerprint.j
 /** Authored design of repository ownership, distinct from a runnable seed design. */
 export function createRepositoryDesign(config) {
   const authored = authorRepositoryConfiguration(readRepositoryConfiguration(config));
-  return { apiVersion: "repoatlas.repository-design/v2", catalogVersion: authored.catalogVersion,
+  return { apiVersion: "monoatlas.repository-design/v2", catalogVersion: authored.catalogVersion,
     fingerprint: seedDataFingerprint(projectRepositoryArchitecture(authored)), config: authored };
 }
 
-export const isRepositoryDesign = (value) => ["repoatlas.repository-design/v1", "repoatlas.repository-design/v2"].includes(value?.apiVersion);
+export const isRepositoryDesign = (value) => ["monoatlas.repository-design/v1", "monoatlas.repository-design/v2"].includes(value?.apiVersion);
 
 export function readRepositoryDesign(design) {
   if (!isRepositoryDesign(design) || design.catalogVersion !== 1) {
-    throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected repoatlas.repository-design/v2 or a versioned v1 design with catalogVersion 1." }]);
+    throw new RepositoryModelError([{ field: "apiVersion", code: "unsupported-version", message: "Expected monoatlas.repository-design/v2 or a versioned v1 design with catalogVersion 1." }]);
   }
-  if (hasAuthoredArchitecture(design.config) !== (design.apiVersion === "repoatlas.repository-design/v2")) {
+  if (hasAuthoredArchitecture(design.config) !== (design.apiVersion === "monoatlas.repository-design/v2")) {
     throw new RepositoryModelError([{ field: "config.architectureVersion", code: "unsupported-version", message: "Use the architecture format specified by the repository design version." }]);
   }
   const expectedKeys = ["apiVersion", "catalogVersion", "fingerprint", "config"];

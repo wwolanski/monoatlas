@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-input-freshness
+ * @scenario-id monoatlas-analyzer-repository-input-freshness
  * @targets package:analyzer
  * @scenario detects same-mtime edits to arbitrary files and extensionless assets
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -16,7 +16,7 @@ import { workspaceInputFingerprint } from "../../../src/infrastructure/repositor
 
 const roots = [];
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-input-freshness-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-input-freshness-"));
   roots.push(root);
   return root;
 }
@@ -34,11 +34,11 @@ afterEach(() => {
 describe("workspace input freshness", () => {
   it("detects edits to configuration fragments inside an ignored directory", () => {
     const root = makeRoot();
-    write(root, ".repoatlas/config.yaml", "tooling: !include config/tooling.yaml\n");
-    write(root, ".repoatlas/config/tooling.yaml", "{}\n");
-    const config = { tooling: { ignores: [".repoatlas/**"] } };
+    write(root, ".monoatlas/config.yaml", "tooling: !include config/tooling.yaml\n");
+    write(root, ".monoatlas/config/tooling.yaml", "{}\n");
+    const config = { tooling: { ignores: [".monoatlas/**"] } };
     const before = workspaceInputFingerprint(root, [], config);
-    write(root, ".repoatlas/config/tooling.yaml", "alias: '@'\n");
+    write(root, ".monoatlas/config/tooling.yaml", "alias: '@'\n");
     expect(workspaceInputFingerprint(root, [], config)).not.toBe(before);
   });
 
@@ -85,7 +85,7 @@ describe("workspace input freshness", () => {
     expect(workspaceInputFingerprint(root)).toBe(baseline);
     expect(workspaceInputFingerprint(root, ["dist/generated.js"])).not.toBe(observedBefore);
 
-    const externalRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-observed-artifact-"));
+    const externalRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-observed-artifact-"));
     roots.push(externalRoot);
     const artifact = write(externalRoot, "artifact.bin", "one");
     const before = workspaceInputFingerprint(root, [artifact]);

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-type-locality-ports
+ * @scenario-id monoatlas-analyzer-workspace-type-locality-ports
  * @targets package:analyzer
  * @scenario runs client type rules independently of server profiles and other client controls
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
@@ -78,7 +78,7 @@ function assertPortLocality(result, portFile, active) {
 
 describe("workspace type locality for declared ports", () => {
   it("runs client type rules independently of server profiles and other client controls", async () => {
-    const root = temporaryRoot("repoatlas-mixed-port-locality-");
+    const root = temporaryRoot("monoatlas-mixed-port-locality-");
     const repository = repositoryModelConfig({ packages: [], unmanaged: [] });
     repository.tooling.rules = typeRules;
     repository.applications.storefront.architecture.features.orders.extensions["ports-and-adapters"] = true;
@@ -110,7 +110,7 @@ describe("workspace type locality for declared ports", () => {
   });
 
   it.each([true, false])("uses client feature activation for the exact recognized port declaration (active: %s)", async (active) => {
-    const root = temporaryRoot("repoatlas-client-port-locality-");
+    const root = temporaryRoot("monoatlas-client-port-locality-");
     const repository = repositoryModelConfig({
       apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }],
       servers: [], packages: [], unmanaged: [],
@@ -131,7 +131,7 @@ describe("workspace type locality for declared ports", () => {
   });
 
   it("keeps server port declarations isolated by application, workspace, and module activation", () => {
-    const root = temporaryRoot("repoatlas-server-port-locality-");
+    const root = temporaryRoot("monoatlas-server-port-locality-");
     const repository = repositoryModelConfig({
       apps: [],
       servers: [

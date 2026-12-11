@@ -10,7 +10,7 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-model-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-model-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 let passed = false;
@@ -81,7 +81,7 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   const invoke = (args, statuses = [0]) => run(process.execPath, [cli, ...args, "--format", "json", "--full"], root, statuses);
   const seeded = invoke(["seed", "--feature", "orders"]);
   assert.equal(seeded.status, 0, "the installed CLI must seed the sync fixture");
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const yaml = consumerRequire("yaml");
   const authored = yaml.parse(fs.readFileSync(configPath, "utf8"));
   assert.equal(authored.catalogVersion, 1);
@@ -139,10 +139,10 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   const packageTsconfig = JSON.parse(packageTsconfigSource);
 
   const generalHelp = run(process.execPath, [cli, "--help"], root).stdout;
-  assert.match(generalHelp, /repoatlas help setup/);
+  assert.match(generalHelp, /matlas help setup/);
   const setupHelp = run(process.execPath, [cli, "help", "setup"], root).stdout;
-  assert.match(setupHelp, /repoatlas help setup sync\s+Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
-  assert.match(setupHelp, /\.repoatlas\/config\.yaml/);
+  assert.match(setupHelp, /matlas help setup sync\s+Reconcile declared tooling metadata with detected paths, TypeScript projects and Knip workspaces/);
+  assert.match(setupHelp, /\.monoatlas\/config\.yaml/);
   const metadataHelp = run(process.execPath, [cli, "sync", "--help"], root).stdout;
   const aliasHelp = run(process.execPath, [cli, "help", "sync"], root).stdout;
   assert.equal(metadataHelp, aliasHelp, "both installed sync help surfaces must report the same current contract");
@@ -174,7 +174,7 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
   assertSyncPreservedConfig(configBeforeSync, configAfterSync);
   assert.ok(configAfterSync.tooling.typescript.projects.includes("packages/contracts/tsconfig.json"),
     "sync must apply discovered tooling metadata");
-  assert.ok(applied.files.includes(".repoatlas/sync-state.json"),
+  assert.ok(applied.files.includes(".monoatlas/sync-state.json"),
     "sync must persist its metadata baseline for subsequent reconciliations");
   const configFingerprintAfter = fingerprint(fs.readFileSync(configPath));
   assert.notEqual(configFingerprintAfter, configFingerprintBefore,
@@ -204,7 +204,7 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
       initialConfigFingerprint: configFingerprintBefore,
       preDryRunTreeFingerprint: treeFingerprintBeforeDryRun,
     },
-    seed: { command: "repoatlas seed --feature orders", status: seeded.status },
+    seed: { command: "matlas seed --feature orders", status: seeded.status },
     help: { generalHelp: "passed", syncHelp: "passed", helpSync: "passed", sameOutput: true },
     dryRun: { status: dryRun.dryRun ? "dry-run" : "unexpected-write", changeCount: dryRun.changes.length,
       changes: dryRun.changes,
@@ -225,7 +225,7 @@ function verifyInstalledSync(cli, consumerRequire, architecture) {
 try {
   fs.mkdirSync(consumer);
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({
-    name: "repoatlas-repository-model-consumer", private: true, type: "module",
+    name: "monoatlas-repository-model-consumer", private: true, type: "module",
     devDependencies: nativeTypeScriptDevDependencies,
   }));
 
@@ -235,33 +235,33 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
-  const expectedEntry = path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js");
+  const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
+  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the consumer must use the installed analyzer tarball");
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const config = repositoryModelConfig();
   const serialized = `${JSON.stringify(config, null, 2)}\n`;
-  fs.mkdirSync(path.join(consumer, ".repoatlas"));
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), serialized);
+  fs.mkdirSync(path.join(consumer, ".monoatlas"));
+  fs.writeFileSync(path.join(consumer, ".monoatlas/config.yaml"), serialized);
   const sourcePath = path.join(consumer, "apps/storefront/src/features/orders/domain/order.ts");
   fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
   fs.writeFileSync(sourcePath, "export const orderStatus = 'created';\n");
-  const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "the consumer must use the installed CLI tarball");
   const syncReceipt = verifyInstalledSync(cli, consumerRequire, architecture);
 
   const apiReference = architecture.getRepositoryModelReference(config);
   const apiInspection = architecture.inspectRepositoryModelPath(config,
     "apps/storefront/src/features/orders/domain/order.ts");
-  assert.equal(apiInspection.apiVersion, "repoatlas.repository-path-inspection/v1");
+  assert.equal(apiInspection.apiVersion, "monoatlas.repository-path-inspection/v1");
   assert.deepEqual(apiInspection.scope, { kind: "business-unit", applicationId: "storefront", unitId: "orders" });
   assert.deepEqual(apiInspection.analysis, { status: "not-run" });
 
   const reference = command(cli, ["reference"]);
-  assert.equal(reference.json.apiVersion, "repoatlas.repository-model/v1");
+  assert.equal(reference.json.apiVersion, "monoatlas.repository-model/v1");
   assert.equal(reference.json.analysis?.status ?? "not-run", "not-run");
   assert.ok(reference.json.applications?.some(({ id, units }) => id === "storefront" && units.some(({ id: unitId }) => unitId === "orders"))
     || reference.json.repository?.applications?.some(({ id, units }) => id === "storefront" && units.some(({ id: unitId }) => unitId === "orders")),
@@ -271,29 +271,29 @@ try {
     "installed CLI and analyzer API must project the same application and unit identities");
 
   const inspect = command(cli, ["inspect", "apps/storefront/src/features/orders/domain/order.ts"]);
-  assert.equal(inspect.json.apiVersion, "repoatlas.repository-path-inspection/v1");
+  assert.equal(inspect.json.apiVersion, "monoatlas.repository-path-inspection/v1");
   assert.deepEqual(inspect.json.scope, apiInspection.scope);
   assert.deepEqual(inspect.json.owner, apiInspection.owner);
   assert.equal(inspect.json.applicationId, "storefront");
   assert.equal(inspect.json.unitId, "orders");
 
   const options = command(cli, ["options", "apps/admin/src/features/orders/domain/order.ts"]);
-  assert.equal(options.json.apiVersion, "repoatlas.repository-path-inspection/v1");
+  assert.equal(options.json.apiVersion, "monoatlas.repository-path-inspection/v1");
   assert.deepEqual(options.json.scope, { kind: "business-unit", applicationId: "admin", unitId: "orders" });
   assert.equal(options.json.analysis?.status ?? "not-run", "not-run");
 
   const proposal = command(cli, ["config", "--proposal"]);
-  assert.equal(proposal.json.apiVersion, "repoatlas.config-proposal/v1");
+  assert.equal(proposal.json.apiVersion, "monoatlas.config-proposal/v1");
   assert.equal(proposal.json.ok, true);
   assert.ok(Object.hasOwn(proposal.json.proposal, "catalogVersion"),
     "the canonical public proposal must declare its catalog version");
   assert.equal(Object.hasOwn(proposal.json.proposal, "configVersion"), false,
     "the public configuration contract has no configVersion compatibility field");
 
-  const bytesBeforeCheck = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"));
+  const bytesBeforeCheck = fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"));
   const sourceBeforeCheck = fs.readFileSync(sourcePath);
   const check = command(cli, ["check"], [0, 1]);
-  assert.equal(check.json.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(check.json.apiVersion, "monoatlas.analysis/v2");
   assert.equal(check.json.status, "error");
   assert.equal(check.json.ok, false);
   assert.ok(check.json.errors.some(({ code }) => code === "manifest-error"),
@@ -302,22 +302,22 @@ try {
   assert.deepEqual(check.json.execution.records, []);
   assert.equal(check.json.coverage, null,
     "analysis that stops during workspace inventory has not measured coverage");
-  assert.deepEqual(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml")), bytesBeforeCheck,
+  assert.deepEqual(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml")), bytesBeforeCheck,
     "check must not rewrite its configuration when workspace inventory fails");
   assert.deepEqual(fs.readFileSync(sourcePath), sourceBeforeCheck,
     "check must not rewrite source files when workspace inventory fails");
   assert.deepEqual(apiReference.analysis, { status: "not-run" }, "the public reference API remains a static projection");
 
-  const configurationDirectory = path.join(consumer, ".repoatlas/config");
+  const configurationDirectory = path.join(consumer, ".monoatlas/config");
   fs.mkdirSync(configurationDirectory);
   const { applications, ...mainConfig } = config;
   const applicationsSource = `${JSON.stringify(applications, null, 2)}\n`;
   fs.writeFileSync(path.join(configurationDirectory, "applications.yaml"), applicationsSource);
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), [
+  fs.writeFileSync(path.join(consumer, ".monoatlas/config.yaml"), [
     ...Object.entries(mainConfig).map(([key, value]) => `${key}: ${JSON.stringify(value)}`),
     "applications: !include config/applications.yaml", "",
   ].join("\n"));
-  const configurationApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
+  const configurationApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/config")).href);
   assert.deepEqual(configurationApi.readRepositoryConfig(consumer).parsed, config);
   assert.deepEqual(command(cli, ["reference"]).json, reference.json);
   assert.deepEqual(command(cli, ["check"], [0, 1]).json.errors, check.json.errors);
@@ -327,6 +327,6 @@ try {
   console.log("PASS installed consumer canonical repository model, owner inspection, options, proposal, sync and inventory failure contracts");
   passed = true;
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

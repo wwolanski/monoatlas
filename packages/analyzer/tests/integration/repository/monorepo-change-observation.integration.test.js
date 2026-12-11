@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-monorepo-change-observation
+ * @scenario-id monoatlas-analyzer-repository-monorepo-change-observation
  * @targets package:analyzer
  * @scenario fingerprints selected API sources and actual incoming workspace imports
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -25,7 +25,7 @@ function write(root, filename, value) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-change-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-change-"));
   roots.push(root);
   const config = repositoryModelConfig({
     apps: [

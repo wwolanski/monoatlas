@@ -5,7 +5,7 @@ import { useState, type ReactElement, type ReactNode } from "react";
 import { ControlStatusButton } from "@web/features/architecture-explorer/ui/components/inspector/control-status-button.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ControlCoverage } from "@repoatlas/analyzer/architecture";
+import type { ControlCoverage } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 
 interface NodeChecksProps { emptyNavigation?: ReactNode; explanationFor: (ruleId: string) => string | null; onInspectRule: (ruleId: string) => void; coverage: ControlCoverage; renderRuleReference: RenderRuleReference; }

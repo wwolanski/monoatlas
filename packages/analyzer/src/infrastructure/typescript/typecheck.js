@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { DEFAULT_REPOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
+import { DEFAULT_MONOATLAS_TSCONFIG } from "#src/domain/configuration/repository-config.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
@@ -60,7 +60,7 @@ function runTypecheckCli({
   control,
   execute,
 }) {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tsc-"));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tsc-"));
   let result;
   try {
     result = execute(runtime.binary, ["--pretty", "false", "--noEmit", "--incremental",
@@ -120,7 +120,7 @@ function runTypecheckProject({
 }) {
   if (!project) {
     throw new Error(
-      "TypeScript checking has no project configured. Run `repoatlas init` to detect frontend projects, or set tools.typecheck.projects explicitly.",
+      "TypeScript checking has no project configured. Run `matlas init` to detect frontend projects, or set tools.typecheck.projects explicitly.",
     );
   }
   const configPath = path.resolve(absoluteRoot, project);
@@ -130,7 +130,7 @@ function runTypecheckProject({
 
 export function runTypecheck({
   root = process.cwd(),
-  project = DEFAULT_REPOATLAS_TSCONFIG,
+  project = DEFAULT_MONOATLAS_TSCONFIG,
   projects,
   ruleControls = {},
   execute = spawnSync,
@@ -141,7 +141,7 @@ export function runTypecheck({
   const configuredProjects = projects ?? [project].filter(Boolean);
   if (configuredProjects.length === 0) {
     throw new Error(
-      "TypeScript checking has no projects configured. Run `repoatlas init` to detect frontend tsconfig files, or set tools.typecheck.projects explicitly.",
+      "TypeScript checking has no projects configured. Run `matlas init` to detect frontend tsconfig files, or set tools.typecheck.projects explicitly.",
     );
   }
 

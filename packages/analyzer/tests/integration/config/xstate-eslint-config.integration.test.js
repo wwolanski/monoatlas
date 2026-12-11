@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-xstate-eslint-config
+ * @scenario-id monoatlas-analyzer-config-xstate-eslint-config
  * @targets package:analyzer
  * @scenario maps diagnostics to public IDs and honors severity and file exceptions
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -14,12 +14,12 @@ import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createXstateEslintConfigs } from "#src/infrastructure/eslint/xstate-eslint-config.js";
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 
-const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-xstate-public-config-"));
+const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-xstate-public-config-"));
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
 
 async function diagnostics(enabled, rules = {}, source = null) {
@@ -34,7 +34,7 @@ async function diagnostics(enabled, rules = {}, source = null) {
   write("src/features/orders/application/state/workflows/broken.js", code);
   write("src/features/orders/application/state/workflows/excepted.js", code);
   write("src/features/plain/application/broken.js", code);
-  write(".repoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
+  write(".monoatlas/config.yaml", JSON.stringify(explicitFixtureConfig({
     paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
     typescript: { manifest: [], projects: [], lintProject: null },
     tools: { eslint: { enabled: true }, typecheck: { enabled: false }, knip: { enabled: false } },
@@ -76,13 +76,13 @@ describe("XState public configuration", () => {
   it("routes final-state and onDone findings to separate public controls", async () => {
     const source = 'import { createMachine } from "xstate"; createMachine({ states: { done: { type: "final", on: { RETRY: "done" }, onDone: "done" } } });';
     const result = await mappedDiagnostics(source, { "XSTATE-009": { enabled: false } });
-    expect(result.filter(({ ruleId }) => ruleId === "repoatlas-xstate/valid-state-config").map(({ messageId }) => messageId)).toEqual(["XSTATE-010::onDone"]);
+    expect(result.filter(({ ruleId }) => ruleId === "monoatlas-xstate/valid-state-config").map(({ messageId }) => messageId)).toEqual(["XSTATE-010::onDone"]);
   });
 
   it("routes removed XState options by their structured field before formatting", async () => {
     const source = 'import { createMachine } from "xstate"; createMachine({ preserveActionOrder: true, states: { idle: { on: { GO: { cond: "ready", internal: false } }, invoke: { src: "job", autoForward: true } } } });';
     const result = await mappedDiagnostics(source, { "XSTATE-011": { enabled: false } });
-    expect(result.filter(({ ruleId }) => ruleId === "repoatlas-xstate/v5-config").map(({ messageId }) => messageId).sort()).toEqual([
+    expect(result.filter(({ ruleId }) => ruleId === "monoatlas-xstate/v5-config").map(({ messageId }) => messageId).sort()).toEqual([
       "XSTATE-012::obsolete.cond",
       "XSTATE-013::obsolete.internal",
       "XSTATE-015::obsolete.autoForward",

@@ -7,7 +7,7 @@ import {
   createReferenceArchitecture,
   materializeArchitecture,
   validateExplicitArchitecture,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const featureNames = ["orders", "billing"];
 const paths = { source: "src", features: "src/features", packages: null, tests: null };

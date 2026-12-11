@@ -7,7 +7,7 @@ const variant = { id: "linux", shards: ["default"] };
 const fingerprint = { sha256: "a".repeat(64) };
 const evidence = (overrides = {}) => {
   const cases = overrides.cases ?? overrides.attempts ?? [{ id: "order-total", file: "tests/src/order-total.unit.test.js", status: "passed", attempts: [{ status: "passed" }] }];
-  return { apiVersion: "repoatlas.test-run/v1", suiteId: suite.id, variantId: variant.id,
+  return { apiVersion: "monoatlas.test-run/v1", suiteId: suite.id, variantId: variant.id,
   runId: "run-1", runner: { id: suite.runner, version: suite.runnerVersion }, status: "completed", startedAt: "2026-11-11T10:00:00Z", finishedAt: "2026-11-11T10:00:01Z",
   fingerprint, observedFingerprint: { value: fingerprint.sha256, inputs: [{ path: "tests/a.unit.test.js", sha256: "source" }] },
   inputsUnchanged: true, trust: { status: "local" }, shards: [{ id: "default", status: "completed" }],
@@ -157,7 +157,7 @@ describe("test execution evidence", () => {
   it("requires each gate capability from every required suite, variant, and shard", () => {
     const owner = { owner: "application:client", management: "managed" };
     const javascriptSuite = { ...suite, id: "javascript-tests", variants: [{ id: "linux", shards: ["1/2", "2/2"] }] };
-    const foreignSuite = { ...suite, id: "foreign-tests", runner: "external", runnerVersion: "repoatlas.test-bridge/v1",
+    const foreignSuite = { ...suite, id: "foreign-tests", runner: "external", runnerVersion: "monoatlas.test-bridge/v1",
       variants: [{ id: "linux", shards: ["1/2", "2/2"] }] };
     const system = { owners: [owner], suites: [javascriptSuite, foreignSuite], gates: [{ id: "ci", scopeOwners: [owner.owner],
       requiredCapabilities: ["imports"], requiredSuites: [

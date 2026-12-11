@@ -157,7 +157,7 @@ export function createReactSeedSource(design, references, sourceEntries, runtime
       children.push(child);
     }
     const rendered = `createElement("main", null,
-    createElement("h1", null, "Your RepoAtlas project")${children.length ? `,\n    ${children.join(",\n    ")}` : ""}
+    createElement("h1", null, "Your MonoAtlas project")${children.length ? `,\n    ${children.join(",\n    ")}` : ""}
   )`;
     const app = providerNames.reduceRight((child, name) => `createElement(${name}, null, ${child})`, rendered);
     const reactImports = children.length > 0
@@ -297,7 +297,7 @@ export function GreetingFeature(): ReactElement {
   const hasStyles = styles && entries.has(styles.path);
   const mainImports = renderSeedModuleImports(imports);
   const mainContent = `createElement("main", null,
-    createElement("h1", null, "Your RepoAtlas project"),
+    createElement("h1", null, "Your MonoAtlas project"),
 ${[...repositoryChildren, ...children].join(",\n")}
   )`;
   const applicationContent = providerNames.reduceRight((child, name) =>

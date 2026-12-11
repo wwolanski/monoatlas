@@ -28,7 +28,7 @@ const layerIds = ["domain", "application", "infrastructure", "ui", "composition"
 // Completeness is structural; extension prerequisites are checked by the explicit validator.
 export const architectureConfigSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
-  title: "RepoAtlas feature-layered decision configuration v2",
+  title: "MonoAtlas feature-layered decision configuration v2",
   type: "object", additionalProperties: false,
   required: ["profile", "version", "blueprint", "layers", "decisions", "extensions", "features"],
   properties: {

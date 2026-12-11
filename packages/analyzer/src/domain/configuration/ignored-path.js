@@ -6,7 +6,7 @@ export function isIgnoredPath(relative, ignores = []) {
   const parts = relative.split("/");
   return parts.some((_, index) => {
     const ancestor = parts.slice(0, index + 1).join("/");
-    const probe = `${ancestor}/__repoatlas_ignore_probe__`;
+    const probe = `${ancestor}/__monoatlas_ignore_probe__`;
     return ignores.some((pattern) => matchesPathGlob(ancestor, pattern) || matchesPathGlob(probe, pattern));
   });
 }

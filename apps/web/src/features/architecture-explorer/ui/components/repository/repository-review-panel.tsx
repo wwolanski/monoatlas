@@ -1,5 +1,5 @@
+import { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { Tabs } from "@radix-ui/themes";
-import { compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
 import { useMemo, useRef, useState } from "react";
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
@@ -10,7 +10,7 @@ import styles from "@web/features/architecture-explorer/ui/components/repository
 import { downloadJson, edgeOwner, emptyFilters, isRecord, list, matchesFinding, matchesFilters, pretty, text, validateChangePlan } from "@web/features/architecture-explorer/ui/model/repository-review-model.js";
 import type { Filters, JsonRecord, RepositoryReviewProps } from "@web/features/architecture-explorer/ui/model/repository-review.types.js";
 
-import type { AnalysisReviewProjection } from "@repoatlas/analyzer/architecture";
+import type { AnalysisReviewProjection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode } from "react";
 
 
@@ -214,7 +214,7 @@ export function RepositoryReviewPanel({ config, baseline, children }: Repository
       <div className={styles.importPanel}><FileImportField label="Import report JSON" inputLabel="Choose report JSON" hint="Drop a CLI analysis report · JSON up to 64 MiB" onFile={(file) => void onReportFile(file)} /><details className={styles.disclosure}><summary>Paste report JSON</summary><label>Analysis report JSON<textarea aria-label="Analysis report JSON" value={reportText} onChange={(event) => setReportTextAndParse(event.target.value)} rows={5} /></label></details>
         {reportError && <InlineNotice tone="error">{reportError}</InlineNotice>}
         {projection && <div className={styles.importMeta}><span>Report version: {projection.source.apiVersion ?? "unknown"}</span><span>Analyzer: {projection.source.analyzerVersion ?? "unknown"}</span><span>Config fingerprint: {projection.source.configFingerprint ?? "unknown"}</span><span>Input fingerprint: {projection.source.inputFingerprint ?? "unknown"}</span><strong data-state={projection.freshness.status}>Configuration: {projection.freshness.configuration.status} · workspace freshness: {projection.freshness.status}</strong><span>Report freshness: {text(projection.source.freshness) || projection.freshness.input.status}</span>
-          <button type="button" onClick={() => rawReportText !== null && downloadJson("repoatlas-analysis-report.json", rawReportText)}>Export original report JSON</button></div>}
+          <button type="button" onClick={() => rawReportText !== null && downloadJson("monoatlas-analysis-report.json", rawReportText)}>Export original report JSON</button></div>}
       </div>
     {projection && <>
       {projection.validation.status === "invalid" && <section className={styles.error} role="alert">{projection.validation.issues.map((issue) => issue.message).join(" ")}</section>}

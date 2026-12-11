@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-module-policy-boundaries
+ * @scenario-id monoatlas-analyzer-config-module-policy-boundaries
  * @targets package:analyzer
  * @scenario blocks UI and application imports into server cache while allowing composition imports
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-module-policy-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-module-policy-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const source = "client/src";

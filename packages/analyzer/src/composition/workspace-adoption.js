@@ -5,7 +5,7 @@ import { detectRepositoryLayout } from "#src/infrastructure/configuration/reposi
 import { inspectWorkspaceAdoption } from "#src/infrastructure/repository/workspace-adoption.js";
 import { getScaffoldFiles } from "#src/infrastructure/workspace/scaffold.js";
 
-/** Read-only proposal for adopting an existing repository as a RepoAtlas workspace. */
+/** Read-only proposal for adopting an existing repository as a MonoAtlas workspace. */
 export function proposeWorkspaceAdoption({ root, mapping } = {}) {
   if (typeof root !== "string" || root.trim() === "") throw new TypeError("Workspace adoption requires a repository root path.");
   const inventory = inspectWorkspaceAdoption(root);
@@ -32,7 +32,7 @@ export function proposeWorkspaceAdoption({ root, mapping } = {}) {
   }));
   proposal.tasks = proposal.tasks.filter(({ id }) => !id.startsWith("assign:"));
   proposal.tasks.push({ id: "review-canonical-config", status: "review",
-    message: "Review the complete canonical configuration candidate, then save it as .repoatlas/config.yaml." });
+    message: "Review the complete canonical configuration candidate, then save it as .monoatlas/config.yaml." });
   if (rootIsReact) {
     proposal.suggestedWorkspaces["."] = {
       root: ".", manifest: "package.json", packageName: inventory.rootPackage?.name ?? null,

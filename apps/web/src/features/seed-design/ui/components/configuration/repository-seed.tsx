@@ -7,7 +7,7 @@ import layoutStyles from "@web/features/seed-design/ui/components/configuration/
 import { ConfigurationSeedPresetPicker } from "@web/features/seed-design/ui/components/configuration/configuration-seed-preset-picker.js";
 import { ConfigurationSeed, ConfigurationStarters } from "@web/features/seed-design/ui/components/configuration/configuration-starters.js";
 
-import type { RepositoryModelConfig, RepositorySeedProject, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositorySeedProject, SeedProject } from "@monoatlas/analyzer/architecture";
 
 interface RepositorySeedProps {
   config: RepositoryModelConfig;

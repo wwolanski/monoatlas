@@ -11,7 +11,7 @@ export const codeGraphSourceIndexRules = Object.fromEntries(
     fix: `Add \`${pattern}\` at the end of the repository root .gitignore.`,
     capability: `repository.tooling.codegraph.${target}`,
     certainty: "deterministic",
-    provider: "repoatlas",
+    provider: "monoatlas",
     tags: ["tooling", "codegraph"],
     defaultSeverity: "warning",
     details: ["Checks for the specified negation as a line in the root .gitignore. Effective ignore precedence and CodeGraph index contents require separate verification."],
@@ -19,7 +19,7 @@ export const codeGraphSourceIndexRules = Object.fromEntries(
       { path: CODEGRAPH_GITIGNORE_PATH, role: "tool-input", description: "Root ignore file containing the CodeGraph opt-in." },
     ] },
     executors: [{
-      provider: "repoatlas", integration: "native", rule: "codegraph-source-index",
+      provider: "monoatlas", integration: "native", rule: "codegraph-source-index",
       file: "src/infrastructure/repository/checks/codegraph-source-index.js",
     }],
   }), "The root ignore file is a repository-wide tooling input independent of application architecture choices.")]),

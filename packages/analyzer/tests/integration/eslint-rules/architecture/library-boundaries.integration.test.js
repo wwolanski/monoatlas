@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-library-boundaries
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-library-boundaries
  * @targets package:analyzer
  * @scenario library boundaries
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -22,7 +22,7 @@ RuleTester.describe = describe;
 RuleTester.it = it;
 RuleTester.itOnly = it.only;
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tanstack-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tanstack-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const tester = new RuleTester({
@@ -76,7 +76,7 @@ function settings({ active = ["orders"], source = "src", features = `${source}/f
     }));
   }
   return {
-    repoatlas: {
+    monoatlas: {
       root,
       resolverCacheKey: `tanstack-test-${source}-${features}-${JSON.stringify(layers)}-${active.join(",")}-${template}`,
       paths,
@@ -92,27 +92,27 @@ function settings({ active = ["orders"], source = "src", features = `${source}/f
 }
 
 function featureFile(settingsValue, featureName, role, fileName = "module.ts") {
-  const { repoatlas } = settingsValue;
-  const layer = repoatlas.architecture.layers?.[role] ?? role;
-  return path.join(root, repoatlas.paths.features, featureName, layer, fileName);
+  const { monoatlas } = settingsValue;
+  const layer = monoatlas.architecture.layers?.[role] ?? role;
+  return path.join(root, monoatlas.paths.features, featureName, layer, fileName);
 }
 
 function appFile(settingsValue, fileName = "providers.ts") {
-  return path.join(root, settingsValue.repoatlas.paths.source, "app", fileName);
+  return path.join(root, settingsValue.monoatlas.paths.source, "app", fileName);
 }
 
 function compositeSettings() {
   const config = settings();
-  const extra = structuredClone(config.repoatlas.libraryIntegrations[0]);
+  const extra = structuredClone(config.monoatlas.libraryIntegrations[0]);
   extra.integration.id = "fixture-integration";
   extra.integration.packages = [{ ...extra.integration.packages[0], name: "@fixture/library", featureRoles: ["composition"], featureModuleRoles: {} }];
-  config.repoatlas.libraryIntegrations.push(extra);
+  config.monoatlas.libraryIntegrations.push(extra);
   return config;
 }
 
 function sharedPackageSettings() {
   const config = compositeSettings();
-  const inactive = config.repoatlas.libraryIntegrations[1];
+  const inactive = config.monoatlas.libraryIntegrations[1];
   inactive.integration.packages[0].name = "@tanstack/react-query";
   inactive.features.orders.active = false;
   inactive.activeFeatures = [];

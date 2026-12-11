@@ -4,7 +4,7 @@ import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { applicationParameterChanges, boundaryPaths, policyValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
-import type { RuleApplication } from "@repoatlas/analyzer/architecture";
+import type { RuleApplication } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function ConfigurationRuleApplication({ application, before, comparing = false }: { application: RuleApplication; before?: RuleApplication | null; comparing?: boolean }): ReactElement {

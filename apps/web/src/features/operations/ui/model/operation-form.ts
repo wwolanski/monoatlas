@@ -1,6 +1,6 @@
 import type { OperationItem, OptionValues } from "@web/features/operations/ui/model/operation-form.types.js";
 
-import type { BrowserOperationCatalog, BrowserOperationCommand, BrowserOperationOption } from "@repoatlas/cli/operations";
+import type { BrowserOperationCatalog, BrowserOperationCommand, BrowserOperationOption } from "@monoatlas/cli/operations";
 
 
 export function makeOperationItems(catalog: BrowserOperationCatalog): OperationItem[] {
@@ -99,5 +99,5 @@ function shellQuote(argument: string): string {
 }
 
 export function argsPreview(args: string[]): string {
-  return ["npm", "exec", "--no", "--", "repoatlas", ...args].map(shellQuote).join(" ");
+  return ["npm", "exec", "--no", "--", "matlas", ...args].map(shellQuote).join(" ");
 }

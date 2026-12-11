@@ -238,7 +238,7 @@ export function createTestInputFingerprintSession({ root, system, environment = 
         .filter((entry) => typeof entry === "string" && entry).map((entry) => path.posix.normalize(entry));
       const commonFiles = files.filter((file) => scopeRoots.some((scope) =>
         scope === "." || file === scope || file.startsWith(`${scope}/`)) ||
-        file === ".repoatlas" || file.startsWith(".repoatlas/") || TOOL_FILES.has(path.posix.basename(file)) ||
+        file === ".monoatlas" || file.startsWith(".monoatlas/") || TOOL_FILES.has(path.posix.basename(file)) ||
         /(^|\/)(?:vitest|playwright|node-test)[^/]*\.config\.[cm]?[jt]sx?$/.test(file) || path.posix.basename(file) === "package.json");
       await mapInputs(commonFiles, digest);
       const runtimeInputs = await testingRuntimeInputs();

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-monorepo-testing
+ * @scenario-id monoatlas-analyzer-changes-monorepo-testing
  * @targets package:analyzer
  * @scenario plans, dry-runs, and applies an explicit test contract without overwriting application source
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -13,9 +13,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -29,7 +29,7 @@ function write(root, relative, contents) {
 }
 
 function fixture({ configuredTesting = null } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-testing-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-testing-"));
   roots.push(root);
   const design = createServerSeedDesign({ applicationId: "api", root: "services/api", units: ["orders"], starters: false, example: false });
   const project = createServerSeedProject(design);
@@ -37,12 +37,12 @@ function fixture({ configuredTesting = null } = {}) {
   config.applications.api.architecture = structuredClone(project.architecture);
   config.applications.api.testing = structuredClone(configuredTesting);
 
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, type: "module", workspaces: ["services/*"], scripts: {} }, null, 2)}\n`);
   write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: [] }, null, 2)}\n`);
   write(root, "services/api/package.json", `${JSON.stringify({ name: "@example/api", private: true, type: "module" }, null, 2)}\n`);
-  const knipEntry = project.entries.find((entry) => entry.path === ".repoatlas/knip.json");
-  write(root, ".repoatlas/knip.json", knipEntry.content);
+  const knipEntry = project.entries.find((entry) => entry.path === ".monoatlas/knip.json");
+  write(root, ".monoatlas/knip.json", knipEntry.content);
   for (const entry of project.entries) {
     if (entry.kind === "file" && entry.path.startsWith("services/api/")) write(root, entry.path, entry.content);
   }
@@ -61,7 +61,7 @@ describe("v2 monorepo testing changes", () => {
     const { root, source } = fixture();
     const change = { kind: "configure-tests", scope: { kind: "application", applicationId: "api" }, testing };
     const result = plan(root, change);
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const sourcePath = path.join(root, source.path);
     const configBefore = fs.readFileSync(configPath, "utf8");
     const sourceBefore = fs.readFileSync(sourcePath, "utf8");
@@ -73,7 +73,7 @@ describe("v2 monorepo testing changes", () => {
       targetContract: { applications: { api: { testing } } },
     });
     expect(result.tasks.map(({ code }) => code)).toEqual(expect.arrayContaining(["wire-test-runner", "verify-test-behavior"]));
-    expect(result.operations.map(({ kind, path: operationPath }) => [kind, operationPath])).toContainEqual(["update-config", ".repoatlas/config.yaml"]);
+    expect(result.operations.map(({ kind, path: operationPath }) => [kind, operationPath])).toContainEqual(["update-config", ".monoatlas/config.yaml"]);
     expect(result.operations.some((operation) => operation.path === source.path)).toBe(false);
 
     const dryRun = await applyRepositoryChangePlan({ root, plan: result, dryRun: true });
@@ -106,7 +106,7 @@ describe("v2 monorepo testing changes", () => {
     expect(() => plan(root, { kind: "configure-tests", scope: { kind: "application", applicationId: "api" }, testing: { runner: "node-test", environment: "node", files: [] } }))
       .toThrow(/non-empty list/);
 
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const sourcePath = path.join(root, source.path);
     const configBefore = fs.readFileSync(configPath, "utf8");
     const sourceBefore = fs.readFileSync(sourcePath, "utf8");

@@ -51,7 +51,7 @@ describe("XState seed runtime", () => {
     expect(output[`${base}/ui/components/workflow-panel.tsx`]).toContain('actor.send({ type: "START", request: "example" })');
     const panel = generated({ examples: false }).entries.find((entry) => entry.path === `${base}/ui/components/workflow-panel.tsx`);
     expect(panel).toMatchObject({ contentKind: "starter", required: false, presence: "optional" });
-    expect(JSON.parse(output[".repoatlas/knip.json"]).workspaces.client.entry)
+    expect(JSON.parse(output[".monoatlas/knip.json"]).workspaces.client.entry)
       .toContain("src/features/orders/ui/hooks/workflow-state/use-workflow.ts");
     expect(JSON.parse(output["client/package.json"]).dependencies).toMatchObject({ xstate: "5.33.3", "@xstate/react": "6.1.0" });
   });

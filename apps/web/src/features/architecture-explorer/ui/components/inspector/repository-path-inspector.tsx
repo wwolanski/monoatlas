@@ -1,5 +1,5 @@
+import { getRepositoryDesignCoverage } from "@monoatlas/analyzer/architecture";
 import { Tabs } from "@radix-ui/themes";
-import { getRepositoryDesignCoverage } from "@repoatlas/analyzer/architecture";
 import { FileText, Folder, Settings2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -13,7 +13,7 @@ import { RepositoryInspectionDetails } from "@web/features/architecture-explorer
 import { RepositoryRuleExplanation } from "@web/features/architecture-explorer/ui/components/inspector/repository-rule-explanation.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ServerArchitectureConfig, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@repoatlas/analyzer/architecture";
+import type { ServerArchitectureConfig, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProjectEntry } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement, ReactNode } from "react";
 
@@ -39,7 +39,7 @@ const serverRoleDescriptions: Record<keyof ServerArchitectureConfig["layers"], s
 
 function ConfigurationLayout(): ReactElement {
   return <section><h3 className={cx("inspector-subheading")}>Configuration layout</h3>
-    <p className={cx("inspector-intro")}>The seed writes all workspace declarations to <code>.repoatlas/config.yaml</code>. Larger repositories can split sections into YAML files under <code>config/</code> using <code>!include</code>.</p>
+    <p className={cx("inspector-intro")}>The seed writes all workspace declarations to <code>.monoatlas/config.yaml</code>. Larger repositories can split sections into YAML files under <code>config/</code> using <code>!include</code>.</p>
     <details className={cx("inspector-disclosure layout-example")}><summary>Layout in an existing repository</summary>
       <pre><code>{"applications:\n  web: !include config/applications/web.yaml\ntooling: !include config/tooling.yaml"}</code></pre>
       <p>Custom checks can live in <code>rules/</code>. Change requests and saved reports accumulate under <code>changes/</code> and <code>reports/</code> as the repository is used.</p>
@@ -57,7 +57,7 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
   const kindLabel = ownerKind ? workspaceKindLabels[ownerKind] : "Repository";
   const technical = inspection.owner?.kind === "technical" ? config.technical?.[inspection.owner.technicalId] : undefined;
   const currentEntry = entry?.path === path ? entry : undefined;
-  const metadata = path === ".repoatlas" || path === ".repoatlas/config.yaml";
+  const metadata = path === ".monoatlas" || path === ".monoatlas/config.yaml";
   const Icon = metadata ? Settings2 : ownerKind ? workspacePresentation[ownerKind].icon : currentEntry?.kind === "file" ? FileText : Folder;
   const role = inspection.role?.replaceAll("-", " ");
   const owner = inspection.applicationId ?? inspection.packageId ?? (inspection.owner?.kind === "technical" ? inspection.owner.technicalId : inspection.workspaceId);

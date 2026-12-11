@@ -14,7 +14,7 @@ function mapping(value, field) {
 export function normalizeApplications(value) {
   mapping(value, "applications");
   const entries = Object.entries(value);
-  if (entries.length !== 1) throw new TypeError("RepoAtlas currently supports exactly one application. Declare one React client; multiple applications and backend runtimes are not supported yet.");
+  if (entries.length !== 1) throw new TypeError("MonoAtlas currently supports exactly one application. Declare one React client; multiple applications and backend runtimes are not supported yet.");
   return Object.fromEntries(entries.map(([id, entry]) => {
     if (!/^[a-z][a-z0-9-]*$/.test(id) || reservedIds.has(id)) throw new TypeError(`Invalid application identity "${id}". Use a stable lowercase name with optional digits and hyphens.`);
     mapping(entry, `applications.${id}`);

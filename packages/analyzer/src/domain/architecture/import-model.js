@@ -166,7 +166,7 @@ export function resolveArchitectureImportModel({ references = [], nodes } = {}) 
       break;
     }
   }
-  return { apiVersion: "repoatlas.import-model/v1", enforcement: "not-evaluated",
+  return { apiVersion: "monoatlas.import-model/v1", enforcement: "not-evaluated",
     policies: importBoundaryPolicyCatalog.policies,
     explicitPortPolicies: Object.fromEntries(explicitPortPolicies),
     portAdapterPolicies: Object.fromEntries(portAdapterPolicies),

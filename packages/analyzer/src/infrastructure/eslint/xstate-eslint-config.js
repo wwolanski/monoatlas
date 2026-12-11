@@ -1,7 +1,7 @@
 import { xstateRules } from "#src/infrastructure/eslint/rules/xstate/index.js";
 import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-rule-adapter.js";
 
-export const xstatePlugin = { meta: { name: "repoatlas-xstate", version: "2.0.0" }, rules: xstateRules };
+export const xstatePlugin = { meta: { name: "monoatlas-xstate", version: "2.0.0" }, rules: xstateRules };
 
 const obsoleteTargets = {
   predictableActionArguments: ["XSTATE-011", "obsolete.predictableActionArguments"],
@@ -37,7 +37,7 @@ function xstateMappings() {
 export function createMappedXstatePlugin({ ruleControls = {}, root = process.cwd() } = {}) {
   const adapter = createUpstreamRuleAdapter({
     plugin: xstatePlugin,
-    namespace: "repoatlas-xstate",
+    namespace: "monoatlas-xstate",
     mappings: xstateMappings(),
     ruleControls,
     root,
@@ -49,9 +49,9 @@ export function createXstateEslintConfigs({ files = [], ruleControls = {}, root 
   if (files.length === 0) return [];
   const plugin = createMappedXstatePlugin({ ruleControls, root });
   return [{
-    name: "repoatlas/xstate/usage",
+    name: "monoatlas/xstate/usage",
     files,
-    plugins: { "repoatlas-xstate": plugin },
-    rules: Object.fromEntries(Object.keys(xstateRules).map((name) => [`repoatlas-xstate/${name}`, "error"])),
+    plugins: { "monoatlas-xstate": plugin },
+    rules: Object.fromEntries(Object.keys(xstateRules).map((name) => [`monoatlas-xstate/${name}`, "error"])),
   }];
 }

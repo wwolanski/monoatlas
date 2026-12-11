@@ -1,4 +1,4 @@
-import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 import type { SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
 import { projectSeedDesign } from "@web/features/seed-design/application/use-cases/project-seed-design.js";
@@ -6,7 +6,7 @@ import type { RestoredRepositoryDraft } from "@web/features/seed-design/applicat
 import type { PersistedWorkspaceDraft, WorkspaceDraft, WorkspaceDraftRead, WorkspaceDraftStorage } from "@web/features/seed-design/application/use-cases/workspace-draft.types.js";
 import type { SeedDocument } from "@web/features/seed-design/domain/seed-document.types.js";
 
-export const WORKSPACE_DRAFT_STORAGE_KEY = "repoatlas.structure.draft.v1";
+export const WORKSPACE_DRAFT_STORAGE_KEY = "monoatlas.structure.draft.v1";
 
 export function parseWorkspaceDraft(serialized: string): WorkspaceDraft | null {
   try {

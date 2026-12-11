@@ -1,6 +1,6 @@
 {
-  "name": "repoatlas-workspace",
-  "version": "0.5.0",
+  "name": "monoatlas-workspace",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -8,19 +8,19 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @repoatlas/web",
+    "dev": "npm run dev --workspace @monoatlas/web",
     "workspace:web": "node apps/server/src/app/bootstrap/start.ts",
     "test": "vitest run --config vitest.config.js",
-    "test:web": "npm run test:e2e --workspace @repoatlas/web",
-    "build:web": "npm run build --workspace @repoatlas/web",
-    "typecheck:web": "npm run typecheck --workspace @repoatlas/web",
+    "test:web": "npm run test:e2e --workspace @monoatlas/web",
+    "build:web": "npm run build --workspace @monoatlas/web",
+    "typecheck:web": "npm run typecheck --workspace @monoatlas/web",
     "check:registry-coverage": "node scripts/check-registry-coverage.mjs",
     "baseline:monorepo:r0:corpus": "node scripts/baselines/monorepo-r0-corpus.mjs",
-    "check:repoatlas": "node packages/cli/bin/repoatlas.js check",
-    "check:web": "npm run check:repoatlas -- --owner web",
-    "check:server": "npm run check:repoatlas -- --owner server",
+    "check:monoatlas": "node packages/cli/bin/matlas.js check",
+    "check:web": "npm run check:monoatlas -- --owner web",
+    "check:server": "npm run check:monoatlas -- --owner server",
     "benchmark:policy-projection": "node scripts/policy-projection-benchmark.mjs",
-    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:repoatlas && npm run test:web && npm run test:acceptance:lifecycle",
+    "check": "npm test && npm run check:contract && npm run check:readiness && npm run check:registry-coverage && npm run check:baseline:testing && npm run check:monoatlas && npm run test:web && npm run test:acceptance:lifecycle",
     "test:acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
     "test:acceptance:policy-projection-consumer": "node scripts/acceptance/policy-projection-consumer.mjs",
     "test:acceptance:react": "node scripts/acceptance/react.mjs",
@@ -72,7 +72,7 @@
     "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "devDependencies": {
-    "@repoatlas/analyzer": "2.0.0",
+    "@monoatlas/analyzer": "2.0.0",
     "@types/node": "^22.20.5",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/coverage-v8": "4.1.12",

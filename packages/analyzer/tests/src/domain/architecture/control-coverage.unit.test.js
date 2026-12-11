@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { getControlCoverage } from "@repoatlas/analyzer/architecture";
+import { getControlCoverage } from "@monoatlas/analyzer/architecture";
 
-const executor = { provider: "repoatlas", integration: "native", rule: "reference-structure" };
+const executor = { provider: "monoatlas", integration: "native", rule: "reference-structure" };
 const target = "src/features/orders";
 const definition = { code: "STRUCTURE-004", certainty: "deterministic", capability: "repository.structure.reference", executors: [executor] };
 const base = { rules: [definition.code], path: target, definitions: [definition], controls: { [definition.code]: { enabled: true } }, availableExecutors: [executor] };
 function coverage(options = {}) { return getControlCoverage({ ...base, ...options }); }
 function evidence({ status = "completed", paths = [target], observed = true } = {}) {
-  return { apiVersion: "repoatlas.execution/v1", records: [{ executor, ruleId: definition.code, status,
+  return { apiVersion: "monoatlas.execution/v1", records: [{ executor, ruleId: definition.code, status,
     scope: { kind: "paths", paths, coverage: observed ? "observed" : "unknown", description: "Checked structural boundaries only." },
     ...(status === "failed" ? { error: "Traversal failed" } : {}) }] };
 }
 
 describe("control coverage keeps intent, configuration and evidence separate", () => {
   it("does not infer execution from an available executor or declared rule", () => {
-    expect(coverage()).toMatchObject({ apiVersion: "repoatlas.control-coverage/v1", analysis: { status: "not-run" }, rules: [{ status: "not-run", executors: [{ availability: "available", status: "not-run" }] }] });
+    expect(coverage()).toMatchObject({ apiVersion: "monoatlas.control-coverage/v1", analysis: { status: "not-run" }, rules: [{ status: "not-run", executors: [{ availability: "available", status: "not-run" }] }] });
     expect(coverage({ controls: null, availableExecutors: null }).rules[0]).toMatchObject({ configuration: { enabled: null }, executors: [{ availability: "unknown" }], status: "not-run" });
     expect(coverage({ availableExecutors: [], unknownExecutors: [executor] }).rules[0]).toMatchObject({ executors: [{ availability: "unknown" }], status: "not-run" });
   });
@@ -27,8 +27,8 @@ describe("control coverage keeps intent, configuration and evidence separate", (
     [{ ignoredRules: [definition.code] }, "ignored"],
     [{ availableExecutors: [] }, "unavailable"],
     [{ definitions: [] }, "unavailable"],
-    [{ providerStates: { "repoatlas:native:reference-structure": { enabled: false } } }, "provider-disabled"],
-    [{ providerStates: { "repoatlas:native:reference-structure": { selected: false } } }, "command-excluded"],
+    [{ providerStates: { "monoatlas:native:reference-structure": { enabled: false } } }, "provider-disabled"],
+    [{ providerStates: { "monoatlas:native:reference-structure": { selected: false } } }, "command-excluded"],
   ])("reports %j distinctly as %s", (options, status) => {
     expect(coverage(options).rules[0].status).toBe(status);
   });
@@ -58,7 +58,7 @@ describe("control coverage keeps intent, configuration and evidence separate", (
       ruleId: definition.code, owner: paths[0], target: { paths }, applicability, unresolvedInputs,
     });
     const project = (applications, options = {}) => coverage({ execution: evidence(),
-      ruleApplications: { apiVersion: "repoatlas.rule-applications/v1", applications }, ...options }).rules[0];
+      ruleApplications: { apiVersion: "monoatlas.rule-applications/v1", applications }, ...options }).rules[0];
     expect(project([application("unknown")]).status).toBe("unknown");
     expect(project([application("applicable", [target], [{ path: "architecture.decisions" }])]).status).toBe("unknown");
     expect(project([application("applicable"), application("unknown")]).status).toBe("unknown");
@@ -88,15 +88,15 @@ describe("control coverage keeps intent, configuration and evidence separate", (
   });
 
   it("propagates a failed ESLint command while keeping a successful command's rule coverage unknown", () => {
-    const eslint = { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/public-entrypoint-only" };
+    const eslint = { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/public-entrypoint-only" };
     const options = { definitions: [{ ...definition, executors: [eslint] }], availableExecutors: [eslint] };
     const command = { executor: { provider: "eslint", integration: "command", rule: "eslint" }, scope: { kind: "repository", paths: [], coverage: "unknown", description: "Command outcome only." } };
-    expect(coverage({ ...options, execution: { apiVersion: "repoatlas.execution/v1", records: [{ ...command, status: "failed", error: "Cannot parse config" }] } }).rules[0].status).toBe("failed");
-    expect(coverage({ ...options, execution: { apiVersion: "repoatlas.execution/v1", records: [{ ...command, status: "completed" }] } }).rules[0].status).toBe("unknown");
+    expect(coverage({ ...options, execution: { apiVersion: "monoatlas.execution/v1", records: [{ ...command, status: "failed", error: "Cannot parse config" }] } }).rules[0].status).toBe("failed");
+    expect(coverage({ ...options, execution: { apiVersion: "monoatlas.execution/v1", records: [{ ...command, status: "completed" }] } }).rules[0].status).toBe("unknown");
   });
 
   it("rejects unsupported evidence instead of silently reinterpreting it", () => {
-    expect(() => coverage({ execution: { apiVersion: "repoatlas.execution/v0", records: [] } })).toThrow(/Unsupported execution/);
+    expect(() => coverage({ execution: { apiVersion: "monoatlas.execution/v0", records: [] } })).toThrow(/Unsupported execution/);
     expect(coverage({ rules: [definition.code, definition.code] }).rules).toHaveLength(1);
     expect(coverage({ execution: evidence() })).toEqual(coverage({ execution: evidence() }));
   });

@@ -11,7 +11,7 @@ import { buildWorkspaceProjectGraph, workspaceReferenceOutputsExist } from "#src
 
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
-const SKIP_DIRECTORIES = new Set([".git", ".repoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
+const SKIP_DIRECTORIES = new Set([".git", ".monoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
 
 function typecheckContext({ root, config, inventory, selectedWorkspaceIds = null, toolchain }) {
   const tooling = workspaceToolConfig(config);
@@ -77,7 +77,7 @@ function typecheckContext({ root, config, inventory, selectedWorkspaceIds = null
     }
     const missing = project.references.map((reference) => graph.projects.get(reference)).filter(Boolean).filter((reference) => workspaceReferenceOutputsExist(reference) === false);
     if (missing.length) {
-      const message = `Referenced TypeScript declarations are missing for ${missing.map(({ id }) => id).join(", ")}; RepoAtlas does not build referenced projects.`;
+      const message = `Referenced TypeScript declarations are missing for ${missing.map(({ id }) => id).join(", ")}; MonoAtlas does not build referenced projects.`;
       errors.push({ stage: "typecheck", message, owner, project: project.id });
       records.push(workspaceToolStatusRecord({ executor: { ...typecheckExecutor, project: project.id }, owner,
         status: "prerequisite-missing", kind: "projects", projects: [project.id], paths: projectFiles.map((file) => relativeWorkspacePath(root, file)), description: "No emit TypeScript check skipped because a referenced declaration prerequisite is missing.", error: { kind: "prerequisite", message } }));

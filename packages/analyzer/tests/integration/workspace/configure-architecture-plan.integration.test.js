@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-configure-architecture-plan
+ * @scenario-id monoatlas-analyzer-workspace-configure-architecture-plan
  * @targets package:analyzer
  * @scenario creates a missing global stylesheet with valid CSS and parents, while dry-run leaves the workspace untouched
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -16,14 +16,14 @@ import postcss from "postcss";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { materializeArchitecture, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { materializeArchitecture, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 
 function createRoot(options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-configure-architecture-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-configure-architecture-"));
   roots.push(root);
   const applications = { client: { workspaceId: "client", profile: { id: "react-client", version: 1 },
     units: ["orders"], architecture: materializeArchitecture({ extensions: { "global-styles": false } }, { featureNames: ["orders"] }),
@@ -31,7 +31,7 @@ function createRoot(options = {}) {
   const config = materializeRepositoryConfig({ workspaces: { client: { root: "client", manifest: "client/package.json" } },
     applications, packages: {}, unmanaged: {} });
   if (options.architecture) config.applications.client.architecture = materializeArchitecture(options.architecture, { featureNames: ["orders"] });
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, type: "module", workspaces: ["client"] }, null, 2)}\n`);
   write(root, "client/package.json", `${JSON.stringify({ name: "@example/client", private: true, type: "module" }, null, 2)}\n`);
   write(root, "client/tsconfig.json", `${JSON.stringify({ compilerOptions: { composite: true, jsx: "react-jsx" }, include: ["src"] }, null, 2)}\n`);
@@ -49,7 +49,7 @@ function write(root, file, contents) {
 }
 
 function readConfig(root) {
-  return parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  return parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
 }
 
 function snapshot(root) {
@@ -114,7 +114,7 @@ describe("configure-architecture repository transitions", () => {
     expect(plan.operations).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "create-directory", path: "client/src/shared/ui" }),
       expect.objectContaining({ kind: "create-directory", path: "client/src/shared/ui/styles" }),
-      expect.objectContaining({ kind: "update-config", path: ".repoatlas/config.yaml" }),
+      expect.objectContaining({ kind: "update-config", path: ".monoatlas/config.yaml" }),
     ]));
     expect(plan.operations.some((entry) => entry.path.endsWith(".css") && entry.path !== globalsPath)).toBe(false);
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
@@ -219,7 +219,7 @@ describe("configure-architecture repository transitions", () => {
     const globals = "client/src/shared/ui/styles/globals.css";
     const plan = planRepositoryChange({ root, change: stylesRequest(true, "split") });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const managed = readConfig(root);
     managed.applications.client.architecture.decisions["global-style-organization"] = "single-file";
     fs.writeFileSync(configPath, stringify(managed));
@@ -230,7 +230,7 @@ describe("configure-architecture repository transitions", () => {
 
     const interruptedRoot = createRoot();
     const interruptedPlan = planRepositoryChange({ root: interruptedRoot, change: stylesRequest(true, "split") });
-    const baseline = fs.readFileSync(path.join(interruptedRoot, ".repoatlas/config.yaml"), "utf8");
+    const baseline = fs.readFileSync(path.join(interruptedRoot, ".monoatlas/config.yaml"), "utf8");
     await interruptAfterGlobalStylesFile(interruptedRoot, interruptedPlan);
     const userEdit = "/* keep user work */\n";
     fs.appendFileSync(path.join(interruptedRoot, globals), userEdit);
@@ -238,13 +238,13 @@ describe("configure-architecture repository transitions", () => {
     expect(recovered).toMatchObject({ ok: false, status: "recovery-required" });
     expect(recovered.issues).toContainEqual(expect.objectContaining({ path: globals }));
     expect(fs.readFileSync(path.join(interruptedRoot, globals), "utf8")).toContain(userEdit);
-    expect(fs.readFileSync(path.join(interruptedRoot, ".repoatlas/config.yaml"), "utf8")).toBe(baseline);
+    expect(fs.readFileSync(path.join(interruptedRoot, ".monoatlas/config.yaml"), "utf8")).toBe(baseline);
   }, 30000);
 
   it("dry-runs and rolls back an interrupted global stylesheet write before reapplying a fresh plan", async () => {
     const root = createRoot();
     const globals = "client/src/shared/ui/styles/globals.css";
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const baseline = fs.readFileSync(configPath, "utf8");
     const plan = planRepositoryChange({ root, change: stylesRequest(true, "split") });
     await interruptAfterGlobalStylesFile(root, plan);

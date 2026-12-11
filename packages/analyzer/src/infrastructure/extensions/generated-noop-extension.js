@@ -6,7 +6,7 @@ import ts from "typescript";
 import { GENERATED_NOOP_EXTENSION_SOURCE } from "#src/domain/rules/extensions.js";
 
 function emptyLiteralExtension(source) {
-  const file = ts.createSourceFile(".repoatlas/index.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const file = ts.createSourceFile(".monoatlas/index.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   if (file.parseDiagnostics.length !== 0 || file.statements.length !== 1) return false;
   const [statement] = file.statements;
   if (!ts.isExportAssignment(statement) || statement.isExportEquals || !ts.isObjectLiteralExpression(statement.expression)) return false;
@@ -29,7 +29,7 @@ function emptyLiteralExtension(source) {
 
 /** Recognize the emitted no-op or its equivalent static literal without evaluation. */
 export function hasGeneratedNoopExtension(root) {
-  const entryPath = path.join(root, ".repoatlas", "index.js");
+  const entryPath = path.join(root, ".monoatlas", "index.js");
   try {
     const source = fs.readFileSync(entryPath, "utf8");
     return source === GENERATED_NOOP_EXTENSION_SOURCE || emptyLiteralExtension(source);

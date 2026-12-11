@@ -6,17 +6,17 @@ import { expectRegistryRule } from "#tests/support/registry-rule.js";
 describe("UI model policy successors", () => {
   it("publishes split purity and structural boundary requirements", () => {
     expectRegistryRule(architectureMessages.selectorInputMutation, {
-      code: "PURITY-002", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      code: "PURITY-002", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
-        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-input-mutation", messageIds: ["mutation"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
       ],
     });
     expectRegistryRule(architectureMessages.selectorExternalEffects, {
-      code: "PURITY-001", provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      code: "PURITY-001", provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
-        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/selector-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/state-selectors.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/ui-model-external-effects", messageIds: ["effect"], file: "src/infrastructure/eslint/rules/architecture/ui-model-purity.js" },
       ],
     });
     expect(architectureMessages.uiModelRuntimeBoundary).toMatchObject({ code: "BOUNDARY-033", subject: "dependency-edge" });

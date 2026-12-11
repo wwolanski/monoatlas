@@ -1,4 +1,4 @@
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 
 export interface ExplanationNode {
   label: string;

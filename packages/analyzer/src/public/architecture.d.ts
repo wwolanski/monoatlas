@@ -88,7 +88,7 @@ export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleCo
 export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/domain/architecture/http-runtime-options.js";
 export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
 export interface OwnerHttpRuntimeOptionPreview {
-  readonly apiVersion: "repoatlas.owner-http-runtime-preview/v1";
+  readonly apiVersion: "monoatlas.owner-http-runtime-preview/v1";
   readonly version: 1;
   readonly changes: readonly { readonly id: OwnerHttpRuntimeOptionId; readonly path: string;
     readonly before: unknown; readonly after: unknown; readonly source: "application-declaration" | "explicitly-disabled";
@@ -116,7 +116,7 @@ export interface ServerSeedDesign {
   readonly example: boolean;
   readonly exposeHeadRoutes: boolean;
   readonly architecture: AuthoredServerArchitecture;
-  readonly apiVersion: "repoatlas.server-seed-design/v2";
+  readonly apiVersion: "monoatlas.server-seed-design/v2";
 }
 export function createServerSeedDesign(input?: ServerSeedOptions | ServerSeedDesign |
   (Pick<ServerSeedDesign, "architecture"> & Partial<Pick<ServerSeedDesign, "applicationId" | "root" | "starters" | "example" | "exposeHeadRoutes">>)): ServerSeedDesign;
@@ -139,19 +139,19 @@ export interface SystemSeedDesign {
     readonly client: { readonly architecture: AuthoredClientArchitecture };
   };
   readonly exposeHeadRoutes: boolean;
-  readonly apiVersion: "repoatlas.system-seed-design/v3";
+  readonly apiVersion: "monoatlas.system-seed-design/v3";
 }
 export function createSystemSeedDesign(input?: SystemSeedOptions | SystemSeedDesign |
   (Pick<SystemSeedDesign, "applications"> & Partial<Pick<SystemSeedDesign, "exposeHeadRoutes">>)): SystemSeedDesign;
 export function createSystemSeedProject(input: SystemSeedDesign): {
-  readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
+  readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: SystemSeedDesign;
   readonly architecture: { readonly profile: "full-system"; readonly version: 1 };
   readonly config: AuthoredRepositoryConfig;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string; readonly content?: string; readonly contentFingerprint?: string; readonly technical: true; readonly reason: { readonly code: string; readonly message: string } }[];
   readonly fingerprint: string;
 };
 export function createSystemIntegrationPlan(before: SystemSeedDesign, after: SystemSeedDesign): {
-  readonly apiVersion: "repoatlas.system-integration-plan/v1";
+  readonly apiVersion: "monoatlas.system-integration-plan/v1";
   readonly beforeFingerprint: string; readonly afterFingerprint: string;
   readonly status: "requires-work" | "unchanged";
   readonly operations: readonly { readonly kind: "create" | "update" | "delete"; readonly path: string; readonly beforeFingerprint: string | null; readonly afterFingerprint: string | null; readonly content?: string }[];
@@ -164,7 +164,7 @@ export function createServerSeedProject(input: ServerSeedDesign, declaredRuntime
   readonly workers?: ServerArchitectureConfig["workers"] | null;
   readonly logging?: ServerArchitectureConfig["logging"];
 }): {
-  readonly apiVersion: "repoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
+  readonly apiVersion: "monoatlas.seed-project/v1"; readonly design: ServerSeedDesign;
   readonly architecture: ServerArchitectureConfig; readonly fingerprint: string;
   readonly entries: readonly { readonly kind: "file" | "directory"; readonly path: string;
     readonly content?: string; readonly contentKind: ArchitectureContentKind;
@@ -212,7 +212,7 @@ export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "nam
 export function createRepositoryDesign(config: unknown): RepositoryDesign;
 export function readRepositoryDesign(design: unknown): RepositoryModelConfig;
 export interface RepositorySeedProject {
-  readonly apiVersion: "repoatlas.seed-project/v1";
+  readonly apiVersion: "monoatlas.seed-project/v1";
   readonly design: RepositoryDesign;
   readonly config: AuthoredRepositoryConfig;
   readonly architecture: { readonly profile: "repository-model" } | { readonly profile: "full-system" };
@@ -554,7 +554,7 @@ export interface AnalysisReviewFingerprintComparison {
 }
 export interface AnalysisReviewGraphs {
   readonly imports: {
-    readonly apiVersion: "repoatlas.review-import-graph/v1";
+    readonly apiVersion: "monoatlas.review-import-graph/v1";
     readonly status: ReviewEvidenceStatus;
     readonly edges: readonly Readonly<Record<string, unknown>>[];
     readonly unknown: readonly unknown[];
@@ -562,7 +562,7 @@ export interface AnalysisReviewGraphs {
     readonly provenance: "analysis.graph.edges" | null;
   };
   readonly allowedDependencies: {
-    readonly apiVersion: "repoatlas.review-allowed-dependencies/v1";
+    readonly apiVersion: "monoatlas.review-allowed-dependencies/v1";
     readonly status: "declared" | "unknown";
     readonly declarations: readonly {
       readonly owner: RepositoryOwner;
@@ -574,12 +574,12 @@ export interface AnalysisReviewGraphs {
     }[];
   };
   readonly ports: {
-    readonly apiVersion: "repoatlas.review-ports-graph/v1";
+    readonly apiVersion: "monoatlas.review-ports-graph/v1";
     readonly status: ReviewEvidenceStatus;
     readonly sources: readonly { readonly provenance: string; readonly graph: Readonly<Record<string, unknown>> }[];
   };
   readonly api: {
-    readonly apiVersion: "repoatlas.review-api-graph/v1";
+    readonly apiVersion: "monoatlas.review-api-graph/v1";
     readonly status: ReviewEvidenceStatus;
     readonly entries: readonly unknown[];
     readonly declarationEntries: readonly unknown[];
@@ -589,7 +589,7 @@ export interface AnalysisReviewGraphs {
   };
 }
 export interface AnalysisReviewProjection {
-  readonly apiVersion: "repoatlas.analysis-review/v1";
+  readonly apiVersion: "monoatlas.analysis-review/v1";
   readonly status: string;
   readonly validation: { readonly status: "valid" | "invalid"; readonly issues: readonly { readonly code: string; readonly field: string; readonly message: string }[] };
   /** The original CLI report object, preserved without normalization or mutation. */
@@ -630,7 +630,7 @@ export interface AnalysisReportChanges {
   readonly uncertain?: { readonly introduced: number; readonly resolved: number };
 }
 export interface AnalysisReportComparison {
-  readonly apiVersion: "repoatlas.analysis-comparison/v1";
+  readonly apiVersion: "monoatlas.analysis-comparison/v1";
   readonly status: "invalid" | "changed" | "unchanged";
   readonly validation: { readonly status: "valid" | "invalid"; readonly before: readonly unknown[]; readonly after: readonly unknown[] };
   readonly findings: AnalysisReportChanges;
@@ -647,7 +647,7 @@ export function compareAnalysisReports(
   options?: { readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
 ): AnalysisReportComparison;
 export interface RepositoryDesignComparison {
-  readonly apiVersion: "repoatlas.repository-design-comparison/v1";
+  readonly apiVersion: "monoatlas.repository-design-comparison/v1";
   readonly status: "changed" | "unchanged";
   readonly beforeFingerprint: string;
   readonly afterFingerprint: string;
@@ -667,7 +667,7 @@ export function compareRepositoryDesigns(
   options?: { readonly beforeReport?: unknown; readonly afterReport?: unknown; readonly beforeInputRevision?: string; readonly afterInputRevision?: string },
 ): RepositoryDesignComparison;
 export interface RepositoryDesignGraphs {
-  readonly apiVersion: "repoatlas.repository-design-graphs/v1";
+  readonly apiVersion: "monoatlas.repository-design-graphs/v1";
   readonly imports: { readonly status: "not-run"; readonly edges: readonly []; readonly unknown: readonly []; readonly provenance: null };
   readonly allowedDependencies: { readonly status: "declared" | "unknown"; readonly declarations: AnalysisReviewGraphs["allowedDependencies"]["declarations"] };
   readonly ports: {

@@ -21,7 +21,7 @@ export function evaluateCompositionEntries(graph, owner, entries) {
     const binding = item.dependency ? `binding for '${item.dependency}'` : "outbound port binding";
     findings.push({
       ...item, ruleId: portBindingRuleId, path: item.file, severity: "warning",
-      details: `RepoAtlas could not trace the ${binding}${operation ? ` in the call to '${operation}'` : ""} from '${item.entry}'.`,
+      details: `MonoAtlas could not trace the ${binding}${operation ? ` in the call to '${operation}'` : ""} from '${item.entry}'.`,
     });
   }
   return { ...result, findings };

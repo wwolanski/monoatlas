@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getRegistryRows } from "@web/features/registry/domain/registry-data.js";
-import { testsMessages } from "@repoatlas/analyzer/registry";
+import { testsMessages } from "@monoatlas/analyzer/registry";
 
 describe("registry web data", () => {
   it("keeps the complete diagnostic template separate from its short summary", () => {
@@ -80,7 +80,7 @@ describe("registry web data", () => {
       "workspaceGraph.edges[]",
     ]));
     expect(inputs("TYPE-001")).toContain("packages.<id>.architecture.extensions.type-locality");
-    expect(inputs("DEAD-002")).toContain(".repoatlas/knip.json#workspaces");
+    expect(inputs("DEAD-002")).toContain(".monoatlas/knip.json#workspaces");
     expect(rows.find((row) => row.code === "BOUNDARY-017")?.configuration).toMatchObject({
       path: "rules.BOUNDARY-017",
       defaults: { enabled: true, severity: "error", exceptions: [] },

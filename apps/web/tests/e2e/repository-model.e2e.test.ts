@@ -2,13 +2,13 @@
  * @scenario-id web-repository-model
  * @targets application:web
  * @scenario inspects the same owner paths in Node and the unified Structure workspace
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect inspects the same owner paths in Node and the unified Structure workspace
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, inspectRepositoryModelPath, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
-import type { RepositoryDesign, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, inspectRepositoryModelPath, readRepositoryDesign } from "@monoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { closeRepositoryActions, openRepositoryConfiguration, repositoryDesignExportLink } from "./helpers.js";

@@ -2,7 +2,7 @@
  * @scenario-id web-tests-workspace
  * @targets application:web
  * @scenario application identity derives test paths and exports application-scoped choices
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect application identity derives test paths and exports application-scoped choices
  */
 

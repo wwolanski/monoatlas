@@ -9,7 +9,7 @@ const make = (code, family, subject, summary, reason, fix, rule = "reference-str
   tags: ["repository-structure", "architecture"],
   configuration,
   executors: [
-    { provider: "repoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/reference-structure.js" },
+    { provider: "monoatlas", integration: "native", rule, file: "src/infrastructure/repository/checks/reference-structure.js" },
     ...extraExecutors,
   ],
 });
@@ -17,9 +17,9 @@ const make = (code, family, subject, summary, reason, fix, rule = "reference-str
 export const referenceStructureRules = {
   realEntries: make("STRUCTURE-003", "STRUCTURE", "file-presence",
     "Inspected architecture and testing entries must be real repository entries, not symbolic links.",
-    "RepoAtlas checks repository entries without following symbolic links, which can point outside the inspected workspace.",
+    "MonoAtlas checks repository entries without following symbolic links, which can point outside the inspected workspace.",
     "Replace the symbolic link with a regular file or directory inside the repository.", "reference-structure", [
-      { provider: "repoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" },
+      { provider: "monoatlas", integration: "native", rule: "repository-symlink", file: "src/infrastructure/repository/checks/client-testing.js" },
     ]),
   requiredNodeKind: make("STRUCTURE-004", "STRUCTURE", "directory-layout",
     "Required architecture paths must exist with their declared file or directory kind.",
@@ -46,7 +46,7 @@ export const referenceStructureRules = {
     "Move executable files into a declared child responsibility, or declare the intended child in the architecture."),
   representableFeatureName: make("STRUCTURE-007", "STRUCTURE", "directory-layout",
     "Feature directory names must be representable by the configured architecture profile.",
-    "RepoAtlas uses feature directory names as stable identities in resolved architecture and diagnostics.",
+    "MonoAtlas uses feature directory names as stable identities in resolved architecture and diagnostics.",
     "Rename the directory to a clear single name beginning with a letter, then update references to that feature."),
   executableOutsideAssets: make("PLACEMENT-003", "PLACEMENT", "responsibility-location",
     "Executable application behavior must live outside the static assets tree.",

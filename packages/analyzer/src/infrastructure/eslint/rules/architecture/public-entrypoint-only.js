@@ -17,7 +17,7 @@ const crossModuleMessage = architectureMessages.crossModuleDeepImport.message;
 
 function entrypointOptions(context) {
   const configured =
-    context.settings?.repoatlas?.publicEntrypoints ??
+    context.settings?.monoatlas?.publicEntrypoints ??
     context.options[0]?.entrypoints ??
     DEFAULT_PUBLIC_ENTRYPOINTS;
   return publicEntrypointsForSettings({ publicEntrypoints: configured });
@@ -50,7 +50,7 @@ export default {
   },
 
   create(context) {
-    const settings = context.settings?.repoatlas ?? {};
+    const settings = context.settings?.monoatlas ?? {};
     const cwd = context.cwd ?? process.cwd();
     const filename = context.physicalFilename ?? context.filename;
     if (!featuresRootForSettings(settings, cwd)) return {};

@@ -78,7 +78,7 @@ const definitions = Object.fromEntries(requirements.map(([code, subject, summary
     capability: `architecture.state.${code.toLowerCase()}`,
     certainty: ["STATE-011", "STATE-012", "STATE-013"].includes(code) ? "static-approximation" : "deterministic",
     tags: ["architecture", code.startsWith("BOUNDARY") ? "state-boundary" : "state"],
-    executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `local/${executor}`, ...(messageId(code) ? { messageIds: [messageId(code)] } : {}), file: `src/infrastructure/eslint/rules/architecture/${executorFile(code)}` }],
+    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `local/${executor}`, ...(messageId(code) ? { messageIds: [messageId(code)] } : {}), file: `src/infrastructure/eslint/rules/architecture/${executorFile(code)}` }],
   }),
 ]));
 

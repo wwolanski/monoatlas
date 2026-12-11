@@ -1,4 +1,4 @@
-import type { RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig, ServerArchitectureOptions } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference, ServerArchitectureConfig, ServerArchitectureOptions } from "@monoatlas/analyzer/architecture";
 
 export type RuntimeKind = "fastify" | "schedule" | "workers";
 export type RuntimeTarget = { kind: RuntimeKind; trigger: HTMLButtonElement };

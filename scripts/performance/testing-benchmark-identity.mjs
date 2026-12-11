@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 
-/** Compare the installed external toolchain while allowing RepoAtlas's own code to change. */
+/** Compare the installed external toolchain while allowing MonoAtlas's own code to change. */
 export function testingDependencyIdentity(lockfile) {
   const packages = Object.fromEntries(Object.entries(lockfile.packages ?? {})
-    .filter(([name]) => name && !["node_modules/@repoatlas/analyzer", "node_modules/@repoatlas/cli"].includes(name))
+    .filter(([name]) => name && !["node_modules/@monoatlas/analyzer", "node_modules/@monoatlas/cli"].includes(name))
     .sort(([left], [right]) => left.localeCompare(right)));
   return createHash("sha256").update(JSON.stringify(packages)).digest("hex");
 }

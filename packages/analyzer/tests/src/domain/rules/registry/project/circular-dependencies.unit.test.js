@@ -12,7 +12,7 @@ describe("DEPS-005 circularDependencies", () => {
       defaultSeverity: "warning",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "server-architecture",
           file: "src/composition/workspace-server-analysis.js",
@@ -23,7 +23,7 @@ describe("DEPS-005 circularDependencies", () => {
           rule: "cycles",
         },
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "workspace-graph",
           file: "src/infrastructure/repository/checks/workspace-graph.js",

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-repository-layout
+ * @scenario-id monoatlas-repository-layout
  * @targets repository, package:analyzer
  * @scenario keeps registry contract tests complete under their package owner
  * @flow Run repository layout and architecture checks → inspect package and test boundaries → assert the accepted repository structure.
@@ -12,10 +12,10 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { createConfig, ESLint } from "@repoatlas/analyzer/eslint";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { createConfig, ESLint } from "@monoatlas/analyzer/eslint";
 
-import extension from "../../.repoatlas/index.js";
+import extension from "../../.monoatlas/index.js";
 import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
 
 const root = process.cwd();
@@ -50,12 +50,12 @@ describe("repository structure", () => {
   });
 
   it("enforces analyzer layer boundaries through package aliases", async () => {
-    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-layout-"));
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-layout-"));
     const validFile = "packages/analyzer/src/domain/valid.js";
     const boundaryFile = "packages/analyzer/src/domain/invalid.js";
     try {
       for (const [file, contents] of Object.entries({
-        "packages/analyzer/package.json": JSON.stringify({ name: "@repoatlas/analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
+        "packages/analyzer/package.json": JSON.stringify({ name: "@monoatlas/analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
         "packages/analyzer/src/domain/model.js": "export const model = 42;",
         "packages/analyzer/src/infrastructure/internal.js": "export const internal = 42;",
         [validFile]: 'import "#src/domain/model.js";\nexport function load(require) { return require("#src/infrastructure/internal.js"); }',
@@ -80,7 +80,7 @@ describe("repository structure", () => {
   });
 
   it("enforces the repository JavaScript baseline through the analyzer profile", async () => {
-    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-lint-baseline-"));
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-lint-baseline-"));
     const filename = "packages/analyzer/src/domain/legacy.cjs";
     const repositoryFilename = "scripts/unused-argument.js";
     try {
@@ -104,7 +104,7 @@ describe("repository structure", () => {
   });
 
   it("enforces the browser JSX baseline through the web application profile", async () => {
-    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-web-lint-baseline-"));
+    const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-web-lint-baseline-"));
     const filename = "apps/web/src/app/views.jsx";
     try {
       const absolute = path.join(fixtureRoot, filename);

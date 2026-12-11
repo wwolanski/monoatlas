@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-core-boundary-controls
+ * @scenario-id monoatlas-analyzer-config-core-boundary-controls
  * @targets package:analyzer
  * @scenario maps every new requirement to its public ID and repair text
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -18,7 +18,7 @@ import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js"
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-core-controls-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-controls-"));
 const applicationFile = "src/features/orders/application/use-cases/action.js";
 const domainFile = "src/features/orders/domain/value.js";
 const otherApplicationFile = "src/features/orders/application/use-cases/other-action.js";

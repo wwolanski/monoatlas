@@ -7,12 +7,12 @@ describe("API-003 publicApiWildcardExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(publicApiWildcardExport, {
       code: "API-003",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-public-api-wildcard-export",
           file: "src/infrastructure/eslint/rules/architecture/no-public-api-wildcard-export.js",

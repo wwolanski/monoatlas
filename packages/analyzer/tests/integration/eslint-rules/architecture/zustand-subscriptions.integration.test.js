@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-zustand-subscriptions
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-zustand-subscriptions
  * @targets package:analyzer
  * @scenario requires a selected value from imported vanilla useStore and supports aliases and namespaces
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -18,7 +18,7 @@ import atomic from "#src/infrastructure/eslint/rules/architecture/zustand-atomic
 import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
 import stable from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-zustand-subscriptions-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-subscriptions-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const boundHookFile = path.join(root, "src/features/orders/ui/hooks/application-state/store-hooks.ts");
 fs.mkdirSync(path.dirname(boundHookFile), { recursive: true });
@@ -59,7 +59,7 @@ function lint(code, { atomicPolicy = false, location = "ui/hooks/application-sta
       "local/zustand-stable-selector": "error",
       "local/zustand-atomic-selector": "error",
     },
-    settings: { repoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
+    settings: { monoatlas: { root, alias: "@", paths, architecture: config, resolverCacheKey: `${filename}:${JSON.stringify(config)}` } },
   }], { filename });
 }
 

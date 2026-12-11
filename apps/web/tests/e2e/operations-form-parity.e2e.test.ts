@@ -1,7 +1,7 @@
 /*
  * @scenario-id operations-command-form-parity
  * @targets application:web
- * @scenario command forms stay in sync with the visible RepoAtlas command preview
+ * @scenario command forms stay in sync with the visible MonoAtlas command preview
  * @flow Operations form → changed options and subcommands → rendered command preview or saved example.
  * @expect test subcommands and request templates remain available as guided form choices
  */
@@ -16,18 +16,18 @@ test("keeps command option forms and preview in parity", async ({ page }) => {
   await expect(main).toBeVisible();
   const commandForm = main.getByRole("combobox", { name: "Command form", exact: true });
   await expect(commandForm).toHaveValue("path");
-  await expect(main.getByText("npm exec --no -- repoatlas context src/app.ts", { exact: true })).toBeVisible();
+  await expect(main.getByText("npm exec --no -- matlas context src/app.ts", { exact: true })).toBeVisible();
 
   await commandForm.selectOption("symbol");
   await main.getByLabel("--symbol", { exact: false }).fill("OrderStore");
-  await expect(main.getByText("npm exec --no -- repoatlas context --symbol OrderStore", { exact: true })).toBeVisible();
+  await expect(main.getByText("npm exec --no -- matlas context --symbol OrderStore", { exact: true })).toBeVisible();
 
   await page.getByRole("navigation", { name: "Operation categories" }).getByRole("button", { name: "Select tests operation", exact: true }).click();
   const topic = main.getByRole("combobox", { name: "Testing operation", exact: true });
   const topicIds = await topic.locator("option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
   expect(topicIds).toEqual(expect.arrayContaining(["inspect", "discover", "run", "verify", "import"]));
   await topic.selectOption("discover");
-  await expect(main.getByText("npm exec --no -- repoatlas tests discover", { exact: true })).toBeVisible();
+  await expect(main.getByText("npm exec --no -- matlas tests discover", { exact: true })).toBeVisible();
 
   await page.getByRole("navigation", { name: "Operation categories" }).getByRole("button", { name: "Select plan operation", exact: true }).click();
   const requestType = page.getByRole("combobox", { name: "Change request type", exact: true });

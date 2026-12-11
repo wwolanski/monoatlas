@@ -1,5 +1,5 @@
-import { testingSystemConfigSchema, validateTestingSystemConfig } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { testingSystemConfigSchema, validateTestingSystemConfig } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { describe, expect, it, vi } from "vitest";
 
 import { parseTestingArguments, runTestingCommand } from "#cli/commands/testing.js";
@@ -19,14 +19,14 @@ describe("tests command", () => {
     expect(parseTestingArguments(["run", "--gate", "release", "--force"]).options)
       .toMatchObject({ gate: "release", force: true });
     expect(() => parseTestingArguments(["run", "--suite", "unit", "--force"]))
-      .toThrow("only supported with repoatlas tests run --gate ID");
+      .toThrow("only supported with matlas tests run --gate ID");
     expect(() => parseTestingArguments(["verify", "--gate", "release", "--force"]))
-      .toThrow("only supported with repoatlas tests run --gate ID");
+      .toThrow("only supported with matlas tests run --gate ID");
   });
 
   it("rejects duplicate and unknown selectors before invoking a runner", () => {
     expect(() => parseTestingArguments(["run", "--suite", "unit", "--suite", "e2e"])).toThrow("only be specified once");
-    expect(() => parseTestingArguments(["inspect", "--layout", "legacy"])).toThrow("Unknown repoatlas tests");
+    expect(() => parseTestingArguments(["inspect", "--layout", "legacy"])).toThrow("Unknown matlas tests");
   });
 
   it.each([
@@ -46,7 +46,7 @@ describe("tests command", () => {
     const output = JSON.parse(write.mock.calls[0][0]);
     expect(loadConfig).not.toHaveBeenCalled();
     expect(result.exitCode).toBe(0);
-    expect(output.apiVersion).toBe("repoatlas.testing-schema/v1");
+    expect(output.apiVersion).toBe("monoatlas.testing-schema/v1");
     expect(output.configField).toBe("testingSystem");
     expect(output.schema).toEqual(testingSystemConfigSchema);
     expect(output.schema.required).toEqual(["apiVersion", "convention", "owners", "suites", "gates", "requirements", "quarantine", "deviations"]);
@@ -58,13 +58,13 @@ describe("tests command", () => {
     await runTestingCommand({ repositoryRoot: "/missing", forwarded: ["example"], write, loadConfig });
     const output = JSON.parse(write.mock.calls[0][0]);
     expect(loadConfig).not.toHaveBeenCalled();
-    expect(output.apiVersion).toBe("repoatlas.testing-example/v1");
+    expect(output.apiVersion).toBe("monoatlas.testing-example/v1");
     expect(Object.keys(output.profiles)).toEqual(["javascript-typescript", "technical-bridge"]);
     for (const example of Object.values(output.profiles)) {
-      expect(example.configuration.testingSystem).toMatchObject({ apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1" });
+      expect(example.configuration.testingSystem).toMatchObject({ apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1" });
       expect(validateTestingSystemConfig(example.configuration.testingSystem)).toEqual([]);
       expect(example.configuration.tooling.testing).toMatchObject({ packages: null, roots: expect.any(Array), filePatterns: expect.any(Array), externalPatterns: expect.any(Array), supportPatterns: expect.any(Array) });
-      expect(resolveRepositoryConfig(example.configuration, "/example").model.apiVersion).toBe("repoatlas.repository-model/v1");
+      expect(resolveRepositoryConfig(example.configuration, "/example").model.apiVersion).toBe("monoatlas.repository-model/v1");
     }
     expect(output.profiles["technical-bridge"].configuration).toMatchObject({
       technical: { python: { workspaceId: "python-tools", language: "python" } },
@@ -80,7 +80,7 @@ describe("tests command", () => {
 
   it("documents the configure-testing-system planner and a real request shape", () => {
     const request = planRequestTopics["configure-testing-system"].examples[0];
-    expect(request.testingSystem.apiVersion).toBe("repoatlas.testing-system/v1");
+    expect(request.testingSystem.apiVersion).toBe("monoatlas.testing-system/v1");
     expect(request.classifications[0]).toMatchObject({ level: "unit", targets: [{ owner: "repository" }] });
   });
 
@@ -88,10 +88,10 @@ describe("tests command", () => {
     const inspect = vi.fn(async () => ({ status: "ready", system: { suites: [] } }));
     const write = vi.fn();
     const result = await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["inspect"], write,
-      loadConfig: () => ({ parsed: { testingSystem: { apiVersion: "repoatlas.testing-system/v1" } } }),
+      loadConfig: () => ({ parsed: { testingSystem: { apiVersion: "monoatlas.testing-system/v1" } } }),
       api: { inspect } });
 
-    expect(inspect).toHaveBeenCalledWith({ root: "/repo", config: { testingSystem: { apiVersion: "repoatlas.testing-system/v1" } } });
+    expect(inspect).toHaveBeenCalledWith({ root: "/repo", config: { testingSystem: { apiVersion: "monoatlas.testing-system/v1" } } });
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(write.mock.calls[0][0]).status).toBe("ready");
   });
@@ -143,8 +143,8 @@ describe("tests command", () => {
       onProgress: expect.any(Function),
     }));
     expect(stderr.mock.calls.flat()).toEqual([
-      "RepoAtlas tests run: starting release",
-      "RepoAtlas tests run: shard unit linux 2",
+      "MonoAtlas tests run: starting release",
+      "MonoAtlas tests run: shard unit linux 2",
     ]);
   });
 
@@ -153,7 +153,7 @@ describe("tests command", () => {
     const write = vi.fn();
     await runTestingCommand({ repositoryRoot: "/repo", forwarded: ["verify", "--gate", "release"], format: "text", write,
       loadConfig: () => ({ parsed: {} }), api: { verify } });
-    expect(write.mock.calls[0][0]).toBe("RepoAtlas tests verify: configuration-error\nGate: release\nReason: unknown-gate");
+    expect(write.mock.calls[0][0]).toBe("MonoAtlas tests verify: configuration-error\nGate: release\nReason: unknown-gate");
   });
 
   it("imports evidence as parsed data and never interprets its fields as commands", async () => {
@@ -161,7 +161,7 @@ describe("tests command", () => {
     const write = vi.fn();
     const result = await runTestingCommand({ repositoryRoot: process.cwd(), forwarded: ["import", "--evidence", "package.json"], write,
       loadConfig: () => ({ parsed: {} }), api: { import: importEvidence } });
-    expect(importEvidence).toHaveBeenCalledWith({ root: process.cwd(), config: {}, evidence: expect.objectContaining({ name: "repoatlas-workspace" }) });
+    expect(importEvidence).toHaveBeenCalledWith({ root: process.cwd(), config: {}, evidence: expect.objectContaining({ name: "monoatlas-workspace" }) });
     expect(result.exitCode).toBe(3);
   });
 

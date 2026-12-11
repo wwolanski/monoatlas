@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-vitest-verified-assertion-helpers
+ * @scenario-id monoatlas-analyzer-vitest-verified-assertion-helpers
  * @targets package:analyzer
  * @scenario accepts only locally verified Vitest assertion helpers.
  * @flow Build the package Vitest ESLint configuration → lint helper and non-helper cases → inspect VITEST-001 results.

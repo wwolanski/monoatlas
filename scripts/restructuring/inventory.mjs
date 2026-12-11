@@ -4,8 +4,8 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
-import { analyzerLayerOwners } from "../../.repoatlas/rules/architecture/analyzer-layers.js";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
+import { analyzerLayerOwners } from "../../.monoatlas/rules/architecture/analyzer-layers.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
@@ -45,7 +45,7 @@ function description(name, value, subpath) {
 /** Read every runtime condition in the exports map; never import a .d.ts file. */
 export async function capturePublicExports() {
   const manifest = JSON.parse(fs.readFileSync(path.join(source, "../package.json"), "utf8"));
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-public-exports-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-public-exports-"));
   const previousCwd = process.cwd();
   const entries = [];
   try {
@@ -128,7 +128,7 @@ function captureDependencies(sources) {
 export async function createInventory() {
   const sources = captureSourceInventory();
   return {
-    apiVersion: "repoatlas.source-inventory/v1",
+    apiVersion: "monoatlas.source-inventory/v1",
     sources,
     imports: captureDependencies(sources),
     publicExports: await capturePublicExports(),
@@ -154,7 +154,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     fs.writeFileSync(destination, `${JSON.stringify(actual, null, 2)}\n`);
     console.log(`Saved current source inventory: ${actual.sources.length} files and ${actual.publicExports.length} export variants.`);
   } else {
-    if (actual.apiVersion !== "repoatlas.source-inventory/v1" || actual.sources.length === 0 ||
+    if (actual.apiVersion !== "monoatlas.source-inventory/v1" || actual.sources.length === 0 ||
         actual.publicExports.length === 0 || actual.sources.some(({ source, layer, owner }) => !source || !layer || !owner)) {
       throw new Error("The current analyzer source inventory is incomplete.");
     }

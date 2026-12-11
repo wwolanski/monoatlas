@@ -9,7 +9,7 @@ export interface DecisionCandidateModel {
 /** Shared effective-contract difference used by decision previews and change plans. */
 export interface ArchitectureContractComparison {
   readonly candidateModel?: DecisionCandidateModel;
-  readonly apiVersion: "repoatlas.architecture-contract-comparison/v1";
+  readonly apiVersion: "monoatlas.architecture-contract-comparison/v1";
   readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
   readonly configurationChanges: readonly {
     readonly path: string; readonly operation: "add" | "replace" | "remove";
@@ -70,7 +70,7 @@ export interface ArchitectureDecisionCandidate {
 export interface ArchitectureDecisionPreview {
   /** Complete candidate observations, including inactive checks; null for an invalid candidate. */
   readonly candidateModel: DecisionCandidateModel | null;
-  readonly apiVersion: "repoatlas.decision-preview/v1";
+  readonly apiVersion: "monoatlas.decision-preview/v1";
   readonly status: "ready" | "unresolved";
   readonly outcome: "requirements-changed" | "origins-only" | "config-only" | "unchanged" | "unresolved";
   readonly request: {

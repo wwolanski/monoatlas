@@ -3,7 +3,7 @@ import importX from "eslint-plugin-import-x";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  createRepoAtlasImportResolver,
+  createMonoAtlasImportResolver,
   serializeOxlintImportResolver,
 } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
 import { createOxlintImportXPlugin } from "#src/infrastructure/eslint/oxlint-import-x-plugin.js";
@@ -13,7 +13,7 @@ describe("Oxlint import rule context", () => {
     const importSettings = { "import-x/core-modules": ["virtual"], "import/core-modules": ["legacy-virtual"] };
     const settings = {
       ...importSettings,
-      repoatlas: { oxlintImportResolver: options, architecture: { root: "/repo" } },
+      monoatlas: { oxlintImportResolver: options, architecture: { root: "/repo" } },
       "boundaries/elements": [{ type: "feature" }],
     };
     const unresolved = vi.spyOn(importX.rules["no-unresolved"], "create").mockReturnValue({});
@@ -37,9 +37,9 @@ describe("Oxlint import rule context", () => {
 });
 
 describe("Oxlint import resolver serialization", () => {
-  it("serializes only the live RepoAtlas TypeScript resolver instance", () => {
+  it("serializes only the live MonoAtlas TypeScript resolver instance", () => {
     const options = { project: "/repo/tsconfig.json", alias: { "@": ["/repo/src"] } };
-    const resolver = createRepoAtlasImportResolver(options);
+    const resolver = createMonoAtlasImportResolver(options);
     expect(serializeOxlintImportResolver({ "import-x/resolver-next": [resolver] })).toEqual({
       supported: true,
       options,
@@ -51,7 +51,7 @@ describe("Oxlint import resolver serialization", () => {
   });
 
   it("inspects the effective resolver after later config extensions", async () => {
-    const supported = createRepoAtlasImportResolver({ project: "/repo/tsconfig.json" });
+    const supported = createMonoAtlasImportResolver({ project: "/repo/tsconfig.json" });
     const custom = { interfaceVersion: 3, resolve: () => ({ found: false }) };
     const eslint = new ESLint({
       cwd: process.cwd(),
@@ -67,13 +67,13 @@ describe("Oxlint import resolver serialization", () => {
 
   it("rejects custom, composed, and legacy resolver settings even with stale metadata", () => {
     const customResolver = { interfaceVersion: 3, resolve: () => ({ found: false }) };
-    const stale = { repoatlas: { oxlintImportResolver: { project: "/stale/tsconfig.json" } } };
+    const stale = { monoatlas: { oxlintImportResolver: { project: "/stale/tsconfig.json" } } };
     expect(serializeOxlintImportResolver({
       ...stale,
       "import-x/resolver-next": [customResolver],
     }).supported).toBe(false);
     expect(serializeOxlintImportResolver({
-      "import-x/resolver-next": [createRepoAtlasImportResolver({ project: "/repo/tsconfig.json" }), customResolver],
+      "import-x/resolver-next": [createMonoAtlasImportResolver({ project: "/repo/tsconfig.json" }), customResolver],
     }).supported).toBe(false);
     expect(serializeOxlintImportResolver({
       ...stale,

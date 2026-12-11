@@ -10,9 +10,9 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
-const { authorRepositoryConfiguration, readRepositoryConfiguration, getDisabledHttpRuntimeOptions } = analyzerRequire("@repoatlas/analyzer/architecture");
+const { authorRepositoryConfiguration, readRepositoryConfiguration, getDisabledHttpRuntimeOptions } = analyzerRequire("@monoatlas/analyzer/architecture");
 const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-architecture-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-architecture-"));
 const startedAt = Date.now();
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -28,7 +28,7 @@ const rules = new Set([
   "BOUNDARY-059", "STRUCTURE-009", "STRUCTURE-010",
   "TEST-001", "TYPE-001", "TYPE-003", "TYPE-004",
 ]);
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 const scenarioIds = [
   "server-boundary-positives", "server-port-adapter-observation", "server-module-boundaries",
@@ -64,7 +64,7 @@ function command(args, status = 0) {
 }
 
 function saveConfig(mutator) {
-  const target = path.join(consumer, ".repoatlas/config.yaml");
+  const target = path.join(consumer, ".monoatlas/config.yaml");
   const config = readRepositoryConfiguration(parseYaml(fs.readFileSync(target, "utf8")));
   mutator(config);
   fs.writeFileSync(target, stringifyYaml(authorRepositoryConfiguration(config)));
@@ -110,7 +110,7 @@ function includesRules(result, file, expected) {
 try {
   fs.mkdirSync(consumer);
   fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({
-    name: "repoatlas-server-architecture-consumer", private: true, type: "module",
+    name: "monoatlas-server-architecture-consumer", private: true, type: "module",
     workspaces: ["apps/*"],
   }));
   write(`${appRoot}/package.json`, JSON.stringify({ name: "@example/api", private: true, type: "module" }));
@@ -120,13 +120,13 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI package");
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
-  assert.equal(architectureEntry, path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js"));
+  const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
+  assert.equal(architectureEntry, path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js"));
   const { createServerArchitecture } = await import(pathToFileURL(architectureEntry).href);
   const architecture = createServerArchitecture({ units: ["orders", "billing", "payments"], modules: {
     orders: { portsAndAdapters: true },
@@ -148,8 +148,8 @@ try {
   config.tooling.tools.typecheck.projects = [];
   for (const ruleId of ["TYPE-001", "TYPE-003", "TYPE-004"]) config.tooling.rules[ruleId] = false;
   config.tooling.rules["DEPS-003"] = false;
-  fs.mkdirSync(path.join(consumer, ".repoatlas"), { recursive: true });
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
+  fs.mkdirSync(path.join(consumer, ".monoatlas"), { recursive: true });
+  fs.writeFileSync(path.join(consumer, ".monoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
   write(`${appRoot}/tsconfig.json`, JSON.stringify({ compilerOptions: { rootDir: "./src", outDir: "./dist", verbatimModuleSyntax: true }, include: ["src/**/*.ts"] }));
   write(`${appRoot}/tsconfig.public-contract.json`, JSON.stringify({
     extends: "./tsconfig.json", include: ["src/**/*.ts"],
@@ -289,7 +289,7 @@ try {
     ...config.tooling.testing.roots.filter(({ path: root }) => root !== `${appRoot}/tests/unit`),
     { path: `${appRoot}/tests/unit`, ownership: "mirrored" },
   ];
-  fs.writeFileSync(path.join(consumer, ".repoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
+  fs.writeFileSync(path.join(consumer, ".monoatlas/config.yaml"), stringifyYaml(authorRepositoryConfiguration(config)));
 
   const result = command(["repo"], 1);
   assert.deepEqual(result.errors, [], "server analysis must complete without tool errors");
@@ -339,7 +339,7 @@ try {
   assert.deepEqual(diagnosticsAt(result, presentation), [], "presentation may call the application entry");
   assertions.push("pure-domain-port-use-memory-adapter-composition-presentation-pass");
 
-  const { analyzeRepository } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer")).href);
+  const { analyzeRepository } = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer")).href);
   const analysis = await analyzeRepository({ root: consumer, command: "repo" });
   const graph = analysis.server.portsAndAdapters;
   assert.equal(graph.status, "unknown",
@@ -597,7 +597,7 @@ export { wirePayments } from "./composition/runtime.js";
   assert.ok(rules.has("BOUNDARY-042"));
   assertions.push("server-ports-extension-off-is-not-run");
 
-  const reportPath = process.env.REPOATLAS_SERVER_REPORT;
+  const reportPath = process.env.MONOATLAS_SERVER_REPORT;
   if (reportPath) {
     const report = {
       schemaVersion: 1,
@@ -623,8 +623,8 @@ export { wirePayments } from "./composition/runtime.js";
 
   passed = true;
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) process.stdout.write(`Consumer retained at ${scratch}\n`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) process.stdout.write(`Consumer retained at ${scratch}\n`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-if (passed) process.stdout.write(`Server architecture installed-consumer acceptance passed${process.env.REPOATLAS_SERVER_REPORT ? `; report: ${path.resolve(process.env.REPOATLAS_SERVER_REPORT)}` : ""}.\n`);
+if (passed) process.stdout.write(`Server architecture installed-consumer acceptance passed${process.env.MONOATLAS_SERVER_REPORT ? `; report: ${path.resolve(process.env.MONOATLAS_SERVER_REPORT)}` : ""}.\n`);

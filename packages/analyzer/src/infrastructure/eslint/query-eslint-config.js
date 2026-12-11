@@ -38,7 +38,7 @@ export function createQueryEslintConfigs({ files, typedFiles } = {}) {
 
   const typedQueryFiles = normalizeFiles(typedFiles, "typedFiles");
   // The strict-only prefer-query-options rule is intentionally omitted. It is
-  // an optional convention, while RepoAtlas keeps query-core data adapters in
+  // an optional convention, while MonoAtlas keeps query-core data adapters in
   // Infrastructure and React Query bindings in Composition.
   const recommended = queryEslintPlugin.configs["flat/recommended"][0];
   const recommendedRules = { ...recommended.rules };
@@ -47,7 +47,7 @@ export function createQueryEslintConfigs({ files, typedFiles } = {}) {
   const configs = [
     {
       ...recommended,
-      name: "repoatlas/tanstack-query/recommended",
+      name: "monoatlas/tanstack-query/recommended",
       files: queryFiles,
       rules: recommendedRules,
     },
@@ -55,7 +55,7 @@ export function createQueryEslintConfigs({ files, typedFiles } = {}) {
 
   if (typedQueryFiles.length > 0) {
     configs.push({
-      name: "repoatlas/tanstack-query/typescript",
+      name: "monoatlas/tanstack-query/typescript",
       files: typedQueryFiles,
       plugins: recommended.plugins,
       rules: { [NO_VOID_QUERY_FN]: "error" },

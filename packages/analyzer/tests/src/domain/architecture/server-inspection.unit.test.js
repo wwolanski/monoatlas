@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -91,7 +91,7 @@ describe("server repository inspection", () => {
       context: { rules: expect.arrayContaining(["BOUNDARY-036", "BOUNDARY-038"]) },
       analysis: { status: "not-run" }, coverage: null });
     expect(inspection.options).toMatchObject({
-      apiVersion: "repoatlas.server-architecture-options/v1",
+      apiVersion: "monoatlas.server-architecture-options/v1",
       options: {
         scope: { kind: "business-unit", applicationId: "api", unitId: "orders" },
       choices: expect.arrayContaining([
@@ -106,7 +106,7 @@ describe("server repository inspection", () => {
       expect.objectContaining({ value: true, source: "architecture", ruleApplications: expect.any(Array) }),
     ]));
     expect(inspection.options.controls).toEqual(inspection.ruleApplications);
-    expect(inspection.ownerChoices.apiVersion).toBe("repoatlas.owner-architecture-choices/v1");
+    expect(inspection.ownerChoices.apiVersion).toBe("monoatlas.owner-architecture-choices/v1");
     expect(inspection.ownerChoices.choices.find(({ id }) => id === "ports-and-adapters")).toMatchObject({
       kind: "extension", value: true,
       owner: { kind: "business-unit", applicationId: "api", unitId: "orders" },

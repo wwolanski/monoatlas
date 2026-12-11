@@ -12,7 +12,7 @@ export function observeInspectionTarget({ root, target }) {
   const repositoryRoot = resolveRepositoryRoot(root);
   const absoluteTarget = normalizeRepositoryTarget(repositoryRoot, path.resolve(root, target));
   const existence = observeRepositoryPath(repositoryRoot, absoluteTarget);
-  const configPath = path.join(repositoryRoot, ".repoatlas/config.yaml");
+  const configPath = path.join(repositoryRoot, ".monoatlas/config.yaml");
   const configExistence = observeRepositoryPath(repositoryRoot, configPath);
   if (configExistence.exists && configExistence.kind !== "file") {
     throw new TypeError(`Configuration path "${configPath}" must be a regular file.`);

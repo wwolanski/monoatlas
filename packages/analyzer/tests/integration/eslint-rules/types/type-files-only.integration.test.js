@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-types-type-files-only
+ * @scenario-id monoatlas-analyzer-eslint-rules-types-type-files-only
  * @targets package:analyzer
  * @scenario type files only
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.

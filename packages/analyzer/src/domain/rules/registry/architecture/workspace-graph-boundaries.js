@@ -1,7 +1,7 @@
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
 const executor = {
-  provider: "repoatlas",
+  provider: "monoatlas",
   integration: "native",
   rule: "workspace-graph",
   file: "src/infrastructure/repository/checks/workspace-graph.js",

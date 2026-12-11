@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-workspace-client-lint
+ * @scenario-id monoatlas-analyzer-workspace-workspace-client-lint
  * @targets package:analyzer
  * @scenario lints a manifest-matched business-unit TypeScript file in its owned project
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
@@ -25,7 +25,7 @@ afterEach(async () => {
 
 describe("workspace client ESLint subprocess", () => {
   it("lints a manifest-matched business-unit TypeScript file in its owned project", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-client-lint-"));
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-client-lint-"));
     roots.push(root);
     const appRoot = path.join(root, "apps/storefront");
     const sourcePath = path.join(appRoot, "src/main.ts");
@@ -61,7 +61,7 @@ describe("workspace client ESLint subprocess", () => {
   });
 
   it("resolves JavaScript aliases inside each selected owner and rejects a sibling-only target", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-client-js-alias-"));
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-client-js-alias-"));
     roots.push(root);
     const repository = repositoryModelConfig({
       apps: ["storefront", "admin"].map((id) => ({ id, workspaceId: id, root: `apps/${id}`, units: ["orders"] })),

@@ -11,14 +11,14 @@ import {
 
 import { relocateWorkspace } from "@web/features/seed-design/domain/workspace-location.js";
 
-import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, createRepositoryDesign, createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 const addedOwnerReason = "The owner was added by the repository editor without an established primary test suite; " +
   "declare its suite before treating testing as managed.";
 
 function configurationFromEntries(entries: readonly { path: string; content?: string }[]): RepositoryModelConfig {
-  const config = entries.find(({ path }) => path === ".repoatlas/config.yaml")?.content;
+  const config = entries.find(({ path }) => path === ".monoatlas/config.yaml")?.content;
   if (!config) throw new Error("The seed project has no repository configuration.");
   return readRepositoryConfiguration(JSON.parse(config) as unknown);
 }

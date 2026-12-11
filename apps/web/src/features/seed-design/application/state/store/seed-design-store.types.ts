@@ -1,6 +1,6 @@
 import type { SeedDocument, SeedEdit, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { ClientTestingOptions, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, RepositorySeedProject } from "@repoatlas/analyzer/architecture";
+import type { ClientTestingOptions, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
 export interface SeedDesignActions {
   setActiveFeatureName: (name: string) => void;

@@ -1,4 +1,4 @@
-import { compareArchitectureTransitions, inspectRepositoryModelPath, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureTransitions, inspectRepositoryModelPath, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { useContext } from "react";
 import { useStore } from "zustand";
@@ -28,7 +28,7 @@ import type { WorkspaceDraftPersistence } from "@web/features/seed-design/ui/hoo
 import { describeSeedEdit } from "@web/features/seed-design/ui/model/seed-edit-presentation.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitecturePolicyModel, ArchitectureReferenceNode, RepositoryDesign, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference, SeedProject } from "@monoatlas/analyzer/architecture";
 import type { ArchitectureEdit } from "@web/shared/ui/architecture/model/architecture-edit.types.js";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
@@ -106,7 +106,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
   const serverOptions = useMemo(() => {
     if (!panelApplication?.server) return undefined;
     const inspection = inspectRepositoryModelPath(repository.config, panelApplication.root);
-    return inspection.options?.apiVersion === "repoatlas.server-architecture-options/v1"
+    return inspection.options?.apiVersion === "monoatlas.server-architecture-options/v1"
       ? inspection.options : undefined;
   }, [repository.config, panelApplication]);
   const testOwner = !panelOwner ? "repository" : panelOwner.kind === "unmanaged" ? null

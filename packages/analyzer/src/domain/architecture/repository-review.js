@@ -2,7 +2,7 @@ import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/dom
 import { isRepositoryDesign, readRepositoryDesign } from "#src/domain/architecture/repository-design.js";
 import { readRepositoryConfiguration, resolveRepositoryModel } from "#src/domain/architecture/repository-model.js";
 
-const ANALYSIS_API_VERSION = "repoatlas.analysis/v2";
+const ANALYSIS_API_VERSION = "monoatlas.analysis/v2";
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonEmpty = (value) => typeof value === "string" && value.length > 0;
 
@@ -44,8 +44,8 @@ function validateAnalysisReport(report) {
     if (!object(error) || !nonEmpty(error.message)) add("invalid-error", `errors.${index}`, "Each analysis error must be an object with a message.");
   });
   if (report.policy !== undefined) {
-    if (!object(report.policy) || report.policy.apiVersion !== "repoatlas.analysis-policy/v1" || !Array.isArray(report.policy.controls)) {
-      add("invalid-policy-controls", "policy", "Policy evidence must use repoatlas.analysis-policy/v1 and contain a controls array.");
+    if (!object(report.policy) || report.policy.apiVersion !== "monoatlas.analysis-policy/v1" || !Array.isArray(report.policy.controls)) {
+      add("invalid-policy-controls", "policy", "Policy evidence must use monoatlas.analysis-policy/v1 and contain a controls array.");
     }
     else report.policy.controls.forEach((control, index) => {
       const field = `policy.controls.${index}`;
@@ -121,10 +121,10 @@ function validateAnalysisReport(report) {
 
 function reviewGraphs(report) {
   const observed = object(report.graph) ? report.graph : null;
-  const observedStatus = observed?.apiVersion === "repoatlas.workspace-graph/v1" && observed.adapterVersion === 1 ? "observed" : "unknown";
+  const observedStatus = observed?.apiVersion === "monoatlas.workspace-graph/v1" && observed.adapterVersion === 1 ? "observed" : "unknown";
   const imports = observed
-    ? { apiVersion: "repoatlas.review-import-graph/v1", status: graphStatus(observed, observedStatus), edges: observed.edges ?? [], unknown: observed.unknown ?? [], errors: observed.errors ?? [], provenance: "analysis.graph.edges" }
-    : { apiVersion: "repoatlas.review-import-graph/v1", status: "unknown", edges: [], unknown: [], errors: [], provenance: null };
+    ? { apiVersion: "monoatlas.review-import-graph/v1", status: graphStatus(observed, observedStatus), edges: observed.edges ?? [], unknown: observed.unknown ?? [], errors: observed.errors ?? [], provenance: "analysis.graph.edges" }
+    : { apiVersion: "monoatlas.review-import-graph/v1", status: "unknown", edges: [], unknown: [], errors: [], provenance: null };
 
   const repository = object(report.repository) ? report.repository : null;
   const packages = Array.isArray(repository?.packages) ? repository.packages : [];
@@ -140,10 +140,10 @@ function reviewGraphs(report) {
 
   const contractFacts = observed?.packageContractFacts ?? null;
   const api = contractFacts
-    ? { apiVersion: "repoatlas.review-api-graph/v1", status: graphStatus(contractFacts, observedStatus),
+    ? { apiVersion: "monoatlas.review-api-graph/v1", status: graphStatus(contractFacts, observedStatus),
       entries: contractFacts.entries ?? [], declarationEntries: contractFacts.declarationEntries ?? [],
       unknown: contractFacts.unknown ?? [], errors: contractFacts.errors ?? [], provenance: "analysis.graph.packageContractFacts" }
-    : { apiVersion: "repoatlas.review-api-graph/v1", status: "unknown", entries: [], declarationEntries: [], unknown: [], errors: [], provenance: null };
+    : { apiVersion: "monoatlas.review-api-graph/v1", status: "unknown", entries: [], declarationEntries: [], unknown: [], errors: [], provenance: null };
 
   const portsSources = [
     ["analysis.portsAndAdapters", report.portsAndAdapters],
@@ -152,14 +152,14 @@ function reviewGraphs(report) {
   ].filter(([, graph]) => object(graph));
   const portStatuses = portsSources.map(([, graph]) => graphStatus(graph));
   const ports = portsSources.length
-    ? { apiVersion: "repoatlas.review-ports-graph/v1", status: ["error", "stale", "disabled", "excepted", "not-run", "unknown"].find((status) =>
+    ? { apiVersion: "monoatlas.review-ports-graph/v1", status: ["error", "stale", "disabled", "excepted", "not-run", "unknown"].find((status) =>
         portStatuses.includes(status)) ?? (portStatuses.includes("observed") ? "observed" : "unknown"),
       sources: portsSources.map(([provenance, graph]) => ({ provenance, graph })) }
-    : { apiVersion: "repoatlas.review-ports-graph/v1", status: "unknown", sources: [] };
+    : { apiVersion: "monoatlas.review-ports-graph/v1", status: "unknown", sources: [] };
 
   return {
     imports,
-    allowedDependencies: { apiVersion: "repoatlas.review-allowed-dependencies/v1", status: packages.length ? "declared" : "unknown", declarations: allowedDependencies },
+    allowedDependencies: { apiVersion: "monoatlas.review-allowed-dependencies/v1", status: packages.length ? "declared" : "unknown", declarations: allowedDependencies },
     ports,
     api,
   };
@@ -176,7 +176,7 @@ export function readAnalysisReviewReport(report, { expectedConfigFingerprint, ex
     ? [{ code: "invalid-json", field: "$", message: "Analysis report must contain valid JSON." }]
     : validateAnalysisReport(report);
   if (issues.length) return {
-    apiVersion: "repoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues },
+    apiVersion: "monoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues },
     report: original, source: { apiVersion: report?.apiVersion ?? null, analyzerVersion: report?.analyzerVersion ?? null,
       configFingerprint: report?.configuration?.fingerprint ?? null, inputFingerprint: report?.freshness?.fingerprint ?? null },
     original,
@@ -193,7 +193,7 @@ export function readAnalysisReviewReport(report, { expectedConfigFingerprint, ex
     : configuration.status === "unknown" || input.status === "unknown" || !["current", "stale"].includes(inherited) ? "unknown" : "current";
   const graphs = reviewGraphs(report);
   return {
-    apiVersion: "repoatlas.analysis-review/v1",
+    apiVersion: "monoatlas.analysis-review/v1",
     status: report.status === "error" || (Array.isArray(report.errors) && report.errors.length) ? "error" : report.status ?? "unknown",
     validation: { status: "valid", issues: [] },
     report,
@@ -288,7 +288,7 @@ function keyedOwners(config, model) {
 }
 
 function observedConsumers(report, model, changedWorkspaceIds, expectedInputRevision) {
-  const imported = report?.apiVersion === "repoatlas.analysis-review/v1" ? report.report : report;
+  const imported = report?.apiVersion === "monoatlas.analysis-review/v1" ? report.report : report;
   const projection = readAnalysisReviewReport(imported, {
     expectedConfigFingerprint: model.fingerprint,
     expectedInputRevision,
@@ -302,7 +302,7 @@ function observedConsumers(report, model, changedWorkspaceIds, expectedInputRevi
     .map((edge) => ({ ...edge, provenance: "analysis.graph.edges" }));
   const unresolved = edges.some((edge) => edge.status === "unknown" || edge.runtime === "unknown");
   const freshnessStatus = projection.freshness.status;
-  const observedStatus = graph.apiVersion === "repoatlas.workspace-graph/v1" && graph.adapterVersion === 1 ? "observed" : "unknown";
+  const observedStatus = graph.apiVersion === "monoatlas.workspace-graph/v1" && graph.adapterVersion === 1 ? "observed" : "unknown";
   const status = freshnessStatus === "stale" ? "stale" : freshnessStatus === "unknown" || unresolved ? "unknown" : graphStatus(graph, observedStatus);
   return { status, edges };
 }
@@ -388,7 +388,7 @@ export function compareRepositoryDesigns(beforeInput, afterInput, {
     manualTasks.push({ owner: { kind: "repository" }, status: "planned",
       reason: "Import graphs were not supplied for both revisions; identify affected source consumers before applying this design." });
   }
-  return { apiVersion: "repoatlas.repository-design-comparison/v1", status: changes.length ? "changed" : "unchanged",
+  return { apiVersion: "monoatlas.repository-design-comparison/v1", status: changes.length ? "changed" : "unchanged",
     beforeFingerprint: beforeModel.fingerprint, afterFingerprint: afterModel.fingerprint,
     changes, affectedOwners: [...affectedOwners.values()], consumers, systemImpact, manualTasks,
     execution: { status: "not-run" } };

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-file-lines
+ * @scenario-id monoatlas-analyzer-providers-file-lines
  * @targets package:analyzer
  * @scenario detects files over 999 lines and ignores test directories and non-code files
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-file-lines-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-file-lines-"));
   temporaryRoots.push(root);
   return root;
 }

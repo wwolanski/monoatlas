@@ -8,7 +8,7 @@ import { projectServerSeedDesign } from "#src/domain/architecture/server-seed.js
 import { createSystemSeedDesign, projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createServerRuntime } from "#src/infrastructure/generation/server-runtime.js";
 import { createSystemRuntime } from "#src/infrastructure/generation/system-runtime.js";
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
+import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
 
 const sourceToOutputExtension = new Map([[".ts", ".js"], [".tsx", ".js"], [".mts", ".mjs"], [".cts", ".cjs"]]);
 const outputToSourceExtensions = new Map([[".js", [".ts", ".tsx"]], [".mjs", [".mts"]], [".cjs", [".cts"]]]);

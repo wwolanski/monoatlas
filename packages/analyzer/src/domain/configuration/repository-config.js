@@ -8,9 +8,9 @@ import { normalizePath } from "#src/domain/configuration/paths.js";
 import { DEFAULT_TESTING_CONFIG, deriveClientTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
 
-export const CONFIG_FILE_NAME = ".repoatlas/config.yaml";
-export const CONFIG_DIRECTORY = ".repoatlas/config";
-export const DEFAULT_REPOATLAS_TSCONFIG = ".repoatlas/tsconfig.json";
+export const CONFIG_FILE_NAME = ".monoatlas/config.yaml";
+export const CONFIG_DIRECTORY = ".monoatlas/config";
+export const DEFAULT_MONOATLAS_TSCONFIG = ".monoatlas/tsconfig.json";
 
 export function isConfigFragmentPath(file) {
   const prefix = `${CONFIG_DIRECTORY}/`;
@@ -49,14 +49,14 @@ const DEFAULT_TOOLS = {
   eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
   typecheck: {
     enabled: false,
-    project: DEFAULT_REPOATLAS_TSCONFIG,
-    projects: [DEFAULT_REPOATLAS_TSCONFIG],
+    project: DEFAULT_MONOATLAS_TSCONFIG,
+    projects: [DEFAULT_MONOATLAS_TSCONFIG],
   },
   knip: {
     enabled: true,
-    config: ".repoatlas/knip.json",
+    config: ".monoatlas/knip.json",
     directory: null,
-    project: DEFAULT_REPOATLAS_TSCONFIG,
+    project: DEFAULT_MONOATLAS_TSCONFIG,
   },
   output: { format: "text" },
 };
@@ -84,15 +84,15 @@ const DEFAULT_CONFIG = {
     features: null,
     packages: null,
     tests: null,
-    tsconfig: DEFAULT_REPOATLAS_TSCONFIG,
+    tsconfig: DEFAULT_MONOATLAS_TSCONFIG,
   },
   alias: "@",
   ignores: STANDARD_IGNORES,
   typescript: {
     manifest: TS_MANIFEST,
     defaultProjectFiles: DEFAULT_PROJECT_FILES,
-    projects: [DEFAULT_REPOATLAS_TSCONFIG],
-    lintProject: DEFAULT_REPOATLAS_TSCONFIG,
+    projects: [DEFAULT_MONOATLAS_TSCONFIG],
+    lintProject: DEFAULT_MONOATLAS_TSCONFIG,
   },
   typeLocality: {
     ignoredPrefixes: [],
@@ -345,7 +345,7 @@ function mergeConfig(parsed, root) {
  * repository-model reader before this internal context is requested.
  */
 export function createClientAnalysisContext(parsed, directory) {
-  if (parsed === undefined) throw new ConfigurationContractError([{ field: ".repoatlas/config.yaml", code: "missing-configuration", message: "Repository configuration is missing; no checks have run.", hint: "Run repoatlas init to generate an explicit configuration, review the detected scopes, then run check." }]);
+  if (parsed === undefined) throw new ConfigurationContractError([{ field: ".monoatlas/config.yaml", code: "missing-configuration", message: "Repository configuration is missing; no checks have run.", hint: "Run matlas init to generate an explicit configuration, review the detected scopes, then run check." }]);
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new TypeError("Client analysis requires an internal owner-scoped configuration object.");
   }

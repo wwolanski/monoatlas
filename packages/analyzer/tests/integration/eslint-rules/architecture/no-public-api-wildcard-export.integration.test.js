@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-no-public-api-wildcard-export
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-no-public-api-wildcard-export
  * @targets package:analyzer
  * @scenario keeps the internal index boundary outside the public API rule
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.

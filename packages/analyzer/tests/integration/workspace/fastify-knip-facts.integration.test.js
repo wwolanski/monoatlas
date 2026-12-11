@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-fastify-knip-facts
+ * @scenario-id monoatlas-analyzer-workspace-fastify-knip-facts
  * @targets package:analyzer
  * @scenario uses only the owning workspace entries when Knip declares workspaces
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -17,7 +17,7 @@ import { collectFastifyKnipEntries } from "../../../src/infrastructure/repositor
 const roots = new Set();
 
 function fixture({ config = "knip.json", enabled = true, document = null } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-knip-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-knip-"));
   roots.add(root);
   if (document !== null) {
     fs.writeFileSync(path.join(root, config), typeof document === "string" ? document : JSON.stringify(document));

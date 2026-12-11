@@ -6,7 +6,7 @@ import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/infras
 
 // Executable adapters are explicit imports. The shared JSON catalog contains data only.
 const adapters = { "tanstack-query": createQueryEslintConfigs, zustand: createZustandEslintConfigs, xstate: createXstateEslintConfigs };
-export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin, "granular-selectors": granularSelectorsPlugin, "repoatlas-xstate": xstatePlugin };
+export const libraryEslintPlugins = { "@tanstack/query": queryEslintPlugin, "granular-selectors": granularSelectorsPlugin, "monoatlas-xstate": xstatePlugin };
 
 export function createLibraryEslintConfigs(integrations, { manifest = [], ignores = [], ruleControls = {}, root = process.cwd() } = {}) {
   return integrations.flatMap((state) => {

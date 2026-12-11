@@ -21,8 +21,8 @@ describe("architecture boundary successors", () => {
     [selectedIntegration, "BOUNDARY-024"],
     [integrationRole, "BOUNDARY-025"],
   ])("publishes %s as a stable boundary requirement", (definition, code) => {
-    const provider = code === "BOUNDARY-024" || code === "BOUNDARY-025" ? "repoatlas" : "eslint-plugin-boundaries";
-    const integration = provider === "repoatlas" ? "custom-eslint-rule" : "eslint-plugin";
+    const provider = code === "BOUNDARY-024" || code === "BOUNDARY-025" ? "monoatlas" : "eslint-plugin-boundaries";
+    const integration = provider === "monoatlas" ? "custom-eslint-rule" : "eslint-plugin";
     expectRegistryRule(definition, {
       code, provider, certainty: "deterministic", defaultSeverity: "error",
       executors: [expect.objectContaining({ provider, integration, rule: expect.any(String) })],

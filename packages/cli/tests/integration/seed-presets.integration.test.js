@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-seed-presets
+ * @scenario-id monoatlas-cli-seed-presets
  * @targets package:cli
  * @scenario lists recipe IDs, versions, and initial examples in JSON and help
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: lists recipe IDs, versions, and initial examples in JSON and help
  */
 
@@ -15,10 +15,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 
 function rootDirectory() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-presets-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-seed-presets-"));
   roots.push(root);
   return root;
 }
@@ -35,7 +35,7 @@ describe("seed preset CLI", () => {
     const listed = runCli(root, ["seed", "--list-presets", "--format", "json"]);
     expect(listed.status, listed.stderr).toBe(0);
     const result = JSON.parse(listed.stdout);
-    expect(result.apiVersion).toBe("repoatlas.seed-presets/v1");
+    expect(result.apiVersion).toBe("monoatlas.seed-presets/v1");
     expect(result.presets.map(({ id, version }) => `${id}@${version}`)).toEqual(["warehouse-management@1", "point-of-sale@1"]);
     expect(result.presets[0].selection.examples.map(({ id }) => id)).toContain("inventory-reservation");
 
@@ -51,7 +51,7 @@ describe("seed preset CLI", () => {
     expect(preview.status, preview.stderr).toBe(0);
     const seed = JSON.parse(preview.stdout);
     expect(seed.dryRun).toBe(true);
-    expect(seed.design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(seed.design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(Object.keys(seed.design.architecture.features)).toEqual(["inventory"]);
     expect(seed.design.selection.examples.map(({ id }) => id)).toEqual(expect.arrayContaining(["inventory-reservation", "order-fulfillment"]));
     expect(fs.readdirSync(root)).toEqual([]);

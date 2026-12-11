@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-provider-pool
+ * @scenario-id monoatlas-analyzer-repository-provider-pool
  * @targets package:analyzer
  * @scenario preserves input order and context values in serial and parallel runs
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -22,7 +22,7 @@ const fixtureURL = fileURLToPath(new URL("../../fixtures/provider-pool-worker.js
 const temporaryRoots = [];
 
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-provider-pool-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-provider-pool-"));
   temporaryRoots.push(root);
   return root;
 }
@@ -204,7 +204,7 @@ describe("runWorkspaceProviderPool", () => {
       workerURL: compositionWorker,
       tasks: [{ id: "system", context: { root, config: { model: {} }, inventory: { files: [] } } }],
     });
-    assert.equal(result.output.apiVersion, "repoatlas.system-analysis/v1");
+    assert.equal(result.output.apiVersion, "monoatlas.system-analysis/v1");
     assert.equal(result.performance.name, "system");
     assert.equal(typeof result.performance.cpuUserMicros, "number");
     assert.equal(typeof result.performance.maxRssKiB, "number");

@@ -10,7 +10,7 @@ export const unnecessaryTypeExport = defineMessage({
   fix: 'Remove the export from "{{name}}", or remove the declaration when it is unused.',
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "repository-check",
       rule: "type-locality",
       file: "src/infrastructure/repository/type-locality.mjs",

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-monorepo-contract
+ * @scenario-id monoatlas-analyzer-changes-monorepo-contract
  * @targets package:analyzer
  * @scenario plans an explicit package subpath and preserves existing package exports
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -21,8 +21,8 @@ import {
   createServerSeedDesign,
   createServerSeedProject,
   createServerWorkers,
-} from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+} from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { projectFastifyOptions } from "../../../src/infrastructure/generation/fastify-option-projection.js";
@@ -50,11 +50,11 @@ function writeManagedHttpTestFixtures(root, architecture) {
   const fixtures = projectFastifyOptions(architecture.fastify.options).testFixtures;
   const environment = `const environment = Object.fromEntries(${JSON.stringify(Object.entries(fixtures.environment))});`;
   const source = [
-    "// repoatlas:managed-http-test-environment:v1",
+    "// monoatlas:managed-http-test-environment:v1",
     environment,
-    "// repoatlas:managed-rate-limit-test:v1",
+    "// monoatlas:managed-rate-limit-test:v1",
     fixtures.rateLimit,
-    "// repoatlas:managed-rate-limit-test:v1:end",
+    "// monoatlas:managed-rate-limit-test:v1:end",
     "",
   ].join("\n");
   write(root, `services/api/${architecture.directories.tests}/integration/server-runtime.integration.test.ts`, source);
@@ -67,7 +67,7 @@ function write(root, relative, contents) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-contract-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-contract-"));
   roots.push(root);
   const config = repositoryModelConfig({
     apps: [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: [] }],
@@ -76,7 +76,7 @@ function fixture() {
     unmanaged: [],
   });
   config.packages.contracts.contract = structuredClone(contract);
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*", "services/*", "packages/*"] }, null, 2)}\n`);
   write(root, "packages/contracts/package.json", `${JSON.stringify({ name: "@example/contracts", type: "module",
     exports: { ".": { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" }, "./existing": "./src/existing.ts" } }, null, 2)}\n`);
@@ -88,7 +88,7 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 
 describe("monorepo contract changes", () => {
   it("routes canonical package edits through the owning include and rejects its stale fingerprint", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-canonical-package-include-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-canonical-package-include-"));
     roots.push(root);
     const config = repositoryModelConfig({
       apps: [], servers: [], unmanaged: [],
@@ -96,9 +96,9 @@ describe("monorepo contract changes", () => {
     });
     config.packages.contracts.contract = structuredClone(contract);
     const { packages, ...rootContract } = authorRepositoryConfiguration(config);
-    fs.mkdirSync(path.join(root, ".repoatlas/config"), { recursive: true });
-    write(root, ".repoatlas/config.yaml", `# Canonical repository choices.\n${stringify(rootContract)}packages: !include config/packages.yaml\n`);
-    write(root, ".repoatlas/config/packages.yaml", `# Package decisions remain in their owner file.\n${stringify(packages)}`);
+    fs.mkdirSync(path.join(root, ".monoatlas/config"), { recursive: true });
+    write(root, ".monoatlas/config.yaml", `# Canonical repository choices.\n${stringify(rootContract)}packages: !include config/packages.yaml\n`);
+    write(root, ".monoatlas/config/packages.yaml", `# Package decisions remain in their owner file.\n${stringify(packages)}`);
     write(root, "packages/contracts/package.json", `${JSON.stringify({ name: "@example/contracts", type: "module",
       exports: { ".": { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" } } }, null, 2)}\n`);
 
@@ -106,7 +106,7 @@ describe("monorepo contract changes", () => {
       entry: { source: "src/http.ts", capabilities: ["browser", "node"], kind: "runtime" } } });
 
     expect(plan.status).toBe("requires-work");
-    expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: ".repoatlas/config/packages.yaml", kind: "file" }));
+    expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: ".monoatlas/config/packages.yaml", kind: "file" }));
     expect(plan.targetContract.architectureVersion).toBe(2);
     expect(plan.targetContract.packages.contracts.architecture.decisions.contract.entries["./http"])
       .toEqual({ source: "src/http.ts", capabilities: ["browser", "node"], kind: "runtime" });
@@ -114,13 +114,13 @@ describe("monorepo contract changes", () => {
       "packages", "contracts", "architecture", "decisions", "contract", "entries", "./http",
     ]);
     const steps = makeSteps(root, plan);
-    const configStep = steps.find(({ path: target }) => target === ".repoatlas/config/packages.yaml");
+    const configStep = steps.find(({ path: target }) => target === ".monoatlas/config/packages.yaml");
     expect(configStep.after).toContain("# Package decisions remain in their owner file.");
     expect(parse(configStep.after).contracts.architecture.decisions.contract.entries["./http"])
       .toEqual({ source: "src/http.ts", capabilities: ["browser", "node"], kind: "runtime" });
 
-    fs.appendFileSync(path.join(root, ".repoatlas/config/packages.yaml"), "# changed after review\n");
-    expect(() => makeSteps(root, plan)).toThrow("Configuration source changed: .repoatlas/config/packages.yaml");
+    fs.appendFileSync(path.join(root, ".monoatlas/config/packages.yaml"), "# changed after review\n");
+    expect(() => makeSteps(root, plan)).toThrow("Configuration source changed: .monoatlas/config/packages.yaml");
   });
 
   it("plans an explicit package subpath and preserves existing package exports", () => {
@@ -164,7 +164,7 @@ describe("monorepo contract changes", () => {
 
   it("plans authored server and package architecture changes using the canonical owner fields", () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const profile = parse(fs.readFileSync(configPath, "utf8"));
     const authored = authorRepositoryConfiguration(profile);
     fs.writeFileSync(configPath, stringify(authored));
@@ -174,7 +174,7 @@ describe("monorepo contract changes", () => {
     const serverPlan = planRepositoryChange({ root, change: serverRequest });
     expect(serverPlan.change).toEqual(serverRequest);
     expect(serverPlan.blockers).toEqual([]);
-    expect(parse(makeSteps(root, serverPlan).find(({ path: target }) => target === ".repoatlas/config.yaml").after)
+    expect(parse(makeSteps(root, serverPlan).find(({ path: target }) => target === ".monoatlas/config.yaml").after)
       .applications.api.architecture.extensions.schedule).toEqual(server.extensions.schedule);
 
     const pkg = structuredClone(authored.packages.contracts.architecture);
@@ -183,7 +183,7 @@ describe("monorepo contract changes", () => {
     const packagePlan = planRepositoryChange({ root, change: packageRequest });
     expect(packagePlan.change).toEqual(packageRequest);
     expect(packagePlan.blockers).toEqual([]);
-    expect(parse(makeSteps(root, packagePlan).find(({ path: target }) => target === ".repoatlas/config.yaml").after)
+    expect(parse(makeSteps(root, packagePlan).find(({ path: target }) => target === ".monoatlas/config.yaml").after)
       .packages.contracts.architecture).toEqual(pkg);
   });
 
@@ -192,7 +192,7 @@ describe("monorepo contract changes", () => {
     const architecture = createServerArchitecture({ units: ["orders"] });
     architecture.fastify = fastifyArchitecture({ cors: null, rateLimit: null, helmet: false, multipart: null,
       jwt: null, openapiExport: null, openapiPublication: null });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));
@@ -202,8 +202,8 @@ describe("monorepo contract changes", () => {
       "",
       "export async function buildApp() {",
       "  const app = Fastify();",
-      "  // repoatlas:managed-http-options:v1",
-      "  // repoatlas:managed-http-options:v1:end",
+      "  // monoatlas:managed-http-options:v1",
+      "  // monoatlas:managed-http-options:v1:end",
       "  app.register(registerOrders);",
       "  return app;",
       "}",
@@ -246,7 +246,7 @@ describe("monorepo contract changes", () => {
       cors: null, rateLimit: null, helmet: false, multipart: null, jwt: null,
       openapiExport: null, openapiPublication: null,
     }) };
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));
@@ -266,7 +266,7 @@ describe("monorepo contract changes", () => {
     nextArchitecture.fastify.options.rateLimit = { max: 42, timeWindowMs: 30000 };
     const plan = planRepositoryChange({ root, change: { kind: "configure-server", application: "api", architecture: nextArchitecture } });
 
-    expect(plan.operations.map(({ path: target }) => target)).toEqual([".repoatlas/config.yaml"]);
+    expect(plan.operations.map(({ path: target }) => target)).toEqual([".monoatlas/config.yaml"]);
     expect(plan.tasks.map(({ code }) => code)).toContain("configure-http-runtime-options");
     expect(plan.tasks.map(({ code }) => code)).not.toContain("install-dependencies");
   });
@@ -277,7 +277,7 @@ describe("monorepo contract changes", () => {
       cors: null, rateLimit: { max: 10, timeWindowMs: 1000 }, helmet: false, multipart: null, jwt: null,
       openapiExport: null, openapiPublication: null,
     }) };
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));
@@ -292,13 +292,13 @@ describe("monorepo contract changes", () => {
       "",
       "export async function buildApp() {",
       "  const app = Fastify();",
-      "  // repoatlas:managed-http-options:v1",
+      "  // monoatlas:managed-http-options:v1",
       "  app.register(fastifyRateLimit, {",
       "    max: 10,",
       "    timeWindow: 1000,",
       '    errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "Too many requests." }),',
       "  });",
-      "  // repoatlas:managed-http-options:v1:end",
+      "  // monoatlas:managed-http-options:v1:end",
       "  app.register(registerOrders);",
       "  return app;",
       "}",
@@ -330,7 +330,7 @@ describe("monorepo contract changes", () => {
       cors: null, rateLimit: { max: 10, timeWindowMs: 1000 }, helmet: false, multipart: null, jwt: null,
       openapiExport: null, openapiPublication: null,
     }) };
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));
@@ -345,13 +345,13 @@ describe("monorepo contract changes", () => {
       "",
       "export async function buildApp() {",
       "  const app = Fastify();",
-      "  // repoatlas:managed-http-options:v1",
+      "  // monoatlas:managed-http-options:v1",
       "  app.register(fastifyRateLimit, {",
       "    max: 10,",
       "    timeWindow: 1000,",
       '    errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "Too many requests." }),',
       "  });",
-      "  // repoatlas:managed-http-options:v1:end",
+      "  // monoatlas:managed-http-options:v1:end",
       "  app.register(registerOrders);",
       "  return app;",
       "}",
@@ -381,7 +381,7 @@ describe("monorepo contract changes", () => {
       schedule: true, workers: true });
     const project = createServerSeedProject(design, { schedule, workers });
     const architecture = project.architecture;
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));
@@ -418,7 +418,7 @@ describe("monorepo contract changes", () => {
       schedule: true, workers: true });
     const project = createServerSeedProject(design, { schedule, workers });
     const architecture = project.architecture;
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture = architecture;
     fs.writeFileSync(configPath, stringify(config));

@@ -1,10 +1,10 @@
-import { compareArchitectureTransitions, createSeedDesign } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureTransitions, createSeedDesign } from "@monoatlas/analyzer/architecture";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { ContractTransitionGuidance } from "@web/features/contract-changes/ui/components/contract-transition-guidance.js";
 
-import type { ArchitectureInput, SeedDesign } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, SeedDesign } from "@monoatlas/analyzer/architecture";
 
 function design(architecture: ArchitectureInput): SeedDesign {
   return createSeedDesign({ featureNames: ["orders"], architecture });

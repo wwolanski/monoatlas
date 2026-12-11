@@ -12,14 +12,14 @@ import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-changes-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-changes-"));
 const consumer = path.join(scratch, "consumer");
-const receiptPath = process.env.REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT
-  ? path.resolve(process.env.REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT)
-  : path.join(assertIsolatedTemporaryRoot(), "repoatlas-monorepo-changes-acceptance.json");
+const receiptPath = process.env.MONOATLAS_MONOREPO_ACCEPTANCE_RECEIPT
+  ? path.resolve(process.env.MONOATLAS_MONOREPO_ACCEPTANCE_RECEIPT)
+  : path.join(assertIsolatedTemporaryRoot(), "monoatlas-monorepo-changes-acceptance.json");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
-const timeout = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const timeout = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
 const sourceRevision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
 const dirtyPaths = execFileSync("git", ["status", "--porcelain"], { cwd: repository, encoding: "utf8" })
   .split("\n").filter(Boolean);
@@ -79,7 +79,7 @@ function writeCanonicalConfig(root, config, architecture) {
   const authored = architecture.authorRepositoryConfiguration(config);
   assert.deepEqual(architecture.readRepositoryConfiguration(authored), config,
     "canonical fixture configuration must preserve its private profile projection on read");
-  writeJson(root, ".repoatlas/config.yaml", authored);
+  writeJson(root, ".monoatlas/config.yaml", authored);
 }
 
 function snapshot(root) {
@@ -106,7 +106,7 @@ function jsonOutput(result, label) {
 function packAndInstall() {
   fs.mkdirSync(consumer, { recursive: true });
   writeJson(consumer, "package.json", {
-    name: "repoatlas-monorepo-change-consumer", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-monorepo-change-consumer", version: "1.0.0", private: true, type: "module",
     devDependencies: nativeTypeScriptDevDependencies,
   });
   const tarballs = ["analyzer", "cli"].map((name) => {
@@ -122,11 +122,11 @@ function packAndInstall() {
   run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...(offline ? ["--offline"] : []), ...tarballs], consumer);
   const installedRequire = createRequire(path.join(consumer, "package.json"));
-  const workspaceEntry = installedRequire.resolve("@repoatlas/analyzer/workspace");
-  const analyzerEntry = installedRequire.resolve("@repoatlas/analyzer");
-  const architectureEntry = installedRequire.resolve("@repoatlas/analyzer/architecture");
-  const cliPath = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  assert.ok(workspaceEntry.includes(`${path.sep}node_modules${path.sep}@repoatlas${path.sep}analyzer${path.sep}`),
+  const workspaceEntry = installedRequire.resolve("@monoatlas/analyzer/workspace");
+  const analyzerEntry = installedRequire.resolve("@monoatlas/analyzer");
+  const architectureEntry = installedRequire.resolve("@monoatlas/analyzer/architecture");
+  const cliPath = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  assert.ok(workspaceEntry.includes(`${path.sep}node_modules${path.sep}@monoatlas${path.sep}analyzer${path.sep}`),
     "workspace API must resolve from the installed analyzer tarball");
   assert.ok(fs.existsSync(cliPath), "CLI must resolve from its installed tarball");
   return { workspaceEntry, analyzerEntry, architectureEntry, cliPath };
@@ -144,9 +144,9 @@ function writeRepositoryFixture(root, architecture) {
     distribution: "source",
     entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" } },
   };
-  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  config.tooling.tools.knip.config = ".monoatlas/knip.json";
   writeCanonicalConfig(root, config, architecture);
-  writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
+  writeJson(root, ".monoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
   writeJson(root, "package.json", {
     name: "existing-shop", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
     workspaces: ["apps/*", "services/*", "packages/*"], scripts: {},
@@ -179,9 +179,9 @@ function writeScopedFeatureFixture(root, architecture) {
     distribution: "source",
     entries: { ".": { source: "src/index.ts", capabilities: ["browser", "node"], kind: "types" } },
   };
-  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  config.tooling.tools.knip.config = ".monoatlas/knip.json";
   writeCanonicalConfig(root, config, architecture);
-  writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
+  writeJson(root, ".monoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} });
   writeJson(root, "package.json", {
     name: "scoped-feature-consumer", version: "1.0.0", private: true, type: "module", packageManager: "npm@10.0.0",
     workspaces: ["apps/*", "packages/*"], scripts: {},
@@ -206,7 +206,7 @@ function writeScopedFeatureFixture(root, architecture) {
 
 function verifyInstalledChangeRequestTypes() {
   const fixture = [
-    'import type { ArchitectureChangeRequest } from "@repoatlas/analyzer/architecture";',
+    'import type { ArchitectureChangeRequest } from "@monoatlas/analyzer/architecture";',
     'const addFeature: ArchitectureChangeRequest = { kind: "add-feature", feature: "billing", scope: { kind: "application", applicationId: "storefront" } };',
     'const configureState: ArchitectureChangeRequest = { kind: "configure-state", feature: "orders", scope: { kind: "application", applicationId: "storefront" }, decisions: { "state-engine": "zustand" } };',
     'const configureTests: ArchitectureChangeRequest = { kind: "configure-tests", scope: { kind: "application", applicationId: "storefront" }, testing: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } };',
@@ -237,18 +237,18 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
       capabilities: renderedDomain.capabilities }],
   });
   config.tooling.paths.packages = "packages";
-  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  config.tooling.tools.knip.config = ".monoatlas/knip.json";
   config.tooling.tools.knip.project = "auto";
   config.tooling.tools.typecheck.enabled = true;
   config.tooling.tools.typecheck.projects = ["packages/domain/tsconfig.json"];
-  config.tooling.typescript.projects = [".repoatlas/tsconfig.json", "packages/domain/tsconfig.json"];
-  config.tooling.typescript.lintProject = ".repoatlas/tsconfig.json";
+  config.tooling.typescript.projects = [".monoatlas/tsconfig.json", "packages/domain/tsconfig.json"];
+  config.tooling.typescript.lintProject = ".monoatlas/tsconfig.json";
   config.tooling.typescript.manifest = ["packages/**/*.ts"];
   config.packages.domain.contract = renderedDomain.contract;
   config.packages.domain.policy = renderedDomain.policy;
   writeCanonicalConfig(root, config, architecture);
-  writeJson(root, ".repoatlas/tsconfig.json", { files: [], references: [{ path: "../packages/domain" }] });
-  writeJson(root, ".repoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {
+  writeJson(root, ".monoatlas/tsconfig.json", { files: [], references: [{ path: "../packages/domain" }] });
+  writeJson(root, ".monoatlas/knip.json", { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {
     "packages/domain": { entry: ["src/index.ts"], project: ["src/**/*.ts", "tests/**/*.mjs"] },
   } });
   writeJson(root, "package.json", { name: "clean-extraction", version: "1.0.0", private: true, type: "module",
@@ -292,14 +292,14 @@ async function verifyCleanExtraction({ workspace, architecture, cliPath }) {
   fs.writeFileSync(mathContractTest, fs.readFileSync(mathContractTest, "utf8").replace("Object.keys(entry), []", "Object.keys(entry), [\"sum\"]"));
 
   const install = run(npm, ["install", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : [])], root);
-  const projectRefs = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/tsconfig.json"), "utf8"));
+  const projectRefs = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/tsconfig.json"), "utf8"));
   if (!projectRefs.references.some(({ path: reference }) => reference === "../packages/math")) {
     projectRefs.references.push({ path: "../packages/math" });
-    writeJson(root, ".repoatlas/tsconfig.json", projectRefs);
+    writeJson(root, ".monoatlas/tsconfig.json", projectRefs);
   }
-  const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+  const knip = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8"));
   knip.workspaces["packages/math"] = { entry: ["src/index.ts"], project: ["src/**/*.ts", "tests/**/*.mjs"] };
-  writeJson(root, ".repoatlas/knip.json", knip);
+  writeJson(root, ".monoatlas/knip.json", knip);
   const build = run(npm, ["run", "build", "--workspace", "@example/math"], root);
   const appBuild = run(npm, ["run", "build", "--workspace", "@example/domain"], root);
   const packageTest = run(npm, ["test", "--workspace", "@example/math"], root);
@@ -344,9 +344,9 @@ async function applyChange(api, root, change, label) {
 
 async function verifyInterruptedStateRecovery(api, root, plan) {
   const before = snapshot(root);
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const originalConfig = fs.readFileSync(configPath, "utf8");
-  const analyzerEntry = createRequire(path.join(consumer, "package.json")).resolve("@repoatlas/analyzer");
+  const analyzerEntry = createRequire(path.join(consumer, "package.json")).resolve("@monoatlas/analyzer");
   const probe = `import fs from "node:fs";
 const rename = fs.renameSync;
 fs.renameSync = (from, to) => {
@@ -360,7 +360,7 @@ await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSO
   run(process.execPath, [probePath], root, [71]);
   assert.notEqual(fs.readFileSync(configPath, "utf8"), originalConfig,
     "the installed process must actually commit configuration before interruption");
-  const deadLease = ".repoatlas/.change-execution.lock";
+  const deadLease = ".monoatlas/.change-execution.lock";
   const interrupted = snapshot(root).filter(([file]) => file !== deadLease && !file.startsWith(`${deadLease}/`));
   const resumed = await api.applyRepositoryChangePlan({ root, plan });
   assert.equal(resumed.status, "recovery-required");
@@ -387,7 +387,7 @@ async function verifyScopedStateLifecycle(api, root, parseYaml, architecture) {
     decisions: { "ui-state-engine": "react", "ui-local-state": "components" },
   };
   const initialSnapshot = snapshot(root);
-  const configBefore = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const configBefore = parseYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
   const adminManifestBefore = fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8");
   const packageManifestBefore = fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8");
   const plan = api.planRepositoryChange({ root, change });
@@ -455,7 +455,7 @@ async function verifyScopedStateLifecycle(api, root, parseYaml, architecture) {
   const applied = await api.applyRepositoryChangePlan({ root, plan: reviewedAgain });
   assert.equal(applied.ok, true);
   assert.equal(applied.status, "requires-work");
-  const configAfter = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const configAfter = parseYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(configAfter.architectureVersion, 2);
   assert.equal(configAfter.catalogVersion, 1);
   assert.equal(Object.hasOwn(configAfter, "configVersion"), false);
@@ -506,7 +506,7 @@ async function verifyApplicationStateLifecycle(api, root, parseYaml) {
     },
   };
   const beforeSnapshot = snapshot(root);
-  const before = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const before = parseYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
   const adminManifest = fs.readFileSync(path.join(root, "apps/admin/package.json"), "utf8");
   const packageManifest = fs.readFileSync(path.join(root, "packages/contracts/package.json"), "utf8");
   const requestFingerprint = createHash("sha256").update(JSON.stringify(change)).digest("hex");
@@ -538,7 +538,7 @@ async function verifyApplicationStateLifecycle(api, root, parseYaml) {
   assert.equal(applied.status, "requires-work");
   assert.equal(applied.verification.status, "not-run",
     "semantic integration tasks remain; configuration application does not claim runtime verification");
-  const after = parseYaml(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const after = parseYaml(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
   assert.deepEqual(after.applications.storefront, expectedStorefront);
   assert.deepEqual(after.applications.admin, before.applications.admin);
   assert.deepEqual(after.packages, before.packages);
@@ -581,7 +581,7 @@ async function main() {
   const featureRoot = path.join(scratch, "scoped-feature-repository");
   fs.mkdirSync(featureRoot, { recursive: true });
   writeScopedFeatureFixture(featureRoot, architecture);
-  const featureConfigBefore = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
+  const featureConfigBefore = parseYaml(fs.readFileSync(path.join(featureRoot, ".monoatlas/config.yaml"), "utf8"));
   const adminManifestBefore = fs.readFileSync(path.join(featureRoot, "apps/admin/package.json"), "utf8");
   const rootManifestBefore = fs.readFileSync(path.join(featureRoot, "package.json"), "utf8");
   const featureChange = { kind: "add-feature", feature: "billing",
@@ -602,7 +602,7 @@ async function main() {
   const featureApplied = await changes.applyRepositoryChangePlan({ root: featureRoot, plan: featurePlan });
   assert.equal(featureApplied.ok, true);
   assert.equal(featureApplied.status, "requires-work");
-  const featureConfigAfter = parseYaml(fs.readFileSync(path.join(featureRoot, ".repoatlas/config.yaml"), "utf8"));
+  const featureConfigAfter = parseYaml(fs.readFileSync(path.join(featureRoot, ".monoatlas/config.yaml"), "utf8"));
   const storefrontManifestAfter = JSON.parse(fs.readFileSync(path.join(featureRoot, "apps/storefront/package.json"), "utf8"));
   assert.equal(featureConfigAfter.architectureVersion, 2);
   assert.equal(Object.hasOwn(featureConfigAfter.applications.storefront, "units"), false,
@@ -634,7 +634,7 @@ async function main() {
   write(root, "apps/web/src/main.js", "export {};\n");
   const beforeProposal = snapshot(root);
   const adoption = workspace.proposeWorkspaceAdoption({ root });
-  assert.equal(adoption.apiVersion, "repoatlas.workspace-adoption-proposal/v1");
+  assert.equal(adoption.apiVersion, "monoatlas.workspace-adoption-proposal/v1");
   assert.equal(adoption.configCandidate, null);
   assert.equal(adoption.suggestedWorkspaces["apps/web"].assignment, null);
   assert.equal(adoption.suggestedWorkspaces["apps/web"].hints.profileCandidate, "react-client");
@@ -667,7 +667,7 @@ async function main() {
   assert.throws(() => changes.planRepositoryChange({ root: changeRoot,
     change: { kind: "add-module", application: "api", unit: "billing", starters: false, force: true } }), /unsupported add-module change field/);
   assert.throws(() => changes.planRepositoryChange({ root: changeRoot,
-    change: { kind: "add-server", design: { apiVersion: "repoatlas.server-seed-design/v2" }, name: "@example/incomplete" } }), /requires "applicationId"/);
+    change: { kind: "add-server", design: { apiVersion: "monoatlas.server-seed-design/v2" }, name: "@example/incomplete" } }), /requires "applicationId"/);
   evidence.outcomes.push({ id: "unknown-and-incomplete", blockedStatus: unknownOwner.status, incompleteServerRejected: true });
 
   await applyChange(changes, changeRoot, { kind: "rename-owner", owner: { kind: "application", id: "storefront" },
@@ -725,7 +725,7 @@ async function main() {
   const check = jsonOutput(checkResult, "installed consumer check");
   evidence.verification.push({ id: "installed-consumer-check", status: checkResult.status === 0 ? "passed" : "reported-work",
     exitCode: checkResult.status, errorCount: check.errors?.length ?? 0, diagnosticCount: check.diagnostics?.length ?? 0 });
-  assert.equal(fs.existsSync(path.join(changeRoot, ".repoatlas/changes/active.json")), false,
+  assert.equal(fs.existsSync(path.join(changeRoot, ".monoatlas/changes/active.json")), false,
     "completed migration must close its active recovery journal");
   evidence.limitations = reviewedAgain.tasks.map(({ code, message }) => ({ code, message }));
   evidence.result = "passed-with-review-tasks";
@@ -740,9 +740,9 @@ try {
   await main();
 } catch (error) {
   console.error(error.stack ?? String(error));
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1") console.error(`Consumer retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1") console.error(`Consumer retained at ${scratch}`);
   process.exitCode = 1;
 } finally {
-  if (passed && process.env.REPOATLAS_ACCEPTANCE_KEEP === "1") console.error(`Consumer retained at ${scratch}`);
-  else if (passed || process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  if (passed && process.env.MONOATLAS_ACCEPTANCE_KEEP === "1") console.error(`Consumer retained at ${scratch}`);
+  else if (passed || process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
 }

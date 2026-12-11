@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-ui-local-state
+ * @scenario-id monoatlas-analyzer-architecture-ui-local-state
  * @targets package:analyzer
  * @scenario changes the same hook's STATE-012 activation without changing its boundary
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -23,7 +23,7 @@ import pilot from "../../fixtures/policy-projection.json" with { type: "json" };
 
 describe("local state decisions and presentation responsibilities", () => {
   it("changes the same hook's STATE-012 activation without changing its boundary", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-policy-pilot-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-policy-pilot-"));
     try {
       const results = [pilot.before, pilot.after].map((decisions) => {
         const architecture = { decisions };
@@ -32,7 +32,7 @@ describe("local state decisions and presentation responsibilities", () => {
           files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
           plugins: { pilot: { rules: localStateRules } },
           rules: Object.fromEntries(Object.keys(localStateRules).map((id) => [`pilot/${id}`, "error"])),
-          settings: { repoatlas: { root, architecture, paths: { source: "src", features: "src/features", packages: null, tests: null } } },
+          settings: { monoatlas: { root, architecture, paths: { source: "src", features: "src/features", packages: null, tests: null } } },
         }], { filename: path.join(root, pilot.filename) });
         return {
           tree: reference.nodes.map(({ path, rules }) => ({ path, rules })),
@@ -95,7 +95,7 @@ const scenarios = [false, "react", "zustand", "custom"].flatMap((stateEngine) =>
 
 describe("generated React UI under local state policy", () => {
   it.each(scenarios)("accepts $stateEngine state, $policy local state and $model model placement", ({ stateEngine, policy, model }) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-local-state-seed-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-local-state-seed-"));
     try {
       const design = createSeedDesign({
         applications: { client: { kind: "react-client", root: "client" } }, featureNames: ["orders"],
@@ -115,14 +115,14 @@ describe("generated React UI under local state policy", () => {
         fs.mkdirSync(path.dirname(path.join(root, entry.path)), { recursive: true });
         fs.writeFileSync(path.join(root, entry.path), entry.content);
       }
-      const config = JSON.parse(project.entries.find(({ path }) => path === ".repoatlas/config.yaml").content);
+      const config = JSON.parse(project.entries.find(({ path }) => path === ".monoatlas/config.yaml").content);
       expect(config.applications.client.architecture.decisions["ui-local-state"]).toBe(policy);
       const linter = new Linter({ cwd: root });
       const lintConfig = [{
         files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
         plugins: { ui: { rules: { ...localStateRules, ...engineRules, ...modelPurityRules } } },
         rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((id) => [`ui/${id}`, "error"])),
-        settings: { repoatlas: { ...config, root } },
+        settings: { monoatlas: { ...config, root } },
       }];
       const findings = project.entries.filter(({ kind, path }) => kind === "file" && path.includes("/features/orders/") && /\.tsx?$/.test(path))
         .flatMap((entry) => linter.verify(entry.content, lintConfig, { filename: path.join(root, entry.path) }).map((finding) => ({ file: entry.path, message: finding.message })));

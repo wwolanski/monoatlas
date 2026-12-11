@@ -1,6 +1,6 @@
 import styles from "@web/features/contract-changes/ui/components/contract-changes.module.css";
 
-import type { ArchitectureChangeComparison, ArchitectureTransitionLocation } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChangeComparison, ArchitectureTransitionLocation } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 type TransitionComparison = Pick<ArchitectureChangeComparison, "scope" | "requirements" | "contractTransition">;

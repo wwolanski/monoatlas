@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { argsPreview, makeOperationItems, toArgs, visibleMutation } from "@web/features/operations/ui/model/operation-form.js";
-import type { BrowserOperationCatalog, BrowserOperationCommand } from "@repoatlas/cli/operations";
+import type { BrowserOperationCatalog, BrowserOperationCommand } from "@monoatlas/cli/operations";
 
 const command: BrowserOperationCommand = {
   summary: "Apply a plan",

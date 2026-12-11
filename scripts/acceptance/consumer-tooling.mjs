@@ -7,10 +7,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-consumer-tooling-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-consumer-tooling-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const npmCacheArgs = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "0" ? [] : ["--offline"];
+const npmCacheArgs = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "0" ? [] : ["--offline"];
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -38,7 +38,7 @@ function json(relativePath, value) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   mutator(config);
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -78,7 +78,7 @@ function diagnosticsAt(result, file, ruleId) {
 try {
   fs.mkdirSync(consumer);
   run("git", ["init", "--quiet"]);
-  const seedCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+  const seedCli = path.join(repository, "packages/cli/bin/matlas.js");
   run(process.execPath, [seedCli, "seed", "--feature", "orders", "--format", "json"]);
 
   const tarballs = ["analyzer", "cli"].map((name) => {
@@ -86,11 +86,11 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", ...npmCacheArgs, "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must execute the packed CLI from its installed consumer");
   const analyzerRequire = createRequire(path.join(consumer, "package.json"));
-  const analyzerEntry = analyzerRequire.resolve("@repoatlas/analyzer");
-  assert.ok(analyzerEntry.startsWith(path.join(consumer, "node_modules", "@repoatlas", "analyzer")),
+  const analyzerEntry = analyzerRequire.resolve("@monoatlas/analyzer");
+  assert.ok(analyzerEntry.startsWith(path.join(consumer, "node_modules", "@monoatlas", "analyzer")),
     "native analysis must load from the packed analyzer installed in the consumer");
 
   const rootManifestPath = path.join(consumer, "package.json");
@@ -109,22 +109,22 @@ try {
     "export const pattern = /[\\x00]/;",
   ].join("\n"));
   write(typedFile, "export function pending(): void { Promise.resolve(1); }\n");
-  const originalConfig = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8");
-  const originalExtension = fs.readFileSync(path.join(consumer, ".repoatlas/index.js"), "utf8");
-  const extensionModule = ".repoatlas/rules/debugger.js";
+  const originalConfig = fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8");
+  const originalExtension = fs.readFileSync(path.join(consumer, ".monoatlas/index.js"), "utf8");
+  const extensionModule = ".monoatlas/rules/debugger.js";
   write(extensionModule, `export default {
     meta: { schema: [], messages: { debugger: "Remove the debugger statement." } },
     create(context) { return { DebuggerStatement(node) { context.report({ node, messageId: "debugger" }); } }; },
   };\n`);
-  write(".repoatlas/index.js", `
-    import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+  write(".monoatlas/index.js", `
+    import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
     import rule from "./rules/debugger.js";
     const definition = defineMessage({ code: "CUSTOM-001", summary: "Source must not contain debugger statements.",
       reason: "Debugging statements interrupt client execution.", fix: "Remove the debugger statement.",
       configuration: { architecture: { status: "unmapped", effects: [], reason: "This is a repository syntax rule." },
         inputs: [{ path: ${JSON.stringify(hybridFile)}, role: "checker-facts", description: "Debugger statement syntax." }] },
-      provider: "repoatlas-custom", executors: [{
-        provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/debugger",
+      provider: "monoatlas-custom", executors: [{
+        provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/debugger",
         file: ${JSON.stringify(extensionModule)},
       }] });
     export default defineRepoExtension({ name: "test-oxlint-module", registry: { custom: { definition } },
@@ -152,8 +152,8 @@ try {
     fs.rmSync(path.join(consumer, hybridFile));
     fs.rmSync(path.join(consumer, typedFile));
     fs.rmSync(path.join(consumer, extensionModule));
-    write(".repoatlas/index.js", originalExtension);
-    write(".repoatlas/config.yaml", originalConfig);
+    write(".monoatlas/index.js", originalExtension);
+    write(".monoatlas/config.yaml", originalConfig);
   }
 
   // Both repair paths must work through the executable installed from npm pack.
@@ -326,8 +326,8 @@ try {
       gate.requiredSuites.push({ suite: clientUnitSuite.id, variants: requiredVariants });
     }
   });
-  const { loadConfig } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/config")).href);
-  const { createConfig, ESLint } = await import(pathToFileURL(analyzerRequire.resolve("@repoatlas/analyzer/eslint")).href);
+  const { loadConfig } = await import(pathToFileURL(analyzerRequire.resolve("@monoatlas/analyzer/config")).href);
+  const { createConfig, ESLint } = await import(pathToFileURL(analyzerRequire.resolve("@monoatlas/analyzer/eslint")).href);
   const packageLint = new ESLint({ cwd: consumer, overrideConfigFile: true, overrideConfig: createConfig({
     config: loadConfig(consumer), packageId: "contracts", typescriptProject: null, clientRuntime: false,
   }) });

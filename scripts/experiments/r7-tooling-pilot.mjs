@@ -34,8 +34,8 @@ if (validateOnlyIndex !== -1) {
 }
 
 async function main() {
-  const toolDirectory = readOption("--tools-dir") ?? path.join(os.tmpdir(), "repoatlas-r7-pinned-tools");
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r7-pilot-"));
+  const toolDirectory = readOption("--tools-dir") ?? path.join(os.tmpdir(), "monoatlas-r7-pinned-tools");
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-pilot-"));
   const startedAt = new Date().toISOString();
   const evidence = {
     schemaVersion: 1,
@@ -89,13 +89,13 @@ async function main() {
 
     const fullSystemRoot = path.join(scratch, "full-system-seed");
     fs.mkdirSync(fullSystemRoot, { recursive: true });
-    const seed = runSync(process.execPath, [path.join(ROOT, "packages/cli/bin/repoatlas.js"), "seed", "--profile", "full-system", "--format", "json", "--full"], fullSystemRoot);
+    const seed = runSync(process.execPath, [path.join(ROOT, "packages/cli/bin/matlas.js"), "seed", "--profile", "full-system", "--format", "json", "--full"], fullSystemRoot);
     const seedJson = seed.stdout ? safeJson(seed.stdout) : { value: null, error: "empty stdout" };
     const seedEntries = seedJson.value?.entries ?? seedJson.value?.seed?.entries ?? [];
     const corpusStats = treeStats(fullSystemRoot);
     evidence.corpus = {
-      generatedWith: "public RepoAtlas CLI architecture command",
-      command: ["node", "packages/cli/bin/repoatlas.js", "seed", "--profile", "full-system", "--format", "json", "--full"],
+      generatedWith: "public MonoAtlas CLI architecture command",
+      command: ["node", "packages/cli/bin/matlas.js", "seed", "--profile", "full-system", "--format", "json", "--full"],
       exitCode: seed.status,
       signal: seed.signal,
       error: seed.error?.message ?? null,
@@ -270,11 +270,11 @@ function typeFixtureFiles(root) {
 }
 
 function customRulePluginSource() {
-  return `import typeFileRequiresExport from ${JSON.stringify(importUrl(RULE_SOURCE))};\n\nexport default {\n  meta: { name: "repoatlas" },\n  rules: { "type-file-requires-export": typeFileRequiresExport },\n};\n`;
+  return `import typeFileRequiresExport from ${JSON.stringify(importUrl(RULE_SOURCE))};\n\nexport default {\n  meta: { name: "monoatlas" },\n  rules: { "type-file-requires-export": typeFileRequiresExport },\n};\n`;
 }
 
 function eslintTypeRuleConfig(rulePath, tsEslintPath, severity, exceptionPath = null) {
-  return `import tseslint from ${JSON.stringify(importUrl(tsEslintPath))};\nimport typeFileRequiresExport from ${JSON.stringify(importUrl(rulePath))};\n\nexport default [{\n  files: ["**/*.ts"],\n  languageOptions: { parser: tseslint.parser },\n  plugins: { repoatlas: { rules: { "type-file-requires-export": typeFileRequiresExport } } },\n  rules: { "repoatlas/type-file-requires-export": ${JSON.stringify(severity)} },\n},${exceptionPath ? ` { files: [${JSON.stringify(exceptionPath)}], rules: { "repoatlas/type-file-requires-export": "off" } },` : ""}];\n`;
+  return `import tseslint from ${JSON.stringify(importUrl(tsEslintPath))};\nimport typeFileRequiresExport from ${JSON.stringify(importUrl(rulePath))};\n\nexport default [{\n  files: ["**/*.ts"],\n  languageOptions: { parser: tseslint.parser },\n  plugins: { monoatlas: { rules: { "type-file-requires-export": typeFileRequiresExport } } },\n  rules: { "monoatlas/type-file-requires-export": ${JSON.stringify(severity)} },\n},${exceptionPath ? ` { files: [${JSON.stringify(exceptionPath)}], rules: { "monoatlas/type-file-requires-export": "off" } },` : ""}];\n`;
 }
 
 function eslintNativeConfig(severity, exceptionPath = null) {
@@ -377,7 +377,7 @@ async function makeTypeRuleRoots(fixturesRoot, bins, dependencies) {
     const root = path.join(fixturesRoot, `type007-${engine}`);
     fs.mkdirSync(root, { recursive: true });
     typeFixtureFiles(root);
-    writeFile(root, "repoatlas-r7-plugin.mjs", customRulePluginSource());
+    writeFile(root, "monoatlas-r7-plugin.mjs", customRulePluginSource());
     roots[engine] = root;
   }
   const modes = [
@@ -398,9 +398,9 @@ async function makeTypeRuleRoots(fixturesRoot, bins, dependencies) {
         results[engine] = await runLint(process.execPath, [dependencies.eslint, "--no-config-lookup", "--config", "eslint.config.mjs", "--format", "json", "src"], root, engine);
       } else {
         writeJson(root, ".oxlintrc.json", {
-          jsPlugins: ["./repoatlas-r7-plugin.mjs"],
-          rules: { "eslint/no-unused-vars": "off", "repoatlas/type-file-requires-export": mode.severity },
-          ...(mode.exception ? { overrides: [{ files: [mode.exception], rules: { "repoatlas/type-file-requires-export": "off" } }] } : {}),
+          jsPlugins: ["./monoatlas-r7-plugin.mjs"],
+          rules: { "eslint/no-unused-vars": "off", "monoatlas/type-file-requires-export": mode.severity },
+          ...(mode.exception ? { overrides: [{ files: [mode.exception], rules: { "monoatlas/type-file-requires-export": "off" } }] } : {}),
         });
         results[engine] = await runLint(bins.oxlint, ["--config", ".oxlintrc.json", "--format=json", "src"], root, engine);
       }
@@ -408,7 +408,7 @@ async function makeTypeRuleRoots(fixturesRoot, bins, dependencies) {
     const expectedCount = mode.severity === "off" ? 0 : mode.exception ? 1 : 2;
     for (const [engine, result] of Object.entries(results)) {
       controls.push({
-        lane: "repoatlas-type-007-js-plugin",
+        lane: "monoatlas-type-007-js-plugin",
         engine,
         mode: mode.id,
         publicRuleId: "TYPE-007",
@@ -424,15 +424,15 @@ async function makeTypeRuleRoots(fixturesRoot, bins, dependencies) {
         expectationMatched: result.parseStatus === "parsed" && result.diagnostics.length === expectedCount,
       });
     }
-    parity.push(compareDiagnostics(`TYPE-007-${mode.id}`, "repoatlas/type-file-requires-export", "oxlint-js-plugin", results.eslint, results.oxlint, { requireMessage: true }));
+    parity.push(compareDiagnostics(`TYPE-007-${mode.id}`, "monoatlas/type-file-requires-export", "oxlint-js-plugin", results.eslint, results.oxlint, { requireMessage: true }));
   }
   pluginEvidence.push({
     tool: "Oxlint",
     pluginApi: "ESLint-compatible JS plugin loaded with jsPlugins",
     source: "the repository's public TYPE-007 semantics are exercised by its existing type-file-requires-export ESLint rule module",
     ruleId: "TYPE-007",
-    pluginModuleSha256: sha256(fs.readFileSync(path.join(roots.oxlint, "repoatlas-r7-plugin.mjs"))),
-    limitations: ["This pilot loads the same custom rule implementation; it does not promote the Oxlint plugin API, which upstream documents as alpha.", "Local exceptions are translated into a file-specific config override for this fixture; automatic RepoAtlas rule-control resolution is not integrated."],
+    pluginModuleSha256: sha256(fs.readFileSync(path.join(roots.oxlint, "monoatlas-r7-plugin.mjs"))),
+    limitations: ["This pilot loads the same custom rule implementation; it does not promote the Oxlint plugin API, which upstream documents as alpha.", "Local exceptions are translated into a file-specific config override for this fixture; automatic MonoAtlas rule-control resolution is not integrated."],
   });
   return { roots, controls, parity, pluginEvidence };
 }
@@ -488,10 +488,10 @@ async function makeTypedRuleRoots(fixturesRoot, bins, dependencies, evidence, to
   if (oxlint.parseStatus !== "parsed" || oxlint.diagnostics.length === 0) failures.push({ stage: "oxlint-type-aware", outcome: "blocked-or-no-signal", message: oxlint.run.stderrExcerpt || oxlint.run.stdoutExcerpt || oxlint.parseError || "expected TYPE-001 diagnostic was not reported" });
   if (eslint.parseStatus !== "parsed" || eslint.diagnostics.length === 0) failures.push({ stage: "eslint-type-aware-baseline", outcome: "blocked-or-no-signal", message: eslint.run.stderrExcerpt || "expected TYPE-001 diagnostic was not reported" });
   evidence.controls.push(
-    { lane: "repoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/**/*.ts", commandFlag: "--type-aware", tsgolint: PINNED["oxlint-tsgolint"] }, command: oxlint.command, parseStatus: oxlint.parseStatus, parseError: oxlint.parseError, exitCode: oxlint.run.exitCode, diagnostics: oxlint.diagnostics, stdoutExcerpt: oxlint.run.stdoutExcerpt, stderr: oxlint.run.stderrExcerpt },
-    { lane: "repoatlas-typescript-001", engine: "eslint", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/**/*.ts", parserServices: "project ./tsconfig.json", typeScript: workspaceTypeScriptVersion() }, command: eslint.command, parseStatus: eslint.parseStatus, parseError: eslint.parseError, exitCode: eslint.run.exitCode, diagnostics: eslint.diagnostics, stdoutExcerpt: eslint.run.stdoutExcerpt, stderr: eslint.run.stderrExcerpt },
-    { lane: "repoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "disabled", config: { enabled: false, severity: "error", fileScope: "src/**/*.ts" }, command: disabled.command, parseStatus: disabled.parseStatus, parseError: disabled.parseError, exitCode: disabled.run.exitCode, diagnostics: disabled.diagnostics, stdoutExcerpt: disabled.run.stdoutExcerpt, stderr: disabled.run.stderrExcerpt },
-    { lane: "repoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "warning", config: { enabled: true, severity: "warning", fileScope: "src/**/*.ts" }, command: warning.command, parseStatus: warning.parseStatus, parseError: warning.parseError, exitCode: warning.run.exitCode, diagnostics: warning.diagnostics, stdoutExcerpt: warning.run.stdoutExcerpt, stderr: warning.run.stderrExcerpt },
+    { lane: "monoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/**/*.ts", commandFlag: "--type-aware", tsgolint: PINNED["oxlint-tsgolint"] }, command: oxlint.command, parseStatus: oxlint.parseStatus, parseError: oxlint.parseError, exitCode: oxlint.run.exitCode, diagnostics: oxlint.diagnostics, stdoutExcerpt: oxlint.run.stdoutExcerpt, stderr: oxlint.run.stderrExcerpt },
+    { lane: "monoatlas-typescript-001", engine: "eslint", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/**/*.ts", parserServices: "project ./tsconfig.json", typeScript: workspaceTypeScriptVersion() }, command: eslint.command, parseStatus: eslint.parseStatus, parseError: eslint.parseError, exitCode: eslint.run.exitCode, diagnostics: eslint.diagnostics, stdoutExcerpt: eslint.run.stdoutExcerpt, stderr: eslint.run.stderrExcerpt },
+    { lane: "monoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "disabled", config: { enabled: false, severity: "error", fileScope: "src/**/*.ts" }, command: disabled.command, parseStatus: disabled.parseStatus, parseError: disabled.parseError, exitCode: disabled.run.exitCode, diagnostics: disabled.diagnostics, stdoutExcerpt: disabled.run.stdoutExcerpt, stderr: disabled.run.stderrExcerpt },
+    { lane: "monoatlas-typescript-001", engine: "oxlint", publicRuleId: "TYPESCRIPT-001", mode: "warning", config: { enabled: true, severity: "warning", fileScope: "src/**/*.ts" }, command: warning.command, parseStatus: warning.parseStatus, parseError: warning.parseError, exitCode: warning.run.exitCode, diagnostics: warning.diagnostics, stdoutExcerpt: warning.run.stdoutExcerpt, stderr: warning.run.stderrExcerpt },
   );
   evidence.customPlugins.push({ tool: "Oxlint", lane: "type-aware native plugin", plugin: "typescript", rule: "typescript/no-floating-promises", mappedPublicRuleId: "TYPESCRIPT-001", tsgolint: PINNED["oxlint-tsgolint"], maturity: "type-aware lane; separate from JS plugins", limitations: ["Oxlint type analysis is delegated to separately pinned tsgolint, which uses typescript-go; the pinned npm TypeScript package is recorded but is not the type-aware engine.", "The ESLint baseline uses workspace typescript-eslint and TypeScript 5.9.3.", "This checks one direct promise call shape in one single-project fixture; project references, JS scope, generated files, and type-check coverage are not demonstrated."], outcomes: { oxlint: oxlint.parseStatus, eslint: eslint.parseStatus, disabledDiagnostics: disabled.diagnostics.length, warningSeverities: warning.diagnostics.map(({ severity }) => severity) } });
   return { roots, parity, failures, enabled: oxlint, canonical: eslint };
@@ -525,7 +525,7 @@ function makeBiomePluginFixture(fixturesRoot) {
     file: "r7-pilot.grit",
     testedPattern: "Object.assign call",
     positiveControl: "object spread",
-    limitation: "Capability canary only; it does not map to a RepoAtlas public rule ID or inherit RepoAtlas enable/severity/exception controls.",
+    limitation: "Capability canary only; it does not map to a MonoAtlas public rule ID or inherit MonoAtlas enable/severity/exception controls.",
   }];
   return { root, pluginEvidence };
 }
@@ -562,7 +562,7 @@ async function runBiomePluginFixture(root, executable, evidence) {
       outcome: expected ? "diagnostic-and-clean-control-observed" : "blocked-or-unexpected",
       diagnostics: result.diagnostics,
       command: result.command,
-      limitation: "Capability canary only; it does not map to a RepoAtlas public rule ID or inherit RepoAtlas enable/severity/exception controls.",
+      limitation: "Capability canary only; it does not map to a MonoAtlas public rule ID or inherit MonoAtlas enable/severity/exception controls.",
     },
     failures: expected ? [] : [{ stage: "biome-gritql-plugin", outcome: result.parseStatus === "parsed" ? "unexpected-diagnostics" : "parse-or-execution-error", message: result.run.stderrExcerpt || result.run.stdoutExcerpt || result.parseError || `Observed ${result.diagnostics.length} diagnostics.` }],
   };
@@ -690,8 +690,8 @@ async function addBenchmarks({ evidence, scratch, fullSystemRoot, bins, typedRoo
   cases.push({ id: "oxlint-native-full-system", tool: "oxlint", executable: bins.oxlint, args: ["--allow=all", "--deny=no-console", "--config", ".oxlintrc.json", "--format=json", ...sourceArgs], cwd: oxNativeRoot, scope: "same explicit JS/JSX/TS/TSX source-file set as ESLint baseline; all default categories disabled, native no-console denied", sourceScope, configPath: path.join(oxNativeRoot, ".oxlintrc.json") });
 
   const oxPluginRoot = createCorpusCopy("oxlint-js-plugin-full-system");
-  writeFile(oxPluginRoot, "repoatlas-r7-plugin.mjs", customRulePluginSource());
-  writeJson(oxPluginRoot, ".oxlintrc.json", { jsPlugins: ["./repoatlas-r7-plugin.mjs"], rules: { "repoatlas/type-file-requires-export": "error" } });
+  writeFile(oxPluginRoot, "monoatlas-r7-plugin.mjs", customRulePluginSource());
+  writeJson(oxPluginRoot, ".oxlintrc.json", { jsPlugins: ["./monoatlas-r7-plugin.mjs"], rules: { "monoatlas/type-file-requires-export": "error" } });
   cases.push({ id: "oxlint-js-plugin-full-system", tool: "oxlint", executable: bins.oxlint, args: ["--config", ".oxlintrc.json", "--format=json", "."], cwd: oxPluginRoot, scope: "entire public full-system seed; custom rule effectively applies only to dedicated TypeScript type files", configPath: path.join(oxPluginRoot, ".oxlintrc.json") });
 
   const biomeNativeRoot = createCorpusCopy("biome-native-full-system");
@@ -840,7 +840,7 @@ async function addBenchmarks({ evidence, scratch, fullSystemRoot, bins, typedRoo
     },
   };
   evidence.controls.push(
-    { lane: "repoatlas-typescript-001", engine: "biome", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/entry.ts", typeDomain: "all", rule: "noFloatingPromises" }, measurementId: biomeTypeMeasurement.id, parseStatus: biomeTypeResult.parseStatus, parseError: biomeTypeSample.parseError, exitCode: biomeTypeSample.exitCode, diagnostics: biomeTypeSample.diagnostics },
+    { lane: "monoatlas-typescript-001", engine: "biome", publicRuleId: "TYPESCRIPT-001", mode: "enabled-error", config: { enabled: true, severity: "error", fileScope: "src/entry.ts", typeDomain: "all", rule: "noFloatingPromises" }, measurementId: biomeTypeMeasurement.id, parseStatus: biomeTypeResult.parseStatus, parseError: biomeTypeSample.parseError, exitCode: biomeTypeSample.exitCode, diagnostics: biomeTypeSample.diagnostics },
     { lane: "biome-type-error-vs-tsc", engine: "biome", publicRuleId: null, mode: "negative-control", config: { typeDomain: "all", fileScope: "src/compiler-negative.ts" }, ...evidence.typeAnalysis.biomeCompilerNegative },
     { lane: "biome-type-error-vs-tsc", engine: "typescript", publicRuleId: null, mode: "negative-control", ...evidence.typeAnalysis.compilerNegative },
   );
@@ -1041,7 +1041,7 @@ function decide(evidence) {
   const oxlintFullSystemParity = fullSystemCanaryParity("oxlint").map(({ status }) => status);
   const biomeFullSystemParity = fullSystemCanaryParity("biome").map(({ status }) => status);
   const type007Parity = parityStatus("TYPE-007-");
-  const type001 = evidence.controls.find((item) => item.lane === "repoatlas-typescript-001" && item.engine === "oxlint" && item.mode === "enabled-error");
+  const type001 = evidence.controls.find((item) => item.lane === "monoatlas-typescript-001" && item.engine === "oxlint" && item.mode === "enabled-error");
   const type001Parity = evidence.parity.find(({ id }) => id === "TYPESCRIPT-001-type-aware");
   const biomePluginControl = evidence.controls.find(({ lane }) => lane === "biome-gritql-canary");
   const biomeType = evidence.typeAnalysis?.biomeRule;
@@ -1053,7 +1053,7 @@ function decide(evidence) {
     oxlintNative: {
       promotion: "NO-GO",
       pilot: oxlintNativeParity.length === 4 && oxlintNativeParity.every((status) => status === "match") && oxlintFullSystemParity.length === 6 && oxlintFullSystemParity.every((status) => status === "match") ? "RUN-WITH-CANARY-PARITY" : "RUN-WITH-PARITY-GAP",
-      reason: "The native no-console canary is compared with ESLint core, not mapped to a RepoAtlas public rule ID. The pilot does not establish registry-wide native parity or preserve RepoAtlas activation, owner scope, options, and exceptions.",
+      reason: "The native no-console canary is compared with ESLint core, not mapped to a MonoAtlas public rule ID. The pilot does not establish registry-wide native parity or preserve MonoAtlas activation, owner scope, options, and exceptions.",
       controlsParity: evidence.parity.filter(({ id }) => id.startsWith("native-no-console-")).map(({ id, status }) => ({ id, status })),
       fullSystemCanaryParity: fullSystemCanaryParity("oxlint"),
     },
@@ -1074,7 +1074,7 @@ function decide(evidence) {
     biomeNativeLint: {
       promotion: "NO-GO",
       pilot: biomeNativeParity.length === 4 && biomeNativeParity.every((status) => status === "match") && biomeFullSystemParity.length === 6 && biomeFullSystemParity.every((status) => status === "match") ? "RUN-WITH-CANARY-PARITY" : "RUN-WITH-PARITY-GAP",
-      reason: "The tested native noConsole rule is compared with ESLint core only. No RepoAtlas public requirement, effect activation, or exception semantics were mapped to it.",
+      reason: "The tested native noConsole rule is compared with ESLint core only. No MonoAtlas public requirement, effect activation, or exception semantics were mapped to it.",
       fullSystemCanaryParity: fullSystemCanaryParity("biome"),
     },
     biomeTypeAware: {
@@ -1093,7 +1093,7 @@ function decide(evidence) {
     biomeCustomPlugin: {
       promotion: "NO-GO",
       pilot: biomePluginControl?.expectedBehaviorObserved ? "RUN-CAPABILITY-CANARY" : "BLOCKED-OR-UNEXPECTED",
-      reason: "The GritQL Object.assign canary is a custom diagnostic without a RepoAtlas public rule mapping or shared controls. The plugin's integration does not evidence semantic/project-wide checks.",
+      reason: "The GritQL Object.assign canary is a custom diagnostic without a MonoAtlas public rule mapping or shared controls. The plugin's integration does not evidence semantic/project-wide checks.",
       fixture: biomePluginControl,
     },
     biomeFormatter: {
@@ -1118,7 +1118,7 @@ function validateEvidence(evidence) {
     const actual = evidence.pinnedToolchain?.tools?.[toolName]?.version ?? "";
     return evidence.pinnedToolchain?.requested?.[name] === version && String(actual).includes(version);
   }) && evidence.pinnedToolchain?.install?.exitCode === 0;
-  const corpus = evidence.corpus?.generatedWith === "public RepoAtlas CLI architecture command" && evidence.corpus.generatedEntryCount > 0;
+  const corpus = evidence.corpus?.generatedWith === "public MonoAtlas CLI architecture command" && evidence.corpus.generatedEntryCount > 0;
   const parity = evidence.parity ?? [];
   const fullSystemComparisons = parity.filter(({ id }) => id.startsWith("native-full-system-no-console-"));
   const malformedParity = parity.filter(({ comparedEngine, status, leftParse, rightParse, left, right }) =>

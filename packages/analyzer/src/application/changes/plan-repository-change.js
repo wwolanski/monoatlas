@@ -12,7 +12,7 @@ import { stateChangeTasks } from "#src/application/changes/state-change-tasks.js
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 
-const apiVersion = "repoatlas.change-plan/v3";
+const apiVersion = "monoatlas.change-plan/v3";
 const digest = (value, operations) => operations.contentFingerprint(canonicalJson(value));
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 
@@ -169,7 +169,7 @@ export function planRepositoryChange({ root, change } = {}, operations) {
 /** Recompute scope and fingerprints; a valid plan remains a review document, not permission to execute. */
 export function validateRepositoryChangePlan({ root, plan } = {}, operations) {
   const issues = [];
-  if (plan?.apiVersion !== apiVersion) return { apiVersion: "repoatlas.plan-validation/v1", valid: false, issues: [{ code: "unsupported-plan-version", message: `Expected ${apiVersion}.` }] };
+  if (plan?.apiVersion !== apiVersion) return { apiVersion: "monoatlas.plan-validation/v1", valid: false, issues: [{ code: "unsupported-plan-version", message: `Expected ${apiVersion}.` }] };
   const { id, ...body } = plan;
   if (id !== digest(body, operations)) issues.push({ code: "plan-modified", message: "Plan contents do not match its identifier. Recompute the plan from the change request." });
   try {
@@ -185,7 +185,7 @@ export function validateRepositoryChangePlan({ root, plan } = {}, operations) {
   } catch (error) {
     issues.push({ code: "precondition-failed", message: error.message });
   }
-  return { apiVersion: "repoatlas.plan-validation/v1", valid: issues.length === 0, issues };
+  return { apiVersion: "monoatlas.plan-validation/v1", valid: issues.length === 0, issues };
 }
 
 /** Explicitly save a current plan to an absent path; never overwrite repository input. */

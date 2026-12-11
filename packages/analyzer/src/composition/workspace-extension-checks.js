@@ -19,7 +19,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
   for (const check of checks) {
     const executors = definitions.get(check.ruleId)?.executors ?? [];
     const executor = executors.find(({ integration, rule }) => integration === "repository-check" && rule === check.name) ??
-      { provider: "repoatlas", integration: "repository-check", rule: check.name };
+      { provider: "monoatlas", integration: "repository-check", rule: check.name };
     const control = getRuleControl(config.tooling.rules, check.ruleId);
     const scope = { kind: "repository", paths: [], coverage: "unknown", description: `Repository extension check ${check.name}.` };
     if (!selected) {
@@ -42,7 +42,7 @@ export async function runWorkspaceExtensionChecks({ root, config, extension, com
       const definition = definitions.get(check.ruleId);
       diagnostics.push(createDiagnostic({ ruleId: check.ruleId,
         capability: definition?.capability ?? `repository.extension.${check.ruleId.toLowerCase()}`,
-        provider: { id: "repoatlas", rule: check.name, version: "1" },
+        provider: { id: "monoatlas", rule: check.name, version: "1" },
         severity: control.severity ?? definition?.defaultSeverity ?? "error",
         certainty: definition?.certainty ?? "static-approximation",
         message: result.output,

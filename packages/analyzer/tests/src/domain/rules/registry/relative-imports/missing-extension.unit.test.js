@@ -7,12 +7,12 @@ describe("IMPORT-001 missingExtension", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(missingExtension, {
       code: "IMPORT-001",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "relative-import-extension/require-extension",
           file: "src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js",

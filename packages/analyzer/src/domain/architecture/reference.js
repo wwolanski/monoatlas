@@ -25,7 +25,7 @@ export function normalizeArchitecture(value) {
   if (value === undefined || value === null) return null;
   mapping(value, "architecture");
   if (value.version !== undefined && value.version !== 2) {
-    throw new TypeError("architecture.version must be 2. To reinitialize an older repository, move .repoatlas/config.yaml to a backup, run `repoatlas init`, then configure the intended architecture decisions and restore your repository settings. Initialization preserves existing files and does not migrate architecture contracts.");
+    throw new TypeError("architecture.version must be 2. To reinitialize an older repository, move .monoatlas/config.yaml to a backup, run `matlas init`, then configure the intended architecture decisions and restore your repository settings. Initialization preserves existing files and does not migrate architecture contracts.");
   }
   if (value.layers !== undefined) mapping(value.layers, "architecture.layers");
   const layers = { ...LAYERS, ...value.layers };

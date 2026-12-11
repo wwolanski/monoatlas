@@ -14,20 +14,20 @@ export function createSeedTooling(design, sourceEntries) {
   const lintProject = {
     $schema: "https://json.schemastore.org/tsconfig", extends: "../tsconfig.json",
     compilerOptions: { noEmit: true }, include: manifest.map((pattern) => `../${pattern}`),
-    exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**"],
+    exclude: ["../**/node_modules/**", "../**/dist/**", "../.monoatlas/**"],
   };
   const toolingProjection = materializeRepositoryTooling({
     applications: design.applications,
     paths: { packages: paths.packages, tsconfig: "tsconfig.json" }, alias: "@",
     testing: { roots: [] },
     ignores: ["**/coverage/**", "**/dist/**", "**/node_modules/**", "tmp/**", "**/test-results/**", "**/playwright-report/**"],
-    typescript: { lintProject: ".repoatlas/tsconfig.eslint.json", projects: ["tsconfig.json"], manifest },
+    typescript: { lintProject: ".monoatlas/tsconfig.eslint.json", projects: ["tsconfig.json"], manifest },
     typeLocality: { ignoredPrefixes: [] },
     packagePolicy: { enabled: true, defaultLayout: "flat", typeLocality: false, packages: {} },
     tools: {
       eslint: { enabled: true, maxOldSpaceSizeMb: paths.packages ? 4096 : 1536 },
       typecheck: { enabled: true, projects: ["tsconfig.json"] },
-      knip: { enabled: true, config: ".repoatlas/knip.json", project: "tsconfig.json" },
+      knip: { enabled: true, config: ".monoatlas/knip.json", project: "tsconfig.json" },
       output: { format: "text" },
     },
     rules: { "QUALITY-001": { severity: "warning", options: { maxLines: 999 }, exceptions: [] } },
@@ -70,7 +70,7 @@ export function createSeedTooling(design, sourceEntries) {
     files: [`${testRoot}/src/**/*.unit.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`] })] : [];
   config.testingSystem = generatedTestingSystem(config, suites);
   const knip = {
-    $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".repoatlas/**"],
+    $schema: "https://unpkg.com/knip@6/schema.json", ignoreFiles: [".monoatlas/**"],
     project: [...new Set([paths.source, paths.packages, paths.tests].filter(Boolean))]
       .map((scope) => `${scope}/**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}`),
     entry: sourceEntries.filter((entry) => entry.reason.code === "feature-entrypoint").map((entry) => entry.path),
@@ -96,12 +96,12 @@ export function createSeedTooling(design, sourceEntries) {
         noEmit: true, skipLibCheck: true, paths: { "@/*": [`./${paths.source}/*`] } },
       include: [...new Set(manifest)], exclude: ["node_modules/**", "dist/**"],
     }),
-    ".repoatlas/config.yaml": json(config),
-    ".repoatlas/tsconfig.eslint.json": json(lintProject),
-    ".repoatlas/knip.json": json(knip),
-    ".repoatlas/sync-state.json": json(state),
-    ".repoatlas/package.json": json({ private: true, type: "module" }),
-    ".repoatlas/index.js": "// Keep repository-owned rules and checks here when the repository needs them.\nexport default {\n  name: \"repository-custom-rules\",\n  rules: {},\n  checks: [],\n};\n",
-    ".repoatlas/README.md": "# Repository-specific RepoAtlas extension\n\nThis directory contains configuration and optional repository-owned checks.\n`repoatlas check` runs the enabled checks. The repository root's `.repoatlas/AGENTS.md`\ndescribes additional commands for exploring the repository, rules and reports.\nThe generated extension is empty and can host rules for repository-specific policy.\n",
+    ".monoatlas/config.yaml": json(config),
+    ".monoatlas/tsconfig.eslint.json": json(lintProject),
+    ".monoatlas/knip.json": json(knip),
+    ".monoatlas/sync-state.json": json(state),
+    ".monoatlas/package.json": json({ private: true, type: "module" }),
+    ".monoatlas/index.js": "// Keep repository-owned rules and checks here when the repository needs them.\nexport default {\n  name: \"repository-custom-rules\",\n  rules: {},\n  checks: [],\n};\n",
+    ".monoatlas/README.md": "# Repository-specific MonoAtlas extension\n\nThis directory contains configuration and optional repository-owned checks.\n`matlas check` runs the enabled checks. The repository root's `.monoatlas/AGENTS.md`\ndescribes additional commands for exploring the repository, rules and reports.\nThe generated extension is empty and can host rules for repository-specific policy.\n",
   };
 }

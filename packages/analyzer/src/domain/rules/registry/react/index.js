@@ -1,7 +1,7 @@
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 
-const sharedExecutor = "repoatlas-react-hooks";
+const sharedExecutor = "monoatlas-react-hooks";
 const subjects = {
   "REACT-003": "source-code",
   "REACT-005": "source-code",

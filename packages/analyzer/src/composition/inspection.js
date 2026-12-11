@@ -26,7 +26,7 @@ export function previewRepositoryDecision({ root = process.cwd(), target, decisi
   const location = resolveRepositoryOwner(config.model, observed.relativePath);
   const application = config.model.applications.find((entry) => entry.id === location.applicationId);
   if (application?.profile.id === "node-server") {
-    throw Object.assign(new TypeError("Use repoatlas options <path> to inspect server choices and repoatlas help plan configure-server to plan a change."),
+    throw Object.assign(new TypeError("Use matlas options <path> to inspect server choices and matlas help plan configure-server to plan a change."),
       { stage: "inspection", code: "SERVER_DECISION_PREVIEW_UNSUPPORTED" });
   }
   if (!application || application.profile.id !== "react-client") {

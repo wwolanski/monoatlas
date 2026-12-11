@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-public-entrypoint-only
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-public-entrypoint-only
  * @targets package:analyzer
  * @scenario public entrypoint only
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -20,7 +20,7 @@ RuleTester.itOnly = it.only;
 const projectRoot = fixturePath("eslint-rules", "reference-policies");
 const fixture = (...parts) => fixturePath("eslint-rules", "reference-policies", ...parts);
 const settings = {
-  repoatlas: {
+  monoatlas: {
     root: projectRoot,
     alias: "@",
     paths: {

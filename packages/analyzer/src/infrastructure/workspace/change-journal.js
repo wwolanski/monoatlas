@@ -5,7 +5,7 @@ import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { contentFingerprint, observeChangePath } from "#src/infrastructure/repository/change-observation.js";
 import { assertSafeWriteTargets, writeFilesAtomically } from "#src/infrastructure/workspace/safe-write.js";
 
-const directory = ".repoatlas/changes";
+const directory = ".monoatlas/changes";
 const active = `${directory}/active.json`;
 const identity = (stat) => ({ dev: stat.dev, ino: stat.ino });
 const sameIdentity = (stat, expected) => expected && stat.dev === expected.dev && stat.ino === expected.ino;
@@ -22,7 +22,7 @@ function readJournal(root, relative) {
   const source = fs.readFileSync(path.join(root, relative), "utf8");
   const journal = JSON.parse(source);
   const { fingerprint, ...body } = journal;
-  if (journal.apiVersion !== "repoatlas.change-journal/v1" || fingerprint !== contentFingerprint(canonicalJson(body))) {
+  if (journal.apiVersion !== "monoatlas.change-journal/v1" || fingerprint !== contentFingerprint(canonicalJson(body))) {
     throw new Error(`Invalid change journal ${relative}. Preserve it and restore its recorded version before recovery.`);
   }
   return { journal, source };
@@ -49,7 +49,7 @@ export function startChangeJournal(root, plan, steps) {
   const paths = journalPaths(plan);
   assertSafeWriteTargets(root, [paths.active, paths.receipt], { allowMissingParents: true });
   if (observeChangePath(root, directory).kind === "missing") fs.mkdirSync(path.join(root, directory));
-  const state = { journal: { apiVersion: "repoatlas.change-journal/v1", plan, status: "writing", steps }, source: null };
+  const state = { journal: { apiVersion: "monoatlas.change-journal/v1", plan, status: "writing", steps }, source: null };
   // Exclusive publication serializes mutations, including the asynchronous verification.
   writeFilesAtomically(root, [{ path: active, contents: encoded(state.journal), expected: null }]);
   state.source = encoded(state.journal);
@@ -221,7 +221,7 @@ export function commitChangeStep(root, state, index) {
     return;
   }
   const target = path.join(root, step.path);
-  assertSafeWriteTargets(root, [step.kind === "create-directory" ? `${step.path}/.repoatlas-probe` : step.path], { allowMissingParents: true });
+  assertSafeWriteTargets(root, [step.kind === "create-directory" ? `${step.path}/.monoatlas-probe` : step.path], { allowMissingParents: true });
   const current = observeChangePath(root, step.path);
   if (step.moveSource) inspectOriginalFile(root, step.moveSource, { beforeIdentity: step.beforeIdentity, sourceFingerprint: step.sourceFingerprint, mode: step.mode });
   if (step.before === null ? current.kind !== "missing" : current.kind !== "file" ||

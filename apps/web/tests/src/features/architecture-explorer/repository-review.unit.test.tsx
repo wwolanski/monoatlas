@@ -7,13 +7,13 @@ const { compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGra
   compareAnalysisReports: vi.fn(), compareRepositoryDesigns: vi.fn(), getRepositoryDesignGraphs: vi.fn(), readAnalysisReviewReport: vi.fn(), resolveRepositoryModel: vi.fn(),
 }));
 
-vi.mock("@repoatlas/analyzer/architecture", async (importOriginal) => ({
+vi.mock("@monoatlas/analyzer/architecture", async (importOriginal) => ({
   ...await importOriginal(),
   compareAnalysisReports, compareRepositoryDesigns, getRepositoryDesignGraphs, readAnalysisReviewReport, resolveRepositoryModel,
 }));
 
 const report = {
-  apiVersion: "repoatlas.analysis/v2", analyzerVersion: "2.0.0",
+  apiVersion: "monoatlas.analysis/v2", analyzerVersion: "2.0.0",
   configuration: { fingerprint: "cfg-1" }, freshness: { status: "current", fingerprint: "input-1" },
   graph: { status: "error", edges: [], unknown: [], errors: [] },
   diagnostics: [{
@@ -41,7 +41,7 @@ function setup() {
   });
   compareRepositoryDesigns.mockReturnValue({ status: "changed", changes: [], affectedOwners: [], consumers: { after: { status: "unknown" } }, manualTasks: [], execution: { status: "not-run" } });
   compareAnalysisReports.mockReturnValue({
-    apiVersion: "repoatlas.analysis-comparison/v1", status: "changed", validation: { status: "valid", before: [], after: [] },
+    apiVersion: "monoatlas.analysis-comparison/v1", status: "changed", validation: { status: "valid", before: [], after: [] },
     findings: { status: "partial", introduced: [{ ruleId: "IMPORT-002", message: "New boundary issue" }], resolved: [], changed: [], unchangedCount: 0, uncertain: { introduced: 1, resolved: 0 } },
     policyChanges: { status: "observed", introduced: [], resolved: [], changed: [], unchangedCount: 1 },
     dependencies: { status: "partial", introduced: [], resolved: [], changed: [], unchangedCount: 0 },
@@ -52,8 +52,8 @@ function setup() {
   });
   readAnalysisReviewReport.mockImplementation((input: unknown, options?: { expectedConfigFingerprint?: string }) => {
     const value = typeof input === "string" ? JSON.parse(input) as typeof report : input as typeof report;
-    if (value.apiVersion !== "repoatlas.analysis/v2") return {
-      apiVersion: "repoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues: [{ code: "unsupported-version", field: "apiVersion", message: "Unsupported report version." }] },
+    if (value.apiVersion !== "monoatlas.analysis/v2") return {
+      apiVersion: "monoatlas.analysis-review/v1", status: "error", validation: { status: "invalid", issues: [{ code: "unsupported-version", field: "apiVersion", message: "Unsupported report version." }] },
       report: value, source: { apiVersion: value.apiVersion, analyzerVersion: null, configFingerprint: null, inputFingerprint: null },
       freshness: { status: "unknown", configuration: { status: "unknown" }, input: { status: "unknown" } }, graphs: null, analysis: null, execution: { status: "not-run" },
     };
@@ -63,7 +63,7 @@ function setup() {
       { path: "apps/store/src/features/billing/types.ts", kind: "type", runtime: "erased", status: "resolved", specifier: "shared/types", fromWorkspaceId: "store", provenance: "analysis.graph.edges" },
     ];
     return {
-      apiVersion: "repoatlas.analysis-review/v1", status: "complete", validation: { status: "valid", issues: [] }, report: value,
+      apiVersion: "monoatlas.analysis-review/v1", status: "complete", validation: { status: "valid", issues: [] }, report: value,
       source: { apiVersion: value.apiVersion, analyzerVersion: value.analyzerVersion, configFingerprint: value.configuration.fingerprint, inputFingerprint: "input-1", freshness: { status: "current" } },
       freshness: { status: configStatus, configuration: { status: configStatus }, input: { status: "current" } },
       graphs: {
@@ -100,11 +100,11 @@ describe("RepositoryReview", () => {
 
   it("imports CLI JSON, shows version and fingerprints, and exports the exact original JSON", async () => {
     const { config, baseline } = setup();
-    const source = ` {\n  "apiVersion": "repoatlas.analysis/v2",\n  "analyzerVersion": "2.0.0",\n  "configuration": {"fingerprint":"cfg-1"},\n  "freshness": {"status":"current","fingerprint":"input-1"},\n  "graph": {"status":"error","edges":[],"unknown":[],"errors":[]},\n  "diagnostics": []\n} `;
+    const source = ` {\n  "apiVersion": "monoatlas.analysis/v2",\n  "analyzerVersion": "2.0.0",\n  "configuration": {"fingerprint":"cfg-1"},\n  "freshness": {"status":"current","fingerprint":"input-1"},\n  "graph": {"status":"error","edges":[],"unknown":[],"errors":[]},\n  "diagnostics": []\n} `;
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
     fireEvent.change(openReportInput(), { target: { value: source } });
 
-    expect(screen.getByText(/Report version: repoatlas.analysis\/v2/)).toBeTruthy();
+    expect(screen.getByText(/Report version: monoatlas.analysis\/v2/)).toBeTruthy();
     expect(screen.getByText(/Input fingerprint: input-1/)).toBeTruthy();
     expect(screen.getByText(/workspace freshness: current/)).toBeTruthy();
     expect(screen.getByText(/Analysis execution by this panel: not-run/)).toBeTruthy();
@@ -195,7 +195,7 @@ describe("RepositoryReview", () => {
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
     const input = openReportInput();
     fireEvent.change(input, { target: { value: JSON.stringify(report) } });
-    fireEvent.change(input, { target: { value: JSON.stringify({ ...report, apiVersion: "repoatlas.analysis/v99" }) } });
+    fireEvent.change(input, { target: { value: JSON.stringify({ ...report, apiVersion: "monoatlas.analysis/v99" }) } });
     expect(screen.getByText(/workspace freshness: current/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Unsupported report version.");
   });
@@ -250,17 +250,17 @@ describe("RepositoryReview", () => {
   it("accepts only the R8 change-plan v3 envelope and presents it as review-only", () => {
     const { config, baseline } = setup();
     render(<RepositoryReview config={config as never} baseline={baseline as never} />);
-    fireEvent.change(openPlanInput(), { target: { value: JSON.stringify({ apiVersion: "repoatlas.change-plan/v3", id: "fake", operations: [], tasks: [] }) } });
+    fireEvent.change(openPlanInput(), { target: { value: JSON.stringify({ apiVersion: "monoatlas.change-plan/v3", id: "fake", operations: [], tasks: [] }) } });
     expect(screen.getByRole("alert").textContent).toMatch(/change-plan\/v3 review envelope/);
     const plan = {
-      apiVersion: "repoatlas.change-plan/v3", id: "plan-1", root: "/repo", executable: false, status: "requires-work",
+      apiVersion: "monoatlas.change-plan/v3", id: "plan-1", root: "/repo", executable: false, status: "requires-work",
       change: { kind: "add-feature" }, scope: { path: "apps/store/src/features/orders" }, operations: [{ kind: "create-file", path: "src/x.ts" }],
       tasks: [{ code: "review", message: "Review" }], blockers: [], preconditions: [], risks: ["manual review"],
       impact: { consumers: ["orders"], analysis: "not-run" }, fingerprints: { configuration: "cfg", catalog: "catalog", files: "files" },
     };
     fireEvent.change(screen.getByLabelText("Change plan JSON"), { target: { value: JSON.stringify(plan) } });
-    expect(screen.getByText(/Verify its current fingerprints with repoatlas validate-plan/)).toBeTruthy();
-    expect(screen.getByText("Version: repoatlas.change-plan/v3")).toBeTruthy();
+    expect(screen.getByText(/Verify its current fingerprints with matlas validate-plan/)).toBeTruthy();
+    expect(screen.getByText("Version: monoatlas.change-plan/v3")).toBeTruthy();
     expect(screen.getByText(/Operations: 1/)).toBeTruthy();
     expect(screen.getByText(/Plan preview · no apply/)).toBeTruthy();
   });

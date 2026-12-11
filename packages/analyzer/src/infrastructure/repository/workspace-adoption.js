@@ -51,7 +51,7 @@ export function inspectWorkspaceAdoption(repositoryRoot) {
     config: {
       workspaces,
       model: {
-        apiVersion: "repoatlas.repository-model/v1",
+        apiVersion: "monoatlas.repository-model/v1",
         catalogVersion: repositoryModelCatalog.version,
         workspaces,
         applications: [],

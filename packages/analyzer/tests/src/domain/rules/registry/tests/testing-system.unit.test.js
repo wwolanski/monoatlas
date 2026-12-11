@@ -5,7 +5,7 @@ import { assertRuleContext } from "#src/domain/rules/registry/rule-contract.js";
 import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-system.js";
 
 const system = {
-  apiVersion: "repoatlas.testing-system/v1",
+  apiVersion: "monoatlas.testing-system/v1",
   convention: "owner-mirror/v1",
   owners: [{ owner: "application:client", root: "apps/client", sourceRoots: ["apps/client/src"],
     testRoot: "apps/client/tests", ownerKind: "application", units: ["orders"] }],

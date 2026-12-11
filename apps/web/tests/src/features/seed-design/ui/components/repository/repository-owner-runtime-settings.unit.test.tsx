@@ -2,7 +2,7 @@ import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { authorRepositoryConfiguration, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, getRepositoryModelReference, inspectRepositoryModelPath, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { createSeedDesignStore } from "@web/features/seed-design/application/state/store/seed-design-store.js";
 import { addRepositoryApplication, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import { RepositoryOwnerEditor } from "@web/features/seed-design/ui/components/repository/repository-owner-editor.js";

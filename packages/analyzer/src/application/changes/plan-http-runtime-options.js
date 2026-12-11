@@ -44,7 +44,7 @@ function validManifest(manifest) {
 }
 
 function replaceManagedSource(source, adapter, before, after) {
-  const managedRange = /^[ \t]*\/\/ repoatlas:managed-http-options:v1[ \t]*\r?\n([\s\S]*?)^[ \t]*\/\/ repoatlas:managed-http-options:v1:end[ \t]*$/m;
+  const managedRange = /^[ \t]*\/\/ monoatlas:managed-http-options:v1[ \t]*\r?\n([\s\S]*?)^[ \t]*\/\/ monoatlas:managed-http-options:v1:end[ \t]*$/m;
   const match = managedRange.exec(source);
   if (!match) return null;
   const environmentExpression = source.includes("const environment = options.environment ?? process.env;")
@@ -119,19 +119,19 @@ function replaceManagedTestFixtures(source, beforeOptions, afterOptions, adapter
   if (!before || !after) return null;
   if (canonicalJson(before) === canonicalJson(after)) return { contents: source, changed: false };
 
-  const rateLimitRange = /^[ \t]*\/\/ repoatlas:managed-rate-limit-test:v1[ \t]*\r?\n([\s\S]*?)^[ \t]*\/\/ repoatlas:managed-rate-limit-test:v1:end[ \t]*$/m;
+  const rateLimitRange = /^[ \t]*\/\/ monoatlas:managed-rate-limit-test:v1[ \t]*\r?\n([\s\S]*?)^[ \t]*\/\/ monoatlas:managed-rate-limit-test:v1:end[ \t]*$/m;
   const rateLimitMatch = rateLimitRange.exec(source);
-  if (!rateLimitMatch || (source.match(/^[ \t]*\/\/ repoatlas:managed-rate-limit-test:v1[ \t]*$/gm) ?? []).length !== 1 ||
-      (source.match(/^[ \t]*\/\/ repoatlas:managed-rate-limit-test:v1:end[ \t]*$/gm) ?? []).length !== 1 ||
+  if (!rateLimitMatch || (source.match(/^[ \t]*\/\/ monoatlas:managed-rate-limit-test:v1[ \t]*$/gm) ?? []).length !== 1 ||
+      (source.match(/^[ \t]*\/\/ monoatlas:managed-rate-limit-test:v1:end[ \t]*$/gm) ?? []).length !== 1 ||
       rateLimitMatch[1].trim() !== before.rateLimit.trim()) return null;
   const oldEnvironmentLine = `const environment = Object.fromEntries(${JSON.stringify(Object.entries(before.environment))});`;
   const newEnvironmentLine = `const environment = Object.fromEntries(${JSON.stringify(Object.entries(after.environment))});`;
-  const oldEnvironmentBlock = `// repoatlas:managed-http-test-environment:v1\n${oldEnvironmentLine}`;
+  const oldEnvironmentBlock = `// monoatlas:managed-http-test-environment:v1\n${oldEnvironmentLine}`;
   if (source.split(oldEnvironmentBlock).length !== 2 ||
-      (source.match(/^\/\/ repoatlas:managed-http-test-environment:v1[ \t]*$/gm) ?? []).length !== 1) return null;
+      (source.match(/^\/\/ monoatlas:managed-http-test-environment:v1[ \t]*$/gm) ?? []).length !== 1) return null;
 
   let updated = source.replace(oldEnvironmentBlock,
-    `// repoatlas:managed-http-test-environment:v1\n${newEnvironmentLine}`);
+    `// monoatlas:managed-http-test-environment:v1\n${newEnvironmentLine}`);
   const updatedMatch = rateLimitRange.exec(updated);
   if (!updatedMatch) return null;
   const blockStart = updatedMatch.index + updatedMatch[0].indexOf(updatedMatch[1]);
@@ -150,7 +150,7 @@ export function planHttpRuntimeOptions(context, { applicationId, workspace, prev
 
   const issues = validateHttpRuntimeOptions(after);
   if (issues.length) {
-    context.block("invalid-http-runtime-options", ".repoatlas/config.yaml", issues.map(({ message }) => message).join(" "));
+    context.block("invalid-http-runtime-options", ".monoatlas/config.yaml", issues.map(({ message }) => message).join(" "));
     return { changed: true, handled: true };
   }
 
@@ -191,7 +191,7 @@ export function planHttpRuntimeOptions(context, { applicationId, workspace, prev
   }
 
   if (managed) {
-    context.task("verify-http-runtime-options", workspace?.root ?? ".repoatlas/config.yaml",
+    context.task("verify-http-runtime-options", workspace?.root ?? ".monoatlas/config.yaml",
       `Run server runtime checks for application "${applicationId}" and verify the configured HTTP option behavior.`);
     if (Object.keys(context.adapter.projectFastifyOptions(before).dependencies).some((packageName) =>
       !Object.hasOwn(context.adapter.projectFastifyOptions(after).dependencies, packageName))) {
@@ -199,7 +199,7 @@ export function planHttpRuntimeOptions(context, { applicationId, workspace, prev
         "Review whether removed HTTP plugins have any remaining uses before removing their dependencies from the application manifest.");
     }
   } else {
-    context.task("configure-http-runtime-options", workspace?.root ?? ".repoatlas/config.yaml",
+    context.task("configure-http-runtime-options", workspace?.root ?? ".monoatlas/config.yaml",
       `Apply HTTP runtime option changes for application "${applicationId}". Review ${entryFile ?? "the configured Fastify entry"} and ${manifestPath ?? "the application package manifest"}; generated OpenAPI artifacts may also require updates.`);
   }
 

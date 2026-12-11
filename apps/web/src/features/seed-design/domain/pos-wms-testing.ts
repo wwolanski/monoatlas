@@ -1,6 +1,6 @@
-import { createGeneratedTestingSuite, proposeTestingSystem, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createGeneratedTestingSuite, proposeTestingSystem, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
-import type { RepositoryModelConfig, TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 
 const commonCapabilities: TestingSystemDeclaration["gates"][number]["requiredCapabilities"] = [
   "inventory", "imports", "quality", "discovery", "results",

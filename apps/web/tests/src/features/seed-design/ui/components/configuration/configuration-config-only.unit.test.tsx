@@ -10,7 +10,7 @@ import { SeedDesignFeature } from "@web/features/seed-design/composition/seed-de
 describe("configuration-only decision navigation", () => {
   it("edits through the configuration picker and returns from policy effects to an editable configuration", async () => {
     const user = userEvent.setup();
-    localStorage.setItem("repoatlas.structure.draft.v1", JSON.stringify(createWorkspaceDraft(createSeedDesignStore().getState(), "configuration-test")));
+    localStorage.setItem("monoatlas.structure.draft.v1", JSON.stringify(createWorkspaceDraft(createSeedDesignStore().getState(), "configuration-test")));
     render(<Theme><SeedDesignFeature>{({ sidebar }) => sidebar}</SeedDesignFeature></Theme>);
     await user.click(screen.getByRole("tab", { name: /^Application$/ }));
     await user.click(screen.getByRole("button", { name: "Configure Application" }));

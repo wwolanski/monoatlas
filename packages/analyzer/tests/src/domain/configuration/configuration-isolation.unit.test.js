@@ -2,7 +2,7 @@ import fs from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-workspace
+ * @scenario-id monoatlas-analyzer-workspace-workspace
  * @targets package:analyzer
  * @scenario selects the React application over earlier workspace packages with other UI dependencies
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -49,7 +49,7 @@ function readTsconfig(filePath) {
 
 describe("repository custom-rules scaffold", () => {
   it("selects the React application over earlier workspace packages with other UI dependencies", () => {
-    const root = createTemporaryRoot("repoatlas-react-layout-");
+    const root = createTemporaryRoot("monoatlas-react-layout-");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ private: true, workspaces: ["apps/*"] }));
     for (const [name, dependencies] of [["a-other", { vue: "3.0.0", vite: "6.0.0" }], ["z-react", { react: "19.3.1", "react-dom": "19.3.1" }]]) {
       fs.mkdirSync(path.join(root, "apps", name, "src"), { recursive: true });
@@ -60,7 +60,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it.each(["mts", "cts"])("checks source .%s modules after init without a consumer tsconfig", async (extension) => {
-    const root = createTemporaryRoot("repoatlas-source-module-extension-");
+    const root = createTemporaryRoot("monoatlas-source-module-extension-");
     fs.mkdirSync(path.join(root, "src"));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "source-modules", type: "module" }));
     const filePath = path.join(root, "src", `value.${extension}`);
@@ -83,7 +83,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("uses an existing configured root TypeScript project and its companion projects", () => {
-    const root = createTemporaryRoot("repoatlas-configured-root-tsconfig-");
+    const root = createTemporaryRoot("monoatlas-configured-root-tsconfig-");
     fs.mkdirSync(path.join(root, "src/web"), { recursive: true });
     fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ include: ["src/web/**/*.tsx"] }));
     fs.writeFileSync(path.join(root, "tsconfig.e2e.json"), JSON.stringify({ include: ["e2e/**/*.ts"] }));
@@ -99,7 +99,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("rediscovers source projects when the configured TypeScript path is stale", () => {
-    const root = createTemporaryRoot("repoatlas-stale-tsconfig-");
+    const root = createTemporaryRoot("monoatlas-stale-tsconfig-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.writeFileSync(path.join(root, "client/tsconfig.json"), JSON.stringify({ include: ["src/**/*.tsx"] }));
 
@@ -112,7 +112,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("discovers a frontend inside an npm workspace outside the fixed source candidates", () => {
-    const root = createTemporaryRoot("repoatlas-apps-workspace-");
+    const root = createTemporaryRoot("monoatlas-apps-workspace-");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       private: true,
       workspaces: { packages: ["apps/*", "packages/*", "packages/adapters/*"] },
@@ -133,7 +133,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("creates documented defaults without overwriting repository files", async () => {
-    const root = createTemporaryRoot("repoatlas-scaffold-");
+    const root = createTemporaryRoot("monoatlas-scaffold-");
     const first = ensureCustomRulesScaffold(root);
     expect(first.created.sort()).toEqual([
       "AGENTS.md",
@@ -145,15 +145,15 @@ describe("repository custom-rules scaffold", () => {
       "sync-state.json",
       "tsconfig.json",
     ]);
-    expect(first.directory).toBe(path.join(root, ".repoatlas"));
+    expect(first.directory).toBe(path.join(root, ".monoatlas"));
     expect(fs.readFileSync(path.join(first.directory, "README.md"), "utf8"))
-      .toContain("npm install --save-dev @repoatlas/cli");
+      .toContain("npm install --save-dev @monoatlas/cli");
     const agentGuide = path.join(first.directory, "AGENTS.md");
     const generatedGuide = fs.readFileSync(agentGuide, "utf8");
-    expect(generatedGuide).toContain("npm exec --no -- repoatlas check");
+    expect(generatedGuide).toContain("npm exec --no -- matlas check");
     expect(generatedGuide).toContain("check --since HEAD");
     expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
-      .not.toContain('from "@repoatlas/analyzer/extension"');
+      .not.toContain('from "@monoatlas/analyzer/extension"');
     expect(
       JSON.parse(fs.readFileSync(path.join(first.directory, "package.json"), "utf8")),
     ).toEqual({ private: true, type: "module" });
@@ -168,11 +168,11 @@ describe("repository custom-rules scaffold", () => {
       features: null,
       packages: null,
       tests: null,
-      tsconfig: ".repoatlas/tsconfig.json",
+      tsconfig: ".monoatlas/tsconfig.json",
     });
     expect(loadConfig(root).tooling.tools.typecheck).toEqual({
       enabled: false,
-      projects: [".repoatlas/tsconfig.json"],
+      projects: [".monoatlas/tsconfig.json"],
     });
     expect(
       readTsconfig(path.join(first.directory, "tsconfig.json")),
@@ -189,7 +189,7 @@ describe("repository custom-rules scaffold", () => {
         paths: { "@/*": ["../*"] },
       },
       include: ["../**/*.ts", "../**/*.tsx", "../**/*.mts", "../**/*.cts"],
-      exclude: ["../node_modules/**", "../.repoatlas/**"],
+      exclude: ["../node_modules/**", "../.monoatlas/**"],
     });
     const configPath = path.join(first.directory, "config.yaml");
     expect(
@@ -198,7 +198,7 @@ describe("repository custom-rules scaffold", () => {
       ),
     ).toMatchObject({
       $schema: "https://unpkg.com/knip@6/schema.json",
-      ignoreFiles: [".repoatlas/**"],
+      ignoreFiles: [".monoatlas/**"],
       rules: {
         files: "warn",
         exports: "warn",
@@ -238,7 +238,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("adds the CodeGraph patterns to an existing gitignore without losing its contents", () => {
-    const root = createTemporaryRoot("repoatlas-codegraph-gitignore-");
+    const root = createTemporaryRoot("monoatlas-codegraph-gitignore-");
     const initial = "node_modules/\r\n# Existing repository rule\r\ncustom-cache/\r\n!**/application/ports/out/\r\n";
     fs.writeFileSync(path.join(root, ".gitignore"), initial);
 
@@ -258,7 +258,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("leaves complete CodeGraph opt-ins without a comment untouched", () => {
-    const root = createTemporaryRoot("repoatlas-codegraph-existing-");
+    const root = createTemporaryRoot("monoatlas-codegraph-existing-");
     const initial = "custom-cache/\n!**/application/ports/out/\n!**/infrastructure/adapters/out/\n";
     fs.writeFileSync(path.join(root, ".gitignore"), initial);
 
@@ -269,7 +269,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("detects existing optional directories and creates its own TypeScript project", () => {
-    const root = createTemporaryRoot("repoatlas-layout-");
+    const root = createTemporaryRoot("monoatlas-layout-");
     fs.mkdirSync(path.join(root, "src/features"), { recursive: true });
     fs.mkdirSync(path.join(root, "packages"));
     fs.mkdirSync(path.join(root, "tests"));
@@ -282,15 +282,15 @@ describe("repository custom-rules scaffold", () => {
       features: "src/features",
       packages: "packages",
       tests: "tests",
-      tsconfig: ".repoatlas/tsconfig.json",
+      tsconfig: ".monoatlas/tsconfig.json",
     });
     expect(config.tooling.testing.roots).toEqual([
       { path: "tests", ownership: "mirrored" },
     ]);
     expect(scaffold.created).toContain("tsconfig.json");
-    expect(fs.existsSync(path.join(root, ".repoatlas/tsconfig.json"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".monoatlas/tsconfig.json"))).toBe(true);
     expect(
-      readTsconfig(path.join(root, ".repoatlas/tsconfig.json")),
+      readTsconfig(path.join(root, ".monoatlas/tsconfig.json")),
     ).toMatchObject({
       include: [
         "../src/**/*.ts",
@@ -314,7 +314,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("detects multiple external and feature-mirrored test conventions", () => {
-    const root = createTemporaryRoot("repoatlas-test-layout-");
+    const root = createTemporaryRoot("monoatlas-test-layout-");
     fs.mkdirSync(path.join(root, "src/features/canvas"), { recursive: true });
     fs.mkdirSync(path.join(root, "src/features/timeline"), { recursive: true });
     fs.mkdirSync(path.join(root, "test/canvas"), { recursive: true });
@@ -341,7 +341,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("detects a nested package for Knip and its type declarations", () => {
-    const root = createTemporaryRoot("repoatlas-monorepo-");
+    const root = createTemporaryRoot("monoatlas-monorepo-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.mkdirSync(path.join(root, "client/node_modules/@types"), { recursive: true });
     fs.writeFileSync(
@@ -369,7 +369,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("prefers the package owning nested sources over a workspace root", () => {
-    const root = createTemporaryRoot("repoatlas-workspace-owner-");
+    const root = createTemporaryRoot("monoatlas-workspace-owner-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.writeFileSync(
       path.join(root, "package.json"),
@@ -395,7 +395,7 @@ describe("repository custom-rules scaffold", () => {
     expect(config.tooling.paths.tsconfig).toBe("client/tsconfig.json");
     expect(config.tooling.typescript.projects).toEqual(["client/tsconfig.json"]);
     expect(config.tooling.typescript.lintProject).toBe(
-      ".repoatlas/tsconfig.eslint.json",
+      ".monoatlas/tsconfig.eslint.json",
     );
     expect(config.tooling.tools.typecheck).toMatchObject({
       enabled: true,
@@ -405,7 +405,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("discovers pnpm workspace patterns alongside pnpm 12 build approvals", () => {
-    const root = createTemporaryRoot("repoatlas-pnpm-workspace-layout-");
+    const root = createTemporaryRoot("monoatlas-pnpm-workspace-layout-");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       name: "duelframe",
       private: true,
@@ -453,7 +453,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("adopts all frontend TS projects and records shared and unmanaged scopes", () => {
-    const root = createTemporaryRoot("repoatlas-frontend-projects-");
+    const root = createTemporaryRoot("monoatlas-frontend-projects-");
     for (const directory of [
       "client/src",
       "client/e2e",
@@ -519,7 +519,7 @@ describe("repository custom-rules scaffold", () => {
       "packages/shared/tsconfig.json",
     ]);
     expect(config.tooling.typescript.lintProject).toBe(
-      ".repoatlas/tsconfig.eslint.json",
+      ".monoatlas/tsconfig.eslint.json",
     );
     expect(
       readTsconfig(path.join(scaffold.directory, "tsconfig.eslint.json")),
@@ -555,7 +555,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("keeps workspace membership separate from the configured package-scope TypeScript inventory", () => {
-    const root = createTemporaryRoot("repoatlas-deep-package-inventory-");
+    const root = createTemporaryRoot("monoatlas-deep-package-inventory-");
     const workspace = "packages/group/a/b/c/workspace";
     const policyOnly = "packages/group/a/b/c/policy-only";
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
@@ -581,7 +581,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("reports malformed package manifests selected by npm workspace patterns", () => {
-    const root = createTemporaryRoot("repoatlas-malformed-workspace-package-");
+    const root = createTemporaryRoot("monoatlas-malformed-workspace-package-");
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
       private: true,
       workspaces: ["packages/*"],
@@ -595,7 +595,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("prefers a named frontend workspace over an unrelated root src", () => {
-    const root = createTemporaryRoot("repoatlas-frontend-score-");
+    const root = createTemporaryRoot("monoatlas-frontend-score-");
     fs.mkdirSync(path.join(root, "src"));
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.writeFileSync(
@@ -616,7 +616,7 @@ describe("repository custom-rules scaffold", () => {
   it.each(["frontend/src", "web/src", "www/src"])(
     "detects %s as a source root",
     (source) => {
-      const root = createTemporaryRoot("repoatlas-nested-source-layout-");
+      const root = createTemporaryRoot("monoatlas-nested-source-layout-");
       fs.mkdirSync(path.join(root, source), { recursive: true });
 
       const scaffold = ensureCustomRulesScaffold(root);
@@ -633,7 +633,7 @@ describe("repository custom-rules scaffold", () => {
   );
 
   it("detects test roots next to a nested source directory", () => {
-    const root = createTemporaryRoot("repoatlas-nested-tests-");
+    const root = createTemporaryRoot("monoatlas-nested-tests-");
     fs.mkdirSync(path.join(root, "client/src/features/editor"), {
       recursive: true,
     });
@@ -649,11 +649,11 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("upgrades only the old generated defaults", () => {
-    const root = createTemporaryRoot("repoatlas-migrate-");
+    const root = createTemporaryRoot("monoatlas-migrate-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     const first = ensureCustomRulesScaffold(root);
     const oldIndex = [
-      'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
+      'import { defineRepoExtension } from "@monoatlas/analyzer/extension";',
       "",
       "export default defineRepoExtension({",
       '  name: "repository-custom-rules",',
@@ -667,7 +667,7 @@ describe("repository custom-rules scaffold", () => {
         $schema: "https://json.schemastore.org/tsconfig",
         compilerOptions: { noEmit: true, skipLibCheck: true },
         include: ["../client/src/**/*.ts", "../client/src/**/*.tsx"],
-        exclude: ["../node_modules/**", "../.repoatlas/**"],
+        exclude: ["../node_modules/**", "../.monoatlas/**"],
       }),
     );
 
@@ -675,7 +675,7 @@ describe("repository custom-rules scaffold", () => {
 
     expect(second.updated.sort()).toEqual(["index.js", "tsconfig.json"]);
     expect(fs.readFileSync(path.join(first.directory, "index.js"), "utf8"))
-      .not.toContain('from "@repoatlas/analyzer/extension"');
+      .not.toContain('from "@monoatlas/analyzer/extension"');
     expect(readTsconfig(path.join(first.directory, "tsconfig.json")))
       .toMatchObject({
         compilerOptions: { target: "ES2022", strict: true, jsx: "react-jsx" },
@@ -683,7 +683,7 @@ describe("repository custom-rules scaffold", () => {
   });
 
   it("upgrades the previous portable tsconfig without overwriting custom options", () => {
-    const root = createTemporaryRoot("repoatlas-portable-tsconfig-migrate-");
+    const root = createTemporaryRoot("monoatlas-portable-tsconfig-migrate-");
     fs.mkdirSync(path.join(root, "client/src"), { recursive: true });
     fs.writeFileSync(
       path.join(root, "package.json"),
@@ -712,7 +712,7 @@ describe("repository custom-rules scaffold", () => {
         typeRoots: ["../client/node_modules/@types"],
       },
       include: ["../client/src/**/*.ts", "../client/src/**/*.tsx"],
-      exclude: ["../node_modules/**", "../.repoatlas/**"],
+      exclude: ["../node_modules/**", "../.monoatlas/**"],
     };
     fs.writeFileSync(
       tsconfigPath,

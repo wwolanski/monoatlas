@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-load-config
+ * @scenario-id monoatlas-analyzer-config-load-config
  * @targets package:analyzer
  * @scenario normalizes package policies for nested workspaces and validates their scope
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -15,7 +15,7 @@ import { parse, stringify } from "yaml";
 
 import { readConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
-import { authorRepositoryConfiguration, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -28,9 +28,9 @@ afterEach(() => {
 });
 
 function writeConfig(contents) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-"));
   temporaryRoots.push(root);
-  const directory = path.join(root, ".repoatlas");
+  const directory = path.join(root, ".monoatlas");
   fs.mkdirSync(directory, { recursive: true });
   const parsed = typeof contents === "string" ? parse(contents) : contents;
   fs.writeFileSync(path.join(directory, "config.yaml"), JSON.stringify(explicitFixtureConfig(parsed)));
@@ -60,8 +60,8 @@ describe("physical repository configuration files", () => {
     const authored = authorRepositoryConfiguration(packageFixture());
     const { packages, ...rootContract } = authored;
     const sources = {
-      ".repoatlas/config.yaml": `# canonical choices stay at the repository boundary\n${stringify(rootContract)}packages: !include config/packages.yaml\n`,
-      ".repoatlas/config/packages.yaml": `# package declarations remain in their owning fragment\n${stringify(packages)}`,
+      ".monoatlas/config.yaml": `# canonical choices stay at the repository boundary\n${stringify(rootContract)}packages: !include config/packages.yaml\n`,
+      ".monoatlas/config/packages.yaml": `# package declarations remain in their owning fragment\n${stringify(packages)}`,
     };
     const loaded = readConfigurationFiles((file) => sources[file]);
 
@@ -72,7 +72,7 @@ describe("physical repository configuration files", () => {
 
     const writes = patchConfigurationFiles(loaded, target);
 
-    expect(writes.map(({ path }) => path)).toEqual([".repoatlas/config/packages.yaml"]);
+    expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/packages.yaml"]);
     expect(writes[0].contents).toContain("# package declarations remain in their owning fragment");
     expect(writes[0].contents).toContain("type-locality: false");
     const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
@@ -84,7 +84,7 @@ describe("physical repository configuration files", () => {
     const config = packageFixture();
     const root = writeConfig(config);
     const monolithic = loadConfig(root);
-    const directory = path.join(root, ".repoatlas");
+    const directory = path.join(root, ".monoatlas");
     fs.mkdirSync(path.join(directory, "config/apps"), { recursive: true });
     const { tooling, ...entry } = config;
     const { rules, ...toolInputs } = tooling;
@@ -101,19 +101,19 @@ describe("physical repository configuration files", () => {
   it.each([
     ["section: !include ../outside.yaml\n", {}, "must name a YAML file under config/"],
     ["section: !include config/missing.yaml\n", {}, "config/missing.yaml: included configuration file is missing"],
-    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "section: !include config/one.yaml\n" }, "may only be included once"],
-    ["first: !include config/one.yaml\nsecond: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{}" }, "may only be included once"],
+    ["section: !include config/one.yaml\n", { ".monoatlas/config/one.yaml": "section: !include config/one.yaml\n" }, "may only be included once"],
+    ["first: !include config/one.yaml\nsecond: !include config/one.yaml\n", { ".monoatlas/config/one.yaml": "{}" }, "may only be included once"],
     ["section: [!include config/one.yaml]\n", {}, "must be an unanchored mapping value"],
-    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{broken\n" }, "config/one.yaml: contains invalid YAML"],
-    ["section: !include config/one.yaml\n", { ".repoatlas/config/one.yaml": "{key: *anchor}\n" }, "Unresolved alias"],
+    ["section: !include config/one.yaml\n", { ".monoatlas/config/one.yaml": "{broken\n" }, "config/one.yaml: contains invalid YAML"],
+    ["section: !include config/one.yaml\n", { ".monoatlas/config/one.yaml": "{key: *anchor}\n" }, "Unresolved alias"],
   ])("rejects invalid fragment declarations in %j", (source, fragments, expected) => {
-    const sources = { ".repoatlas/config.yaml": source, ...fragments };
+    const sources = { ".monoatlas/config.yaml": source, ...fragments };
     expect(() => readConfigurationFiles((file) => sources[file])).toThrow(expected);
   });
 
   it("rejects a symbolic link used as a fragment", () => {
     const root = writeConfig(packageFixture());
-    const directory = path.join(root, ".repoatlas");
+    const directory = path.join(root, ".monoatlas");
     fs.mkdirSync(path.join(directory, "config"));
     fs.writeFileSync(path.join(directory, "config.yaml"), "tooling: !include config/link.yaml\n");
     fs.writeFileSync(path.join(root, "other.yaml"), "{}\n");
@@ -123,16 +123,16 @@ describe("physical repository configuration files", () => {
 
   it("patches only owning documents while keeping existing alias users independent", () => {
     const sources = {
-      ".repoatlas/config.yaml": "rules: !include config/rules.yaml # entrypoint\nfeatures: !include config/features.yaml\n",
-      ".repoatlas/config/rules.yaml": "first: &control {enabled: false, exceptions: []} # local rule\nsecond: *control\nthird: *control\n",
-      ".repoatlas/config/features.yaml": "[orders, catalog]\n",
+      ".monoatlas/config.yaml": "rules: !include config/rules.yaml # entrypoint\nfeatures: !include config/features.yaml\n",
+      ".monoatlas/config/rules.yaml": "first: &control {enabled: false, exceptions: []} # local rule\nsecond: *control\nthird: *control\n",
+      ".monoatlas/config/features.yaml": "[orders, catalog]\n",
     };
     const config = readConfigurationFiles((file) => sources[file]);
     const target = structuredClone(config.parsed);
     target.rules.first.enabled = true;
     target.rules.third.exceptions.push("src/legacy/**");
     const writes = patchConfigurationFiles(config, target);
-    expect(writes.map(({ path }) => path)).toEqual([".repoatlas/config/rules.yaml"]);
+    expect(writes.map(({ path }) => path)).toEqual([".monoatlas/config/rules.yaml"]);
     expect(writes[0].contents).toContain("# local rule");
     const patched = readConfigurationFiles((file) => file === writes[0].path ? writes[0].contents : sources[file]);
     expect(patched.parsed).toStrictEqual({
@@ -147,7 +147,7 @@ describe("physical repository configuration files", () => {
   });
 });
 
-describe("RepoAtlas config rule controls", () => {
+describe("MonoAtlas config rule controls", () => {
   it("normalizes package policies for nested workspaces and validates their scope", () => {
     const root = writeConfig(packageFixture());
     const policy = loadConfig(root).model.packages[0].policy;
@@ -164,7 +164,7 @@ describe("RepoAtlas config rule controls", () => {
     expect(() => loadConfig(invalid)).toThrow();
   });
 
-  it("preserves explicit repository rule controls from .repoatlas/config.yaml", () => {
+  it("preserves explicit repository rule controls from .monoatlas/config.yaml", () => {
     const root = writeConfig(`
 rules:
   BOUNDARY-001:
@@ -213,19 +213,19 @@ tools:
       },
       knip: {
         enabled: true,
-        config: ".repoatlas/knip.json",
+        config: ".monoatlas/knip.json",
         directory: null,
-        project: ".repoatlas/tsconfig.json",
+        project: ".monoatlas/tsconfig.json",
       },
       output: { format: "json" },
     });
   });
 
   it("uses fresh default tool and rule controls", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-"));
     temporaryRoots.push(root);
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig()));
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig()));
     const first = loadConfig(root);
     const second = loadConfig(root);
 
@@ -234,19 +234,19 @@ tools:
       features: null,
       packages: null,
       tests: null,
-      tsconfig: ".repoatlas/tsconfig.json",
+      tsconfig: ".monoatlas/tsconfig.json",
     });
     expect(first.tooling.tools).toEqual({
       eslint: { enabled: true, maxOldSpaceSizeMb: 1536 },
       typecheck: {
         enabled: false,
-        projects: [".repoatlas/tsconfig.json"],
+        projects: [".monoatlas/tsconfig.json"],
       },
       knip: {
         enabled: true,
-        config: ".repoatlas/knip.json",
+        config: ".monoatlas/knip.json",
         directory: null,
-        project: ".repoatlas/tsconfig.json",
+        project: ".monoatlas/tsconfig.json",
       },
       output: { format: "text" },
     });
@@ -265,7 +265,7 @@ tools:
   });
 
   it("rejects a missing configuration instead of assuming empty rule controls", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-"));
     temporaryRoots.push(root);
     expect(() => loadConfig(root)).toThrow("Repository configuration is missing");
   });
@@ -373,7 +373,7 @@ testing:
     );
   });
 
-  it("uses the RepoAtlas project as the default for TypeScript tools", () => {
+  it("uses the MonoAtlas project as the default for TypeScript tools", () => {
     const root = writeConfig(`
 paths:
   source: client/src
@@ -387,7 +387,7 @@ tools:
       enabled: true,
       projects: ["client/tsconfig.json"],
     });
-    expect(loadConfig(root).tooling.tools.knip.project).toBe(".repoatlas/tsconfig.json");
+    expect(loadConfig(root).tooling.tools.knip.project).toBe(".monoatlas/tsconfig.json");
   });
 
   it("uses workspace TypeScript projects for Knip when packages are configured", () => {

@@ -5,14 +5,14 @@ import {
   collectRuleDefinitions,
   lintMessageRegistry,
   validateRuleRegistry,
-} from "@repoatlas/analyzer/registry";
+} from "@monoatlas/analyzer/registry";
 import {
   applicationCatalog,
   architectureDecisionCatalog,
   getRuleArchitectureMetadata,
   resolveRuleApplications,
   validatePolicyEffectRegistry,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const acceptanceCorpusFiles = [
@@ -161,8 +161,8 @@ export function buildRegistrySnapshot({ expectedCounts: expectedSnapshotCounts, 
   return stable({
     apiVersion,
     source: {
-      registry: "@repoatlas/analyzer/registry",
-      architecture: "@repoatlas/analyzer/architecture",
+      registry: "@monoatlas/analyzer/registry",
+      architecture: "@monoatlas/analyzer/architecture",
       registryValidation: "validateRuleRegistry(lintMessageRegistry)",
       policyEffectValidation: "validatePolicyEffectRegistry(architectureDecisionCatalog, lintMessageRegistry)",
       applicationResolution: {

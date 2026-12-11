@@ -1,4 +1,4 @@
-import { diagnosticsSummary, formatDiagnostic } from "@repoatlas/analyzer/core";
+import { diagnosticsSummary, formatDiagnostic } from "@monoatlas/analyzer/core";
 
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
 import { executionOutcomeCounts } from "#cli/presentation/execution.js";
@@ -96,10 +96,10 @@ export function configurationFailure({ command, root, format, issues, write }) {
   }));
   const inspection = ["inspect", "options"].includes(command);
   const result = {
-    apiVersion: inspection ? "repoatlas.repository-path-inspection/v1" : "repoatlas.analysis/v2",
+    apiVersion: inspection ? "monoatlas.repository-path-inspection/v1" : "monoatlas.analysis/v2",
     ok: false, status: "error", command, root, diagnostics: [], errors,
     summary: diagnosticsSummary([]), providerSummary: diagnosticsSummary([]),
-    execution: { apiVersion: "repoatlas.execution/v2", records: [] },
+    execution: { apiVersion: "monoatlas.execution/v2", records: [] },
     coverage: null, configuration: { status: "invalid", fingerprint: null },
     repository: null, unknown: [], limitations: [],
     freshness: { status: "unknown", fingerprint: null },
@@ -107,11 +107,11 @@ export function configurationFailure({ command, root, format, issues, write }) {
   };
   if (format === "json") writeJson(write, result);
   else {
-    write(`RepoAtlas configuration is invalid for "${command}".`);
+    write(`MonoAtlas configuration is invalid for "${command}".`);
     write(`Repository root: ${root}`);
     for (const issue of issues) write(`\nERROR${issue.code ? ` ${issue.code}` : ""} ${issue.field}\n${issue.message}` +
       (issue.hint ? `\nHint: ${issue.hint}` : ""));
-    write("Review .repoatlas/config.yaml: applications and packages declare ownership and architecture; tooling declares executor inputs. Run init --proposal to review discovery without writing.");
+    write("Review .monoatlas/config.yaml: applications and packages declare ownership and architecture; tooling declares executor inputs. Run init --proposal to review discovery without writing.");
   }
   return result;
 }

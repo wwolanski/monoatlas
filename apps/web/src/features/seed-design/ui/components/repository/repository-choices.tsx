@@ -3,7 +3,7 @@ import { type ReactElement } from "react";
 import { updateRepositoryChoice } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-import type { RepositoryModelConfig, RepositoryModelInspection } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelInspection } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryChoicesProps {
   inspection: RepositoryModelInspection;
@@ -13,7 +13,7 @@ interface RepositoryChoicesProps {
 export function RepositoryChoices({ inspection, onEdit }: RepositoryChoicesProps): ReactElement | null {
   const options = inspection.options;
   const applicationId = inspection.applicationId;
-  if (!options || !applicationId || options.apiVersion === "repoatlas.server-architecture-options/v1") return null;
+  if (!options || !applicationId || options.apiVersion === "monoatlas.server-architecture-options/v1") return null;
   return <section className={styles.stack} aria-label="Client choices">
     {options.decisions.map((decision) => <label className={styles.field} key={decision.id}>
       <span>{decision.label}</span>

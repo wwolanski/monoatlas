@@ -18,7 +18,7 @@ const directionalInputs = [
 ];
 
 const executor = (effect) => ({
-  provider: "repoatlas",
+  provider: "monoatlas",
   integration: "custom-eslint-rule",
   rule: `local/${effect}`,
   messageIds: ["violation"],
@@ -26,7 +26,7 @@ const executor = (effect) => ({
 });
 
 const operationExecutor = (rule) => ({
-  provider: "repoatlas",
+  provider: "monoatlas",
   integration: "native",
   rule,
   file: "src/composition/workspace-client-analysis.js",
@@ -117,7 +117,7 @@ export const adapterPortDeclaration = defineMessage({
     ],
   },
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "custom-eslint-rule",
     rule: "local/adapter-port-declaration",
     messageIds: ["violation"],
@@ -178,7 +178,7 @@ export const compositionPortBindings = defineMessage({
     ],
   },
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "native",
     rule: "port-adapter-bindings",
     file: "src/composition/workspace-client-analysis.js",

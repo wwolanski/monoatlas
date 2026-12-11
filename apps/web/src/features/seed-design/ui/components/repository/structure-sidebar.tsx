@@ -13,7 +13,7 @@ import { ServerRuntimeDetails, ServerRuntimeOptions } from "@web/features/seed-d
 import type { RuntimeTarget, ServerRuntimeProps } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import workspaceStyles from "@web/features/seed-design/ui/components/repository/structure-workspace.module.css";
 
-import type { RepositoryPackage } from "@repoatlas/analyzer/architecture";
+import type { RepositoryPackage } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 const project = { id: "project", label: "Project", description: "Workspace identity, location and configuration.", identity: { icon: "folder-tree", color: "slate" } };
@@ -26,7 +26,7 @@ const dependencies = { id: "dependencies", label: "Dependencies", description: "
 const packageSections = {
   project: { label: "Package contract", identity: { icon: "package", color: "amber" },
     summary: "Declare what the package exposes and how it is distributed.",
-    guide: "Choose a responsibility that matches how consumers use this code. RepoAtlas uses that responsibility to set the public entries, layout and default runtimes. Built packages publish from dist/. Private source packages are imported from src/." },
+    guide: "Choose a responsibility that matches how consumers use this code. MonoAtlas uses that responsibility to set the public entries, layout and default runtimes. Built packages publish from dist/. Private source packages are imported from src/." },
   dependencies: { label: "Runtimes and dependencies", identity: dependencies.identity,
     summary: "Declare where the package runs and which dependencies it may import.",
     guide: "Supported runtimes describe where consumers can execute this package. The dependency policy can allow every npm package or restrict imports to the names you explicitly declare." },

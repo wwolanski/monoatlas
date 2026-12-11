@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesignFromPreset, createSeedProject, getSeedPresets } from "@repoatlas/analyzer/architecture";
+import { createSeedDesignFromPreset, createSeedProject, getSeedPresets } from "@monoatlas/analyzer/architecture";
 
 describe("versioned seed presets", () => {
   it.each([
@@ -11,7 +11,7 @@ describe("versioned seed presets", () => {
     const project = createSeedProject(design);
 
     expect(design).toMatchObject({
-      apiVersion: "repoatlas.seed-design/v2",
+      apiVersion: "monoatlas.seed-design/v2",
       selection: { starters: true, excluded: [], examples: examples.map((example) => ({ id: example, owner: feature }))
         .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0) },
     });

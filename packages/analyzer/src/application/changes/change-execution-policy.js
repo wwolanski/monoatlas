@@ -20,12 +20,12 @@ function packageConfigurationPaths(plan) {
 
 export function eligible(plan, contentFingerprint) {
   const { id, ...body } = plan ?? {};
-  if (plan?.apiVersion !== "repoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected repoatlas.change-plan/v3; recompute and review the plan.")];
+  if (plan?.apiVersion !== "monoatlas.change-plan/v3") return [issue("unsupported-plan-version", "Expected monoatlas.change-plan/v3; recompute and review the plan.")];
   if (id !== contentFingerprint(canonicalJson(body))) return [issue("plan-modified", "Plan contents differ from its identifier; recompute and review the plan.")];
   if (plan.monorepoChange) return eligibleMonorepoPlan(plan, contentFingerprint);
   if (!["add-feature", "add-package", "organize-api", "configure-library", "configure-state", "configure-tests", "configure-ports-and-adapters", "configure-architecture"].includes(plan.change?.kind)) return [issue("unsupported-application", "This executor supports reviewed feature, package, API organization, state, library, and client testing plans.")];
   const packageCreation = plan.change.kind === "add-package" ? plan.packageCreation : null;
-  if (plan.change.kind === "add-package" && (packageCreation?.apiVersion !== "repoatlas.package-creation/v1" ||
+  if (plan.change.kind === "add-package" && (packageCreation?.apiVersion !== "monoatlas.package-creation/v1" ||
       packageCreation.packageId !== plan.change.packageId || packageCreation.workspaceId !== plan.change.workspaceId ||
       packageCreation.name !== plan.change.name || packageCreation.blueprint !== plan.change.blueprint ||
       packageCreation.distribution !== plan.change.distribution || packageCreation.examples !== plan.change.examples ||
@@ -43,11 +43,11 @@ export function eligible(plan, contentFingerprint) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
   const requiresWork = plan.status === "requires-work" && (
-    plan.packageCreation?.apiVersion === "repoatlas.package-creation/v1" && plan.change.kind === "add-package" ||
-    plan.libraryIntegration?.apiVersion === "repoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
-    plan.stateChange?.apiVersion === "repoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind) ||
+    plan.packageCreation?.apiVersion === "monoatlas.package-creation/v1" && plan.change.kind === "add-package" ||
+    plan.libraryIntegration?.apiVersion === "monoatlas.library-change/v1" && ["configure-library", "add-feature"].includes(plan.change.kind) ||
+    plan.stateChange?.apiVersion === "monoatlas.state-change/v1" && ["configure-state", "add-feature"].includes(plan.change.kind) ||
     plan.change.kind === "configure-tests" && Boolean(plan.clientTesting) ||
-    plan.contractTransition?.apiVersion === "repoatlas.contract-transition/v1" && ["configure-architecture", "configure-ports-and-adapters"].includes(plan.change.kind));
+    plan.contractTransition?.apiVersion === "monoatlas.contract-transition/v1" && ["configure-architecture", "configure-ports-and-adapters"].includes(plan.change.kind));
   if ((!requiresWork && (plan.status !== "reviewable" || plan.tasks?.length)) || plan.blockers?.length) {
     return [issue("plan-not-automatic", "Resolve the plan's blockers and manual tasks, then recompute and review it.")];
   }

@@ -45,12 +45,12 @@ function oxlintConfig(plan, plugin) {
   const overrides = groupOverrides(plan, oxlintFilePattern, ({ rules, globals }) => ({
     globals,
     rules: {
-      "repoatlas-compat/coverage": "warn",
+      "monoatlas-compat/coverage": "warn",
       ...Object.fromEntries(rules.map(({ id, target, setting }) => {
         if (target !== "javascript") return [target, setting];
         if (!aliases.has(id)) aliases.set(id, `rule-${aliases.size}`);
         // The bridge gets options and settings from the effective owner config.
-        return [`repoatlas-compat/${aliases.get(id)}`, setting[0]];
+        return [`monoatlas-compat/${aliases.get(id)}`, setting[0]];
       })),
     },
   }));
@@ -101,7 +101,7 @@ function readOxlintResult({ root, stdout, metadataFile, plan, aliases }) {
     const target = `${plugin}/${name}`;
     const rules = plan.get(file).rules;
     let message;
-    if (plugin === "repoatlas-compat") {
+    if (plugin === "monoatlas-compat") {
       const index = Number(finding.message);
       const report = metadata.reports[index];
       if (!report || report.file !== file || report.alias !== name || report.ruleId !== aliases[name] ||
@@ -146,7 +146,7 @@ function readOxlintResult({ root, stdout, metadataFile, plan, aliases }) {
 }
 
 async function runOxlint({ root, plan, timeoutMs, signal, extensionModules = {} }) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-"));
   try {
     const plugin = path.join(directory, "plugin.mjs");
     const configFile = path.join(directory, "config.json");

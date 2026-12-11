@@ -8,7 +8,7 @@ export const libraryIntegrationCatalog = catalog;
 /** Validate the data contract without loading executable adapters into browser clients. */
 export function validateLibraryIntegrationCatalog(value = catalog, { architectureCatalog = decisions, ruleIds } = {}) {
   const fail = (field, message) => { throw new TypeError(`Library integration ${field}: ${message}`); };
-  if (value?.apiVersion !== "repoatlas.library-integrations/v1" || !value.integrations ||
+  if (value?.apiVersion !== "monoatlas.library-integrations/v1" || !value.integrations ||
       typeof value.integrations !== "object" || Array.isArray(value.integrations)) fail("catalog", "unsupported catalog contract");
   const roles = ["domain", "application", "infrastructure", "ui", "composition", "state"];
   const array = (entries, field, allowed) => {

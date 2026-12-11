@@ -21,7 +21,7 @@ describe("inventory reservation test source", () => {
   it("generates a real API-backed browser flow on dedicated ports", () => {
     const [manifest, config, test] = createInventoryReservationE2EEntries({
       manifestEntry: { path: "package.json", content: JSON.stringify({ scripts: {}, devDependencies: {} }) },
-      root: "apps/client", clientWorkspaceName: "@repoatlas/client", apiWorkspaceName: "@repoatlas/api",
+      root: "apps/client", clientWorkspaceName: "@monoatlas/client", apiWorkspaceName: "@monoatlas/api",
       transport: { api: "api", mode: "proxy" },
     });
     expect(JSON.parse(manifest.content)).toMatchObject({ scripts: { "test:e2e": "playwright test" }, devDependencies: { "@playwright/test": expect.any(String) } });
@@ -39,7 +39,7 @@ describe("inventory reservation test source", () => {
   it("sets the direct API URL and the declared CORS environment key for browser tests", () => {
     const [, config] = createInventoryReservationE2EEntries({
       manifestEntry: { path: "package.json", content: JSON.stringify({ scripts: {}, devDependencies: {} }) },
-      root: "apps/client", clientWorkspaceName: "@repoatlas/client", apiWorkspaceName: "@repoatlas/api",
+      root: "apps/client", clientWorkspaceName: "@monoatlas/client", apiWorkspaceName: "@monoatlas/api",
       transport: { api: "api", mode: "cors" }, corsOrigin: { env: "WEB_ORIGIN" },
     });
 
@@ -52,7 +52,7 @@ describe("inventory reservation test source", () => {
   it("keeps Vite proxy mode while supplying the declared CORS environment value to the API", () => {
     const [, config] = createInventoryReservationE2EEntries({
       manifestEntry: { path: "package.json", content: JSON.stringify({ scripts: {}, devDependencies: {} }) },
-      root: "apps/client", clientWorkspaceName: "@repoatlas/client", apiWorkspaceName: "@repoatlas/api",
+      root: "apps/client", clientWorkspaceName: "@monoatlas/client", apiWorkspaceName: "@monoatlas/api",
       transport: { api: "api", mode: "proxy" }, corsOrigin: { env: "WEB_ORIGIN" },
     });
 
@@ -64,7 +64,7 @@ describe("inventory reservation test source", () => {
   it("runs direct browser tests on the declared literal loopback CORS origin", () => {
     const [, config] = createInventoryReservationE2EEntries({
       manifestEntry: { path: "package.json", content: JSON.stringify({ scripts: {}, devDependencies: {} }) },
-      root: "apps/client", clientWorkspaceName: "@repoatlas/client", apiWorkspaceName: "@repoatlas/api",
+      root: "apps/client", clientWorkspaceName: "@monoatlas/client", apiWorkspaceName: "@monoatlas/api",
       transport: { api: "api", mode: "cors" }, corsOrigin: { value: "http://localhost:4173" },
     });
 

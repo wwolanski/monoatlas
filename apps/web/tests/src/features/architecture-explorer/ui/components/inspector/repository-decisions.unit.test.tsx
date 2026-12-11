@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference, inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference, inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { RepositoryDecisions } from "@web/features/architecture-explorer/ui/components/inspector/repository-decisions.js";
 import { repositoryModelConfig } from "../../../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

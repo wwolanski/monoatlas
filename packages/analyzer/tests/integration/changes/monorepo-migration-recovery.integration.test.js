@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-monorepo-migration-recovery
+ * @scenario-id monoatlas-analyzer-changes-monorepo-migration-recovery
  * @targets package:analyzer
  * @scenario restores exact user source and config after an interrupted extraction and recovers idempotently
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
-import { planRepositoryChange, recoverRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { planRepositoryChange, recoverRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -37,7 +37,7 @@ function write(root, relative, contents) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r8-migration-recovery-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r8-migration-recovery-"));
   roots.push(root);
   const config = repositoryModelConfig({
     apps: [{ id: "shop", workspaceId: "shop", root: "apps/shop", units: [] }],
@@ -45,7 +45,7 @@ function fixture() {
   });
   const originalConfig = stringify(config);
   const originalSource = "export const add = (a: number, b: number) => a + b;\n";
-  write(root, ".repoatlas/config.yaml", originalConfig);
+  write(root, ".monoatlas/config.yaml", originalConfig);
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, packageManager: "npm@10.0.0", workspaces: ["apps/*", "packages/*"] }, null, 2)}\n`);
   write(root, "apps/shop/package.json", `${JSON.stringify({ name: "@shop/client", private: true }, null, 2)}\n`);
   write(root, "tsconfig.json", `${JSON.stringify({ files: [], references: [{ path: "apps/shop" }] }, null, 2)}\n`);
@@ -83,7 +83,7 @@ describe("monorepo migration recovery", () => {
     const recovered = recoverRepositoryChangePlan({ root, plan });
     expect(recovered).toMatchObject({ ok: true, status: "rolled-back" });
     expect(recovered.issues).toEqual([]);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(originalConfig);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(originalConfig);
     expect(fs.readFileSync(path.join(root, "apps/shop/src/money.ts"), "utf8")).toBe(originalSource);
     expect(fs.readFileSync(path.join(root, "apps/shop/src/consumer.ts"), "utf8")).toBe('import { add } from "./money.js";\nexport const result = add(2, 3);\n');
     expect(fs.existsSync(path.join(root, "packages/money/src/money.ts"))).toBe(false);
@@ -103,6 +103,6 @@ describe("monorepo migration recovery", () => {
     expect(["recovery-required", "conflict", "rejected"]).toContain(recovered.status);
     expect(recovered.issues.length).toBeGreaterThan(0);
     expect(fs.readFileSync(path.join(root, "packages/money/src/money.ts"), "utf8")).toBe(edited);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(true);
   }, 30000);
 });

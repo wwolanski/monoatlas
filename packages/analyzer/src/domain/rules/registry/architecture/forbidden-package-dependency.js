@@ -11,7 +11,7 @@ export const forbiddenPackageDependency = defineMessage({
   certainty: "static-approximation",
   tags: ["packages", "dependencies"],
   executors: [
-    { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" },
-    { provider: "repoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" },
+    { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js" },
   ],
 });

@@ -1,9 +1,9 @@
-import { defineMessage } from "@repoatlas/analyzer/extension";
+import { defineMessage } from "@monoatlas/analyzer/extension";
 
 import { collectArchitectureFindings } from "./observe.js";
 
 const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
-const analyzerLayout = ["packages/analyzer/src", ".repoatlas/rules/architecture/analyzer-layers.js"];
+const analyzerLayout = ["packages/analyzer/src", ".monoatlas/rules/architecture/analyzer-layers.js"];
 const manifests = ["packages/analyzer/package.json", "packages/cli/package.json", "apps/web/package.json", "packages/workspace-routes/package.json"];
 const imports = [...sourceRoots, ...manifests];
 const browserClosure = ["packages/analyzer/package.json#exports", "node_modules"];
@@ -66,15 +66,15 @@ const requirements = {
     "Direct source paths can bypass package exports and their conditions.",
     "Use the target workspace's declared package export.", imports],
   "declared-package-exports": ["SELF-014", dependency,
-    "Package specifiers in workspace source must name declared RepoAtlas package exports.",
+    "Package specifiers in workspace source must name declared MonoAtlas package exports.",
     "A specifier can only consume a package surface its owner publishes.",
     "Use an existing export or declare the new public entrypoint.", imports],
   "analyzer-package-dependencies": ["SELF-015", dependency,
-    "Analyzer source must not use a RepoAtlas package specifier.",
+    "Analyzer source must not use a MonoAtlas package specifier.",
     "The analyzer is the shared dependency and should address its own modules through their owners.",
     "Use the analyzer owner's internal source alias and keep application dependencies outside the analyzer.", imports],
   "web-analyzer-exports": ["SELF-016", dependency,
-    "Browser imports of RepoAtlas packages must use the analyzer data APIs, the workspace route contract, or the type declarations for CLI operations.",
+    "Browser imports of MonoAtlas packages must use the analyzer data APIs, the workspace route contract, or the type declarations for CLI operations.",
     "The browser app needs the data APIs while provider execution belongs to the Node process.",
     "Use the architecture, registry or workspace route API at runtime. Import CLI operation types with import type and load catalog data at build time.", webImports],
   "canonical-source-imports": ["SELF-018", dependency,
@@ -119,7 +119,7 @@ export const architectureRegistry = Object.fromEntries(Object.entries(requiremen
     architecture: { status: "unmapped", effects: [], reason: "This control comes from the repository's internal architecture." },
     inputs: inputs.map((path) => ({ path, role: "checker-facts", description: summary })),
   },
-  executors: [{ provider: "repoatlas", integration: "repository-check", rule: name, file: ".repoatlas/rules/architecture/observe.js" }],
+  executors: [{ provider: "monoatlas", integration: "repository-check", rule: name, file: ".monoatlas/rules/architecture/observe.js" }],
 })]));
 
 export const architectureChecks = Object.entries(architectureRegistry).map(([name, { code }]) => ({

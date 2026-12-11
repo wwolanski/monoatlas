@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-workspace-package-analysis
+ * @scenario-id monoatlas-analyzer-analysis-workspace-package-analysis
  * @targets package:analyzer
  * @scenario uses declared package capabilities without React runtime: %j
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";
@@ -25,7 +25,7 @@ const defaultPolicy = repositoryModelConfig({ apps: [], servers: [], unmanaged: 
 ] }).packages.fixture.policy;
 
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-workspace-package-analysis-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-workspace-package-analysis-"));
   roots.push(root);
   return root;
 }

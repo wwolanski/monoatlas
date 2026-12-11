@@ -2,7 +2,7 @@
  * @scenario-id web-tree-feedback
  * @targets application:web
  * @scenario highlights for two seconds, then slides removed rows left before closing the gap
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect highlights for two seconds, then slides removed rows left before closing the gap
  */
 
@@ -110,10 +110,10 @@ test("searching, expanding and switching views do not create change notification
 test("animates row positions on collapse and expand, and handles an interrupted transition", async ({ page }) => {
   const source = row(page, "client");
   const position = async (): Promise<number> => source.evaluate((element) => element.getBoundingClientRect().top);
-  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Expand .monoatlas", exact: true }).click();
   await page.clock.runFor(240);
   const start = await position();
-  await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Collapse .monoatlas", exact: true }).click();
   await page.clock.runFor(48);
   const middle = await position();
   await page.clock.runFor(200);
@@ -122,19 +122,19 @@ test("animates row positions on collapse and expand, and handles an interrupted 
   expect(middle).toBeLessThan(start);
   expect(middle).toBeGreaterThan(end);
 
-  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Expand .monoatlas", exact: true }).click();
   await page.clock.runFor(48);
   const expanding = await position();
   expect(expanding).toBeGreaterThan(end);
   expect(expanding).toBeLessThan(start);
-  await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).dispatchEvent("click");
+  await page.getByRole("button", { name: "Collapse .monoatlas", exact: true }).dispatchEvent("click");
   await page.clock.runFor(240);
   expect(await position()).toBeCloseTo(end, 0);
-  await expect(page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Inspect .monoatlas/config.yaml", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Expand .monoatlas", exact: true }).click();
   await page.clock.runFor(240);
   expect(await position()).toBeCloseTo(start, 0);
-  await expect(page.getByRole("button", { name: "Inspect .repoatlas/config.yaml", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Inspect .monoatlas/config.yaml", exact: true })).toHaveCount(1);
 
   await page.getByRole("tab", { name: "Application", exact: true }).click();
   await setSwitchState(page, "Ports and adapters", true);
@@ -172,9 +172,9 @@ test("respects reduced motion while keeping two-second feedback", async ({ page 
   await expect(row(page, state).locator(`[data-change-kind='added']`)).toHaveCSS("animation-name", "none");
   await page.clock.runFor(2000);
   await expect(page.locator(`[data-testid='file-change-highlight']`)).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Expand .monoatlas", exact: true }).click();
   await page.clock.runFor(240);
-  await page.getByRole("button", { name: "Collapse .repoatlas", exact: true }).click();
+  await page.getByRole("button", { name: "Collapse .monoatlas", exact: true }).click();
   await page.clock.runFor(32);
   await expect(row(page, "client").locator(`..`)).toHaveCSS("transform", "none");
 });

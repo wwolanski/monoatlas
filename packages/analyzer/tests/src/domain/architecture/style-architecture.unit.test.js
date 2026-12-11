@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog, createReferenceArchitecture, getArchitectureOptions, getArchitecturePolicyInspection, getPolicyEffectMetadata, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog, createReferenceArchitecture, getArchitectureOptions, getArchitecturePolicyInspection, getPolicyEffectMetadata, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 
 const styleEffects = (reference) => getPolicyEffectMetadata([reference]).effects
   .filter(({ definitionId }) => definitionId.startsWith("style-"));

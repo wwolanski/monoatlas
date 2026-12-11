@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-state-atomic-controls
+ * @scenario-id monoatlas-analyzer-config-state-atomic-controls
  * @targets package:analyzer
  * @scenario uses each actual store's access policy in one consumer
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -18,8 +18,8 @@ import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js"
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-atomic-"));
-fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "repoatlas-state-atomic-fixture", private: true, type: "module" }));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-atomic-"));
+fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "monoatlas-state-atomic-fixture", private: true, type: "module" }));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const consumer = "src/features/orders/ui/components/panel.js";
 const sources = {

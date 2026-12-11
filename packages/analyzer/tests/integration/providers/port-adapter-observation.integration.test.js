@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-port-adapter-observation
+ * @scenario-id monoatlas-analyzer-providers-port-adapter-observation
  * @targets package:analyzer
  * @scenario observes declarations independently of controls, without executing user modules
  * @flow Create bounded repository fixtures → observe source facts → inspect recognized relations.
@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { observePortAdapterRelations } from "../../../src/infrastructure/repository/port-adapter-observation.js";
@@ -22,7 +22,7 @@ import { createResolverContext } from "../../../src/infrastructure/repository/re
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 function fixture(extra = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-pa-observation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-pa-observation-"));
   roots.push(root);
   const authored = explicitFixtureConfig({ paths: { source: "src", features: "src/features" }, architecture: { features: {
     orders: { extensions: { "ports-and-adapters": true } }, preview: { extensions: { "ports-and-adapters": false } },

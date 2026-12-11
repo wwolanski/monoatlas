@@ -1,6 +1,6 @@
 import type { SeedConfiguration } from "@web/features/seed-design/domain/seed-configuration.types.js";
 
-import type { Applications, ArchitectureInput, ClientTestingOptions, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { Applications, ArchitectureInput, ClientTestingOptions, SeedProject } from "@monoatlas/analyzer/architecture";
 
 
 export interface SeedDocument {

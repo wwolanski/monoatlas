@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readinessRegistryPath } from "./baseline-paths.mjs";
 import { inputEvidence } from "./input-evidence.mjs";
 
-export const READINESS_SCHEMA = "repoatlas.r11-readiness/v1";
+export const READINESS_SCHEMA = "monoatlas.r11-readiness/v1";
 /**
  * Receipt fixture: top-level apiVersion/kind/result/commit/inputFingerprint/environment/artifacts,
  * where artifacts are `{ name, sha256 }`; scenarioResults map scenarioId/result/assertion/observed,
@@ -13,7 +13,7 @@ export const READINESS_SCHEMA = "repoatlas.r11-readiness/v1";
  * id/participantRole/participantAttribution/scope/steps/decisions/findings. A local receipt is
  * structured evidence, not a cryptographic proof of authorship.
  */
-export const READINESS_RECEIPT_SCHEMA = "repoatlas.r11-receipt/v1";
+export const READINESS_RECEIPT_SCHEMA = "monoatlas.r11-receipt/v1";
 
 const SCENARIO_IDS = Array.from({ length: 164 }, (_, index) => `S-${String(index + 1).padStart(3, "0")}`);
 const MUST_IDS = Array.from({ length: 12 }, (_, index) => `MUST-${String(index + 1).padStart(2, "0")}`);

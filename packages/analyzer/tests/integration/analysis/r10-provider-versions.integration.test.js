@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-r10-provider-versions
+ * @scenario-id monoatlas-analyzer-analysis-r10-provider-versions
  * @targets package:analyzer
  * @scenario skips unsupported client ESLint while retaining completed native checks
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -16,7 +16,7 @@ import { afterEach, describe, it, vi } from "vitest";
 const { spawnSync } = vi.hoisted(() => ({ spawnSync: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawnSync }));
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
@@ -25,7 +25,7 @@ import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/wo
 
 const roots = [];
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-provider-version-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-provider-version-"));
   roots.push(root);
   return root;
 }

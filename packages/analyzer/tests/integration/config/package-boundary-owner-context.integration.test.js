@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-package-boundary-owner-context
+ * @scenario-id monoatlas-analyzer-package-boundary-owner-context
  * @targets package:analyzer
  * @scenario resolves cross-package policy against every declared package while keeping ESLint controls owner-scoped
  * @flow Resolve the selected package ESLint config → lint its package source imports → inspect target policy and scope.
@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";
@@ -70,7 +70,7 @@ async function lintSelectedAlpha(root, config) {
 
 describe("selected package ESLint dependency context", () => {
   it("resolves all declared package targets while preserving the selected source allowlist and lint scope", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-eslint-context-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-eslint-context-"));
     try {
       const initial = packageFixture(root, []);
       fs.writeFileSync(path.join(root, "modules/alpha/src/use-beta.mjs"),

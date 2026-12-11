@@ -7,17 +7,17 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 
-import { authorRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-port-type-locality-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-port-type-locality-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
 const feature = "client/src/features/orders";
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 const artifacts = [];
 
@@ -81,7 +81,7 @@ function rejectedWithoutChanges(args, description) {
     const report = JSON.parse(result.stdout);
     assert.ok(Array.isArray(report.errors) && report.errors.length > 0, `${description} must report a rejected command`);
   } else {
-    assert.match(result.stderr, /^RepoAtlas failed: Unknown repoatlas check option: --fix\./,
+    assert.match(result.stderr, /^MonoAtlas failed: Unknown matlas check option: --fix\./,
       `${description} must report the plain-text check option error when JSON output cannot be produced`);
   }
   assert.equal(snapshotConsumer(), before, `${description} must not change consumer files`);
@@ -111,7 +111,7 @@ function typeLocalityFindings(result, relativePath) {
 }
 
 function enablePorts(enabled) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const requireFromAnalyzer = createRequire(path.join(repository, "packages/analyzer/package.json"));
   const { parse, stringify } = requireFromAnalyzer("yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
@@ -132,22 +132,22 @@ function verifyInstalledHelp() {
   for (const name of ["check", "lint"]) {
     const help = run(process.execPath, [cli, name, "--help"]);
     const normalizedHelp = help.replace(/\s+/g, " ").trim();
-    assert.ok(normalizedHelp.includes("--cache and additional file patterns are rejected before execution; file selection and rule controls come from .repoatlas."),
+    assert.ok(normalizedHelp.includes("--cache and additional file patterns are rejected before execution; file selection and rule controls come from .monoatlas."),
       `${name} help must explain that file-selection arguments are rejected`);
     if (name === "check") {
-      assert.ok(normalizedHelp.includes("--fix is available only with repoatlas lint."));
-      assert.ok(!normalizedHelp.includes("repoatlas check --fix"));
+      assert.ok(normalizedHelp.includes("--fix is available only with matlas lint."));
+      assert.ok(!normalizedHelp.includes("matlas check --fix"));
     } else {
-      assert.ok(normalizedHelp.includes("repoatlas lint --eslint-only --fix"),
+      assert.ok(normalizedHelp.includes("matlas lint --eslint-only --fix"),
         "lint help must retain the supported --eslint-only --fix invocation");
       assert.ok(normalizedHelp.includes("--fix cannot be combined with --checks-only."));
     }
     assert.ok(!help.includes("[eslint args]"));
   }
   const referenceHelp = run(process.execPath, [cli, "reference", "--help"]);
-  assert.ok(referenceHelp.includes("Without .repoatlas/config.yaml"));
+  assert.ok(referenceHelp.includes("Without .monoatlas/config.yaml"));
   assert.ok(referenceHelp.includes("unqualified architecture flags are rejected"));
-  assert.ok(referenceHelp.includes("repoatlas help plan configure-state"));
+  assert.ok(referenceHelp.includes("matlas help plan configure-state"));
   assert.equal(command(["reference"]).applications[0].id, "client");
 
   rejectedWithoutChanges(["check", "--fix"], "check --fix");
@@ -157,16 +157,16 @@ function verifyInstalledHelp() {
   rejectedWithoutChanges(["check", "client/src/features/orders/domain/model.ts"], "check with an additional file pattern");
   rejectedWithoutChanges(["lint", "--eslint-only", "client/src/features/orders/domain/model.ts"], "lint with an additional file pattern");
 
-  const configBefore = fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8");
+  const configBefore = fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8");
   run(process.execPath, [cli, "reference", "--feature", "orders"], consumer, 1);
   const fixed = command(["lint", "--eslint-only", "--fix"]);
   assert.deepEqual(fixed.errors, [], "lint --eslint-only --fix is a supported command");
-  assert.equal(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"), configBefore);
+  assert.equal(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"), configBefore);
 }
 
 function verifyMixedProfiles(portPath, portSource) {
   const { parse, stringify } = createRequire(path.join(repository, "packages/analyzer/package.json"))("yaml");
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const config = parse(fs.readFileSync(configPath, "utf8"));
   config.applications.client.architecture.features.orders.extensions["ports-and-adapters"] = true;
   config.applications.client.architecture.features.orders.decisions["ports-and-adapters-layout"] = "flat";
@@ -263,7 +263,7 @@ try {
 
   const tarballs = [pack("analyzer"), pack("cli")];
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "acceptance must use the installed CLI tarball");
   verifyInstalledHelp();
 
@@ -384,6 +384,6 @@ export function summarizeSharedOrderShape(value: SharedOrderShape): number { ret
     controls: ["ports activation", "disabled", "declaration-path exception", "inspection"], installedHelp: true }));
   console.log("Installed port type-locality acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

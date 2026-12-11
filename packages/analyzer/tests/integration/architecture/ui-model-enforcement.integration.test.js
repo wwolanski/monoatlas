@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-ui-model-enforcement
+ * @scenario-id monoatlas-analyzer-architecture-ui-model-enforcement
  * @targets package:analyzer
  * @scenario keeps colocated feature models under their owner's component boundary
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -19,13 +19,13 @@ import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook
 import modelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
 import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { createReferenceArchitecture, resolveArchitecturePath, resolveArchitectureImportModel, getArchitectureImportProjection,
-  resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@repoatlas/analyzer/architecture";
+  resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@monoatlas/analyzer/architecture";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const base = "client/modules/orders/ui";
 function fixture(decisions = {}, extras = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-model-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-model-"));
   roots.push(root);
   const architecture = { ...extras, layers: { ui: "ui" }, decisions: { "ui-model": "directory", ...decisions } };
   const paths = { source: "client", features: "client/modules", packages: null, tests: null };
@@ -44,7 +44,7 @@ function fixture(decisions = {}, extras = {}) {
       rules: { "ui/ui-model-input-mutation": "error", "ui/ui-model-external-effects": "error",
         "ui/ui-model-runtime-boundary": "error", "ui/ui-formatter-mapper-boundary": "error",
         "ui/modelPlacement": "error", "ui/hookPlacement": "error" },
-      settings: { repoatlas: { root, alias: "@", paths, architecture } },
+      settings: { monoatlas: { root, alias: "@", paths, architecture } },
     }], { filename }).map(({ ruleId, messageId, message }) => ({ ruleId, messageId, message }));
   };
   return { root, architecture, paths, reference, write, lint };

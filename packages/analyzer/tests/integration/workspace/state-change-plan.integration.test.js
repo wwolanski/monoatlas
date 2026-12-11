@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-state-change-plan
+ * @scenario-id monoatlas-analyzer-workspace-state-change-plan
  * @targets package:analyzer
  * @scenario pins the same owner-specific requirement diff as preview and preserves disabled controls through apply
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -13,21 +13,21 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { previewArchitectureDecision } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { previewArchitectureDecision } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 function fixture(options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
-  const seeded = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+  const seeded = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
   const { featureNames: requestedFeatureNames, ...fixtureOptions } = options;
   const featureNames = [...new Set(requestedFeatureNames ?? ["orders", ...Object.keys(options.architecture?.features ?? {})])];
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const canonical = explicitFixtureConfig({ ...fixtureOptions,
     applications: { client: { kind: "react-client", root: "client" } } }, { featureNames });
   canonical.applications.client.scaffolding = seeded.applications.client.scaffolding;
@@ -35,7 +35,7 @@ function fixture(options = {}) {
   return root;
 }
 const read = (root, relative) => fs.readFileSync(path.join(root, relative), "utf8");
-const config = (root) => parse(read(root, ".repoatlas/config.yaml"));
+const config = (root) => parse(read(root, ".monoatlas/config.yaml"));
 const appScope = { kind: "application", applicationId: "client" };
 const enableState = { kind: "configure-state", scope: appScope, feature: "orders", extensions: { "ui-state": true } };
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -44,7 +44,7 @@ describe("controlled state configuration lifecycle", () => {
   it("pins the same owner-specific requirement diff as preview and preserves disabled controls through apply", async () => {
     const root = fixture({ featureNames: ["orders", "billing"], architecture: { extensions: { "ui-state": true }, decisions: { "ui-state-engine": "zustand" } } });
     // An inherited filesystem owner must participate without a local override.
-    const filename = path.join(root, ".repoatlas/config.yaml");
+    const filename = path.join(root, ".monoatlas/config.yaml");
     const current = config(root);
     current.applications.client.rules["BOUNDARY-031"] = { enabled: false, severity: null, exceptions: ["client/src/generated/**"], options: {} };
     fs.writeFileSync(filename, stringify(current));
@@ -52,7 +52,7 @@ describe("controlled state configuration lifecycle", () => {
       paths: { source: "client/src", features: "client/src/features" },
       featureNames: ["orders", "billing"], featureName: "orders", decision: "ui-state-selectors", value: "directory" });
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, feature: "orders", decisions: { "ui-state-selectors": "directory" } } });
-    expect(plan.apiVersion).toBe("repoatlas.change-plan/v3");
+    expect(plan.apiVersion).toBe("monoatlas.change-plan/v3");
     expect(plan.comparison.applications).toEqual(preview.applications);
     expect(plan.comparison.counts).toEqual(preview.counts);
     expect(plan.comparison.consequences).toEqual(preview.consequences);
@@ -119,12 +119,12 @@ describe("controlled state configuration lifecycle", () => {
 
   it("preserves comments on unrelated template decisions while applying global state", async () => {
     const root = fixture({ architecture: { decisions: { "ui-hooks": "directory" } } });
-    const filename = path.join(root, ".repoatlas/config.yaml");
+    const filename = path.join(root, ".monoatlas/config.yaml");
     fs.writeFileSync(filename, stringify(config(root)).replace("ui-hooks: directory", "ui-hooks: directory # preserve template layout"));
-    expect(read(root, ".repoatlas/config.yaml")).toContain("# preserve template layout");
+    expect(read(root, ".monoatlas/config.yaml")).toContain("# preserve template layout");
     const plan = planRepositoryChange({ root, change: { kind: "configure-state", scope: appScope, extensions: { "global-state": true } } });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
-    expect(read(root, ".repoatlas/config.yaml")).toContain("ui-hooks: directory # preserve template layout");
+    expect(read(root, ".monoatlas/config.yaml")).toContain("ui-hooks: directory # preserve template layout");
   });
 
   it("prepares the required app parent when planning global state in an incomplete repository", () => {
@@ -197,19 +197,19 @@ describe("controlled state configuration lifecycle", () => {
 
   it("plans local boundaries without writes and preserves inherited, sibling and rule choices", () => {
     const root = fixture({ architecture: { features: { billing: { decisions: { "ui-hooks": "directory" } } } } });
-    const original = read(root, ".repoatlas/config.yaml");
+    const original = read(root, ".monoatlas/config.yaml");
     const plan = planRepositoryChange({ root, change: enableState });
 
-    expect(plan).toMatchObject({ status: "requires-work", blockers: [], stateChange: { apiVersion: "repoatlas.state-change/v1", before: [] } });
+    expect(plan).toMatchObject({ status: "requires-work", blockers: [], stateChange: { apiVersion: "monoatlas.state-change/v1", before: [] } });
     expect(plan.stateChange.after).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/ui/providers/ui-state", responsibility: "runtime", engine: "react" }));
     expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "create-directory", path: "client/src/features/orders/ui/state/store" }));
     expect(plan.operations.some((entry) => /\/ui\/(providers|hooks)\//.test(entry.path))).toBe(false);
-    expect(plan.operations.every((entry) => entry.path === ".repoatlas/config.yaml" || entry.path.startsWith("client/src/features/orders/"))).toBe(true);
+    expect(plan.operations.every((entry) => entry.path === ".monoatlas/config.yaml" || entry.path.startsWith("client/src/features/orders/"))).toBe(true);
     expect(plan.targetContract.applications.client.architecture.features.billing).toEqual(config(root).applications.client.architecture.features.billing);
     expect(plan.targetContract.applications.client.architecture.decisions).toEqual(config(root).applications.client.architecture.decisions);
     expect(plan.targetContract.applications.client.rules).toEqual(config(root).applications.client.rules);
     expect(plan.policies).toMatchObject({ controls: [], requiresSeparateReview: false });
-    expect(read(root, ".repoatlas/config.yaml")).toBe(original);
+    expect(read(root, ".monoatlas/config.yaml")).toBe(original);
     expect(fs.existsSync(path.join(root, "client/src/features/orders/ui/state"))).toBe(false);
   });
 
@@ -218,9 +218,9 @@ describe("controlled state configuration lifecycle", () => {
     const source = "client/src/features/orders/ui/components/local.tsx";
     fs.writeFileSync(path.join(root, source), "export const local = 'preserve';\n");
     const plan = planRepositoryChange({ root, change: enableState });
-    const before = read(root, ".repoatlas/config.yaml");
+    const before = read(root, ".monoatlas/config.yaml");
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
-    expect(read(root, ".repoatlas/config.yaml")).toBe(before);
+    expect(read(root, ".monoatlas/config.yaml")).toBe(before);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run", tasks: plan.tasks } });
     expect(config(root).applications.client.architecture.features.orders.extensions["ui-state"]).toBe(true);
@@ -278,7 +278,7 @@ describe("controlled state configuration lifecycle", () => {
     expect(lifecycle.locations).toContainEqual(expect.objectContaining({ phase: "after", responsibility: "runtime", path: `${feature}/ui/providers/ui-state` }));
     expect(lifecycle.files).toContain(`${feature}/ui/providers/ui-state/ui-state-provider.tsx`);
     expect(lifecycle.files).toContain(owner);
-    expect(lifecycle.message).toContain("repoatlas check");
+    expect(lifecycle.message).toContain("matlas check");
   });
 
   it("keeps retired runtime navigation without inventing replacement files", () => {

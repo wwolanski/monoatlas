@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSeedDesign, createSeedProject, getSeedCatalogFingerprint } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { createSeedDesign, createSeedProject, getSeedCatalogFingerprint } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const APPLICATIONS = { client: { kind: "react-client", root: "client" } };
 const RENAMED_LAYERS = {
@@ -256,7 +256,7 @@ export function collectProjectionBaseline() {
   const roots = [];
   try {
     for (const scenario of planScenarios) {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), `repoatlas-projection-${scenario.id}-`));
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), `monoatlas-projection-${scenario.id}-`));
       roots.push(root);
       seedWorkspace(root, scenario.seed);
       scenario.prepare?.(root);
@@ -266,7 +266,7 @@ export function collectProjectionBaseline() {
     for (const root of roots.reverse()) fs.rmSync(root, { recursive: true, force: true });
   }
   return JSON.parse(JSON.stringify({
-    apiVersion: "repoatlas.projection-baseline/v1", catalogFingerprint: getSeedCatalogFingerprint(), seedEntryFields, seeds, plans,
+    apiVersion: "monoatlas.projection-baseline/v1", catalogFingerprint: getSeedCatalogFingerprint(), seedEntryFields, seeds, plans,
   }));
 }
 

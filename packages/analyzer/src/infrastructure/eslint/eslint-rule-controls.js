@@ -103,13 +103,13 @@ function validateRuleControlIds(ruleControls, configuredRuleNames, bindings) {
       throw new TypeError(
         `Executor identifier "${ruleId}" is not accepted in config.rules. ` +
           (replacements.length > 0
-            ? `Use public RepoAtlas rule IDs: ${replacements.join(", ")}.`
-            : "Register a public RepoAtlas rule ID for this executor; configure native provider options in its own configuration."),
+            ? `Use public MonoAtlas rule IDs: ${replacements.join(", ")}.`
+            : "Register a public MonoAtlas rule ID for this executor; configure native provider options in its own configuration."),
       );
     }
     throw new Error(
-      `Unknown RepoAtlas rule identifier "${ruleId}" in config.rules. ` +
-        "Use a registered public RepoAtlas rule ID.",
+      `Unknown MonoAtlas rule identifier "${ruleId}" in config.rules. ` +
+        "Use a registered public MonoAtlas rule ID.",
     );
   }
 }
@@ -170,12 +170,12 @@ function upstreamSeverityConfig(config) {
       const namespace = name.slice(0, separator);
       const localName = name.slice(separator + 1);
       const metadata = plugins[namespace]?.rules?.[localName]?.meta;
-      if (metadata?.repoatlasControls !== true || metadata.repoatlasUpstreamRule !== localName) continue;
+      if (metadata?.monoatlasControls !== true || metadata.monoatlasUpstreamRule !== localName) continue;
       const severity = Array.isArray(value) ? value[0] : value;
       const options = Array.isArray(value) ? value.slice(1) : [];
       const disabled = severity === "off" || severity === 0;
-      rules[`${name}--repoatlas-error`] = [disabled ? "off" : "error", ...options];
-      rules[`${name}--repoatlas-warning`] = [disabled ? "off" : "warn", ...options];
+      rules[`${name}--monoatlas-error`] = [disabled ? "off" : "error", ...options];
+      rules[`${name}--monoatlas-warning`] = [disabled ? "off" : "warn", ...options];
     }
     return { ...entry, rules };
   });
@@ -274,7 +274,7 @@ export function applyRuleControls(
   // Changing their shared ESLint switch would also change sibling requirements.
   const adaptedRules = new Set(withControlledBoundaries.flatMap((entry) =>
     Object.entries(entry.plugins ?? {}).flatMap(([namespace, plugin]) =>
-      Object.entries(plugin.rules ?? {}).filter(([, rule]) => rule.meta?.repoatlasControls === true)
+      Object.entries(plugin.rules ?? {}).filter(([, rule]) => rule.meta?.monoatlasControls === true)
         .map(([name]) => `${namespace}/${name}`))));
   const executorBindings = new Map([...ruleBindings].map(([code, names]) =>
     [code, new Set([...names].filter((name) => !adaptedRules.has(name)))]));

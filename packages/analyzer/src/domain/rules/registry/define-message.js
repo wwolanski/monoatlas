@@ -166,7 +166,7 @@ function normalizeConfiguration(configuration = {}) {
   const providerOptions = configuration.providerOptions ?? {
     exposed: false,
     reason:
-      "Provider-specific options are owned by RepoAtlas; only optionsSchema is public configuration.",
+      "Provider-specific options are owned by MonoAtlas; only optionsSchema is public configuration.",
   };
   if (
     !providerOptions ||

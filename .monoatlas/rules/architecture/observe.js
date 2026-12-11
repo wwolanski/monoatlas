@@ -347,12 +347,12 @@ export function collectArchitectureFindings(root) {
         if (fromLayered?.layer === "infrastructure" && fromLayered.owner === "repository" && isLintExecutor(dependency)) {
           report("repository-lint-dependencies", file, `Repository observation modules cannot depend directly on lint executors such as ${dependency}. Keep tool execution in its adapter and pass observed facts inward.`);
         }
-        if (dependency.startsWith("@repoatlas/")) {
+        if (dependency.startsWith("@monoatlas/")) {
           const target = dependency.split("/")[1];
           if (!packageExportAllows(manifests[target], dependency)) report("declared-package-exports", file, `Import ${dependency} is not a declared public package export.`);
           if (owner(file) === "analyzer") report("analyzer-package-dependencies", file, "Analyzer modules cannot depend on application packages or import their own package facade.");
-          const cliCatalogTypes = typeOnly && dependency === "@repoatlas/cli/operations";
-          if (owner(file) === "web" && !cliCatalogTypes && !["@repoatlas/analyzer/architecture", "@repoatlas/analyzer/registry", "@repoatlas/workspace-routes"].includes(dependency)) {
+          const cliCatalogTypes = typeOnly && dependency === "@monoatlas/cli/operations";
+          if (owner(file) === "web" && !cliCatalogTypes && !["@monoatlas/analyzer/architecture", "@monoatlas/analyzer/registry", "@monoatlas/workspace-routes"].includes(dependency)) {
             report("web-analyzer-exports", file, "Use the architecture, registry or workspace route API in browser code. Import CLI operation types with import type and load catalog data at build time.");
           }
         }

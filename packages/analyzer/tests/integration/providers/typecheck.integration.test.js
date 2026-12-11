@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-typecheck
+ * @scenario-id monoatlas-analyzer-providers-typecheck
  * @targets package:analyzer
  * @scenario reports a TypeScript error and respects an exception
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -33,7 +33,7 @@ function createRoot(prefix) {
 
 describe("typecheck provider", () => {
   it("reports a TypeScript error and respects an exception", () => {
-    const root = createRoot("repoatlas-typecheck-");
+    const root = createRoot("monoatlas-typecheck-");
     fs.mkdirSync(path.join(root, "src"));
     fs.writeFileSync(
       path.join(root, "tsconfig.json"),
@@ -86,7 +86,7 @@ describe("typecheck provider", () => {
   });
 
   it("checks multiple projects without repeating the same diagnostic", () => {
-    const root = createRoot("repoatlas-typecheck-projects-");
+    const root = createRoot("monoatlas-typecheck-projects-");
     fs.mkdirSync(path.join(root, "src"));
     const config = JSON.stringify({
       compilerOptions: { strict: true, noEmit: true, skipLibCheck: true },
@@ -110,7 +110,7 @@ describe("typecheck provider", () => {
   });
 
   it("uses the native consumer compiler and maps its diagnostics", () => {
-    const root = createRoot("repoatlas-typecheck-cli-");
+    const root = createRoot("monoatlas-typecheck-cli-");
     fs.mkdirSync(path.join(root, "node_modules/typescript/bin"), { recursive: true });
     fs.mkdirSync(path.join(root, "node_modules/typescript/lib"), { recursive: true });
     fs.writeFileSync(
@@ -163,7 +163,7 @@ describe("typecheck provider", () => {
   });
 
   it("keeps compiler diagnostics separate from CLI execution failures", () => {
-    const root = createRoot("repoatlas-typecheck-failure-");
+    const root = createRoot("monoatlas-typecheck-failure-");
     fs.mkdirSync(path.join(root, "node_modules/typescript/bin"), { recursive: true });
     fs.mkdirSync(path.join(root, "node_modules/typescript/lib"), { recursive: true });
     fs.writeFileSync(

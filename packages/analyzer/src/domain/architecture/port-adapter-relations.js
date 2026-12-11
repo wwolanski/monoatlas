@@ -18,7 +18,7 @@ const boundaryResponsibilities = {
 
 /** A declaration is architectural intent, never execution or proof of implementation. */
 export function createPortAdapterGraph({ status = "not-run", ...data } = {}) {
-  return { apiVersion: "repoatlas.ports-and-adapters/v1", status,
+  return { apiVersion: "monoatlas.ports-and-adapters/v1", status,
     boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [], ...data };
 }
 

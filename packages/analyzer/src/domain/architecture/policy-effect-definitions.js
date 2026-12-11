@@ -50,7 +50,7 @@ function binding(value, field, effect, catalog) {
 export function validatePolicyEffectDefinitions(catalog, { ruleIds } = {}) {
   const envelope = catalog.policyEffects;
   object(envelope, "catalog", ["apiVersion", "definitions"]);
-  if (envelope.apiVersion !== "repoatlas.policy-effect-definitions/v1") fail("apiVersion", "unsupported version");
+  if (envelope.apiVersion !== "monoatlas.policy-effect-definitions/v1") fail("apiVersion", "unsupported version");
   if (!Array.isArray(envelope.definitions) || !envelope.definitions.length) fail("definitions", "must be a non-empty array");
   const ids = new Set();
   for (const effect of envelope.definitions) {

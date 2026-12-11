@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-checks-type-locality
+ * @scenario-id monoatlas-analyzer-checks-type-locality
  * @targets package:analyzer
  * @scenario recognizes example type files while preserving consumer-locality checks
  * @flow Build source and test fixtures → run the repository checker → inspect its diagnostics and evidence.

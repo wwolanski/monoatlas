@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-import-origins
+ * @scenario-id monoatlas-analyzer-repository-import-origins
  * @targets package:analyzer
  * @scenario includes technology types only for consumers that explicitly request them
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe("shared import provenance observations", () => {
   it("includes technology types only for consumers that explicitly request them", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-type-origins-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-type-origins-"));
     roots.push(root);
     const importer = path.join(root, "consumer.ts");
     const barrel = path.join(root, "contracts.ts");
@@ -40,7 +40,7 @@ describe("shared import provenance observations", () => {
   });
 
   it("reads re-export facts once across independent consumers and refreshes them for the next run", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-origins-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-origins-"));
     roots.push(root);
     const barrel = path.join(root, "barrel.ts");
     const original = path.join(root, "original.ts");
@@ -69,7 +69,7 @@ describe("shared import provenance observations", () => {
   });
 
   it("marks only transparent runtime forwarding roots, including nested barrels", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-origin-forwarding-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-origin-forwarding-"));
     roots.push(root);
     const write = (name, content) => {
       const file = path.join(root, name);

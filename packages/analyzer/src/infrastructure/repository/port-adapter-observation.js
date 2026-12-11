@@ -8,7 +8,7 @@ import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-ada
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 
 const sourceFile = /\.[cm]?[jt]sx?$/i;
-const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas", "build"]);
+const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas", "build"]);
 
 /** Observe supported source forms only; this does not execute user code or type checking. */
 export function observePortAdapterRelations({ root, config, resolverContext, files, sources, scopePath } = {}) {

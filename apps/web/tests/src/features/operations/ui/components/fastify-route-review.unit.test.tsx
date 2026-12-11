@@ -2,12 +2,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { BrowserFastifyRouteInspection } from "@repoatlas/cli/operations";
+import type { BrowserFastifyRouteInspection } from "@monoatlas/cli/operations";
 import { FastifyRouteReview } from "@web/features/operations/ui/components/fastify-route-review.js";
 import { readFastifyRouteReview } from "@web/features/operations/ui/model/fastify-route-review.model.js";
 
 const inspection = {
-  apiVersion: "repoatlas.fastify-route-inspection/v1",
+  apiVersion: "monoatlas.fastify-route-inspection/v1",
   applicationId: "api",
   fingerprint: `sha256:${"a".repeat(64)}`,
   coveragePaths: ["server/src/app/plugins"],
@@ -56,7 +56,7 @@ describe("Fastify route review", () => {
     const onCreatePlan = vi.fn();
     const onPlanPathChange = vi.fn();
     const renderReview = (selected: string[]) => <FastifyRouteReview data={inspection} selected={selected} onToggle={onToggle}
-      planPath=".repoatlas/fastify-routes-plan.json" onPlanPathChange={onPlanPathChange} onCreatePlan={onCreatePlan} disabled={false} />;
+      planPath=".monoatlas/fastify-routes-plan.json" onPlanPathChange={onPlanPathChange} onCreatePlan={onCreatePlan} disabled={false} />;
     const view = render(renderReview([]));
 
     const candidate = screen.getByRole("checkbox", { name: "Select POST /orders" });

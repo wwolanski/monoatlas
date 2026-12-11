@@ -76,7 +76,7 @@ function diagnostic({ ruleId, control, root, rules, ignores, file, message, evid
   return createDiagnostic({
     ruleId,
     capability: TEST_DEPENDENCY_RULE_IDS.includes(ruleId) && ruleId !== "DEPS-014" ? "project.dependencies.required-packages" : ruleId.startsWith("DEPS-") ? "project.dependencies.testing" : ruleId === CLIENT_TEST_SYMLINK_RULE_ID ? "repository.structure.reference" : "tests.client.layout",
-    provider: { id: "repoatlas", rule: ruleId === CLIENT_TEST_LAYOUT_RULE_ID || ruleId === CLIENT_TEST_MIRROR_RULE_ID ? "client-test-layout" : ruleId === CLIENT_TEST_FILES_RULE_ID ? "client-test-required-files" : ruleId === CLIENT_TEST_SYMLINK_RULE_ID ? "repository-symlink" : "client-test-tooling", version: "2" },
+    provider: { id: "monoatlas", rule: ruleId === CLIENT_TEST_LAYOUT_RULE_ID || ruleId === CLIENT_TEST_MIRROR_RULE_ID ? "client-test-layout" : ruleId === CLIENT_TEST_FILES_RULE_ID ? "client-test-required-files" : ruleId === CLIENT_TEST_SYMLINK_RULE_ID ? "repository-symlink" : "client-test-tooling", version: "2" },
     severity: control.severity ?? "error",
     certainty: "deterministic",
     location: { file },
@@ -190,7 +190,7 @@ export function checkClientTesting(config = {}, options = {}) {
     observed[name].add(file);
     const finding = diagnostic({
       ruleId: CLIENT_TEST_SYMLINK_RULE_ID, control: controls[CLIENT_TEST_SYMLINK_RULE_ID], root: absoluteRoot, rules, ignores, file,
-      message: `Path "${file}" is a symbolic link. RepoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.`,
+      message: `Path "${file}" is a symbolic link. MonoAtlas checks the entry itself and does not follow links; replace it with a real file or directory inside this repository.`,
       evidence: { path: file, kind: "symbolic-link" },
     });
     if (finding) diagnostics.push(finding);

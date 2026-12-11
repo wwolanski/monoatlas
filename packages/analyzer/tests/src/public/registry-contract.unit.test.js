@@ -10,7 +10,7 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const snapshotPath = path.join(repositoryRoot,
   "packages/analyzer/tests/fixtures/registry-baselines/testing-system-registry-baseline.json");
 const expectedCounts = { total: 331, rule: 330, "project-validation": 1 };
-const apiVersion = "repoatlas.testing-system-registry-baseline/v1";
+const apiVersion = "monoatlas.testing-system-registry-baseline/v1";
 const acceptanceCorpora = [["testing-system", "scripts/acceptance/testing-system.mjs",
   "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."]];
 

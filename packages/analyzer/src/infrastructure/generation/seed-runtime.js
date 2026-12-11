@@ -137,7 +137,7 @@ export function createSeedRuntime(design, references, sourceEntries, tooling, se
     featureProviders: [...state.featureProviders, ...contributions.flatMap((contribution) => contribution.featureProviders ?? [])],
     examples: [...state.examples, ...contributions.flatMap((contribution) => contribution.examples ?? [])],
   });
-  const knip = JSON.parse(tooling[".repoatlas/knip.json"]);
+  const knip = JSON.parse(tooling[".monoatlas/knip.json"]);
   const clientApplication = resolveClientApplication(design.applications);
   const clientTesting = clientApplication.testing;
   const testing = clientTesting === null ? null : createClientTestingSeed(design, source.testSubjects, clientTesting, {
@@ -168,7 +168,7 @@ import { expect, test } from "@playwright/test";
 
 test("renders the React application", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Your RepoAtlas project" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your MonoAtlas project" })).toBeVisible();
 });
 `,
     ...starterSourceMetadata(), open: false, allowFiles: false,
@@ -179,7 +179,7 @@ test("renders the React application", async ({ page }) => {
   const hasUnitTests = testEntries.length > 0;
   knip.entry = [...knip.entry, source.main, ...(testing ? [...testing.plan.include, testing.plan.setupFile] : []), `${testRoot}/**/*.e2e.test.ts`, ...contributions.flatMap((contribution) => contribution.entrypoints ?? [])];
   const hasBrowserTests = Boolean(browserTestEntry) || Object.keys(runtimeTooling.files).some((name) => /\.e2e\.test\.[cm]?[jt]sx?$/.test(name));
-  const repositoryConfig = JSON.parse(tooling[".repoatlas/config.yaml"]);
+  const repositoryConfig = JSON.parse(tooling[".monoatlas/config.yaml"]);
   if (hasBrowserTests) {
     const applicationRoot = clientApplication.root;
     const applicationTestRoot = applicationRoot === "." ? testRoot : testRoot.slice(applicationRoot.length + 1);
@@ -193,10 +193,10 @@ test("renders the React application", async ({ page }) => {
     ...(testing.plan.commands.coverage ? { "test:coverage": testing.plan.commands.coverage } : {}),
   } : {};
   const manifest = {
-    name: "repoatlas-react-project", private: true, type: "module", engines: adapter.engines,
+    name: "monoatlas-react-project", private: true, type: "module", engines: adapter.engines,
     scripts: { dev: "vite", build: "tsc --noEmit && vite build", preview: "vite preview", ...testScripts,
       ...(hasBrowserTests ? { "test:e2e": clientTestingCatalog.commands.e2e } : {}),
-      check: "repoatlas check", verify: `npm run check && ${hasUnitTests ? "npm test && " : ""}npm run build${hasBrowserTests ? " && npm run test:e2e" : ""}` },
+      check: "matlas check", verify: `npm run check && ${hasUnitTests ? "npm test && " : ""}npm run build${hasBrowserTests ? " && npm run test:e2e" : ""}` },
     dependencies: { ...adapter.dependencies, ...dependencies },
     devDependencies: { ...adapter.devDependencies, ...(testing?.plan.dependencies ?? {}) },
   };
@@ -211,13 +211,13 @@ test("renders the React application", async ({ page }) => {
   return { entries: [...integrationEntries, ...repositoryState.entries, ...state.entries, ...injectedOperation.entries,
     ...source.entries, ...testEntries, ...(browserTestEntry ? [browserTestEntry] : [])], tooling: {
     ...tooling,
-    ".repoatlas/config.yaml": authoredRepositoryConfigJson(repositoryConfig),
+    ".monoatlas/config.yaml": authoredRepositoryConfigJson(repositoryConfig),
     "package.json": json(manifest),
-    ".repoatlas/knip.json": json(knip),
-    ".gitignore": `node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.repoatlas/plans/\n.repoatlas/transactions/\n\n${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`,
+    ".monoatlas/knip.json": json(knip),
+    ".gitignore": `node_modules/\ndist/\ncoverage/\ntest-results/\nplaywright-report/\n.monoatlas/plans/\n.monoatlas/transactions/\n\n${CODEGRAPH_GITIGNORE_LINES.join("\n")}\n`,
     "index.html": `<!doctype html>
 <html lang="en">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>RepoAtlas React project</title></head>
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>MonoAtlas React project</title></head>
   <body><div id="root"></div><script type="module" src="/${urlPath(source.main)}"></script></body>
 </html>
 `,
@@ -245,7 +245,7 @@ export default defineConfig({
 ` } : {}),
     "README.md": `# Your React project
 
-Generated with RepoAtlas's react-vite adapter v${adapter.version}.
+Generated with MonoAtlas's react-vite adapter v${adapter.version}.
 Requires Node ${adapter.engines.node}. Package versions are pinned in package.json.
 
 ## Run and verify
@@ -264,8 +264,8 @@ npm run check
 
 Installation is explicit; seed never downloads packages or browser binaries.
 Commit package-lock.json after installation and use npm ci for subsequent installs.
-When testing an unpublished RepoAtlas checkout, install its analyzer and CLI tarballs
-from npm pack instead of resolving @repoatlas/cli from the registry.
+When testing an unpublished MonoAtlas checkout, install its analyzer and CLI tarballs
+from npm pack instead of resolving @monoatlas/cli from the registry.
 
 ## Develop
 
@@ -275,7 +275,7 @@ example packs add their own business scenarios and namespaced source files. Appl
 composition consumes feature public entrypoints; integrations own their bindings, providers,
 and effect lifetimes. Starter and example files may be replaced or removed as the project grows.
 
-From the repository root, run \`npm exec --no -- repoatlas --help\` for the command menu.
+From the repository root, run \`npm exec --no -- matlas --help\` for the command menu.
 To add a feature to this application, save this request as \`request.json\` in the repository root.
 
 \`\`\`json
@@ -285,11 +285,11 @@ Run these commands from the repository root. Use a new path for the plan file,
 then review the plan and dry run before applying it.
 
 \`\`\`sh
-npm exec --no -- repoatlas plan request.json --save change.plan.json
-npm exec --no -- repoatlas validate-plan change.plan.json
-npm exec --no -- repoatlas apply change.plan.json --dry-run
-npm exec --no -- repoatlas apply change.plan.json
-npm exec --no -- repoatlas check
+npm exec --no -- matlas plan request.json --save change.plan.json
+npm exec --no -- matlas validate-plan change.plan.json
+npm exec --no -- matlas apply change.plan.json --dry-run
+npm exec --no -- matlas apply change.plan.json
+npm exec --no -- matlas check
 \`\`\`
 
 Adding a feature creates its architectural foundation; implement its behavior and
@@ -297,7 +297,7 @@ connect its public entrypoint from app. Existing application code stays under yo
 
 The supported runtime is a client React application using Vite, TypeScript and Chromium.
 ${runtimeTooling.readme}
-${hasUnitTests || hasBrowserTests ? "Build and UI tests complement repoatlas check; static checks do not prove business behavior." : "Build and repoatlas check validate the required application shell."}
+${hasUnitTests || hasBrowserTests ? "Build and UI tests complement matlas check; static checks do not prove business behavior." : "Build and matlas check validate the required application shell."}
 
 ## Test organization
 

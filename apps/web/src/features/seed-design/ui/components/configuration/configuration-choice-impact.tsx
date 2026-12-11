@@ -1,7 +1,7 @@
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { decisionChangeLabel, decisionChangeValue } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
-import type { ArchitectureDecisionPreview } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionPreview } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 /** Accompanying changes from the most recent configuration edit. */

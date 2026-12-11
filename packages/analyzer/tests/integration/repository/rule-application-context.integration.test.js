@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-rule-application-context
+ * @scenario-id monoatlas-analyzer-repository-rule-application-context
  * @targets package:analyzer
  * @scenario discovers client references without normalizing server architectures (wrapped: %s)
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -14,10 +14,10 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository } from "@monoatlas/analyzer";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -25,7 +25,7 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-application-owners-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-application-owners-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   linkWorkspaceNodeModules(root);
@@ -63,7 +63,7 @@ describe("rule application owner discovery", () => {
   it.each(["2-orders", "invalid.name", "repository"])("reports owner %s created by an extension after preflight as a structure finding", async (name) => {
     const root = fixture();
     const relative = `client/src/features/${name}`;
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), [
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), [
       'import fs from "node:fs";',
       `const directory = new URL(${JSON.stringify(`../${relative}/`)}, import.meta.url);`,
       "fs.mkdirSync(directory);",

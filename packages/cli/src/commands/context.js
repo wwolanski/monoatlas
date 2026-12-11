@@ -1,4 +1,4 @@
-import { getAgentContext } from "@repoatlas/analyzer";
+import { getAgentContext } from "@monoatlas/analyzer";
 
 import { portBindingText } from "#cli/presentation/ports-and-adapters.js";
 import { writeJson } from "#cli/presentation/write-json.js";
@@ -13,9 +13,9 @@ function queryArguments(forwarded) {
       symbol = arg === "--symbol" ? forwarded[++index] : arg.slice("--symbol=".length);
       if (!symbol?.trim() || symbol.startsWith("-")) throw new Error("--symbol requires a declaration name.");
     } else if (target === undefined && !arg.startsWith("-")) target = arg;
-    else throw new Error("Usage: repoatlas context [path] [--symbol NAME] [--format text|json]");
+    else throw new Error("Usage: matlas context [path] [--symbol NAME] [--format text|json]");
   }
-  if (!target && !symbol) throw new Error("repoatlas context requires a path or --symbol NAME.");
+  if (!target && !symbol) throw new Error("matlas context requires a path or --symbol NAME.");
   return { target, symbol };
 }
 
@@ -84,8 +84,8 @@ function contextText(report, full) {
   section("Related test files", "/verification/relatedTests", report.verification.relatedTests);
   const testing = report.verification.testing;
   section("Verification declared for the owner (not run)", "/verification/testing", [
-    ...(testing?.suites ?? []).map((suite) => `repoatlas tests run --suite ${suite.id}  (${suite.provenance === "linked-test" ? "linked test" : "owner candidate"})`),
-    ...(testing?.gates ?? []).map((gate) => `repoatlas tests run --gate ${gate.id}`),
+    ...(testing?.suites ?? []).map((suite) => `matlas tests run --suite ${suite.id}  (${suite.provenance === "linked-test" ? "linked test" : "owner candidate"})`),
+    ...(testing?.gates ?? []).map((gate) => `matlas tests run --gate ${gate.id}`),
   ]);
   section("Evidence limits", "/limitations", report.limitations.map((item) => typeof item === "string" ? item : [location(item), item.reason ?? item.message].filter(Boolean).join("  ")));
   const anchors = [selected?.qualifiedName ?? report.query.target, ...graph.symbols.map((item) => item.name)];
@@ -102,7 +102,7 @@ export async function runContextCommand({ root, forwarded, format = "text", full
     return { ok: report.status === "resolved", command: "context", diagnostics: [], errors: [], context: report };
   } catch (error) {
     const errors = [{ stage: "context", code: error.code ?? "CONTEXT_ERROR", message: error.message }];
-    if (format === "json") writeJson(write, { apiVersion: "repoatlas.agent-context/v1", status: "error", errors });
+    if (format === "json") writeJson(write, { apiVersion: "monoatlas.agent-context/v1", status: "error", errors });
     else write(`ERROR ${errors[0].code}\n${error.message}`);
     return { ok: false, command: "context", errors, diagnostics: [] };
   }

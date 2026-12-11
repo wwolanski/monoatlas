@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { planRepositoryChange, validateRepositoryChangePlan, saveRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { resolveReportPath } from "#cli/presentation/command-output.js";
 import { comparisonText } from "#cli/presentation/decision-preview.js";
@@ -18,7 +18,7 @@ function planText(plan) {
   const identity = plan.scope.feature ?? plan.scope.application ?? plan.scope.packageId ?? plan.scope.owner?.id ?? "repository";
   const scopeLabel = plan.scope.kind === "repository" ? `Repository (${plan.scope.path})` :
     `${plan.scope.kind === "feature" ? "Feature" : plan.scope.kind}: ${identity} (${plan.scope.path ?? "declared contract"})`;
-  const lines = [`RepoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
+  const lines = [`MonoAtlas change plan — ${plan.status}`, `Plan: ${plan.id}`, scopeLabel,
     `${execution}; this is a review document. Checks: not run.`];
   for (const task of plan.tasks) {
     lines.push(`Manual task: ${task.code} ${task.path ?? task.field ?? ""} — ${task.message}`);
@@ -75,9 +75,9 @@ export function runPlanCommand({ command, root, forwarded, format = "json", repo
       save = argument === "--save" ? forwarded[++index] : argument.slice(7);
       if (!save || save.startsWith("-")) throw new Error("--save requires a plan JSON output path.");
     } else if (target === undefined && !argument.startsWith("-")) target = argument;
-    else throw new Error(`Usage: repoatlas ${command} <${command === "plan" ? "request" : "plan"}.json> [--format json|text]${command === "plan" ? " [--save plan.json]" : ""}`);
+    else throw new Error(`Usage: matlas ${command} <${command === "plan" ? "request" : "plan"}.json> [--format json|text]${command === "plan" ? " [--save plan.json]" : ""}`);
   }
-  if (!target) throw new Error(`repoatlas ${command} requires a JSON input path. Run \`repoatlas ${command} --help\`.`);
+  if (!target) throw new Error(`matlas ${command} requires a JSON input path. Run \`matlas ${command} --help\`.`);
   if (reportPath && save && fs.existsSync(path.dirname(path.resolve(root, save))) &&
       resolveReportPath(root, save) === reportPath) {
     throw new Error(`--save and --output require different paths: ${reportPath}`);
@@ -97,7 +97,7 @@ export function runPlanCommand({ command, root, forwarded, format = "json", repo
     return { ok: plan.status !== "blocked", command, diagnostics: [], errors: [], plan, saved };
   } catch (error) {
     const errors = [{ stage: "planning", code: error.code ?? "PLAN_INPUT_ERROR", message: error.message }];
-    if (format === "json") writeJson(write, { apiVersion: "repoatlas.change-plan/v3", command, errors });
+    if (format === "json") writeJson(write, { apiVersion: "monoatlas.change-plan/v3", command, errors });
     else write(`ERROR ${errors[0].code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }

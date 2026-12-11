@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-rename-owner-documents
+ * @scenario-id monoatlas-analyzer-changes-rename-owner-documents
  * @targets package:analyzer
  * @scenario rewrites package metadata, local links, selectors and TypeScript references for an owner move
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.

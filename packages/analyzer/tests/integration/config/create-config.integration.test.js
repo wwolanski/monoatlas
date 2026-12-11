@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-create-config
+ * @scenario-id monoatlas-analyzer-config-create-config
  * @targets package:analyzer
  * @scenario explains the supported ESLint projection when a server application is selected
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -16,9 +16,9 @@ import { describe, expect, it } from "vitest";
 
 
 import passThroughRule from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
-import { createServerArchitecture, repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
-import { createConfig as createPublicConfig } from "@repoatlas/analyzer/eslint";
+import { createServerArchitecture, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
+import { createConfig as createPublicConfig } from "@monoatlas/analyzer/eslint";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";
@@ -30,7 +30,7 @@ describe("config paths", () => {
     config.applications.api = { workspaceId: "api", profile: { id: "node-server", version: 1 }, units: ["orders"],
       architecture: createServerArchitecture({ units: ["orders"] }), testing: null, scaffolding: null, rules: {} };
     expect(() => createPublicConfig({ config, applicationId: "api" }))
-      .toThrow(/application "api" uses profile "node-server".*repoatlas check/);
+      .toThrow(/application "api" uses profile "node-server".*matlas check/);
   });
   it("recomputes owner selection and paths instead of trusting reader model arrays", () => {
     const authored = explicitFixtureConfig({ applicationRoot: "client" });
@@ -48,7 +48,7 @@ describe("config paths", () => {
   });
 
   it("shares observations across merged settings for one config and isolates a later config", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-context-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-context-"));
     const featureRoot = path.join(root, "src/features/demo");
     fs.mkdirSync(featureRoot, { recursive: true });
     fs.writeFileSync(path.join(featureRoot, "index.ts"), 'export { value } from "./forward.js";\n');
@@ -58,7 +58,7 @@ describe("config paths", () => {
       const authored = { root, paths: { source: "src", features: "src/features" } };
       const lintConfig = () => [
         ...createConfig({ config: authored })
-          .filter((entry) => entry.settings?.repoatlas)
+          .filter((entry) => entry.settings?.monoatlas)
           .map(({ files, settings }) => ({ files, settings })),
         {
           files: ["**/*.ts"],
@@ -236,12 +236,12 @@ describe("config paths", () => {
     }
   });
 
-  it("uses the configured RepoAtlas project instead of nearest-tsconfig discovery", () => {
+  it("uses the configured MonoAtlas project instead of nearest-tsconfig discovery", () => {
     const root = "/repo";
     const config = createConfig({
       config: {
         root,
-        paths: { tsconfig: ".repoatlas/tsconfig.json" },
+        paths: { tsconfig: ".monoatlas/tsconfig.json" },
         typescript: {
           manifest: ["src/**/*.ts"],
           defaultProjectFiles: [],
@@ -253,7 +253,7 @@ describe("config paths", () => {
     );
 
     expect(typedConfig.languageOptions.parserOptions.project).toBe(
-      path.resolve(root, ".repoatlas/tsconfig.json"),
+      path.resolve(root, ".monoatlas/tsconfig.json"),
     );
     expect(typedConfig.languageOptions.parserOptions.projectService).toBeUndefined();
   });
@@ -266,7 +266,7 @@ describe("config paths", () => {
         paths: { source: "client/src", tsconfig: "client/tsconfig.json" },
         typescript: {
           manifest: ["client/**/*.ts"],
-          lintProject: ".repoatlas/tsconfig.eslint.json",
+          lintProject: ".monoatlas/tsconfig.eslint.json",
           projects: [
             "client/tsconfig.json",
             "client/tsconfig.e2e.json",
@@ -280,7 +280,7 @@ describe("config paths", () => {
     );
 
     expect(typedConfig.languageOptions.parserOptions.project).toBe(
-      path.resolve(root, ".repoatlas/tsconfig.eslint.json"),
+      path.resolve(root, ".monoatlas/tsconfig.eslint.json"),
     );
   });
 });

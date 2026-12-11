@@ -2,7 +2,7 @@
  * @scenario-id web-state-policy-projection
  * @targets application:web
  * @scenario projects and compares the actual state strategy through the existing policy interface
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect projects and compares the actual state strategy through the existing policy interface
  */
 

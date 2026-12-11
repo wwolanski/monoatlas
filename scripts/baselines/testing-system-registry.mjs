@@ -9,7 +9,7 @@ const args = process.argv.slice(2);
 if (args.length > 1 || args.length === 1 && args[0] !== "--write") throw new Error("Usage: testing-system-registry.mjs [--write]");
 const expectedCounts = { total: 331, rule: 330, "project-validation": 1 };
 const baseline = serializeRegistrySnapshot(buildRegistrySnapshot({ expectedCounts,
-  apiVersion: "repoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
+  apiVersion: "monoatlas.testing-system-registry-baseline/v1", additionalAcceptanceCorpora: [
     ["testing-system", "scripts/acceptance/testing-system.mjs", "Installed runner discovery, execution, ownership, metadata, controls, coverage, and polyglot evidence."],
   ] })) + "\n";
 if (args[0] === "--write") {

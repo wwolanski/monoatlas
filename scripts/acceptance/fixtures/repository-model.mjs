@@ -4,7 +4,7 @@ import {
   repositoryConfigurationCatalog,
   repositoryModelConfigSchema,
   createServerArchitecture,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const copy = (value) => structuredClone(value);
 const manifestPath = (root) => root === "." ? "package.json" : `${root}/package.json`;

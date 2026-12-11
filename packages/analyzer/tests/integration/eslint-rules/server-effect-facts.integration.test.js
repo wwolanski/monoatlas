@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-server-effect-facts
+ * @scenario-id monoatlas-analyzer-repository-server-effect-facts
  * @targets package:analyzer
  * @scenario collects syntax-only Node I/O and environment facts through TS aliases and skips shadowed globals
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -17,7 +17,7 @@ import { collectServerEffectFacts, runServerEffectsOxlint } from "#src/infrastru
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-effects-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-effects-"));
   roots.push(root);
   return root;
 }

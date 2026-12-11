@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReferenceArchitecture, getSeedExampleAvailability, getSeedExclusionReason } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, getSeedExampleAvailability, getSeedExclusionReason } from "@monoatlas/analyzer/architecture";
 
 import { explainSeedExample, explainSeedNode } from "@web/features/seed-design/ui/model/seed-choice-explanation.js";
 

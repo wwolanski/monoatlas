@@ -39,5 +39,5 @@ export async function createServerEffectOxlintPlugin(requestFile, metadataFile) 
   };
 
   process.once("exit", () => fs.writeFileSync(metadataFile, JSON.stringify(observed)));
-  return { meta: { name: "repoatlas-server-effects" }, rules: { collect } };
+  return { meta: { name: "monoatlas-server-effects" }, rules: { collect } };
 }

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-r7-eslint-integrity
+ * @scenario-id monoatlas-analyzer-analysis-r7-eslint-integrity
  * @targets package:analyzer
  * @scenario rejects forwarded configuration/suppression override %s
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -17,7 +17,7 @@ import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 import { excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
 import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
 import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -25,7 +25,7 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function fixture(file, source) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r7-integrity-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-integrity-"));
   roots.push(root);
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), source);
@@ -35,15 +35,15 @@ function fixture(file, source) {
     tools: { typecheck: { enabled: false }, knip: { enabled: false } },
   });
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "r7-integrity-fixture", type: "module" }));
-  fs.mkdirSync(path.join(root, ".repoatlas"));
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+  fs.mkdirSync(path.join(root, ".monoatlas"));
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
   return { root, config: resolveRepositoryConfig(config, root) };
 }
 
 describe("canonical ESLint suppression evidence", () => {
   it.each(["--rule", "--rule=no-debugger:off", "--suppress-all", "--suppress-rule=no-debugger", "--suppressions-location=other.json", "--parser=other-parser", "--ignore-pattern=src/main.js", "--ext=.other", "--global=window", "--inline-config", "--no-no-inline-config", "src/clean-only.js"])("rejects forwarded configuration/suppression override %s", (argument) => {
     expect(() => runLint({ root: process.cwd(), eslintArgs: [argument], execute() { throw new Error("The executor must not start."); } }))
-      .toThrow("RepoAtlas owns the ESLint configuration");
+      .toThrow("MonoAtlas owns the ESLint configuration");
   });
 
   it.each(["/* eslint-disable no-unused-vars */", "/* eslint no-unused-vars: off */"])("preserves findings despite inline directive %s in the CLI runner", (directive) => {
@@ -59,7 +59,7 @@ describe("canonical ESLint suppression evidence", () => {
   it("preserves the registered hook finding despite a client inline disable", () => {
     const file = "src/Widget.jsx";
     const { root, config } = fixture(file, [
-      "/* eslint-disable repoatlas-react-hooks/rules-of-hooks */",
+      "/* eslint-disable monoatlas-react-hooks/rules-of-hooks */",
       "function useState() { return []; }",
       "export function Widget({ enabled }) {",
       "  if (enabled) useState();",
@@ -113,12 +113,12 @@ describe("canonical ESLint suppression evidence", () => {
   it("reports an Oxlint plugin failure without running ESLint for those rules", async () => {
     const file = "src/main.mjs";
     const { root } = fixture(file, "export const ready = true;\n");
-    const plugin = path.join(root, ".repoatlas", "broken-rule.mjs");
+    const plugin = path.join(root, ".monoatlas", "broken-rule.mjs");
     fs.writeFileSync(plugin, 'export default { create() { throw new Error("Broken fixture plugin"); } };\n');
     let eslintCalls = 0;
     const config = [{
-      plugins: { "repoatlas-custom": { rules: { broken: { create() { eslintCalls += 1; return {}; } } } } },
-      rules: { "repoatlas-custom/broken": "error" },
+      plugins: { "monoatlas-custom": { rules: { broken: { create() { eslintCalls += 1; return {}; } } } } },
+      rules: { "monoatlas-custom/broken": "error" },
     }];
     const result = await lintOwnerFiles({ root, files: [file], config, registry: {}, extensionModules: { broken: plugin } });
     expect(eslintCalls).toBe(0);
@@ -136,14 +136,14 @@ describe("canonical ESLint suppression evidence", () => {
       return { Program(node) { context.sourceCode.markVariableAsUsed("retained", node); } };
     } };
     const config = [{
-      plugins: { "repoatlas-custom": { rules: { retain: rule } } },
-      rules: { "repoatlas-custom/retain": "error", "no-unused-vars": "error", "no-debugger": "error" },
+      plugins: { "monoatlas-custom": { rules: { retain: rule } } },
+      rules: { "monoatlas-custom/retain": "error", "no-unused-vars": "error", "no-debugger": "error" },
     }];
     const result = await lintOwnerFiles({ root, files: [file], config, registry: {} });
     expect(result.errors).toEqual([]);
     expect(result.results[0].messages).toEqual([expect.objectContaining({ ruleId: "no-debugger", engine: "oxlint" })]);
     expect(result.execution.filter(({ fallback }) => fallback).map(({ fallback }) => fallback)).toEqual([
-      expect.objectContaining({ code: "extension-rule-module-required", rules: ["repoatlas-custom/retain"] }),
+      expect.objectContaining({ code: "extension-rule-module-required", rules: ["monoatlas-custom/retain"] }),
       expect.objectContaining({ code: "shared-variable-usage", rules: ["no-unused-vars"] }),
     ]);
   });

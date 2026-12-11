@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-application-architecture-plan
+ * @scenario-id monoatlas-analyzer-changes-application-architecture-plan
  * @targets package:analyzer
  * @scenario uses effective feature selections when the feature inherits its enabling extension
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -13,8 +13,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { libraryIntegrationCatalog, materializeArchitecture, materializeRepositoryConfig } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { libraryIntegrationCatalog, materializeArchitecture, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { generatedBrowserPackageContracts } from "../../../src/domain/architecture/generated-external-packages.js";
 
@@ -43,7 +43,7 @@ function write(root, relative, contents) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-application-architecture-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-application-architecture-"));
   roots.push(root);
   const apps = [
     { id: "storefront", units: ["orders"] },
@@ -66,7 +66,7 @@ function fixture() {
     extensions: { "backend-integration": true, "server-cache": true, "ui-state": false, "global-styles": false },
     decisions: { "api-operations": "flat", "server-cache-library": "none" },
   }, { featureNames: ["orders"] });
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", `${JSON.stringify({ name: "fixture", private: true, type: "module", workspaces: ["apps/*"] }, null, 2)}\n`);
   for (const id of ["storefront", "admin"]) {
     const unit = id === "storefront" ? "orders" : "users";
@@ -94,7 +94,7 @@ describe("application-scoped architecture change plans", () => {
 
   it("plans application-wide architecture configuration against only the selected app", () => {
     const { root } = fixture();
-    const before = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const before = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     const change = { kind: "configure-architecture", scope: appScope, extensions: { "global-styles": true } };
     const plan = planRepositoryChange({ root, change });
     expect(plan.change).toEqual(change);
@@ -104,13 +104,13 @@ describe("application-scoped architecture change plans", () => {
     expect(plan.operations).toContainEqual(expect.objectContaining({
       kind: "create-file", path: "apps/storefront/src/shared/ui/styles/globals.css",
     }));
-    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-config", path: ".repoatlas/config.yaml" }));
+    expect(plan.operations).toContainEqual(expect.objectContaining({ kind: "update-config", path: ".monoatlas/config.yaml" }));
     expect(validateRepositoryChangePlan({ root, plan })).toMatchObject({ valid: true, issues: [] });
   });
 
   it("projects feature state and library changes into one app and retains semantic work", () => {
     const { root } = fixture();
-    const before = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const before = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     const state = planRepositoryChange({ root, change: {
       kind: "configure-state", scope: appScope, feature: "orders", extensions: { "ui-state": true },
     } });
@@ -139,7 +139,7 @@ describe("application-scoped architecture change plans", () => {
       "@tanstack/react-query": { version, entries: { "./custom": { capabilities: ["node"], kind: "runtime" } } },
       "@fixture/other": { version: "1.2.3", entries: { ".": { capabilities: ["browser"], kind: "runtime" } } },
     };
-    write(root, ".repoatlas/config.yaml", stringify(config));
+    write(root, ".monoatlas/config.yaml", stringify(config));
     const plan = planRepositoryChange({ root, change: {
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
@@ -161,7 +161,7 @@ describe("application-scoped architecture change plans", () => {
     config.externalPackages = {
       "@tanstack/react-query": { version: "0.0.1", entries: { ".": { capabilities: ["node"], kind: "runtime" } } },
     };
-    write(root, ".repoatlas/config.yaml", stringify(config));
+    write(root, ".monoatlas/config.yaml", stringify(config));
     const plan = planRepositoryChange({ root, change: {
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
@@ -171,7 +171,7 @@ describe("application-scoped architecture change plans", () => {
     config.externalPackages["@tanstack/react-query"] = { version, entries: {
       ".": { capabilities: ["node"], kind: "runtime" },
     } };
-    write(root, ".repoatlas/config.yaml", stringify(config));
+    write(root, ".monoatlas/config.yaml", stringify(config));
     const entryConflict = planRepositoryChange({ root, change: {
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });

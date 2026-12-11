@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-explicit-port-dependencies
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-explicit-port-dependencies
  * @targets package:analyzer
  * @scenario allows an adapter dependency on its declared application ports
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -18,7 +18,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
 import { explicitPortDependencyRules } from "#src/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-and-adapters-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-and-adapters-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 
@@ -41,7 +41,7 @@ function lint(code, { enabled = true, profile = true, location = "client/modules
   const config = [{
     files: ["**/*.{js,ts,tsx}"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    settings: { repoatlas: { root, alias: "~", paths, architecture,
+    settings: { monoatlas: { root, alias: "~", paths, architecture,
       testing: { client: { layout: "mirrored", root: "test" }, packages: null } } },
     plugins: { local: { rules: explicitPortDependencyRules } },
     rules: { "local/explicit-port-dependencies": "error" },

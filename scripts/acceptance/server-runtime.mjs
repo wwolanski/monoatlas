@@ -9,13 +9,13 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-runtime-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-runtime-"));
 const toolsRoot = path.join(scratch, "installed-consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
-const keepScratch = process.env.REPOATLAS_KEEP_SERVER_ACCEPTANCE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
+const keepScratch = process.env.MONOATLAS_KEEP_SERVER_ACCEPTANCE === "1";
 const evidence = {
-  apiVersion: "repoatlas.server-runtime-acceptance/v1",
+  apiVersion: "monoatlas.server-runtime-acceptance/v1",
   versions: { node: process.version },
   platform: { os: process.platform, architecture: process.arch },
   artifacts: [],
@@ -69,7 +69,7 @@ function sha256(filename) {
 function installToolTarballs() {
   fs.mkdirSync(toolsRoot, { recursive: true });
   jsonFile(toolsRoot, "package.json", {
-    name: "repoatlas-server-runtime-consumer",
+    name: "monoatlas-server-runtime-consumer",
     version: "1.0.0",
     private: true,
     type: "module",
@@ -84,13 +84,13 @@ function installToolTarballs() {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs.map(({ filename }) => filename)], toolsRoot);
 
   const consumerRequire = createRequire(path.join(toolsRoot, "package.json"));
-  const cli = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cli = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "the CLI must load from its installed tarball");
-  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
-  const workspaceEntry = consumerRequire.resolve("@repoatlas/analyzer/workspace");
+  const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
+  const workspaceEntry = consumerRequire.resolve("@monoatlas/analyzer/workspace");
   evidence.versions.npm = run(npm, ["--version"], toolsRoot).stdout.trim();
-  evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@repoatlas/analyzer/package.json")).version;
-  evidence.versions.cli = readJson(path.join(toolsRoot, "node_modules/@repoatlas/cli/package.json")).version;
+  evidence.versions.analyzer = readJson(path.join(toolsRoot, "node_modules/@monoatlas/analyzer/package.json")).version;
+  evidence.versions.cli = readJson(path.join(toolsRoot, "node_modules/@monoatlas/cli/package.json")).version;
   evidence.artifacts.push(...tarballs.map(({ name, filename, sha256: digest, size, files }) => ({
     name,
     filename: path.basename(filename),
@@ -233,14 +233,14 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const root = path.join(scratch, "projects", name);
   fs.mkdirSync(root, { recursive: true });
   const design = seedApi.createServerSeedDesign(makeSeedOptions(options));
-  assert.equal(design.apiVersion, "repoatlas.server-seed-design/v2");
+  assert.equal(design.apiVersion, "monoatlas.server-seed-design/v2");
   const project = seedApi.createServerSeedProject(design);
-  assert.equal(project.apiVersion, "repoatlas.seed-project/v1");
+  assert.equal(project.apiVersion, "monoatlas.seed-project/v1");
   assert.equal(project.design.apiVersion, design.apiVersion);
   assert.ok(project.entries.some(({ path: entryPath, kind }) => entryPath === "package.json" && kind === "file"),
     "the seed projection must include a root workspace manifest");
-  assert.ok(project.entries.some(({ path: entryPath, kind }) => entryPath === ".repoatlas/config.yaml" && kind === "file"),
-    "the seed projection must include a complete RepoAtlas configuration");
+  assert.ok(project.entries.some(({ path: entryPath, kind }) => entryPath === ".monoatlas/config.yaml" && kind === "file"),
+    "the seed projection must include a complete MonoAtlas configuration");
   assert.ok(project.entries.some(({ path: entryPath, kind }) => entryPath === `${design.root}/package.json` && kind === "file"),
     "the seed projection must include the server package manifest");
 
@@ -252,7 +252,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   assert.deepEqual(preview.projection, project.entries, "CLI dry-run and installed public project API must agree");
 
   const seeded = await seedApi.seedWorkspace(root, { design });
-  assert.equal(seeded.apiVersion, "repoatlas.seed/v2");
+  assert.equal(seeded.apiVersion, "monoatlas.seed/v2");
   assert.deepEqual(seeded.projection, project.entries, "workspace writer must materialize the installed public project API");
   assert.deepEqual(seeded.projection, preview.projection, "dry-run and workspace writer projections must agree");
   fs.rmSync(designFile);
@@ -260,7 +260,7 @@ async function seedFixture({ name, options, cli, seedApi, yaml }) {
   const appRoot = path.join(root, design.root);
   const rootManifest = readJson(path.join(root, "package.json"));
   const manifest = readJson(path.join(appRoot, "package.json"));
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const authoredConfig = yaml.parse(fs.readFileSync(configPath, "utf8"));
   assert.equal(authoredConfig.architectureVersion, 2, "server seeds must author the canonical owner architecture version");
   const authoredServerArchitecture = authoredConfig.applications[design.applicationId].architecture;
@@ -488,7 +488,7 @@ function routePolicyWorkflow(fixture, cli) {
   assert.ok(!cliCommand(cli, fixture.root, ["repo"], [0, 1]).diagnostics.some(({ ruleId }) => ruleId === "HTTP-012"));
   ruleControl(fixture, "HTTP-012", { enabled: true, exceptions: [] });
 
-  const routesPath = ".repoatlas/config/server-routes.yaml";
+  const routesPath = ".monoatlas/config/server-routes.yaml";
   write(fixture.root, routesPath, fixture.yaml.stringify(fastify.routes));
   const main = fixture.yaml.parseDocument(fs.readFileSync(fixture.configPath, "utf8"));
   const include = main.createNode("config/server-routes.yaml");
@@ -730,7 +730,7 @@ async function rateLimitAcceptance(fixture, cli) {
   assert.ok(["requires-work", "reviewable"].includes(planned.status), JSON.stringify(planned));
   const plannedPaths = planned.operations.map(({ path: operationPath }) => operationPath);
   for (const expectedPath of [
-    ".repoatlas/config.yaml",
+    ".monoatlas/config.yaml",
     `server/${fastify.entry.file}`,
     "server/tests/integration/server-runtime.integration.test.ts",
   ]) {
@@ -756,7 +756,7 @@ async function rateLimitAcceptance(fixture, cli) {
     "plan apply must update the recognized factory registration");
   const generatedTestPath = path.join(fixture.appRoot, "tests/integration/server-runtime.integration.test.ts");
   const changedTest = fs.readFileSync(generatedTestPath, "utf8");
-  const rateLimitTest = changedTest.match(/\/\/ repoatlas:managed-rate-limit-test:v1\n([\s\S]*?)\n\/\/ repoatlas:managed-rate-limit-test:v1:end/)?.[1];
+  const rateLimitTest = changedTest.match(/\/\/ monoatlas:managed-rate-limit-test:v1\n([\s\S]*?)\n\/\/ monoatlas:managed-rate-limit-test:v1:end/)?.[1];
   assert.ok(rateLimitTest, "plan apply must retain the managed rate-limit integration test");
   assert.match(rateLimitTest, /x-ratelimit-limit.*"3"/,
     "the generated test must assert the updated budget");
@@ -768,7 +768,7 @@ async function rateLimitAcceptance(fixture, cli) {
     "reapplying a completed plan must remain safe");
   assert.equal(reapplied.alreadyApplied, true, "applying the completed plan again must be a no-op");
   record("http-rate-limit-plan-apply", { changedParameter: "max", before: 2, after: 3,
-    updatedOperations: [".repoatlas/config.yaml", `server/${fastify.entry.file}`, "server/tests/integration/server-runtime.integration.test.ts"],
+    updatedOperations: [".monoatlas/config.yaml", `server/${fastify.entry.file}`, "server/tests/integration/server-runtime.integration.test.ts"],
     updatedGeneratedTest: updatedChecks.test, stalePreconditionRejected: true, retryAfterRestore: true, reapplied: true });
 
   buildFixtureArtifacts(fixture);
@@ -1009,7 +1009,7 @@ async function main() {
   const installed = installToolTarballs();
   const architectureApi = await import(pathToFileURL(installed.architectureEntry).href);
   const workspaceApi = await import(pathToFileURL(installed.workspaceEntry).href);
-  const analyzerEntry = installed.consumerRequire.resolve("@repoatlas/analyzer");
+  const analyzerEntry = installed.consumerRequire.resolve("@monoatlas/analyzer");
   const analyzer = await import(pathToFileURL(analyzerEntry).href);
   const yaml = installed.consumerRequire("yaml");
   const seedApi = { ...architectureApi, seedWorkspace: workspaceApi.seedWorkspace };
@@ -1101,7 +1101,7 @@ async function main() {
   const fastifyConfig = autoload.config.applications.api.architecture.fastify;
   assert.equal(fastifyConfig.registration, "autoload");
   assert.ok(fastifyConfig.autoloadEntries.length >= 2);
-  const knipConfig = readJson(path.join(autoload.root, ".repoatlas/knip.json"));
+  const knipConfig = readJson(path.join(autoload.root, ".monoatlas/knip.json"));
   const knipWorkspace = knipConfig.workspaces?.[autoload.design.root];
   assert.ok(knipWorkspace, `Knip must configure workspace ${autoload.design.root}`);
   for (const entry of fastifyConfig.autoloadEntries) assert.ok(knipWorkspace.entry.includes(entry), `Knip must include autoload entry ${entry}`);
@@ -1123,7 +1123,7 @@ async function main() {
   const knipPackage = readJson(path.join(autoload.root, "node_modules/knip/package.json"));
   const knipBin = typeof knipPackage.bin === "string" ? knipPackage.bin : knipPackage.bin.knip;
   const knipScript = path.join(autoload.root, "node_modules/knip", knipBin);
-  const knipResult = run(process.execPath, [knipScript, "--no-progress", "--config", path.join(autoload.root, ".repoatlas/knip.json")], autoload.root, [0, 1]);
+  const knipResult = run(process.execPath, [knipScript, "--no-progress", "--config", path.join(autoload.root, ".monoatlas/knip.json")], autoload.root, [0, 1]);
   assert.match(`${knipResult.stdout}\n${knipResult.stderr}`, /planted-unused\.ts/, "actual Knip output must report the planted unused source file");
   assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/app\/plugins\/health\.ts/, "autoload health entry must remain covered by Knip");
   assert.doesNotMatch(`${knipResult.stdout}\n${knipResult.stderr}`, /src\/modules\/orders\/register-http\.ts/, "autoload module HTTP entry must remain covered by Knip");

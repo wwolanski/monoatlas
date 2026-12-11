@@ -1,6 +1,6 @@
 import { AppWindow, Boxes, Folder, Server, Wrench } from "lucide-react";
 
-import type { PackageContract } from "@repoatlas/analyzer/architecture";
+import type { PackageContract } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 
 

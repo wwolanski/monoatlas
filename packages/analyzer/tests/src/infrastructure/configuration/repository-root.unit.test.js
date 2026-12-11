@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 const roots = [];
 
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-root-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-root-"));
   roots.push(root);
   return root;
 }
@@ -33,16 +33,16 @@ describe("repository root resolution", () => {
 
     expect(resolveRepositoryRoot(nested)).toBe(root);
     expect(ensureCustomRulesScaffold(nested).directory).toBe(
-      path.join(root, ".repoatlas"),
+      path.join(root, ".monoatlas"),
     );
-    expect(fs.existsSync(path.join(nested, ".repoatlas"))).toBe(false);
+    expect(fs.existsSync(path.join(nested, ".monoatlas"))).toBe(false);
   });
 
-  it("uses an existing .repoatlas root outside a Git repository", () => {
+  it("uses an existing .monoatlas root outside a Git repository", () => {
     const root = createRoot();
     const nested = path.join(root, "client");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig()));
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(materializeRepositoryConfig()));
     fs.mkdirSync(nested);
 
     expect(resolveRepositoryRoot(nested)).toBe(root);

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-public-api-rules
+ * @scenario-id monoatlas-analyzer-config-public-api-rules
  * @targets package:analyzer
  * @scenario enables all public API rules only on feature root public APIs
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.

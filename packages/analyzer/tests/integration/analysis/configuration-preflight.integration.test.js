@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-configuration-preflight
+ * @scenario-id monoatlas-analyzer-analysis-configuration-preflight
  * @targets package:analyzer
  * @scenario preserves every resolver issue and returns before checks execute
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -12,22 +12,22 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository } from "@monoatlas/analyzer";
+import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("structured configuration preflight", () => {
   it("preserves every resolver issue and returns before checks execute", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-preflight-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-preflight-"));
     roots.push(root);
     const config = materializeRepositoryConfig();
     delete config.tooling.alias;
     delete config.tooling.ignores;
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     const output = [];
 
     const result = await analyzeRepository({ root, command: "typecheck", write: (message) => output.push(message) });
@@ -41,14 +41,14 @@ describe("structured configuration preflight", () => {
   });
 
   it("rejects a declared extension effect mapping during public analysis preflight", async () => {
-    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-extension-preflight-"));
+    const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-extension-preflight-"));
     roots.push(temporaryRoot);
     const root = path.join(temporaryRoot, "workspace");
     fs.mkdirSync(root);
     seedWorkspace(root, { featureNames: ["orders"] });
     fs.symlinkSync(path.join(process.cwd(), "node_modules"), path.join(root, "node_modules"), "junction");
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), `
-import { defineMessage } from "@repoatlas/analyzer/extension";
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), `
+import { defineMessage } from "@monoatlas/analyzer/extension";
 
 const definition = defineMessage({
   code: "CUSTOM-997",
@@ -62,7 +62,7 @@ const definition = defineMessage({
     architecture: { status: "declared", effects: ["ui-model-input-purity"], reason: "This extension claims a catalog effect." },
     inputs: [{ path: "architecture.decisions.ui-model", role: "activation", description: "Selects model policy." }],
   },
-  executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom-rule" }],
+  executors: [{ provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/custom-rule" }],
 });
 
 export default {

@@ -8,7 +8,7 @@ import {
   createSeedDesign,
   materializeArchitecture,
   normalizeArchitecture,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const reservedNames = ["__proto__", "constructor", "prototype", "repository", "feature-template"];
 

@@ -16,7 +16,7 @@ const pinned = {
   "@vitest/eslint-plugin": "1.6.27",
 };
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r7-plugin-pilot-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-plugin-pilot-"));
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const output = path.resolve("docs/archive/vision/implementation/r7-plugins-candidates.json");
 
@@ -76,7 +76,7 @@ async function lint(ESLint, files, configs) {
 
 try {
   fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({
-    name: "repoatlas-r7-plugin-pilot",
+    name: "monoatlas-r7-plugin-pilot",
     private: true,
     type: "module",
     engines: { node: ">=20.19" },

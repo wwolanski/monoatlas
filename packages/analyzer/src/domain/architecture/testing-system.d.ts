@@ -53,7 +53,7 @@ export interface TestingSuiteDeclaration {
   readonly kind: TestingLevel;
   readonly runner: TestingRunner;
   readonly runnerVersion: string;
-  /** Null for native adapters; exact repoatlas.test-bridge protocol for external runners. */
+  /** Null for native adapters; exact monoatlas.test-bridge protocol for external runners. */
   readonly bridgeVersion: string | null;
   readonly cwd: string;
   readonly config: string | null;
@@ -105,7 +105,7 @@ export interface TestingDeviation {
   readonly expiresAt: string;
 }
 export interface TestingSystemDeclaration {
-  readonly apiVersion: "repoatlas.testing-system/v1";
+  readonly apiVersion: "monoatlas.testing-system/v1";
   readonly convention: "owner-mirror/v1";
   readonly owners: readonly TestingOwnerDeclaration[];
   readonly suites: readonly TestingSuiteDeclaration[];
@@ -195,7 +195,7 @@ export interface TestingRequirementInspection {
   readonly execution: { readonly status: "not-run" };
 }
 export interface TestingSystemProjection {
-  readonly apiVersion: "repoatlas.testing-system-inspection/v1";
+  readonly apiVersion: "monoatlas.testing-system-inspection/v1";
   readonly convention: "owner-mirror/v1";
   readonly owners: readonly {
     readonly owner: TestingOwnerReference;
@@ -222,7 +222,7 @@ export class TestingSystemError extends TypeError { readonly issues: readonly Te
 export const testingSystemConfigSchema: Readonly<Record<string, unknown>>;
 export const testingSystemCatalog: Readonly<{
   readonly version: 1;
-  readonly apiVersion: "repoatlas.testing-system/v1";
+  readonly apiVersion: "monoatlas.testing-system/v1";
   readonly convention: "owner-mirror/v1";
   /** Exact runner versions; node-test entries are minimum versions for each supported Node.js major. */
   readonly runnerVersions: Readonly<Partial<Record<TestingRunner, readonly string[]>>>;

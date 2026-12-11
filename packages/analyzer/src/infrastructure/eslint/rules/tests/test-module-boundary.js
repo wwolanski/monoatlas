@@ -41,7 +41,7 @@ export default {
   },
 
   create(context) {
-    const settings = context.settings?.repoatlas ?? {};
+    const settings = context.settings?.monoatlas ?? {};
     const cwd = context.cwd ?? process.cwd();
     const filename = context.physicalFilename ?? context.filename;
     if (!featuresRootForSettings(settings, cwd)) return {};

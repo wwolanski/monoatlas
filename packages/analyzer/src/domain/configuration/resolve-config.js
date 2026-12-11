@@ -5,9 +5,9 @@ import { ConfigurationContractError } from "#src/domain/configuration/explicit-c
 /** Every repository uses the same explicit owner model; readers never migrate it. */
 export function resolveRepositoryConfig(parsed, directory, { ownerConfigurationVersion } = {}) {
   if (parsed === undefined) throw new ConfigurationContractError([{
-    field: ".repoatlas/config.yaml", code: "missing-configuration",
+    field: ".monoatlas/config.yaml", code: "missing-configuration",
     message: "Repository configuration is missing; no checks have run.",
-    hint: "Run repoatlas init, review the explicit owner declarations, then run check.",
+    hint: "Run matlas init, review the explicit owner declarations, then run check.",
   }]);
   const issues = validateRepositoryModelConfig(parsed);
   if (issues.length) throw new ConfigurationContractError(issues);

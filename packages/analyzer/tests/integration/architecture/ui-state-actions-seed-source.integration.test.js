@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-ui-state-actions-seed-source
+ * @scenario-id monoatlas-analyzer-architecture-ui-state-actions-seed-source
  * @targets package:analyzer
  * @scenario generates named actions in the selected $actions layout for $engine
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -46,7 +46,7 @@ async function loadGeneratedModule(source) {
 }
 
 function materializeAndCheck(project) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-state-actions-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-state-actions-"));
   try {
     for (const entry of project.entries) {
       const filename = path.join(root, entry.path);
@@ -57,7 +57,7 @@ function materializeAndCheck(project) {
       }
     }
     fs.symlinkSync(path.resolve("node_modules"), path.join(root, "node_modules"), "junction");
-    const cli = path.resolve("packages/cli/bin/repoatlas.js");
+    const cli = path.resolve("packages/cli/bin/matlas.js");
     const result = spawnSync(process.execPath, [cli, "check", "--format", "json", "--full"], {
       cwd: root, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
     });

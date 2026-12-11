@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, createSystemSeedDesign, getSeedPresets, getRepositoryModelReference } from "@repoatlas/analyzer/architecture";
-import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { ownerArchitectureSchemas } from "@repoatlas/analyzer/architecture";
-import { validateArchitectureCatalog } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { createReferenceArchitecture, createSeedDesignFromPreset, createServerSeedDesign, createSystemSeedDesign, getSeedPresets, getRepositoryModelReference } from "@monoatlas/analyzer/architecture";
+import { architectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
+import { ownerArchitectureSchemas } from "@monoatlas/analyzer/architecture";
+import { validateArchitectureCatalog } from "@monoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 import { relativeReportPath } from "#cli/presentation/command-output.js";
 import { writeJson } from "#cli/presentation/write-json.js";
@@ -33,7 +33,7 @@ function parseOptions(command, args) {
     }
     if (!["--feature", "--layer", "--blueprint", "--decision", "--feature-decision", "--extension", "--preset",
       ...(command === "seed" ? ["--design", "--seed-preset", "--profile"] : [])].includes(flag)) {
-      throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
+      throw new Error(`Unknown matlas ${command} option: ${args[index]}`);
     }
     const value = inline ?? args[++index];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
@@ -49,7 +49,7 @@ function parseOptions(command, args) {
       if (!/^[^@]+(?:@\d+)?$/.test(value)) throw new Error("--seed-preset requires ID or ID@VERSION, for example warehouse-management@1");
       options.seedPreset = value;
     } else if (flag === "--preset") {
-      if (command !== "seed" && command !== "reference") throw new Error(`Unknown repoatlas ${command} option: ${args[index]}`);
+      if (command !== "seed" && command !== "reference") throw new Error(`Unknown matlas ${command} option: ${args[index]}`);
       const [module, selection, extra] = value.split("=");
       const match = /^([^@=]+)@(\d+)$/.exec(selection ?? "");
       if (!module || !match || extra !== undefined) throw new Error("--preset requires MODULE=PRESET@VERSION, for example --preset backend-integration=standard@1");
@@ -115,7 +115,7 @@ function readDesign(root, filename) {
 
 function currentSeedDesign(root, filename) {
   const design = readDesign(root, filename);
-  if (typeof design?.apiVersion === "string" && design.apiVersion.startsWith("repoatlas.system-seed-design/")) {
+  if (typeof design?.apiVersion === "string" && design.apiVersion.startsWith("monoatlas.system-seed-design/")) {
     const legacyFields = ["http", "persistence", "integrations", "exposeOpenApi"].filter((field) => Object.hasOwn(design, field));
     if (legacyFields.length) {
       throw new TypeError(`Legacy system seed fields are no longer supported: ${legacyFields.join(", ")}. Export the current complete design with owner-scoped application runtime options.`);
@@ -139,7 +139,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
         profileSpecified = true;
         profile = inline ?? forwarded[++index];
         if (!profile || profile.startsWith("--")) throw new Error("--profile requires a supported architecture profile.");
-      } else throw new Error("Usage: repoatlas decisions [--schema [--profile react-client|node-server|package]] [--format json|text]");
+      } else throw new Error("Usage: matlas decisions [--schema [--profile react-client|node-server|package]] [--format json|text]");
     }
     if (!schema && profileSpecified) throw new Error("--profile is only available with --schema.");
     if (schema && !Object.hasOwn(ownerArchitectureSchemas, profile)) {
@@ -148,9 +148,9 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     const profileSchema = ownerArchitectureSchemas[profile] ?? ownerArchitectureSchemas["react-client"];
     const discovery = schema ? {
       $schema: profileSchema.$schema ?? "http://json-schema.org/draft-07/schema#",
-      title: profileSchema.title ?? `RepoAtlas ${profile} owner architecture choices`,
+      title: profileSchema.title ?? `MonoAtlas ${profile} owner architecture choices`,
       ...profileSchema,
-    } : { apiVersion: "repoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
+    } : { apiVersion: "monoatlas.architecture-decisions/v1", ...architectureDecisionCatalog };
     if (schema || format !== "text") writeJson(write, discovery, 2);
     else write(Object.entries(architectureDecisionCatalog.modules)
       .filter(([id, module]) => module.extension || Object.values(architectureDecisionCatalog.decisions).some((decision) => decision.module === id))
@@ -167,7 +167,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
   if (command === "seed") {
     if (options.listPresets) {
       const presets = getSeedPresets();
-      if (format === "json") writeJson(write, { apiVersion: "repoatlas.seed-presets/v1", presets });
+      if (format === "json") writeJson(write, { apiVersion: "monoatlas.seed-presets/v1", presets });
       else write(presets.map((preset) =>
         `${preset.id}@${preset.version} — ${preset.label}\n  ${preset.description}\n  Features: ${preset.featureNames.join(", ")}\n  Examples: ${preset.selection.examples.map(({ id }) => id).join(", ") || "none"}`).join("\n\n"));
       return { ok: true, command, diagnostics: [], errors: [], presets };
@@ -209,11 +209,11 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     if (format === "json") writeJson(write, { command, ...seed });
     else write(`${seed.dryRun ? "Planned" : "Created"} ${seed.architecture.profile} seed in ${path.resolve(root)}\n` +
       seed.entries.map((entry) => `  ${entry.path}${entry.kind === "directory" ? "/" : ""} — ${entry.reason.message}`).join("\n") +
-      (seed.design.apiVersion === "repoatlas.system-seed-design/v3"
+      (seed.design.apiVersion === "monoatlas.system-seed-design/v3"
         ? "\nNext: npm install; npm run build; npm test; npm run dev. Verify: npm run check. Provision selected integrations and run any database migration as explicit deployment tasks. Dependencies are not installed by seed."
-        : seed.design.apiVersion === "repoatlas.server-seed-design/v2"
+        : seed.design.apiVersion === "monoatlas.server-seed-design/v2"
         ? "\nNext: npm install; npm run build; npm test; npm start. Development: npm run dev. Dependencies are not installed by seed."
-        : seed.design.apiVersion === "repoatlas.repository-design/v2"
+        : seed.design.apiVersion === "monoatlas.repository-design/v2"
         ? "\nNext: npm install; npm run build; npm test. Each application has an owner-specific dev script in the root package.json. Dependencies are not installed by seed."
         : "\nNext: npm install; npx playwright install chromium; npm run dev. Verify: npm test; npm run build; npm run check. Dependencies are not installed by seed."));
     return { ok: true, command, diagnostics: [], errors: [], seed };
@@ -224,7 +224,7 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     const reference = getRepositoryModelReference(state.parsed, { ownerConfigurationVersion: state.authored?.architectureVersion });
     if (format === "json") writeJson(write, reference);
     else write([
-      `RepoAtlas repository — ${reference.fingerprint}`,
+      `MonoAtlas repository — ${reference.fingerprint}`,
       ...reference.applications.map((app) => `Application ${app.id}: ${app.profile.id}@${app.profile.version}; workspace ${app.workspaceId}; ${app.root}; ${app.support}\n${app.units.map((unit) => `  ${app.id}/${unit.id}: ${unit.path}`).join("\n")}`),
       ...reference.packages.map((pkg) => `Package ${pkg.id}: ${pkg.name}; workspace ${pkg.workspaceId}; ${pkg.root}; ${pkg.capabilities.join(", ")}`),
       ...reference.unmanaged.map((entry) => `Unmanaged ${entry.workspaceId}: ${entry.root}; ${entry.reason}`),
@@ -233,8 +233,8 @@ export function runArchitectureCommand({ command, root, repositoryRoot, forwarde
     return { ok: true, command, diagnostics: [], errors: [], reference };
   }
   const reference = createReferenceArchitecture(options);
-  if (format === "json") writeJson(write, { apiVersion: `repoatlas.reference/v${reference.version}`, ...reference });
-  else write(`RepoAtlas feature-layered v${reference.version} — frontend reference\n` +
+  if (format === "json") writeJson(write, { apiVersion: `monoatlas.reference/v${reference.version}`, ...reference });
+  else write(`MonoAtlas feature-layered v${reference.version} — frontend reference\n` +
     reference.decisionRecord.filter((entry) => entry.active).map((entry) => `  [${architectureDecisionCatalog.modules[entry.module].label}] ${entry.id}=${entry.value} (${entry.scope}; ${entry.source})\n`).join("") +
     (reference.presetRecord ?? []).map((preset) => `  [${preset.module}] preset ${preset.preset}@${preset.version} (${preset.scope}; ${preset.status})\n` +
       Object.entries(preset.decisions ?? {}).map(([id, value]) => `    ${id}=${value} (preset)\n`).join("") +

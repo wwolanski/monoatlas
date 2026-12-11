@@ -12,12 +12,12 @@ import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 let scratch;
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
 const npm = resolvePackageManager("npm");
-const receiptPath = process.env.REPOATLAS_BETA_RECEIPT;
+const receiptPath = process.env.MONOATLAS_BETA_RECEIPT;
 const inputs = inputEvidence(repository);
 const evidence = {
-  apiVersion: "repoatlas.r11-receipt/v1", pilotApiVersion: "repoatlas.beta-pilot/v1",
+  apiVersion: "monoatlas.r11-receipt/v1", pilotApiVersion: "monoatlas.beta-pilot/v1",
   kind: "installed-consumer", status: "running", offline,
   commit: inputs.commit, inputFingerprint: inputs.inputFingerprint, recordedAt: new Date().toISOString(),
   environment: { os: process.platform, arch: process.arch, runtime: process.version },
@@ -73,7 +73,7 @@ function cliJson(cli, root, args, accepted = [0]) {
 
 function analysis(cli, root, args = []) {
   const result = cliJson(cli, root, ["check", ...args], [0, 1]);
-  assert.equal(result.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(result.apiVersion, "monoatlas.analysis/v2");
   assert.deepEqual(result.errors, [], "a semantic finding must not conceal a provider failure");
   assert.match(result.evidenceFingerprint, /^[a-f0-9]{64}$/);
   assert.ok(result.execution.records.length > 0);
@@ -98,19 +98,19 @@ function packTools() {
   });
   run(npm, ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...(offline ? ["--offline"] : []), ...tarballs], root);
   const require = createRequire(path.join(root, "package.json"));
-  const architecture = require.resolve("@repoatlas/analyzer/architecture");
+  const architecture = require.resolve("@monoatlas/analyzer/architecture");
   assert.ok(fs.realpathSync(architecture).startsWith(fs.realpathSync(root) + path.sep));
-  return { root, tarballs, architecture, configuration: require.resolve("@repoatlas/analyzer/config"), workspace: require.resolve("@repoatlas/analyzer/workspace"),
-    cli: path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js") };
+  return { root, tarballs, architecture, configuration: require.resolve("@monoatlas/analyzer/config"), workspace: require.resolve("@monoatlas/analyzer/workspace"),
+    cli: path.join(root, "node_modules/@monoatlas/cli/bin/matlas.js") };
 }
 
 function configureTarballs(root, tarballs, manager) {
   const manifest = readJson(path.join(root, "package.json"));
   manifest.devDependencies ??= {};
-  for (const [index, name] of ["analyzer", "cli"].entries()) manifest.devDependencies[`@repoatlas/${name}`] = `file:${tarballs[index].split(path.sep).join("/")}`;
+  for (const [index, name] of ["analyzer", "cli"].entries()) manifest.devDependencies[`@monoatlas/${name}`] = `file:${tarballs[index].split(path.sep).join("/")}`;
   jsonFile(root, "package.json", manifest);
   if (manager.id === "pnpm") {
-    write(root, "pnpm-workspace.yaml", `packages:\n  - apps/*\n  - packages/*\nlinkWorkspacePackages: true\npreferWorkspacePackages: true\nallowBuilds:\n  esbuild: true\noverrides:\n  '@repoatlas/analyzer': ${JSON.stringify(manifest.devDependencies["@repoatlas/analyzer"])}\n`);
+    write(root, "pnpm-workspace.yaml", `packages:\n  - apps/*\n  - packages/*\nlinkWorkspacePackages: true\npreferWorkspacePackages: true\nallowBuilds:\n  esbuild: true\noverrides:\n  '@monoatlas/analyzer': ${JSON.stringify(manifest.devDependencies["@monoatlas/analyzer"])}\n`);
   }
 }
 
@@ -172,7 +172,7 @@ async function dailyChanges(api, cli, root) {
   }
   assert.ok(fs.existsSync(path.join(root, "apps/api/src/modules/invoicing")));
   assert.ok(fs.existsSync(path.join(root, "packages/money/package.json")));
-  assert.equal(fs.existsSync(path.join(root, ".repoatlas/changes/active.json")), false);
+  assert.equal(fs.existsSync(path.join(root, ".monoatlas/changes/active.json")), false);
   return results;
 }
 
@@ -195,7 +195,7 @@ async function greenfield(installed, api, workspace, manager) {
   }
   install(manager, root, { clean: true });
   assert.equal(hash(fs.readFileSync(path.join(root, lockfile))), lockHash);
-  const cli = path.join(root, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const cli = path.join(root, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli));
   run(npm, ["run", "build"], root);
   run(npm, ["run", "typecheck"], root);
@@ -214,13 +214,13 @@ async function greenfield(installed, api, workspace, manager) {
     diagnostics: initial.diagnostics, unknown: initial.unknown,
     limit: "Runtime/build success does not turn warnings or static unknown into semantic pass." };
 
-  const configFile = path.join(root, ".repoatlas/config.yaml");
+  const configFile = path.join(root, ".monoatlas/config.yaml");
   const config = fs.readFileSync(configFile);
   fs.renameSync(configFile, `${configFile}.review`);
   try {
     const beforeProposal = snapshot(root);
     const proposal = cliJson(cli, root, ["init", "--proposal"]);
-    assert.equal(proposal.apiVersion, "repoatlas.workspace-adoption-proposal/v1");
+    assert.equal(proposal.apiVersion, "monoatlas.workspace-adoption-proposal/v1");
     assert.equal(proposal.configCandidate, null);
     assert.equal(snapshot(root), beforeProposal);
   } finally { fs.renameSync(`${configFile}.review`, configFile); }
@@ -253,7 +253,7 @@ function mixedWorkspace(installed, sourceConfig, manager) {
   // testing model. Keep each package explicitly unmanaged instead of retaining
   // stale suites whose owners were removed from the graph.
   config.testingSystem = {
-    apiVersion: "repoatlas.testing-system/v1",
+    apiVersion: "monoatlas.testing-system/v1",
     convention: "owner-mirror/v1",
     owners: [],
     suites: [],
@@ -291,7 +291,7 @@ function mixedWorkspace(installed, sourceConfig, manager) {
   config.tooling.tools.typecheck.projects = projects;
   config.tooling.paths.tsconfig = projects[0];
   config.tooling.typescript.lintProject = projects[0];
-  jsonFile(root, ".repoatlas/config.yaml", config);
+  jsonFile(root, ".monoatlas/config.yaml", config);
   configureTarballs(root, installed.tarballs, manager);
   install(manager, root);
   const initial = analysis(installed.cli, root, ["--affected", "packages/unit-0/src/index.js"]);
@@ -315,17 +315,17 @@ function mixedWorkspace(installed, sourceConfig, manager) {
 
 try {
   assertIsolatedTemporaryRoot();
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-beta space-ąż-"));
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-beta space-ąż-"));
   const installed = packTools();
   const configuration = await import(pathToFileURL(installed.configuration).href);
   const exampleRoot = path.join(scratch, "public-config-example");
   jsonFile(exampleRoot, "package.json", { name: "beta-config-example", private: true });
-  fs.mkdirSync(path.join(exampleRoot, ".repoatlas"));
-  fs.copyFileSync(path.join(installed.root, "node_modules/@repoatlas/analyzer/config.example.yaml"), path.join(exampleRoot, ".repoatlas/config.yaml"));
+  fs.mkdirSync(path.join(exampleRoot, ".monoatlas"));
+  fs.copyFileSync(path.join(installed.root, "node_modules/@monoatlas/analyzer/config.example.yaml"), path.join(exampleRoot, ".monoatlas/config.yaml"));
   const example = configuration.loadConfig(exampleRoot);
   assert.equal(example.tooling.paths.features, "client/src/features");
   assert.equal(fs.existsSync(path.join(exampleRoot, example.tooling.paths.features)), false);
-  evidence.publicExample = { status: "passed", consumer: "installed-tarball", file: "config.example.yaml", loader: "@repoatlas/analyzer/config#loadConfig" };
+  evidence.publicExample = { status: "passed", consumer: "installed-tarball", file: "config.example.yaml", loader: "@monoatlas/analyzer/config#loadConfig" };
   const architecture = await import(pathToFileURL(installed.architecture).href);
   const workspace = await import(pathToFileURL(installed.workspace).href);
   evidence.environment.npm = run(npm, ["--version"], installed.root).stdout.trim();
@@ -347,5 +347,5 @@ try {
   evidence.result = evidence.status;
   if (receiptPath) jsonFile(path.dirname(path.resolve(receiptPath)), path.basename(receiptPath), evidence);
   console.log(JSON.stringify(evidence, null, 2));
-  if (evidence.status === "passed" && process.env.REPOATLAS_BETA_KEEP !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  if (evidence.status === "passed" && process.env.MONOATLAS_BETA_KEEP !== "1") fs.rmSync(scratch, { recursive: true, force: true });
 }

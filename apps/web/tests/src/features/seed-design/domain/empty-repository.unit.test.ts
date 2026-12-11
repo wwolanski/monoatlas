@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, readRepositoryDesign, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { createEmptyRepositoryConfig } from "@web/features/seed-design/domain/empty-repository.js";

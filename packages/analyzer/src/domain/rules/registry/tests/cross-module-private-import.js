@@ -11,7 +11,7 @@ export const crossModulePrivateImport = defineMessage({
     "Do not publish the private symbol merely to satisfy this rule. Test through the target module's existing public behavior, or move the white-box test under the module that owns the implementation. If neither is appropriate, stop and request a separate API-design decision; do not change the public API as a lint fix.",
   capability: "tests.boundaries.owned-module-only",
   certainty: "deterministic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["tests", "boundaries", "imports"],
   defaultSeverity: "error",
   configuration: {
@@ -23,7 +23,7 @@ export const crossModulePrivateImport = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/test-module-boundary",
       file: "src/infrastructure/eslint/rules/tests/test-module-boundary.js",

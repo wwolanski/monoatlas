@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { analyzeRepository } from "@monoatlas/analyzer";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { clipAnalysisText, writeAnalysisRows } from "#cli/presentation/analysis-preview.js";
 import { configurationFailure, outputDiagnosticSummary, outputDiagnostics } from "#cli/presentation/diagnostics.js";
@@ -50,23 +50,23 @@ export async function runAnalysisCommand({
   writeOutput,
   signal,
 }) {
-  const configPath = path.join(repositoryRoot, ".repoatlas/config.yaml");
+  const configPath = path.join(repositoryRoot, ".monoatlas/config.yaml");
   let preparationIssue;
   try {
     if (!fs.statSync(configPath).isFile()) {
       preparationIssue = {
-        field: ".repoatlas/config.yaml",
+        field: ".monoatlas/config.yaml",
         message: `Configuration path "${configPath}" must be a regular file.`,
       };
     }
   } catch (error) {
     preparationIssue = {
-      field: ".repoatlas/config.yaml",
+      field: ".monoatlas/config.yaml",
       message: error.code === "ENOENT"
         ? `Configuration file "${configPath}" is missing.`
         : `Configuration file "${configPath}" could not be accessed: ${error.message}`,
       ...(error.code === "ENOENT" ? {
-        hint: `Run \`repoatlas init\` from \`${repositoryRoot}\` to prepare the repository, then rerun \`repoatlas ${command}\`.`,
+        hint: `Run \`matlas init\` from \`${repositoryRoot}\` to prepare the repository, then rerun \`matlas ${command}\`.`,
       } : {}),
     };
   }
@@ -81,7 +81,7 @@ export async function runAnalysisCommand({
   }
 
   if (gitBase && scope.paths.length === 0) {
-    const skipped = { apiVersion: "repoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
+    const skipped = { apiVersion: "monoatlas.analysis-skip/v1", command, status: "not-run", reason: "no-changed-paths",
       baseRevision: gitBase, paths: [], ok: true, diagnostics: [], errors: [] };
     const format = requestedFormat ?? readRepositoryConfig(repositoryRoot).parsed?.tooling?.tools?.output?.format;
     if (format === "json") writeJson(write, skipped);
@@ -158,7 +158,7 @@ export async function runAnalysisCommand({
   const detailLimit = unlimited ? Infinity : 4;
   const records = result.execution.records;
   const unknownExecutionRecords = records.filter((record) => record.status === "unknown").length;
-  write(`RepoAtlas workspace analysis — ${result.status}`);
+  write(`MonoAtlas workspace analysis — ${result.status}`);
   if (showDetails) write(`Repository root: ${result.root}`);
   outputDiagnosticSummary({ diagnostics: result.diagnostics, summary: result.summary, write });
   write(`Analysis errors: ${result.errors.length}.`);

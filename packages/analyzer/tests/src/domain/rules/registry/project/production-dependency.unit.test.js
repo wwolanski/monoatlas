@@ -19,7 +19,7 @@ describe("DEPS-015 productionDependency", () => {
       expect.objectContaining({ path: "workspaceGraph.nodes[].manifest", role: "workspace-manifest" }),
     ]));
     expect(inspection.rule.executors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
+      expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
     ]));
   });
 
@@ -27,7 +27,7 @@ describe("DEPS-015 productionDependency", () => {
     const inspection = inspectRule(lintMessageRegistry, "DEPS-003");
     expect(inspection.rule.executors).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: "knip", integration: "cli", rule: "unlisted" }),
-      expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
+      expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
     ]));
     expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: "workspaceGraph.edges[]", role: "dependency-edge" }),
@@ -38,7 +38,7 @@ describe("DEPS-015 productionDependency", () => {
     const inspection = inspectRule(lintMessageRegistry, "DEPS-005");
     expect(inspection.rule.executors).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: "knip", integration: "cli", rule: "cycles" }),
-      expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" }),
+      expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" }),
     ]));
     expect(inspection.configuration.inputs).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: "workspaceGraph.edges[]", role: "dependency-edge",

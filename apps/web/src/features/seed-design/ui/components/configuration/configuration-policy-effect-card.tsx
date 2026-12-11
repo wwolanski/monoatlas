@@ -3,7 +3,7 @@ import { parameterLabel, policyOriginLabel, policyOriginTitle, readableValue } f
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 
-import type { ResolvedPolicyEffect } from "@repoatlas/analyzer/architecture";
+import type { ResolvedPolicyEffect } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode } from "react";
 
 const CONTRIBUTION_LABELS = { establishment: "Defines policy", parameterization: "Configures policy", target: "Sets scope" };

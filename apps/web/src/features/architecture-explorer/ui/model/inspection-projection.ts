@@ -1,6 +1,6 @@
 import type { PolicyTarget, ProjectionStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.types.js";
 
-import type { ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyProjection } from "@monoatlas/analyzer/architecture";
 
 export const projectionStatuses: Record<ProjectionStatus, { label: string; description: string }> = {
   allowed: { label: "Allowed", description: "The selected activity is permitted by this architecture contract." },

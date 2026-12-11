@@ -1,4 +1,4 @@
-import { comparePolicyEffects, type ArchitectureChangeComparison, type ArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { comparePolicyEffects, type ArchitectureChangeComparison, type ArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { useState } from "react";
 
 import { changeSummary } from "@web/features/contract-changes/ui/model/contract-change-presentation.js";

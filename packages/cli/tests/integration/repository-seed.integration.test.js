@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-repository-seed
+ * @scenario-id monoatlas-cli-repository-seed
  * @targets package:cli
  * @scenario uses one projection for --design dry-run and write, and preserves changed files
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: uses one projection for --design dry-run and write, and preserves changed files
  */
 
@@ -12,16 +12,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign } from "@monoatlas/analyzer/architecture";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 
 function rootDirectory() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-repository-seed-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-repository-seed-"));
   roots.push(root);
   return root;
 }
@@ -54,8 +54,8 @@ describe("repository design seed CLI transport", () => {
     const writeResult = JSON.parse(written.stdout);
     expect(writeResult.dryRun).toBe(false);
     expect(writeResult.projection).toEqual(previewResult.projection);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(
-      previewResult.projection.find((entry) => entry.path === ".repoatlas/config.yaml").content,
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(
+      previewResult.projection.find((entry) => entry.path === ".monoatlas/config.yaml").content,
     );
 
     const changedFile = path.join(root, "apps/storefront/src/app/main.ts");

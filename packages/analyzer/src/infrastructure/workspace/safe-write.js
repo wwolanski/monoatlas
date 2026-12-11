@@ -88,7 +88,7 @@ export function assertSafeWriteTargets(root, relativePaths, options = {}) {
 function temporarySibling(target, role) {
   return path.join(
     path.dirname(target),
-    `.${path.basename(target)}.repoatlas-${process.pid}-${randomUUID()}.${role}`,
+    `.${path.basename(target)}.monoatlas-${process.pid}-${randomUUID()}.${role}`,
   );
 }
 

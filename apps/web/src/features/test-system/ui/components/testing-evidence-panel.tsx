@@ -1,7 +1,7 @@
 
+import { workspaceRoutes } from "@monoatlas/workspace-routes";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, Table } from "@radix-ui/themes";
-import { workspaceRoutes } from "@repoatlas/workspace-routes";
 import { FlaskConical } from "lucide-react";
 import { useRef, useState, type ReactElement } from "react";
 
@@ -116,7 +116,7 @@ export function TestingEvidencePanel(): ReactElement {
     setReport(null);
     setError(null);
     if (file.size > MAX_REPORT_BYTES) {
-      setError("Choose a report smaller than 5 MB. Export a focused report from repoatlas tests and try again.");
+      setError("Choose a report smaller than 5 MB. Export a focused report from matlas tests and try again.");
       return;
     }
     try {
@@ -139,7 +139,7 @@ export function TestingEvidencePanel(): ReactElement {
       <DialogHeading title="Testing report" description="Inspect suite results, coverage gaps and the source of the evidence."
         icon={<FlaskConical />} tone="teal" closeLabel="Close testing report" />
       <div className={styles.dialogBody}>
-        <FileImportField label={report ? "Replace report" : "Choose testing report"} inputLabel="RepoAtlas testing JSON report"
+        <FileImportField label={report ? "Replace report" : "Choose testing report"} inputLabel="MonoAtlas testing JSON report"
           hint="Drop an inspection, discovery, import, operation or gate report · JSON up to 5 MiB" onFile={(file) => { void loadReport(file); }} />
         {filename && <p className={styles.filename} role="status">{reading ? "Reading" : "File:"} {filename}</p>}
         {error && <InlineNotice tone="error">{error}</InlineNotice>}

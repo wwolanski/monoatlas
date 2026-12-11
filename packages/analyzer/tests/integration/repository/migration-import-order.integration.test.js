@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-migration-import-order
+ * @scenario-id monoatlas-analyzer-repository-migration-import-order
  * @targets package:analyzer
  * @scenario preserves the existing alphabetic convention in the planned source, including multiline imports
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.

@@ -9,7 +9,7 @@ import { checkTestingSystem } from "#src/infrastructure/repository/checks/testin
 
 const roots = [];
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-system-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-system-"));
   roots.push(root);
   return root;
 }
@@ -23,7 +23,7 @@ function write(root, filename, source) {
 function config({ include = ["apps/client/tests/**/*.unit.test.ts", "apps/client/tests/**/*.integration.test.ts", "apps/client/tests/**/*.e2e.test.ts"] } = {}) {
   return {
     model: {
-      apiVersion: "repoatlas.repository-model/v1",
+      apiVersion: "monoatlas.repository-model/v1",
       workspaces: { client: { root: "apps/client" } },
       applications: [{ id: "client", workspaceId: "client", root: "apps/client",
         units: [{ id: "orders", path: "apps/client/src/features/orders" }] }],
@@ -31,7 +31,7 @@ function config({ include = ["apps/client/tests/**/*.unit.test.ts", "apps/client
     },
     tooling: { rules: {} },
     testingSystem: {
-      apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+      apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
       owners: [
         { owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null },
         { owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
@@ -156,12 +156,12 @@ describe("checkTestingSystem", () => {
 
     expect(violation).toMatchObject({
       capability: "tests.structure",
-      provider: { id: "repoatlas", rule: "testing-system" },
+      provider: { id: "monoatlas", rule: "testing-system" },
       certainty: "deterministic",
       severity: "warning",
       location: { file: filename },
     });
-    expect(formatDiagnostic(violation)).toContain("certainty: deterministic | provider: repoatlas/testing-system");
+    expect(formatDiagnostic(violation)).toContain("certainty: deterministic | provider: monoatlas/testing-system");
 
     const exceptedConfig = structuredClone(input);
     exceptedConfig.model.applications[0].rules["TEST-026"].exceptions = [filename];
@@ -548,11 +548,11 @@ describe("checkTestingSystem", () => {
 
     expect(violation).toMatchObject({
       ruleId: "VITEST-001", severity: "warning", capability: "tests.quality.vitest-001", certainty: "static-approximation",
-      provider: { id: "repoatlas", rule: `testing-quality/${runner}` },
+      provider: { id: "monoatlas", rule: `testing-quality/${runner}` },
       location: { file: filename, line: 3, column: 3 },
       evidence: { runner, kind: "missing-assertion" },
     });
-    expect(formatDiagnostic(violation)).toContain("certainty: static-approximation | provider: repoatlas/");
+    expect(formatDiagnostic(violation)).toContain("certainty: static-approximation | provider: monoatlas/");
   });
 
   it("keeps generic runner recognition limitations non-blocking while preserving unknown coverage", () => {

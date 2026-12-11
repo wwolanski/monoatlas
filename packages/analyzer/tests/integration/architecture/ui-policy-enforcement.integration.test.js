@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-ui-policy-enforcement
+ * @scenario-id monoatlas-analyzer-architecture-ui-policy-enforcement
  * @targets package:analyzer
  * @scenario enforces positive and negative cases with $engine state, $mode and $model model layout
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -22,7 +22,7 @@ import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook
 import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 import { uiModelExternalEffects, uiModelInputMutation } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { createReferenceArchitecture, resolveArchitecturePath } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -38,7 +38,7 @@ const hook = 'import { local } from "@/shared/react.js"; export function useFilt
 const component = 'import { local } from "@/shared/react.js"; export function Panel() { return local(0); }';
 
 function harness(architecture) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-contract-matrix-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-contract-matrix-"));
   roots.push(root);
   const write = (relative, code) => {
     const filename = path.join(root, relative);
@@ -56,7 +56,7 @@ function harness(architecture) {
   const lint = (relative, code, selected = architecture) => linter.verify(code, [{
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { matrix: { rules: checks } }, rules: Object.fromEntries(Object.keys(checks).map((id) => [`matrix/${id}`, "error"])),
-    settings: { repoatlas: { root, alias: "@", architecture: selected, paths } },
+    settings: { monoatlas: { root, alias: "@", architecture: selected, paths } },
   }], { filename: write(relative, code) }).map(({ ruleId }) => ruleId).sort();
   const evaluate = (ref, id, relative, facts = {}) => {
     const node = resolveArchitecturePath(ref, relative, "file").node ?? ref.nodes.find(({ nodeId }) => nodeId === "feature.ui");

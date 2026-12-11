@@ -10,11 +10,11 @@ import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs"
 
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-state-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-acceptance-"));
 const installer = path.join(scratch, "installer");
 const appRoot = path.join(scratch, "generated-app");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-const localCli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const localCli = path.join(repository, "packages/cli/bin/matlas.js");
 const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
 let passed = false;
 
@@ -59,7 +59,7 @@ function check(directory, cli, projection, { additionalParticipantFiles = [] } =
   });
   if (execution.error) throw execution.error;
   assert.ok(execution.status === 0 || execution.status === 1,
-    `RepoAtlas check exited ${execution.status}\n${execution.stderr}`);
+    `MonoAtlas check exited ${execution.status}\n${execution.stderr}`);
   const result = JSON.parse(execution.stdout);
   assertSeedProviderOutcome(result, { root: directory, projections: [projection], additionalParticipantFiles });
 }
@@ -88,15 +88,15 @@ try {
     return path.join(scratch, packed[0].filename);
   });
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], installer);
 
   const installedModules = path.join(installer, "node_modules");
-  const installedCli = path.join(installedModules, "@repoatlas/cli/bin/repoatlas.js");
+  const installedCli = path.join(installedModules, "@monoatlas/cli/bin/matlas.js");
   const installerRequire = createRequire(path.join(installer, "package.json"));
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject } = await import(pathToFileURL(
-    installerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    installerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const { loadConfig } = await import(pathToFileURL(
-    installerRequire.resolve("@repoatlas/analyzer/config")).href);
+    installerRequire.resolve("@monoatlas/analyzer/config")).href);
   const project = createSeedProject(createInstalledSeedDesign(designOptions));
   const files = Object.fromEntries(project.entries.filter((entry) => entry.kind === "file")
     .map((entry) => [entry.path, entry.content]));
@@ -111,8 +111,8 @@ try {
 
   run(npm, ["run", "build"], appRoot);
   check(appRoot, installedCli, project.entries);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"], appRoot);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"], appRoot);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"], appRoot);
   console.log("PASS the selected UI-state and Query examples build, check, and preserve the generated greeting behavior");
 
   for (const selector of ["colocated", "directory"]) {
@@ -168,7 +168,7 @@ try {
   check(noDemoRoot, installedCli, noDemoProject.entries);
   console.log("PASS native UI state without a business demo builds, checks, passes Knip, and uses the greeting draft consumer");
 
-  const noDemoConfigPath = path.join(noDemoRoot, ".repoatlas/config.yaml");
+  const noDemoConfigPath = path.join(noDemoRoot, ".monoatlas/config.yaml");
   const configBefore = fs.readFileSync(noDemoConfigPath, "utf8");
   const selectorDirectory = "web/client/src/features/orders/ui/state/selectors";
   const preservedPaths = [
@@ -196,7 +196,7 @@ try {
     node.nodeId === "feature.ui-state-selectors.directory.state-selectors")?.path;
   assert.equal(selectorNodePath, selectorDirectory);
   assert.ok(statePlan.operations.some((operation) =>
-    operation.kind === "update-config" && operation.path === ".repoatlas/config.yaml"));
+    operation.kind === "update-config" && operation.path === ".monoatlas/config.yaml"));
   assert.equal(statePlan.operations.some((operation) =>
     operation.kind === "create-directory" && operation.path === selectorDirectory), false,
   "the optional selector boundary should remain absent until source files are added");
@@ -352,7 +352,7 @@ function App(): ReactElement {
   return createElement(StrictMode, null,
     createElement(ApplicationProviders, null,
       createElement("main", null,
-        createElement("h1", null, "Your RepoAtlas project"),
+        createElement("h1", null, "Your MonoAtlas project"),
         createElement("button", { type: "button", "data-testid": "remount-first", onClick: () => setFirstMount((value) => value + 1) }, "Remount first feature"),
         createElement(FeatureInstance, { id: "instance-a", scopeKey: \`orders-first-\${firstMount}\` }),
         createElement(FeatureInstance, { id: "instance-b", scopeKey: "orders-second" }),
@@ -445,10 +445,10 @@ test("native shared UI state is scoped to each mounted feature and composes with
   check(appRoot, installedCli, project.entries, {
     additionalParticipantFiles: ["client/tests/e2e/state-runtime.e2e.test.ts"],
   });
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1", "tests/e2e/state-runtime.e2e.test.ts"], appRoot);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1", "tests/e2e/state-runtime.e2e.test.ts"], appRoot);
   console.log("PASS mounted-instance isolation, shared selection/draft, stable actions, reset/remount, local useState, missing-provider error, and Query interaction");
   passed = true;
 } finally {
-  if (passed && process.env.REPOATLAS_KEEP_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
+  if (passed && process.env.MONOATLAS_KEEP_ACCEPTANCE !== "1") fs.rmSync(scratch, { recursive: true, force: true });
   else console.log(`Acceptance workspace retained at ${scratch}`);
 }

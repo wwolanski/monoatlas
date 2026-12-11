@@ -5,7 +5,7 @@ export interface TestEvidenceFingerprint { readonly algorithm?: "sha256"; readon
 export interface TestEvidenceAttempt { readonly caseId?: string; readonly id?: string; readonly file: string; readonly attempt?: number; readonly status: string; readonly project?: string | null }
 export interface TestEvidenceCase { readonly id: string; readonly file: string; readonly status: string; readonly project?: string | null; readonly attempts?: readonly { readonly status: string }[] }
 export interface TestExecutionEvidence {
-  readonly apiVersion: "repoatlas.test-run/v1";
+  readonly apiVersion: "monoatlas.test-run/v1";
   readonly suiteId: string;
   readonly variantId: string;
   readonly runId: string;

@@ -1,6 +1,6 @@
+import { testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
 import { Cross2Icon, Pencil1Icon, PlusIcon, TrashIcon } from "@radix-ui/react-icons";
 import { Dialog } from "@radix-ui/themes";
-import { testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@repoatlas/analyzer/architecture";
 import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 
 import type { RepositoryEditorActions } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";

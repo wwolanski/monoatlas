@@ -10,8 +10,8 @@ import {
   materializeArchitecture,
   resolveArchitecturePath,
   validateExplicitArchitecture,
-} from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+} from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 
@@ -159,7 +159,7 @@ describe("ports and adapters capability", () => {
     ]));
     const config = explicitFixtureConfig();
     config.applications.client.architecture = architecture;
-    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow();
+    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow();
     expect(() => reference({ extensions: { "explicit-ports": true } })).toThrow(/replace it with ports-and-adapters/i);
     expect(() => reference({ features: { orders: { extensions: { "explicit-ports": true } } } }))
       .toThrow(/replace it with ports-and-adapters/i);
@@ -179,7 +179,7 @@ describe("ports and adapters capability", () => {
     ]));
     const config = explicitFixtureConfig();
     config.applications.client.architecture = architecture;
-    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow();
+    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow();
   });
 
   it.each([false, true])("does not require an adapter, port file or composition for a pure feature (%s)", (enabled) => {
@@ -247,6 +247,6 @@ describe("ports and adapters capability", () => {
   it("leaves architecture explicitly unmanaged when the profile is null", () => {
     const config = explicitFixtureConfig();
     config.applications.client.architecture = null;
-    expect(() => resolveRepositoryConfig(config, "/repoatlas-ports-test")).toThrow(/must explicitly declare its complete feature-layered architecture/);
+    expect(() => resolveRepositoryConfig(config, "/monoatlas-ports-test")).toThrow(/must explicitly declare its complete feature-layered architecture/);
   });
 });

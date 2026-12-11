@@ -7,12 +7,12 @@ describe("TYPE-003 unnecessaryTypeExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(unnecessaryTypeExport, {
       code: "TYPE-003",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "repository-check",
           rule: "type-locality",
           file: "src/infrastructure/repository/type-locality.mjs",

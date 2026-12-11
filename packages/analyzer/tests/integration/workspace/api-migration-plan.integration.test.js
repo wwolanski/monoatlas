@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-api-migration-plan
+ * @scenario-id monoatlas-analyzer-workspace-api-migration-plan
  * @targets package:analyzer
  * @scenario keeps API organization reviewable when a Query integration was selected by the existing seed
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,12 +12,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-api-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-api-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { extensions: { "backend-integration": true } }, ...options });
   return root;

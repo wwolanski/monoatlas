@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-architecture-policy-effects
+ * @scenario-id monoatlas-analyzer-architecture-policy-effects
  * @targets package:analyzer
  * @scenario exposes operational support and catalog option requirements without selecting candidate values
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -15,8 +15,8 @@ import {
   architectureDecisionCatalog as catalog, createReferenceArchitecture,
   getPolicyEffectMetadata, getRuleArchitectureMetadata, validateArchitectureCatalog,
   validatePolicyEffectDefinitions, validatePolicyEffectInstances, validatePolicyEffectRegistry,
-} from "@repoatlas/analyzer/architecture";
-import { inspectRule, lintMessageRegistry, validateRuleConfiguration } from "@repoatlas/analyzer/registry";
+} from "@monoatlas/analyzer/architecture";
+import { inspectRule, lintMessageRegistry, validateRuleConfiguration } from "@monoatlas/analyzer/registry";
 
 const copy = () => structuredClone(catalog);
 const effect = (metadata, owner = "orders", id = "ui-local-state") =>
@@ -28,7 +28,7 @@ const reference = (mode = "components", featureName = "orders") => createReferen
 describe("M1 policy effect metadata contract", () => {
   it("exposes operational support and catalog option requirements without selecting candidate values", () => {
     const metadata = getRuleArchitectureMetadata("STATE-011");
-    expect(metadata.apiVersion).toBe("repoatlas.rule-architecture-metadata/v3");
+    expect(metadata.apiVersion).toBe("monoatlas.rule-architecture-metadata/v3");
     expect(metadata.projection.support).toBe("spatial");
     expect(metadata.effects.every(({ projection }) => projection.support === "spatial" && !projection.reason.includes("scheduled"))).toBe(true);
     const local = metadata.effects[0];
@@ -162,7 +162,7 @@ describe("M1 policy effect metadata contract", () => {
   });
 
   it("states missing support and missing profile explicitly, without permission or passed evidence", () => {
-    expect(getPolicyEffectMetadata()).toEqual({ apiVersion: "repoatlas.policy-effect-metadata/v1", status: "no-profile", effects: [] });
+    expect(getPolicyEffectMetadata()).toEqual({ apiVersion: "monoatlas.policy-effect-metadata/v1", status: "no-profile", effects: [] });
     expect(getRuleArchitectureMetadata("BOUNDARY-001")).toMatchObject({ status: "unmapped", effects: [], reason: expect.any(String) });
     const incomplete = structuredClone(reference());
     incomplete.decisionRecord = incomplete.decisionRecord.filter(({ id }) => id !== "ui-local-state");
@@ -258,8 +258,8 @@ describe("M1 policy effect metadata contract", () => {
         if (/^(node:|eslint|typescript|knip|ajv)/.test(specifier)) throw new Error("Forbidden browser dependency: " + specifier);
         return next(specifier, context);
       } });
-      const api = await import("@repoatlas/analyzer/architecture");
-      const { lintMessageRegistry } = await import("@repoatlas/analyzer/registry");
+      const api = await import("@monoatlas/analyzer/architecture");
+      const { lintMessageRegistry } = await import("@monoatlas/analyzer/registry");
       const data = api.getPolicyEffectMetadata([api.createReferenceArchitecture({ featureName: "orders" })]);
       console.log(JSON.stringify({ data, rule: lintMessageRegistry.architecture["STATE-011"].configuration.architecture }));
     `], { encoding: "utf8", timeout: 10_000 });

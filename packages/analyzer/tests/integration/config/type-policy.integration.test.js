@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-type-policy
+ * @scenario-id monoatlas-analyzer-config-type-policy
  * @targets package:analyzer
  * @scenario enables file-local policy rules for production TypeScript and type-only exports
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.

@@ -16,7 +16,7 @@ const { dependencyRule } = require(path.join(providerRoot, "Rules/Support/Depend
 const { getElementsMatcher } = require(path.join(providerRoot, "Elements/Elements.js"));
 const { ORIGINS_MAP, DEPENDENCY_RELATIONSHIPS_MAP } = require("@boundaries/elements");
 
-export const CONTROLLED_BOUNDARIES_PLUGIN_NAME = "repoatlas-boundaries";
+export const CONTROLLED_BOUNDARIES_PLUGIN_NAME = "monoatlas-boundaries";
 export const CONTROLLED_BOUNDARIES_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies`;
 export const CONTROLLED_BOUNDARIES_WARNING_RULE_NAME = `${CONTROLLED_BOUNDARIES_PLUGIN_NAME}/dependencies-warning`;
 export const BOUNDARIES_RULE_NAME = "boundaries/dependencies";
@@ -47,7 +47,7 @@ function providerRuleMeta(messages) {
   const schema = structuredClone(original.schema);
   for (const optionSchema of schema) {
     const policySchema = optionSchema.properties?.policies?.items;
-    if (policySchema?.properties) policySchema.properties.repoatlasRuleId = { type: "string" };
+    if (policySchema?.properties) policySchema.properties.monoatlasRuleId = { type: "string" };
   }
   return { ...original, schema, messages: { ...original.messages, ...messages } };
 }
@@ -94,7 +94,7 @@ export function createControlledBoundariesRule({
 
       return dependencyRule({
         ruleName: severity === "error" ? CONTROLLED_BOUNDARIES_RULE_NAME : CONTROLLED_BOUNDARIES_WARNING_RULE_NAME,
-        description: "Check architecture dependencies with public RepoAtlas rule IDs",
+        description: "Check architecture dependencies with public MonoAtlas rule IDs",
       }, ({ dependency, node, context: currentContext, settings }) => {
         const checkAllOrigins = optionsForEvaluation.checkAllOrigins ?? false;
         const checkUnknownLocals = optionsForEvaluation.checkUnknownLocals ?? false;

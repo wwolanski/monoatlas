@@ -12,7 +12,7 @@ export function inputEvidence(root) {
     return result.stdout;
   };
   const names = git(["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-    "packages", "apps", "scripts", "tests", ".github", ".repoatlas", "README.md", "package.json", "package-lock.json",
+    "packages", "apps", "scripts", "tests", ".github", ".monoatlas", "README.md", "package.json", "package-lock.json",
     "*.config.js", ".oxlintrc.json", "tsconfig*.json",
     "docs/plans", ":(glob)docs/*.md"]);
   const files = [...new Set(names.split("\0").filter((name) => name &&

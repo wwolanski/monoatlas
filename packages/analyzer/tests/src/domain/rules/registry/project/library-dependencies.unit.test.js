@@ -13,11 +13,11 @@ describe("atomic library dependency registry rules", () => {
   ])("declares %s as a deterministic native check", (name, code, subject) => {
     const rule = libraryDependencyRules[name];
     expectRegistryRule(rule, {
-      code, family: "DEPS", subject, provider: "repoatlas", certainty: "deterministic", defaultSeverity: "error",
+      code, family: "DEPS", subject, provider: "monoatlas", certainty: "deterministic", defaultSeverity: "error",
       executors: [
-        { provider: "repoatlas", integration: "native", rule: "library-dependencies", file: "src/infrastructure/repository/checks/library-dependencies.js" },
-        { provider: "repoatlas", integration: "native", rule: "react-platform", file: "src/infrastructure/repository/checks/react-platform.js" },
-        { provider: "repoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" },
+        { provider: "monoatlas", integration: "native", rule: "library-dependencies", file: "src/infrastructure/repository/checks/library-dependencies.js" },
+        { provider: "monoatlas", integration: "native", rule: "react-platform", file: "src/infrastructure/repository/checks/react-platform.js" },
+        { provider: "monoatlas", integration: "native", rule: "client-test-tooling", file: "src/infrastructure/repository/checks/client-testing.js" },
       ],
     });
   });

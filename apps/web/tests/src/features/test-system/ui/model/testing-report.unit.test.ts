@@ -5,7 +5,7 @@ import { normalizeTestingReport } from "@web/features/test-system/ui/model/testi
 describe("normalizeTestingReport", () => {
   it("projects suite ownership, scope and gaps from an inspection without reporting execution", () => {
     const report = normalizeTestingReport({
-      apiVersion: "repoatlas.testing-inspection/v1",
+      apiVersion: "monoatlas.testing-inspection/v1",
       status: "ready",
       suites: [{ suiteId: "checkout", owner: "application:client", level: "e2e", runner: "playwright",
         expectedLocation: "apps/client/tests/e2e", participants: [{ owner: "application:server", kind: "mock" }],
@@ -24,42 +24,42 @@ describe("normalizeTestingReport", () => {
   });
 
   it("does not label a passed but untrusted or stale report as passed", () => {
-    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-gate/v1", status: "passed", passed: true,
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.test-gate/v1", status: "passed", passed: true,
       freshness: { status: "stale" }, trust: { status: "unverified" }, fingerprint: { sha256: "abc" }, suites: [] });
     expect(report.status).toBe("passed");
     expect(report.passed).toBe(false);
   });
 
   it("keeps a passed claim unverified when its report is supplied as a local upload", () => {
-    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-gate/v1", status: "passed", passed: true,
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.test-gate/v1", status: "passed", passed: true,
       freshness: { status: "fresh" }, trust: { status: "trusted" }, fingerprint: { sha256: "abc" }, suites: [] });
     expect(report.reportedPassed).toBe(true);
     expect(report.passed).toBe(false);
   });
 
   it("rejects raw runner data and unknown projections", () => {
-    expect(() => normalizeTestingReport({ apiVersion: "repoatlas.test-run/v1", status: "passed" })).toThrow("RepoAtlas testing");
+    expect(() => normalizeTestingReport({ apiVersion: "monoatlas.test-run/v1", status: "passed" })).toThrow("MonoAtlas testing");
   });
 
   it("projects discovery paths without turning a successful discovery into test success", () => {
-    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-discovery/v1", status: "discovered",
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.test-discovery/v1", status: "discovered",
       suiteId: "orders-unit", variantId: "node", selectedFiles: ["tests/orders.unit.test.js"], runs: [] });
     expect(report).toMatchObject({ kind: "discovery", status: "discovered", suiteId: "orders-unit", variantId: "node",
       selectedFiles: ["tests/orders.unit.test.js"], passed: false, reportedPassed: false });
   });
 
   it("shows evidence import and failed operation envelopes as unverified, non-passing reports", () => {
-    const imported = normalizeTestingReport({ apiVersion: "repoatlas.test-import/v1", status: "recorded",
-      evidencePath: ".repoatlas/evidence/run.json", exitCode: 0 });
-    const failed = normalizeTestingReport({ apiVersion: "repoatlas.test-operation/v1", command: "tests", operation: "run",
+    const imported = normalizeTestingReport({ apiVersion: "monoatlas.test-import/v1", status: "recorded",
+      evidencePath: ".monoatlas/evidence/run.json", exitCode: 0 });
+    const failed = normalizeTestingReport({ apiVersion: "monoatlas.test-operation/v1", command: "tests", operation: "run",
       status: "configuration-error", ok: false, errors: [{ stage: "configuration", code: "missing-config", message: "Config is incomplete." }] });
-    expect(imported).toMatchObject({ kind: "import", status: "recorded", evidencePath: ".repoatlas/evidence/run.json", passed: false });
+    expect(imported).toMatchObject({ kind: "import", status: "recorded", evidencePath: ".monoatlas/evidence/run.json", passed: false });
     expect(failed).toMatchObject({ kind: "operation", operation: "run", status: "configuration-error", passed: false,
       errors: [{ stage: "configuration", code: "missing-config", message: "Config is incomplete." }] });
   });
 
   it("caps large report projections and marks omitted detail", () => {
-    const report = normalizeTestingReport({ apiVersion: "repoatlas.test-discovery/v1", status: "discovered",
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.test-discovery/v1", status: "discovered",
       selectedFiles: Array.from({ length: 501 }, (_, index) => `tests/${index}.test.js`) });
     expect(report.selectedFiles).toHaveLength(500);
     expect(report.truncated).toBe(true);
@@ -67,7 +67,7 @@ describe("normalizeTestingReport", () => {
   });
 
   it("projects declared system suites from inspection without inventing discovery or requirement counts", () => {
-    const report = normalizeTestingReport({ apiVersion: "repoatlas.testing-inspection/v1", status: "observed",
+    const report = normalizeTestingReport({ apiVersion: "monoatlas.testing-inspection/v1", status: "observed",
       system: { suites: [{ id: "unit", owner: "package:money", kind: "unit", runner: "node-test", cwd: "packages/money",
         files: { include: ["tests/src/**/*.unit.test.js"] }, participants: [] }],
         requirements: [{ id: "MONEY-ROUNDING", owner: "package:money", critical: true }] } });
@@ -80,7 +80,7 @@ describe("normalizeTestingReport", () => {
   it("projects per-variant shard attempts, coverage rows, requirement links and static findings from a gate report", () => {
     const hash = "f".repeat(64);
     const report = normalizeTestingReport({
-      apiVersion: "repoatlas.test-gate/v1",
+      apiVersion: "monoatlas.test-gate/v1",
       status: "insufficient",
       passed: false,
       gateId: "required-tests",
@@ -91,7 +91,7 @@ describe("normalizeTestingReport", () => {
         expectedLocation: "apps/storefront/tests/e2e", fingerprint: hash, reasons: [],
         participants: [{ owner: "application:api", kind: "mock" }] }],
       runs: [
-        { apiVersion: "repoatlas.test-run/v1", runId: "run-a", scope: { suiteId: "browser-e2e", variantId: "chromium", shard: "1/2" },
+        { apiVersion: "monoatlas.test-run/v1", runId: "run-a", scope: { suiteId: "browser-e2e", variantId: "chromium", shard: "1/2" },
           execution: { status: "completed" }, fingerprint: { algorithm: "sha256", value: hash }, inputsUnchanged: true,
           discovery: { level: "dynamic", expectedFiles: ["tests/a.e2e.test.js", "tests/missing.e2e.test.js"],
             selectedFiles: ["tests/a.e2e.test.js"], cases: [{ id: "case-a", file: "tests/a.e2e.test.js" }] },
@@ -101,7 +101,7 @@ describe("normalizeTestingReport", () => {
             { caseId: "case-c", attempt: 1, status: "failed", file: "tests/a.e2e.test.js" },
             { caseId: "case-c", attempt: 2, status: "passed", file: "tests/a.e2e.test.js" },
           ] },
-        { apiVersion: "repoatlas.test-run/v1", runId: "run-b", scope: { suiteId: "browser-e2e", variantId: "chromium", shard: "2/2" },
+        { apiVersion: "monoatlas.test-run/v1", runId: "run-b", scope: { suiteId: "browser-e2e", variantId: "chromium", shard: "2/2" },
           execution: { status: "completed" }, fingerprint: { algorithm: "sha256", value: hash }, inputsUnchanged: true,
           attempts: [{ caseId: "case-d", attempt: 1, status: "passed", file: "tests/a.e2e.test.js" }] },
       ],
@@ -137,7 +137,7 @@ describe("normalizeTestingReport", () => {
   it("uses the selected-file union across shards when reporting undiscovered variant files", () => {
     const hash = "a".repeat(64);
     const reportFor = (secondShardSelected: string[]) => normalizeTestingReport({
-      apiVersion: "repoatlas.test-gate/v1",
+      apiVersion: "monoatlas.test-gate/v1",
       status: "insufficient",
       passed: false,
       suites: [{ suiteId: "orders-unit", variantId: "node", status: "passed", fingerprint: hash, reasons: [] }],

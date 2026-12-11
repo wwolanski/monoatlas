@@ -26,7 +26,7 @@ export const repositoryPath = (root, filename) => path.relative(root, filename).
 function ignoredPath(filename, patterns) {
   let current = filename.replace(/\/$/, "");
   while (current && current !== ".") {
-    const probe = `${current}/__repoatlas_ignore_probe__`;
+    const probe = `${current}/__monoatlas_ignore_probe__`;
     if (patterns.some((pattern) => matchesPathGlob(current, pattern) ||
         matchesPathGlob(probe, pattern))) return true;
     current = path.posix.dirname(current);
@@ -140,7 +140,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
     .filter((workspace) => workspace.manifest === null)
     .map((workspace) => workspace.root === "." ? "package.json" : `${workspace.root}/package.json`));
   const declaredManifests = new Set(["package.json", ...Object.values(config.workspaces).map((workspace) => workspace.manifest)]);
-  const manifests = allFiles.filter((filename) => !auxiliaryManifests.has(filename) && filename !== ".repoatlas/package.json" && filename.endsWith("/package.json") &&
+  const manifests = allFiles.filter((filename) => !auxiliaryManifests.has(filename) && filename !== ".monoatlas/package.json" && filename.endsWith("/package.json") &&
     (declaredManifests.has(filename) || !ignoredPath(filename, config.tooling.ignores)));
   for (const [workspaceId, declaration] of Object.entries(config.workspaces).sort(([a], [b]) => a.localeCompare(b))) {
     const app = model.applications.find((value) => value.owner.workspaceId === workspaceId);
@@ -206,7 +206,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
       }
     }
   }
-  const inventory = { apiVersion: "repoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
+  const inventory = { apiVersion: "monoatlas.workspace-inventory/v1", root, manager, nodes, issues, files: [], excluded: [] };
   const observedModel = { ...model, packages: model.packages.map((pkg) => ({ ...pkg, observedRoles: resolvePackageRoles(pkg, directories) })) };
   const sourceFiles = allFiles.filter((value) => sourcePattern.test(value));
   if (!visiblePath && nodes.some((node) => node.managed && node.toolingEntries?.length)) {

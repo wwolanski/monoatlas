@@ -62,7 +62,7 @@ const descriptions = {
   },
 };
 
-const executor = { provider: "repoatlas", integration: "native", rule: "system-contract", file: "src/composition/workspace-system-analysis.js" };
+const executor = { provider: "monoatlas", integration: "native", rule: "system-contract", file: "src/composition/workspace-system-analysis.js" };
 
 export const systemMessages = Object.fromEntries(systemRuleIds.map((code) => {
   const definition = descriptions[code];

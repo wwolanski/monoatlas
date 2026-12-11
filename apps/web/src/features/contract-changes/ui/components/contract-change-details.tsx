@@ -1,4 +1,4 @@
-import { getArchitecturePolicyInspection } from "@repoatlas/analyzer/architecture";
+import { getArchitecturePolicyInspection } from "@monoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
@@ -7,7 +7,7 @@ import styles from "@web/features/contract-changes/ui/components/contract-change
 import { changedLocations, changedParameters } from "@web/features/contract-changes/ui/model/contract-change-presentation.js";
 import type { ContractHistoryEntry } from "@web/features/contract-changes/ui/model/contract-history.types.js";
 
-import type { ArchitectureOrigin, PolicyEffectComparisonEntry, PolicyEffectLocation, ResolvedPolicyEffect } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureOrigin, PolicyEffectComparisonEntry, PolicyEffectLocation, ResolvedPolicyEffect } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 type ContractEffectChange = Pick<ContractHistoryEntry, "beforeModel" | "afterModel"> & { change: PolicyEffectComparisonEntry };

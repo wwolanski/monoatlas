@@ -2,7 +2,7 @@
  * @scenario-id web-contract-changes
  * @targets application:web
  * @scenario starts with an empty contract change history
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect starts with an empty contract change history
  */
 

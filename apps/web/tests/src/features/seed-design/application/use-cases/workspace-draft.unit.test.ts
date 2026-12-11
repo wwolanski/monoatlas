@@ -38,12 +38,12 @@ describe("workspace draft persistence", () => {
 
   it("keeps corrupted browser data intact until the caller explicitly removes it", () => {
     const storage = memoryStorage();
-    storage.setItem("repoatlas.structure.draft.v1", "{broken");
+    storage.setItem("monoatlas.structure.draft.v1", "{broken");
     const read = readWorkspaceDraft(storage);
 
     expect(read.issue).toBe("invalid");
     expect(read.source).toBe("{broken");
-    expect(storage.getItem("repoatlas.structure.draft.v1")).toBe("{broken");
+    expect(storage.getItem("monoatlas.structure.draft.v1")).toBe("{broken");
   });
 
   it("rejects a project backup whose client document cannot open in the editor", () => {

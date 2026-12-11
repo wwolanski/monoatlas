@@ -24,11 +24,11 @@ function statusFor(type, data) {
 const sourceFile = (value) => typeof value === "string" && /\.(?:c|m)?(?:js|ts|tsx|jsx)$/i.test(value)
   ? path.resolve(value) : null;
 
-export default class RepoAtlasNodeReporter extends Transform {
+export default class MonoAtlasNodeReporter extends Transform {
   constructor() {
     super({ writableObjectMode: true });
-    const reportPath = process.env.REPOATLAS_NODE_REPORT;
-    if (!reportPath) throw new Error("REPOATLAS_NODE_REPORT is required by the RepoAtlas Node test adapter.");
+    const reportPath = process.env.MONOATLAS_NODE_REPORT;
+    if (!reportPath) throw new Error("MONOATLAS_NODE_REPORT is required by the MonoAtlas Node test adapter.");
     const files = new Set();
     const cases = new Map();
     const caseRuntimeIds = new Map();

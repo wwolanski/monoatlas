@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-server-analysis-controls
+ * @scenario-id monoatlas-analyzer-workspace-server-analysis-controls
  * @targets package:analyzer
  * @scenario produces real import and effect facts for each newly split rule
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createServerArchitecture, getDisabledHttpRuntimeOptions, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, getDisabledHttpRuntimeOptions, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
@@ -59,7 +59,7 @@ function run(ruleControls = {}) {
 
 describe("workspace server rule controls", () => {
   beforeAll(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-controls-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-controls-"));
     const raw = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing"] }], packages: [], unmanaged: [] });
     raw.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"], portsAndAdapters: false });
     raw.applications.api.architecture.fastify = {

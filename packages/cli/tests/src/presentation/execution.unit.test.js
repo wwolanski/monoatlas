@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { outputAnalysisExecution, outputExecutionSummary, outputOtherExecutionOutcomes } from "#cli/presentation/execution.js";
 
 function record({ owner = { kind: "package", packageId: "admin-ui", workspaceId: "admin-ui" },
-  executor = { provider: "repoatlas", integration: "native", rule: "workspace-graph" },
+  executor = { provider: "monoatlas", integration: "native", rule: "workspace-graph" },
   ruleId = "API-007", status = "completed", coverage = "observed", description = "Recognized package exports only.",
   projects, error } = {}) {
   return { owner, executor, ruleId, status, scope: { kind: "paths", paths: ["packages/admin-ui/src/index.ts"],
@@ -34,13 +34,13 @@ describe("compact execution presentation", () => {
     const records = [
       ...Array.from({ length: 6 }, () => record()),
       ...["API-007", "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046"].map((ruleId) => record({ ruleId, coverage: "unknown" })),
-      record({ ruleId: "TYPE-001", status: "disabled", coverage: "unknown", executor: { provider: "repoatlas", rule: "type-locality" } }),
+      record({ ruleId: "TYPE-001", status: "disabled", coverage: "unknown", executor: { provider: "monoatlas", rule: "type-locality" } }),
     ];
     const text = render(records).join("\n");
     expect(text).toContain("completed (observed): 6");
     expect(text).toContain("completed (unknown): 4");
     expect(text.match(/Workspace admin-ui:/g)).toHaveLength(1);
-    expect(text.match(/repoatlas\/workspace-graph/g)).toHaveLength(1);
+    expect(text.match(/monoatlas\/workspace-graph/g)).toHaveLength(1);
     expect(text).toContain("4 records; rules: API-007, BOUNDARY-010, BOUNDARY-045, BOUNDARY-046");
     expect(text).toContain("disabled (unknown)");
     expect(text).toContain("TYPE-001");
@@ -118,10 +118,10 @@ describe("compact execution presentation", () => {
 
   it("groups rules sharing an executor even when executor metadata repeats their individual IDs", () => {
     const records = ["DEPS-008", "DEPS-009", "DEPS-010"].map((ruleId) => record({
-      ruleId, coverage: "unknown", executor: { provider: "repoatlas", integration: "native", rule: "library-dependencies", ruleId },
+      ruleId, coverage: "unknown", executor: { provider: "monoatlas", integration: "native", rule: "library-dependencies", ruleId },
     }));
     const text = render(records).join("\n");
-    expect(text.match(/repoatlas\/library-dependencies/g)).toHaveLength(1);
+    expect(text.match(/monoatlas\/library-dependencies/g)).toHaveLength(1);
     expect(text).toContain("3 records; rules: DEPS-008, DEPS-009, DEPS-010");
     expect(text).not.toContain("Scope:");
   });
@@ -145,7 +145,7 @@ describe("complete analysis execution list", () => {
   it("includes clean client, server, package and tool execution, independent of diagnostic findings", () => {
     const records = [
       record({ owner: renderer, executor: { provider: "eslint", integration: "command", rule: "eslint" } }),
-      record({ owner: api, executor: { provider: "repoatlas", integration: "native", rule: "server-architecture" } }),
+      record({ owner: api, executor: { provider: "monoatlas", integration: "native", rule: "server-architecture" } }),
       record(),
       record({ owner: repository, executor: { provider: "knip", integration: "command", rule: "knip" } }),
       record({ owner: api, executor: { provider: "typescript", integration: "command", rule: "tsc", project: "server/tsconfig.json" } }),
@@ -153,7 +153,7 @@ describe("complete analysis execution list", () => {
     const text = progress(records);
     expect(text).toContain("Analysis execution (5 records)");
     for (const name of ["Application renderer", "Application api", "Package admin-ui", "Repository", "eslint/eslint",
-      "repoatlas/server-architecture", "repoatlas/workspace-graph", "knip/knip", "typescript/tsc", "server/tsconfig.json"]) expect(text).toContain(name);
+      "monoatlas/server-architecture", "monoatlas/workspace-graph", "knip/knip", "typescript/tsc", "server/tsconfig.json"]) expect(text).toContain(name);
     expect(text.match(/— completed \(observed\)/g)).toHaveLength(5);
     expect(text).toContain("not that it passed");
   });

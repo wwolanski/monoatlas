@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-contracts-config-example
+ * @scenario-id monoatlas-analyzer-contracts-config-example
  * @targets package:analyzer
  * @scenario loads unchanged through the real configuration reader without requiring example source files
  * @flow Read the declared public contract → inspect or exercise the consumer-facing package boundary → compare its result.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { loadConfig } from "@repoatlas/analyzer/config";
+import { loadConfig } from "@monoatlas/analyzer/config";
 
 const roots = [];
 
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-config-example-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-config-example-"));
   roots.push(root);
   return root;
 }
@@ -29,12 +29,12 @@ function temporaryRoot() {
 describe("public configuration example", () => {
   it("loads unchanged through the real configuration reader without requiring example source files", () => {
     const consumer = temporaryRoot();
-    fs.mkdirSync(path.join(consumer, ".repoatlas"), { recursive: true });
+    fs.mkdirSync(path.join(consumer, ".monoatlas"), { recursive: true });
     fs.writeFileSync(path.join(consumer, "package.json"), JSON.stringify({
       name: "config-example-consumer", private: true, version: "1.0.0",
     }));
 
-    fs.copyFileSync(new URL("../../../config.example.yaml", import.meta.url), path.join(consumer, ".repoatlas", "config.yaml"));
+    fs.copyFileSync(new URL("../../../config.example.yaml", import.meta.url), path.join(consumer, ".monoatlas", "config.yaml"));
     const config = loadConfig(consumer);
     expect(config.root).toBe(consumer);
     expect(config.tooling.paths.features).toBe("client/src/features");

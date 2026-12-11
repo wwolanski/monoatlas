@@ -19,7 +19,7 @@ export const missingExtension = defineMessage({
     "Use the configured emitted extension for the resolved local source file unless the selected TypeScript project enables allowImportingTsExtensions; if the target is an index file, include its index path explicitly. Keep an explicit extension on an unresolved local specifier while correcting its target.",
   capability: "code.imports.explicit-local-module-extension",
   certainty: "deterministic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["imports", "resolution"],
   defaultSeverity: "error",
   configuration: {
@@ -44,7 +44,7 @@ export const missingExtension = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "relative-import-extension/require-extension",
       file: "src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js",

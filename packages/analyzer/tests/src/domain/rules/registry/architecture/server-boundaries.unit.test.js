@@ -10,7 +10,7 @@ describe("independent server boundary requirements", () => {
     expect(result.rule.summary).toBeTruthy();
     expect(result.rule.reason).toBeTruthy();
     expect(result.rule.fix).toBeTruthy();
-    expect(result.rule.executors).toContainEqual(expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "server-architecture" }));
+    expect(result.rule.executors).toContainEqual(expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "server-architecture" }));
     expect(result.configuration.inputs.some(({ role }) => role === "requirement-activation")).toBe(true);
   });
   it("keeps domain and application environment controls independent", () => {

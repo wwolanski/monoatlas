@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-cs2-extension-regressions
+ * @scenario-id monoatlas-analyzer-workspace-cs2-extension-regressions
  * @targets package:analyzer
  * @scenario recognizes only a neutral empty literal without importing candidate code
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock("node:child_process", () => ({ spawn }));
 
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
@@ -27,7 +27,7 @@ import { hasGeneratedNoopExtension } from "../../../src/infrastructure/extension
 const roots = [];
 
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-extension-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cs2-extension-"));
   roots.push(root);
   return root;
 }
@@ -64,12 +64,12 @@ describe("canonical workspace extensions", () => {
     const root = makeRoot();
     const marker = path.join(root, "executed");
     const variants = [
-      `globalThis.__repoatlasSideEffect = true;\n${GENERATED_NOOP_EXTENSION_SOURCE}`,
+      `globalThis.__monoatlasSideEffect = true;\n${GENERATED_NOOP_EXTENSION_SOURCE}`,
       'const rules = {}; Object.defineProperty(rules, "x", { get() { return {}; } }); export default { name: "repository-custom-rules", rules, checks: [] };\n',
       'const rules = { ...{} }; export default { name: "repository-custom-rules", rules, checks: [] };\n',
       'import "./side-effect.js"; export default { name: "repository-custom-rules", rules: {}, checks: [] };\n',
       'export default { name: "repository-custom-rules", rules: { custom: {} }, checks: [] };\n',
-      'export default { name: "repository-custom-rules", rules: {}, checks: [() => { globalThis.__repoatlasSideEffect = true; }] };\n',
+      'export default { name: "repository-custom-rules", rules: {}, checks: [() => { globalThis.__monoatlasSideEffect = true; }] };\n',
     ];
     const historical = `// Keep repository-owned rules and checks here when the repository needs them.
 export default {
@@ -86,17 +86,17 @@ export default {
 };
 `;
 
-    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    write(root, ".monoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
     expect(hasGeneratedNoopExtension(root)).toBe(true);
-    write(root, ".repoatlas/index.js", historical);
+    write(root, ".monoatlas/index.js", historical);
     expect(hasGeneratedNoopExtension(root)).toBe(true);
-    write(root, ".repoatlas/index.js", formatted);
+    write(root, ".monoatlas/index.js", formatted);
     expect(hasGeneratedNoopExtension(root)).toBe(true);
     for (const source of variants) {
-      write(root, ".repoatlas/index.js", source.replaceAll("SIDE_EFFECT_FILE", marker));
+      write(root, ".monoatlas/index.js", source.replaceAll("SIDE_EFFECT_FILE", marker));
       expect(hasGeneratedNoopExtension(root)).toBe(false);
     }
-    expect(globalThis.__repoatlasSideEffect).toBeUndefined();
+    expect(globalThis.__monoatlasSideEffect).toBeUndefined();
   });
 
   it("runs client lint with both the generated extension and repository-owned extension code", async () => {
@@ -110,7 +110,7 @@ export default {
     const application = config.model.applications[0];
     const file = "apps/renderer/src/main.js";
     write(root, file, "export {};\n");
-    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    write(root, ".monoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
     const inventory = { files: [{ path: file, workspaceId: application.workspaceId,
       owner: { ...application.owner, kind: "business-unit" } }] };
     spawn.mockImplementation(mockedLintWorker);
@@ -122,7 +122,7 @@ export default {
     ]));
 
     spawn.mockClear();
-    write(root, ".repoatlas/index.js", 'export default { ...{ name: "repository-custom-rules", rules: {}, checks: [] } };\n');
+    write(root, ".monoatlas/index.js", 'export default { ...{ name: "repository-custom-rules", rules: {}, checks: [] } };\n');
     const rejected = await runWorkspaceClientAnalysis({ root, config, inventory, command: "lint", projects: [] });
     expect(spawn).toHaveBeenCalledOnce();
     expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);
@@ -143,7 +143,7 @@ export default {
     const file = "packages/shared/src/index.js";
     write(root, "packages/shared/package.json", JSON.stringify({ name: "@example/shared", version: "1.0.0", type: "module" }));
     write(root, file, "export {};\n");
-    write(root, ".repoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
+    write(root, ".monoatlas/index.js", GENERATED_NOOP_EXTENSION_SOURCE);
     const inventory = { files: [{ path: file, workspaceId: pkg.workspaceId, owner: pkg.owner }] };
     spawn.mockImplementation(mockedLintWorker);
 
@@ -154,7 +154,7 @@ export default {
     ]));
 
     spawn.mockClear();
-    write(root, ".repoatlas/index.js", 'export default { name: "repository-custom-rules", rules: { check: {} }, checks: [] };\n');
+    write(root, ".monoatlas/index.js", 'export default { name: "repository-custom-rules", rules: { check: {} }, checks: [] };\n');
     const rejected = await runWorkspacePackageAnalysis({ root, config, inventory, command: "lint" });
     expect(spawn).toHaveBeenCalledOnce();
     expect(rejected.execution.some(({ status }) => status === "unsupported" || status === "failed")).toBe(false);

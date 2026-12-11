@@ -2,11 +2,11 @@
  * @scenario-id operations-workspace-local-cli
  * @targets application:web, application:server
  * @scenario runs repository commands through the built local workspace, including a reviewed mutation
- * @flow Built desktop workspace → same-origin local service → canonical RepoAtlas CLI → rendered result and downloaded output.
+ * @flow Built desktop workspace → same-origin local service → canonical MonoAtlas CLI → rendered result and downloaded output.
  * @expect read results persist across navigation and a confirmed mutation changes only its disposable repository
  */
 
-import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositorySeedProject, createServerSeedDesign, createServerSeedProject, type RepositoryDesign } from "@monoatlas/analyzer/architecture";
 import { expect, test } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -114,7 +114,7 @@ test("runs a guided read-only command through the built local workspace", async 
     await page.goto(`${workspace.origin}/operations?command=rules&search=testing&format=json`);
 
     await expect(page.getByRole("main", { name: "Repository operations" })).toBeVisible();
-    await expect(page.getByText("repoatlas rules", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("matlas rules", { exact: false }).first()).toBeVisible();
 
     const search = page.getByLabel("--search", { exact: true });
     await expect(search).toHaveValue("testing");
@@ -122,19 +122,19 @@ test("runs a guided read-only command through the built local workspace", async 
     await expect(format).toHaveValue("json");
 
     await search.fill("TEST-007");
-    const commandPreview = page.getByText("npm exec --no -- repoatlas rules --search TEST-007 --format json", { exact: true });
+    const commandPreview = page.getByText("npm exec --no -- matlas rules --search TEST-007 --format json", { exact: true });
     await expect(commandPreview).toBeVisible();
     await page.getByRole("button", { name: "Run operation", exact: true }).click();
 
     const output = page.getByRole("region", { name: "Operation result" });
-    await expect(output).toContainText('"apiVersion":"repoatlas.rule-discovery/v3"', { timeout: 30_000 });
+    await expect(output).toContainText('"apiVersion":"monoatlas.rule-discovery/v3"', { timeout: 30_000 });
     await expect(output).toContainText('"id":"TEST-007"');
     await expect(output).toContainText("exit 0");
 
     const outputDownload = page.waitForEvent("download");
     await output.getByRole("button", { name: "Download full output", exact: true }).click();
     const downloaded = await outputDownload;
-    expect(downloaded.suggestedFilename()).toMatch(/^repoatlas-rules-.*-stdout\.txt$/u);
+    expect(downloaded.suggestedFilename()).toMatch(/^monoatlas-rules-.*-stdout\.txt$/u);
     expect(await readFile(await downloaded.path(), "utf8")).toContain('"id":"TEST-007"');
 
     await page.getByRole("link", { name: "Structure", exact: true }).click();
@@ -151,9 +151,9 @@ test("runs a guided read-only command through the built local workspace", async 
 
 test("inspects a Fastify route, saves a review plan, and requires confirmation before apply", async ({ page }) => {
   test.setTimeout(120_000);
-  const targetRoot = await mkdtemp(join(tmpdir(), "repoatlas-web-fastify-routes-"));
+  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-web-fastify-routes-"));
   await createFastifyRouteWorkspace(targetRoot);
-  const configurationPath = join(targetRoot, ".repoatlas/config.yaml");
+  const configurationPath = join(targetRoot, ".monoatlas/config.yaml");
   const before = await readFile(configurationPath);
   const workspace = await startWorkspace(targetRoot);
   try {
@@ -162,7 +162,7 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
     await page.getByRole("button", { name: "Run operation", exact: true }).click();
 
     const output = page.getByRole("region", { name: "Operation result" });
-    await expect(output).toContainText('"apiVersion":"repoatlas.fastify-route-inspection/v1"', { timeout: 45_000 });
+    await expect(output).toContainText('"apiVersion":"monoatlas.fastify-route-inspection/v1"', { timeout: 45_000 });
     const candidate = page.getByRole("checkbox", { name: "Select GET /probe", exact: true });
     await expect(candidate).toBeVisible();
     await expect(page.getByText("No declaration exists yet.")).toBeVisible();
@@ -173,15 +173,15 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
 
     const planReview = page.getByRole("alertdialog", { name: "Create a Fastify route review plan" });
     await expect(planReview).toBeVisible();
-    await expect(planReview).toContainText(".repoatlas/fastify-routes-plan.json");
+    await expect(planReview).toContainText(".monoatlas/fastify-routes-plan.json");
     await planReview.getByRole("button", { name: "Create plan", exact: true }).click();
     await expect(output).toContainText('"kind":"configure-fastify-routes"', { timeout: 45_000 });
     await expect(page.getByText("Saved review plan:")).toBeVisible();
     await expect(readFile(configurationPath)).resolves.toEqual(before);
-    await expect(readFile(join(targetRoot, ".repoatlas/fastify-routes-plan.json"), "utf8")).resolves.toContain('"kind": "configure-fastify-routes"');
+    await expect(readFile(join(targetRoot, ".monoatlas/fastify-routes-plan.json"), "utf8")).resolves.toContain('"kind": "configure-fastify-routes"');
 
     await page.getByRole("button", { name: "Open apply operation", exact: true }).click();
-    await expect(page.getByLabel("Argument plan.json", { exact: true })).toHaveValue(".repoatlas/fastify-routes-plan.json");
+    await expect(page.getByLabel("Argument plan.json", { exact: true })).toHaveValue(".monoatlas/fastify-routes-plan.json");
     await page.getByRole("button", { name: "Review and run", exact: true }).click();
     const applyReview = page.getByRole("alertdialog", { name: "Review before running" });
     await expect(applyReview).toBeVisible();
@@ -203,11 +203,11 @@ test("inspects a Fastify route, saves a review plan, and requires confirmation b
 
 test("previews a seed, lets the user cancel review, then writes only after confirmation", async ({ page }) => {
   test.setTimeout(60_000);
-  const targetRoot = await mkdtemp(join(tmpdir(), "repoatlas-web-seed-acceptance-"));
+  const targetRoot = await mkdtemp(join(tmpdir(), "monoatlas-web-seed-acceptance-"));
   const workspace = await startWorkspace(targetRoot);
   try {
     await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
-      key: "repoatlas.structure.draft.v1",
+      key: "monoatlas.structure.draft.v1",
       value: legacyDraft,
     });
     await page.goto(`${workspace.origin}/structure`);
@@ -232,13 +232,13 @@ test("previews a seed, lets the user cancel review, then writes only after confi
     await page.getByRole("button", { name: "Run operation", exact: true }).click();
 
     const output = page.getByRole("region", { name: "Operation result" });
-    await expect(output).toContainText('"sourceVersion":"repoatlas.seed/v2"', { timeout: 30_000 });
+    await expect(output).toContainText('"sourceVersion":"monoatlas.seed/v2"', { timeout: 30_000 });
     await expect(output).toContainText('"pointer":"/dryRun","value":true');
     await expect(output).toContainText("exit 0");
     await expect(readdir(targetRoot)).resolves.toEqual([]);
 
     await page.getByRole("checkbox", { name: /--dry-run/u }).uncheck();
-    await expect(page.getByText(/^npm exec --no -- repoatlas seed /)).not.toContainText("--dry-run");
+    await expect(page.getByText(/^npm exec --no -- matlas seed /)).not.toContainText("--dry-run");
     await page.getByRole("button", { name: "Review and run", exact: true }).click();
     const review = page.getByRole("alertdialog", { name: "Review before running" });
     await expect(review).toBeVisible();
@@ -262,7 +262,7 @@ test("previews a seed, lets the user cancel review, then writes only after confi
     await output.getByRole("button", { name: "Download full output", exact: true }).click();
     const downloaded = await outputDownload;
     const report = JSON.parse(await readFile(await downloaded.path(), "utf8")) as { sourceVersion: string; fields: unknown[] };
-    expect(report.sourceVersion).toBe("repoatlas.seed/v2");
+    expect(report.sourceVersion).toBe("monoatlas.seed/v2");
     expect(report.fields).toContainEqual(expect.objectContaining({ pointer: "/dryRun", value: false }));
   } finally {
     await stopWorkspace(workspace.child);

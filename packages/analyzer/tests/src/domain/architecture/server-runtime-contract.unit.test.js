@@ -4,7 +4,7 @@ import { evaluateServerRuntime } from "#src/domain/architecture/server-runtime-c
 import {
   createServerArchitecture, createServerHttp, createServerSchedule, createServerWorkers, getRepositoryModelReference,
   inspectRepositoryModelPath, validateRepositoryModelConfig,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

@@ -7,7 +7,7 @@ import { seedWorkspace as seed } from "#src/infrastructure/workspace/seed-worksp
 
 export function seedWorkspace(root = process.cwd(), options = {}) {
   return seed(root, options, { createSeedDesign, createSeedProject: (design) =>
-    typeof design?.apiVersion === "string" && design.apiVersion.startsWith("repoatlas.system-seed-design/") ? createSystemSeedProject(design) :
-      typeof design?.apiVersion === "string" && design.apiVersion.startsWith("repoatlas.server-seed-design/") ? createServerSeedProject(design) :
+    typeof design?.apiVersion === "string" && design.apiVersion.startsWith("monoatlas.system-seed-design/") ? createSystemSeedProject(design) :
+      typeof design?.apiVersion === "string" && design.apiVersion.startsWith("monoatlas.server-seed-design/") ? createServerSeedProject(design) :
         isRepositoryDesign(design) ? createRepositorySeedProject(design) : createSeedProject(design) });
 }

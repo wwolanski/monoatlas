@@ -4,7 +4,7 @@ import { TREE_HIGHLIGHT_DURATION_MS } from "@web/features/architecture-explorer/
 import { createTreeFeedback, finishTreeFeedback, updateTreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.js";
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 export function useTreeFeedback(source: readonly ArchitectureReferenceNode[], scope: string, collapsed: ReadonlySet<string>, search: string): TreeFeedback & { acknowledge: (path: string) => void } {
   const [snapshot, setSnapshot] = useState(() => ({ scope, collapsed, search, feedback: createTreeFeedback(source), unreadByScope: new Map<string, ReadonlySet<string>>() }));

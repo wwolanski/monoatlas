@@ -1,5 +1,5 @@
 {
-  "apiVersion": "repoatlas.library-integrations/v1",
+  "apiVersion": "monoatlas.library-integrations/v1",
   "integrations": {
     "tanstack-query": {
       "decision": "server-cache-library",

@@ -183,5 +183,5 @@ export const fastifyMessages = Object.fromEntries(definitions.map(([code, summar
       ...(code === "HTTP-012" ? [{ path: "applications.<id>.architecture.extensions.http.routeCoverage.paths", role: "requirement-activation", description: "Selects source files and directories where reachable, explicitly registered routes require a policy. Automatically exposed HEAD routes are excluded." }] : []),
     ],
   },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
+  executors: [{ provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
 })]));

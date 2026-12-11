@@ -9,7 +9,7 @@ import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-query-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-query-acceptance-"));
 let consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 fs.mkdirSync(consumer);
@@ -25,8 +25,8 @@ function run(executable, args, cwd = consumer, status = 0, timeout = 240_000) {
 }
 
 const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
-const installedCli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+const installedCli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 function command(args, status = 0) {
   return JSON.parse(run(process.execPath, [cli, ...args, "--format", "json", "--full"], consumer, status));
 }
@@ -87,11 +87,11 @@ try {
 
   // Install the packed analyzer and CLI, then resolve dependencies only from this consumer.
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
   cli = installedCli;
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const { createSeedDesign: createInstalledSeedDesign, createSeedProject: createInstalledSeedProject } = await import(pathToFileURL(
-    consumerRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
 
   const queryArchitecture = {
     extensions: { "backend-integration": true, "server-cache": true },
@@ -244,8 +244,8 @@ try {
 
   clean([consumerSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   console.log("PASS installed consumer seeds the orders query flow; dependencies install explicitly; build/tests pass and check has only expected seed placeholder warnings");
 
   const source = walk(path.join(consumer, "client/src/features/orders"));
@@ -345,8 +345,8 @@ try {
   assert.equal(command(["validate-plan", "organize-api.plan.json"]).valid, true);
   assert.equal(command(["apply", "organize-api.plan.json"]).ok, true);
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   clean([organizedProjection]);
   write(forbidden, 'import { useQuery } from "@tanstack/react-query";\nvoid useQuery;\n');
   const uiImportViolation = "client/src/features/orders/ui/components/forbidden-infrastructure.ts";
@@ -404,8 +404,8 @@ try {
   fs.symlinkSync(installedModules, path.join(consumer, "node_modules"), "junction");
   clean([customSeed.projection]);
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   const customSources = walk(path.join(consumer, "web/client/src/features/orders"));
   assert.ok(customSources.some((filename) => /_orders-queries\.example\.ts$/.test(filename)));
   assert.ok(customSources.some((filename) => /_order-list\.example\.tsx$/.test(filename)));
@@ -605,13 +605,13 @@ test("disconnects the app composition scope when its provider unmounts during a 
     ?.getQueryState(["orders", "orders"])?.isInvalidated ?? false)).toBe(false);
 });
 `);
-  const knipConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".repoatlas/knip.json"), "utf8"));
+  const knipConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/knip.json"), "utf8"));
   const clientKnipConfig = knipConfig.workspaces["web/client"];
   clientKnipConfig.entry = [...new Set([...clientKnipConfig.entry, "src/app/query-lifecycle-test.tsx"])];
-  write(".repoatlas/knip.json", `${JSON.stringify(knipConfig, null, 2)}\n`);
+  write(".monoatlas/knip.json", `${JSON.stringify(knipConfig, null, 2)}\n`);
   run(npm, ["run", "build"]);
-  run(npm, ["test", "--workspace", "@repoatlas/client", "--", "--maxWorkers=1"]);
-  run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=1"]);
+  run(npm, ["test", "--workspace", "@monoatlas/client", "--", "--maxWorkers=1"]);
+  run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=1"]);
   console.log("PASS generated React modules preserve delayed event writes across feature unmounts, isolate clients/features, clean up provider scope, and forward cancellation");
 
   const billingQuery = "web/client/src/features/billing/model/forbidden-query.ts";
@@ -626,7 +626,7 @@ test("disconnects the app composition scope when its provider unmounts during a 
   passed = true;
   console.log("TanStack Query consumer acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
     console.log(`Consumer and evidence retained at ${scratch}`);
   } else fs.rmSync(scratch, { recursive: true, force: true });
 }

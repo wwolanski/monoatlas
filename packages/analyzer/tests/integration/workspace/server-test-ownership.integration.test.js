@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-server-test-ownership
+ * @scenario-id monoatlas-analyzer-workspace-server-test-ownership
  * @targets package:analyzer
  * @scenario allows owner tests and reports private adapter imports from foreign and external tests
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createServerArchitecture, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { createServerArchitecture, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
@@ -28,7 +28,7 @@ const owner = (unitId) => ({ kind: "business-unit", applicationId: "api", worksp
 const appOwner = { kind: "application", applicationId: "api", workspaceId: "api" };
 
 function fixture({ testFiles, roots = [], externalPatterns, controls = {} }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-test-owner-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-test-owner-"));
   scratchRoots.push(root);
   const config = repositoryModelConfig({
     apps: [], servers: [{ id: "api", workspaceId: "api", root: serverRoot, units: ["orders", "billing"] }],

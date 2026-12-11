@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-state-binding-selectors
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-state-binding-selectors
  * @targets package:analyzer
  * @scenario accepts a named selector belonging to %s
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-binding-selectors-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-binding-selectors-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 function file(name, code) {
   const target = path.join(root, name);
@@ -45,7 +45,7 @@ function lint(code, { owner = "application-state", layout = "directory", engine 
   return new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.ts"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { state: { rules: accessRules } }, rules: { ...Object.fromEntries(Object.keys(accessRules).map((name) => [`state/${name}`, "error"])) },
-    settings: { repoatlas: { root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture, resolverCacheKey: JSON.stringify(architecture) } },
+    settings: { monoatlas: { root, alias: "@", paths: { source: "src", features: "src/features", packages: null, tests: null }, architecture, resolverCacheKey: JSON.stringify(architecture) } },
   }], { filename }).map((message) => message.messageId ?? message.message);
 }
 

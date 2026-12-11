@@ -8,7 +8,7 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function temporaryRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scratch-isolation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-scratch-isolation-"));
   roots.push(root);
   return root;
 }

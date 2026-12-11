@@ -2,7 +2,7 @@
  * @scenario-id web-global-styles-configuration
  * @targets application:web
  * @scenario exposes repository global styles and single/split organization in the UI
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect exposes repository global styles and single/split organization in the UI
  */
 

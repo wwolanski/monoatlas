@@ -80,7 +80,7 @@ function validatePerformance(result, expectedProjects, profile, mode, sample) {
   assert.equal(result.scope?.full, true, `${profile}/${mode}/${sample} did not analyze the full scope`);
   assert.equal(result.freshness?.status, "current", `${profile}/${mode}/${sample} analysis inputs changed during the check`);
   const performance = result.performance;
-  assert.equal(performance?.apiVersion, "repoatlas.analysis-performance/v1", "Installed CLI performance evidence API is missing.");
+  assert.equal(performance?.apiVersion, "monoatlas.analysis-performance/v1", "Installed CLI performance evidence API is missing.");
   assert.ok(Array.isArray(performance.stages), "performance stages are missing.");
   const stageNames = new Set(performance.stages.map(({ name }) => name));
   const missing = requiredStages.filter((name) => !stageNames.has(name));
@@ -200,22 +200,22 @@ function generateEntries(project, size) {
   const json = (name) => JSON.parse(entries.get(name).content);
   const put = (name, value) => { entries.get(name).content = JSON.stringify(value, null, 2) + "\n"; };
   const baseSources = [...entries.keys()].filter(sourceName).length;
-  const config = json(".repoatlas/config.yaml");
+  const config = json(".monoatlas/config.yaml");
   const extraWorkspaces = size.workspaces - Object.keys(config.workspaces).length;
   const sourceRemainder = size.sourceFiles - baseSources;
   assert.ok(extraWorkspaces > 0 && sourceRemainder >= extraWorkspaces, "Profile is smaller than system seed.");
   const rootManifest = json("package.json");
-  delete rootManifest.devDependencies["@repoatlas/cli"];
+  delete rootManifest.devDependencies["@monoatlas/cli"];
   rootManifest.devDependencies.eslint = JSON.parse(fs.readFileSync(path.join(repo, "node_modules/eslint/package.json"), "utf8")).version;
   rootManifest.devDependencies["@eslint/js"] = JSON.parse(fs.readFileSync(path.join(repo, "node_modules/@eslint/js/package.json"), "utf8")).version;
   put("package.json", rootManifest);
-  const knip = json(".repoatlas/knip.json");
+  const knip = json(".monoatlas/knip.json");
   knip.workspaces["packages/*"] = { entry: ["src/index.ts"], project: ["src/**/*.ts"] };
-  put(".repoatlas/knip.json", knip);
+  put(".monoatlas/knip.json", knip);
   config.tooling.tools.eslint.enabled = true;
   config.tooling.tools.typecheck.enabled = true;
   config.tooling.tools.knip.enabled = true;
-  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  config.tooling.tools.knip.config = ".monoatlas/knip.json";
   config.tooling.typescript.manifest.push("apps/client/tests/**/*.{ts,tsx}", "apps/client/vite.config.ts");
   const syntheticProjects = Array.from({ length: extraWorkspaces }, (_, i) =>
     "packages/perf-" + String(i).padStart(3, "0") + "/tsconfig.json");
@@ -266,7 +266,7 @@ function generateEntries(project, size) {
     generatedSources += moduleCount;
   }
   assert.equal(generatedSources, sourceRemainder, "Source allocation mismatch.");
-  put(".repoatlas/config.yaml", config);
+  put(".monoatlas/config.yaml", config);
   const result = [...entries.values()].sort((a, b) => a.path.localeCompare(b.path));
   assert.equal(result.filter((entry) => entry.kind === "file" && sourceName(entry.path)).length, size.sourceFiles);
   return result;
@@ -284,8 +284,8 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
   for (const entry of entries) if (entry.kind === "file") write(root, entry.path, entry.content);
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const installManifest = structuredClone(manifest);
-  delete installManifest.devDependencies["@repoatlas/analyzer"];
-  delete installManifest.devDependencies["@repoatlas/cli"];
+  delete installManifest.devDependencies["@monoatlas/analyzer"];
+  delete installManifest.devDependencies["@monoatlas/cli"];
   writeJson(root, "package.json", installManifest);
   run(npm, ["install", "--no-audit", "--no-fund"], root, 900000);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
@@ -300,16 +300,16 @@ async function makeCorpus(profile, scratch, toolsRoot, cliPath, architectureEntr
   return {
     root, cliPath,
     sourceFiles: countSourceFiles(root),
-    workspaces: Object.keys(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).workspaces).length,
-    expectedProjects: JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).tooling.tools.typecheck.projects,
+    workspaces: Object.keys(JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).workspaces).length,
+    expectedProjects: JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).tooling.tools.typecheck.projects,
     fingerprint: fingerprintCorpus(root),
     authoredFingerprint, dependencyVersionsFingerprint,
     artifactSha256: Object.fromEntries(["analyzer", "cli"].map((name) => [name, sha256(fs.readFileSync(path.join(toolsRoot, name + ".tgz")))])),
     lockSha256: sha256(fs.readFileSync(path.join(root, "package-lock.json"))),
     corpusInstalledVersions: {
       node: process.version, npm: run(npm, ["--version"], root).trim(),
-      analyzer: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@repoatlas/analyzer/package.json"), "utf8")).version,
-      cli: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+      analyzer: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@monoatlas/analyzer/package.json"), "utf8")).version,
+      cli: JSON.parse(fs.readFileSync(path.join(root, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
       eslint: lock.packages["node_modules/eslint"]?.version ?? null,
       typescript: lock.packages["node_modules/@typescript/native"]?.version ?? null,
       knip: lock.packages["node_modules/knip"]?.version ?? null,
@@ -335,7 +335,7 @@ async function main() {
   assert.ok(time, "R10 performance requires Linux GNU /usr/bin/time.");
   assert.ok(!fs.existsSync(opts.output) || fs.statSync(opts.output).size === 0, "Output path already exists.");
   fs.mkdirSync(path.dirname(opts.output), { recursive: true });
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r10-perf-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r10-perf-"));
   const toolsRoot = path.join(scratch, "tools");
   fs.mkdirSync(toolsRoot);
   writeJson(toolsRoot, "package.json", { private: true, type: "module" });
@@ -347,10 +347,10 @@ async function main() {
   }
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", "analyzer.tgz", "cli.tgz"], toolsRoot, 600000);
   const require = createRequire(path.join(toolsRoot, "package.json"));
-  const cliPath = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const architectureEntry = require.resolve("@repoatlas/analyzer/architecture");
+  const cliPath = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const architectureEntry = require.resolve("@monoatlas/analyzer/architecture");
   const report = {
-    apiVersion: "repoatlas.r10-performance/v1",
+    apiVersion: "monoatlas.r10-performance/v1",
     runStatus: "in-progress",
     reference: {
       platform: process.platform, architecture: process.arch, osRelease: os.release(),
@@ -410,7 +410,7 @@ async function main() {
             "--workers", String(mode.workers), "--memory-budget", String(memoryBudgetMb), "--worker-memory", String(workerMemoryMb), "--timeout", "600000",
             "--analysis-cache", path.join(cache, "syntax")];
           const output = run(time, ["-f", "%e %U %S %M", "-o", timeFile, "--", ...command], corpus.root, 660000, [0, 1],
-            { REPOATLAS_TYPECHECK_CACHE: path.join(cache, "typecheck") });
+            { MONOATLAS_TYPECHECK_CACHE: path.join(cache, "typecheck") });
           assert.equal(fingerprintCorpus(corpus.root), corpus.fingerprint,
             profile + " corpus source changed during " + mode.id + " sample " + sample);
           const result = JSON.parse(output);

@@ -14,7 +14,7 @@ import {
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
 function inspect(context, check) {
-  const configuredSettings = context.settings?.repoatlas;
+  const configuredSettings = context.settings?.monoatlas;
   if (!configuredSettings?.paths?.packages || configuredSettings.packagePolicy?.enabled === false) return {};
   const settings = configuredSettings.resolverContext ? configuredSettings : {
     ...configuredSettings,

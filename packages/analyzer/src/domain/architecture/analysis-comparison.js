@@ -163,7 +163,7 @@ export function compareAnalysisReports(beforeInput, afterInput, { beforeInputRev
   const afterProjection = readAnalysisReviewReport(afterInput, { expectedInputRevision: afterInputRevision });
   if (beforeProjection.validation.status !== "valid" || afterProjection.validation.status !== "valid") {
     return {
-      apiVersion: "repoatlas.analysis-comparison/v1",
+      apiVersion: "monoatlas.analysis-comparison/v1",
       status: "invalid",
       validation: { status: "invalid", before: beforeProjection.validation.issues, after: afterProjection.validation.issues },
       findings: { status: "unknown", introduced: [], resolved: [], unchangedCount: 0, changed: [], uncertain: { introduced: 0, resolved: 0 } },
@@ -233,7 +233,7 @@ export function compareAnalysisReports(beforeInput, afterInput, { beforeInputRev
   limitations.push("Public contract evidence covers declared package entry and declaration resolution facts. It does not describe individual TypeScript exports or signatures.");
   if (!before.execution || !after.execution) limitations.push("Verification comparison requires execution records in both reports.");
   return {
-    apiVersion: "repoatlas.analysis-comparison/v1",
+    apiVersion: "monoatlas.analysis-comparison/v1",
     status: hasChanges ? "changed" : "unchanged",
     validation: { status: "valid", before: [], after: [] },
     findings,

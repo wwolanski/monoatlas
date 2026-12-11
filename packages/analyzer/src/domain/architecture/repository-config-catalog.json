@@ -3,7 +3,7 @@
   "defaults": {
     "applications": null,
     "architecture": null,
-    "paths": { "source": "src", "features": null, "packages": null, "tests": null, "tsconfig": ".repoatlas/tsconfig.json" },
+    "paths": { "source": "src", "features": null, "packages": null, "tests": null, "tsconfig": ".monoatlas/tsconfig.json" },
     "alias": "@",
     "ignores": ["**/coverage/**", "**/dist/**", "**/external_repos/**", "**/_context/**", "**/node_modules/**", "**/playwright-report/**", "**/test-results/**"],
     "typescript": { "manifest": [], "defaultProjectFiles": [], "projects": [], "lintProject": null },
@@ -19,7 +19,7 @@
     "tools": {
       "eslint": { "enabled": true, "maxOldSpaceSizeMb": 1536 },
       "typecheck": { "enabled": false, "projects": [] },
-      "knip": { "enabled": true, "config": ".repoatlas/knip.json", "directory": null, "project": ".repoatlas/tsconfig.json" },
+      "knip": { "enabled": true, "config": ".monoatlas/knip.json", "directory": null, "project": ".monoatlas/tsconfig.json" },
       "output": { "format": "text" }
     },
     "rulePolicy": "registry",

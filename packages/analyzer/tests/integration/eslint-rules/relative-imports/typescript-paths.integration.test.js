@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-relative-imports-typescript-paths
+ * @scenario-id monoatlas-analyzer-eslint-rules-relative-imports-typescript-paths
  * @targets package:analyzer
  * @scenario checks emitted extensions on mapped aliases, including unresolved local imports
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -21,7 +21,7 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-ts-paths-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-ts-paths-"));
   roots.push(root);
   const write = (file, contents) => {
     const filename = path.join(root, file);
@@ -37,7 +37,7 @@ function fixture() {
     architecture: { version: 2, extensions: { "ports-and-adapters": true } } };
   return (code, rule) => new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
-    settings: { repoatlas: settings },
+    settings: { monoatlas: settings },
     plugins: { local: { rules: { "relative-import-extension": relativeImportExtension, ...explicitPortDependencyRules } } },
     rules: { [`local/${rule}`]: "error" },
   }], { filename });
@@ -63,7 +63,7 @@ describe("custom ESLint checks with application TypeScript aliases", () => {
   });
 
   it("checks emitted extensions using the importing owner's TypeScript paths", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-eslint-owner-paths-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-eslint-owner-paths-"));
     roots.push(root);
     const write = (file, contents) => {
       const filename = path.join(root, file);
@@ -85,7 +85,7 @@ describe("custom ESLint checks with application TypeScript aliases", () => {
     const lint = (filename, specifier) => new Linter({ cwd: root }).verify(
       `import "${specifier}";`, [{
         files: ["**/*.ts"], languageOptions: { parser: tseslint.parser },
-        settings: { repoatlas: { root, alias: "@", paths: { source: ".", features: null } } },
+        settings: { monoatlas: { root, alias: "@", paths: { source: ".", features: null } } },
         plugins: { local: { rules: { [rule]: relativeImportExtension } } },
         rules: { [`local/${rule}`]: "error" },
       }], { filename },

@@ -2,7 +2,7 @@ import { buildReferenceTree, filterReferenceTree } from "@web/features/architect
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
 import type { TreeFeedback } from "@web/features/architecture-explorer/ui/model/tree-feedback.types.js";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 export function createTreeFeedback(source: readonly ArchitectureReferenceNode[]): TreeFeedback {
   return { source, entries: source, flashes: new Map(), removed: new Set(), unread: new Set(), revision: 0 };

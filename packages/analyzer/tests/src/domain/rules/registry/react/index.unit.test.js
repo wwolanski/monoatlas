@@ -20,7 +20,7 @@ describe("atomic React hook rules", () => {
     expect(inspection.rule.summary).toMatch(/\S/);
     expect(inspection.rule.reason).toMatch(/\S/);
     expect(inspection.rule.fix).toMatch(/\S/);
-    expect(inspection.rule.executors[0].rule).toMatch(/^repoatlas-react-hooks\//);
+    expect(inspection.rule.executors[0].rule).toMatch(/^monoatlas-react-hooks\//);
     expect(inspection.rule.executors[0].messageIds.some((messageId) => messageId === code || messageId.startsWith(`${code}::`))).toBe(true);
     expect(inspection.configuration.defaults.enabled).toBe(true);
   });

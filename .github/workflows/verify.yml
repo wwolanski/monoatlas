@@ -36,11 +36,11 @@ jobs:
         run: |
           mkdir -p coverage
           status=0
-          npm run --silent check:repoatlas -- --output coverage/repoatlas-check.json || status=$?
+          npm run --silent check:monoatlas -- --output coverage/monoatlas-check.json || status=$?
           node --input-type=module - "$status" <<'NODE'
           import { readFileSync } from "node:fs";
           const exitCode = Number(process.argv[2]);
-          const report = JSON.parse(readFileSync("coverage/repoatlas-check.json", "utf8"));
+          const report = JSON.parse(readFileSync("coverage/monoatlas-check.json", "utf8"));
           console.log(`Policy analysis: ${report.status}, ${report.summary.problems} findings, ${report.errors.length} analysis errors.`);
           for (const { stage, message, hint } of report.errors) {
             console.error([`ERROR ${stage}`, message, hint].filter(Boolean).join("\n"));
@@ -50,7 +50,7 @@ jobs:
             console.log([`${severity.toUpperCase()} ${ruleId}`, path, message].filter(Boolean).join("\n"));
           }
           if (exitCode === 1 && report.status === "unknown" && report.summary.errors === 0 && report.errors.length === 0) {
-            console.log("::warning::RepoAtlas reported unknown policy coverage. See the analysis report in the verification artifacts.");
+            console.log("::warning::MonoAtlas reported unknown policy coverage. See the analysis report in the verification artifacts.");
           } else {
             process.exitCode = exitCode;
           }
@@ -83,18 +83,18 @@ jobs:
         with:
           name: verification-reports
           path: |
-            coverage/repoatlas-check.json
+            coverage/monoatlas-check.json
             coverage/analyzer/
       - name: Package verified outputs
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         run: |
           mkdir -p "$RUNNER_TEMP/delivery"
-          npm pack --workspace @repoatlas/analyzer --workspace @repoatlas/cli --pack-destination "$RUNNER_TEMP/delivery"
-          tar -czf "$RUNNER_TEMP/delivery/repoatlas-web.tar.gz" -C dist/web .
+          npm pack --workspace @monoatlas/analyzer --workspace @monoatlas/cli --pack-destination "$RUNNER_TEMP/delivery"
+          tar -czf "$RUNNER_TEMP/delivery/monoatlas-web.tar.gz" -C dist/web .
       - name: Deliver build artifacts
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: repoatlas-${{ github.sha }}
+          name: monoatlas-${{ github.sha }}
           path: ${{ runner.temp }}/delivery/
           if-no-files-found: error

@@ -1,7 +1,7 @@
 import styles from "@web/features/operations/ui/components/operations-page.module.css";
 import { ownerSummary, responseSummary } from "@web/features/operations/ui/model/fastify-route-review.model.js";
 
-import type { BrowserFastifyRouteInspection } from "@repoatlas/cli/operations";
+import type { BrowserFastifyRouteInspection } from "@monoatlas/cli/operations";
 import type { ReactElement } from "react";
 
 function ContractSummary({ title, contract }: { title: string; contract: BrowserFastifyRouteInspection["routes"][number]["proposal"] }): ReactElement {

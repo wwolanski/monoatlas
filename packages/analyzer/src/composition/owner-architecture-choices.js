@@ -4,7 +4,7 @@ import { authoredConfigurationPath, authoredHttpArchitecture, hasAuthoredArchite
   packageDecisionKeys, packageExtensionKeys, serverExtensionKeys } from "#src/domain/architecture/owner-architecture-config.js";
 
 function projection(owner, choices) {
-  return { apiVersion: "repoatlas.owner-architecture-choices/v1", owner, choices };
+  return { apiVersion: "monoatlas.owner-architecture-choices/v1", owner, choices };
 }
 
 function valueAt(source, keys) {

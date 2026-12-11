@@ -1,7 +1,7 @@
+import { explainArchitectureControl, getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, getRepositoryDesignCoverage, type RepositoryModelConfig, type RepositoryModelInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Tabs } from "@radix-ui/themes";
-import { explainArchitectureControl, getArchitectureOptions, getArchitecturePolicyInspection, getControlCoverage, getNodeInspection, getRepositoryDesignCoverage, type RepositoryModelConfig, type RepositoryModelInspection, type ArchitecturePolicyModel, type ArchitectureDecisionRecord, type ArchitectureFlow, type ArchitectureOptions, type ArchitecturePolicyBinding, type ArchitectureReferenceNode, type DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
 import { useState, type ReactElement, type ReactNode } from "react";
 
 

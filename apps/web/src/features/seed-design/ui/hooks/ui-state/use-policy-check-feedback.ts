@@ -4,7 +4,7 @@ import { CHANGE_HIGHLIGHT_DURATION_MS } from "@web/shared/ui/change-highlight.js
 
 import type { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 
-import type { SeedProject } from "@repoatlas/analyzer/architecture";
+import type { SeedProject } from "@monoatlas/analyzer/architecture";
 
 /** Keep feedback alive across detail-tab switches, with one timer per applied edit. */
 export function usePolicyCheckFeedback(project: SeedProject, rows: ReturnType<typeof policyCheckRows>): ReadonlyMap<string, number> {

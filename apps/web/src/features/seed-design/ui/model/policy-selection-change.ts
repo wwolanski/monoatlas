@@ -1,8 +1,8 @@
-import { comparePolicyEffects, compareRuleApplications, materializeArchitecture, previewArchitectureDecision, projectOwnerArchitecture, resolveArchitecturePolicyModel, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { comparePolicyEffects, compareRuleApplications, materializeArchitecture, previewArchitectureDecision, projectOwnerArchitecture, resolveArchitecturePolicyModel, resolveRuleApplications } from "@monoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 
-import type { ArchitectureDecisionPreview, ArchitectureInput, ResolvedPolicyEffect, RuleApplication, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionPreview, ArchitectureInput, ResolvedPolicyEffect, RuleApplication, SeedProject } from "@monoatlas/analyzer/architecture";
 
 interface PolicySelectionChange {
   applications: readonly RuleApplication[];

@@ -35,7 +35,7 @@ function allowedTypeScriptExtension(context, specifier, target) {
   if (!TYPESCRIPT_SOURCE_EXTENSIONS.has(extension) ||
       path.extname(target).toLowerCase() !== extension) return false;
   const services = context.sourceCode?.parserServices ?? context.parserServices;
-  const compilerOptions = services?.program?.getCompilerOptions?.() ?? context.repoatlasCompilerOptions;
+  const compilerOptions = services?.program?.getCompilerOptions?.() ?? context.monoatlasCompilerOptions;
   return compilerOptions?.allowImportingTsExtensions === true;
 }
 
@@ -74,7 +74,7 @@ export default {
       ...DEFAULT_EXTENSION_MAP,
       ...(options.extensionMap ?? {}),
     };
-    const settings = context.settings?.repoatlas ?? {};
+    const settings = context.settings?.monoatlas ?? {};
     const filename = context.physicalFilename ?? context.filename;
     const cwd = context.cwd ?? process.cwd();
 

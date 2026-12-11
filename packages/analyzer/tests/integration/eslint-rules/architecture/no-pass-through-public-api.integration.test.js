@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-no-pass-through-public-api
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-no-pass-through-public-api
  * @targets package:analyzer
  * @scenario observes a changed target in a later lint run
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -65,7 +65,7 @@ describe("no-pass-through-public-api resolver cache lifetime", () => {
         plugins: { local: { rules: { "no-pass-through-public-api": rule } } },
         rules: { "local/no-pass-through-public-api": "error" },
         settings: {
-          repoatlas: {
+          monoatlas: {
             root,
             paths: { source: "src", features: "src/features" },
             resolverContext: createResolverContext(),

@@ -11,17 +11,17 @@ import { nativeTypeScriptDevDependencies } from "./fixtures/typescript.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cs2-remediation-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cs2-remediation-"));
 const consumer = path.join(scratch, "consumer");
 const npm = resolvePackageManager("npm");
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
-const timeoutMs = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
-const keepOnFailure = process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const timeoutMs = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 240_000);
+const keepOnFailure = process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
 const outputArgument = process.argv.indexOf("--output");
 const outputValue = outputArgument < 0 ? null : process.argv[outputArgument + 1];
 const output = outputValue ? path.resolve(outputValue) : null;
 const evidence = {
-  apiVersion: "repoatlas.cs2-consumer-remediation/v1",
+  apiVersion: "monoatlas.cs2-consumer-remediation/v1",
   startedAt: new Date().toISOString(),
   node: process.version,
   offline,
@@ -34,7 +34,7 @@ function assertSupportedNode() {
   const [major] = parseVersion(process.versions.node);
   assert.ok(major === 24 && isAtLeast(process.versions.node, "24.22.1") ||
     major === 26 && isAtLeast(process.versions.node, "26.12.1"),
-    `RepoAtlas acceptance requires Node >=24.22.1 <25 || >=26.12.1 <27; found ${process.version}`);
+    `MonoAtlas acceptance requires Node >=24.22.1 <25 || >=26.12.1 <27; found ${process.version}`);
 }
 
 function run(command, args, cwd, acceptedStatuses = [0]) {
@@ -158,7 +158,7 @@ function installPackedConsumer() {
     `analyzer's minimum @boundaries/elements version must be patched: ${elementsRange}`);
   evidence.manifestConstraints = { "eslint-plugin-boundaries": pluginRange, "@boundaries/elements": elementsRange };
   writeJson(consumer, "package.json", {
-    name: "repoatlas-cs2-remediation-consumer", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-cs2-remediation-consumer", version: "1.0.0", private: true, type: "module",
     devDependencies: nativeTypeScriptDevDependencies,
   });
   const analyzer = pack(path.join(repository, "packages/analyzer"), "analyzer");
@@ -184,16 +184,16 @@ function installPackedConsumer() {
     "packed consumer dependency proof must not rely on a root npm override");
   evidence.patchedDependencyTree = checkedDependencies;
 
-  const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const analyzerManifest = path.join(consumer, "node_modules/@repoatlas/analyzer/package.json");
+  const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const analyzerManifest = path.join(consumer, "node_modules/@monoatlas/analyzer/package.json");
   assert.ok(fs.existsSync(cli), "CLI must resolve from its installed tarball");
   assert.ok(fs.existsSync(analyzerManifest), "analyzer must resolve from its installed tarball");
   const help = run(process.execPath, [cli, "--help"], consumer);
-  assert.match(help.stdout, /repoatlas|Usage|Commands/i, "installed CLI must start and show global help");
+  assert.match(help.stdout, /monoatlas|Usage|Commands/i, "installed CLI must start and show global help");
   evidence.cliHelp = "passed";
   evidence.versions = {
     analyzer: JSON.parse(fs.readFileSync(analyzerManifest, "utf8")).version,
-    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
   };
   return cli;
 }
@@ -222,12 +222,12 @@ function writeWorkspace({ config, control } = {}) {
   const effective = config ?? configForConsumer();
   if (control) effective.tooling.rules[control.ruleId] = control.value;
   writeJson(consumer, "package.json", {
-    name: "repoatlas-cs2-remediation-consumer", version: "1.0.0", private: true,
+    name: "monoatlas-cs2-remediation-consumer", version: "1.0.0", private: true,
     workspaces: ["apps/*"],
     devDependencies: nativeTypeScriptDevDependencies,
     dependencies: {
-      "@repoatlas/analyzer": evidence.versions.analyzer,
-      "@repoatlas/cli": evidence.versions.cli,
+      "@monoatlas/analyzer": evidence.versions.analyzer,
+      "@monoatlas/cli": evidence.versions.cli,
     },
   });
   writeJson(consumer, "apps/client/package.json", {
@@ -238,9 +238,9 @@ function writeWorkspace({ config, control } = {}) {
       "@fixture/no-metadata": "1.2.3",
     },
   });
-  writeJson(consumer, ".repoatlas/config.yaml", effective);
-  writeJson(consumer, ".repoatlas/tsconfig.json", { files: ["./fixture.ts"] });
-  write(consumer, ".repoatlas/fixture.ts", "export {}\n");
+  writeJson(consumer, ".monoatlas/config.yaml", effective);
+  writeJson(consumer, ".monoatlas/tsconfig.json", { files: ["./fixture.ts"] });
+  write(consumer, ".monoatlas/fixture.ts", "export {}\n");
   for (const [filename, specifier] of [
     ["valid.js", "@fixture/lib"],
     ["node-only.js", "@fixture/lib/node"],
@@ -261,7 +261,7 @@ function check(cli) {
   } catch (error) {
     throw new Error(`Installed CLI check did not emit JSON:\n${result.stdout}\n${result.stderr}`, { cause: error });
   }
-  assert.equal(report.apiVersion, "repoatlas.analysis/v2");
+  assert.equal(report.apiVersion, "monoatlas.analysis/v2");
   assert.deepEqual(report.errors, [], `consumer check should have no execution errors: ${JSON.stringify(report.errors)}`);
   assert.ok(report.graph && Array.isArray(report.graph.edges), "public CLI report must expose installed-consumer dependency edges");
   assert.ok(Array.isArray(report.graph.unknown), "public CLI graph must preserve unknown external-package evidence");
@@ -295,8 +295,8 @@ function verifyUpstreamEslintFindings(cli) {
   config.tooling.typescript.projects = [];
   config.tooling.tools.typecheck.projects = [];
   writeJson(root, "package.json", { name: "eslint-evidence-probe", version: "1.0.0", private: true, type: "module" });
-  writeJson(root, ".repoatlas/config.yaml", config);
-  writeJson(root, ".repoatlas/tsconfig.json", { compilerOptions: { allowJs: true }, include: ["../src/*.js"] });
+  writeJson(root, ".monoatlas/config.yaml", config);
+  writeJson(root, ".monoatlas/tsconfig.json", { compilerOptions: { allowJs: true }, include: ["../src/*.js"] });
   write(root, "src/sanitizer.js", String.raw`export const pattern = /\x00/;
 export const escape = /\:/;
 export function callback({}) {}
@@ -399,7 +399,7 @@ function saveEvidence() {
   if (output) {
     const relative = path.relative(repository, output);
     assert.ok(path.isAbsolute(relative) || relative.startsWith(`..${path.sep}`),
-      "--output must write outside the RepoAtlas checkout");
+      "--output must write outside the MonoAtlas checkout");
     fs.mkdirSync(path.dirname(output), { recursive: true });
     fs.writeFileSync(output, `${JSON.stringify(evidence, null, 2)}\n`);
   }

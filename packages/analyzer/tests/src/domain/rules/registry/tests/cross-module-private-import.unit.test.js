@@ -9,24 +9,24 @@ describe("TEST-001 crossModulePrivateImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(crossModulePrivateImport, {
       code: "TEST-001",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/test-module-boundary",
           file: "src/infrastructure/eslint/rules/tests/test-module-boundary.js",
         },
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "testing-system",
           file: "src/infrastructure/repository/checks/testing-system.js",
         },
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "server-architecture",
           file: "src/composition/workspace-server-analysis.js",

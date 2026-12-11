@@ -13,7 +13,7 @@ const definitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ d
 function executionRecord(application, status, paths, description, error) {
   return {
     ...createExecutionRecord({
-      executor: { provider: "repoatlas", integration: "native", rule: "system-contract" },
+      executor: { provider: "monoatlas", integration: "native", rule: "system-contract" },
       ruleId: application.ruleId,
       status,
       scope: { kind: "paths", paths, coverage: ["passed", "violations"].includes(status) ? "observed" : "unknown", description },
@@ -38,7 +38,7 @@ function diagnosticFor(finding, application) {
   return createDiagnostic({
     ruleId: finding.ruleId,
     capability: definition.capability,
-    provider: { id: "repoatlas", rule: "system-contract", version: "2" },
+    provider: { id: "monoatlas", rule: "system-contract", version: "2" },
     severity: application.controls.severity ?? definition.defaultSeverity ?? "error",
     certainty: finding.certainty ?? definition.certainty,
     ...(location ? { location } : {}),
@@ -62,7 +62,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
   const execution = [];
   const limitations = [];
   if (!model?.system) {
-    return { apiVersion: "repoatlas.system-analysis/v1", status: "not-applicable", diagnostics, errors, unknown, execution, limitations, ruleApplications: applications, observedPaths: [] };
+    return { apiVersion: "monoatlas.system-analysis/v1", status: "not-applicable", diagnostics, errors, unknown, execution, limitations, ruleApplications: applications, observedPaths: [] };
   }
 
   const eligiblePathsFor = (application) => (application.target.paths ?? []).filter((filename) => !isRuleExcepted(
@@ -150,7 +150,7 @@ export function runWorkspaceSystemAnalysis({ root, config, inventory, command = 
   }
 
   return {
-    apiVersion: "repoatlas.system-analysis/v1",
+    apiVersion: "monoatlas.system-analysis/v1",
     status: errors.length ? "error" : selected ? unknown.length ? "unknown" : diagnostics.length ? "violations" : "passed" : "not-run",
     diagnostics, errors, unknown, execution, limitations,
     ruleApplications: applications.map((application) => ({ ...application, execution: { status: executionStates.get(application.id) ?? "not-run" } })),

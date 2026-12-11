@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-migration-executor
+ * @scenario-id monoatlas-analyzer-workspace-migration-executor
  * @targets package:analyzer
  * @scenario reanalyzes imports and observes their new targets after apply in the same process
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -17,15 +17,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository, applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const api = "client/src/features/orders/infrastructure/api";
 const appScope = { kind: "application", applicationId: "client" };
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-migration-executor-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-migration-executor-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, architecture: { extensions: { "backend-integration": true } } });
   linkWorkspaceNodeModules(root);
@@ -49,7 +49,7 @@ function planFor(root, importer = `${api}/client.ts`) {
 async function interruptDuringSourceBackup(root, plan, source, point) {
   const entry = fileURLToPath(new URL("../../../src/public/index.js", import.meta.url));
   const sourcePath = path.join(root, source);
-  const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${plan.operations.filter((op) => op.kind === "create-directory").length + plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length}.stage`);
+  const backup = path.join(root, `.monoatlas/changes/${plan.id.slice(7)}-${plan.operations.filter((op) => op.kind === "create-directory").length + plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length}.stage`);
   const script = `import fs from 'node:fs'; const original = fs.unlinkSync; fs.unlinkSync = (target) => { if (target === ${JSON.stringify(sourcePath)} && ${JSON.stringify(point)} === 'after-link' && fs.existsSync(${JSON.stringify(backup)})) process.exit(71); const result = original(target); if (target === ${JSON.stringify(sourcePath)} && ${JSON.stringify(point)} === 'after-unlink') process.exit(71); return result; }; const api = await import(${JSON.stringify(entry)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.end(script);
@@ -80,7 +80,7 @@ async function interruptDuringFinalization(root, plan) {
   const directories = plan.operations.filter((op) => op.kind === "create-directory").length;
   const writes = plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length;
   const removeIndex = directories + writes;
-  const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${removeIndex}.stage`);
+  const backup = path.join(root, `.monoatlas/changes/${plan.id.slice(7)}-${removeIndex}.stage`);
   const script = `import fs from 'node:fs'; const original = fs.unlinkSync; fs.unlinkSync = (target) => { if (target === ${JSON.stringify(backup)}) process.exit(71); return original(target); }; const api = await import(${JSON.stringify(entry)}); await api.applyRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)} });`;
   const child = spawn(globalThis.process.execPath, ["--input-type=module"], { stdio: ["pipe", "pipe", "pipe"] });
   child.stdin.end(script);
@@ -169,7 +169,7 @@ describe("applying reviewed API moves", () => {
     const plan = planFor(root);
     const directories = plan.operations.filter((op) => op.kind === "create-directory").length;
     const writes = plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length;
-    const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${directories + writes}.stage`);
+    const backup = path.join(root, `.monoatlas/changes/${plan.id.slice(7)}-${directories + writes}.stage`);
     fs.mkdirSync(path.dirname(backup), { recursive: true });
     fs.writeFileSync(backup, "user-owned collision\n");
 
@@ -200,7 +200,7 @@ describe("applying reviewed API moves", () => {
     expect(fs.readFileSync(sourcePath, "utf8")).toBe("export const fetchData = (): number => 42;\n");
     expect(fs.existsSync(path.join(root, `${api}/read/fetch.ts`))).toBe(false);
     expect(fs.readFileSync(path.join(root, `${api}/client.ts`), "utf8")).toContain("/api/fetch.js");
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
   it("rechecks an applied migration without rewriting outputs and cleans its source backup on success", async () => {
@@ -209,22 +209,22 @@ describe("applying reviewed API moves", () => {
     const destination = `${api}/read/fetch.ts`;
     const importer = `${api}/client.ts`;
     const plan = planFor(root);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'export default { name: "safe-extension" };\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'export default { name: "safe-extension" };\n');
 
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", verification: { status: "passed" } });
     expect(fs.existsSync(path.join(root, source))).toBe(false);
     const directories = plan.operations.filter((op) => op.kind === "create-directory").length;
     const writes = plan.operations.filter((op) => ["create-file", "update-file", "move-file"].includes(op.kind)).length;
-    const backup = path.join(root, `.repoatlas/changes/${plan.id.slice(7)}-${directories + writes}.stage`);
+    const backup = path.join(root, `.monoatlas/changes/${plan.id.slice(7)}-${directories + writes}.stage`);
     expect(fs.existsSync(backup)).toBe(false);
-    const outputInodes = [destination, importer, ".repoatlas/config.yaml"].map((relative) => {
+    const outputInodes = [destination, importer, ".monoatlas/config.yaml"].map((relative) => {
       const stat = fs.statSync(path.join(root, relative));
       return { dev: stat.dev, ino: stat.ino };
     });
 
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true,
       verification: { status: "passed" } });
-    const retryInodes = [destination, importer, ".repoatlas/config.yaml"].map((relative) => {
+    const retryInodes = [destination, importer, ".monoatlas/config.yaml"].map((relative) => {
       const stat = fs.statSync(path.join(root, relative));
       return { dev: stat.dev, ino: stat.ino };
     });
@@ -276,7 +276,7 @@ describe("applying reviewed API moves", () => {
     const source = `${api}/fetch.ts`;
     const plan = planFor(root);
     const backup = await interruptDuringFinalization(root, plan);
-    expect(JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/changes/active.json"), "utf8")).status).toBe("completed");
+    expect(JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/changes/active.json"), "utf8")).status).toBe("completed");
     expect(fs.existsSync(backup)).toBe(true);
 
     expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });

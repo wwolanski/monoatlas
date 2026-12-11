@@ -177,7 +177,7 @@ export function checkReactPlatform({ root = process.cwd(), repositoryRoot, paths
       if (!findings.length || !control.enabled || !isRuleEnabled(ruleControls, ruleId, relativeManifest, { root: absoluteRoot })) continue;
       diagnostics.push(createDiagnostic({
         ruleId, capability: "project.dependencies.required-packages",
-        provider: { id: "repoatlas", rule: "react-platform", version: "2" },
+        provider: { id: "monoatlas", rule: "react-platform", version: "2" },
         severity: control.severity ?? "error", certainty: "deterministic", location: { file: ownerRelativeManifest },
         message: `The package owning paths.source must use React as its UI runtime. ${findings.map(({ reason }) => reason).join("; ")}. Resolve ${packageName} in ${relativeManifest} for the supported v${supportedMajor} runtime.`,
         evidence: { package: packageName, manifest: relativeManifest, declaredRange: manifest.dependencies?.[packageName] ?? null, installedVersion, supportedMajor, findings, kind: findings[0].kind },
@@ -192,7 +192,7 @@ export function checkReactPlatform({ root = process.cwd(), repositoryRoot, paths
     const control = controls["DEPS-013"];
     diagnostics.push(createDiagnostic({
       ruleId: "DEPS-013", capability: "project.ui.react-runtime",
-      provider: { id: "repoatlas", rule: "react-platform", version: "2" }, severity: control.severity ?? "error",
+      provider: { id: "monoatlas", rule: "react-platform", version: "2" }, severity: control.severity ?? "error",
       certainty: "deterministic", location: { file: ownerRelativeManifest },
       message: `Installed React version ${react} and React DOM version ${reactDom} must match exactly. Install the same exact version of both packages in ${relativeManifest}.`,
       evidence: { kind: "react-runtime-version-mismatch", manifest: relativeManifest, reactVersion: react, reactDomVersion: reactDom },

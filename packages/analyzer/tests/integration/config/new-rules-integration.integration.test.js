@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-new-rules-integration
+ * @scenario-id monoatlas-analyzer-config-new-rules-integration
  * @targets package:analyzer
  * @scenario separates state-library and application-store dependencies with independent controls
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.

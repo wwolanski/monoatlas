@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-module-specifier-paths
+ * @scenario-id monoatlas-analyzer-repository-module-specifier-paths
  * @targets package:analyzer
  * @scenario uses inherited JSONC paths rooted at the declaring config without baseUrl
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -18,7 +18,7 @@ import { createResolverContext } from "#src/infrastructure/repository/resolver-c
 const temporaryRoots = [];
 
 function makeRepository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ts-paths-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ts-paths-"));
   temporaryRoots.push(root);
   return root;
 }

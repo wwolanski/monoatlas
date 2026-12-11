@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-registry-coverage
+ * @scenario-id monoatlas-registry-coverage
  * @targets repository, package:analyzer
  * @scenario reports missing and orphan contract tests independently
  * @flow Read the analyzer rule and policy registries → run repository coverage checks → compare their linked contracts.
@@ -10,8 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { architectureDecisionCatalog } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { architectureDecisionCatalog } from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 import { getRegistryContractIssues, getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
 
 const scratch = [];
@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("registry completeness gate", () => {
   it("reports missing and orphan contract tests independently", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-registry-coverage-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-registry-coverage-"));
     scratch.push(root);
     for (const file of ["src/domain/rules/registry/new-rule.js", "tests/src/domain/rules/registry/orphan.unit.test.js"]) {
       const target = path.join(root, "packages/analyzer", file);
@@ -52,6 +52,6 @@ describe("registry completeness gate", () => {
 
     const retired = structuredClone(lintMessageRegistry);
     retired.quality.fileLines.code = "ARCH-999";
-    expect(getRegistryContractIssues(retired).some((issue) => /retired RepoAtlas rule ID/.test(issue))).toBe(true);
+    expect(getRegistryContractIssues(retired).some((issue) => /retired MonoAtlas rule ID/.test(issue))).toBe(true);
   });
 });

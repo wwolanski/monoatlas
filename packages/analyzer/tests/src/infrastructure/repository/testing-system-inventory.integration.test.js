@@ -18,7 +18,7 @@ import { collectTestingInventory } from "#src/infrastructure/repository/testing-
 
 const roots = [];
 function makeRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-inventory-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-inventory-"));
   roots.push(root);
   return root;
 }
@@ -98,7 +98,7 @@ describe("real repository test inventory", () => {
 
   it("recognizes Playwright APIs exported through statically proven local fixtures", () => {
     const root = makeRoot();
-    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-facts-"));
+    const cacheDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-facts-"));
     roots.push(cacheDirectory);
     const fixture = "apps/shop/tests/support/workflow-server.ts";
     const reexport = "apps/shop/tests/support/e2e.js";
@@ -143,14 +143,14 @@ describe("real repository test inventory", () => {
     write(root, "apps/shop/src/orphan.cjs", "const test = require('node:test'); test('misnamed production test', () => {});");
     const config = {
       model: {
-        apiVersion: "repoatlas.repository-model/v1",
+        apiVersion: "monoatlas.repository-model/v1",
         workspaces: { shop: { root: "apps/shop" } },
         applications: [{ id: "shop", workspaceId: "shop", root: "apps/shop", units: [] }],
         packages: [], technical: [],
       },
       tooling: { rules: {} },
       testingSystem: {
-        apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+        apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
         owners: [{ owner: "application:shop", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
         suites: [{ id: "shop-tests", owner: "application:shop", kind: "unit", runner: "vitest", runnerVersion: "4.1.12",
           bridgeVersion: null, cwd: "apps/shop", config: null, command: null, retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory"],
@@ -179,7 +179,7 @@ describe("real repository test inventory", () => {
     const scenario = inventory.files.find(({ path: entry }) => entry === file);
     expect(scenario).toMatchObject({ candidate: true, executable: true, level: null, runner: "vitest", owner: "application:shop" });
     expect(scenario.scenario.facts).toMatchObject({ headerCount: 1, positionValid: true, syntaxValid: true, declared: { scenarioId: true, targets: true, scenario: true, flow: true, expectation: true } });
-    const system = { apiVersion: "repoatlas.testing-system/v1", owners: [{ owner: "application:shop", root: "apps/shop", sourceRoots: ["apps/shop/src"], units: [] }], requirements: [] };
+    const system = { apiVersion: "monoatlas.testing-system/v1", owners: [{ owner: "application:shop", root: "apps/shop", sourceRoots: ["apps/shop/src"], units: [] }], requirements: [] };
     const suiteScoped = { ...scenario, level: "integration", targets: scenario.scenario.facts.targetRefs };
     const headerPresence = evaluateTestingSystemFile(system, suiteScoped, { allFiles: [suiteScoped] }).find(({ ruleId }) => ruleId === "TEST-013");
     expect(headerPresence.status).toBe("passed");

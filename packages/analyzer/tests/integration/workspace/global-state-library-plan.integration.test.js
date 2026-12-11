@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-global-state-library-plan
+ * @scenario-id monoatlas-analyzer-workspace-global-state-library-plan
  * @targets package:analyzer
  * @scenario adds a runtime dependency to the app manifest when no feature uses Zustand
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,13 +12,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { seedWorkspace, planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { seedWorkspace, planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 function fixture(architecture = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-global-library-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-library-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", architecture });
   return root;

@@ -2,21 +2,21 @@
  * @scenario-id testing-benchmark-toolchain-identity
  * @targets repository
  * @scenario Performance baselines compare implementation changes under the same external toolchain.
- * @flow Install changed RepoAtlas archives → identify external dependencies → compare compatible benchmark identities.
- * @expect RepoAtlas archive changes allow comparison while external dependency changes require a new baseline.
+ * @flow Install changed MonoAtlas archives → identify external dependencies → compare compatible benchmark identities.
+ * @expect MonoAtlas archive changes allow comparison while external dependency changes require a new baseline.
  */
 import { describe, expect, it } from "vitest";
 import { testingBaselineIdentity, testingBenchmarkRegressions, testingDependencyIdentity } from "../../../scripts/performance/testing-benchmark-identity.mjs";
 
 const lockfile = (ownIntegrity, externalIntegrity = "typescript-original") => ({ packages: {
-  "": { dependencies: { "@repoatlas/analyzer": "file:../analyzer.tgz" } },
-  "node_modules/@repoatlas/analyzer": { version: "2.0.0", integrity: ownIntegrity },
-  "node_modules/@repoatlas/cli": { version: "2.0.0", integrity: ownIntegrity },
+  "": { dependencies: { "@monoatlas/analyzer": "file:../analyzer.tgz" } },
+  "node_modules/@monoatlas/analyzer": { version: "2.0.0", integrity: ownIntegrity },
+  "node_modules/@monoatlas/cli": { version: "2.0.0", integrity: ownIntegrity },
   "node_modules/typescript": { version: "5.9.3", integrity: externalIntegrity },
 } });
 
 describe("testing benchmark compatibility", () => {
-  it("permits comparing changed RepoAtlas archives with identical external tools", () => {
+  it("permits comparing changed MonoAtlas archives with identical external tools", () => {
     expect(testingDependencyIdentity(lockfile("old-implementation")))
       .toBe(testingDependencyIdentity(lockfile("new-implementation")));
     expect(testingBaselineIdentity({ node: "24", corpus: "fixed", externalDependencies: "tools", consumerLockfile: "old" }))

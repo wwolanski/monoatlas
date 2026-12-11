@@ -1,7 +1,7 @@
 @import "@fontsource-variable/inter";
 @import "@radix-ui/themes/styles.css";
 
-/* RepoAtlas design system: surfaces, typography, spacing and interaction. */
+/* MonoAtlas design system: surfaces, typography, spacing and interaction. */
 :root {
   color-scheme: light;
   --app-bg: #f8f9fb;

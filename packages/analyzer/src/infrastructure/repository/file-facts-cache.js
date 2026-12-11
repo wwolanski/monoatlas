@@ -41,12 +41,12 @@ function validateCacheDirectory(root, cacheDirectory) {
 }
 
 export function defaultImportFactsCacheDirectory(root) {
-  if (process.env.REPOATLAS_ANALYSIS_CACHE === "off") return undefined;
+  if (process.env.MONOATLAS_ANALYSIS_CACHE === "off") return undefined;
   const base = process.platform === "win32" ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
     : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
       : process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
   try {
-    return validateCacheDirectory(root, process.env.REPOATLAS_ANALYSIS_CACHE || path.join(base, "repoatlas", "import-facts"));
+    return validateCacheDirectory(root, process.env.MONOATLAS_ANALYSIS_CACHE || path.join(base, "monoatlas", "import-facts"));
   } catch {
     return undefined;
   }
@@ -87,7 +87,7 @@ function readEntry(filename, key, validateFacts) {
 
 function writeEntry(directory, filename, key, facts, validateFacts) {
   const entry = { schema: CACHE_SCHEMA, key, facts, integrity: factsIntegrity(facts) };
-  const temporary = path.join(directory, `.repoatlas-file-facts-${process.pid}-${randomBytes(12).toString("hex")}.tmp`);
+  const temporary = path.join(directory, `.monoatlas-file-facts-${process.pid}-${randomBytes(12).toString("hex")}.tmp`);
   let descriptor;
   try {
     fs.mkdirSync(directory, { recursive: true });

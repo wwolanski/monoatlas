@@ -1,6 +1,6 @@
 const emptyCoverage = { mode: "none", metrics: [], thresholds: {}, include: [], exclude: [] };
 const ownerTesting = {
-  apiVersion: "repoatlas.testing-system/v1",
+  apiVersion: "monoatlas.testing-system/v1",
   convention: "owner-mirror/v1",
   owners: [{ owner: "repository", sourceRoots: ["scripts"], testRoot: "tests", management: "managed", reason: null }],
   suites: [{
@@ -15,12 +15,12 @@ const ownerTesting = {
 };
 
 const bridgeTesting = {
-  apiVersion: "repoatlas.testing-system/v1",
+  apiVersion: "monoatlas.testing-system/v1",
   convention: "owner-mirror/v1",
   owners: [{ owner: "technical:python", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
   suites: [{
     id: "python-unit", owner: "technical:python", kind: "unit", runner: "external", runnerVersion: "python/3.13.0",
-    cwd: "tools/python", config: null, bridgeVersion: "repoatlas.test-bridge/v1",
+    cwd: "tools/python", config: null, bridgeVersion: "monoatlas.test-bridge/v1",
     command: { executable: "python3", args: ["bridge.py"] }, retryPolicy: { retries: 0 },
     requiredCapabilities: ["discovery", "results"], files: { include: ["tools/python/tests/**/test_*.py"], exclude: [] },
     timeoutMs: 120000, environment: "node", participants: [],
@@ -46,7 +46,7 @@ export const testingExamples = Object.freeze({
     testingSystem: ownerTesting,
   },
   "technical-bridge": {
-    description: "Standalone Python owner with a declared workspace and repoatlas.test-bridge/v1 adapter.",
+    description: "Standalone Python owner with a declared workspace and monoatlas.test-bridge/v1 adapter.",
     workspaces: { "python-tools": { root: "tools/python", manifest: null } },
     technical: { python: { workspaceId: "python-tools", language: "python", reason: "Standalone Python test owner." } },
     toolingTesting: toolingTesting("tools/python/tests"),
@@ -56,7 +56,7 @@ export const testingExamples = Object.freeze({
 
 /** Build the full canonical config consumers can validate or adapt after init. */
 export async function createTestingExampleConfiguration(example) {
-  const { materializeRepositoryConfig } = await import("@repoatlas/analyzer/architecture");
+  const { materializeRepositoryConfig } = await import("@monoatlas/analyzer/architecture");
   const config = materializeRepositoryConfig({
     ...(example.workspaces ? { workspaces: example.workspaces } : {}),
     ...(example.technical ? { technical: example.technical } : {}),

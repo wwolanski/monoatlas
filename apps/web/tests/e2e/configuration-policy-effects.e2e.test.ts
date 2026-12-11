@@ -2,7 +2,7 @@
  * @scenario-id web-configuration-policy-effects
  * @targets application:web
  * @scenario opens policy effects in the configuration editor and reveals checks and limits on demand
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect opens policy effects in the configuration editor and reveals checks and limits on demand
  */
 

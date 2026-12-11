@@ -1,4 +1,4 @@
-import { createReferenceArchitecture, getNodeInspection } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, getNodeInspection } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 const reference = createReferenceArchitecture({ featureName: "orders", architecture: {

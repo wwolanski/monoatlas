@@ -9,16 +9,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-analysis-scaling-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-analysis-scaling-"));
 const consumer = path.join(scratch, "installed-consumer");
 const fixture = path.join(scratch, "workspace");
 const cacheDirectory = path.join(scratch, "external-import-cache");
 const npm = path.join(path.dirname(process.execPath), process.platform === "win32" ? "npm.cmd" : "npm");
-const offline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE !== "0";
-const keepScratch = process.env.REPOATLAS_SCALING_KEEP === "1";
-const receiptPath = process.env.REPOATLAS_SCALING_ACCEPTANCE_RECEIPT;
+const offline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE !== "0";
+const keepScratch = process.env.MONOATLAS_SCALING_KEEP === "1";
+const receiptPath = process.env.MONOATLAS_SCALING_ACCEPTANCE_RECEIPT;
 const evidence = {
-  apiVersion: "repoatlas.analysis-scaling-acceptance/v1",
+  apiVersion: "monoatlas.analysis-scaling-acceptance/v1",
   consumer: "installed-analyzer-and-cli-tarballs",
   offline,
   artifacts: [],
@@ -70,7 +70,7 @@ function walkFiles(directory) {
 function packAndInstall() {
   fs.mkdirSync(consumer, { recursive: true });
   jsonFile(consumer, "package.json", {
-    name: "repoatlas-analysis-scaling-consumer", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-analysis-scaling-consumer", version: "1.0.0", private: true, type: "module",
   });
   const artifacts = ["analyzer", "cli"].map((name) => {
     const result = run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages", name));
@@ -83,11 +83,11 @@ function packAndInstall() {
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
     ...artifacts.map(({ filename }) => filename)], consumer);
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const analyzerPackage = path.join(consumer, "node_modules/@repoatlas/analyzer/package.json");
-  const analyzerEntry = consumerRequire.resolve("@repoatlas/analyzer");
+  const cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const analyzerPackage = path.join(consumer, "node_modules/@monoatlas/analyzer/package.json");
+  const analyzerEntry = consumerRequire.resolve("@monoatlas/analyzer");
   assert.ok(fs.existsSync(cli), "installed CLI must exist in the consumer");
-  assert.ok(analyzerEntry.startsWith(path.join(consumer, "node_modules/@repoatlas/analyzer")),
+  assert.ok(analyzerEntry.startsWith(path.join(consumer, "node_modules/@monoatlas/analyzer")),
     "analyzer must resolve from the installed consumer tarball");
   evidence.artifacts = artifacts.map(({ name, filename, sha256, size, files }) => ({
     name, filename: path.basename(filename), sha256, size, fileCount: files.length,
@@ -96,7 +96,7 @@ function packAndInstall() {
     node: process.version,
     npm: run(npm, ["--version"], consumer).stdout.trim(),
     analyzer: JSON.parse(fs.readFileSync(analyzerPackage, "utf8")).version,
-    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
   };
   return { cli, analyzerEntry };
 }
@@ -118,7 +118,7 @@ function createWorkspace() {
   config.tooling.typescript.projects = packages.map((entry) => `${entry.root}/tsconfig.json`);
   config.tooling.tools.output.format = "json";
   jsonFile(fixture, "package.json", {
-    name: "repoatlas-analysis-scaling-fixture", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-analysis-scaling-fixture", version: "1.0.0", private: true, type: "module",
     workspaces: ["packages/*"], devDependencies: { "@typescript/native": "npm:typescript@7.0.2" },
   });
   for (const entry of packages) {
@@ -146,9 +146,9 @@ function createWorkspace() {
           ? "import type { DomainValue } from '@scale/domain';\nexport const typedService: DomainValue = { id: 'service', label: 'ok' };\n"
           : "export type IndependentValue = { readonly ready: true };\n");
   }
-  write(fixture, ".repoatlas/empty.ts", "export {};\n");
-  jsonFile(fixture, ".repoatlas/tsconfig.json", { compilerOptions: { noEmit: true }, include: ["empty.ts"] });
-  jsonFile(fixture, ".repoatlas/config.yaml", config);
+  write(fixture, ".monoatlas/empty.ts", "export {};\n");
+  jsonFile(fixture, ".monoatlas/tsconfig.json", { compilerOptions: { noEmit: true }, include: ["empty.ts"] });
+  jsonFile(fixture, ".monoatlas/config.yaml", config);
   run(npm, ["install", ...(offline ? ["--offline"] : []), "--ignore-scripts", "--no-audit", "--no-fund"], fixture);
 }
 
@@ -170,7 +170,7 @@ function reportOf(result) {
 
 function assertReportContract(result, selected, omitted, { full, fallback } = {}) {
   const report = reportOf(result);
-  assert.equal(report.apiVersion, "repoatlas.analysis/v2", "analysis report must use the v2 contract");
+  assert.equal(report.apiVersion, "monoatlas.analysis/v2", "analysis report must use the v2 contract");
   assert.deepEqual([...report.scope.selectedWorkspaceIds].sort(), ["$root", ...selected].sort());
   assert.deepEqual([...report.scope.omittedWorkspaceIds].sort(), [...omitted].sort());
   assert.equal(report.scope.full, full);
@@ -209,7 +209,7 @@ function cliJson(cli, args, acceptedStatuses = [0]) {
 
 function assertProviderFailureEvidence(result, code, scenario) {
   const report = reportOf(result);
-  assert.equal(report.apiVersion, "repoatlas.analysis/v2", `${scenario} must preserve the v2 report`);
+  assert.equal(report.apiVersion, "monoatlas.analysis/v2", `${scenario} must preserve the v2 report`);
   assert.equal(report.ok, false, `${scenario} must not be green`);
   assert.equal(report.status, "error", `${scenario} must be represented as an error`);
   assert.ok(report.errors.some((error) => error.code === code), `${scenario} must report ${code}`);
@@ -285,9 +285,9 @@ try {
   const afterSource = await observeFreshChange("source", () => write(fixture, "packages/base/src/index.js", "export const baseValue = 'base-v2';\n"));
   assert.notEqual(reportOf(afterSource).evidenceFingerprint, beforeSource, "source update must be observed freshly");
   const afterConfig = await observeFreshChange("config", () => {
-    const config = JSON.parse(fs.readFileSync(path.join(fixture, ".repoatlas/config.yaml"), "utf8"));
+    const config = JSON.parse(fs.readFileSync(path.join(fixture, ".monoatlas/config.yaml"), "utf8"));
     config.packages.independent.policy.typeLocality = !config.packages.independent.policy.typeLocality;
-    jsonFile(fixture, ".repoatlas/config.yaml", config);
+    jsonFile(fixture, ".monoatlas/config.yaml", config);
   });
   assert.notEqual(reportOf(afterConfig).evidenceFingerprint, reportOf(afterSource).evidenceFingerprint, "config update must be observed freshly");
   const afterExports = await observeFreshChange("exports", () => {
@@ -315,14 +315,14 @@ try {
   assert.deepEqual([...reportOf(affected).scope.omittedWorkspaceIds].sort(), ["independent"]);
   record("affected scope includes transitive reverse dependency closure", { path: "packages/base/src/index.js", selected: affectedOwners });
 
-  const configPath = path.join(fixture, ".repoatlas/config.yaml");
+  const configPath = path.join(fixture, ".monoatlas/config.yaml");
   const cleanConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const exceptionConfig = structuredClone(cleanConfig);
   // The base owner keeps this narrow DEPS-003 warning exception for its fixture path; it must never absorb provider resolution failures.
   exceptionConfig.tooling.rules["DEPS-003"] = {
     enabled: true, severity: "warning", options: {}, exceptions: ["packages/base/**"],
   };
-  jsonFile(fixture, ".repoatlas/config.yaml", exceptionConfig);
+  jsonFile(fixture, ".monoatlas/config.yaml", exceptionConfig);
   fs.rmSync(path.join(fixture, "packages/base/src/index.js"));
   const deleted = await analyze({ scope: { mode: "affected", paths: ["packages/base/src/index.js"] }, execution: { concurrency: 2 } });
   assert.ok((reportOf(deleted).errors ?? []).some((error) => error.stage === "workspace-resolver" && error.code === "missing-artifact"),
@@ -334,7 +334,7 @@ try {
   assert.notEqual(cliDeleted.status, 0, "installed CLI must not exit successfully when an analysis provider reports an error");
   assert.ok((reportOf(cliDeleted.json).errors ?? []).some((error) => error.stage === "workspace-resolver" && error.code === "missing-artifact"),
     "installed CLI JSON must preserve the provider error");
-  jsonFile(fixture, ".repoatlas/config.yaml", cleanConfig);
+  jsonFile(fixture, ".monoatlas/config.yaml", cleanConfig);
   write(fixture, "packages/base/src/index.js", "export const baseValue = 'base-restored';\n");
   const fallback = await analyze({ scope: { mode: "affected", paths: ["unmapped/unknown.js"] }, execution: { concurrency: 2 } });
   assertNoProviderErrors(fallback, "unknown-edge fallback");
@@ -356,9 +356,9 @@ try {
   const originalConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const warningConfig = structuredClone(originalConfig);
   warningConfig.tooling.tools.typecheck.enabled = true;
-  warningConfig.tooling.tools.typecheck.projects = [".repoatlas/tsconfig.json", "packages/base/tsconfig.json"];
+  warningConfig.tooling.tools.typecheck.projects = [".monoatlas/tsconfig.json", "packages/base/tsconfig.json"];
   warningConfig.tooling.rules["TYPECHECK-001"] = { enabled: true, severity: "warning", options: {}, exceptions: [] };
-  jsonFile(fixture, ".repoatlas/config.yaml", warningConfig);
+  jsonFile(fixture, ".monoatlas/config.yaml", warningConfig);
   const originalBaseTypes = fs.readFileSync(path.join(fixture, "packages/base/src/index.ts"), "utf8");
   write(fixture, "packages/base/src/index.ts", `${originalBaseTypes}const warningOnly: string = 1;\n`);
   const cliWarning = cliJson(cli, ["--owner", "base"], [0]);
@@ -368,7 +368,7 @@ try {
     diagnostic.ruleId === "TYPECHECK-001" && diagnostic.severity === "warning"),
   "installed CLI JSON must preserve a TYPECHECK-001 warning");
   write(fixture, "packages/base/src/index.ts", originalBaseTypes);
-  jsonFile(fixture, ".repoatlas/config.yaml", originalConfig);
+  jsonFile(fixture, ".monoatlas/config.yaml", originalConfig);
   record("installed CLI warnings remain visible without failing exit status", { exitStatus: cliWarning.status, ruleId: "TYPECHECK-001" });
 
   const controller = new AbortController();

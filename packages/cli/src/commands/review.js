@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { compareAnalysisReports } from "@repoatlas/analyzer";
+import { compareAnalysisReports } from "@monoatlas/analyzer";
 
 import { writeJson } from "#cli/presentation/write-json.js";
 
-const apiVersion = "repoatlas.analysis-comparison/v1";
+const apiVersion = "monoatlas.analysis-comparison/v1";
 
 function textReport(result) {
   const findings = result.findings ?? {};
   const detailBudget = { remaining: 20, omitted: 0 };
   const lines = [
-    `RepoAtlas change review — ${result.status}`,
+    `MonoAtlas change review — ${result.status}`,
     `Findings: ${findings.status ?? "unknown"}; ${findings.introduced?.length ?? 0} introduced, ${findings.resolved?.length ?? 0} resolved, ${findings.changed?.length ?? 0} changed, ${findings.unchangedCount ?? 0} unchanged`,
   ];
   if (findings.status === "partial") {
@@ -114,7 +114,7 @@ function readReport(root, target, label) {
 /** Compare two saved analysis reports to review the effects of a code change. */
 export function runReviewCommand({ root, forwarded, format = "text", write }) {
   if (forwarded.length !== 2 || forwarded.some((argument) => argument.startsWith("-"))) {
-    throw new Error("Usage: repoatlas review <before.json> <after.json> [--format json|text]");
+    throw new Error("Usage: matlas review <before.json> <after.json> [--format json|text]");
   }
 
   try {

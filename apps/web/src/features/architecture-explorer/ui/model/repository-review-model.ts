@@ -73,7 +73,7 @@ export function matchesFinding(value: unknown, query: string): boolean {
 const planStatuses = new Set(["blocked", "requires-work", "manual", "reviewable"]);
 
 export function validateChangePlan(value: unknown): { valid: boolean; reason: string; plan: JsonRecord | null } {
-  if (!isRecord(value) || value.apiVersion !== "repoatlas.change-plan/v3") return { valid: false, reason: "Expected repoatlas.change-plan/v3.", plan: null };
+  if (!isRecord(value) || value.apiVersion !== "monoatlas.change-plan/v3") return { valid: false, reason: "Expected monoatlas.change-plan/v3.", plan: null };
   const fingerprints = isRecord(value.fingerprints) ? value.fingerprints : null;
   const scope = isRecord(value.scope) ? value.scope : null;
   const change = isRecord(value.change) ? value.change : null;
@@ -85,7 +85,7 @@ export function validateChangePlan(value: unknown): { valid: boolean; reason: st
     typeof fingerprints?.configuration === "string" && typeof fingerprints.catalog === "string" &&
     typeof fingerprints.files === "string" && isRecord(impact) && impact.analysis === "not-run";
   if (!valid) return { valid: false, reason: "The document does not match the change-plan/v3 review envelope.", plan: null };
-  return { valid: true, reason: "Recognized change-plan/v3. Verify its current fingerprints with repoatlas validate-plan in the source repository.", plan: value };
+  return { valid: true, reason: "Recognized change-plan/v3. Verify its current fingerprints with matlas validate-plan in the source repository.", plan: value };
 }
 
 export function downloadJson(filename: string, source: string): void {

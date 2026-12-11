@@ -57,7 +57,7 @@ async function fixture(runner) {
 }
 
 async function externalCounter() {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-node-retry-counter-"));
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-node-retry-counter-"));
   const file = path.join(directory, "counter.json");
   return {
     file,
@@ -145,11 +145,11 @@ test("external bridges retain real discovery and reject an omitted terminal case
     const selected = sample.value.expectedFiles[0];
     const bridge = path.join(sample.directory, "bridge.mjs");
     await fs.writeFile(bridge, `import fs from "node:fs";
-const request = JSON.parse(fs.readFileSync(process.env.REPOATLAS_TEST_BRIDGE_INPUT, "utf8"));
+const request = JSON.parse(fs.readFileSync(process.env.MONOATLAS_TEST_BRIDGE_INPUT, "utf8"));
 const file = ${JSON.stringify(selected)};
 const cases = ["first", "omitted"].map(id => ({ id, file, title: id }));
 const now = new Date().toISOString();
-fs.writeFileSync(process.env.REPOATLAS_TEST_BRIDGE_OUTPUT, JSON.stringify({
+fs.writeFileSync(process.env.MONOATLAS_TEST_BRIDGE_OUTPUT, JSON.stringify({
   apiVersion: request.apiVersion, runId: request.runId, tool: { id: "bridge-fixture", version: "1.0.0" },
   scope: request.scope, fingerprint: request.fingerprint,
   discovery: { level: "cases", selectedFiles: [file], cases },
@@ -159,7 +159,7 @@ fs.writeFileSync(process.env.REPOATLAS_TEST_BRIDGE_OUTPUT, JSON.stringify({
 `);
     sample.value.runner = "external";
     sample.value.runnerVersion = "bridge-fixture/1.0.0";
-    sample.value.bridgeVersion = "repoatlas.test-bridge/v1";
+    sample.value.bridgeVersion = "monoatlas.test-bridge/v1";
     sample.value.command = { executable: process.execPath, args: [bridge] };
     const discovery = await discoverTestSuite({ root, suite: sample.value, variant: sample.value.variants[0] });
     assert.deepEqual(discovery.discovery.cases.map(({ id }) => id), ["first", "omitted"]);
@@ -455,7 +455,7 @@ test("node-test adapter normalizes its real per-file coverage events", async () 
 });
 
 test("runner timeout and cancellation clean up spawned child processes", async () => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "repoatlas-runner-tree-"));
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "monoatlas-runner-tree-"));
   const marker = path.join(directory, "child.pid");
   const source = `const fs = require("node:fs"); const { spawn } = require("node:child_process"); const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); fs.writeFileSync(${JSON.stringify(marker)}, String(child.pid)); setInterval(() => {}, 1000);`;
   const normalExitSource = `const fs = require("node:fs"); const { spawn } = require("node:child_process"); const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" }); child.unref(); fs.writeFileSync(${JSON.stringify(marker)}, String(child.pid));`;
@@ -489,7 +489,7 @@ test("runner timeout and cancellation clean up spawned child processes", async (
 
 test("required environment is preflighted and secret values stay out of evidence", async () => {
   const sample = await fixture("node-test");
-  const name = `REPOATLAS_TEST_RUNNER_SECRET_${process.pid}`;
+  const name = `MONOATLAS_TEST_RUNNER_SECRET_${process.pid}`;
   const previous = process.env[name];
   delete process.env[name];
   sample.value.environmentVariables = { [name]: { classification: "secret", required: true } };
@@ -552,7 +552,7 @@ for (const runner of ["node-test", "vitest", "playwright"]) {
     const sample = await fixture(runner);
     try {
       const result = await runTestSuite({ root, suite: sample.value, variant: { id: "default", shard: "default" } });
-      assert.equal(result.apiVersion, "repoatlas.test-run/v1");
+      assert.equal(result.apiVersion, "monoatlas.test-run/v1");
       assert.equal(result.execution.status, "completed", JSON.stringify(result.errors));
       assert.equal(result.execution.result, "passed", JSON.stringify({ errors: result.errors, discovery: result.discovery, attempts: result.attempts, inputsUnchanged: result.inputsUnchanged }));
       assert.deepEqual(result.discovery.selectedFiles, [sample.value.expectedFiles[0]]);

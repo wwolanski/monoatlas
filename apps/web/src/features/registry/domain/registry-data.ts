@@ -1,4 +1,4 @@
-import { getRuleCatalogGroup, lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { getRuleCatalogGroup, lintMessageRegistry } from "@monoatlas/analyzer/registry";
 
 import type { RegistryRow } from "@web/features/registry/domain/registry.types.js";
 

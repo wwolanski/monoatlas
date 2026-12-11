@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-server-runtime-facts
+ * @scenario-id monoatlas-analyzer-server-runtime-facts
  * @targets package:analyzer
  * @scenario extracts statically recognizable startup and registration facts
  * @flow Write a server fixture → collect runtime facts → compare paths, bindings and unknown evidence.
@@ -17,7 +17,7 @@ import { collectServerRuntimeFacts } from "#src/infrastructure/repository/server
 const roots = [];
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-runtime-facts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-server-runtime-facts-"));
   roots.push(root);
   return root;
 }

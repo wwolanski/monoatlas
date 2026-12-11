@@ -2,7 +2,7 @@
  * @scenario-id web-atomic-selector-preview
  * @targets application:web
  * @scenario compares atomic selector requirements and follows configuration changes
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect compares atomic selector requirements and follows configuration changes
  */
 

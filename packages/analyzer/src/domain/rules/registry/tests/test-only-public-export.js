@@ -12,7 +12,7 @@ export const testOnlyPublicExport = defineMessage({
     "Remove the test-only public re-export and test existing public behavior, or move the white-box test under the owning module. Retain the export only when a documented external production contract requires it; a scoped exception requires that evidence and must not be added merely to silence this rule.",
   capability: "tests.public-api.test-only-export",
   certainty: "static-approximation",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["tests", "boundaries", "exports"],
   defaultSeverity: "warning",
   configuration: {
@@ -24,7 +24,7 @@ export const testOnlyPublicExport = defineMessage({
   },
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "test-only-public-export",
       file: "src/infrastructure/repository/checks/test-only-public-exports.js",

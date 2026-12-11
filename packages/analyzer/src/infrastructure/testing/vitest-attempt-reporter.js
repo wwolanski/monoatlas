@@ -23,6 +23,6 @@ export default class VitestAttemptReporter {
         errors: result.errors?.map(({ message, stack }) => ({ message, stack })) ?? [],
       },
     };
-    fs.appendFileSync(process.env.REPOATLAS_VITEST_ATTEMPT_REPORT, `${JSON.stringify(record)}\n`);
+    fs.appendFileSync(process.env.MONOATLAS_VITEST_ATTEMPT_REPORT, `${JSON.stringify(record)}\n`);
   }
 }

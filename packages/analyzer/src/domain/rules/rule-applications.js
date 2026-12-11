@@ -52,11 +52,11 @@ export function composeRuleApplications({ definitions, sources, rules = {} }) {
       execution: { status: "not-run" },
     };
   }).sort((a, b) => a.id.localeCompare(b.id));
-  return { apiVersion: "repoatlas.rule-applications/v1", applications };
+  return { apiVersion: "monoatlas.rule-applications/v1", applications };
 }
 
 export function compareRuleApplications(before, after) {
-  if ([before, after].some((value) => value?.apiVersion !== "repoatlas.rule-applications/v1")) throw new TypeError("Expected repoatlas.rule-applications/v1");
+  if ([before, after].some((value) => value?.apiVersion !== "monoatlas.rule-applications/v1")) throw new TypeError("Expected monoatlas.rule-applications/v1");
   const left = new Map(before.applications.map((application) => [application.id, application]));
   const right = new Map(after.applications.map((application) => [application.id, application]));
   const result = { enable: [], disable: [], change: [], originsOnly: [], unresolved: [], unchanged: [] };

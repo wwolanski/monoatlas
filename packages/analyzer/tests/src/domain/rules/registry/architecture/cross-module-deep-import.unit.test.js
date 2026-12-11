@@ -7,12 +7,12 @@ describe("BOUNDARY-007 crossModuleDeepImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(crossModuleDeepImport, {
       code: "BOUNDARY-007",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/public-entrypoint-only",
           file: "src/infrastructure/eslint/rules/architecture/public-entrypoint-only.js",

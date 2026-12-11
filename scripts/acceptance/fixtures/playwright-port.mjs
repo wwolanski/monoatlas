@@ -44,7 +44,7 @@ function patchGeneratedConfig(contents, port) {
   const assignedEntries = entries.map(([, replacement, label]) => [replacement, label]);
   const assigned = assignedEntries.map(([expected]) => contents.split(expected).length - 1);
   assert.ok(assigned.every((count) => count === 1) && defaults.every((count) => count === 0),
-    "Refusing to rewrite an unrecognized Playwright config; expected the generated RepoAtlas React/Vite format.");
+    "Refusing to rewrite an unrecognized Playwright config; expected the generated MonoAtlas React/Vite format.");
   return contents;
 }
 

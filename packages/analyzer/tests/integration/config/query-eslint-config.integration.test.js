@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-query-eslint-config
+ * @scenario-id monoatlas-analyzer-config-query-eslint-config
  * @targets package:analyzer
  * @scenario uses the official recommended plugin rules for caller-selected files
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -24,7 +24,7 @@ import {
 const roots = [];
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-query-eslint-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-query-eslint-"));
   roots.push(root);
   return root;
 }
@@ -56,7 +56,7 @@ describe("createQueryEslintConfigs", () => {
 
     expect(queryEslintPlugin.meta.name).toBe("@tanstack/eslint-plugin-query");
     expect(configs[0]).toMatchObject({
-      name: "repoatlas/tanstack-query/recommended",
+      name: "monoatlas/tanstack-query/recommended",
       files: ["src/features/*/**/*.{js,jsx,ts,tsx}"],
       rules: {
         "@tanstack/query/exhaustive-deps": "error",
@@ -71,7 +71,7 @@ describe("createQueryEslintConfigs", () => {
       "@tanstack/query/no-void-query-fn",
     );
     expect(configs[1]).toMatchObject({
-      name: "repoatlas/tanstack-query/typescript",
+      name: "monoatlas/tanstack-query/typescript",
       files: [["src/features/*/**/*.{ts,tsx}", "src/**/*.ts"]],
       rules: { "@tanstack/query/no-void-query-fn": "error" },
     });

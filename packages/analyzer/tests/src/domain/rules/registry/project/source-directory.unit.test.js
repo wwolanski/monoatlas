@@ -11,7 +11,7 @@ describe("STRUCTURE-001 source directory", () => {
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "native",
           rule: "source-directory",
         },

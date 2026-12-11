@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-seed-workspace
+ * @scenario-id monoatlas-analyzer-workspace-seed-workspace
  * @targets package:analyzer
  * @scenario previews the complete deterministic projection and its source file contents without writing
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { seedWorkspace } from "#src/composition/seed-workspace.js";
 import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
-import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-seed-"));
   roots.push(root);
   return root;
 }
@@ -58,14 +58,14 @@ describe("seedWorkspace", () => {
     const second = seedWorkspace(root, { dryRun: true });
 
     expect(first).toEqual(second);
-    expect(first.design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(first.design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(first.design.architecture.features).toHaveProperty("example");
     expect(first.design.architecture).not.toHaveProperty("units");
-    expect(first.files).toContain(".repoatlas/config.yaml");
-    expect(first.files.filter((file) => file.endsWith("/.repoatlas/AGENTS.md") || file === ".repoatlas/AGENTS.md"))
-      .toEqual([".repoatlas/AGENTS.md"]);
-    expect(first.files).toContain(".repoatlas/index.js");
-    expect(first.files).toContain(".repoatlas/sync-state.json");
+    expect(first.files).toContain(".monoatlas/config.yaml");
+    expect(first.files.filter((file) => file.endsWith("/.monoatlas/AGENTS.md") || file === ".monoatlas/AGENTS.md"))
+      .toEqual([".monoatlas/AGENTS.md"]);
+    expect(first.files).toContain(".monoatlas/index.js");
+    expect(first.files).toContain(".monoatlas/sync-state.json");
     expect(first.files).toContain("package.json");
     expect(first.files).toContain("client/src/app/main.ts");
     expect(first.files).toContain("client/src/features/example/index.ts");
@@ -80,7 +80,7 @@ describe("seedWorkspace", () => {
     expect(first.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/example", reason: expect.objectContaining({ code: "selected-feature" }) }));
     expect(first.entries.every((entry) => entry.reason.message.length > 0)).toBe(true);
     const sourceFiles = first.projection.filter((entry) => !entry.technical && entry.kind === "file");
-    const rawConfig = authoredConfig(first.projection.find((entry) => entry.path === ".repoatlas/config.yaml").content);
+    const rawConfig = authoredConfig(first.projection.find((entry) => entry.path === ".monoatlas/config.yaml").content);
     expect(rawConfig.applications.client.architecture.version).toBe(2);
     expect(rawConfig.applications.client.architecture.features).toHaveProperty("example");
     expect(projectedConfig(JSON.stringify(rawConfig)).applications.client.architecture.features).toHaveProperty("example");
@@ -100,23 +100,23 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root);
     const repeated = seedWorkspace(root);
     const packageJson = JSON.parse(fs.readFileSync(path.join(root, "client/package.json"), "utf8"));
-    const rawConfig = authoredConfig(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const rawConfig = authoredConfig(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     expect(rawConfig.applications.client.architecture.version).toBe(2);
     expect(rawConfig.applications.client.architecture.features).toHaveProperty("example");
     const config = readRepositoryConfiguration(rawConfig);
-    const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+    const knip = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8"));
 
-    expect(created.files).toContain(".repoatlas/tsconfig.eslint.json");
-    expect(fs.readFileSync(path.join(root, ".repoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- repoatlas check");
+    expect(created.files).toContain(".monoatlas/tsconfig.eslint.json");
+    expect(fs.readFileSync(path.join(root, ".monoatlas/AGENTS.md"), "utf8")).toContain("npm exec --no -- matlas check");
     expect(created.files).toContain("client/src/assets/.gitkeep");
     expect(created.files).toContain("client/src/shared/lib/.gitkeep");
     expect(repeated.files).toEqual([]);
     expect(repeated.directories).toEqual([]);
-    expect(packageJson.scripts.check).toBe("repoatlas check");
+    expect(packageJson.scripts.check).toBe("matlas check");
     expect(packageJson.type).toBe("module");
     expect(config.applications.client.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
     expect(config.applications.client.scaffolding).toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
-    expect(config.tooling.tools.knip.config).toBe(".repoatlas/knip.json");
+    expect(config.tooling.tools.knip.config).toBe(".monoatlas/knip.json");
     expect(knip.workspaces.client.entry).toEqual(["src/features/example/index.ts", "src/app/main.ts", "tests/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}", "tests/setup.ts", "tests/e2e/**/*.e2e.test.ts"]);
     expect(repeated.entries).toEqual([]);
     expect(fs.existsSync(path.join(root, "client/src/app/main.ts"))).toBe(true);
@@ -146,7 +146,7 @@ describe("seedWorkspace", () => {
     expect(result.files).not.toContain("web/client/src/features/billing/core/.gitkeep");
     expect(result.files).not.toContain("packages/.gitkeep");
     expect(fs.existsSync(path.join(root, "web/client/src/app/main.ts"))).toBe(true);
-    expect(projectedConfig(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
+    expect(projectedConfig(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"))
       .applications.storefront.architecture.layers.domain).toBe("core");
     const readme = fs.readFileSync(path.join(root, "web/client/README.md"), "utf8");
     const change = JSON.parse(readme.match(/```json\n([\s\S]*?)```/)[1]);
@@ -168,8 +168,8 @@ describe("seedWorkspace", () => {
     const created = seedWorkspace(root, options);
     const repeated = seedWorkspace(root, options);
     const byPath = new Map(created.projection.map((entry) => [entry.path, entry.content]));
-    const config = projectedConfig(byPath.get(".repoatlas/config.yaml"));
-    const knip = JSON.parse(byPath.get(".repoatlas/knip.json"));
+    const config = projectedConfig(byPath.get(".monoatlas/config.yaml"));
+    const knip = JSON.parse(byPath.get(".monoatlas/knip.json"));
     const tsconfig = JSON.parse(byPath.get("tsconfig.json"));
 
     expect(created.design.paths).toMatchObject({ source: expectedSource, features: `${expectedSource}/features` });
@@ -191,7 +191,7 @@ describe("seedWorkspace", () => {
 
     syncWorkspace(root);
     expect(loadConfig(root).tooling.paths).toMatchObject({ source: expectedSource, features: `${expectedSource}/features` });
-    const syncedKnip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+    const syncedKnip = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8"));
     expect(syncedKnip.workspaces[workspace].entry).toEqual([`${source}/features/example/index.ts`, `${source}/app/main.ts`, `${tests}/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}`, `${tests}/setup.ts`, `${tests}/e2e/**/*.e2e.test.ts`]);
   });
 
@@ -202,7 +202,7 @@ describe("seedWorkspace", () => {
     syncWorkspace(root);
 
     const config = loadConfig(root);
-    const knip = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/knip.json"), "utf8"));
+    const knip = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/knip.json"), "utf8"));
     expect(config.applications.client.architecture).toMatchObject({ profile: "feature-layered", version: 2 });
     expect(knip.workspaces.client.entry).toEqual(["src/features/example/index.ts", "src/app/main.ts", "tests/**/*.{unit,integration,e2e}.test.{js,jsx,ts,tsx,mjs,mts,cjs,cts}", "tests/setup.ts", "tests/e2e/**/*.e2e.test.ts"]);
   });
@@ -218,10 +218,10 @@ describe("seedWorkspace", () => {
   it("preserves user edits and rejects file-directory conflicts", () => {
     const root = createRoot();
     seedWorkspace(root);
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "user configuration\n");
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), "user configuration\n");
 
-    expect(() => seedWorkspace(root)).toThrow(/different content: \.repoatlas\/config\.yaml/);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"))
+    expect(() => seedWorkspace(root)).toThrow(/different content: \.monoatlas\/config\.yaml/);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"))
       .toBe("user configuration\n");
 
     const secondRoot = createRoot();
@@ -243,8 +243,8 @@ describe("seedWorkspace", () => {
 
     const danglingRoot = path.join(parent, "dangling-root");
     fs.mkdirSync(danglingRoot);
-    fs.mkdirSync(path.join(danglingRoot, ".repoatlas"));
-    fs.symlinkSync(path.join(parent, "absent-target"), path.join(danglingRoot, ".repoatlas/config.yaml"));
+    fs.mkdirSync(path.join(danglingRoot, ".monoatlas"));
+    fs.symlinkSync(path.join(parent, "absent-target"), path.join(danglingRoot, ".monoatlas/config.yaml"));
     expect(() => seedWorkspace(danglingRoot)).toThrow(/symbolic link/);
     expect(fs.existsSync(path.join(parent, "absent-target"))).toBe(false);
   });
@@ -342,15 +342,15 @@ describe("seedWorkspace", () => {
   it("does not traverse a replaced symlink ancestor during rollback", () => {
     const root = createRoot();
     const external = path.join(root, "external");
-    const repoatlas = path.join(root, ".repoatlas");
-    const moved = path.join(root, ".repoatlas-moved");
+    const monoatlas = path.join(root, ".monoatlas");
+    const moved = path.join(root, ".monoatlas-moved");
     fs.mkdirSync(external);
     let replaced = false;
     const restore = interceptSeedWrites(({ filename, write }) => {
       const result = write();
-      if (!replaced && filename === path.join(repoatlas, "config.yaml")) {
-        fs.renameSync(repoatlas, moved);
-        fs.symlinkSync(external, repoatlas, "dir");
+      if (!replaced && filename === path.join(monoatlas, "config.yaml")) {
+        fs.renameSync(monoatlas, moved);
+        fs.symlinkSync(external, monoatlas, "dir");
         replaced = true;
         throw new Error("simulated failure after ancestor replacement");
       }
@@ -365,6 +365,6 @@ describe("seedWorkspace", () => {
     expect(replaced).toBe(true);
     expect(fs.readFileSync(path.join(moved, "config.yaml"), "utf8")).toBeTruthy();
     expect(fs.readdirSync(external)).toEqual([]);
-    expect(fs.lstatSync(repoatlas).isSymbolicLink()).toBe(true);
+    expect(fs.lstatSync(monoatlas).isSymbolicLink()).toBe(true);
   });
 });

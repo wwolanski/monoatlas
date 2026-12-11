@@ -1,8 +1,8 @@
 import Ajv from "ajv";
 import { describe, expect, it } from "vitest";
 
-import { authorRepositoryConfiguration, repositoryConfigSchema } from "@repoatlas/analyzer/architecture";
-import { resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
+import { authorRepositoryConfiguration, repositoryConfigSchema } from "@monoatlas/analyzer/architecture";
+import { resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";
 

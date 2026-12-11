@@ -11,7 +11,7 @@ export const missingTypeExport = defineMessage({
   fix: "Move purely local type/interface declarations next to the implementation that uses them, or export the intended type contract from this file.",
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/type-file-requires-export",
       file: "src/infrastructure/eslint/rules/types/type-file-requires-export.js",

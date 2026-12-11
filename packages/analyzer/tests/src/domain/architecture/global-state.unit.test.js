@@ -75,7 +75,7 @@ describe("global state architecture", () => {
   });
   it("does not require a state dependency in every feature manifest", () => {
     const architecture = { extensions: { "global-state": true }, decisions: { "global-state-engine": "zustand" }, features: { orders: {}, billing: {} } };
-    const settings = repositoryLibraryIntegrations({ root: "/repoatlas-test-nonexistent", architecture, paths });
+    const settings = repositoryLibraryIntegrations({ root: "/monoatlas-test-nonexistent", architecture, paths });
     const global = settings.find((item) => item.integration.id === "zustand-global-state");
     expect(global).toMatchObject({ repositoryActive: true, activeFeatures: [] });
     expect(Object.values(global.features).every((item) => !item.active)).toBe(true);

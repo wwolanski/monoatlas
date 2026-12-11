@@ -1,5 +1,5 @@
 import { Theme } from "@radix-ui/themes";
-import { createSeedDesign, createSeedProject, previewArchitectureDecision, resolveArchitecturePolicyModel, resolveRuleApplications } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject, previewArchitectureDecision, resolveArchitecturePolicyModel, resolveRuleApplications } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -7,7 +7,7 @@ import { ConfigurationPolicyEffects } from "@web/features/seed-design/ui/compone
 import { policyCheckRows } from "@web/features/seed-design/ui/model/policy-check-presentation.js";
 import { ConfigurationRuleApplication } from "@web/features/seed-design/ui/components/configuration/configuration-rule-application.js";
 
-import type { ArchitectureInput, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureInput, SeedProject } from "@monoatlas/analyzer/architecture";
 
 const atomicRules = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
 const cases = [

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-library-rule-settings
+ * @scenario-id monoatlas-analyzer-config-library-rule-settings
  * @targets package:analyzer
  * @scenario injects resolved feature and repository roles while skipping invalid inventory names
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -14,7 +14,7 @@ import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
 import libraryIntegrationCatalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";
@@ -22,7 +22,7 @@ import { createConfig } from "../../support/create-config.js";
 const roots = [];
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tanstack-eslint-settings-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tanstack-eslint-settings-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/features/__fixtures__"), { recursive: true });
@@ -63,7 +63,7 @@ describe("TanStack Query ESLint settings", () => {
     const root = createRoot();
     const config = createRepoConfig(root);
     const sourceConfig = config.find((entry) => entry.rules?.["local/library-integration-selected"]);
-    const settings = sourceConfig.settings.repoatlas.libraryIntegrations[0];
+    const settings = sourceConfig.settings.monoatlas.libraryIntegrations[0];
 
     expect(settings.activeFeatures).toEqual(["orders"]);
     expect(settings.features.orders).toMatchObject({ active: true, value: "tanstack-query" });
@@ -83,7 +83,7 @@ describe("TanStack Query ESLint settings", () => {
 
     const nextConfig = createRepoConfig(root);
     const nextSettings = nextConfig.find((entry) => entry.rules?.["local/library-integration-selected"])
-      .settings.repoatlas.libraryIntegrations[0];
+      .settings.monoatlas.libraryIntegrations[0];
     expect(libraryIntegrationCatalog.integrations["tanstack-query"].packages[0]).toMatchObject({
       name: "@tanstack/query-core",
       featureRoles: ["infrastructure", "composition"],
@@ -181,8 +181,8 @@ describe("official Query rules through createConfig", () => {
         } },
       },
     });
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
 
     const result = await analyzeRepository({ root, command: "lint" });
     expect(result.errors).toEqual([]);

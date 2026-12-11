@@ -40,7 +40,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   const context = async ({ root, config, signal }) => {
     checkSignal(signal);
     const model = await resolveSystem(root, config);
-    const system = model?.apiVersion === "repoatlas.testing-system/v1" ? model : model.testingSystem;
+    const system = model?.apiVersion === "monoatlas.testing-system/v1" ? model : model.testingSystem;
     if (!system) throw new TypeError("The repository has no complete testingSystem declaration.");
     return { model, system };
   };
@@ -67,7 +67,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     if (runScope.suiteId !== requested.suiteId || runScope.variantId !== requested.variantId || runScope.shard !== requested.shard) {
       errors.push({ code: "scope-mismatch", phase: "protocol", message: "Runner report does not identify the requested suite, variant, and shard." });
     }
-    if (!run.runId || run.apiVersion !== "repoatlas.test-run/v1") errors.push({ code: "missing-run-identity", phase: "protocol", message: "Runner report is missing its versioned run identity." });
+    if (!run.runId || run.apiVersion !== "monoatlas.test-run/v1") errors.push({ code: "missing-run-identity", phase: "protocol", message: "Runner report is missing its versioned run identity." });
     if (!run.observedFingerprint) errors.push({ code: "missing-observed-fingerprint", phase: "protocol", message: "Runner adapter did not report its own before/after input fingerprint." });
     const inputsUnchanged = expected.value === after.value && run.inputsUnchanged !== false;
     const capabilities = new Map((run.capabilities ?? []).map((entry) => [entry.id, entry]));
@@ -84,7 +84,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       ...(Array.isArray(run.cases) ? { cases: run.cases.map(normalizeCase) } : {}),
       runGroupId, runnerFingerprint: run.fingerprint, fingerprint: expected, inputChanges: diffTestingInputs(expected, after),
       capabilities: [...capabilities.values()],
-      inputsUnchanged, errors, trust: { status: "local", source: "repoatlas-runner" } };
+      inputsUnchanged, errors, trust: { status: "local", source: "monoatlas-runner" } };
   };
 
   const requestKey = ({ suite, variant }) => `${suite.id}:${variant.id}`;
@@ -113,7 +113,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   };
   const generationChanges = (before, after) => diffTestingInputs(before.generationFingerprint, after.generationFingerprint);
   const staleResult = (prepared, inputChanges = prepared.inputChanges) => ({
-    apiVersion: "repoatlas.test-gate/v1", status: "stale", passed: false, exitCode: 3,
+    apiVersion: "monoatlas.test-gate/v1", status: "stale", passed: false, exitCode: 3,
     freshness: { status: "stale" }, reasons: ["inputs-changed-during-session"], session: prepared.statistics,
     ...(inputChanges ? { inputChanges } : {}),
   });
@@ -175,7 +175,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const aggregate = aggregateTestRuns(results, suiteId, variantId);
     aggregate.discovery = groupDiscovery(results, expectedSuiteFiles(suite, staticFiles));
     const execution = evaluateTestExecution({ suite, variant, evidence: aggregate, expectedFingerprint: aggregate?.fingerprint, quarantine: system.quarantine });
-    return { apiVersion: "repoatlas.test-gate/v1", status: current ? execution.status : "stale", passed: current && execution.passed, suiteId, variantId,
+    return { apiVersion: "monoatlas.test-gate/v1", status: current ? execution.status : "stale", passed: current && execution.passed, suiteId, variantId,
       fingerprint: aggregate?.fingerprint, runs: results, suites: [{ suiteId, variantId, ...execution }], limitations: execution.limitations,
       ...(inputChanges ? { inputChanges } : {}), exitCode: current ? exitCodeFor(execution.status) : 3 };
   }
@@ -183,7 +183,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
   async function verifyPrepared({ root, config, gateId, evidence, scope = "all", signal, onProgress }, prepared) {
     const { model, system } = prepared ?? await context({ root, config });
     const gate = system.gates.find((entry) => entry.id === gateId);
-    if (!gate) return { apiVersion: "repoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
+    if (!gate) return { apiVersion: "monoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
     const suppliedRuns = evidence === undefined ? null : Array.isArray(evidence) ? evidence : [evidence];
     const storedRuns = suppliedRuns ?? await evidenceStore?.read(root) ?? [];
     const runs = suppliedRuns ? await Promise.all(suppliedRuns.map(async (entry) => {
@@ -261,7 +261,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     const suiteFailure = gateResult.suites.some((entry) => entry.status === "failed");
     const status = gateResult.status === "configuration-error" || gateResult.status === "execution-error" ? gateResult.status
       : gateResult.status === "partial" ? "partial" : passed ? "passed" : ruleFailure || suiteFailure ? "failed" : "insufficient";
-    return { apiVersion: "repoatlas.test-gate/v1", ...gateResult, status, passed, findings: [...findings, ...staticFailures], coverage, requirements,
+    return { apiVersion: "monoatlas.test-gate/v1", ...gateResult, status, passed, findings: [...findings, ...staticFailures], coverage, requirements,
       runs: selectedRuns,
       freshness: { status: gateResult.suites.some((entry) => entry.reasons.includes("stale-fingerprint") || entry.reasons.includes("inputs-changed-during-run")) ? "stale"
         : selectedRuns.length > 0 && gateResult.suites.every((entry) => !entry.reasons.some((reason) => /missing-execution|missing-fingerprint|missing-shard/.test(reason))) ? "current" : "unknown" },
@@ -281,7 +281,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const file = filename ? files.find((entry) => entry.path === filename) : null;
       checkSignal(signal);
       const status = staticResult.status === "failed" ? "failed" : "observed";
-      return { apiVersion: "repoatlas.testing-inspection/v1", status, files, ...(file ? { file } : {}),
+      return { apiVersion: "monoatlas.testing-inspection/v1", status, files, ...(file ? { file } : {}),
         static: staticResult, discovery, exitCode: exitCodeFor(staticResult.status ?? "observed") };
     },
     async discover({ root, config, suiteId, variantId, signal }) {
@@ -308,7 +308,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const executionFailed = results.some((entry) => entry.errors?.length);
       const incomplete = results.some((entry) => entry.inputsUnchanged === false) || staticDiscovery.some((entry) => entry.status === "unknown");
       const exitCode = executionFailed ? 2 : discoveryFailed ? 1 : incomplete ? 3 : 0;
-      return { apiVersion: "repoatlas.test-discovery/v1", suiteId, variantId, runs: results, selectedFiles: [...new Set(discovered)].sort(),
+      return { apiVersion: "monoatlas.test-discovery/v1", suiteId, variantId, runs: results, selectedFiles: [...new Set(discovered)].sort(),
         findings: staticDiscovery.flatMap((entry) => entry.findings),
         status: exitCode === 0 ? "observed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : "insufficient", exitCode };
     },
@@ -329,7 +329,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
       const exitCode = results.some((entry) => entry.exitCode === 2) ? 2 : results.some((entry) => entry.exitCode === 1) ? 1
         : results.some((entry) => entry.exitCode !== 0) ? 3 : 0;
       const stale = results.find((entry) => entry.status === "stale");
-      return { apiVersion: "repoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : stale ? "stale" : "insufficient",
+      return { apiVersion: "monoatlas.test-gate/v1", status: exitCode === 0 ? "passed" : exitCode === 1 ? "failed" : exitCode === 2 ? "execution-error" : stale ? "stale" : "insufficient",
         passed: exitCode === 0, exitCode, results, runs: results.flatMap((entry) => entry.runs ?? []),
         ...(stale?.inputChanges ? { inputChanges: stale.inputChanges } : {}),
         suites: results.flatMap((entry) => entry.suites ?? []), session: prepared.statistics };
@@ -337,7 +337,7 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     async runGate(input) {
       const { model, system } = await context(input);
       const gate = system.gates.find((entry) => entry.id === input.gateId);
-      if (!gate) return { apiVersion: "repoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
+      if (!gate) return { apiVersion: "monoatlas.test-gate/v1", status: "configuration-error", passed: false, exitCode: 2, reasons: ["unknown-gate"] };
       const requests = gateRequests(system, gate);
       const prepared = await prepare(input, model, system, requests);
       if (!prepared.current) return staleResult(prepared);
@@ -368,12 +368,12 @@ export function createTestingUseCases({ resolveSystem, repository, runner, evide
     },
     verify: (input) => verifyPrepared(input),
     async importEvidence({ root, evidence, source = "user-import" }) {
-      if (!evidenceStore?.save || evidence?.apiVersion !== "repoatlas.test-run/v1") return { status: "configuration-error", exitCode: 2 };
+      if (!evidenceStore?.save || evidence?.apiVersion !== "monoatlas.test-run/v1") return { status: "configuration-error", exitCode: 2 };
       const verified = typeof verifyImported === "function" && await verifyImported(evidence, { source });
       const imported = { ...Object.fromEntries(Object.entries(evidence).filter(([key]) => !["trust", "provenance"].includes(key))),
         trust: { status: verified ? "verified-ci" : "untrusted", source } };
       const path = await evidenceStore.save(root, imported, { origin: verified ? "verified-import" : "import", verified: Boolean(verified) });
-      return { apiVersion: "repoatlas.test-import/v1", status: imported.trust.status, evidencePath: path, exitCode: verified ? 0 : 3 };
+      return { apiVersion: "monoatlas.test-import/v1", status: imported.trust.status, evidencePath: path, exitCode: verified ? 0 : 3 };
     },
   };
 }

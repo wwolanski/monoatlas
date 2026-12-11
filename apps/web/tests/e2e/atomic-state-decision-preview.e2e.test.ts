@@ -2,7 +2,7 @@
  * @scenario-id web-atomic-state-decision-preview
  * @targets application:web
  * @scenario compares direct state access and identifies only the requirement it removes
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect compares direct state access and identifies only the requirement it removes
  */
 

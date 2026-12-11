@@ -11,7 +11,7 @@ import { SeedFiles } from "@web/features/seed-design/ui/components/export/seed-f
 import { seedDesignCommand } from "@web/features/seed-design/ui/model/seed-command.js";
 import type { SeedCommandMode } from "@web/features/seed-design/ui/model/seed-command.types.js";
 
-import type { RepositoryDesign, RepositorySeedProject } from "@repoatlas/analyzer/architecture";
+import type { RepositoryDesign, RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
 interface SeedDialogProps { activeRoot?: string; selectedPath: string; onOpenSeed?: (design: RepositoryDesign) => void; project: RepositorySeedProject | null; disabled: boolean; }
 

@@ -41,7 +41,7 @@ export function createSystemSeedProject(input, { createSystemRuntime, createServ
   }
   const entries = [...byPath.values()].sort((left, right) => left.path.split("/").length - right.path.split("/").length || lexical(left.path, right.path));
   const config = authorRepositoryConfiguration(runtime.config);
-  return { apiVersion: "repoatlas.seed-project/v1", design: publicDesign, architecture: { profile: "full-system", version: 1 },
+  return { apiVersion: "monoatlas.seed-project/v1", design: publicDesign, architecture: { profile: "full-system", version: 1 },
     config, entries, fingerprint: seedDataFingerprint(entries) };
 }
 
@@ -68,7 +68,7 @@ export function createSystemIntegrationPlan(before, after, operations) {
   if (afterDesign.modules.notes.storage === "postgres" && beforeDesign.modules.notes.storage !== "postgres") {
     tasks.push("Provision DATABASE_URL and run the explicit database migration as a deployment task.");
   }
-  return { apiVersion: "repoatlas.system-integration-plan/v1", beforeFingerprint: previous.fingerprint, afterFingerprint: candidate.fingerprint,
+  return { apiVersion: "monoatlas.system-integration-plan/v1", beforeFingerprint: previous.fingerprint, afterFingerprint: candidate.fingerprint,
     status: changes.length ? "requires-work" : "unchanged", operations: changes, tasks,
     execution: "not-run", limitations: ["Template comparison does not read a consumer filesystem; reconcile user edits before applying changes.",
       "Repository-wide adoption, journaled apply and recovery belong to the monorepo change workflow."] };

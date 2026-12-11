@@ -6,7 +6,7 @@ import type { SeedDesignActions, SeedDesignChange } from "@web/features/seed-des
 import type { SeedDocument, SeedProjection } from "@web/features/seed-design/domain/seed-document.types.js";
 import { SeedDesignContext } from "@web/features/seed-design/ui/providers/application-state/seed-design-context.js";
 
-import type { ArchitectureSelections, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureSelections, SeedProject } from "@monoatlas/analyzer/architecture";
 
 interface SeedDesignView extends SeedDesignActions {
   featureNames: string[];

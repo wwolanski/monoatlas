@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-knip-scaffold
+ * @scenario-id monoatlas-analyzer-workspace-knip-scaffold
  * @targets package:analyzer
  * @scenario maps workspace public exports to source entries and scopes each project
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-knip-scaffold-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-knip-scaffold-"));
   temporaryRoots.push(root);
   return root;
 }

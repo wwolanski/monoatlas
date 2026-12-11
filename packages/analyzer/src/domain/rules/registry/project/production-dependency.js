@@ -11,7 +11,7 @@ export const productionDependency = defineMessage({
   defaultSeverity: "error",
   tags: ["workspace", "dependencies", "runtime"],
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "native",
     rule: "workspace-graph",
     file: "src/infrastructure/repository/checks/workspace-graph.js",

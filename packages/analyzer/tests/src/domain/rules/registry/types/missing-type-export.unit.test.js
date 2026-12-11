@@ -7,12 +7,12 @@ describe("TYPE-007 missingTypeExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(missingTypeExport, {
       code: "TYPE-007",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/type-file-requires-export",
           file: "src/infrastructure/eslint/rules/types/type-file-requires-export.js",

@@ -24,7 +24,7 @@ function write(root, relative, contents) {
 }
 
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-input-evidence-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-input-evidence-"));
   roots.push(root);
   command(root, ["init", "--quiet", "--object-format=sha1"]);
   write(root, ".gitignore", "/build/\n/node_modules/\n");

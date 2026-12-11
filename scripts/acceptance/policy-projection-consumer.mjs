@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-policy-consumer-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-policy-consumer-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 fs.mkdirSync(consumer);
@@ -36,11 +36,11 @@ try {
   const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], path.join(repository, "packages/analyzer")));
   const tarball = path.join(scratch, packed[0].filename);
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), tarball]);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), tarball]);
 
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const architectureEntry = consumerRequire.resolve("@repoatlas/analyzer/architecture");
-  const expectedEntry = path.join(consumer, "node_modules/@repoatlas/analyzer/src/public/architecture.js");
+  const architectureEntry = consumerRequire.resolve("@monoatlas/analyzer/architecture");
+  const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the test must load the installed tarball without workspace aliases");
   const architecture = await import(pathToFileURL(architectureEntry).href);
   const decisions = (localState) => ({
@@ -102,14 +102,14 @@ try {
   assert.ok(hookDifference.changed.some((field) => ["parameters", "conditions", "origins"].includes(field)),
     "the independent STATE-012 effect records the policy decision that activates or deactivates it");
 
-  const { createConfig } = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/eslint")).href);
+  const { createConfig } = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/eslint")).href);
   const { ESLint } = await import(pathToFileURL(consumerRequire.resolve("eslint")).href);
   const snippet = 'import { useState } from "react";\nexport function useOrderState() { const [value] = useState(""); return value; }\n';
   const lintPolicy = async (localState) => {
     const seed = architecture.createSeedProject(architecture.createSeedDesign({
       featureNames: ["orders"], architecture: { decisions: decisions(localState) },
     }));
-    const configEntry = seed.entries.find(({ path: entryPath }) => entryPath === ".repoatlas/config.yaml");
+    const configEntry = seed.entries.find(({ path: entryPath }) => entryPath === ".monoatlas/config.yaml");
     assert.ok(configEntry?.content, "the generated seed must include its resolved repository configuration");
     const root = path.join(scratch, `lint-${localState}`);
     fs.mkdirSync(root);
@@ -180,9 +180,9 @@ try {
       if (/^(node:|eslint|typescript|knip|ajv)/.test(specifier)) throw new Error("Forbidden browser dependency: " + specifier);
       return next(specifier, context);
     } });
-    const api = await import("@repoatlas/analyzer/architecture");
-    const { lintMessageRegistry } = await import("@repoatlas/analyzer/registry");
-    assert.match(import.meta.resolve("@repoatlas/analyzer/registry"), /registry-browser\\.js$/);
+    const api = await import("@monoatlas/analyzer/architecture");
+    const { lintMessageRegistry } = await import("@monoatlas/analyzer/registry");
+    assert.match(import.meta.resolve("@monoatlas/analyzer/registry"), /registry-browser\\.js$/);
     const reference = api.createReferenceArchitecture({ featureName: "orders" });
     const model = api.resolveArchitecturePolicyModel({ references: [reference] });
     assert.equal(api.getArchitecturePolicyProjection(model, { effectId: "ui-local-state" }).status, "ready");
@@ -201,6 +201,6 @@ try {
   console.log("PASS packed analyzer public architecture reads, policy projections, and browser registry consumer contract");
   passed = true;
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

@@ -11,34 +11,34 @@ function checkLabel(check, index) {
 
 export function validateExtensionChecks(checks = []) {
   if (!Array.isArray(checks)) {
-    throw new TypeError("RepoAtlas extension.checks must be an array.");
+    throw new TypeError("MonoAtlas extension.checks must be an array.");
   }
 
   const names = new Set();
   return checks.map((check, index) => {
     if (!check || typeof check !== "object" || Array.isArray(check)) {
       throw new TypeError(
-        `Invalid RepoAtlas extension check ${checkLabel(check, index)}: expected an object with name and run.`,
+        `Invalid MonoAtlas extension check ${checkLabel(check, index)}: expected an object with name and run.`,
       );
     }
     if (typeof check.name !== "string" || check.name.trim() === "") {
       throw new TypeError(
-        `Invalid RepoAtlas extension check at index ${index}: name must be a non-empty string.`,
+        `Invalid MonoAtlas extension check at index ${index}: name must be a non-empty string.`,
       );
     }
     if (typeof check.ruleId !== "string" || check.ruleId.trim() === "") {
       throw new TypeError(
-        `Invalid RepoAtlas extension check ${checkLabel(check, index)}: ruleId must be a non-empty string.`,
+        `Invalid MonoAtlas extension check ${checkLabel(check, index)}: ruleId must be a non-empty string.`,
       );
     }
     if (typeof check.run !== "function") {
       throw new TypeError(
-        `Invalid RepoAtlas extension check ${checkLabel(check, index)}: run must be a function.`,
+        `Invalid MonoAtlas extension check ${checkLabel(check, index)}: run must be a function.`,
       );
     }
     if (names.has(check.name)) {
       throw new TypeError(
-        `Invalid RepoAtlas extension check "${check.name}": names must be unique.`,
+        `Invalid MonoAtlas extension check "${check.name}": names must be unique.`,
       );
     }
     names.add(check.name);

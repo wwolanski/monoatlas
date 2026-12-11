@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 import { assertSeedProviderOutcome } from "../../../scripts/acceptance/fixtures/seed-provider-outcome.mjs";
 
 const file = "client/tests/e2e/smoke.e2e.test.ts";
-const record = { ruleId: "TEST-025", status: "unknown", executor: { provider: "repoatlas", rule: "testing-system", integration: "native" },
+const record = { ruleId: "TEST-025", status: "unknown", executor: { provider: "monoatlas", rule: "testing-system", integration: "native" },
   scope: { coverage: "unknown", paths: [file] } };
 const report = (entry) => ({ errors: [], unknown: [], diagnostics: [], execution: { records: [entry] } });
 const options = { root: process.cwd(), participantProjections: [[{ kind: "file", path: file }]] };
 
 function withTemporaryConsumer(callback) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-seed-provider-outcome-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-seed-provider-outcome-"));
   try {
     callback(root);
   } finally {

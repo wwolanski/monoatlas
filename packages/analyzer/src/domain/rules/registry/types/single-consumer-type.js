@@ -11,7 +11,7 @@ export const singleConsumerType = defineMessage({
   fix: 'Place "{{name}}" in its sole consumer file or its same-directory, matching <consumer>.types.ts companion. Keep named signature members with their shared/public contract in the same dedicated type file, and recognized ports and their signature types in the owning application ports boundary. Preserve named types without adding dummy consumers, annotations, or public exports.',
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "repository-check",
       rule: "type-locality",
       file: "src/infrastructure/repository/type-locality.mjs",

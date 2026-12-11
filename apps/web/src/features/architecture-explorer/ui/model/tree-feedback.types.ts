@@ -1,4 +1,4 @@
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 interface TreeFlash {
   kind: "added" | "removed";

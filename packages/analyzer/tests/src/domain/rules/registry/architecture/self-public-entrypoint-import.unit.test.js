@@ -7,12 +7,12 @@ describe("BOUNDARY-016 selfPublicEntrypointImport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(selfPublicEntrypointImport, {
       code: "BOUNDARY-016",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-self-public-entrypoint-import",
           file: "src/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js",

@@ -4,7 +4,7 @@ import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { validateRuleData } from "#src/domain/rules/registry/inspect-rule.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { eslintProviderIdentity, isInstalledEslintRule, isRepoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
+import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 
 function location(root, file, message) {
   if (!file) return undefined;
@@ -27,16 +27,16 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
       return file.messages.map((message) => {
         if (typeof message.message !== "string" || ![1, 2].includes(message.severity)) throw new TypeError("Invalid ESLint message");
         const fatal = message.fatal === true;
-        const executorRule = ["repoatlas-boundaries/dependencies", "repoatlas-boundaries/dependencies-warning"].includes(message.ruleId)
-          ? "boundaries/dependencies" : message.ruleId?.replace(/--repoatlas-(?:error|warning)$/, "");
+        const executorRule = ["monoatlas-boundaries/dependencies", "monoatlas-boundaries/dependencies-warning"].includes(message.ruleId)
+          ? "boundaries/dependencies" : message.ruleId?.replace(/--monoatlas-(?:error|warning)$/, "");
         const candidates = definitions.filter((definition) => definition.executors.some((executor) =>
           executor.rule === executorRule && (!executor.messageIds || executor.messageIds.includes(message.messageId))));
         if (!fatal && candidates.length === 0 && definitions.some((definition) => definition.executors.some((executor) => executor.rule === executorRule))) {
           throw new TypeError(`Unmapped ESLint messageId for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
         }
         if (!fatal && candidates.length > 1) throw new TypeError(`Ambiguous ESLint diagnostic mapping for ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
-        if (!fatal && candidates.length === 0 && isRepoAtlasEslintRule(message.ruleId)) {
-          throw new TypeError(`Unmapped RepoAtlas ESLint executor ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
+        if (!fatal && candidates.length === 0 && isMonoAtlasEslintRule(message.ruleId)) {
+          throw new TypeError(`Unmapped MonoAtlas ESLint executor ${message.ruleId}/${message.messageId ?? "missing messageId"}`);
         }
         if (!fatal && candidates.length === 0 && !isInstalledEslintRule(message.ruleId)) {
           throw new TypeError(`Unknown ESLint provider rule ${message.ruleId ?? "<missing ruleId>"}`);
@@ -74,7 +74,7 @@ export function lintDiagnostics(payload, { kind, root, registry, ruleControls })
     return createDiagnostic({
       ruleId: record.code,
       capability: definition.capability ?? `repository.${record.code}`,
-      provider: { id: definition.provider ?? "repoatlas", rule: kind },
+      provider: { id: definition.provider ?? "monoatlas", rule: kind },
       severity: record.severity ?? getRuleControl(ruleControls, record.code).severity ?? definition.defaultSeverity,
       certainty: definition.certainty,
       location: location(root, record.file, record),

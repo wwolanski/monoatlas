@@ -1,4 +1,4 @@
-import { validateTestingSystemConfig, type RepositoryModelConfig, type TestingSuiteDeclaration, type TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import { validateTestingSystemConfig, type RepositoryModelConfig, type TestingSuiteDeclaration, type TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -17,7 +17,7 @@ const suite: TestingSuiteDeclaration = {
 
 function makeSystem(suiteOverrides: Partial<TestingSystemDeclaration> = {}): TestingSystemDeclaration {
   return {
-    apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+    apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
     owners: [{ owner, sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null }],
     suites: [suite], gates: [], requirements: [], quarantine: [], deviations: [], ...suiteOverrides,
   };

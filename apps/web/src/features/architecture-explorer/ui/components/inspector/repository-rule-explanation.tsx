@@ -1,7 +1,7 @@
 import { ControlStatusButton } from "@web/features/architecture-explorer/ui/components/inspector/control-status-button.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ControlCoverage, RepositoryModelInspection, RepositoryScope } from "@repoatlas/analyzer/architecture";
+import type { ControlCoverage, RepositoryModelInspection, RepositoryScope } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement } from "react";
 

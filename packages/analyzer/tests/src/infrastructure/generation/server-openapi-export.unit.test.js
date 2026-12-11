@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-server-seed-openapi-export
+ * @scenario-id monoatlas-server-seed-openapi-export
  * @targets package:analyzer
  * @scenario HTTP-enabled standalone server seeds generate an artifact-only OpenAPI exporter.
  * @flow Generate explicit and autoload Fastify seeds → inspect generated manifests, factory registration, exporter and no-HTTP variant.
@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
+import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
 
 function filesFor(options = {}) {
   return new Map(createServerSeedProject(createServerSeedDesign({ applicationId: "api", units: [], ...options })).entries
@@ -22,7 +22,7 @@ describe("standalone server seed OpenAPI artifact", () => {
     const files = filesFor({ registration, exposeHeadRoutes: false });
     const manifest = JSON.parse(files.get("server/package.json"));
     const rootManifest = JSON.parse(files.get("package.json"));
-    const config = parse(files.get(".repoatlas/config.yaml"));
+    const config = parse(files.get(".monoatlas/config.yaml"));
     const app = files.get("server/src/app/assembly/build-app.ts");
     const assembly = files.get("server/src/app/assembly/index.ts");
     const exporter = files.get("server/src/scripts/export-openapi.ts");
@@ -32,7 +32,7 @@ describe("standalone server seed OpenAPI artifact", () => {
       entries: { ".": { capabilities: ["node"], kind: "runtime" } } });
     expect(manifest.scripts["openapi:export"]).toBe("node dist/src/scripts/export-openapi.js");
     expect(manifest.scripts.postbuild).toBe("npm run openapi:export");
-    expect(rootManifest.scripts["openapi:export"]).toContain("npm run build --workspace @repoatlas/api");
+    expect(rootManifest.scripts["openapi:export"]).toContain("npm run build --workspace @monoatlas/api");
     expect(app.indexOf("fastifySwagger") < app.indexOf("app.register(registerApplication)")).toBe(true);
     expect(app).toContain('exposeHeadRoutes: false');
     expect(app).not.toContain('app.get("/openapi.json"');
@@ -43,14 +43,14 @@ describe("standalone server seed OpenAPI artifact", () => {
     expect(exporter).toContain("await app.close()");
     expect(exporter).not.toContain(".listen(");
     expect(exporter).not.toContain('app.get("/openapi.json"');
-    expect(files.get(".repoatlas/knip.json")).toContain("src/scripts/export-openapi.ts");
+    expect(files.get(".monoatlas/knip.json")).toContain("src/scripts/export-openapi.ts");
   });
 
   it("keeps Swagger, exporter files and commands out of HTTP-disabled seeds", () => {
     const files = filesFor({ http: false });
     const manifest = JSON.parse(files.get("server/package.json"));
     const rootManifest = JSON.parse(files.get("package.json"));
-    const config = parse(files.get(".repoatlas/config.yaml"));
+    const config = parse(files.get(".monoatlas/config.yaml"));
 
     expect(manifest.dependencies["@fastify/swagger"]).toBeUndefined();
     expect(manifest.scripts["openapi:export"]).toBeUndefined();

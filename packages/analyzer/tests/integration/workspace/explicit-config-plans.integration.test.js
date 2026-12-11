@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-explicit-config-plans
+ * @scenario-id monoatlas-analyzer-workspace-explicit-config-plans
  * @targets package:analyzer
  * @scenario applies repository state, feature backend, and application testing changes without reintroducing omitted defaults
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -14,16 +14,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { planRepositoryChange, seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { planRepositoryChange, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-explicit-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-explicit-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   linkWorkspaceNodeModules(root);
@@ -68,7 +68,7 @@ describe("plans preserve explicit architecture configuration", () => {
     expect(await applyRepositoryChangePlan({ root, plan: testingPlan })).toMatchObject({ ok: true });
 
     expect(() => loadConfig(root)).not.toThrow();
-    const loaded = readRepositoryConfiguration(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")));
+    const loaded = readRepositoryConfiguration(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")));
     expect(loaded.applications.client.architecture.features).toHaveProperty("orders");
     expect(loaded.applications.client.architecture.features).toHaveProperty("billing");
     expect(loaded.applications.client.architecture.features.billing.extensions).toHaveProperty("server-cache", false);

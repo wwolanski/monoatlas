@@ -21,7 +21,7 @@ export default {
 
   create(context) {
     const filename = context.physicalFilename ?? context.filename;
-    if (!moduleRootForPublicApi(filename, context.settings?.repoatlas)) return {};
+    if (!moduleRootForPublicApi(filename, context.settings?.monoatlas)) return {};
 
     return {
       ExportNamedDeclaration(node) {

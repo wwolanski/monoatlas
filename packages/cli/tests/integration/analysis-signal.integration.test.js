@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-analysis-signal
+ * @scenario-id monoatlas-cli-analysis-signal
  * @targets package:cli
  * @scenario leaves caller-owned signals alone and removes handlers when analysis throws
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: leaves caller-owned signals alone and removes handlers when analysis throws
  */
 
@@ -10,18 +10,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { analyzeRepository } from "@repoatlas/analyzer";
+import { analyzeRepository } from "@monoatlas/analyzer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
-vi.mock("@repoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
+vi.mock("@monoatlas/analyzer", () => ({ analyzeRepository: vi.fn() }));
 
 let root;
 
 function analysisResult() {
   return {
-    apiVersion: "repoatlas.analysis/v2",
+    apiVersion: "monoatlas.analysis/v2",
     command: "check",
     status: "ok",
     format: "text",
@@ -42,9 +42,9 @@ function signalListeners(spy) {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-signal-"));
-  fs.mkdirSync(path.join(root, ".repoatlas"));
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), "test: config\n");
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-signal-"));
+  fs.mkdirSync(path.join(root, ".monoatlas"));
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), "test: config\n");
   vi.clearAllMocks();
 });
 
@@ -66,7 +66,7 @@ describe("CLI analysis signal handling", () => {
       return analysisResult();
     });
 
-    await runRepoAtlas({ root, argv: ["check", "--workers", "2"], write: () => {} });
+    await runMonoAtlas({ root, argv: ["check", "--workers", "2"], write: () => {} });
 
     expect(analyzeRepository).toHaveBeenCalledOnce();
     expect(process.listenerCount("SIGINT")).toBe(before.sigint);
@@ -79,12 +79,12 @@ describe("CLI analysis signal handling", () => {
     const callerController = new AbortController();
     analyzeRepository.mockResolvedValueOnce(analysisResult());
 
-    await runRepoAtlas({ root, argv: ["check", "--workers", "2"], signal: callerController.signal, write: () => {} });
+    await runMonoAtlas({ root, argv: ["check", "--workers", "2"], signal: callerController.signal, write: () => {} });
     expect(analyzeRepository.mock.calls[0][0].signal).toBe(callerController.signal);
     expect(signalListeners(onSpy)).toEqual([]);
 
     analyzeRepository.mockRejectedValueOnce(new Error("analyzer failed"));
-    await expect(runRepoAtlas({ root, argv: ["check", "--workers", "2"], write: () => {} })).rejects.toThrow("analyzer failed");
+    await expect(runMonoAtlas({ root, argv: ["check", "--workers", "2"], write: () => {} })).rejects.toThrow("analyzer failed");
     expect(process.listenerCount("SIGINT")).toBe(before.sigint);
     expect(process.listenerCount("SIGTERM")).toBe(before.sigterm);
   });
@@ -93,7 +93,7 @@ describe("CLI analysis signal handling", () => {
     const onSpy = vi.spyOn(process, "on");
     analyzeRepository.mockResolvedValueOnce(analysisResult());
 
-    await runRepoAtlas({ root, argv: ["check"], write: () => {} });
+    await runMonoAtlas({ root, argv: ["check"], write: () => {} });
 
     expect(signalListeners(onSpy)).toEqual([]);
     expect(analyzeRepository.mock.calls[0][0]).not.toHaveProperty("signal");

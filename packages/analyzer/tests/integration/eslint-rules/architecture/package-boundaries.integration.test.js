@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-package-boundaries
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-package-boundaries
  * @targets package:analyzer
  * @scenario discovers deeply nested package manifests deterministically and excludes symlinked directories
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -27,7 +27,7 @@ import { scanPackageInventory } from "#src/infrastructure/repository/package-inv
 RuleTester.describe = describe;
 RuleTester.it = it;
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-boundaries-"));
 const directory = (name) => path.join(root, "packages", name);
 for (const [name, dependencies] of [["alpha", {}], ["beta", {}]]) {
   fs.mkdirSync(path.join(directory(name), "src", "domain"), { recursive: true });
@@ -62,7 +62,7 @@ fs.writeFileSync(tsconfigPath, JSON.stringify({
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const settings = {
-  repoatlas: {
+  monoatlas: {
     root,
     resolverCacheKey: "package-boundaries-test",
     alias: "@",
@@ -80,39 +80,39 @@ const typescriptResolver = createTypeScriptImportResolver({ project: tsconfigPat
 const typescriptAliasSettings = {
   ...settings,
   "import-x/resolver-next": [typescriptResolver],
-  repoatlas: {
-    ...settings.repoatlas,
+  monoatlas: {
+    ...settings.monoatlas,
     resolverCacheKey: "package-boundaries-typescript-alias",
   },
 };
 const symlinkResolvedPackageSettings = {
   ...typescriptAliasSettings,
-  repoatlas: {
-    ...typescriptAliasSettings.repoatlas,
+  monoatlas: {
+    ...typescriptAliasSettings.monoatlas,
     resolverCacheKey: "package-boundaries-symlink-resolved-package",
   },
 };
 const allowedBetaAliasSettings = {
   ...typescriptAliasSettings,
-  repoatlas: {
-    ...typescriptAliasSettings.repoatlas,
+  monoatlas: {
+    ...typescriptAliasSettings.monoatlas,
     resolverCacheKey: "package-boundaries-typescript-alias-allowed-beta",
     packagePolicy: {
-      ...settings.repoatlas.packagePolicy,
+      ...settings.monoatlas.packagePolicy,
       packages: { "packages/alpha": { allowedDependencies: ["@example/beta"] } },
     },
   },
 };
 const flatSettings = {
-  repoatlas: {
-    ...settings.repoatlas,
+  monoatlas: {
+    ...settings.monoatlas,
     resolverCacheKey: "package-boundaries-flat",
     packagePolicy: { enabled: true, defaultLayout: "flat", packages: {} },
   },
 };
 const disabledBetaSettings = {
-  repoatlas: {
-    ...settings.repoatlas,
+  monoatlas: {
+    ...settings.monoatlas,
     resolverCacheKey: "package-boundaries-disabled",
     packagePolicy: {
       enabled: true,
@@ -132,7 +132,7 @@ it("discovers deeply nested package manifests deterministically and excludes sym
   fs.writeFileSync(path.join(linkedTarget, "package.json"), JSON.stringify({ name: "@example/linked" }));
   fs.symlinkSync(linkedTarget, directory("linked"), "dir");
   const deepSettings = {
-    ...settings.repoatlas,
+    ...settings.monoatlas,
     resolverCacheKey: "package-boundaries-deep-inventory",
   };
 
@@ -146,7 +146,7 @@ it("discovers deeply nested package manifests deterministically and excludes sym
 
 it("reports malformed manifests and duplicate package names instead of skipping or picking one", () => {
   const invalidSettings = {
-    ...settings.repoatlas,
+    ...settings.monoatlas,
     resolverCacheKey: "package-boundaries-invalid-inventory",
   };
   const malformed = directory("malformed");
@@ -297,8 +297,8 @@ tester.run("BOUNDARY-002 package-layer-boundary", packageLayerBoundaryRules["bou
       code: 'import { db } from "../infrastructure/db.js";',
       filename: alphaFile,
       settings: {
-        repoatlas: {
-          ...settings.repoatlas,
+        monoatlas: {
+          ...settings.monoatlas,
           resolverCacheKey: "package-boundaries-partial-layer-map",
           packagePolicy: {
             enabled: true,

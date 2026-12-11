@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-core-io-recognizer
+ * @scenario-id monoatlas-analyzer-eslint-rules-core-io-recognizer
  * @targets package:analyzer
  * @scenario recognizes Node fs, network, and sqlite calls through ESM, CommonJS, and const aliases
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.

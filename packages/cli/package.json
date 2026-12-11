@@ -1,7 +1,7 @@
 {
-  "name": "@repoatlas/cli",
+  "name": "@monoatlas/cli",
   "version": "2.0.0",
-  "description": "Command-line interface for RepoAtlas Analyzer.",
+  "description": "Command-line interface for MonoAtlas Analyzer.",
   "type": "module",
   "exports": {
     ".": "./src/run-cli.js",
@@ -15,7 +15,7 @@
     "#cli/*": "./src/*"
   },
   "bin": {
-    "repoatlas": "./bin/repoatlas.js"
+    "matlas": "./bin/matlas.js"
   },
   "files": [
     "bin",
@@ -26,7 +26,7 @@
     "node": ">=24.22.1 <25 || >=26.12.1 <27"
   },
   "dependencies": {
-    "@repoatlas/analyzer": "2.0.0"
+    "@monoatlas/analyzer": "2.0.0"
   },
   "publishConfig": {
     "access": "public"

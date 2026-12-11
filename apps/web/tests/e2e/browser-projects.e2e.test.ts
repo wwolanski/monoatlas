@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "@playwright/test";
-import { createRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { openRepositoryConfiguration, ownerArchitectureEntries, readRepositoryDesign, repositoryDesignExportLink } from "./helpers.js";
@@ -151,7 +151,7 @@ test("keeps other tabs on their project and observes renames and deletion", asyn
 test("opens an existing single-design draft and keeps its project after a reset", async ({ page }) => {
   const legacy = await readFile(new URL("./fixtures/legacy-workspace-draft.json", import.meta.url), "utf8");
   await page.goto("/structure");
-  await page.evaluate((source) => localStorage.setItem("repoatlas.structure.draft.v1", source), legacy);
+  await page.evaluate((source) => localStorage.setItem("monoatlas.structure.draft.v1", source), legacy);
   await page.reload();
   await expect(page.getByRole("button", { name: "Current project: Previous design" })).toBeVisible();
   const href = await repositoryDesignExportLink(page).getAttribute("href");

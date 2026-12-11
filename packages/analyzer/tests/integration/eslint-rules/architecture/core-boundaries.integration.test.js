@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-core-boundaries
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-core-boundaries
  * @targets package:analyzer
  * @scenario checks presentation dependencies, including type-only and static alternatives: %s
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -21,7 +21,7 @@ import {
 import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
 import { packageRoleContext, packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-core-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 function file(name, code) {
@@ -59,7 +59,7 @@ function lint(code, location = "client/modules/orders/application/use-cases/acti
   const messages = new Linter({ cwd: root }).verify(code, [{
     files: ["**/*.{js,ts,tsx}"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    settings: { repoatlas: { root, alias: "~", paths: changes.paths ?? paths, architecture,
+    settings: { monoatlas: { root, alias: "~", paths: changes.paths ?? paths, architecture,
       packagePolicy: changes.packagePolicy,
       testing: { client: { layout: "mirrored", root: "test" }, packages: null } } },
     plugins: { local: { rules: coreBoundaryRules } },
@@ -273,7 +273,7 @@ describe("core boundaries use resolved roles and shared dependency facts", () =>
       expect(record).toMatchObject({
         ruleId,
         executor: {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: executorRule,
           file: "src/infrastructure/eslint/rules/architecture/core-boundaries.js",

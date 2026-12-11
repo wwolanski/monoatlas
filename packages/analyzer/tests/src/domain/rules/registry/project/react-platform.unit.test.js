@@ -7,7 +7,7 @@ describe("DEPS-013 React runtime version rule", () => {
     expect(reactPlatformRules.matchingRuntimeVersions).toMatchObject({
       code: "DEPS-013", family: "DEPS", subject: "package-manifest",
       capability: "project.ui.react-runtime", certainty: "deterministic", defaultSeverity: "error",
-      executors: [{ provider: "repoatlas", integration: "native", rule: "react-platform" }],
+      executors: [{ provider: "monoatlas", integration: "native", rule: "react-platform" }],
     });
   });
 });

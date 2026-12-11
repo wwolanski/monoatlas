@@ -13,13 +13,13 @@ const analysisValueFlags = new Set([
 const positiveIntegerFlags = new Set(["--workers", "--memory-budget", "--worker-memory", "--timeout"]);
 
 function argumentError(command, message) {
-  const ruleHint = command === "rules" ? " Use repoatlas inspect-rule <ID> for full rule metadata." : "";
-  return new Error(`${message}. Usage: ${commandUsage(command)}. Run \`repoatlas ${command} --help\` for arguments and options.${ruleHint}`);
+  const ruleHint = command === "rules" ? " Use matlas inspect-rule <ID> for full rule metadata." : "";
+  return new Error(`${message}. Usage: ${commandUsage(command)}. Run \`matlas ${command} --help\` for arguments and options.${ruleHint}`);
 }
 
 function knownCommand(command) {
   if (!Object.hasOwn(commandCatalog, command)) {
-    throw new Error(`Unknown RepoAtlas command: ${command}. Run \`repoatlas --help\` to list commands.`);
+    throw new Error(`Unknown MonoAtlas command: ${command}. Run \`matlas --help\` to list commands.`);
   }
   return command;
 }
@@ -49,7 +49,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
     }
     if (!argument.startsWith("-")) {
       if (!definition.passthrough && definition.arguments.length === 0) {
-        throw argumentError(command, `Unexpected repoatlas ${command} argument: ${argument}`);
+        throw argumentError(command, `Unexpected matlas ${command} argument: ${argument}`);
       }
       forwarded.push(argument);
       continue;
@@ -60,7 +60,7 @@ export function parseArguments(argv, { root = process.cwd() } = {}) {
     const option = localOption ?? (presentation ? presentationOptions[flag] : undefined);
     if (!option) {
       if (!definition.passthrough || ownedFlags.has(flag)) {
-        throw argumentError(command, `Unknown repoatlas ${command} option: ${argument}`);
+        throw argumentError(command, `Unknown matlas ${command} option: ${argument}`);
       }
       forwarded.push(argument);
       continue;

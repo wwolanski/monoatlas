@@ -72,7 +72,7 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
   }
 
   if (viteConfig.kind !== "file") {
-    task("configure-vitest-runner", "Add a Vitest configuration that composes with the application's actual Vite setup. RepoAtlas did not find a regular vite.config.js to compose safely.", { path: vitestConfigPath });
+    task("configure-vitest-runner", "Add a Vitest configuration that composes with the application's actual Vite setup. MonoAtlas did not find a regular vite.config.js to compose safely.", { path: vitestConfigPath });
   } else if (vitestConfig.kind === "missing") {
     write(vitestConfigPath, seed.files["vitest.config.js"], "Vitest settings for mirrored client tests, jsdom, explicit imports, and the selected coverage mode.");
   } else if (vitestConfig.kind !== "file") {
@@ -171,7 +171,7 @@ export function planClientTesting({ root, config, proposed, comparison, work, op
     if (!observation.entries.some((entry) => entry.path === source)) observation.entries.push(operations.observeChangePath(root, source));
     return (observation.entries.find((entry) => entry.path === source)?.kind ?? "missing") === "directory";
   }
-  if (sourceTests.length) task("review-existing-client-tests", "Review existing test files and place client tests under the matching source responsibility in the selected test root. RepoAtlas does not move or rewrite tests automatically.",
+  if (sourceTests.length) task("review-existing-client-tests", "Review existing test files and place client tests under the matching source responsibility in the selected test root. MonoAtlas does not move or rewrite tests automatically.",
     { tests: sourceTests.sort((a, b) => a.path.localeCompare(b.path)) });
 
   task("review-client-testing-boundaries", "Confirm that browser journeys remain under the separate E2E root and are excluded from Vitest; automated linting applies only to Vitest test files.",

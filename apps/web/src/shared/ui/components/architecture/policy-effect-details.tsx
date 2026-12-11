@@ -2,7 +2,7 @@ import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.
 import { parameterLabel, policyOriginLabel, policyOriginTitle, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 import styles from "@web/shared/ui/components/architecture/policy-effect-details.module.css";
 
-import type { ResolvedPolicyEffect } from "@repoatlas/analyzer/architecture";
+import type { ResolvedPolicyEffect } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement } from "react";
 export function PolicyEffectDetails({ effect, compact = false, renderRuleReference }: {

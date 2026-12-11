@@ -16,7 +16,7 @@ function fixture(content, buildApp = [
   "  return repository;",
   "}",
 ].join("\n")) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-storage-facts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-storage-facts-"));
   temporaryRoots.push(root);
   const file = "apps/api/src/modules/notes/composition/repository.ts";
   const absolute = path.join(root, file);
@@ -98,7 +98,7 @@ describe("bounded server storage facts", () => {
   });
 
   it("recognizes the generated Inventory in-memory adapter binding", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-storage-inventory-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-storage-inventory-"));
     temporaryRoots.push(root);
     const file = "apps/api/src/modules/inventory/composition/fastify-plugin.ts";
     const absolute = path.join(root, file);
@@ -127,7 +127,7 @@ describe("bounded server storage facts", () => {
   });
 
   it("does not infer Inventory storage from adapter calls in a nested or unrelated branch", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-storage-inventory-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-storage-inventory-"));
     temporaryRoots.push(root);
     const file = "apps/api/src/modules/inventory/composition/fastify-plugin.ts";
     const absolute = path.join(root, file);

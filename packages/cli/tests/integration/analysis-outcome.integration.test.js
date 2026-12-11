@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-analysis-outcome
+ * @scenario-id monoatlas-cli-analysis-outcome
  * @targets package:cli
  * @scenario reports configured and command-selected scope in text and JSON
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: reports configured and command-selected scope in text and JSON
  */
 
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../scripts/acceptance/fixtures/typescript.mjs";
@@ -23,20 +23,20 @@ afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: t
 
 describe("consistent public analysis outcomes", () => {
   it.each(["warning", "info", "error"])("uses the same %s outcome for lint and native diagnostics", async (severity) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-outcome-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-outcome-"));
     roots.push(root);
     linkConsumerTypeScript(root);
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     fs.mkdirSync(path.join(root, "client/src/misc"));
     fs.mkdirSync(path.join(root, "client/src/features/orders/domain"), { recursive: true });
     fs.writeFileSync(path.join(root, "client/src/features/orders/domain/private.ts"), "export {};\n");
     fs.appendFileSync(path.join(root, "client/src/app/main.ts"), 'import "@/features/orders/index.js";\nimport "@/features/orders/domain/private.js";\n');
-    const knipPath = path.join(root, ".repoatlas/knip.json");
+    const knipPath = path.join(root, ".monoatlas/knip.json");
     const knip = JSON.parse(fs.readFileSync(knipPath, "utf8"));
     knip.entry = ["client/src/app/main.ts"];
     fs.writeFileSync(knipPath, JSON.stringify(knip));
-    const file = path.join(root, ".repoatlas/config.yaml");
+    const file = path.join(root, ".monoatlas/config.yaml");
     const config = JSON.parse(fs.readFileSync(file, "utf8"));
     const appId = Object.keys(config.applications)[0];
     config.applications[appId].rules = Object.fromEntries(["BOUNDARY-007", "STRUCTURE-006"].map((ruleId) => [ruleId, {
@@ -48,7 +48,7 @@ describe("consistent public analysis outcomes", () => {
     config.tooling.tools.knip.enabled = false;
     fs.writeFileSync(file, JSON.stringify(config));
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["check", "--format=json", "--full"], write: (value) => output.push(value) });
+    const result = await runMonoAtlas({ root, argv: ["check", "--format=json", "--full"], write: (value) => output.push(value) });
     const json = JSON.parse(output.join(""));
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(severity !== "error");
@@ -60,11 +60,11 @@ describe("consistent public analysis outcomes", () => {
   }, 30000);
 
   it("reports configured and command-selected scope in text and JSON", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-scope-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-scope-"));
     roots.push(root);
     linkConsumerTypeScript(root);
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const appId = "client";
     const config = repositoryModelConfig({
       apps: [{ id: appId, workspaceId: appId, root: "client", units: ["orders"] }],
@@ -86,7 +86,7 @@ describe("consistent public analysis outcomes", () => {
     fs.writeFileSync(configPath, JSON.stringify(config));
 
     const jsonOutput = [];
-    const result = await runRepoAtlas({ root, argv: ["typecheck", "--format=json", "--full"], write: (value) => jsonOutput.push(value) });
+    const result = await runMonoAtlas({ root, argv: ["typecheck", "--format=json", "--full"], write: (value) => jsonOutput.push(value) });
     const json = JSON.parse(jsonOutput.join(""));
     expect(json.configuration).toEqual(result.configuration);
     expect(json.configuration.status).toBe("resolved");
@@ -94,17 +94,17 @@ describe("consistent public analysis outcomes", () => {
     expect(json.repository.applications).toContainEqual(expect.objectContaining({ id: appId, root: "client" }));
 
     const textOutput = [];
-    await runRepoAtlas({ root, argv: ["typecheck"], write: (value) => textOutput.push(value) });
+    await runMonoAtlas({ root, argv: ["typecheck"], write: (value) => textOutput.push(value) });
     expect(textOutput.join("\n")).toContain("Analysis scope: full");
-    expect(textOutput.join("\n")).toContain("RepoAtlas workspace analysis");
+    expect(textOutput.join("\n")).toContain("MonoAtlas workspace analysis");
     expect(textOutput.join("\n")).toContain("Analysis scope: full (scope omitted)");
   }, 30000);
 
   it("reports unknown facts and unknown execution records as separate analysis metrics", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-unknown-metrics-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-unknown-metrics-"));
     roots.push(root);
     linkConsumerTypeScript(root);
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
     const config = repositoryModelConfig({
       apps: [{ id: "renderer", workspaceId: "renderer", root: "apps/renderer", units: ["orders"] }],
       servers: [], packages: [], unmanaged: [],
@@ -117,21 +117,21 @@ describe("consistent public analysis outcomes", () => {
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*"] }));
     fs.mkdirSync(path.join(root, "apps/renderer"), { recursive: true });
     fs.writeFileSync(path.join(root, "apps/renderer/package.json"), JSON.stringify({ name: "@fixture/renderer", private: true, type: "module" }));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
     fs.mkdirSync(path.join(root, "apps/renderer/src"), { recursive: true });
     fs.writeFileSync(path.join(root, "apps/renderer/src/main.js"), 'import "./missing.js";\nconst entry = process.argv[2];\nimport(entry);\n');
 
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["check", "--detailed"], write: (value) => output.push(value) });
+    const result = await runMonoAtlas({ root, argv: ["check", "--detailed"], write: (value) => output.push(value) });
 
-    expect(result.apiVersion).toBe("repoatlas.analysis/v2");
+    expect(result.apiVersion).toBe("monoatlas.analysis/v2");
     const unknownExecutionRecords = result.execution.records.filter((record) => record.status === "unknown").length;
     expect(result.unknown.length).toBeGreaterThan(0);
     expect(unknownExecutionRecords).toBe(0);
     expect(result.ok).toBe(false);
     expect(output.join("\n")).toContain(`Unknown facts: ${result.unknown.length}; unknown execution records: ${unknownExecutionRecords}.`);
     expect(output.join("\n")).toContain("Reviewed dynamic load facts: 1 across 1 call site. See --select /unknown for review reasons.");
-    expect(output.join("\n")).toContain(`RepoAtlas workspace analysis — ${result.status}`);
+    expect(output.join("\n")).toContain(`MonoAtlas workspace analysis — ${result.status}`);
     expect(output.join("\n")).not.toContain("Unknown imports:");
     expect(output.join("\n")).toContain(`Execution summary (${result.execution.records.length} records):`);
     expect(output.join("\n")).toContain("Other execution outcomes by workspace:");

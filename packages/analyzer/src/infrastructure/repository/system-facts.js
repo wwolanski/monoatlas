@@ -645,7 +645,7 @@ function environmentFacts({ root, model, inventory, observedPaths, environmentAp
 
 /** Collect bounded static facts only. This adapter never imports or executes repository code. */
 export function collectRepositorySystemFacts({ root, model, inventory, scopes } = {}) {
-  if (!model?.system) return { apiVersion: "repoatlas.system-facts/v1", operations: {}, authentication: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
+  if (!model?.system) return { apiVersion: "monoatlas.system-facts/v1", operations: {}, authentication: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
   const observedPaths = new Set();
   const includes = (kind, id) => !scopes || scopes[kind]?.has(id);
   const shouldReadPath = scopes?.shouldReadPath ?? (() => true);
@@ -659,7 +659,7 @@ export function collectRepositorySystemFacts({ root, model, inventory, scopes } 
     captureFact(() => consumerFacts({ root, model, inventory, consumerId: id, consumer, observedPaths, shouldReadPath }))]));
   const artifacts = Object.fromEntries(Object.entries(model.system.artifacts).filter(([id]) => includes("artifacts", id)).map(([id, artifact]) => [id,
     captureFact(() => artifactFacts({ root, artifact, artifactId: id, observedPaths, shouldReadPath }))]));
-  return { apiVersion: "repoatlas.system-facts/v1", operations, authentication, consumers, artifacts,
+  return { apiVersion: "monoatlas.system-facts/v1", operations, authentication, consumers, artifacts,
     environment: environmentFacts({ root, model, inventory, observedPaths, environmentApplications: scopes?.environmentApplications, shouldReadPath }),
     unknown: [], errors: [], observedPaths: [...observedPaths].sort() };
 }

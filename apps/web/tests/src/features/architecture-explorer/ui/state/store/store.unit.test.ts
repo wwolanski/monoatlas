@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 
 import { selectProjectTreeEntries } from "@web/features/architecture-explorer/ui/state/selectors/selectors.js";
 
@@ -39,7 +39,7 @@ describe("architecture explorer UI state", () => {
       .map((node) => node.path).sort()).toEqual([
       "client", "client/src", "client/src/features", "client/src/features/orders",
     ]);
-    expect(state.collapsed.has(".repoatlas")).toBe(true);
+    expect(state.collapsed.has(".monoatlas")).toBe(true);
     expect(state.collapsed.has("client/tests")).toBe(true);
     expect(state.collapsed.has("client/src/features/billing")).toBe(true);
   });

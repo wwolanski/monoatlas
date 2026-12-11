@@ -2,13 +2,13 @@
  * @scenario-id web-testing-configuration
  * @targets application:web
  * @scenario exposes analyzer testing scopes for repository, server and package owners
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → exported repository design.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → exported repository design.
  * @expect owner test roots, source roots and declared suites are saved to their own scopes
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@monoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

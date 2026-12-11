@@ -1,8 +1,8 @@
-import { architectureDecisionCatalog as catalog, createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 import { architectureRequirementIds } from "@web/shared/lib/architecture-requirements.js";
 
-import type { ArchitectureChoiceOption, ArchitectureRequirement, DecisionReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureChoiceOption, ArchitectureRequirement, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 import type { ChoiceExplanation, ChoiceRelationship, ExplanationNode } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
 
 
@@ -46,7 +46,7 @@ export function extensionRelationships(reference: DecisionReferenceArchitecture,
 
 export function explainArchitectureChoice(reference: DecisionReferenceArchitecture, featureName: string | undefined,
   request: ArchitectureChoiceRequest, availability: ArchitectureChoiceOption<string | boolean>): ChoiceExplanation {
-  let templateName = "repoatlasExplanationTemplate";
+  let templateName = "monoatlasExplanationTemplate";
   while (Object.hasOwn(reference.architecture.features, templateName)) templateName += "1";
   const owner = reference.nodes.find((node) => node.role === "feature")?.owner;
   const records = owner === featureName ? reference : createReferenceArchitecture({ architecture: reference.architecture, featureName: featureName ?? templateName });

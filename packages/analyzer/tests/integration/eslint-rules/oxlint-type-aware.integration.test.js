@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-oxlint-native-type-aware-routing
+ * @scenario-id monoatlas-oxlint-native-type-aware-routing
  * @targets package:analyzer
  * @scenario Native type-aware lint findings retain owner project semantics and ESLint metadata.
  * @flow Resolve typed owner configuration → route proven rules through Oxlint → enrich native positives with ESLint.
@@ -29,7 +29,7 @@ afterEach(() => {
 
 function fixture({ projectName = "tsconfig.json", include = ["src/**/*.ts"],
   compilerOptions = { strict: true, target: "ES2022" } } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-types-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-types-"));
   roots.push(root);
   const project = path.join(root, projectName);
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
@@ -82,7 +82,7 @@ describe("Oxlint type-aware routing", () => {
   });
 
   it("keeps baseUrl alias await-thenable analysis on ESLint", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-baseurl-alias-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-baseurl-alias-"));
     roots.push(root);
     fs.mkdirSync(path.join(root, "src"), { recursive: true });
     const project = path.join(root, "tsconfig.json");
@@ -128,7 +128,7 @@ describe("Oxlint type-aware routing", () => {
   });
 
   it("resolves inherited TypeScript project membership", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-types-extends-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-types-extends-"));
     roots.push(root);
     const project = path.join(root, "tsconfig.json");
     const file = path.join(root, "src", "main.ts");
@@ -239,7 +239,7 @@ describe("Oxlint type-aware routing", () => {
     const differingChannels = config(project, root);
     differingChannels.rules = {
       "@typescript-eslint/no-misused-promises": ["error", { checksConditionals: false }],
-      "@typescript-eslint/no-misused-promises--repoatlas-warning": ["warn", { checksSpreads: false }],
+      "@typescript-eslint/no-misused-promises--monoatlas-warning": ["warn", { checksSpreads: false }],
     };
     expect(oxlintTypeAwareRoute(differingChannels, "@typescript-eslint/no-misused-promises",
       { file, root, registered: true, hasMessageIds: true })).toMatchObject({
@@ -281,9 +281,9 @@ describe("Oxlint type-aware routing", () => {
     const controlled = applyRuleControls(adapted.config, ruleControls, registry, root);
     const selected = { ...baseConfig[0], rules: {
       "@typescript-eslint/no-misused-promises": [2],
-      "@typescript-eslint/no-misused-promises--repoatlas-warning": [1],
+      "@typescript-eslint/no-misused-promises--monoatlas-warning": [1],
     } };
-    expect(oxlintTypeAwareRule(selected, "@typescript-eslint/no-misused-promises--repoatlas-warning",
+    expect(oxlintTypeAwareRule(selected, "@typescript-eslint/no-misused-promises--monoatlas-warning",
       { file, root, registered: true, hasMessageIds: true })).toMatchObject({
       target: "typescript/no-misused-promises", verifyWithEslintOnFinding: true,
     });

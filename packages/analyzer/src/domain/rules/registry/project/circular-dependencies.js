@@ -13,14 +13,14 @@ export const circularDependencies = defineMessage({
   tags: ["knip"],
   defaultSeverity: "warning",
   executors: [
-    { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" },
+    { provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" },
     {
       provider: "knip",
       integration: "cli",
       rule: "cycles",
     },
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "native",
       rule: "workspace-graph",
       file: "src/infrastructure/repository/checks/workspace-graph.js",

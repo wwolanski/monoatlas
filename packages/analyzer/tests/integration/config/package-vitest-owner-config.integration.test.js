@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-package-vitest-owner-config
+ * @scenario-id monoatlas-analyzer-config-package-vitest-owner-config
  * @targets package:analyzer
  * @scenario resolves only the selected managed test plan against global package paths
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -11,7 +11,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { repositoryConfigurationCatalog } from "@repoatlas/analyzer/architecture";
+import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";

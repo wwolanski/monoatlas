@@ -88,7 +88,7 @@ function pageOf(source, options) {
     if (offset === 0 && options.limit === undefined && smallJson(selected, 4096) !== undefined) end = total;
     value = selected.slice(offset, end);
   } else if (offset > 0) value = null;
-  return { apiVersion: "repoatlas.output-page/v1", ...pointerLabel(select), offset, total,
+  return { apiVersion: "monoatlas.output-page/v1", ...pointerLabel(select), offset, total,
     ...(omittedKeys.length ? { omittedKeys, hint: "Long property names are abbreviated here. Use the original document for the complete names." } : {}),
     nextOffset: end < total ? end : null, value };
 }
@@ -112,13 +112,13 @@ export function jsonView(source, options, command, overviewFor) {
     }
   }
   const overview = overviewFor?.(source);
-  return JSON.stringify({ apiVersion: "repoatlas.output-overview/v1", command,
+  return JSON.stringify({ apiVersion: "monoatlas.output-overview/v1", command,
     ...(typeof source?.apiVersion === "string" ? { sourceVersion: source.apiVersion.slice(0, 160) } : {}),
     ...(command === "options" && source?.ownerChoices ? { ownerChoices: source.ownerChoices } : {}),
     ...(overview && smallJson(overview, 5600) !== undefined ? { overview } : {}),
     fields, totalFields: total,
     hint: command === "report"
       ? "Select a listed pointer with --select. Page collections with --offset and --limit."
-      : "Select a listed pointer on a read-only command with --select. For commands that write, capture --output FILE on the original run and browse it with repoatlas report FILE.",
+      : "Select a listed pointer on a read-only command with --select. For commands that write, capture --output FILE on the original run and browse it with matlas report FILE.",
   });
 }

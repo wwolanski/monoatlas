@@ -2,7 +2,7 @@
  * @scenario-id web-ports-and-adapters-configuration
  * @targets application:web
  * @scenario keeps ports and adapters local to the selected feature in the tree and exported design
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect keeps ports and adapters local to the selected feature in the tree and exported design
  */
 

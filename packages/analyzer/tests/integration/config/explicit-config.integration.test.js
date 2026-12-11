@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-explicit-config
+ * @scenario-id monoatlas-analyzer-config-explicit-config
  * @targets package:analyzer
  * @scenario requires a document and aggregates omissions before any defaults are resolved
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -15,14 +15,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
-import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@repoatlas/analyzer/config";
-import { createConfig } from "@repoatlas/analyzer/eslint";
+import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@monoatlas/analyzer/config";
+import { createConfig } from "@monoatlas/analyzer/eslint";
 
 import { authoredFixtureConfig, explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const roots = [];
 const root = () => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-explicit-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-explicit-"));
   roots.push(directory);
   return directory;
 };
@@ -60,7 +60,7 @@ describe("explicit repository configuration", () => {
     expect(effective.tooling.tools.knip.project).toBeNull();
     expect(effective.tooling.tools.knip.config).toBeNull();
     expect(effective.tooling.tools.knip.directory).toBeNull();
-    expect(createConfig({ config: effective, applicationId: "web" }).some((entry) => entry.name?.startsWith("repoatlas/vitest/"))).toBe(false);
+    expect(createConfig({ config: effective, applicationId: "web" }).some((entry) => entry.name?.startsWith("monoatlas/vitest/"))).toBe(false);
   });
 
   it("keeps inspection control validation aligned with the explicit reader", () => {

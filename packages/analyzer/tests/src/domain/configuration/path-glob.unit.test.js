@@ -7,7 +7,7 @@ import { isIgnoredPath } from "../../../../src/domain/configuration/ignored-path
 
 const paths = ["", ".", "src", "src/", "src/index.ts", "src/.hidden.ts", "src/.cache/a.ts",
   "src/features/orders/ui/view.tsx", "src/features/orders/test/view.test.tsx",
-  ".repoatlas/config.yaml", "packages/core/src/index.ts", "packages/.internal/types.d.ts",
+  ".monoatlas/config.yaml", "packages/core/src/index.ts", "packages/.internal/types.d.ts",
   "generated/schema.ts", "literal[1].ts", "a//b.ts", "src/../index.ts"];
 const patterns = ["", "#comment", "**", "**/*", "**/*.ts", "**/*.{ts,tsx}", "src/**",
   "src/", "src", "**/.cache/**", "**/test/**", "packages/{core,ui}/**", "!(src)/**",
@@ -30,7 +30,7 @@ describe("compiled repository path globs", () => {
         const expected = parts.some((_, index) => {
           const ancestor = parts.slice(0, index + 1).join("/");
           return minimatch(ancestor, pattern, { dot: true }) ||
-            minimatch(`${ancestor}/__repoatlas_ignore_probe__`, pattern, { dot: true });
+            minimatch(`${ancestor}/__monoatlas_ignore_probe__`, pattern, { dot: true });
         });
         expect(isIgnoredPath(filename, [pattern]), `${filename} ignored by ${pattern}`).toBe(expected);
       }

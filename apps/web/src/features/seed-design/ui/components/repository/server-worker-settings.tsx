@@ -9,7 +9,7 @@ import { exportPattern, fieldText, identifierPattern, workspaceFile } from "@web
 import type { RuntimeSettings, RuntimeUpdate } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import styles from "@web/features/seed-design/ui/components/repository/server-runtime.module.css";
 
-import type { ServerWorkersConfig } from "@repoatlas/analyzer/architecture";
+import type { ServerWorkersConfig } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 type Consumer = ServerWorkersConfig["consumers"][number];

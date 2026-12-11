@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { projectSystemSeedDesign } from "#src/domain/architecture/system-seed.js";
 import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan,
-  validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+  validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 describe("full system seed", () => {
   it("keeps full-system outbound port and adapter generation under out/ when directional mode is selected", () => {
@@ -32,7 +32,7 @@ describe("full system seed", () => {
     expect(project.config).not.toHaveProperty("configVersion");
     expect(project.config.catalogVersion).toBe(1);
     const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
-    expect(files.get(".repoatlas/AGENTS.md")).toContain("npm exec --no -- repoatlas check");
+    expect(files.get(".monoatlas/AGENTS.md")).toContain("npm exec --no -- matlas check");
     expect(validateRepositoryModelConfig(project.config)).toEqual([]);
     expect(project.config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
       owners: expect.arrayContaining([
@@ -60,7 +60,7 @@ describe("full system seed", () => {
     expect(manifest.exports["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies.pg).toBeUndefined();
     expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
-    expect(project.design.apiVersion).toBe("repoatlas.system-seed-design/v3");
+    expect(project.design.apiVersion).toBe("monoatlas.system-seed-design/v3");
     expect(project.design.applications.api.architecture.modules.notes).toEqual({
       extensions: { "ports-and-adapters": true }, decisions: { storage: "memory", "ports-and-adapters-layout": "flat" },
     });
@@ -118,7 +118,7 @@ describe("full system seed", () => {
     const incomplete = { ...design, applications: { ...design.applications,
       api: { architecture: { fastify: { options: null } } } } };
     expect(() => createSystemSeedProject(incomplete)).toThrow();
-    expect(() => createSystemSeedProject({ ...design, apiVersion: "repoatlas.system-seed-design/v1" })).toThrow(/Expected/);
+    expect(() => createSystemSeedProject({ ...design, apiVersion: "monoatlas.system-seed-design/v1" })).toThrow(/Expected/);
     expect(() => createSystemSeedDesign({ applications: null })).toThrow(/plain object/);
     expect(() => createSystemSeedDesign({ command: "install" })).toThrow(/Unknown/);
     expect(() => createSystemSeedDesign({ http: "cors" })).toThrow(/Unknown/);

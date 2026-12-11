@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-web-policy
+ * @scenario-id monoatlas-web-policy
  * @targets application:web, package:analyzer
  * @scenario allows route composition and imports within the same feature
  * @flow Load the web workspace policy → run the installed analyzer ESLint configuration → inspect the resulting diagnostics.
@@ -7,17 +7,17 @@
  */
 
 import fs from "node:fs";
-import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
-import { createConfig } from "@repoatlas/analyzer/eslint";
+import { loadWorkspaceCustomization } from "@monoatlas/analyzer/workspace";
+import { createConfig } from "@monoatlas/analyzer/eslint";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 const repositoryConfig = loadConfig(repositoryRoot);
@@ -57,7 +57,7 @@ function featureReference(name) {
   });
 }
 
-describe("RepoAtlas web policy dogfooding", () => {
+describe("MonoAtlas web policy dogfooding", () => {
   it("allows route composition and imports within the same feature", async () => {
     const appMessages = await lintWeb(
       "apps/web/src/app/routes/structure-page.tsx",
@@ -95,7 +95,7 @@ describe("RepoAtlas web policy dogfooding", () => {
     );
 
     expect(featureToApplication).toContainEqual(expect.objectContaining({
-      ruleId: "repoatlas-boundaries/dependencies",
+      ruleId: "monoatlas-boundaries/dependencies",
       message: expect.stringContaining("BOUNDARY-021: Feature modules must not depend on application composition."),
     }));
     expectControl(deepFeatureImport, "local/public-entrypoint-only", "BOUNDARY-007", "Cross-module deep import is forbidden.");

@@ -10,7 +10,7 @@ import { TestingScopeDialog } from "@web/features/seed-design/ui/components/repo
 import { TestingSuites } from "@web/features/seed-design/ui/components/repository/testing-suites.js";
 import { PackageTestingSettings, TestingTooling } from "@web/features/seed-design/ui/components/repository/testing-tooling.js";
 
-import type { RepositoryModelConfig, RepositoryModelReference, TestingOwnerReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelReference, TestingOwnerReference } from "@monoatlas/analyzer/architecture";
 
 const pages = {
   placement: { title: "File placement", description: "Source mirrors, integration and E2E", icon: FolderTree },

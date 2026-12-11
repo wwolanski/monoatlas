@@ -4,9 +4,9 @@ import { authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/dom
 import { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 
-const apiVersion = "repoatlas.change-plan/v3";
-const packageCreationApiVersion = "repoatlas.package-creation/v1";
-const configPath = ".repoatlas/config.yaml";
+const apiVersion = "monoatlas.change-plan/v3";
+const packageCreationApiVersion = "monoatlas.package-creation/v1";
+const configPath = ".monoatlas/config.yaml";
 const idPattern = /^[a-z][a-z0-9-]*$/;
 const namePattern = /^(?:@[a-z0-9._-]+\/)?[a-z0-9][a-z0-9._-]*$/;
 const inside = (parent, target) => parent === target || target.startsWith(`${parent}/`);
@@ -93,7 +93,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
   validateRequest(change);
   const repositoryRoot = operations.resolveRepositoryRoot(root);
   const configState = operations.observeChangePath(repositoryRoot, configPath);
-  if (configState.kind !== "file") throw new TypeError("Package creation requires .repoatlas/config.yaml as a regular file.");
+  if (configState.kind !== "file") throw new TypeError("Package creation requires .monoatlas/config.yaml as a regular file.");
   const configuration = operations.loadConfigurationFiles(repositoryRoot);
   const { parsed } = configuration;
   const canonicalOrigin = hasAuthoredArchitecture(configuration.authored ?? parsed);
@@ -291,7 +291,7 @@ export function planPackageCreation({ root, change } = {}, operations) {
     task("review-package-lint-project", parsed.tooling.typescript.lintProject,
       `Include ${targetRoot}/tsconfig.json and its source in the declared lint project where required; preserve existing owners and verify typed coverage explicitly.`);
   }
-  if (parsed.tooling.tools.knip.enabled) task("configure-package-knip", parsed.tooling.tools.knip.config ?? ".repoatlas/knip.json",
+  if (parsed.tooling.tools.knip.enabled) task("configure-package-knip", parsed.tooling.tools.knip.config ?? ".monoatlas/knip.json",
     `Add or verify the ${targetRoot} Knip workspace with its public src/index.ts and test entries and source project; preserve existing workspace scopes and verify the unused-code result.`);
   const consumerWorkspaces = change.consumers.map((id) => resolved.model.workspaces[id] && [id, resolved.model.workspaces[id]]).filter(Boolean);
   for (const [consumerId, workspace] of consumerWorkspaces) {

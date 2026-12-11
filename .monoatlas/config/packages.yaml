@@ -1,6 +1,6 @@
 analyzer:
   workspaceId: analyzer
-  name: "@repoatlas/analyzer"
+  name: "@monoatlas/analyzer"
   capabilities: [ browser, node, tooling ]
   architecture:
     extensions:
@@ -20,7 +20,7 @@ analyzer:
       contract: null
 cli:
   workspaceId: cli
-  name: "@repoatlas/cli"
+  name: "@monoatlas/cli"
   capabilities: [ node, tooling ]
   architecture:
     extensions:
@@ -31,11 +31,11 @@ cli:
       layout: layered
       layers: *package-layers
       source-entrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
-      allowed-dependencies: [ "@repoatlas/analyzer" ]
+      allowed-dependencies: [ "@monoatlas/analyzer" ]
       contract: null
 workspace-routes:
   workspaceId: workspace-routes
-  name: "@repoatlas/workspace-routes"
+  name: "@monoatlas/workspace-routes"
   capabilities: [ browser, node ]
   architecture:
     extensions:

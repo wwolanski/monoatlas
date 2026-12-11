@@ -17,7 +17,7 @@ import {
   resolveRepositoryModel,
   resolveRepositoryOwner,
   validateRepositoryModelConfig,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -54,7 +54,7 @@ describe("explicit repository ownership model", () => {
     expect(readRepositoryConfiguration(authored)).toEqual(config);
     expect(resolveRepositoryModel(authored)).toEqual(resolveRepositoryModel(config));
     expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
-    expect(createRepositoryDesign(config)).toMatchObject({ apiVersion: "repoatlas.repository-design/v2", config: authored });
+    expect(createRepositoryDesign(config)).toMatchObject({ apiVersion: "monoatlas.repository-design/v2", config: authored });
   });
 
   it("keeps design fingerprints stable when feature and module maps are serialized in a different key order", () => {
@@ -84,7 +84,7 @@ describe("explicit repository ownership model", () => {
     const reference = getRepositoryModelReference(authored);
     const server = reference.applications.find(({ id }) => id === "api");
     const pkg = reference.packages.find(({ id }) => id === "api");
-    expect(server.ownerChoices).toMatchObject({ apiVersion: "repoatlas.owner-architecture-choices/v1",
+    expect(server.ownerChoices).toMatchObject({ apiVersion: "monoatlas.owner-architecture-choices/v1",
       owner: { kind: "application", applicationId: "api", workspaceId: "api-server" } });
     expect(server.ownerChoices.choices).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "extension", id: "http", value: expect.objectContaining({ engine: "fastify" }),
@@ -119,7 +119,7 @@ describe("explicit repository ownership model", () => {
     const proposed = { ...applicationInspection.options.options.httpRuntime.current };
     proposed["rate-limit"] = { max: 8, timeWindowMs: 4000 };
     const preview = previewRepositoryHttpRuntimeOptions(authored, "api", proposed);
-    expect(preview).toMatchObject({ apiVersion: "repoatlas.owner-http-runtime-preview/v1",
+    expect(preview).toMatchObject({ apiVersion: "monoatlas.owner-http-runtime-preview/v1",
       changes: [expect.objectContaining({ id: "rate-limit",
         path: "applications.api.architecture.extensions.http.decisions.rate-limit" })] });
 
@@ -387,14 +387,14 @@ describe("explicit repository ownership model", () => {
       expect.objectContaining({ code: "invalid-path", field: "tooling.paths.source" }),
     ]));
 
-    const repoAtlasTraversal = repositoryModelConfig();
-    repoAtlasTraversal.tooling.paths.tsconfig = ".repoatlas/../../outside/tsconfig.json";
-    expect(validateRepositoryModelConfig(repoAtlasTraversal)).toEqual(expect.arrayContaining([
+    const monoAtlasTraversal = repositoryModelConfig();
+    monoAtlasTraversal.tooling.paths.tsconfig = ".monoatlas/../../outside/tsconfig.json";
+    expect(validateRepositoryModelConfig(monoAtlasTraversal)).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "invalid-path", field: "tooling.paths.tsconfig" }),
     ]));
-    const repoAtlasToolPath = repositoryModelConfig();
-    repoAtlasToolPath.tooling.paths.tsconfig = ".repoatlas/tsconfig.json";
-    expect(validateRepositoryModelConfig(repoAtlasToolPath)).toEqual([]);
+    const monoAtlasToolPath = repositoryModelConfig();
+    monoAtlasToolPath.tooling.paths.tsconfig = ".monoatlas/tsconfig.json";
+    expect(validateRepositoryModelConfig(monoAtlasToolPath)).toEqual([]);
 
     const profileVersion = repositoryModelConfig();
     profileVersion.applications.storefront.profile.version = 2;

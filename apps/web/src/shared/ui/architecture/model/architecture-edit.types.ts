@@ -1,4 +1,4 @@
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 
 /** The explicit editor action that caused a resolved contract transition. */
 export interface ArchitectureEdit {

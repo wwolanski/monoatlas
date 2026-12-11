@@ -1,4 +1,4 @@
-import type { BrowserFastifyRouteInspection } from "@repoatlas/cli/operations";
+import type { BrowserFastifyRouteInspection } from "@monoatlas/cli/operations";
 
 type RouteRow = BrowserFastifyRouteInspection["routes"][number];
 type RoutePolicy = NonNullable<RouteRow["proposal"]>;
@@ -52,7 +52,7 @@ function isRoute(value: unknown): value is RouteRow {
 }
 
 function isRouteInspection(value: unknown): value is BrowserFastifyRouteInspection {
-  return record(value) && value.apiVersion === "repoatlas.fastify-route-inspection/v1" && typeof value.applicationId === "string"
+  return record(value) && value.apiVersion === "monoatlas.fastify-route-inspection/v1" && typeof value.applicationId === "string"
     && typeof value.fingerprint === "string" && /^sha256:[a-f0-9]{64}$/.test(value.fingerprint)
     && Array.isArray(value.routes) && value.routes.every(isRoute)
     && Array.isArray(value.coveragePaths) && value.coveragePaths.every((item) => typeof item === "string")

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-reference-boundaries
+ * @scenario-id monoatlas-analyzer-config-reference-boundaries
  * @targets package:analyzer
  * @scenario checks %s module references across layer and shared boundaries
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "reference-boundaries-fixture", type: "module" }));
 const source = "client/src";

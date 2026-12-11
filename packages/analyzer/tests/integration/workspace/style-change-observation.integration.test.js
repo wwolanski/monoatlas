@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-style-change-observation
+ * @scenario-id monoatlas-analyzer-workspace-style-change-observation
  * @targets package:analyzer
  * @scenario observes scoped CSS and incoming CSS, script, and HTML references without changing source
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -12,13 +12,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { planRepositoryChange, seedWorkspace, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 
 function createRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-style-change-observation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-style-change-observation-"));
   roots.push(root);
   seedWorkspace(root, {
     featureName: "orders",

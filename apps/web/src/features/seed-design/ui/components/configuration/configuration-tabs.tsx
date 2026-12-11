@@ -5,7 +5,7 @@ import { SectionHeading } from "@web/shared/ui/components/section-heading.js";
 
 import styles from "@web/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 
-import type { SemanticIdentity } from "@repoatlas/analyzer/architecture";
+import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode } from "react";
 
 interface ConfigurationPage {

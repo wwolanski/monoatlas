@@ -1,10 +1,10 @@
-import { resolveTestingSystem } from "@repoatlas/analyzer/architecture";
+import { resolveTestingSystem } from "@monoatlas/analyzer/architecture";
 import { Files, FolderTree, GitMerge, Monitor, Wrench } from "lucide-react";
 import { useMemo, type ReactElement } from "react";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-tests.module.css";
 
-import type { RepositoryModelReference, TestingOwnerReference, TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelReference, TestingOwnerReference, TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 import type { LucideIcon } from "lucide-react";
 
 function PathRow({ icon: Icon, label, path }: { icon: LucideIcon; label: string; path: string }): ReactElement {

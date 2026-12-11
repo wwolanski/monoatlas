@@ -6,13 +6,13 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { inspectRule, mergeRuleRegistries, validateRuleRegistry } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { composeRuleApplications, compareRuleApplications } from "#src/domain/rules/rule-applications.js";
-import { defineRepoExtension } from "@repoatlas/analyzer/extension";
+import { defineRepoExtension } from "@monoatlas/analyzer/extension";
 
 const definition = defineMessage({ code: "PURITY-002", family: "PURITY", subject: "input-write", summary: "A transformation does not mutate its input.",
   reason: "Mutating caller-owned data can create hidden changes for other consumers.",
   fix: "Return a transformed copy and leave the supplied input unchanged.",
   configuration: { architecture: { status: "unmapped", effects: [], reason: "Input immutability is a semantic requirement with no declared architecture effects." }, inputs: [{ path: "transformation input writes", role: "checker-facts", description: "The checker examines statically recognized writes to the transformation input." }] },
-  executors: [{ provider: "repoatlas-test", integration: "native", rule: "input-write" }],
+  executors: [{ provider: "monoatlas-test", integration: "native", rule: "input-write" }],
   parametersSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false } });
 const source = (overrides = {}) => ({ ruleId: "PURITY-002", scope: "feature", owner: "orders",
   target: { id: "selectors", owner: "orders", module: "client-state", paths: ["src/orders/selectors"] },
@@ -25,7 +25,7 @@ const extensionRegistry = (architecture) => {
     reason: "The extension owns this independent requirement.",
     fix: "Change the source to satisfy the requirement.",
     configuration: { architecture, inputs: [{ path: "custom source facts", role: "checker-facts", description: "The custom checker examines source facts." }] },
-    executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/custom-rule" }],
+    executors: [{ provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/custom-rule" }],
   });
   const extension = defineRepoExtension({
     registry: { custom: { customRule: extensionDefinition } },

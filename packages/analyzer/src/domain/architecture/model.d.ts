@@ -226,7 +226,7 @@ export interface PolicyEffectDefinition {
 }
 
 export interface PolicyEffectCatalog {
-  readonly apiVersion: "repoatlas.policy-effect-definitions/v1";
+  readonly apiVersion: "monoatlas.policy-effect-definitions/v1";
   readonly definitions: readonly PolicyEffectDefinition[];
 }
 
@@ -260,7 +260,7 @@ export interface PolicyEffectInstance {
 }
 
 export interface PolicyEffectMetadata {
-  readonly apiVersion: "repoatlas.policy-effect-metadata/v1";
+  readonly apiVersion: "monoatlas.policy-effect-metadata/v1";
   readonly status: "metadata-only" | "no-profile";
   readonly effects: readonly PolicyEffectInstance[];
 }
@@ -307,7 +307,7 @@ export interface PolicyEffectContext {
 }
 
 export interface ArchitecturePolicyModel {
-  readonly apiVersion: "repoatlas.policy-model/v1";
+  readonly apiVersion: "monoatlas.policy-model/v1";
   readonly status: "ready" | "no-profile";
   readonly effects: readonly ResolvedPolicyEffect[];
   readonly boundaries: readonly PolicyModelBoundary[];
@@ -317,7 +317,7 @@ export interface ArchitecturePolicyModel {
 export type PolicyProjectionEvaluation = PolicyEffectEvaluation;
 
 export interface ArchitecturePolicyProjection {
-  readonly apiVersion: "repoatlas.policy-projection/v1";
+  readonly apiVersion: "monoatlas.policy-projection/v1";
   readonly status: "ready" | "no-profile" | "unsupported";
   readonly subject: { readonly effectId?: string; readonly policyId?: string; readonly owner?: string };
   readonly effects: readonly ResolvedPolicyEffect[];
@@ -334,7 +334,7 @@ export interface ArchitecturePolicyProjection {
 }
 
 export interface ArchitecturePolicyInspection {
-  readonly apiVersion: "repoatlas.policy-inspection/v1";
+  readonly apiVersion: "monoatlas.policy-inspection/v1";
   readonly path: string;
   readonly status: "available" | "no-profile" | "unrecognized";
   readonly effects: readonly {
@@ -354,7 +354,7 @@ export interface ArchitecturePolicyInspection {
 }
 
 export interface ArchitectureControlExplanation {
-  readonly apiVersion: "repoatlas.control-explanation/v1";
+  readonly apiVersion: "monoatlas.control-explanation/v1";
   readonly path: string;
   readonly ruleId: string;
   readonly status: "available" | "no-profile" | "unrecognized" | "unsupported";
@@ -376,7 +376,7 @@ export interface PolicyEffectComparisonEntry {
 }
 
 export interface PolicyEffectComparison {
-  readonly apiVersion: "repoatlas.policy-comparison/v1";
+  readonly apiVersion: "monoatlas.policy-comparison/v1";
   readonly status: "unchanged" | "changed";
   readonly semanticChange: boolean;
   readonly changes: readonly PolicyEffectComparisonEntry[];
@@ -397,7 +397,7 @@ export interface PolicyEffectDecisionMetadata {
 }
 
 export interface RuleArchitectureMetadata {
-  readonly apiVersion: "repoatlas.rule-architecture-metadata/v3";
+  readonly apiVersion: "monoatlas.rule-architecture-metadata/v3";
   readonly ruleId: string;
   readonly status: "declared" | "unmapped";
   readonly reason: string;
@@ -638,7 +638,7 @@ export interface ArchitectureChoiceOption<T> {
 }
 
 export interface ArchitectureOptions {
-  readonly apiVersion: "repoatlas.architecture-options/v1";
+  readonly apiVersion: "monoatlas.architecture-options/v1";
   readonly scope: ArchitectureScope;
   readonly owner: string;
   readonly decisions: readonly {
@@ -672,7 +672,7 @@ export interface ControlExecutor {
 }
 
 export interface ExecutionEvidence {
-  readonly apiVersion: "repoatlas.execution/v1";
+  readonly apiVersion: "monoatlas.execution/v1";
   readonly records: readonly {
     readonly executor: ControlExecutor;
     /** Required to attribute observed coverage when an executor implements several rules. */
@@ -684,7 +684,7 @@ export interface ExecutionEvidence {
 }
 
 export interface ControlCoverage {
-  readonly apiVersion: "repoatlas.control-coverage/v1";
+  readonly apiVersion: "monoatlas.control-coverage/v1";
   readonly scope: { readonly kind: "repository" | "path"; readonly path?: string };
   readonly analysis: { readonly status: "recorded" | "not-run" };
   readonly rules: readonly {
@@ -770,7 +770,7 @@ export interface PortAdapterBinding {
 }
 
 export interface PortAdapterGraph {
-  readonly apiVersion: "repoatlas.ports-and-adapters/v1";
+  readonly apiVersion: "monoatlas.ports-and-adapters/v1";
   readonly status: "not-run" | "observed" | "unknown" | "error";
   readonly boundaries: readonly { readonly owner: string; readonly nodeId: string; readonly path: string;
     readonly role: string; readonly responsibility: string; readonly direction?: "in" | "out";
@@ -844,7 +844,7 @@ export interface ArchitectureImportPortAdapterPolicy {
 
 /** Serializable resolved architecture, independent of rule execution settings. */
 export interface ArchitectureImportModel {
-  readonly apiVersion: "repoatlas.import-model/v1";
+  readonly apiVersion: "monoatlas.import-model/v1";
   readonly enforcement: "not-evaluated";
   readonly policies: readonly ImportBoundaryPolicy[];
   readonly explicitPortPolicies: Readonly<Record<string, ArchitectureImportExplicitPortPolicy>>;
@@ -868,7 +868,7 @@ export interface ArchitectureImportTarget {
 }
 
 export interface ArchitectureImportProjection {
-  readonly apiVersion: "repoatlas.import-projection/v1";
+  readonly apiVersion: "monoatlas.import-projection/v1";
   readonly sourcePath: string;
   readonly available: boolean;
   readonly targets: readonly ArchitectureImportTarget[];
@@ -885,7 +885,7 @@ export interface ArchitectureSeedEntry extends ArchitectureReferenceNode {
 }
 
 export interface ArchitectureSeedPlan {
-  readonly apiVersion: "repoatlas.architecture-seed/v2";
+  readonly apiVersion: "monoatlas.architecture-seed/v2";
   readonly entries: readonly ArchitectureSeedEntry[];
 }
 
@@ -919,7 +919,7 @@ export interface SeedRuntimeAdapter {
 }
 
 export interface SeedDesign {
-  readonly apiVersion: "repoatlas.seed-design/v2";
+  readonly apiVersion: "monoatlas.seed-design/v2";
   readonly catalogFingerprint: string;
   readonly architecture: AuthoredClientArchitecture;
   readonly applications: Applications;
@@ -934,7 +934,7 @@ export interface SeedProjectEntry extends ArchitectureSeedEntry {
 }
 
 export interface SeedProject {
-  readonly apiVersion: "repoatlas.seed-project/v1";
+  readonly apiVersion: "monoatlas.seed-project/v1";
   readonly design: SeedDesign;
   readonly architecture: NormalizedDecisionArchitecture;
   readonly entries: readonly SeedProjectEntry[];
@@ -1079,11 +1079,11 @@ export interface ArchitectureBoundaryShape {
 }
 
 export interface ArchitectureChangeComparison<TComparison = unknown> {
-  readonly apiVersion: "repoatlas.architecture-change/v3";
+  readonly apiVersion: "monoatlas.architecture-change/v3";
   readonly comparison: TComparison;
   readonly supported: boolean;
   readonly stateChange?: {
-    readonly apiVersion: "repoatlas.state-change/v1";
+    readonly apiVersion: "monoatlas.state-change/v1";
     readonly before: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
     readonly after: readonly (ArchitectureStatePolicy & { readonly nodeId: string; readonly path: string; readonly kind: ArchitectureNodeKind; readonly role: string })[];
   };
@@ -1117,7 +1117,7 @@ export interface ArchitectureTransitionLocation {
 }
 
 export interface ArchitectureContractTransition {
-  readonly apiVersion: "repoatlas.contract-transition/v1";
+  readonly apiVersion: "monoatlas.contract-transition/v1";
   readonly id: "ports-and-adapters" | "global-styles";
   readonly before: readonly ArchitectureTransitionLocation[];
   readonly after: readonly ArchitectureTransitionLocation[];
@@ -1137,7 +1137,7 @@ export interface ArchitectureContractTransition {
 
 export interface ArchitecturePortTransitionPreview {
   readonly relations: { readonly before: PortAdapterGraph; readonly targetAssessment: PortAdapterGraph };
-  readonly apiVersion: "repoatlas.ports-and-adapters-transition-preview/v1";
+  readonly apiVersion: "monoatlas.ports-and-adapters-transition-preview/v1";
   readonly direction: "off-to-on" | "on-to-off" | "flat-to-directional" | "directional-to-flat" | "unchanged";
   readonly targetEnabled: boolean;
   readonly targetContract: {
@@ -1241,7 +1241,7 @@ export interface LibraryIntegrationDefinition {
   readonly packages: readonly LibraryIntegrationPackage[];
 }
 export interface LibraryIntegrationCatalog {
-  readonly apiVersion: "repoatlas.library-integrations/v1";
+  readonly apiVersion: "monoatlas.library-integrations/v1";
   readonly integrations: Readonly<Record<string, LibraryIntegrationDefinition>>;
 }
 export interface ResolvedLibraryIntegration extends LibraryIntegrationDefinition {

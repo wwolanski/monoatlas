@@ -13,7 +13,7 @@ function projectCoverage(commandProvider) {
     definitions: [{ code: "CUSTOM-001", defaultSeverity: "error", certainty: "deterministic", executors: [executor] }],
     availableExecutors: [executor],
     execution: {
-      apiVersion: "repoatlas.execution/v1",
+      apiVersion: "monoatlas.execution/v1",
       records: [{
         executor: { provider: commandProvider, integration: "command", rule: commandProvider },
         status: "failed",

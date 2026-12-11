@@ -21,7 +21,7 @@ const coreBoundary = ({ activationValues, ...definition }) => boundary({
   },
   details: definition.details,
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "custom-eslint-rule",
     rule: `local/${definition.executor}`,
     messageIds: ["violation"],
@@ -75,7 +75,7 @@ export const selectedIntegration = boundary({
   summary: "Import an integration only when it is selected for the actual owner.",
   reason: "An integration package is available only to owners whose effective architecture selects it.",
   fix: "Select the integration for this owner or replace the import with the integration already selected in its architecture contract.",
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-selected", messageIds: ["BOUNDARY-024"], file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-selected", messageIds: ["BOUNDARY-024"], file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
 });
 
 export const integrationRole = boundary({
@@ -83,7 +83,7 @@ export const integrationRole = boundary({
   summary: "Import an active integration only from an allowed architecture role.",
   reason: "Each integration is restricted to the modules and roles that own its use and lifecycle.",
   fix: "Move the integration import into an allowed module or role and expose the needed capability through that owner's contract.",
-  executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-role", messageIds: ["BOUNDARY-025"], file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
+  executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/library-integration-role", messageIds: ["BOUNDARY-025"], file: "src/infrastructure/eslint/rules/architecture/library-boundaries.js" }],
 });
 
 export const applicationPresentationBoundary = coreBoundary({

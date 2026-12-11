@@ -10,7 +10,7 @@ export const runtimeConstruct = defineMessage({
   fix: "Express the contract with a supported type declaration such as a type alias or interface, and use import type or export type for referenced contracts; move implementation statements to an implementation file.",
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/type-files-only",
       file: "src/infrastructure/eslint/rules/types/type-files-only.js",

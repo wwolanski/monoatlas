@@ -18,7 +18,7 @@ export const planRequestTopics = {
   "add-server": {
     summary: "Add a Node server application using a complete server design.",
     examples: async () => {
-      const { createServerSeedDesign } = await import("@repoatlas/analyzer/architecture");
+      const { createServerSeedDesign } = await import("@monoatlas/analyzer/architecture");
       return [{ name: "@example/api", design: createServerSeedDesign({
         applicationId: "api", root: "apps/api", units: ["orders"], starters: true,
         example: false, http: true, schedule: false, workers: false,
@@ -45,7 +45,7 @@ export const planRequestTopics = {
   "configure-package": {
     summary: "Change a package's declared capabilities, public contract or policy.",
     examples: async () => {
-      const { repositoryConfigurationCatalog } = await import("@repoatlas/analyzer/architecture");
+      const { repositoryConfigurationCatalog } = await import("@monoatlas/analyzer/architecture");
       const defaults = repositoryConfigurationCatalog.defaults.packagePolicy;
       return [{ packageId: "contracts", capabilities: ["browser", "node", "tooling"], architecture: {
         extensions: { "package-policy": true, "public-imports": true, "type-locality": true },
@@ -57,13 +57,13 @@ export const planRequestTopics = {
   "configure-server": {
     summary: "Replace a declared Node server's architecture contract.",
     examples: async () => {
-      const { authorOwnerArchitecture, createServerArchitecture, createServerHttp, createServerSchedule } = await import("@repoatlas/analyzer/architecture");
+      const { authorOwnerArchitecture, createServerArchitecture, createServerHttp, createServerSchedule } = await import("@monoatlas/analyzer/architecture");
       const architecture = createServerArchitecture({ units: ["orders"] });
       const complete = { ...architecture, fastify: createServerHttp(architecture), schedule: createServerSchedule(architecture) };
       return [{ application: "api", architecture: authorOwnerArchitecture("node-server", complete) }];
     },
     notes: ["Supply the canonical node-server owner architecture and match the units already declared for that application.",
-      "HTTP declarations use extensions.http and canonical decision IDs such as rate-limit; see repoatlas decisions --schema --profile node-server.",
+      "HTTP declarations use extensions.http and canonical decision IDs such as rate-limit; see matlas decisions --schema --profile node-server.",
       "Keep each existing mechanism you intend to use. Omit an extension only to disable that mechanism for analysis.",
       "Review the plan's source wiring tasks before applying."],
   },
@@ -71,7 +71,7 @@ export const planRequestTopics = {
     summary: "Adopt selected Fastify route observations into a declared application contract.",
     examples: [{ kind: "configure-fastify-routes", scope: { kind: "application", applicationId: "api" },
       routes: [{ method: "GET", url: "/items/:itemId" }], expectedFingerprint: `sha256:${"a".repeat(64)}` }],
-    notes: ["Run repoatlas routes <applicationId> and copy its fingerprint into expectedFingerprint.",
+    notes: ["Run matlas routes <applicationId> and copy its fingerprint into expectedFingerprint.",
       "Select only complete proposals. Add allowWeakening: true only for a route explicitly reviewed as removing an existing requirement.",
       "OpenAPI-owned routes must be changed through their owning specification."],
   },
@@ -140,6 +140,6 @@ export const planRequestTopics = {
         targets: [{ owner: "repository" }] }] }],
     notes: ["This example has only the repository owner. Declare application, package and technical owners when they exist.",
       "Replace the path, targets and owner roots with the repository's test inventory and owners.",
-      "See repoatlas tests example --profile javascript-typescript for a complete configuration."],
+      "See matlas tests example --profile javascript-typescript for a complete configuration."],
   },
 };

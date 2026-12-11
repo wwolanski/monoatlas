@@ -22,7 +22,7 @@ fs.mkdirSync(directory, { recursive: true });
 const inputs = inputEvidence(root);
 const npm = resolvePackageManager("npm");
 const betaPath = path.join(directory, `${laneId}-beta.json`);
-const evidence = { apiVersion: "repoatlas.r11-receipt/v1", laneApiVersion: "repoatlas.r11-lane/v1", kind: "ci-lane", laneId, status: "running",
+const evidence = { apiVersion: "monoatlas.r11-receipt/v1", laneApiVersion: "monoatlas.r11-lane/v1", kind: "ci-lane", laneId, status: "running",
   commit: inputs.commit, inputFingerprint: inputs.inputFingerprint, recordedAt: new Date().toISOString(),
   environment: { os: process.platform, arch: process.arch, runtime: process.version },
   scope: laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke",
@@ -41,8 +41,8 @@ async function command(script) {
   evidence.activeCommand = { command: `npm run ${script}`, log: path.basename(logPath), startedAt: new Date(started).toISOString() };
   writeReceipt();
   const child = spawn(npm.executable, [...npm.args, "run", script], { cwd: root,
-    env: { ...process.env, REPOATLAS_BETA_RECEIPT: betaPath,
-      REPOATLAS_MONOREPO_ACCEPTANCE_RECEIPT: path.join(directory, `${laneId}-monorepo-changes.json`) }, stdio: ["ignore", "pipe", "pipe"] });
+    env: { ...process.env, MONOATLAS_BETA_RECEIPT: betaPath,
+      MONOATLAS_MONOREPO_ACCEPTANCE_RECEIPT: path.join(directory, `${laneId}-monorepo-changes.json`) }, stdio: ["ignore", "pipe", "pipe"] });
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { log.write(chunk); process.stdout.write(chunk); });
   let exitCode;
   try {

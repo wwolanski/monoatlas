@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
 import { resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
 import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "#src/public/architecture.js";
-import { compareArchitectureChange } from "@repoatlas/analyzer/architecture";
+import { compareArchitectureChange } from "@monoatlas/analyzer/architecture";
 
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 function reference(input = {}, featureName = "orders") {
@@ -134,7 +134,7 @@ describe("getArchitectureOptions", () => {
     expect(transition.message).toContain('"kind":"configure-state"');
     expect(transition.message).toContain('"feature":"orders"');
     expect(transition.message).toContain('"client-state":false');
-    expect(transition.message).toContain("repoatlas plan disable-state.json");
+    expect(transition.message).toContain("matlas plan disable-state.json");
     expect(ref.architecture.features.orders.extensions["client-state"]).toBe(true);
     expect(ref.architecture.features.orders.decisions["state-access"]).toBe("direct");
 
@@ -166,7 +166,7 @@ describe("getArchitectureOptions", () => {
     const ref = reference();
     const node = ref.nodes.find(({ role }) => role === "feature");
     expect(getArchitectureOptions(ref, node, { featureName: "orders" })).toEqual(getArchitectureOptions(ref, node, { featureName: "orders" }));
-    expect(getArchitectureOptions(ref, null)).toEqual({ apiVersion: "repoatlas.architecture-options/v1", scope: "repository", owner: "repository", decisions: [], extensions: [], presets: [] });
+    expect(getArchitectureOptions(ref, null)).toEqual({ apiVersion: "monoatlas.architecture-options/v1", scope: "repository", owner: "repository", decisions: [], extensions: [], presets: [] });
   });
 
   it("marks every available decision and extension state as resolvable and composable", () => {

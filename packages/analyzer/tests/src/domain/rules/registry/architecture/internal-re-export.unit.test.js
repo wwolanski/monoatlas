@@ -7,12 +7,12 @@ describe("API-005 internalReExport", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(internalReExport, {
       code: "API-005",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-internal-reexports",
           file: "src/infrastructure/eslint/rules/architecture/no-internal-reexports.js",

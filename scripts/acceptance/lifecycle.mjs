@@ -11,12 +11,12 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "../..");
 const fixtureDirectory = path.join(scriptDirectory, "fixtures");
-const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "repoatlas-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(assertIsolatedTemporaryRoot(), "monoatlas-acceptance-"));
 const temporaryRoot = path.join(scratch, "consumer");
 const toolsRoot = path.join(scratch, "tools");
-const cliPath = path.join(toolsRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-const timeout = Number(process.env.REPOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
-const keepOnFailure = process.env.REPOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
+const cliPath = path.join(toolsRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
+const timeout = Number(process.env.MONOATLAS_ACCEPTANCE_TIMEOUT_MS ?? 180_000);
+const keepOnFailure = process.env.MONOATLAS_ACCEPTANCE_KEEP_ON_FAILURE === "1";
 let failed = false;
 
 function run(executable, args, cwd, expectedStatus = 0) {
@@ -42,13 +42,13 @@ function readJsonOutput(args, { expectedStatus = 0, full = true } = {}) {
   try {
     return JSON.parse(output);
   } catch (error) {
-    throw new Error(`Expected JSON from repoatlas ${args.join(" ")}: ${error.message}\n${output}`);
+    throw new Error(`Expected JSON from matlas ${args.join(" ")}: ${error.message}\n${output}`);
   }
 }
 
 function projectInstalledConfiguration(config) {
   const program = `import process from "node:process";
-import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 const model = readRepositoryConfiguration(JSON.parse(process.argv[1]));
 process.stdout.write(JSON.stringify({ model, authored: authorRepositoryConfiguration(model) }));`;
   return JSON.parse(run(process.execPath, ["--input-type=module", "-e", program, JSON.stringify(config)], toolsRoot));
@@ -57,24 +57,24 @@ process.stdout.write(JSON.stringify({ model, authored: authorRepositoryConfigura
 function installCli() {
   const npm = resolvePackageManager("npm");
   fs.mkdirSync(toolsRoot);
-  fs.writeFileSync(path.join(toolsRoot, "package.json"), JSON.stringify({ name: "repoatlas-lifecycle-tools", private: true }));
+  fs.writeFileSync(path.join(toolsRoot, "package.json"), JSON.stringify({ name: "monoatlas-lifecycle-tools", private: true }));
   const tarballs = ["analyzer", "cli"].map((name) => {
     const packed = JSON.parse(run(npm.executable, [...npm.args, "pack", "--json", "--pack-destination", scratch],
       path.join(repositoryRoot, "packages", name)));
     return path.join(scratch, packed[0].filename);
   });
   run(npm.executable, [...npm.args, "install", "--ignore-scripts", "--no-audit", "--no-fund",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], toolsRoot);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], toolsRoot);
   assert.ok(fs.existsSync(cliPath), `Installed CLI entrypoint not found: ${cliPath}`);
 }
 
 function checkCliDiscoveryAndOutput() {
   const help = run(process.execPath, [cliPath, "--help"], temporaryRoot);
-  assert.match(help, /Usage:\n {2}repoatlas check \[options\]/);
-  assert.match(help, /More commands:\n[\s\S]*repoatlas help explore/);
+  assert.match(help, /Usage:\n {2}matlas check \[options\]/);
+  assert.match(help, /More commands:\n[\s\S]*matlas help explore/);
 
   const discovery = readJsonOutput(["rules"], { full: false });
-  assert.equal(discovery.apiVersion, "repoatlas.rule-discovery/v3");
+  assert.equal(discovery.apiVersion, "monoatlas.rule-discovery/v3");
   assert.equal(discovery.pagination.offset, 0);
   assert.equal(discovery.rules.length, discovery.pagination.limit);
   assert.equal(discovery.pagination.nextOffset, discovery.rules.length);
@@ -95,18 +95,18 @@ function checkCliDiscoveryAndOutput() {
 
   const previewCommand = ["seed", "--feature", "orders", "--dry-run"];
   const overview = readJsonOutput(previewCommand, { full: false });
-  assert.equal(overview.apiVersion, "repoatlas.output-overview/v1");
+  assert.equal(overview.apiVersion, "monoatlas.output-overview/v1");
   assert.equal(overview.command, "seed");
   assert.ok(overview.fields.some(({ pointer }) => pointer === "/files"));
   const full = readJsonOutput(previewCommand);
-  assert.equal(full.apiVersion, "repoatlas.seed/v2");
+  assert.equal(full.apiVersion, "monoatlas.seed/v2");
   assert.ok(full.projection.length > 0);
   assert.ok(JSON.stringify(overview).length < JSON.stringify(full).length);
 
   const reportPath = path.join(scratch, "seed preview report.json");
   const exportArguments = [cliPath, ...previewCommand, "--output", reportPath];
   const receipt = JSON.parse(run(process.execPath, exportArguments, temporaryRoot));
-  assert.equal(receipt.apiVersion, "repoatlas.output-file/v1");
+  assert.equal(receipt.apiVersion, "monoatlas.output-file/v1");
   assert.equal(receipt.path, reportPath);
   assert.deepEqual(JSON.parse(fs.readFileSync(reportPath, "utf8")), full);
   run(process.execPath, exportArguments, temporaryRoot, 1);
@@ -114,7 +114,7 @@ function checkCliDiscoveryAndOutput() {
 
   const selectFiles = ["report", reportPath, "--select", "/files", "--limit", "5"];
   const files = readJsonOutput(selectFiles, { full: false });
-  assert.equal(files.apiVersion, "repoatlas.output-page/v1");
+  assert.equal(files.apiVersion, "monoatlas.output-page/v1");
   assert.equal(files.pointer, "/files");
   assert.equal(files.total, full.files.length);
   assert.equal(files.offset, 0);
@@ -123,22 +123,22 @@ function checkCliDiscoveryAndOutput() {
   const moreFiles = readJsonOutput([...selectFiles, "--offset", String(files.nextOffset)], { full: false });
   assert.equal(moreFiles.offset, files.nextOffset);
   assert.deepEqual(moreFiles.value, full.files.slice(5, 10));
-  assert.equal(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")), false);
+  assert.equal(fs.existsSync(path.join(temporaryRoot, ".monoatlas/config.yaml")), false);
   console.log("PASS installed CLI previews, exports, and pages through a complete seed report");
 }
 
 function checkProjectGuide() {
-  const guide = path.join(temporaryRoot, ".repoatlas", "AGENTS.md");
+  const guide = path.join(temporaryRoot, ".monoatlas", "AGENTS.md");
   const contents = fs.readFileSync(guide, "utf8");
-  assert.match(contents, /^# Working with RepoAtlas/m);
-  assert.match(contents, /npm exec --no -- repoatlas check[\s\S]*## Other commands/);
+  assert.match(contents, /^# Working with MonoAtlas/m);
+  assert.match(contents, /npm exec --no -- matlas check[\s\S]*## Other commands/);
   assert.match(contents, /## Other commands[\s\S]*`context PATH`/);
   assert.match(contents, /check --since HEAD/);
   const init = () => run(process.execPath, [cliPath, "init", "--no-install-scripts"], temporaryRoot);
   fs.rmSync(guide);
   const initialization = init();
-  assert.match(initialization, /Repository checks: repoatlas check/);
-  assert.match(initialization, /CLI reference: \.repoatlas\/AGENTS\.md/);
+  assert.match(initialization, /Repository checks: matlas check/);
+  assert.match(initialization, /CLI reference: \.monoatlas\/AGENTS\.md/);
   assert.equal(fs.readFileSync(guide, "utf8"), contents);
   const authoredGuide = "# Local repository instructions\n\nPreserve the consumer's own instructions.\n";
   fs.writeFileSync(guide, authoredGuide);
@@ -160,7 +160,7 @@ function diagnosticKeys(analysis) {
 }
 
 function appendRuleControl(ruleId, control) {
-  const configPath = path.join(temporaryRoot, ".repoatlas/config.yaml");
+  const configPath = path.join(temporaryRoot, ".monoatlas/config.yaml");
   const original = fs.readFileSync(configPath, "utf8");
   const parsed = JSON.parse(original);
   parsed.tooling.rules ??= {};
@@ -340,7 +340,7 @@ function checkSelfArchitectureExtension() {
   config.tooling.typescript.lintProject = null;
   write("package.json", {
     name: "self-architecture-consumer", private: true, type: "module", workspaces: ["packages/*", "apps/*"],
-    devDependencies: { "@repoatlas/analyzer": "2.0.0", typescript: "*" },
+    devDependencies: { "@monoatlas/analyzer": "2.0.0", typescript: "*" },
   });
   write("packages/analyzer/package.json", {
     name: "fixture-analyzer", type: "module", imports: { "#src/*": "./src/*" },
@@ -355,11 +355,11 @@ function checkSelfArchitectureExtension() {
   const { authored: authoredConfig } = projectInstalledConfiguration(config);
   assert.deepEqual(projectInstalledConfiguration(authoredConfig).model, config,
     "self-architecture fixture must round-trip through the canonical owner config projection");
-  write(".repoatlas/config.yaml", authoredConfig);
+  write(".monoatlas/config.yaml", authoredConfig);
   fs.copyFileSync(path.join(repositoryRoot, ".gitignore"), path.join(root, ".gitignore"));
-  fs.cpSync(path.join(repositoryRoot, ".repoatlas/rules/architecture"), path.join(root, ".repoatlas/rules/architecture"), { recursive: true });
-  write(".repoatlas/index.js", [
-    'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
+  fs.cpSync(path.join(repositoryRoot, ".monoatlas/rules/architecture"), path.join(root, ".monoatlas/rules/architecture"), { recursive: true });
+  write(".monoatlas/index.js", [
+    'import { defineRepoExtension } from "@monoatlas/analyzer/extension";',
     'import { architectureChecks, architectureRegistry } from "./rules/architecture/checks.js";',
     "export default defineRepoExtension({ registry: { architecture: architectureRegistry }, checks: architectureChecks });",
   ].join("\n"));
@@ -386,11 +386,11 @@ function checkSelfArchitectureExtension() {
   assert.match(violation.diagnostics[0].message, /domain owner architecture cannot depend on domain owner diagnostics/);
 
   config.tooling.rules["SELF-001"] = { enabled: true, severity: null, options: {}, exceptions: [model] };
-  write(".repoatlas/config.yaml", projectInstalledConfiguration(config).authored);
+  write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
   assert.deepEqual(command(["check"]).diagnostics, []);
 
   config.tooling.rules["SELF-001"] = false;
-  write(".repoatlas/config.yaml", projectInstalledConfiguration(config).authored);
+  write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
   assert.ok(command(["check"]).execution.records.some(({ ruleId, status }) => ruleId === "SELF-001" && status === "disabled"));
   console.log("PASS installed check enforces the self-architecture owner matrix and honors rule controls");
 }
@@ -403,10 +403,10 @@ try {
   checkCliDiscoveryAndOutput();
 
   const seed = readJsonOutput(["seed", "--feature", "orders"]);
-  assert.equal(seed.apiVersion, "repoatlas.seed/v2");
+  assert.equal(seed.apiVersion, "monoatlas.seed/v2");
   assert.equal(seed.dryRun, false);
-  assert.ok(fs.existsSync(path.join(temporaryRoot, ".repoatlas/config.yaml")));
-  const authoredConfig = JSON.parse(fs.readFileSync(path.join(temporaryRoot, ".repoatlas/config.yaml"), "utf8"));
+  assert.ok(fs.existsSync(path.join(temporaryRoot, ".monoatlas/config.yaml")));
+  const authoredConfig = JSON.parse(fs.readFileSync(path.join(temporaryRoot, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(authoredConfig.architectureVersion, 2, "installed seed must persist owner architecture v2");
   assert.ok(authoredConfig.applications.client.architecture.features.orders,
     "canonical client architecture must declare its features in the features map");

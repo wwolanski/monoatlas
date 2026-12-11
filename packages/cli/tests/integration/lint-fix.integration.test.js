@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-lint-fix
+ * @scenario-id monoatlas-cli-lint-fix
  * @targets package:cli
  * @scenario keeps ordinary lint read-only and reports fresh analysis after fixing every owner kind
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: keeps ordinary lint read-only and reports fresh analysis after fixing every owner kind
  */
 
@@ -10,10 +10,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { defineMessage } from "@repoatlas/analyzer/extension";
+import { defineMessage } from "@monoatlas/analyzer/extension";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -32,7 +32,7 @@ function put(root, file, content) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-cli-fix-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-cli-fix-"));
   roots.push(root);
   const config = repositoryModelConfig({
     apps: ["client", "admin"].map((id) => ({ id, workspaceId: id, root: `apps/${id}`, units: ["orders"] })),
@@ -50,19 +50,19 @@ function fixture() {
     put(root, workspace.manifest, JSON.stringify({ name: `@example/${id}`, type: "module", private: true }));
   }
   for (const file of files) put(root, file, source);
-  const configPath = put(root, ".repoatlas/config.yaml", JSON.stringify(config));
+  const configPath = put(root, ".monoatlas/config.yaml", JSON.stringify(config));
   return { root, config, configPath, files };
 }
 
-const lint = (root, ...args) => runRepoAtlas({ root, argv: ["lint", ...args], write() {} });
+const lint = (root, ...args) => runMonoAtlas({ root, argv: ["lint", ...args], write() {} });
 
 function installFixer(root) {
   const definition = defineMessage({ code: "CUSTOM-001", family: "QUALITY", subject: "source-code",
     summary: "Use block-scoped variable declarations.", reason: "This fixture requires block scope.", fix: "Replace var with let.",
     configuration: { architecture: { status: "unmapped", effects: [], reason: "Fixture syntax requirement." },
       inputs: [{ path: "variable declarations", role: "checker-facts", description: "Inspect variable declaration kinds." }] },
-    executors: [{ provider: "repoatlas-custom", integration: "custom-eslint-rule", rule: "repoatlas-custom/block-scope" }] });
-  put(root, ".repoatlas/index.js", `export default {
+    executors: [{ provider: "monoatlas-custom", integration: "custom-eslint-rule", rule: "monoatlas-custom/block-scope" }] });
+  put(root, ".monoatlas/index.js", `export default {
     registry: { custom: { blockScope: ${JSON.stringify(definition)} } },
     rules: { "block-scope": { ruleId: "CUSTOM-001", rule: {
       meta: { type: "suggestion", fixable: "code", schema: [], messages: { blockScope: "Use let." } },
@@ -136,7 +136,7 @@ describe("native ESLint autofix through CLI", () => {
       expect(result.ok).toBe(false);
       expect(result.errors.length).toBeGreaterThan(0);
     }
-    await expect(runRepoAtlas({ root, argv: ["check", "--fix"], write() {} })).rejects.toThrow(/Unknown repoatlas check option/);
+    await expect(runMonoAtlas({ root, argv: ["check", "--fix"], write() {} })).rejects.toThrow(/Unknown matlas check option/);
     for (const file of files) expect(fs.readFileSync(path.join(root, file), "utf8")).toBe(source);
   }, 30_000);
 });

@@ -21,11 +21,11 @@ describe("atomic ports-and-adapters rule registry", () => {
   it.each(rules)("publishes %s as one independently controlled requirement", (definition, code, effect, executorRule) => {
     expectRegistryRule(definition, {
       code,
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [expect.objectContaining({
-        provider: "repoatlas",
+        provider: "monoatlas",
         integration: "custom-eslint-rule",
         rule: executorRule,
       })],
@@ -37,11 +37,11 @@ describe("atomic ports-and-adapters rule registry", () => {
   it("publishes BOUNDARY-063 with explicit, repository-relative composition entries", () => {
     expectRegistryRule(compositionPortBindings, {
       code: "BOUNDARY-063",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [expect.objectContaining({
-        provider: "repoatlas",
+        provider: "monoatlas",
         integration: "native",
         rule: "port-adapter-bindings",
       })],

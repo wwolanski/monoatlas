@@ -66,7 +66,7 @@ function laneFixture(laneId = "linux-node24", { scope, scripts = laneScripts[lan
       sha256: createHash("sha256").update(bytes).digest("hex") };
   });
   const receipt = {
-    apiVersion: "repoatlas.r11-receipt/v1", kind: "ci-lane", result: "passed", laneId, laneResult: "passed",
+    apiVersion: "monoatlas.r11-receipt/v1", kind: "ci-lane", result: "passed", laneId, laneResult: "passed",
     scope: scope ?? (laneId === "linux-node24" ? "full-check-and-acceptance" : "workspace-and-beta-smoke"),
     commit: "0123456789abcdef0123456789abcdef01234567", inputFingerprint: "c".repeat(64), environment,
     artifacts: [], commands,
@@ -193,7 +193,7 @@ describe("R11 readiness registry", () => {
   test("requires a specific scenario result and accepts the expected negative outcome as passed", () => {
     const { scenario, evidence } = scenarioFixture();
     const receipt = {
-      apiVersion: "repoatlas.r11-receipt/v1",
+      apiVersion: "monoatlas.r11-receipt/v1",
       kind: evidence.kind,
       result: evidence.result,
       commit: evidence.commit,
@@ -215,7 +215,7 @@ describe("R11 readiness registry", () => {
 
   test("rejects a synthetic beta receipt relabelled as human-pilot evidence", () => {
     const synthetic = receiptFixture({
-      apiVersion: "repoatlas.beta-pilot/v1",
+      apiVersion: "monoatlas.beta-pilot/v1",
       status: "passed",
       pilots: [{ id: "greenfield", status: "passed" }],
       artifacts: [{ name: "analyzer", sha256: "a".repeat(64) }],
@@ -237,13 +237,13 @@ describe("R11 readiness registry", () => {
       }],
     };
     expect(validateEvidenceArtifacts({ humanPilot: [pilot] }, synthetic.root).join("\n"))
-      .toContain("must use repoatlas.r11-receipt/v1");
+      .toContain("must use monoatlas.r11-receipt/v1");
   });
 
   test("rejects receipt identity that disagrees with its registry evidence", () => {
     const { scenario, evidence } = scenarioFixture();
     const fixture = receiptFixture({
-      apiVersion: "repoatlas.r11-receipt/v1",
+      apiVersion: "monoatlas.r11-receipt/v1",
       kind: evidence.kind,
       result: evidence.result,
       commit: "f".repeat(40),
@@ -266,7 +266,7 @@ describe("R11 readiness registry", () => {
     scenario.status = "passed";
     scenario.freshEvidence = [evidence];
     const fixture = receiptFixture({
-      apiVersion: "repoatlas.r11-receipt/v1",
+      apiVersion: "monoatlas.r11-receipt/v1",
       kind: evidence.kind,
       result: evidence.result,
       commit: evidence.commit,
@@ -337,7 +337,7 @@ describe("R11 readiness registry", () => {
     };
     owner.freshEvidence.push(item);
     const fixture = receiptFixture({
-      apiVersion: "repoatlas.r11-receipt/v1", kind: item.kind, result: item.result,
+      apiVersion: "monoatlas.r11-receipt/v1", kind: item.kind, result: item.result,
       laneId: owner.id, laneResult: item.result, commit: item.commit,
       inputFingerprint: item.inputFingerprint, environment: item.environment, artifacts: [],
     });

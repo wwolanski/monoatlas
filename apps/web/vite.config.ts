@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect } from "vite";
-import { loadBrowserOperationCatalog } from "@repoatlas/cli/operations";
-import { resolveWorkspacePage } from "@repoatlas/workspace-routes";
+import { loadBrowserOperationCatalog } from "@monoatlas/cli/operations";
+import { resolveWorkspacePage } from "@monoatlas/workspace-routes";
 
 const workspaceRoutes: Connect.NextHandleFunction = (request, response, next) => {
   if (request.method === "GET" || request.method === "HEAD") {
@@ -30,13 +30,13 @@ export default defineConfig({
       return html.replace("<!-- workspace-loading-head -->", head);
     },
   }, {
-    name: "repoatlas-workspace-routes",
+    name: "monoatlas-workspace-routes",
     configureServer(server) { server.middlewares.use(workspaceRoutes); },
     configurePreviewServer(server) { server.middlewares.use(workspaceRoutes); },
   }],
   define: {
-    __REPOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
-    __REPOATLAS_VERSION__: JSON.stringify(productVersion),
+    __MONOATLAS_OPERATION_CATALOG__: browserOperationCatalog,
+    __MONOATLAS_VERSION__: JSON.stringify(productVersion),
   },
   root: fileURLToPath(new URL(".", import.meta.url)),
   resolve: {
@@ -62,7 +62,7 @@ export default defineConfig({
   },
   server: {
     open: false,
-    port: Number(process.env.REPOATLAS_WEB_PORT ?? 5555),
+    port: Number(process.env.MONOATLAS_WEB_PORT ?? 5555),
     // On Linux, linked workspace sources share the user's inotify quota with the editor.
     watch: process.platform === "linux" ? { usePolling: true, interval: 500 } : undefined,
   },

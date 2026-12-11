@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-decision-commands
+ * @scenario-id monoatlas-cli-decision-commands
  * @targets package:cli
  * @scenario explains the full seed projection in JSON and text, and the simplest seed passes check
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: explains the full seed projection in JSON and text, and the simplest seed passes check
  */
 
@@ -10,18 +10,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 import { expectSeedProviderOutcome } from "../support/seed-provider-outcome.js";
 
 const roots = [];
 function rootDirectory() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-decisions-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-decisions-cli-"));
   roots.push(root);
   return root;
 }
@@ -33,29 +33,29 @@ describe("decision architecture public commands", () => {
   it("explains the full seed projection in JSON and text, and the simplest seed passes check", async () => {
     const root = rootDirectory();
     const json = [];
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json", "--full"], write: (value) => json.push(value) });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--format=json", "--full"], write: (value) => json.push(value) });
     const plan = JSON.parse(json.join(""));
-    expect(plan.apiVersion).toBe("repoatlas.seed/v2");
+    expect(plan.apiVersion).toBe("monoatlas.seed/v2");
     expect(plan.entries).toContainEqual(expect.objectContaining({ path: "client/src/features/orders/index.ts", reason: expect.objectContaining({ code: "feature-entrypoint" }) }));
     expect(plan.directories).toContain("client/src/features/orders/application");
     expect(plan.directories).toContain("client/src/features/orders/infrastructure/storage");
     expect(plan.files).toContain("client/src/app/main.ts");
     expect(plan.files).toContain("client/src/features/orders/domain/model.ts");
     const text = [];
-    await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--full"], write: (value) => text.push(value) });
+    await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--dry-run", "--full"], write: (value) => text.push(value) });
     expect(text.join("\n")).toContain("explicitly selected feature");
     expect(fs.readdirSync(root)).toEqual([]);
-    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
+    const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
-    const checked = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    const checked = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expectSeedProviderOutcome(checked, seeded.seed.projection);
   }, 30000);
 
   it("discovers supported decisions and schema without initializing a workspace", async () => {
     const root = rootDirectory();
-    const catalog = await runRepoAtlas({ root, argv: ["decisions"], write() {} });
+    const catalog = await runMonoAtlas({ root, argv: ["decisions"], write() {} });
     expect(catalog.discovery.decisions["api-contracts"].requires).toBe("backend-integration");
-    const schema = await runRepoAtlas({ root, argv: ["decisions", "--schema"], write() {} });
+    const schema = await runMonoAtlas({ root, argv: ["decisions", "--schema"], write() {} });
     expect(schema.discovery.properties.version.const).toBe(2);
     expect(fs.readdirSync(root)).toEqual([]);
   });
@@ -63,8 +63,8 @@ describe("decision architecture public commands", () => {
   it("previews composed decisions and provenance without writes", async () => {
     const root = rootDirectory();
     const output = [];
-    const result = await runRepoAtlas({ root, argv: ["reference", "--format=json", "--full", "--feature", "orders", ...choices], write: (text) => output.push(text) });
-    expect(JSON.parse(output.join("")).apiVersion).toBe("repoatlas.reference/v2");
+    const result = await runMonoAtlas({ root, argv: ["reference", "--format=json", "--full", "--feature", "orders", ...choices], write: (text) => output.push(text) });
+    expect(JSON.parse(output.join("")).apiVersion).toBe("monoatlas.reference/v2");
     expect(result.reference.nodes.map((node) => node.path)).toEqual(expect.arrayContaining([
       "src/features/orders/infrastructure/api/read", "src/features/orders/infrastructure/api/dto",
     ]));
@@ -74,19 +74,19 @@ describe("decision architecture public commands", () => {
 
   it("seeds a composed workspace, round-trips YAML, and passes every enabled provider", async () => {
     const root = rootDirectory();
-    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
+    const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", ...choices], write() {} });
     prepareReactPlatformFixture(root, "client/src");
     const config = loadConfig(root);
-    const serializedConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const serializedConfig = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     const app = Object.values(config.applications)[0];
     expect(app.architecture).toMatchObject({ version: 2, extensions: { "backend-integration": true }, decisions: { "api-operations": "read-write", "api-contracts": "dto" } });
     expect(serializedConfig.applications[app.workspaceId].architecture).toEqual(app.architecture);
     expect(Object.values(serializedConfig.applications).find(({ workspaceId }) => workspaceId === app.workspaceId)?.scaffolding)
       .toMatchObject({ version: 1, selection: { excluded: [], examples: [] } });
     expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/gateway.ts"))).toBe(true);
-    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expectSeedProviderOutcome(result, seeded.seed.projection);
-    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     const referencedApp = reference.reference.applications.find(({ id }) => id === app.workspaceId);
     expect(referencedApp.architecture).toEqual(app.architecture);
   }, 30000);
@@ -103,16 +103,16 @@ describe("decision architecture public commands", () => {
 
   it("seeds the cross-module event-invalidation example while keeping required feature boundaries independent", async () => {
     const root = rootDirectory();
-    const seeded = await runRepoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
+    const seeded = await runMonoAtlas({ root, argv: ["seed", "--feature", "orders", "--extension", "backend-integration=true",
       "--extension", "server-cache=true", "--decision", "cache-invalidation=events"], write() {} });
     prepareReactPlatformFixture(root, "client/src");
-    const result = await runRepoAtlas({ root, argv: ["check", "--format=json"], write() {} });
+    const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
     expectSeedProviderOutcome(result, seeded.seed.projection);
-    const reference = await runRepoAtlas({ root, argv: ["reference"], write() {} });
+    const reference = await runMonoAtlas({ root, argv: ["reference"], write() {} });
     const flows = reference.reference.applications.flatMap(({ references }) => references.flatMap(({ flows }) => flows ?? []));
     expect(flows).toContainEqual(expect.objectContaining({ from: "application", via: "composition", to: "server-cache" }));
     fs.rmSync(path.join(root, "client/src/features/orders/index.ts"));
-    const invalid = await runRepoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
+    const invalid = await runMonoAtlas({ root, argv: ["repo", "--format=json"], write() {} });
     expect(invalid.ok).toBe(false);
     expect(invalid.diagnostics).toContainEqual(expect.objectContaining({
       ruleId: "STRUCTURE-005", location: { file: "client/src/features/orders" },
@@ -132,7 +132,7 @@ describe("decision architecture public commands", () => {
     ["--decision", "use-case-organization=flat", "--decision", "use-case-organization=read-write"],
   ])("rejects invalid or ambiguous selections before seed writes: %j", async (...args) => {
     const root = rootDirectory();
-    await expect(runRepoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
+    await expect(runMonoAtlas({ root, argv: ["seed", ...args], write() {} })).rejects.toThrow();
     expect(fs.readdirSync(root)).toEqual([]);
   });
 });

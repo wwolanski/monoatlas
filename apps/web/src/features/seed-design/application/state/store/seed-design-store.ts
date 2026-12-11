@@ -1,4 +1,4 @@
-import { inspectRepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import { inspectRepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { RepositoryEditorActions, SeedDesignActions, SeedDesignState } from "@web/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -9,7 +9,7 @@ import type { RestoredRepositoryDraft } from "@web/features/seed-design/applicat
 import { projectRepositoryDraft } from "@web/features/seed-design/domain/repository-draft.js";
 import type { SeedDocument, SeedEdit } from "@web/features/seed-design/domain/seed-document.types.js";
 
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 /** A mounted editor owns one store; neither React nor a process-wide singleton owns the document. */
 export function createSeedDesignStore(initialDocument?: SeedDocument, restoredRepository?: RestoredRepositoryDraft): StoreApi<SeedDesignState> {

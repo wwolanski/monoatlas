@@ -62,7 +62,7 @@ export function checkStyles(config = {}, { onEvidence } = {}) {
     unique.add(key);
     return true;
   }).map(({ ruleId, file, detail, line, column, ...evidence }) => createDiagnostic({
-    ruleId, capability: definitions.get(ruleId).capability ?? `repository.${ruleId}`, provider: { id: "repoatlas", rule: "style-policy", version: "1" },
+    ruleId, capability: definitions.get(ruleId).capability ?? `repository.${ruleId}`, provider: { id: "monoatlas", rule: "style-policy", version: "1" },
     severity: controls[ruleId].severity ?? "error", certainty: "deterministic",
     location: { file, ...(line ? { line, column: column ?? 1 } : {}) }, message: detail,
     evidence, fix: { available: false, automatic: false },

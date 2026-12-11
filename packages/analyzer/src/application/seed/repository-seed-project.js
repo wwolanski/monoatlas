@@ -58,7 +58,7 @@ function validateClient(owner, operations, inventoryIntegration = null) {
     project.entries = operations.createInventoryClientEntries({ root, entries: project.entries,
       operations: inventoryIntegration.operations, contractsPackage: inventoryIntegration.contractsPackage, transport });
     const browserEntries = operations.createInventoryReservationE2EEntries({ root, manifestEntry: project.entries.find(({ path }) => path === "package.json"),
-      clientWorkspaceName: "@repoatlas/" + id, apiWorkspaceName: "@repoatlas/" + apiId, transport, corsOrigin });
+      clientWorkspaceName: "@monoatlas/" + id, apiWorkspaceName: "@monoatlas/" + apiId, transport, corsOrigin });
     const replaced = new Set(["playwright.config.js", ...browserEntries.map(({ path }) => path)]);
     project.entries = [...project.entries.filter((entry) => !replaced.has(entry.path)), ...browserEntries];
     const server = transport.mode === "proxy" ? `  server: {
@@ -87,7 +87,7 @@ function validateServer(owner, operations, systemOperations = null, packageNames
   const authoredHttp = systemOperations ? { ...fastify, routes: fastify.routes.filter(({ kind }) => kind !== "business") } : fastify;
   const serverArchitecture = { ...app.architecture, ...(authoredHttp ? { fastify: authoredHttp } : {}) };
   const project = operations.createServerSeedProject({
-    apiVersion: "repoatlas.server-seed-design/v2", applicationId: id, root, starters: true,
+    apiVersion: "monoatlas.server-seed-design/v2", applicationId: id, root, starters: true,
     example: systemOperations ? false : fastify?.routes.some((route) => route.kind === "business") ?? false,
     exposeHeadRoutes: fastify?.routes.some(({ method }) => method === "HEAD") ?? true,
     architecture: authorOwnerArchitecture("node-server", serverArchitecture),
@@ -187,7 +187,7 @@ function validateInventorySystemConfig(config) {
 function renderSystemProject(config, operations) {
   const api = config.applications.api;
   if (api?.profile.id === "node-server") validateServerSeedRuntimePaths(api.architecture);
-  const systemDesign = { apiVersion: "repoatlas.system-seed-design/v3", applications: {
+  const systemDesign = { apiVersion: "monoatlas.system-seed-design/v3", applications: {
     api: { architecture: authorOwnerArchitecture("node-server", api.architecture) },
     client: { architecture: authorOwnerArchitecture("react-client", config.applications.client.architecture,
       config.applications.client.transport) },
@@ -213,10 +213,10 @@ function renderSystemProject(config, operations) {
   const entries = rendered.entries.map((entry) => {
     const repositoryOwners = ownersFor(entry);
     if (entry.kind !== "file") return { ...entry, repositoryOwners };
-    const content = entry.path === ".repoatlas/config.yaml" ? canonicalJson(authorRepositoryConfiguration(config), 2) + "\n" : entry.content;
+    const content = entry.path === ".monoatlas/config.yaml" ? canonicalJson(authorRepositoryConfiguration(config), 2) + "\n" : entry.content;
     return { ...entry, content, repositoryOwners, contentFingerprint: seedContentFingerprint(content) };
   });
-  return { apiVersion: "repoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
+  return { apiVersion: "monoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
     architecture: { profile: "full-system", version: 1 }, entries,
     fingerprint: seedDataFingerprint(entries) };
 }
@@ -265,6 +265,6 @@ export function createRepositorySeedProject(input, operations) {
     return { ...owner, entries: project.entries, packageDependencies: provider ? [stock.corePackage] : [] };
   });
   const projection = operations.composeRepositorySeed({ config, owners });
-  return { apiVersion: "repoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
+  return { apiVersion: "monoatlas.seed-project/v1", design: createRepositoryDesign(config), config: authorRepositoryConfiguration(config),
     architecture: { profile: "repository-model" }, entries: projection.entries, fingerprint: projection.fingerprint };
 }

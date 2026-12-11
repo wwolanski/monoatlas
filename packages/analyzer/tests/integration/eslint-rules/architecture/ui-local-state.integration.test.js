@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-ui-local-state
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-ui-local-state
  * @targets package:analyzer
  * @scenario keeps local state, hook policy and Zustand retention as separate obligations
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -18,7 +18,7 @@ import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state
 import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
 import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ui-local-state-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-local-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: null, tests: null };
 function file(name, code) {
@@ -44,7 +44,7 @@ function lint(code, location, changes = {}) {
     files: ["**/*.{ts,tsx}"], languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
     plugins: { ui: { rules: { ...localStateRules, ...engineRules, ...modelPurityRules } } },
     rules: Object.fromEntries([...Object.keys(localStateRules), ...Object.keys(engineRules), ...Object.keys(modelPurityRules)].map((name) => [`ui/${name}`, "error"])),
-    settings: { repoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
+    settings: { monoatlas: { root, alias: "@", paths, architecture, resolverCacheKey: filename + code + JSON.stringify(architecture) } },
   }], { filename });
 }
 function codes(...args) { return lint(...args).map(({ ruleId, messageId }) => {

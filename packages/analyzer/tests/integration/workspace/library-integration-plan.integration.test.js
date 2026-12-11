@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-library-integration-plan
+ * @scenario-id monoatlas-analyzer-workspace-library-integration-plan
  * @targets package:analyzer
  * @scenario plans declarations in both feature and application manifests without changing policies
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -13,13 +13,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-library-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-library-plan-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
   return root;
@@ -41,7 +41,7 @@ describe("controlled library integration lifecycle", () => {
     const root = fixture();
     writeJson(root, "client/src/features/orders/package.json", { name: "orders-feature", dependencies: { existing: "^1.0.0" } });
     writeJson(root, "client/src/app/package.json", { name: "application", devDependencies: { tooling: "^2.0.0" } });
-    const contract = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const contract = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     const plan = planRepositoryChange({ root, change: {
       extensions: { "backend-integration": true, "server-cache": true },
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
@@ -71,7 +71,7 @@ describe("controlled library integration lifecycle", () => {
       expect(savedManifest.dependencies["@tanstack/query-core"]).toBe("5.104.5");
       expect(savedManifest.dependencies["@tanstack/react-query"]).toBe("5.104.5");
     }
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).rules).toEqual(contract.rules);
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).rules).toEqual(contract.rules);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
   });
 
@@ -201,7 +201,7 @@ describe("controlled library integration lifecycle", () => {
     expect(plan.operations.some((operation) => operation.kind === "remove-file")).toBe(false);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
-    const savedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const savedConfig = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     expect(savedConfig.applications.client.scaffolding.selection.examples).toEqual([]);
     expect(fs.existsSync(path.join(root, exampleSource))).toBe(true);
   });
@@ -212,7 +212,7 @@ describe("controlled library integration lifecycle", () => {
       kind: "configure-library", scope: appScope, feature: "orders", decisions: { "server-cache-library": "tanstack-query" },
     } });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
-    const journalDirectory = path.join(root, ".repoatlas/changes");
+    const journalDirectory = path.join(root, ".monoatlas/changes");
     const receipt = fs.readdirSync(journalDirectory).find((entry) => entry !== "active.json");
     expect(receipt).toBeTruthy();
     fs.renameSync(path.join(journalDirectory, receipt), path.join(journalDirectory, "active.json"));

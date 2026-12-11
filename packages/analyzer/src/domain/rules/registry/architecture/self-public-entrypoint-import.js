@@ -10,12 +10,12 @@ export const selfPublicEntrypointImport = defineMessage({
     "Import the symbol directly from its internal source using the active canonical import-path policy.",
   capability: "code.architecture.no-self-public-entrypoint-import",
   certainty: "deterministic",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["architecture", "boundaries", "imports", "public-api"],
   defaultSeverity: "error",
   executors: [
     {
-      provider: "repoatlas",
+      provider: "monoatlas",
       integration: "custom-eslint-rule",
       rule: "local/no-self-public-entrypoint-import",
       file: "src/infrastructure/eslint/rules/architecture/no-self-public-entrypoint-import.js",

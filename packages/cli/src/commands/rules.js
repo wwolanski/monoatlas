@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { getRuleArchitectureMetadata } from "@repoatlas/analyzer/architecture";
-import { inspectEslintRule } from "@repoatlas/analyzer/eslint";
+import { getRuleArchitectureMetadata } from "@monoatlas/analyzer/architecture";
+import { inspectEslintRule } from "@monoatlas/analyzer/eslint";
 import {
   collectRuleDefinitions,
   formatRuleInspection,
@@ -10,8 +10,8 @@ import {
   inspectRule,
   lintMessageRegistry,
   mergeRuleRegistries,
-} from "@repoatlas/analyzer/registry";
-import { loadWorkspaceCustomization } from "@repoatlas/analyzer/workspace";
+} from "@monoatlas/analyzer/registry";
+import { loadWorkspaceCustomization } from "@monoatlas/analyzer/workspace";
 
 import { writeJson } from "#cli/presentation/write-json.js";
 
@@ -76,7 +76,7 @@ function parseDiscoveryOptions(args) {
   for (let index = 0; index < args.length; index += 1) {
     const [flag, inline] = args[index].split(/=(.*)/s);
     if (!["--search", "--limit", "--offset"].includes(flag)) {
-      throw new Error("Run repoatlas rules --help for discovery options. Use repoatlas inspect-rule <ID> for full rule metadata.");
+      throw new Error("Run matlas rules --help for discovery options. Use matlas inspect-rule <ID> for full rule metadata.");
     }
     if (values.has(flag)) throw new Error(`${flag} may only be specified once.`);
     const value = (inline ?? args[++index])?.trim();
@@ -117,7 +117,7 @@ function getRuleDiscovery(registry, { terms, limit, offset }) {
     .map(({ definition: { code, summary } }) => ({ id: code, summary: summary.replace(/\s+/g, " ").trim() }));
   const next = offset + rules.length;
   return {
-    apiVersion: "repoatlas.rule-discovery/v3",
+    apiVersion: "monoatlas.rule-discovery/v3",
     rules,
     pagination: { total: matches.length, offset, limit, nextOffset: next < matches.length ? next : null },
   };
@@ -129,7 +129,7 @@ function ruleDiscoveryText({ rules, pagination: { total, offset, nextOffset } })
     : `Showing rules ${offset + 1}–${offset + rules.length} of ${total}.`;
   const lines = [heading, ...rules.map(({ id, summary }) => `${id} — ${summary}`)];
   if (nextOffset !== null) lines.push(`For the next page, rerun with --offset ${nextOffset} and the same options. Filter with --search QUERY.`);
-  lines.push("Inspect built-in rules with repoatlas inspect-rule <ID> and repository rules with repoatlas inspect-rule --workspace <ID>.");
+  lines.push("Inspect built-in rules with matlas inspect-rule <ID> and repository rules with matlas inspect-rule --workspace <ID>.");
   return lines.join("\n");
 }
 
@@ -140,13 +140,13 @@ function providerRuleInspectionText(inspection) {
     `Provider: ${provider.id}@${provider.version}`,
     `Executor rule: ${rule.executorRuleId}`,
     `Documentation: ${rule.docsUrl ?? "not provided"}`,
-    `Mapped RepoAtlas rules: ${publicRuleIds.length ? publicRuleIds.join(", ") : "none"}`,
-    `RepoAtlas controls: ${configuration.controlsSupported ? "supported" : "unsupported"}`,
+    `Mapped MonoAtlas rules: ${publicRuleIds.length ? publicRuleIds.join(", ") : "none"}`,
+    `MonoAtlas controls: ${configuration.controlsSupported ? "supported" : "unsupported"}`,
   ].join("\n");
 }
 
 async function loadWorkspaceRuleRegistry(repositoryRoot) {
-  const extensionEntry = path.join(repositoryRoot, ".repoatlas/index.js");
+  const extensionEntry = path.join(repositoryRoot, ".monoatlas/index.js");
   if (!fs.existsSync(extensionEntry)) return lintMessageRegistry;
   const { extension } = await loadWorkspaceCustomization(repositoryRoot);
   return mergeRuleRegistries(lintMessageRegistry, extension.registry);
@@ -175,7 +175,7 @@ export async function runRulesCommand({
     const ruleId = mode ? inline ?? second : first;
     const argumentCount = mode && inline === undefined ? 2 : 1;
     if (!ruleId || forwarded.length !== argumentCount) {
-      throw new Error("Use repoatlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>. Run repoatlas inspect-rule --help for options.");
+      throw new Error("Use matlas inspect-rule <ID>, --workspace <ID>, or --provider-rule <ID>. Run matlas inspect-rule --help for options.");
     }
     if (mode === "--provider-rule") {
       const inspection = inspectEslintRule(ruleId);
@@ -191,14 +191,14 @@ export async function runRulesCommand({
     try {
       base = inspectRule(registry, ruleId);
     } catch (error) {
-      if (!error.message.startsWith("Unknown RepoAtlas rule ID ")) throw error;
-      const hint = workspace ? "" : " Use repoatlas inspect-rule --workspace <ID> for repository rules.";
-      throw new Error(`Unknown RepoAtlas rule ID ${JSON.stringify(ruleId)}. Run repoatlas rules --search <QUERY> to find matching IDs.${hint}`);
+      if (!error.message.startsWith("Unknown MonoAtlas rule ID ")) throw error;
+      const hint = workspace ? "" : " Use matlas inspect-rule --workspace <ID> for repository rules.";
+      throw new Error(`Unknown MonoAtlas rule ID ${JSON.stringify(ruleId)}. Run matlas rules --search <QUERY> to find matching IDs.${hint}`);
     }
     const { category, name, id } = base.rule;
     const builtIn = lintMessageRegistry[category]?.[name]?.code === id;
     const inspection = builtIn
-      ? { ...base, apiVersion: "repoatlas.rule-inspection/v4", architecture: getRuleArchitectureMetadata(id) }
+      ? { ...base, apiVersion: "monoatlas.rule-inspection/v4", architecture: getRuleArchitectureMetadata(id) }
       : base;
     const format = requestedFormat ?? "json";
     if (format === "text") write(ruleInspectionText(inspection));

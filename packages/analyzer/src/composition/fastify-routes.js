@@ -60,7 +60,7 @@ export function inspectFastifyRoutes({ root = process.cwd(), applicationId } = {
     ...(openapiInput?.fingerprint ? [{ path: openapiInput.path, fingerprint: openapiInput.fingerprint }] : []),
   ].sort((a, b) => a.path.localeCompare(b.path));
   const evidence = {
-    apiVersion: "repoatlas.fastify-route-inspection/v1",
+    apiVersion: "monoatlas.fastify-route-inspection/v1",
     applicationId: app.id, routes, unknown, errors, coveragePaths: coverageFiles, inputs,
   };
   const configurationInputs = [...configurationFiles].map(([file, { source }]) => [file, contentFingerprint(source)]);

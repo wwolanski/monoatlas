@@ -17,7 +17,7 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 async function sample(kind, argument, root) {
   process.chdir(root);
   const started = performance.now();
-  const module = await import(kind === "import" ? `@repoatlas/analyzer${argument}` : "@repoatlas/analyzer");
+  const module = await import(kind === "import" ? `@monoatlas/analyzer${argument}` : "@monoatlas/analyzer");
   const imported = performance.now();
   let outcome = {};
   if (kind === "analysis") {
@@ -34,18 +34,18 @@ async function sample(kind, argument, root) {
 }
 
 async function fixture(root, features, filesPerFeature) {
-  const { materializeRepositoryConfig } = await import("@repoatlas/analyzer/architecture");
-  fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+  const { materializeRepositoryConfig } = await import("@monoatlas/analyzer/architecture");
+  fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
   const config = materializeRepositoryConfig({
     architecture: null,
-    paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: ".repoatlas/tsconfig.json" },
+    paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: ".monoatlas/tsconfig.json" },
     tools: { eslint: { enabled: false }, typecheck: { enabled: false }, knip: { enabled: false } },
     // This synthetic filesystem fixture has no installed application runtime.
     rules: { "DEPS-007": false },
   });
-  fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), `${JSON.stringify(config, null, 2)}\n`);
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), `${JSON.stringify(config, null, 2)}\n`);
   const tsconfig = `${JSON.stringify({ compilerOptions: { allowJs: true, checkJs: false, noEmit: true, skipLibCheck: true, types: [] }, include: ["../src/**/*.js"] }, null, 2)}\n`;
-  fs.writeFileSync(path.join(root, ".repoatlas/tsconfig.json"), tsconfig);
+  fs.writeFileSync(path.join(root, ".monoatlas/tsconfig.json"), tsconfig);
   fs.writeFileSync(path.join(root, "package.json"), '{"private":true,"type":"module"}\n');
   const hash = createHash("sha256");
   let bytes = 0;
@@ -88,13 +88,13 @@ function repetitions(kind, argument, root, runs) {
 }
 
 async function benchmark(runs) {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-m0-benchmark-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-m0-benchmark-"));
   try {
     const importsRoot = path.join(scratch, "imports");
-    const { seedWorkspace } = await import("@repoatlas/analyzer/workspace");
+    const { seedWorkspace } = await import("@monoatlas/analyzer/workspace");
     fs.mkdirSync(importsRoot);
     seedWorkspace(importsRoot, { selection: { starters: false } });
-    const imports = entrypoints.map((entry) => ({ entrypoint: `@repoatlas/analyzer${entry}`,
+    const imports = entrypoints.map((entry) => ({ entrypoint: `@monoatlas/analyzer${entry}`,
       conditions: "Node default/import", ...repetitions("import", entry, importsRoot, runs) }));
     const analysis = [];
     for (const [name, features, filesPerFeature] of [["small", 10, 10], ["large", 100, 20]]) {
@@ -103,7 +103,7 @@ async function benchmark(runs) {
       analysis.push({ name, dataset, command: "repo", ...repetitions("analysis", "repo", root, runs) });
     }
     return {
-      apiVersion: "repoatlas.restructuring-benchmark/v1",
+      apiVersion: "monoatlas.restructuring-benchmark/v1",
       sourceRevision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim(),
       node: process.version, platform: process.platform, architecture: process.arch,
       cpu: os.cpus()[0]?.model, runs,

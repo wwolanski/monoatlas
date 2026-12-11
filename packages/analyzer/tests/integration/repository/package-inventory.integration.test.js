@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-package-inventory
+ * @scenario-id monoatlas-analyzer-repository-package-inventory
  * @targets package:analyzer
  * @scenario rejects a symlink in the selected inventory scope, including intermediate directories
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -17,7 +17,7 @@ import { scanPackageInventory } from "#src/infrastructure/repository/package-inv
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-inventory-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-inventory-"));
   roots.push(root);
   return root;
 }

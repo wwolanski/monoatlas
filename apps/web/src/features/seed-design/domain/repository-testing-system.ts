@@ -1,6 +1,6 @@
-import { proposeTestingSystem, resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { proposeTestingSystem, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
-import type { RepositoryModelConfig, TestingSystemDeclaration } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, TestingSystemDeclaration } from "@monoatlas/analyzer/architecture";
 
 type TestingOwnerReference = TestingSystemDeclaration["owners"][number]["owner"];
 

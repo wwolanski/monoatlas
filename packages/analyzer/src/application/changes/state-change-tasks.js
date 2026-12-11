@@ -11,7 +11,7 @@ export function stateChangeTasks(comparison) {
     module: node.module, responsibility: node.responsibility,
   })));
   const reference = createReferenceArchitecture({ architecture: targetContract.architecture,
-    paths: targetContract.paths, featureName: scope.feature ?? Object.keys(targetContract.architecture.features ?? {})[0] ?? "repoatlas" });
+    paths: targetContract.paths, featureName: scope.feature ?? Object.keys(targetContract.architecture.features ?? {})[0] ?? "monoatlas" });
   // Navigate to composition boundaries; optional seed example filenames are not obligations.
   // Actual user-authored composition files are collected from observations below.
   const composition = reference.nodes.filter((node) => node.role === "composition" &&
@@ -33,12 +33,12 @@ export function stateChangeTasks(comparison) {
   return [
     {
       code: "state-consumers", path: scope.path, automatic: false,
-      message: "Update state definitions, named actions, selectors and consumer hooks to the after locations below; before locations describe the existing contract. If an owner has no after location, migrate its consumers before removing its implementation. Inspect each path with repoatlas inspect <path>. Files are observed review candidates, not an exhaustive runtime dependency graph. Preserve existing state and public contracts; no source files are moved or deleted by this plan.",
+      message: "Update state definitions, named actions, selectors and consumer hooks to the after locations below; before locations describe the existing contract. If an owner has no after location, migrate its consumers before removing its implementation. Inspect each path with matlas inspect <path>. Files are observed review candidates, not an exhaustive runtime dependency graph. Preserve existing state and public contracts; no source files are moved or deleted by this plan.",
       locations: consumerLocations, files: filesFor(consumerLocations, consumers),
     },
     {
       code: "state-lifecycle", path: scope.path, automatic: false,
-      message: "Wire each state instance from composition using the selected runtime and binding locations; reconcile retired providers when disabling state. Inspect each path with repoatlas inspect <path>. Verify shared consumers, isolated instances, reset and unmount behavior with application tests, then run repoatlas check. This plan preserves existing code and does not generate or connect its runtime.",
+      message: "Wire each state instance from composition using the selected runtime and binding locations; reconcile retired providers when disabling state. Inspect each path with matlas inspect <path>. Verify shared consumers, isolated instances, reset and unmount behavior with application tests, then run matlas check. This plan preserves existing code and does not generate or connect its runtime.",
       locations: lifecycleLocations, files: filesFor(lifecycleLocations),
     },
   ];

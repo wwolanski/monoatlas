@@ -17,16 +17,16 @@ export function oxlintBridgeSettings(config) {
   const { "import-x/resolver-next": liveResolver, ...settings } = input;
   void liveResolver;
   const importResolver = serializeOxlintImportResolver(input);
-  if (settings.repoatlas) {
-    const { resolverContext, oxlintImportResolver, ...repoatlas } = settings.repoatlas;
+  if (settings.monoatlas) {
+    const { resolverContext, oxlintImportResolver, ...monoatlas } = settings.monoatlas;
     void resolverContext;
     void oxlintImportResolver;
-    settings.repoatlas = repoatlas;
+    settings.monoatlas = monoatlas;
   }
   if (importResolver.options) {
-    settings.repoatlas = { ...settings.repoatlas, oxlintImportResolver: importResolver.options };
+    settings.monoatlas = { ...settings.monoatlas, oxlintImportResolver: importResolver.options };
   }
-  const boundaryMessages = config.plugins?.["repoatlas-boundaries"]?.rules?.dependencies?.meta?.messages;
+  const boundaryMessages = config.plugins?.["monoatlas-boundaries"]?.rules?.dependencies?.meta?.messages;
   if (boundaryMessages) settings.boundaryMessages = boundaryMessages;
   const { sourceType, ecmaVersion, parserOptions, globals } = config.languageOptions;
   const languageOptions = { sourceType, ecmaVersion, parserOptions, globals };

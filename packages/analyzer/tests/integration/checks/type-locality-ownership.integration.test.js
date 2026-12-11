@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-checks-type-locality-ownership
+ * @scenario-id monoatlas-analyzer-checks-type-locality-ownership
  * @targets package:analyzer
  * @scenario accepts an exact sibling companion of a resolved .%s consumer
  * @flow Build source and test fixtures → run the repository checker → inspect its diagnostics and evidence.
@@ -18,7 +18,7 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function project(files, options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-type-ownership-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-type-ownership-"));
   roots.push(root);
   for (const [file, content] of Object.entries({
     "tsconfig.json": JSON.stringify({

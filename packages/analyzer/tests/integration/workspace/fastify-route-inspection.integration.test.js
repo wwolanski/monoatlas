@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-fastify-route-inspection
+ * @scenario-id monoatlas-fastify-route-inspection
  * @targets package:analyzer
  * @scenario Observes an undecided Fastify route without starting the application or changing its policy.
  * @flow Seed a server, change its source and inspect the same application at successive revisions.
@@ -16,11 +16,11 @@ import { parse, stringify } from "yaml";
 import { seedWorkspace } from "#src/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/composition/server-seed.js";
 import { inspectFastifyRoutes } from "#src/public/http.js";
-import { readRepositoryConfiguration } from "@repoatlas/analyzer/architecture";
+import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 
 const temporary = [];
 const routeFile = "server/src/app/plugins/route-probe.ts";
-const configFile = ".repoatlas/config.yaml";
+const configFile = ".monoatlas/config.yaml";
 const response = { type: "object", properties: { id: { type: "string" } } };
 
 function routeSource(errorSchema) {
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 it("reports reviewed, new, implicit, and unresolved registrations without writing policy", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-http-inspect-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-http-inspect-"));
   temporary.push(root);
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
   const local = (file) => path.join(root, file);

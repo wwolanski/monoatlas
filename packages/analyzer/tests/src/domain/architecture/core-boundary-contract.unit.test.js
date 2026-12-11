@@ -11,7 +11,7 @@ import {
   packageCoreBoundaryRuleIds,
 } from "#src/domain/architecture/core-boundary-contract.js";
 import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, architectureDecisionCatalog as catalog } from "@monoatlas/analyzer/architecture";
 
 const reference = createReferenceArchitecture({ featureName: "orders" });
 const effects = resolvePolicyEffectMetadata(catalog, [reference]).effects;

@@ -1,4 +1,4 @@
-const evidenceExecutor = Object.freeze({ provider: "repoatlas", integration: "native", rule: "test-evidence" });
+const evidenceExecutor = Object.freeze({ provider: "monoatlas", integration: "native", rule: "test-evidence" });
 
 /** Explicit test evidence operations; these are user-invoked ports, not repository analysis stages. */
 export const testingOperations = Object.freeze([

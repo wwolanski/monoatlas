@@ -8,7 +8,7 @@ import type { RepositoryEditorActions } from "@web/features/seed-design/applicat
 import { JsonContractEditor } from "@web/features/seed-design/ui/components/repository/json-contract-editor.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-import type { RepositoryModelConfig, RepositorySystemConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositorySystemConfig } from "@monoatlas/analyzer/architecture";
 import type { WorkspaceOwner } from "@web/shared/ui/architecture/model/workspace-owner.types.js";
 import type { ReactElement } from "react";
 

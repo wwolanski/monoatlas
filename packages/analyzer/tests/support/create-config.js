@@ -1,5 +1,5 @@
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
-import { createConfig as createRawConfig } from "@repoatlas/analyzer/eslint";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
+import { createConfig as createRawConfig } from "@monoatlas/analyzer/eslint";
 
 import { authoredFixtureConfig, explicitFixtureConfig } from "../../../../tests/support/explicit-fixture-config.js";
 

@@ -29,7 +29,7 @@ function analysisPolicy(configModel) {
   }));
   controls.sort((left, right) => `${left.scope.kind}:${left.scope.id}:${left.ruleId}`
     .localeCompare(`${right.scope.kind}:${right.scope.id}:${right.ruleId}`, "en"));
-  return { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls };
+  return { apiVersion: "monoatlas.analysis-policy/v1", status: "observed", controls };
 }
 
 function errorBelongsToWorkspace(error, node, model, inventory, contractRule) {
@@ -82,7 +82,7 @@ function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope, c
       ...(selected && ["API-007", "DEPS-016"].includes(ruleId) ? declarationPaths : []),
     ])];
     return {
-    executor: { provider: "repoatlas", integration: "native", rule: "workspace-graph" }, ruleId, owner: node.owner,
+    executor: { provider: "monoatlas", integration: "native", rule: "workspace-graph" }, ruleId, owner: node.owner,
     status: !selected ? "not-selected" : !enabled ? "disabled" : failed ? "failed" : "completed",
     scope: { kind: "paths", paths,
       coverage: selected && enabled && !failed && !unknown && !unresolvedEntry ? "observed" : "unknown",
@@ -128,13 +128,13 @@ function collectStaticTesting(result, { output: testing, error }, errorIndex, ca
   if (error) {
     const { message } = error;
     result.errors.splice(errorIndex, 0, { stage: "testing-system", code: "inspection-error", message });
-    result.execution.records.unshift({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+    result.execution.records.unshift({ executor: { provider: "monoatlas", integration: "native", rule: "testing-system" },
       ruleId: "TEST-008", status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown",
         description: "Test convention inspection did not complete." }, error: { message } });
     return;
   }
   if (testing.syntaxCache) cache.push(testing.syntaxCache);
-  result.testing = { apiVersion: "repoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
+  result.testing = { apiVersion: "monoatlas.testing-analysis/v1", status: "static", capabilities: testing.capabilities,
     limitations: [...(testing.limitations ?? []),
       "Runner discovery and execution are explicit operations; static analysis does not establish that tests ran.",
       "Code coverage and behavioral requirement evidence are not produced by static analysis."] };
@@ -176,7 +176,7 @@ export function workspaceEslintArgumentError(command, eslintArgs) {
   if (!["lint", "check"].includes(command) && !eslintArgs.includes("--fix")) return null;
   const allowed = ["--checks-only", "--eslint-only", ...(command === "lint" ? ["--fix"] : [])];
   const unsupported = eslintArgs.filter((argument) => !allowed.includes(argument));
-  if (unsupported.length) return `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .repoatlas; use --checks-only or --eslint-only, and --fix with lint only.`;
+  if (unsupported.length) return `Workspace analysis does not support forwarded ESLint arguments: ${unsupported.join(" ")}. Configure scope and rule controls in .monoatlas; use --checks-only or --eslint-only, and --fix with lint only.`;
   if (eslintArgs.includes("--checks-only") && eslintArgs.some((argument) => ["--eslint-only", "--fix"].includes(argument))) {
     return "--checks-only cannot be used together with --eslint-only or --fix.";
   }
@@ -194,13 +194,13 @@ export async function analyzeWorkspace(operations, context) {
       : null;
     return { ...config.tooling.rules, ...(app?.rules ?? {}) };
   };
-  const result = { apiVersion: "repoatlas.analysis/v2", ok: false, status: "error", command, root,
+  const result = { apiVersion: "monoatlas.analysis/v2", ok: false, status: "error", command, root,
     format: config.tooling.tools.output.format, diagnostics: [], errors: [], lintResults: [], policy: analysisPolicy(config.model),
     summary: diagnosticsSummary([]), providerSummary: diagnosticsSummary([]),
-    execution: { apiVersion: "repoatlas.execution/v2", records: [] }, coverage: null,
+    execution: { apiVersion: "monoatlas.execution/v2", records: [] }, coverage: null,
     configuration: { status: "resolved", fingerprint: config.model.fingerprint }, repository: config.model,
     limitations: [], unknown: [], freshness: { status: "unknown", fingerprint: null } };
-  result.performance = { apiVersion: "repoatlas.analysis-performance/v1", stages: [], counts: {}, inputFingerprint: null,
+  result.performance = { apiVersion: "monoatlas.analysis-performance/v1", stages: [], counts: {}, inputFingerprint: null,
     memoryMetric: "Per-process lifetime maxRSS in KiB; CPU excludes descendants. Provider reservations and heap caps do not bound aggregate process-tree RSS." };
   const measure = (name, operation) => operations.measure ? operations.measure(name, operation, result.performance.stages) : operation();
   const fingerprint = () => {
@@ -253,7 +253,7 @@ export async function analyzeWorkspace(operations, context) {
   try {
     graph = selected || context.scope?.mode === "affected" ? measure("observe", () => operations.observe({ ...context, inventory: result.workspace,
       projects: discovered.projects, projectErrors: discovered.errors })) : {
-      apiVersion: "repoatlas.workspace-graph/v1", nodes: result.workspace.nodes, edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [], status: "not-run",
+      apiVersion: "monoatlas.workspace-graph/v1", nodes: result.workspace.nodes, edges: [], manifests: [], projects: [], errors: [], unknown: [], prerequisites: [], status: "not-run",
     };
   } catch (error) {
     result.errors.push({ stage: "workspace-imports", code: "provider-error", message: error.message });
@@ -407,7 +407,7 @@ export async function analyzeWorkspace(operations, context) {
       const error = item.error;
       result.errors.push({ stage: "workspace-execution", provider: item.id, code: error.code, message: error.message });
       const integration = `workspace-${item.id}`;
-      result.execution.records.push({ executor: { provider: "repoatlas", integration: "composition", rule: integration },
+      result.execution.records.push({ executor: { provider: "monoatlas", integration: "composition", rule: integration },
         owner: { kind: "repository" }, status: "failed", scope: { kind: "repository", paths: [], coverage: "unknown", description: "Provider failed before returning owner records." }, error: { message: error.message } });
     }
   }
@@ -436,7 +436,7 @@ export async function analyzeWorkspace(operations, context) {
     result.limitations.push("Reviewed dynamic module loads retain unknown coverage. See /graph/unknown for the load sites and review reasons.");
   }
   result.ok = result.summary.errors === 0 && result.errors.length === 0 && !hasUnreviewedUnknowns;
-  result.coverage = { apiVersion: "repoatlas.workspace-coverage/v1", repoWide: false,
+  result.coverage = { apiVersion: "monoatlas.workspace-coverage/v1", repoWide: false,
     repositoryExecutors: result.execution.records.filter((record) => record.owner?.kind === "repository" || record.owner === "repository"),
     owners: result.workspace.nodes.filter((node) => node.managed).map((node) => {
       const selectedOwner = result.scope.selectedWorkspaceIds.includes(node.id);

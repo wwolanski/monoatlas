@@ -19,22 +19,22 @@ const pluginFactories = {
   }),
   react: async () => (await import("eslint-plugin-react")).default,
   "react-refresh": async () => (await import("eslint-plugin-react-refresh")).default,
-  "repoatlas-react-hooks": async (options) =>
+  "monoatlas-react-hooks": async (options) =>
     (await import("#src/infrastructure/eslint/react-provider-adapter.js")).createReactProviderAdapter(options),
   "import-x": async ({ settings }) =>
     (await import("#src/infrastructure/eslint/oxlint-import-x-plugin.js")).createOxlintImportXPlugin(settings),
-  "repoatlas-boundaries": async ({ root, ruleControls, settings }) => {
+  "monoatlas-boundaries": async ({ root, ruleControls, settings }) => {
     const registry = Object.entries(settings.boundaryMessages ?? {}).map(([code, message]) => ({ code, message }));
     return (await import("#src/infrastructure/eslint/controlled-boundaries.js"))
       .createControlledBoundariesPlugin({ root, ruleControls, registry });
   },
-  "repoatlas-custom": async ({ extensionModules }, names) => ({
+  "monoatlas-custom": async ({ extensionModules }, names) => ({
     rules: Object.fromEntries(await Promise.all(names.map(async (name) =>
       [name, (await import(pathToFileURL(extensionModules[name]).href)).default]))),
   }),
   "@tanstack/query": async () => (await import("@tanstack/eslint-plugin-query")).default,
   "@typescript-eslint": async () => (await import("typescript-eslint")).default.plugin,
-  "repoatlas-xstate": async (options) =>
+  "monoatlas-xstate": async (options) =>
     (await import("#src/infrastructure/eslint/xstate-eslint-config.js")).createMappedXstatePlugin(options),
   vitest: async (options) =>
     (await import("#src/infrastructure/eslint/vitest-eslint-config.js")).createMappedVitestPlugin(options),
@@ -64,7 +64,7 @@ async function fileScopes(root, scopes, extensionModules) {
         projectOptions.set(project, parsed.options);
       }
     }
-    if (settings.repoatlas) settings.repoatlas.resolverContext = resolverContext;
+    if (settings.monoatlas) settings.monoatlas.resolverContext = resolverContext;
     const config = { rules, plugins, settings, languageOptions, compilerOptions: projectOptions.get(project) };
     for (const file of files) configs.set(file, config);
   }
@@ -161,7 +161,7 @@ export async function createOxlintPlugin(requestFile, metadataFile) {
             options: { value: options },
             settings: { value: selected.settings ?? {} },
             languageOptions: { value: selected.languageOptions },
-            repoatlasCompilerOptions: { value: selected.compilerOptions },
+            monoatlasCompilerOptions: { value: selected.compilerOptions },
             ...(id === typeImportsRule ? { sourceCode: { value: typeImportsSourceCode(context.sourceCode, selected) } } : {}),
             report: { value: (descriptor) => {
               const { messageId } = descriptor;
@@ -189,5 +189,5 @@ export async function createOxlintPlugin(requestFile, metadataFile) {
   process.once("exit", () => {
     fs.writeFileSync(metadataFile, JSON.stringify({ files, unsafeFiles, reports, execution: drainRuleObservations() }));
   });
-  return { meta: { name: "repoatlas-compat" }, rules };
+  return { meta: { name: "monoatlas-compat" }, rules };
 }

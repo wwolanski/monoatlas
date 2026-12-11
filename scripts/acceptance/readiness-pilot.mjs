@@ -9,12 +9,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assignIsolatedPlaywrightPort } from "./fixtures/playwright-port.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-readiness-pilot-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-readiness-pilot-"));
 const tooling = path.join(scratch, "tooling");
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const packagePaths = ["analyzer", "cli"].map((name) => path.join(repository, "packages", name));
-const cleanOnSuccess = process.env.REPOATLAS_PILOT_KEEP !== "1";
+const cleanOnSuccess = process.env.MONOATLAS_PILOT_KEEP !== "1";
 let installedCli;
 let passed = false;
 
@@ -33,7 +33,7 @@ function run(executable, args, cwd, expectedStatus = 0, timeout = 300_000) {
 }
 
 function runClientBrowserTests() {
-  return run(npm, ["run", "test:e2e", "--workspace", "@repoatlas/client", "--", "--workers=4"], consumer, 0, 600_000);
+  return run(npm, ["run", "test:e2e", "--workspace", "@monoatlas/client", "--", "--workers=4"], consumer, 0, 600_000);
 }
 
 function write(root, relativePath, contents) {
@@ -86,7 +86,7 @@ function command(args, expectedStatus = 0, format = "json") {
 
 function analyze(args = ["check"], expectedStatus = 0) {
   const result = command(args, expectedStatus);
-  assert.deepEqual(result.errors, [], `RepoAtlas command errors: ${JSON.stringify(result.errors)}`);
+  assert.deepEqual(result.errors, [], `MonoAtlas command errors: ${JSON.stringify(result.errors)}`);
   return result;
 }
 
@@ -127,7 +127,7 @@ function removeOptionalCommentOnlyStarters(design) {
 }
 
 const report = {
-  apiVersion: "repoatlas.readiness-pilot/v1",
+  apiVersion: "monoatlas.readiness-pilot/v1",
   generatedAt: new Date().toISOString(),
   phases: {},
   findings: [],
@@ -141,7 +141,7 @@ const report = {
 try {
   fs.mkdirSync(tooling, { recursive: true });
   fs.mkdirSync(consumer, { recursive: true });
-  write(tooling, "package.json", JSON.stringify({ name: "repoatlas-pilot-tooling", private: true, type: "module" }));
+  write(tooling, "package.json", JSON.stringify({ name: "monoatlas-pilot-tooling", private: true, type: "module" }));
 
   const tarballs = packagePaths.map((directory) => {
     const packed = JSON.parse(run(npm, ["pack", "--json", "--pack-destination", scratch], directory).stdout);
@@ -152,10 +152,10 @@ try {
     sha256: sha256(fs.readFileSync(filename)),
   }));
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], tooling);
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], tooling);
   const toolingRequire = createRequire(path.join(tooling, "package.json"));
-  installedCli = path.join(tooling, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  const architectureEntry = toolingRequire.resolve("@repoatlas/analyzer/architecture");
+  installedCli = path.join(tooling, "node_modules/@monoatlas/cli/bin/matlas.js");
+  const architectureEntry = toolingRequire.resolve("@monoatlas/analyzer/architecture");
   const { createSeedDesign } = await import(pathToFileURL(architectureEntry).href);
   assert.ok(fs.existsSync(installedCli), "the pilot must seed through its separately installed CLI");
 
@@ -245,7 +245,7 @@ try {
   clientManifest.dependencies = { ...clientManifest.dependencies, "@pilot/shared-catalog": "1.0.0" };
   write(consumer, clientManifestPath, `${JSON.stringify(clientManifest, null, 2)}\n`);
 
-  const configPath = ".repoatlas/config.yaml";
+  const configPath = ".monoatlas/config.yaml";
   const config = JSON.parse(fs.readFileSync(path.join(consumer, configPath), "utf8"));
   config.tooling.paths.packages = "packages";
   const packageId = path.posix.basename(packageRoot);
@@ -317,11 +317,11 @@ try {
     `${inventoryIndex.replace(`${reserveStockExport}\n`, "")}\nexport { runtimeContext } from "@/features/inventory/domain/runtime-context.js";\n`);
 
   const workspaceInstall = run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], consumer, 0, 600_000);
-  installedCli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
-  assert.ok(fs.existsSync(installedCli), "the consumer must execute the installed RepoAtlas CLI tarball");
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs], consumer, 0, 600_000);
+  installedCli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
+  assert.ok(fs.existsSync(installedCli), "the consumer must execute the installed MonoAtlas CLI tarball");
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
-  const configApi = await import(pathToFileURL(consumerRequire.resolve("@repoatlas/analyzer/config")).href);
+  const configApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/config")).href);
   const { readRepositoryConfig } = configApi;
   report.phases.install = {
     nodeModulesIsConsumerOwned: fs.realpathSync(path.join(consumer, "node_modules")) !== fs.realpathSync(path.join(repository, "node_modules")),
@@ -329,7 +329,7 @@ try {
     installOutputTail: workspaceInstall.stdout.trim().split("\n").slice(-3),
   };
   assert.equal(report.phases.install.nodeModulesIsConsumerOwned, true,
-    "RepoAtlas and consumer dependencies must be installed into the separate pilot consumer, not linked from the workspace");
+    "MonoAtlas and consumer dependencies must be installed into the separate pilot consumer, not linked from the workspace");
 
   const baselineBuild = run(npm, ["run", "build"], consumer, 0, 600_000);
   const baselineCheck = analyze(["check"], 0);
@@ -384,7 +384,7 @@ try {
   write(consumer, reportsView,
     'import type { ReactElement } from "react";\n\nexport function ReportsFeature(): ReactElement {\n  return <section aria-label="reports"><h2>Reports</h2></section>;\n}\n');
   write(consumer, reportsEntry, 'export { ReportsFeature } from "@/features/reports/ui/components/reports.js";\n');
-  const reportsHeading = 'createElement("h1", null, "Your RepoAtlas project"),';
+  const reportsHeading = 'createElement("h1", null, "Your MonoAtlas project"),';
   const mainBeforeReports = fs.readFileSync(path.join(consumer, mainPath), "utf8");
   assert.equal(mainBeforeReports.split(reportsHeading).length - 1, 1, "the application has one root heading before adding the reports view");
   const welcomeImport = /^(import [^\n]+ from "@\/features\/welcome\/index\.js";)$/m;
@@ -421,7 +421,7 @@ try {
   assertClean(repairedCheck, "check after repairing BOUNDARY-014");
   const semanticInspection = command(["inspect", semanticReviewPath]);
   const inspectionPayload = semanticInspection.inspection ?? semanticInspection;
-  assert.equal(inspectionPayload.apiVersion, "repoatlas.repository-path-inspection/v1");
+  assert.equal(inspectionPayload.apiVersion, "monoatlas.repository-path-inspection/v1");
   const domainPolicy = inspectionPayload.context?.policies?.find(({ id }) => id === "domain-responsibility-review");
   assert.ok(domainPolicy, "path inspection must expose the exact domain responsibility policy");
   assert.ok(domainPolicy.checks.some(({ kind }) => kind === "review"),
@@ -529,8 +529,8 @@ try {
   const { measurePilotAnalysis } = await import("./pilot-measurement.mjs");
   const measurement = await measurePilotAnalysis({ root: consumer, cli: installedCli, samples: 3 });
   report.measurement = measurement;
-  const installedAnalyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/analyzer/package.json"), "utf8"));
-  const installedCliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8"));
+  const installedAnalyzerManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/analyzer/package.json"), "utf8"));
+  const installedCliManifest = JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8"));
   report.reproducibility = {
     tarballs: tarballDigests,
     installedVersions: { analyzer: installedAnalyzerManifest.version, cli: installedCliManifest.version },
@@ -551,7 +551,7 @@ try {
     installedConsumer: true,
     ruleControlsChanged: false,
   };
-  const outputPath = process.env.REPOATLAS_PILOT_REPORT;
+  const outputPath = process.env.MONOATLAS_PILOT_REPORT;
   if (outputPath) {
     fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
     fs.writeFileSync(path.resolve(outputPath), `${JSON.stringify(report, null, 2)}\n`);

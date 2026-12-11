@@ -190,7 +190,7 @@ export interface ResolvedRepositoryApplication extends Omit<RepositoryApplicatio
   readonly units: readonly RepositoryBusinessUnit[];
 }
 export interface RepositoryModel {
-  readonly apiVersion: "repoatlas.repository-model/v1";
+  readonly apiVersion: "monoatlas.repository-model/v1";
   readonly catalogVersion: 1; readonly fingerprint: string;
   readonly workspaces: RepositoryModelConfig["workspaces"];
   readonly applications: readonly ResolvedRepositoryApplication[];
@@ -223,7 +223,7 @@ export interface OwnerArchitectureChoice {
   readonly source: { readonly kind: "repository-configuration"; readonly path: string; readonly declared: boolean };
 }
 export interface OwnerArchitectureChoiceProjection {
-  readonly apiVersion: "repoatlas.owner-architecture-choices/v1";
+  readonly apiVersion: "monoatlas.owner-architecture-choices/v1";
   readonly owner: RepositoryOwner;
   readonly choices: readonly OwnerArchitectureChoice[];
 }
@@ -275,7 +275,7 @@ export interface ServerArchitectureEffect {
   readonly execution: { readonly status: "not-run" };
 }
 export interface ServerArchitectureOptions {
-  readonly apiVersion: "repoatlas.server-architecture-options/v1";
+  readonly apiVersion: "monoatlas.server-architecture-options/v1";
   readonly decisions: readonly { readonly id: "ports-and-adapters" | "ports-and-adapters-layout" | "http" | "schedule" | "workers"; readonly label: string; readonly description: string;
     readonly module: string; readonly scope: "business-unit" | "application"; readonly current: { readonly value: boolean | "flat" | "directional" | null; readonly source: "architecture" };
     readonly affects: readonly string[]; readonly options: readonly { readonly value: boolean | "flat" | "directional"; readonly available: boolean;
@@ -303,7 +303,7 @@ export interface RepositoryLocation {
   readonly workspaceId?: string; readonly reason?: string;
 }
 export interface RepositoryModelInspection extends RepositoryLocation {
-  readonly apiVersion: "repoatlas.repository-path-inspection/v1";
+  readonly apiVersion: "monoatlas.repository-path-inspection/v1";
   readonly fingerprint: string; readonly boundaryPath: string;
   readonly profile: RepositoryApplication["profile"] | null;
   readonly node: ArchitectureReferenceNode | ServerInspectionNode | null; readonly module: string | null;
@@ -327,7 +327,7 @@ export interface ServerInspectionNode {
   readonly role: string | null; readonly kind: "directory" | "file"; readonly rules: readonly string[];
 }
 export interface RepositoryDesign {
-  readonly apiVersion: "repoatlas.repository-design/v2"; readonly catalogVersion: 1;
+  readonly apiVersion: "monoatlas.repository-design/v2"; readonly catalogVersion: 1;
   readonly fingerprint: string; readonly config: AuthoredRepositoryConfig;
 }
 export interface RepositoryModelIssue { readonly field: string; readonly code: string; readonly message: string; readonly hint?: string; readonly relatedFields?: readonly string[] }

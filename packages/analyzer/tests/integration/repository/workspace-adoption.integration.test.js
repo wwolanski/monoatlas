@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-workspace-adoption
+ * @scenario-id monoatlas-analyzer-repository-workspace-adoption
  * @targets package:analyzer
  * @scenario proposes custom roots and leaves package names and dependencies as hints only
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -19,7 +19,7 @@ const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-adoption-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-adoption-"));
   roots.push(root);
   return root;
 }
@@ -39,7 +39,7 @@ it("proposes custom roots and leaves package names and dependencies as hints onl
   fs.mkdirSync(path.join(root, "packages/shared"), { recursive: true });
   const result = proposeWorkspaceAdoption({ root });
 
-  expect(result.apiVersion).toBe("repoatlas.workspace-adoption-proposal/v1");
+  expect(result.apiVersion).toBe("monoatlas.workspace-adoption-proposal/v1");
   expect(result.inventory.customRoots.source).toBe("apps/client/src");
   expect(result.suggestedWorkspaces["apps/server"].assignment).toBeNull();
   expect(result.suggestedWorkspaces["apps/server"].hints.profileCandidate).toBeNull();
@@ -84,7 +84,7 @@ it("reports unregistered manifests and source symlinks without following links o
   expect(result.inventory.candidates.some(({ root: candidate }) => candidate.startsWith("linked"))).toBe(false);
   expect(result.inventory.issues.some(({ code }) => code === "source-symlink")).toBe(true);
   expect(fs.readFileSync(path.join(root, "package.json"), "utf8")).toBe(before);
-  expect(fs.existsSync(path.join(root, ".repoatlas"))).toBe(false);
+  expect(fs.existsSync(path.join(root, ".monoatlas"))).toBe(false);
 });
 
 it("honors Git ignore and re-inclusion rules during read-only adoption", () => {
@@ -105,7 +105,7 @@ it("honors Git ignore and re-inclusion rules during read-only adoption", () => {
   const result = proposeWorkspaceAdoption({ root });
   expect(result.inventory.candidates.map(({ root: candidate }) => candidate)).toEqual(["packages/tracked", "packages/visible"]);
   expect(result.inventory.issues).toEqual([expect.objectContaining({ field: "source-link", code: "source-symlink" })]);
-  expect(fs.existsSync(path.join(root, ".repoatlas"))).toBe(false);
+  expect(fs.existsSync(path.join(root, ".monoatlas"))).toBe(false);
 });
 
 it("reports invalid pnpm workspace configuration in the adoption proposal", () => {

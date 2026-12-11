@@ -34,7 +34,7 @@ describe("workspace analysis scope", () => {
   it("defaults to full and keeps the repository owner selected separately", () => {
     const scope = resolveWorkspaceAnalysisScope({ inventory, graph });
     expect(scope).toMatchObject({
-      apiVersion: "repoatlas.workspace-analysis-scope/v1", mode: "full", requested: null,
+      apiVersion: "monoatlas.workspace-analysis-scope/v1", mode: "full", requested: null,
       selectedWorkspaceIds: ["$root", "api", "contracts", "other", "shell", "web"],
       omittedWorkspaceIds: [], fallbackReasons: [], full: true,
     });
@@ -118,7 +118,7 @@ describe("workspace analysis scope", () => {
     ["packages/other/tsconfig.build.json", "configuration-or-tooling-change"],
     ["apps/web/webpack.config.js", "configuration-or-tooling-change"],
     ["apps/web/babel.config.cjs", "configuration-or-tooling-change"],
-    [".repoatlas/config.yaml", "configuration-or-tooling-change"],
+    [".monoatlas/config.yaml", "configuration-or-tooling-change"],
   ])("falls back to full for broad input %s", (path, reason) => {
     const scope = resolveWorkspaceAnalysisScope({ request: { mode: "affected", paths: [path] }, inventory, graph });
     expect(scope.full).toBe(true);

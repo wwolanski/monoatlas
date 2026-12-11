@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-package-contract-facts
+ * @scenario-id monoatlas-analyzer-repository-package-contract-facts
  * @targets package:analyzer
  * @scenario validates public CSS separately from JavaScript and declaration entry graphs
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -16,7 +16,7 @@ import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
 import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { resolveRepositoryConfig } from "@repoatlas/analyzer/config";
+import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -27,7 +27,7 @@ const write = (root, file, source) => {
   fs.writeFileSync(path.join(root, file), source);
 };
 const setup = ({ apps = [] } = {}) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-facts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-facts-"));
   roots.push(root);
   const config = repositoryModelConfig({ apps, servers: [], unmanaged: [], packages: [
     { id: "platform", workspaceId: "platform", root: "packages/platform", name: "@shop/platform", capabilities: ["browser", "node"] },

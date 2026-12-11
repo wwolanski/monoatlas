@@ -1,7 +1,7 @@
-const API_VERSION = "repoatlas.workspace-analysis-scope/v1";
+const API_VERSION = "monoatlas.workspace-analysis-scope/v1";
 const MANIFEST = /(?:^|\/)package\.json$/i;
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock(?:b)?|deno\.lock)$/i;
-const TOOLING_FILE = /(?:^|\/)(?:\.repoatlas(?:\/|$)|\.github(?:\/|$)|scripts(?:\/|$)|tools(?:\/|$)|\.npmrc$|\.yarnrc(?:\.yml)?$|\.pnp\.[^/]+$|pnpm-workspace\.yaml$|(?:tsconfig|jsconfig)(?:\.[^/]*)?\.json$|(?:eslint|stylelint)\.config\.[^/]+$|\.(?:eslintrc|stylelintrc|babelrc|prettierrc)(?:\.[^/]+)?$|(?:babel|biome|build|jest|knip|playwright|postcss|prettier|rollup|rspack|storybook|swc|tsup|unbuild|vite|vitest|webpack)\.config\.[^/]+$|(?:biome|knip)\.(?:json|jsonc)$|\.editorconfig$|\.gitignore$|Makefile$|justfile$|turbo\.json$|nx\.json$)/i;
+const TOOLING_FILE = /(?:^|\/)(?:\.monoatlas(?:\/|$)|\.github(?:\/|$)|scripts(?:\/|$)|tools(?:\/|$)|\.npmrc$|\.yarnrc(?:\.yml)?$|\.pnp\.[^/]+$|pnpm-workspace\.yaml$|(?:tsconfig|jsconfig)(?:\.[^/]*)?\.json$|(?:eslint|stylelint)\.config\.[^/]+$|\.(?:eslintrc|stylelintrc|babelrc|prettierrc)(?:\.[^/]+)?$|(?:babel|biome|build|jest|knip|playwright|postcss|prettier|rollup|rspack|storybook|swc|tsup|unbuild|vite|vitest|webpack)\.config\.[^/]+$|(?:biome|knip)\.(?:json|jsonc)$|\.editorconfig$|\.gitignore$|Makefile$|justfile$|turbo\.json$|nx\.json$)/i;
 const lexical = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 
 function isRecord(value) {

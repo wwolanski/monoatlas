@@ -1,4 +1,4 @@
-import type { ArchitectureRequirement } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureRequirement } from "@monoatlas/analyzer/architecture";
 
 export function architectureRequirementIds(requirement: ArchitectureRequirement | undefined): readonly string[] {
   return typeof requirement === "string" ? [requirement] : requirement ?? [];

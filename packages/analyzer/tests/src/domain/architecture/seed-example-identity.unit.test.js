@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createSeedDesignFromPreset, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createSeedDesignFromPreset, createSeedProject } from "@monoatlas/analyzer/architecture";
 
 describe("scenario source identity", () => {
   it.each([

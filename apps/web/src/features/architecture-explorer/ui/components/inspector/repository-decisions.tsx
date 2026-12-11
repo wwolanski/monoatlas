@@ -1,4 +1,4 @@
-import { serverModuleBoundaryPaths } from "@repoatlas/analyzer/architecture";
+import { serverModuleBoundaryPaths } from "@monoatlas/analyzer/architecture";
 import { ChevronRight, Folder } from "lucide-react";
 
 import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
@@ -6,7 +6,7 @@ import { packageResponsibilities } from "@web/shared/ui/architecture/model/works
 import { NodeDecisions } from "@web/features/architecture-explorer/ui/components/inspector/node-decisions.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@repoatlas/analyzer/architecture";
+import type { RepositoryBusinessUnit, RepositoryModelConfig, RepositoryModelInspection, RepositoryModelReference } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 function LocationLinks({ locations, onSelect }: { locations: readonly { label: string; path: string }[]; onSelect: (path: string) => void }): ReactElement {
@@ -61,11 +61,11 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
   const options = inspection.options;
   const pkg = inspection.packageId ? config.packages[inspection.packageId] : null;
   const reference = app?.references.find((item) => item.nodes.some((node) => node.owner === inspection.unitId)) ?? app?.references[0];
-  if (options?.apiVersion === "repoatlas.architecture-options/v1" && reference && inspection.context) {
+  if (options?.apiVersion === "monoatlas.architecture-options/v1" && reference && inspection.context) {
     return <NodeDecisions options={options} decisions={inspection.context.decisions} origins={inspection.node && "provenance" in inspection.node ? inspection.node.provenance ?? [] : []}
       presets={inspection.context.presets} reference={reference} />;
   }
-  if (options?.apiVersion === "repoatlas.server-architecture-options/v1" && options.options.choices.length) {
+  if (options?.apiVersion === "monoatlas.server-architecture-options/v1" && options.options.choices.length) {
     const unit = app?.units.find(({ id }) => id === inspection.unitId);
     const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path)).filter((path) => path !== null)
       .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];

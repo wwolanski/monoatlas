@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-workspace-typecheck-cache
+ * @scenario-id monoatlas-analyzer-providers-workspace-typecheck-cache
  * @targets package:analyzer
  * @scenario reuses compiler state but invokes TypeScript on every run and replays current errors and controls
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -43,12 +43,12 @@ function write(root, filename, content) {
 }
 
 function fixture() {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ts-cache-test-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ts-cache-test-"));
   roots.push(scratch);
   const root = path.join(scratch, "repository");
   linkConsumerTypeScript(root);
   const cache = path.join(scratch, "cache");
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", cache);
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", cache);
   write(root, "pkg/src/index.ts", "export const value: number = 1;\n");
   write(root, "pkg/tsconfig.json", JSON.stringify({ compilerOptions: {
     target: "ES2022", module: "ESNext", moduleResolution: "Bundler", strict: true,
@@ -104,9 +104,9 @@ it("rechecks transitive types and external declarations while preserving full-ch
   write(root, "pkg/src/model.d.ts", "export interface Model { value: string }\n");
   const changed = run();
   expect(codes(changed)).toContain("TS2322");
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", "off");
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", "off");
   expect(run()).toEqual(changed);
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", path.join(path.dirname(root), "cache"));
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", path.join(path.dirname(root), "cache"));
   write(root, "node_modules/cache-fixture/index.d.ts", "export declare const external: string;\n");
   expect(run().diagnostics).toEqual([]);
   expect(compilerInputs[1]).not.toBeNull();
@@ -151,15 +151,15 @@ it("separates compiler identities and falls back for corrupt, unavailable or in-
   expect(compilerInputs.at(-1)).toBeNull();
   const unavailable = path.join(scratch, "not-a-directory");
   fs.writeFileSync(unavailable, "occupied");
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", unavailable);
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", unavailable);
   expect(run()).toEqual(expected);
   const inside = path.join(root, "state");
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", inside);
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", inside);
   expect(run()).toEqual(expected);
   expect(fs.existsSync(inside)).toBe(false);
   const link = path.join(scratch, "cache-link");
   fs.symlinkSync(root, link, process.platform === "win32" ? "junction" : "dir");
-  vi.stubEnv("REPOATLAS_TYPECHECK_CACHE", path.join(link, "state"));
+  vi.stubEnv("MONOATLAS_TYPECHECK_CACHE", path.join(link, "state"));
   expect(run()).toEqual(expected);
   expect(fs.existsSync(inside)).toBe(false);
 });
@@ -187,7 +187,7 @@ it("isolates concurrent compiler writes and leaves reusable state for another pr
     process.stdout.write(JSON.stringify(runWorkspaceTypecheck(root, config, inventory, 30000)));`;
   const execute = () => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", source, JSON.stringify({ root, config, inventory })],
-      { env: { ...process.env, REPOATLAS_TYPECHECK_CACHE: cache }, stdio: ["ignore", "pipe", "pipe"] });
+      { env: { ...process.env, MONOATLAS_TYPECHECK_CACHE: cache }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (data) => { stdout += data; });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createReferenceArchitecture, createSeedDesign, createSeedProject, getDeclaredPortAdapterRelations } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, createSeedDesign, createSeedProject, getDeclaredPortAdapterRelations } from "@monoatlas/analyzer/architecture";
 
 describe("declared port and adapter relations", () => {
   it("shows separate optional responsibilities without inventing observations or examples", () => {

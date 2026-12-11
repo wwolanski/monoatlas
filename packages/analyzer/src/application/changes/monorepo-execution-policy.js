@@ -4,7 +4,7 @@ import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuratio
 /** Validate the bounded operation vocabulary; apply also recomputes the entire plan. */
 export function eligibleMonorepoPlan(plan, fingerprint) {
   const fail = (message) => [{ code: "unsupported-operation", message }];
-  if (!monorepoChangeKinds.includes(plan.change.kind) || plan.monorepoChange?.apiVersion !== "repoatlas.monorepo-change/v1" ||
+  if (!monorepoChangeKinds.includes(plan.change.kind) || plan.monorepoChange?.apiVersion !== "monoatlas.monorepo-change/v1" ||
       plan.monorepoChange.kind !== plan.change.kind || !Array.isArray(plan.monorepoChange.configurationPaths)) return fail("Expected a complete reviewed monorepo change.");
   if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview) return [{
     code: "policy-review-required", message: "Policy controls require separate review.",
@@ -27,7 +27,7 @@ export function eligibleMonorepoPlan(plan, fingerprint) {
           const precondition = entries.get(file?.path);
           if (!allowedPath || configurationOutputs.has(file.path.toLowerCase()) || precondition?.kind !== "file" ||
               !/^sha256:[a-f0-9]{64}$/.test(file.sourceFingerprint ?? "") || precondition.fingerprint !== file.sourceFingerprint) {
-            return fail("Configuration fragments require unique, existing, reviewed files under .repoatlas/config/.");
+            return fail("Configuration fragments require unique, existing, reviewed files under .monoatlas/config/.");
           }
           configurationOutputs.add(file.path.toLowerCase());
         }

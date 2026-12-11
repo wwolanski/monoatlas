@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { OperationRun, OperationsRunnerPort, OperationsWorkspace } from "@web/features/operations/application/use-cases/operations-runner.types.js";
 
-const lastRunKey = "repoatlas.operations.last-run.v1";
+const lastRunKey = "monoatlas.operations.last-run.v1";
 
 function readLastRun(): string | null {
   try { return sessionStorage.getItem(lastRunKey); } catch { return null; }
@@ -130,7 +130,7 @@ export function useOperationRun(runner: OperationsRunnerPort): OperationRunContr
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `repoatlas-${run.args?.[0] ?? "operation"}-${run.id}-${stream}.txt`;
+      link.download = `monoatlas-${run.args?.[0] ?? "operation"}-${run.id}-${stream}.txt`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (error) {

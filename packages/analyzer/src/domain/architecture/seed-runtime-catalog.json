@@ -6,7 +6,7 @@
     "engines": { "node": ">=24.22.1 <25 || >=26.12.1 <27" },
     "dependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
     "devDependencies": {
-      "@repoatlas/cli": "2.0.0",
+      "@monoatlas/cli": "2.0.0",
       "@playwright/test": "1.64.1",
       "@types/react": "19.3.0",
       "@types/react-dom": "19.3.0",
@@ -15,7 +15,7 @@
     },
     "requiredNodes": ["repository.app-main"],
     "applicationEntrypoints": ["main.ts", "main.tsx"],
-    "reservedPathSegments": ["dist", "node_modules", "coverage", ".repoatlas", ".git", "test-results", "playwright-report"],
+    "reservedPathSegments": ["dist", "node_modules", "coverage", ".monoatlas", ".git", "test-results", "playwright-report"],
     "reservedRoots": ["tmp"],
     "roles": {
       "components": "ui",

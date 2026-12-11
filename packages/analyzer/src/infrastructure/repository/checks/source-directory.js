@@ -80,7 +80,7 @@ export function checkSourceDirectory({
     createDiagnostic({
       ruleId: SOURCE_DIRECTORY_RULE_ID,
       capability: "repository.structure.source-directory",
-      provider: { id: "repoatlas", rule: "source-directory", version: "1" },
+      provider: { id: "monoatlas", rule: "source-directory", version: "1" },
       severity: control.severity ?? "error",
       certainty: "deterministic",
       message:

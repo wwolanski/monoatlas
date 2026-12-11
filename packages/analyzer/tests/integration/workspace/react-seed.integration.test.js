@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-react-seed
+ * @scenario-id monoatlas-analyzer-workspace-react-seed
  * @targets package:analyzer
  * @scenario builds the required React base and reports its unsupported static facts without errors
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -15,13 +15,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { renderSeedImportBlock, renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
 import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
-  projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@repoatlas/analyzer/architecture";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@repoatlas/analyzer/workspace";
+  projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { seedWorkspace as seedWorkspaceForApplication, syncWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 function repository() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-react-seed-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-react-seed-"));
   roots.push(root);
   return root;
 }
@@ -75,7 +75,7 @@ describe("React runtime seed", () => {
       cwd: root, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", NO_COLOR: "1" },
     });
     expect(build.status, `${build.stdout}\n${build.stderr}`).toBe(0);
-    const check = spawnSync(process.execPath, [path.join(process.cwd(), "packages/cli/bin/repoatlas.js"), "check", "--format", "json", "--full"], {
+    const check = spawnSync(process.execPath, [path.join(process.cwd(), "packages/cli/bin/matlas.js"), "check", "--format", "json", "--full"], {
       cwd: root, encoding: "utf8", timeout: 120_000, env: { ...process.env, CI: "1", NO_COLOR: "1" },
     });
     expect(check.status, `${check.stdout}\n${check.stderr}`).toBe(0);
@@ -191,13 +191,13 @@ describe("React runtime seed", () => {
     const preview = seedWorkspace(root, { ...options, dryRun: true });
     expect(fs.readdirSync(root)).toEqual([]);
     const generated = seedWorkspace(root, options);
-    expect(generated.design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(generated.design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(generated.projection).toEqual(preview.projection);
     expect(fs.existsSync(path.join(root, "node_modules"))).toBe(false);
     for (const entry of generated.projection.filter((entry) => entry.kind === "file")) {
       expect(fs.readFileSync(path.join(root, entry.path), "utf8")).toBe(entry.content);
     }
-    const authoredConfig = JSON.parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const authoredConfig = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     expect(authoredConfig.applications.client.architecture.version).toBe(2);
     expect(authoredConfig.applications.client.architecture.features).toHaveProperty("orders");
     expect(readRepositoryConfiguration(authoredConfig).applications.client.architecture.features)
@@ -216,7 +216,7 @@ describe("React runtime seed", () => {
     const root = repository();
     const { design } = seedWorkspace(root);
     expect(design.paths.tests).toBe("client/tests");
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const before = JSON.parse(fs.readFileSync(configPath, "utf8"));
     syncWorkspace(root);
     expect(loadConfig(root).tooling.paths).toMatchObject(before.tooling.paths);
@@ -239,7 +239,7 @@ describe("React runtime seed", () => {
         .toContain(`@/features/${name}/ui/components/greeting-form.js`);
       expect(content["web/client/src/app/main.ts"]).toContain(`@/features/${name}/index.js`);
     }
-    expect(readRepositoryConfiguration(JSON.parse(content[".repoatlas/config.yaml"]))
+    expect(readRepositoryConfiguration(JSON.parse(content[".monoatlas/config.yaml"]))
       .applications.client.testing.runner).toBe("vitest");
     expect(content["web/client/tests/e2e/application-smoke.e2e.test.ts"]).toContain("renders the React application");
     expect(project.entries.filter((entry) => entry.templateId === "seed.runtime.react-vite")
@@ -254,7 +254,7 @@ describe("React runtime seed", () => {
     { runtime: "react-vite", paths: { tests: "client/src/tests" } },
     { runtime: "react-vite", paths: { source: "dist" } },
     { runtime: "react-vite", paths: { tests: "dist" } },
-    { runtime: "react-vite", paths: { tests: ".repoatlas/e2e" } },
+    { runtime: "react-vite", paths: { tests: ".monoatlas/e2e" } },
     { runtime: "react-vite", paths: { source: "tmp" } },
     { runtime: "react-vite", paths: { features: "client/src/node_modules/features" } },
     { runtime: "react-vite", architecture: { layers: { domain: "coverage" } } },
@@ -335,7 +335,7 @@ describe("TanStack Query runtime seed", () => {
       "@tanstack/query-core": expect.stringMatching(/^5\./),
       "@tanstack/react-query": expect.stringMatching(/^5\./),
     });
-    expect(JSON.parse(foundation[".repoatlas/knip.json"]).ignoreDependencies).toBeUndefined();
+    expect(JSON.parse(foundation[".monoatlas/knip.json"]).ignoreDependencies).toBeUndefined();
     expect(foundation["client/src/features/orders/infrastructure/api/cache/orders-queries.ts"]).toBeUndefined();
     expect(foundation["client/src/app/providers/query-client-provider.tsx"]).toContain("QueryClientProvider");
 

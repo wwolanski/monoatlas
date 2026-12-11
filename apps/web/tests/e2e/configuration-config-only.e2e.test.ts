@@ -2,7 +2,7 @@
  * @scenario-id web-configuration-config-only
  * @targets application:web
  * @scenario applies a configuration-only choice without a requirement change
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect applies a configuration-only choice without a requirement change
  */
 

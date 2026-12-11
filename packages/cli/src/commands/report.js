@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 export function runReportCommand({ root, forwarded, full, write }) {
-  if (forwarded.length !== 1) throw new Error("Usage: repoatlas report <file> [--select POINTER] [--offset N] [--limit N]");
+  if (forwarded.length !== 1) throw new Error("Usage: matlas report <file> [--select POINTER] [--offset N] [--limit N]");
   const filename = path.resolve(root, forwarded[0]);
   let raw;
   let source;

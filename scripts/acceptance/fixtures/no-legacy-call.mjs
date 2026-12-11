@@ -1,4 +1,4 @@
-import { defineMessage, defineRepoExtension } from "@repoatlas/analyzer/extension";
+import { defineMessage, defineRepoExtension } from "@monoatlas/analyzer/extension";
 
 const noLegacyCallDefinition = defineMessage({
   code: "CUSTOM-001",
@@ -31,7 +31,7 @@ const noLegacyCallDefinition = defineMessage({
   executors: [{
     provider: "my-repository",
     integration: "custom-eslint-rule",
-    rule: "repoatlas-custom/no-legacy-call",
+    rule: "monoatlas-custom/no-legacy-call",
   }],
 });
 

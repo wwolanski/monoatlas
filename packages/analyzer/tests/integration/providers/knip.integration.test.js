@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-knip
+ * @scenario-id monoatlas-analyzer-providers-knip
  * @targets package:analyzer
  * @scenario keeps required testing dependencies while reporting unrelated or retired tooling
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
 import { normalizeKnipReport, runKnip } from "#src/infrastructure/knip/knip.js";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
@@ -53,7 +53,7 @@ function fileIssue(file) {
 
 describe("Knip provider", () => {
   it("keeps required testing dependencies while reporting unrelated or retired tooling", () => {
-    const root = createRoot("repoatlas-knip-test-dependencies-");
+    const root = createRoot("monoatlas-knip-test-dependencies-");
     const report = { issues: [{ file: "package.json", devDependencies: [
       { name: "@testing-library/user-event" }, { name: "unused-tool" },
     ] }] };
@@ -65,15 +65,15 @@ describe("Knip provider", () => {
     }).diagnostics).toHaveLength(2);
   });
 
-  it("uses RepoAtlas's own TypeScript project by default", () => {
-    const root = createRoot("repoatlas-knip-no-tsconfig-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+  it("uses MonoAtlas's own TypeScript project by default", () => {
+    const root = createRoot("monoatlas-knip-no-tsconfig-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     let commandArgs;
 
     runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       execute: (_command, args) => {
         commandArgs = args;
         return { status: 0, stdout: '{"issues":[]}', stderr: "" };
@@ -82,19 +82,19 @@ describe("Knip provider", () => {
 
     expect(commandArgs).toContain("--tsConfig");
     expect(commandArgs[commandArgs.indexOf("--tsConfig") + 1]).toBe(
-      ".repoatlas/tsconfig.json",
+      ".monoatlas/tsconfig.json",
     );
   });
 
   it("lets Knip discover a TypeScript project per workspace in auto mode", () => {
-    const root = createRoot("repoatlas-knip-auto-project-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-auto-project-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     let commandArgs;
 
     runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       project: "auto",
       execute: (_command, args) => {
         commandArgs = args;
@@ -106,14 +106,14 @@ describe("Knip provider", () => {
   });
 
   it("passes an explicit TypeScript project path through to Knip", () => {
-    const root = createRoot("repoatlas-knip-explicit-project-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-explicit-project-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     let commandArgs;
 
     runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       project: "client/tsconfig.json",
       execute: (_command, args) => {
         commandArgs = args;
@@ -128,14 +128,14 @@ describe("Knip provider", () => {
   });
 
   it("can explicitly disable Knip's TypeScript project", () => {
-    const root = createRoot("repoatlas-knip-null-project-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-null-project-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     let commandArgs;
 
     runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       project: null,
       execute: (_command, args) => {
         commandArgs = args;
@@ -144,19 +144,19 @@ describe("Knip provider", () => {
     });
 
     expect(commandArgs[commandArgs.indexOf("--tsConfig") + 1]).toBe(
-      ".repoatlas/.repoatlas-no-tsconfig.json",
+      ".monoatlas/.monoatlas-no-tsconfig.json",
     );
   });
 
   it("passes a monorepo package directory to Knip", () => {
-    const root = createRoot("repoatlas-knip-directory-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-directory-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     let commandArgs;
 
     runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       directory: "client",
       execute: (_command, args) => {
         commandArgs = args;
@@ -168,9 +168,9 @@ describe("Knip provider", () => {
   });
 
   it("uses the supplied repository config and accepts Knip's diagnostics exit code", () => {
-    const root = createRoot("repoatlas-knip-supplied-config-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-supplied-config-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
     const repositoryConfig = {
       architecture: queryArchitecture,
       paths: { source: "src", features: "src/features", packages: null, tests: null },
@@ -184,7 +184,7 @@ describe("Knip provider", () => {
 
     const result = runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       project: null,
       repositoryConfig,
       execute: () => ({ status: 1, stdout: JSON.stringify(report), stderr: "" }),
@@ -200,13 +200,13 @@ describe("Knip provider", () => {
   });
 
   it("rejects invalid JSON even when Knip exits successfully", () => {
-    const root = createRoot("repoatlas-knip-invalid-json-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-invalid-json-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
 
     expect(() => runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       execute: () => ({ status: 0, stdout: "not json", stderr: "" }),
     })).toThrow("Knip did not produce a valid JSON report.");
   });
@@ -216,25 +216,25 @@ describe("Knip provider", () => {
     ["signal termination", { status: null, signal: "SIGTERM", stdout: '{"issues":[]}', stderr: "" }],
     ["missing exit status", { status: null, stdout: '{"issues":[]}', stderr: "" }],
   ])("rejects valid JSON after a %s", (_description, processResult) => {
-    const root = createRoot("repoatlas-knip-process-failure-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-process-failure-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
 
     expect(() => runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       execute: () => processResult,
     })).toThrow();
   });
 
   it("filters report paths using the configured repository ignores", () => {
-    const root = createRoot("repoatlas-knip-ignores-");
-    fs.mkdirSync(path.join(root, ".repoatlas"));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), "{}\n");
+    const root = createRoot("monoatlas-knip-ignores-");
+    fs.mkdirSync(path.join(root, ".monoatlas"));
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), "{}\n");
 
     const diagnostics = runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       ignores: ["src/!(web)/**"],
       execute: () => ({
         status: 0,
@@ -262,7 +262,7 @@ describe("Knip provider", () => {
   });
 
   it("maps every supported issue type to its diagnostic metadata", () => {
-    const root = createRoot("repoatlas-knip-");
+    const root = createRoot("monoatlas-knip-");
     const expected = {
       files: ["DEAD-001", "project.dead-code.files", "warning"],
       exports: ["DEAD-002", "project.dead-code.exports", "warning"],
@@ -326,7 +326,7 @@ describe("Knip provider", () => {
   });
 
   it("retains only runtime dependencies required by an active integration in their owning manifest", () => {
-    const root = createRoot("repoatlas-knip-integration-dependencies-");
+    const root = createRoot("monoatlas-knip-integration-dependencies-");
     const scaffold = {
       architecture: queryArchitecture,
       paths: { source: "src", features: "src/features", packages: null, tests: null },
@@ -369,18 +369,18 @@ describe("Knip provider", () => {
   });
 
   it("uses real Knip output to retain an unused package required by an active integration", () => {
-    const root = createRoot("repoatlas-knip-real-integration-dependencies-");
-    fs.mkdirSync(path.join(root, ".repoatlas"), { recursive: true });
+    const root = createRoot("monoatlas-knip-real-integration-dependencies-");
+    fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
     fs.mkdirSync(path.join(root, "src/features/orders"), { recursive: true });
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
-      name: "repoatlas-knip-integration-fixture",
+      name: "monoatlas-knip-integration-fixture",
       type: "module",
       dependencies: {
         "@tanstack/query-core": "^5.0.0",
         "unused-package": "1.0.0",
       },
     }));
-    fs.writeFileSync(path.join(root, ".repoatlas/knip.json"), JSON.stringify({
+    fs.writeFileSync(path.join(root, ".monoatlas/knip.json"), JSON.stringify({
       entry: ["src/main.js"],
       project: ["src/**/*.{js,ts}"],
       rules: { dependencies: "warn" },
@@ -390,12 +390,12 @@ describe("Knip provider", () => {
       architecture: queryArchitecture,
       featureNames: ["orders"],
     }));
-    fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), stringify(config));
+    fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), stringify(config));
     fs.writeFileSync(path.join(root, "src/main.js"), "export {};\n");
 
     const diagnostics = runKnip({
       root,
-      config: ".repoatlas/knip.json",
+      config: ".monoatlas/knip.json",
       project: null,
       repositoryConfig: {
         architecture: queryArchitecture,
@@ -407,7 +407,7 @@ describe("Knip provider", () => {
   });
 
   it("respects disabled rules and path exceptions", () => {
-    const root = createRoot("repoatlas-knip-controls-");
+    const root = createRoot("monoatlas-knip-controls-");
     const report = {
       issues: [
         {
@@ -454,7 +454,7 @@ describe("Knip provider", () => {
   });
 
   it("reports an unused-file scaffold as awaiting implementation only while it is comment-only", () => {
-    const root = createRoot("repoatlas-knip-scaffold-");
+    const root = createRoot("monoatlas-knip-scaffold-");
     fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/app/main.ts"), "// Starter composition entry.\n\n");
 
@@ -482,7 +482,7 @@ describe("Knip provider", () => {
   });
 
   it("recognizes a required shared scaffold activated by a feature-local choice", () => {
-    const root = createRoot("repoatlas-knip-shared-scaffold-");
+    const root = createRoot("monoatlas-knip-shared-scaffold-");
     const file = "src/shared/http/client.ts";
     fs.mkdirSync(path.join(root, "src/shared/http"), { recursive: true });
     fs.writeFileSync(path.join(root, file), "// Configure the selected transport.\n");
@@ -499,7 +499,7 @@ describe("Knip provider", () => {
   });
 
   it("leaves empty undeclared files, code, imports, exports, and syntax errors to Knip", () => {
-    const root = createRoot("repoatlas-knip-scaffold-content-");
+    const root = createRoot("monoatlas-knip-scaffold-content-");
     fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/app/main.ts"), "// comment only\n");
     fs.writeFileSync(path.join(root, "src/app/unused.ts"), "  \n// not declared\n");
@@ -532,7 +532,7 @@ describe("Knip provider", () => {
   });
 
   it("does not read symlinks or non-file targets as empty scaffold files", () => {
-    const root = createRoot("repoatlas-knip-scaffold-special-");
+    const root = createRoot("monoatlas-knip-scaffold-special-");
     fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
     fs.writeFileSync(path.join(root, "src/app/comment.ts"), "// comment only\n");
     fs.symlinkSync("comment.ts", path.join(root, "src/app/main.ts"));
@@ -551,7 +551,7 @@ describe("Knip provider", () => {
   });
 
   it("resolves a feature base file through the configured feature root", () => {
-    const root = createRoot("repoatlas-knip-feature-scaffold-");
+    const root = createRoot("monoatlas-knip-feature-scaffold-");
     const settings = {
       architecture: {},
       paths: { source: "code", features: "code/modules", packages: null, tests: null },
@@ -572,7 +572,7 @@ describe("Knip provider", () => {
   });
 
   it("recognizes comment-only declared starters regardless of seed exclusions", () => {
-    const root = createRoot("repoatlas-knip-scaffold-excluded-");
+    const root = createRoot("monoatlas-knip-scaffold-excluded-");
     const settings = {
       ...scaffoldSettings,
       selection: {

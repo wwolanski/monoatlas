@@ -7,12 +7,12 @@ describe("API-002 passThrough", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(passThrough, {
       code: "API-002",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/no-pass-through-public-api",
           file: "src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js",

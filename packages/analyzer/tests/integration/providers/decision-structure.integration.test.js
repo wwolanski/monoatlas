@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-decision-structure
+ * @scenario-id monoatlas-analyzer-providers-decision-structure
  * @targets package:analyzer
  * @scenario does not require optional %s presentation model or starter files
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -18,7 +18,7 @@ const roots = [];
 const paths = { source: "src", features: "src/features", packages: null, tests: null };
 
 function createRoot(featureNames = ["orders"]) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-decision-structure-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-decision-structure-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
   fs.mkdirSync(path.join(root, "src/shared"), { recursive: true });

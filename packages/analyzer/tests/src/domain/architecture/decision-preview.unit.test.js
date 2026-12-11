@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { previewArchitectureDecision, reconcileArchitectureDecision } from "@repoatlas/analyzer/architecture";
+import { previewArchitectureDecision, reconcileArchitectureDecision } from "@monoatlas/analyzer/architecture";
 
 describe("decision preview", () => {
   it("returns complete candidate observations, including inactive checks and untouched owners", () => {
@@ -23,7 +23,7 @@ describe("decision preview", () => {
     } };
     const before = structuredClone(architecture);
     const preview = previewArchitectureDecision({ architecture, featureName: "orders", decision: "ui-state-selectors", value: "directory", rules: { "BOUNDARY-031": { enabled: false } } });
-    expect(preview).toMatchObject({ apiVersion: "repoatlas.decision-preview/v1", status: "ready", outcome: "requirements-changed", execution: { status: "not-run" },
+    expect(preview).toMatchObject({ apiVersion: "monoatlas.decision-preview/v1", status: "ready", outcome: "requirements-changed", execution: { status: "not-run" },
       request: { owner: "orders", before: "colocated", after: "directory" } });
     expect(preview.configurationChanges).toEqual([{ path: "architecture.features.orders.decisions.ui-state-selectors", operation: "replace",
       before: "colocated", after: "directory", requested: true, reason: "Requested decision choice." }]);

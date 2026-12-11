@@ -7,7 +7,7 @@
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createSystemSeedDesign, createSystemSeedProject } from "@monoatlas/analyzer/architecture";
 
 test("opens and saves a custom tracked rule deviation in the policy dialog", async ({ page }) => {
   await page.goto("/structure");

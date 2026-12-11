@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { evaluatePackageContractGraph } from "#src/domain/architecture/package-contract-graph.js";
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
-import { getRepositoryModelReference, resolveRepositoryModel, validateRepositoryModelConfig } from "@repoatlas/analyzer/architecture";
-import { collectRuleDefinitions, lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { getRepositoryModelReference, resolveRepositoryModel, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { collectRuleDefinitions, lintMessageRegistry } from "@monoatlas/analyzer/registry";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -16,7 +16,7 @@ const configFor = () => ({ ...repositoryModelConfig({ apps: [], servers: [], unm
 function graphFor(contract = declaration(), edgeChanges = {}) {
   const owner = { kind: "application", applicationId: "client", workspaceId: "client" };
   const source = "apps/client/src/main.ts";
-  return { apiVersion: "repoatlas.workspace-graph/v1",
+  return { apiVersion: "monoatlas.workspace-graph/v1",
     nodes: [{ id: "client", root: "apps/client", manifestPath: "apps/client/package.json", managed: true, owner,
       manifest: { name: "@shop/client", dependencies: { "@vendor/library": "1.2.3" } } }],
     edges: [{ path: source, fromWorkspaceId: "client", fromOwner: owner, host: "browser", runtime: "value", kind: "value",

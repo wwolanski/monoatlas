@@ -18,7 +18,7 @@ async function runDirect() {
   const checks = validateExtensionChecks(workspace.extension.checks);
   const check = checks.find((candidate) => candidate.name === checkName);
   if (!check) {
-    throw new Error(`Unknown RepoAtlas extension check "${checkName}".`);
+    throw new Error(`Unknown MonoAtlas extension check "${checkName}".`);
   }
 
   const definition = Object.values(workspace.extension.registry)

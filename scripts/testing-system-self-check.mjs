@@ -2,15 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "@repoatlas/analyzer/config";
-import { runTestingSystem } from "@repoatlas/analyzer/testing";
+import { loadConfig } from "@monoatlas/analyzer/config";
+import { runTestingSystem } from "@monoatlas/analyzer/testing";
 import { assertIsolatedTemporaryRoot } from "./acceptance/isolated-scratch.mjs";
 import { inputEvidence } from "./release/input-evidence.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--output")) throw new Error("Usage: testing-system-self-check.mjs [--output receipt.json]");
-const destination = path.resolve(args[1] ?? path.join(assertIsolatedTemporaryRoot(), `repoatlas-self-tests-${Date.now()}`, "receipt.json"));
+const destination = path.resolve(args[1] ?? path.join(assertIsolatedTemporaryRoot(), `monoatlas-self-tests-${Date.now()}`, "receipt.json"));
 let existingParent = path.dirname(destination);
 while (!fs.existsSync(existingParent)) existingParent = path.dirname(existingParent);
 assertIsolatedTemporaryRoot(existingParent);
@@ -19,8 +19,8 @@ assertIsolatedTemporaryRoot(path.dirname(destination));
 const inputs = inputEvidence(root);
 const config = loadConfig(root);
 const gate = config.testingSystem.gates.find(({ id }) => id === "ci");
-if (!gate) throw new Error("The RepoAtlas repository must declare its ci test gate.");
-const report = { apiVersion: "repoatlas.testing-self-acceptance/v1", status: "running", startedAt: new Date().toISOString(),
+if (!gate) throw new Error("The MonoAtlas repository must declare its ci test gate.");
+const report = { apiVersion: "monoatlas.testing-self-acceptance/v1", status: "running", startedAt: new Date().toISOString(),
   inputFingerprint: inputs.inputFingerprint, revision: inputs.commit,
   environment: { node: process.version, platform: process.platform, arch: os.arch() }, suites: [] };
 const save = () => fs.writeFileSync(destination, JSON.stringify(report, null, 2) + "\n");
@@ -53,6 +53,6 @@ try {
 } finally {
   report.finishedAt = new Date().toISOString();
   save();
-  console.log(`RepoAtlas test gate: ${report.status}; receipt ${destination}`);
+  console.log(`MonoAtlas test gate: ${report.status}; receipt ${destination}`);
   if (report.status !== "passed") process.exitCode = 1;
 }

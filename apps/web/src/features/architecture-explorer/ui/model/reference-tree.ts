@@ -1,6 +1,6 @@
 import type { ReferenceTreeNode } from "@web/features/architecture-explorer/ui/model/reference-tree.types.js";
 
-import type { ArchitectureReferenceNode } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureReferenceNode } from "@monoatlas/analyzer/architecture";
 
 interface FilteredReferenceTreeNode extends ReferenceTreeNode {
   matches?: boolean;

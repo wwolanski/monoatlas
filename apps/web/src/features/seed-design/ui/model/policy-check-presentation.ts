@@ -1,7 +1,7 @@
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { parameterLabel, readableValue } from "@web/shared/ui/architecture/model/policy-effect-presentation.js";
 
-import type { ArchitectureDecisionPreview, ResolvedPolicyEffect, RuleApplication } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureDecisionPreview, ResolvedPolicyEffect, RuleApplication } from "@monoatlas/analyzer/architecture";
 
 interface PolicyCheckRow {
   rule: string;

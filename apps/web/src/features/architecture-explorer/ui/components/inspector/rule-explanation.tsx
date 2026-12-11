@@ -7,7 +7,7 @@ import { PolicyEffectDetails } from "@web/shared/ui/components/architecture/poli
 import { ControlStatusButton } from "@web/features/architecture-explorer/ui/components/inspector/control-status-button.js";
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ArchitectureControlExplanation, ControlCoverage } from "@repoatlas/analyzer/architecture";
+import type { ArchitectureControlExplanation, ControlCoverage } from "@monoatlas/analyzer/architecture";
 import type { RenderRuleReference } from "@web/shared/ui/rule-reference.types.js";
 import type { ReactElement } from "react";
 

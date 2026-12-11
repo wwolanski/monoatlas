@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-architecture-port-adapter-boundaries
+ * @scenario-id monoatlas-analyzer-eslint-rules-architecture-port-adapter-boundaries
  * @targets package:analyzer
  * @scenario blocks port-to-use-case dependencies and allows port-to-domain contracts
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -18,7 +18,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
 import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-ports-adapters-rules-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-adapters-rules-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const paths = { source: "client", features: "client/modules", packages: "packages", tests: "test" };
 
@@ -51,7 +51,7 @@ function lint(code, {
   const config = [{
     files: ["**/*.{js,ts,tsx}"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    settings: { repoatlas: { root, alias: "~", paths, architecture,
+    settings: { monoatlas: { root, alias: "~", paths, architecture,
       testing: { client: { layout: "mirrored", root: "test" }, packages: null } } },
     plugins: { local: { rules: portAdapterBoundaryRules } },
     rules: Object.fromEntries(Object.keys(portAdapterBoundaryRules).map((name) => [`local/${name}`, "error"])),

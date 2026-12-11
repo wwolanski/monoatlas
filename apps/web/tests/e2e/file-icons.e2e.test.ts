@@ -10,14 +10,14 @@ import { expect, test } from "@playwright/test";
 
 test("applies, saves and resets a file icon per extension", async ({ page }) => {
   await page.goto("/structure");
-  await page.evaluate(() => window.localStorage.setItem("repoatlas.structure.folder-icons.v1", JSON.stringify({ app: "docs" })));
+  await page.evaluate(() => window.localStorage.setItem("monoatlas.structure.folder-icons.v1", JSON.stringify({ app: "docs" })));
   await page.reload();
   const tree = page.getByRole("list", { name: "Repository paths" });
   const path = (name: string) => tree.getByRole("button", { name: `Inspect ${name}`, exact: true });
   const main = path("client/src/app/main.ts");
   const mainIcon = main.locator("[data-file-icon]");
   const routesIcon = path("client/src/app/routes/routes.ts").locator("[data-file-icon]");
-  const yamlIcon = path(".repoatlas/config.yaml").locator("[data-file-icon]");
+  const yamlIcon = path(".monoatlas/config.yaml").locator("[data-file-icon]");
   const appIcon = path("client/src/app").locator("[data-folder-icon]");
   const packageIcon = path("client/package.json").locator("[data-file-icon]");
   const tsconfig = path("client/tsconfig.json");

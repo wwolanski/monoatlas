@@ -64,5 +64,5 @@ export const serverBoundaryMessages = Object.fromEntries(definitions.map(([code,
       ]),
     ],
   },
-  executors: [{ provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
+  executors: [{ provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }],
 })]));

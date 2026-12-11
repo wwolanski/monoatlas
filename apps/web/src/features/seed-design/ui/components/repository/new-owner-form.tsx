@@ -8,7 +8,7 @@ import { packageResponsibilities, workspacePresentation } from "@web/shared/ui/a
 import { addRepositoryApplication, addRepositoryPackage, repositoryPackageKinds, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 
-import type { PackageContract, RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { PackageContract, RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 const kinds = ["react-client", "node-server", "package"] as const;
 type NewOwnerKind = typeof kinds[number];

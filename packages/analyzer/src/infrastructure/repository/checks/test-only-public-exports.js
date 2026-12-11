@@ -16,7 +16,7 @@ export const TEST_ONLY_PUBLIC_EXPORT_RULE_ID = "TEST-002";
 const SOURCE_EXTENSION = /\.(?:cjs|cts|js|jsx|mjs|mts|ts|tsx)$/i;
 const ALWAYS_IGNORED_DIRECTORIES = new Set([
   ".git",
-  ".repoatlas",
+  ".monoatlas",
   ".next",
   "_context",
   "build",
@@ -362,7 +362,7 @@ export function checkTestOnlyPublicExports({
           ruleId: TEST_ONLY_PUBLIC_EXPORT_RULE_ID,
           capability: "tests.public-api.test-only-export",
           provider: {
-            id: "repoatlas",
+            id: "monoatlas",
             rule: "test-only-public-export",
             version: "1",
           },

@@ -7,12 +7,12 @@ describe("BOUNDARY-018 forbiddenPackageDependency", () => {
   it("keeps the registry and executor contract", () => {
     expectRegistryRule(forbiddenPackageDependency, {
       code: "BOUNDARY-018",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "static-approximation",
       defaultSeverity: "error",
       executors: [
-        { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" },
-        { provider: "repoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js" },
+        { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/allowed-package-dependencies", file: "src/infrastructure/eslint/rules/architecture/package-boundaries.js" },
+        { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/infrastructure/repository/checks/workspace-graph.js" },
       ],
     });
   });

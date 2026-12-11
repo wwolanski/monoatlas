@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-r7-plugin-matrix
+ * @scenario-id monoatlas-analyzer-eslint-r7-plugin-matrix
  * @targets package:analyzer
  * @scenario scopes React rules and browser globals to the client source and declared client tests
  * @flow Load the supported ESLint plugin matrix → execute the registered rule fixture → inspect matched rule IDs.
@@ -19,7 +19,7 @@ import { createUpstreamRuleAdapter } from "#src/infrastructure/eslint/upstream-r
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r7-plugins-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-plugins-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 function write(file, source = "export {};\n") {
@@ -58,7 +58,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
       "client/tests/e2e/checkout.e2e.test.tsx",
     ]) {
       const config = await eslint.calculateConfigForFile(file);
-      expect(config.rules["repoatlas-react-hooks/rules-of-hooks"]).toEqual([2]);
+      expect(config.rules["monoatlas-react-hooks/rules-of-hooks"]).toEqual([2]);
       expect(config.rules["react-refresh/only-export-components"]).toEqual([
         2,
         { allowConstantExport: true },
@@ -72,7 +72,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
       "eslint.config.js",
     ]) {
       const config = await eslint.calculateConfigForFile(file);
-      expect(config.rules["repoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
+      expect(config.rules["monoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
       expect(config.rules["react-refresh/only-export-components"]?.[0] ?? 0).toBe(0);
       expect(config.languageOptions?.globals?.window).toBeUndefined();
     }
@@ -94,9 +94,9 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
       } }),
     });
 
-    for (const file of ["scripts/a.js", "scripts/a.ts", "scripts/a.cjs", ".repoatlas/config.js", ".repoatlas/config.mts", "eslint.config.js", "vite.config.ts", "vitest.config.mts"]) {
+    for (const file of ["scripts/a.js", "scripts/a.ts", "scripts/a.cjs", ".monoatlas/config.js", ".monoatlas/config.mts", "eslint.config.js", "vite.config.ts", "vitest.config.mts"]) {
       const config = await rootSourceEslint.calculateConfigForFile(file);
-      expect(config.rules["repoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
+      expect(config.rules["monoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
       expect(config.rules["react-refresh/only-export-components"]?.[0] ?? 0).toBe(0);
       expect(config.languageOptions?.globals?.window).toBeUndefined();
       expect(config.languageOptions.globals).toHaveProperty("process");
@@ -119,7 +119,7 @@ describe("R7 ESLint plugin activation and diagnostics", () => {
       }),
     });
     const config = await packageEslint.calculateConfigForFile("packages/domain/src/model.tsx");
-    expect(config.rules["repoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
+    expect(config.rules["monoatlas-react-hooks/rules-of-hooks"]?.[0] ?? 0).toBe(0);
     expect(config.rules["react-refresh/only-export-components"]?.[0] ?? 0).toBe(0);
     expect(config.languageOptions?.globals?.window).toBeUndefined();
   });

@@ -16,7 +16,7 @@ import { isStylesheet, observeStyleInventory, resolveStyleImport } from "#src/in
 export const contentFingerprint = (value) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
 const inside = (parent, target) => target === parent || target.startsWith(`${parent}/`);
 const sourceFile = /\.[cm]?[jt]sx?$/i;
-const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".repoatlas"]);
+const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas"]);
 const isBareModuleSpecifier = (specifier, sourceAlias) => !specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("file:") &&
   !(typeof sourceAlias === "string" && (specifier === sourceAlias || specifier.startsWith(`${sourceAlias}/`)));
 

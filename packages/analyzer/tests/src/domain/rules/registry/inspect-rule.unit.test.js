@@ -19,7 +19,7 @@ describe("rule inspection API", () => {
     const objectControl = inspection.configuration.schema.oneOf[1];
 
     expect(inspection).toMatchObject({
-      apiVersion: "repoatlas.rule-inspection/v3",
+      apiVersion: "monoatlas.rule-inspection/v3",
       rule: {
         id: "IMPORT-002",
         name: "noRelativeInternalImports",
@@ -38,7 +38,7 @@ describe("rule inspection API", () => {
         },
       },
     });
-    expect(INSPECTION_API_VERSION).toBe("repoatlas.rule-inspection/v3");
+    expect(INSPECTION_API_VERSION).toBe("monoatlas.rule-inspection/v3");
     expect(objectControl.additionalProperties).toBe(false);
     expect(objectControl.required).toEqual([
       "enabled",
@@ -263,7 +263,7 @@ describe("rule inspection API", () => {
     expect(text).toContain("directory (string; default from: paths.source)");
     expect(text).toContain("--format json");
     expect(() => inspectRule(lintMessageRegistry, "UNKNOWN-999")).toThrow(
-      /Unknown RepoAtlas rule ID.*Available IDs/,
+      /Unknown MonoAtlas rule ID.*Available IDs/,
     );
     expect(() => inspectRule(lintMessageRegistry, "")).toThrow(/non-empty/);
   });
@@ -278,11 +278,11 @@ describe("rule inspection API", () => {
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "local/ui-local-state": false }))
       .toThrow(/Retired executor local\/ui-local-state.*STATE-011.*STATE-013/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-028": false }))
-      .toThrow(/Retired RepoAtlas rule ID "ARCH-028".*BOUNDARY-026.*STATE-005/);
+      .toThrow(/Retired MonoAtlas rule ID "ARCH-028".*BOUNDARY-026.*STATE-005/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-030": false }))
-      .toThrow(/Retired RepoAtlas rule ID "ARCH-030".*BOUNDARY-032.*STATE-010/);
+      .toThrow(/Retired MonoAtlas rule ID "ARCH-030".*BOUNDARY-032.*STATE-010/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-032": false }))
-      .toThrow(/Retired RepoAtlas rule ID "ARCH-032".*STATE-011.*STATE-013/);
+      .toThrow(/Retired MonoAtlas rule ID "ARCH-032".*STATE-011.*STATE-013/);
     expect(() => validateRuleConfiguration(lintMessageRegistry, { "ARCH-999": false }))
       .toThrow(/Unknown or retired.*ARCH-999/);
   });

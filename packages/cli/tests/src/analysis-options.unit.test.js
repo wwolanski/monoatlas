@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { parseArguments } from "#cli/arguments.js";
-import { runRepoAtlas } from "#cli/run-cli.js";
+import { runMonoAtlas } from "#cli/run-cli.js";
 
 describe("analysis CLI options", () => {
   it("collects repeated owner and affected paths without forwarding analysis controls", () => {
@@ -30,15 +30,15 @@ describe("analysis CLI options", () => {
     expect(parseArguments(["--detailed"])).toMatchObject({ command: "check", detailed: true, forwarded: [] });
     expect(parseArguments(["check"]).detailed).toBe(false);
     expect(() => parseArguments(["check", "--detailed=true"])).toThrow(/does not take a value/);
-    expect(() => parseArguments(["lint", "--detailed"])).toThrow(/Unknown repoatlas lint option/);
+    expect(() => parseArguments(["lint", "--detailed"])).toThrow(/Unknown matlas lint option/);
   });
 
   it("parses execution limits and resolves the cache path from the invocation directory", () => {
     const parsed = parseArguments([
-      "typecheck", "--memory-budget=4096", "--worker-memory", "1024", "--timeout=9000", "--analysis-cache", ".cache/repoatlas",
+      "typecheck", "--memory-budget=4096", "--worker-memory", "1024", "--timeout=9000", "--analysis-cache", ".cache/monoatlas",
     ]);
     expect(parsed.execution).toEqual({ memoryBudgetMb: 4096, workerMemoryMb: 1024, timeoutMs: 9000 });
-    expect(parsed.cacheDirectory).toBe(path.resolve(process.cwd(), ".cache/repoatlas"));
+    expect(parsed.cacheDirectory).toBe(path.resolve(process.cwd(), ".cache/monoatlas"));
   });
 
   it("preserves inline values owned by non-analysis commands", () => {
@@ -64,9 +64,9 @@ describe("analysis CLI options", () => {
   });
 
   it("limits analysis controls to analysis commands and documents them in command help", async () => {
-    expect(() => parseArguments(["seed", "--owner", "client"])).toThrow(/Unknown repoatlas seed option/);
+    expect(() => parseArguments(["seed", "--owner", "client"])).toThrow(/Unknown matlas seed option/);
     const output = [];
-    await runRepoAtlas({ argv: ["check", "--help"], write: (line) => output.push(line) });
+    await runMonoAtlas({ argv: ["check", "--help"], write: (line) => output.push(line) });
     const help = output.join("\n");
     for (const flag of ["--detailed", "--owner", "--affected", "--since", "--workers", "--memory-budget", "--worker-memory", "--timeout", "--analysis-cache"]) {
       expect(help).toContain(flag);

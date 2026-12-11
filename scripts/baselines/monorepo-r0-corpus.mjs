@@ -2,10 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
+import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
 
 export const r0ScenarioManifest = Object.freeze({
-  apiVersion: "repoatlas.r0-corpus-scenarios/v1",
+  apiVersion: "monoatlas.r0-corpus-scenarios/v1",
   current: [
     { id: "client-seed-positive", expected: "pass", evidence: "The client is generated through the public React/Vite seed API." },
     { id: "shared-domain-helper-positive", expected: "pass", rule: "BOUNDARY-014", evidence: "A pure helper in shared/lib is analyzed without messages from the current boundary executor." },
@@ -82,7 +82,7 @@ function materializeVariant(root, variant) {
   writeFile(root, "apps/client/package.json", `${JSON.stringify(clientPackage, null, 2)}\n`);
 
   rootPackage.workspaces = ["apps/client", "packages/contracts", "packages/pure", "packages/server"];
-  rootPackage.name = "repoatlas-r0-root";
+  rootPackage.name = "monoatlas-r0-root";
   delete rootPackage.dependencies;
   fs.writeFileSync(packagePath, `${JSON.stringify(rootPackage, null, 2)}\n`);
 
@@ -93,7 +93,7 @@ function materializeVariant(root, variant) {
     'import { createElement, Fragment, StrictMode } from "react";\nimport { orderLabel } from "@r0/pure";\nimport { formatOrderLabel } from "@/shared/lib/order-label.js";',
     "React entry import");
   const appMain = replaceSeedTextOnce(withImports,
-    'createElement("h1", null, "Your RepoAtlas project")',
+    'createElement("h1", null, "Your MonoAtlas project")',
     'createElement("h1", null, formatOrderLabel(orderLabel("open")))',
     "seed heading");
   const variantMain = variant === "adoption"
@@ -123,6 +123,6 @@ export function materializeR0Corpus(outputDirectory) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const output = process.argv[2] ?? path.join(os.tmpdir(), "repoatlas-r0-corpus");
+  const output = process.argv[2] ?? path.join(os.tmpdir(), "monoatlas-r0-corpus");
   console.log(materializeR0Corpus(output));
 }

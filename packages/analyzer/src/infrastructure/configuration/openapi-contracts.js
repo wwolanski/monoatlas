@@ -194,7 +194,7 @@ function responseRequirements(document, operation, method, url, file, limitation
     const group = /^[23]\d\d$/.test(statusKey) ? "success"
       : /^[45]\d\d$/.test(statusKey) ? "errors" : null;
     if (!group) {
-      limitations.push({ method, url, reason: `Response status '${statusKey}' cannot be represented as an exact RepoAtlas response requirement.` });
+      limitations.push({ method, url, reason: `Response status '${statusKey}' cannot be represented as an exact MonoAtlas response requirement.` });
       continue;
     }
     if (statusKey === "204" || statusKey === "304") {
@@ -208,7 +208,7 @@ function responseRequirements(document, operation, method, url, file, limitation
     }
     for (const contentType of Object.keys(response.content)) {
       if (!/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(contentType)) {
-        limitations.push({ method, url, reason: `Response ${statusKey} content type '${contentType}' is outside the exact MIME types supported by RepoAtlas.` });
+        limitations.push({ method, url, reason: `Response ${statusKey} content type '${contentType}' is outside the exact MIME types supported by MonoAtlas.` });
         continue;
       }
       result[group].push({ status: Number(statusKey), contentType });
@@ -274,7 +274,7 @@ function importOpenApiRoutes({ fastify, root, workspaceRoot }) {
     for (const [openApiMethod, operation] of Object.entries(pathItem)) {
       if (!METHODS.has(openApiMethod)) continue;
       const method = openApiMethod.toUpperCase();
-      if (!FASTIFY_METHODS.has(method)) invalid(file, `OpenAPI method '${method}' is unsupported by RepoAtlas Fastify contracts.`);
+      if (!FASTIFY_METHODS.has(method)) invalid(file, `OpenAPI method '${method}' is unsupported by MonoAtlas Fastify contracts.`);
       const key = operationKey(method, url);
       const mapping = mappingByKey.get(key);
       if (!mapping) invalid(file, `add an explicit source mapping for OpenAPI operation ${method} ${openApiPath}.`);
@@ -318,7 +318,7 @@ export function resolveOpenApiContracts(parsed, root) {
     if (typeof openapi.file !== "string" || openapi.file.length === 0) invalid("architecture.fastify.openapi.file", "declare an application-relative OpenAPI file.");
     if (typeof root !== "string" || root.length === 0) invalid(openapi.file, "repository root is required to load the local OpenAPI file.");
     const workspaceRoot = parsed.workspaces?.[application.workspaceId]?.root;
-    if (typeof workspaceRoot !== "string") invalid(openapi.file, `application '${applicationId}' workspace root is missing from RepoAtlas configuration.`);
+    if (typeof workspaceRoot !== "string") invalid(openapi.file, `application '${applicationId}' workspace root is missing from MonoAtlas configuration.`);
     if (!Array.isArray(openapi.operations)) invalid(openapi.file, "declare explicit file and kind mappings for OpenAPI operations.");
     if (openapi.prefix !== undefined && (typeof openapi.prefix !== "string" ||
         openapi.prefix !== "" && (!openapi.prefix.startsWith("/") || openapi.prefix.endsWith("/") || /[:*{}]/.test(openapi.prefix)))) {

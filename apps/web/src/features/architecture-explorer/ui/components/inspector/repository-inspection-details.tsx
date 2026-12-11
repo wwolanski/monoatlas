@@ -1,10 +1,10 @@
+import { inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
 import { TextField } from "@radix-ui/themes";
-import { inspectRepositoryModelPath } from "@repoatlas/analyzer/architecture";
 import { useMemo, useState } from "react";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { RepositoryModelConfig, RepositoryModelInspection } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig, RepositoryModelInspection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function RepositoryInspectionDetails({ config, selection }: { config: RepositoryModelConfig; selection: RepositoryModelInspection }): ReactElement {

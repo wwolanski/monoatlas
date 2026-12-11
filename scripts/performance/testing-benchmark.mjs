@@ -17,7 +17,7 @@ for (let index = 2; index < process.argv.length; index += 2) {
 }
 const runs = Number(options["--runs"] ?? 3);
 assert.ok(Number.isInteger(runs) && runs >= 3, "Use at least three runs for cold/warm medians.");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-testing-benchmark-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-testing-benchmark-"));
 const hash = (filename) => createHash("sha256").update(fs.readFileSync(filename)).digest("hex");
 const receipts = [];
 const groups = new Map();
@@ -36,7 +36,7 @@ async function runSample(index) {
   try {
     const child = spawn(process.execPath, [path.join(root, "scripts/acceptance/testing-session.mjs"), "--benchmark"], {
       cwd: root, stdio: ["ignore", descriptor, descriptor],
-      env: { ...process.env, REPOATLAS_TESTING_SESSION_RECEIPT: receipt, REPOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE: "1" },
+      env: { ...process.env, MONOATLAS_TESTING_SESSION_RECEIPT: receipt, MONOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE: "1" },
     });
     const code = await new Promise((resolve, reject) => {
       child.once("error", reject);
@@ -46,9 +46,9 @@ async function runSample(index) {
     const report = JSON.parse(fs.readFileSync(receipt, "utf8"));
     const consumer = path.join(report.scratch, "consumer");
     report.externalDependenciesSha256 = testingDependencyIdentity(JSON.parse(fs.readFileSync(path.join(consumer, "package-lock.json"), "utf8")));
-    if (process.env.REPOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE !== "1") {
+    if (process.env.MONOATLAS_KEEP_TESTING_SESSION_ACCEPTANCE !== "1") {
       const evidenceKey = createHash("sha256").update(consumer).digest("hex");
-      fs.rmSync(path.join(os.tmpdir(), "repoatlas-test-evidence", evidenceKey), { recursive: true, force: true });
+      fs.rmSync(path.join(os.tmpdir(), "monoatlas-test-evidence", evidenceKey), { recursive: true, force: true });
       fs.rmSync(report.scratch, { recursive: true, force: true });
       report.scratch = "removed-on-exit";
     }
@@ -101,7 +101,7 @@ try {
     regressions.push(...testingBenchmarkRegressions(measurements, baseline.measurements));
   }
   const report = {
-    apiVersion: "repoatlas.testing-benchmark/v1", status: regressions.length ? "failed" : "passed",
+    apiVersion: "monoatlas.testing-benchmark/v1", status: regressions.length ? "failed" : "passed",
     identity, measurements, regressions, receipts,
     limitations: ["Synthetic native Node corpus; no Execbook budget claim.",
       "Each repetition installs fresh packed artifacts; API cold/warm denotes evidence-store state, not OS page cache or a new process per operation.",
@@ -111,7 +111,7 @@ try {
   fs.rmSync(scratch, { recursive: true, force: true });
   if (regressions.length) process.exitCode = 1;
 } catch (error) {
-  writeReport({ apiVersion: "repoatlas.testing-benchmark/v1", status: "failed", identity, receipts,
+  writeReport({ apiVersion: "monoatlas.testing-benchmark/v1", status: "failed", identity, receipts,
     error: { message: error.message, stack: error.stack }, scratch,
     logs: fs.readdirSync(scratch).filter((file) => file.endsWith(".log")).map((file) => ({
       file, tail: fs.readFileSync(path.join(scratch, file), "utf8").slice(-20_000),

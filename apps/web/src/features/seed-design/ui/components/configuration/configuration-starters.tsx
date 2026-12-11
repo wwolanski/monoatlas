@@ -1,4 +1,4 @@
-import { getSeedExclusionReason, getSeedExampleAvailability, type SeedDesign } from "@repoatlas/analyzer/architecture";
+import { getSeedExclusionReason, getSeedExampleAvailability, type SeedDesign } from "@monoatlas/analyzer/architecture";
 
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
 import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explanation-dialog.js";

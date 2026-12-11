@@ -37,10 +37,10 @@ test("redirects legacy page URLs to canonical routes and preserves direct entry,
   await page.goto("/operations.html?command=context&arg.path=src/app.ts");
   await expectRoute(page, "/operations", { command: "context", "arg.path": "src/app.ts" });
   await expect(page.getByRole("main", { name: "Repository operations" })).toBeVisible();
-  await expect(page.getByText("npm exec --no -- repoatlas context src/app.ts", { exact: true })).toBeVisible();
+  await expect(page.getByText("npm exec --no -- matlas context src/app.ts", { exact: true })).toBeVisible();
   await page.reload();
   await expectRoute(page, "/operations", { command: "context", "arg.path": "src/app.ts" });
-  await expect(page.getByText("npm exec --no -- repoatlas context src/app.ts", { exact: true })).toBeVisible();
+  await expect(page.getByText("npm exec --no -- matlas context src/app.ts", { exact: true })).toBeVisible();
 });
 
 test("centers the loading indicator before workspace scripts arrive", async ({ page }) => {

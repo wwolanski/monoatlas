@@ -9,7 +9,7 @@ import { inspectTestingParticipants } from "#src/infrastructure/repository/testi
 
 const roots = [];
 function fixture(source) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-participants-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-participants-"));
   roots.push(root);
   const filename = "apps/client/tests/integration/flow.integration.test.ts";
   const absolute = path.join(root, filename);

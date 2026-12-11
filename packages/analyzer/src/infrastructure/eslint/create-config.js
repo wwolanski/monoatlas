@@ -67,7 +67,7 @@ function ownerContext(config, { applicationId, packageId, typescriptProject }, m
     throw new TypeError("ESLint configuration for a multi-owner repository requires applicationId or packageId.");
   }
   if (app && app.profile.id !== "react-client") {
-    throw new TypeError(`ESLint createConfig supports react-client applications and package policies; application "${app.id}" uses profile "${app.profile.id}". Run repoatlas check for generic server ESLint and native server architecture checks.`);
+    throw new TypeError(`ESLint createConfig supports react-client applications and package policies; application "${app.id}" uses profile "${app.profile.id}". Run matlas check for generic server ESLint and native server architecture checks.`);
   }
 
   const repositoryRoot = config?.root ?? process.cwd();
@@ -164,7 +164,7 @@ function ownerConfig({ effectiveConfig, extension, clientRuntime, packageRuntime
     registry: { ...registry, architectureMessages: registry.architecture,
       lintMessageRegistry: registry, typescriptMessages: registry.typescript },
   });
-  if (!Array.isArray(extendedConfig)) throw new TypeError("repoatlas extension.extendConfig must return an ESLint config array");
+  if (!Array.isArray(extendedConfig)) throw new TypeError("monoatlas extension.extendConfig must return an ESLint config array");
   return applyRuleControls(extendedConfig, ruleControls, registry, extensionContext.repositoryRoot,
     extensionRuleConfig.bindings);
 }

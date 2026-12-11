@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-oxlint-consistent-type-imports
+ * @scenario-id monoatlas-analyzer-oxlint-consistent-type-imports
  * @targets package:analyzer
  * @scenario Preserves type import findings, fixes and decorator metadata.
  * @flow Compare the lint paths in projects with and without legacy decorator metadata.
@@ -21,7 +21,7 @@ const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 function fixture(projectName = "tsconfig.json") {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-oxlint-consistent-type-imports-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-consistent-type-imports-"));
   roots.push(root);
   const source = path.join(root, "src");
   fs.mkdirSync(source, { recursive: true });

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-monorepo-migration
+ * @scenario-id monoatlas-analyzer-changes-monorepo-migration
  * @targets package:analyzer
  * @scenario extracts a pure file and rewrites its consumer through the public package API
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { authorRepositoryConfiguration, createServerHttp, createServerSchedule, createServerWorkers } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { authorRepositoryConfiguration, createServerHttp, createServerSchedule, createServerWorkers } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -26,10 +26,10 @@ function write(root, relative, text) {
   fs.writeFileSync(path.join(root, relative), text);
 }
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r8-migration-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r8-migration-"));
   roots.push(root);
   const config = repositoryModelConfig({ apps: [{ id: "shop", workspaceId: "shop", root: "apps/shop", units: [] }], servers: [], packages: [], unmanaged: [] });
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", JSON.stringify({ name: "fixture", private: true, workspaces: ["apps/*", "packages/*"] }));
   write(root, "apps/shop/package.json", JSON.stringify({ name: "@shop/client", private: true }));
   write(root, "tsconfig.json", JSON.stringify({ files: [], references: [{ path: "apps/shop" }] }));
@@ -61,7 +61,7 @@ describe("bounded monorepo migration", () => {
     expect(result).toMatchObject({ ok: true, status: "requires-work", verification: { status: "not-run" } });
     expect(fs.readFileSync(path.join(root, "packages/money/src/index.ts"), "utf8")).toContain('./money.js');
     expect(fs.existsSync(path.join(root, "apps/shop/src/money.ts"))).toBe(false);
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).packages.money.name).toBe("@shop/money");
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).packages.money.name).toBe("@shop/money");
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "requires-work" });
   });
 
@@ -82,8 +82,8 @@ describe("bounded monorepo migration", () => {
     const config = repositoryModelConfig({ apps: [{ id: "shop", workspaceId: "shop", root: "apps/shop", units: ["orders"] }], servers: [], packages: [], unmanaged: [] });
     const authored = authorRepositoryConfiguration(config);
     const { applications, ...rootConfiguration } = authored;
-    write(root, ".repoatlas/config.yaml", `${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
-    write(root, ".repoatlas/config/applications.yaml", `# Feature ownership is explicit.\n${stringify(applications)}`);
+    write(root, ".monoatlas/config.yaml", `${stringify(rootConfiguration)}applications: !include config/applications.yaml\n`);
+    write(root, ".monoatlas/config/applications.yaml", `# Feature ownership is explicit.\n${stringify(applications)}`);
     write(root, "apps/shop/src/features/orders/domain/order.ts", "export const order = true;\n");
 
     const plan = planRepositoryChange({ root, change: { kind: "rename-owner", owner: { kind: "unit", id: "orders", application: "shop" }, id: "sales" } });
@@ -96,7 +96,7 @@ describe("bounded monorepo migration", () => {
     expect(plan.monorepoChange.configurationPaths).toContainEqual(["applications", "shop", "architecture", "features", "sales"]);
 
     const steps = makeSteps(root, plan);
-    const configStep = steps.find(({ path: target }) => target === ".repoatlas/config/applications.yaml");
+    const configStep = steps.find(({ path: target }) => target === ".monoatlas/config/applications.yaml");
     expect(configStep.after).toContain("# Feature ownership is explicit.");
     const updated = parse(configStep.after);
     expect(updated.shop).not.toHaveProperty("units");
@@ -137,7 +137,7 @@ describe("bounded monorepo migration", () => {
       jobs: [{ id: "maintenance", handler: { module: "orders", export: "maintain" }, schedule: { everyMs: 1000 } }] };
     architecture.workers = { ...createServerWorkers(architecture), queues: ["orders"],
       consumers: [{ id: "worker", queue: "orders", handler: { module: "orders", export: "consume" } }] };
-    write(root, ".repoatlas/config.yaml", stringify(config));
+    write(root, ".monoatlas/config.yaml", stringify(config));
     write(root, "apps/api/package.json", JSON.stringify({ name: "@shop/api", type: "module", private: true }));
     write(root, "apps/api/src/modules/orders/index.ts", "export function maintain() {}\nexport function consume() {}\n");
     write(root, "apps/api/src/modules/orders/register-http.ts", "export default async function registerOrders() {}\n");
@@ -242,7 +242,7 @@ describe("bounded monorepo migration", () => {
       if (op.kind === "create-directory") fs.mkdirSync(path.join(root, op.path), { recursive: true });
       if (op.kind === "create-file" || op.kind === "update-file") write(root, op.path, op.contents);
     }
-    write(root, ".repoatlas/config.yaml", stringify(creation.targetContract));
+    write(root, ".monoatlas/config.yaml", stringify(creation.targetContract));
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
     manifest.devDependencies = { "@shop/money": "file:./packages/money" };
     write(root, "package.json", JSON.stringify(manifest));

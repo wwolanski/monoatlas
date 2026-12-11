@@ -4,7 +4,7 @@ import { type ReactElement } from "react";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
 
-import type { ControlCoverage, ControlStatus } from "@repoatlas/analyzer/architecture";
+import type { ControlCoverage, ControlStatus } from "@monoatlas/analyzer/architecture";
 
 type RuleControl = ControlCoverage["rules"][number];
 

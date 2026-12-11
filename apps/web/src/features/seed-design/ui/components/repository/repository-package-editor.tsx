@@ -1,4 +1,4 @@
-import { renderPackageBlueprint } from "@repoatlas/analyzer/architecture";
+import { renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 import { packageResponsibilities } from "@web/shared/ui/architecture/model/workspace-presentation.js";
@@ -6,7 +6,7 @@ import { packageResponsibilities } from "@web/shared/ui/architecture/model/works
 import { repositoryPackageKinds } from "@web/features/seed-design/domain/repository-draft.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-import type { PackageCapability, PackageContract, RepositoryPackage } from "@repoatlas/analyzer/architecture";
+import type { PackageCapability, PackageContract, RepositoryPackage } from "@monoatlas/analyzer/architecture";
 
 interface RepositoryPackageEditorProps {
   value: RepositoryPackage;

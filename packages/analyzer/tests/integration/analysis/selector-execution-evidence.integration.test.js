@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-selector-execution-evidence
+ * @scenario-id monoatlas-analyzer-analysis-selector-execution-evidence
  * @targets package:analyzer
  * @scenario retains the atomic rule identity and normalized exact paths
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -14,13 +14,13 @@ import { describe, expect, it } from "vitest";
 
 import { createExecutionEvidence, createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
-import { analyzeRepository } from "@repoatlas/analyzer";
-import { getControlCoverage } from "@repoatlas/analyzer/architecture";
+import { analyzeRepository } from "@monoatlas/analyzer";
+import { getControlCoverage } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 
 const ruleIds = ["BOUNDARY-031", "PURITY-001", "PURITY-002"];
-const executor = { provider: "repoatlas", integration: "custom-eslint-rule", rule: "local/shared-selector-check" };
+const executor = { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/shared-selector-check" };
 const target = "src/features/orders/ui/state/selectors/value.js";
 const definitions = ruleIds.map((code) => ({ code, executors: [executor] }));
 const controls = Object.fromEntries(ruleIds.map((id) => [id, { enabled: true }]));
@@ -33,7 +33,7 @@ function coverage(options = {}) {
     availableExecutors: [executor], ...options }).rules;
 }
 function applications(statuses, paths = ["src/features/orders/ui/state"]) {
-  return { apiVersion: "repoatlas.rule-applications/v1", applications: statuses.map((applicability) => ({
+  return { apiVersion: "monoatlas.rule-applications/v1", applications: statuses.map((applicability) => ({
     ruleId: "BOUNDARY-031", applicability, target: { paths },
   })) };
 }
@@ -98,14 +98,14 @@ describe("atomic selector execution evidence", () => {
     ["directory", { "PURITY-001": false }, [], ["unknown", "disabled", "unknown"]],
     ["colocated", {}, [], ["out-of-scope", "unknown", "unknown"]],
   ])("keeps public lint evidence scoped for %s selectors with %j controls", async (layout, rules, findings, statuses) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selector-evidence-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-selector-evidence-"));
     try {
       const file = "src/features/orders/ui/state/selectors/value.js";
       fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
-      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.mkdirSync(path.join(root, ".monoatlas"));
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "selector-evidence", type: "module" }));
       fs.writeFileSync(path.join(root, file), 'export function select(state) { fetch("/orders"); return state.count; }');
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
+      fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(explicitFixtureConfig({
         paths: { source: "src", features: "src/features", packages: null, tests: null, tsconfig: null },
         typescript: { manifest: [], projects: [], lintProject: null },
         tools: { typecheck: { enabled: false }, knip: { enabled: false } },
@@ -117,9 +117,9 @@ describe("atomic selector execution evidence", () => {
       expect(result.errors).toEqual([]);
       expect(result.diagnostics.filter(({ ruleId }) => ruleIds.includes(ruleId)).map(({ ruleId }) => ruleId)).toEqual(findings);
       expect(result).toMatchObject({
-        apiVersion: "repoatlas.analysis/v2",
-        execution: { apiVersion: "repoatlas.execution/v2" },
-        coverage: { apiVersion: "repoatlas.workspace-coverage/v1" },
+        apiVersion: "monoatlas.analysis/v2",
+        execution: { apiVersion: "monoatlas.execution/v2" },
+        coverage: { apiVersion: "monoatlas.workspace-coverage/v1" },
       });
       expect(result.execution.records).toContainEqual(expect.objectContaining({
         executor: { provider: "eslint", integration: "command", rule: "eslint" },

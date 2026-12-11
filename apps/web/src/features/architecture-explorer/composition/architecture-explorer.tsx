@@ -1,4 +1,4 @@
-import { resolveArchitectureImportModel } from "@repoatlas/analyzer/architecture";
+import { resolveArchitectureImportModel } from "@monoatlas/analyzer/architecture";
 import { useMemo, type ReactElement } from "react";
 
 import { ArchitectureExplorerView } from "@web/features/architecture-explorer/ui/components/architecture-explorer-view.js";

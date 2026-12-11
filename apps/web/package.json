@@ -1,5 +1,5 @@
 {
-  "name": "@repoatlas/web",
+  "name": "@monoatlas/web",
   "private": true,
   "type": "module",
   "engines": {
@@ -17,9 +17,9 @@
     "@iconify-icons/vscode-icons": "1.2.29",
     "@radix-ui/react-icons": "^1.3.2",
     "@radix-ui/themes": "^3.3.0",
-    "@repoatlas/analyzer": "2.0.0",
-    "@repoatlas/cli": "2.0.0",
-    "@repoatlas/workspace-routes": "0.0.0",
+    "@monoatlas/analyzer": "2.0.0",
+    "@monoatlas/cli": "2.0.0",
+    "@monoatlas/workspace-routes": "0.0.0",
     "lucide-react": "^1.59.0",
     "motion": "^14.4.0",
     "react": "^19.3.1",

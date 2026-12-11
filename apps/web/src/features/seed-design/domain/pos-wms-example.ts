@@ -1,4 +1,4 @@
-import { configureInventoryReservationExample, createRepositoryDesign, materializeRepositoryConfig, readRepositoryDesign, type RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { configureInventoryReservationExample, createRepositoryDesign, materializeRepositoryConfig, readRepositoryDesign, type RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { createEmptyRepositoryConfig } from "@web/features/seed-design/domain/empty-repository.js";
 import { configurePosWmsTesting } from "@web/features/seed-design/domain/pos-wms-testing.js";
@@ -29,7 +29,7 @@ export function createPosWmsExample(): RepositoryModelConfig {
   const projects = Object.values(config.workspaces).map(({ root }) => `${root}/tsconfig.json`).sort();
   const project = readRepositoryDesign(createRepositoryDesign(materializeRepositoryConfig({
     ...config, applications: { ...config.applications, client },
-    tooling: { ...config.tooling, typescript: { projects, lintProject: ".repoatlas/tsconfig.eslint.json" },
+    tooling: { ...config.tooling, typescript: { projects, lintProject: ".monoatlas/tsconfig.eslint.json" },
       tools: { typecheck: { enabled: true, projects } } },
   }, { includeSeedPackageContracts: true })));
   return configurePosWmsTesting(configureInventoryReservationExample(project));

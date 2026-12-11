@@ -11,28 +11,28 @@ import { discoverPackageSourceEntrypoints } from "#src/infrastructure/repository
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 import { createScaffoldState, SYNC_STATE_FILE } from "#src/infrastructure/workspace/scaffold-state.js";
 
-export const CUSTOM_RULES_DIR = ".repoatlas";
+export const CUSTOM_RULES_DIR = ".monoatlas";
 
 const SCAFFOLD_FILES = {
   "AGENTS.md": REPOSITORY_AGENT_GUIDE,
-  "README.md": `# Repository-specific RepoAtlas rules
+  "README.md": `# Repository-specific MonoAtlas rules
 
 This directory belongs to this repository. It is never part of the shared
-\`repoatlas\` package.
+\`monoatlas\` package.
 
-\`repoatlas check\` runs the enabled repository checks. Other commands are
+\`matlas check\` runs the enabled repository checks. Other commands are
 listed in the [CLI reference](AGENTS.md).
 
 Connect the shared package:
 
 \`\`\`bash
-npm install --save-dev @repoatlas/cli
+npm install --save-dev @monoatlas/cli
 \`\`\`
-In a pnpm workspace, use \`pnpm add -Dw @repoatlas/cli\` at the workspace root.
+In a pnpm workspace, use \`pnpm add -Dw @monoatlas/cli\` at the workspace root.
 Run it in the package whose node_modules/.bin will provide the command; in
 a monorepo that can be client/. The generated index.js is dependency-free,
 so the default checks work from the Git root without a root package link.
-repoatlas lint injects the bundled flat config, so the consumer does not
+matlas lint injects the bundled flat config, so the consumer does not
 need a root eslint.config.js. Configure ownership in the top-level workspaces,
 applications, packages and unmanaged maps. Tool inputs live under \`tooling\`;
 use extendConfig below only for repository-owned additions.
@@ -40,36 +40,36 @@ use extendConfig below only for repository-owned additions.
 - Keep one rule or repository check per file.
 - Export the composed extension as the default export from \`index.js\`.
 - Use \`defineRepoExtension\` and \`defineMessage\` from
-  \`@repoatlas/analyzer/extension\`.
+  \`@monoatlas/analyzer/extension\`.
 - Give every executable rule/check a matching \`defineMessage\` entry in the
-  extension registry so \`repoatlas rules\` can discover its requirement.
+  extension registry so \`matlas rules\` can discover its requirement.
   Each public ID describes one stable requirement, its reason and repair.
   Its executor integration and name must match the descriptor: ESLint rules
-  use \`custom-eslint-rule\` / \`repoatlas-custom/<name>\`; repository checks
+  use \`custom-eslint-rule\` / \`monoatlas-custom/<name>\`; repository checks
   use \`repository-check\` / the check name.
 - Put repository-root-relative tool paths and TypeScript scope under \`tooling\`.
-- Run \`repoatlas sync --dry-run\` to preview changes to tooling metadata after
-  adding TypeScript projects or package workspaces, then \`repoatlas sync\` to
+- Run \`matlas sync --dry-run\` to preview changes to tooling metadata after
+  adding TypeScript projects or package workspaces, then \`matlas sync\` to
   apply them. Keep \`sync-state.json\` versioned: it records detected defaults
   so synchronization preserves manual edits and can remove stale generated
   entries. Sync leaves owner assignments, architecture, rule policies, provider
   switches, custom extensions and package scripts intact.
 - \`tooling.paths.source\` is the production-code directory; features, packages,
-  and tests are optional tool scopes, not directories required by RepoAtlas.
+  and tests are optional tool scopes, not directories required by MonoAtlas.
 - Set optional entries under \`tooling.paths\` to \`null\` when a scope does not exist.
 - Configure multiple dedicated test conventions under \`tooling.testing.roots\`.
   \`ownership: mirrored\` maps the first child directory to a real feature;
   \`ownership: external\` keeps tests on public APIs. Colocated test/spec files
   are recognized automatically, and external patterns override ownership.
-- RepoAtlas adopts existing frontend \`tsconfig*.json\` files. The primary
+- MonoAtlas adopts existing frontend \`tsconfig*.json\` files. The primary
   project is \`tooling.paths.tsconfig\`; \`tooling.typescript.projects\` records detected
   contexts and \`tooling.tools.typecheck.projects\` lists every frontend context checked
-  by RepoAtlas. Typed ESLint uses one generated \`tsconfig.eslint.json\` to keep
+  by MonoAtlas. Typed ESLint uses one generated \`tsconfig.eslint.json\` to keep
   memory bounded instead of loading every overlapping project.
   Keeping those files is intentional because build tools, editors and test
   runners use their distinct options and scopes.
 - If no frontend TypeScript project exists, init creates the portable fallback
-  \`.repoatlas/tsconfig.json\` and leaves typechecking disabled.
+  \`.monoatlas/tsconfig.json\` and leaves typechecking disabled.
 - Package workspaces are discovered from root npm or pnpm workspace patterns. Knip
   receives a project scope for each package and entry files from declared
   exports when their source can be resolved. This keeps files visible to
@@ -81,17 +81,17 @@ use extendConfig below only for repository-owned additions.
   should use one project; \`null\` disables TypeScript project loading.
 - Declare packages imported only by custom rules in this repository's
   \`package.json\`.
-- The fallback .repoatlas/tsconfig.json starts with a portable baseline:
+- The fallback .monoatlas/tsconfig.json starts with a portable baseline:
   ES2022, strict, ESNext/Bundler, JSX support, noEmit, and skipLibCheck.
   Optional repository-specific settings are left commented in that file.
 - In a monorepo workspace, Knip runs from the repository root. Workspaces assigned
   as unmanaged remain outside owner analysis until their role is reviewed.
 
 The generated index.js is a dependency-free no-op extension, so a fresh
-installation works even when RepoAtlas is installed in a nested workspace.
-The local package.json marks .repoatlas JavaScript files as ES modules without
+installation works even when MonoAtlas is installed in a nested workspace.
+The local package.json marks .monoatlas JavaScript files as ES modules without
 requiring the consumer repository to change its own package type.
-When adding custom rules, import defineRepoExtension from @repoatlas/analyzer/extension
+When adding custom rules, import defineRepoExtension from @monoatlas/analyzer/extension
 and export the composed extension. An extension can provide registry, rules,
 checks, and
 \`extendConfig({ config, context, registry })\` callback. The callback must
@@ -112,8 +112,8 @@ Exception globs are relative to the repository root and use forward slashes;
 they apply only to the rule that contains them. A boolean shorthand such as
 \`RULE-ID: false\` is also accepted.
 
-To remove RepoAtlas from this repository, remove this \`.repoatlas/\` directory
-and run \`npm uninstall repoatlas --no-save\` from the directory where it was
+To remove MonoAtlas from this repository, remove this \`.monoatlas/\` directory
+and run \`npm uninstall matlas --no-save\` from the directory where it was
 installed. This does not remove a globally linked package.
 
 \`\`\`yaml
@@ -134,7 +134,7 @@ tooling:
 };
 
 const LEGACY_DEFAULT_INDEX = [
-  'import { defineRepoExtension } from "@repoatlas/analyzer/extension";',
+  'import { defineRepoExtension } from "@monoatlas/analyzer/extension";',
   "",
   "export default defineRepoExtension({",
   '  name: "repository-custom-rules",',
@@ -256,7 +256,7 @@ function createScaffoldKnipConfig(layout, root) {
   return `${JSON.stringify(
     {
       $schema: "https://unpkg.com/knip@6/schema.json",
-      ignoreFiles: [".repoatlas/**"],
+      ignoreFiles: [".monoatlas/**"],
       ...(Object.keys(workspaceConfigs).length
         ? { workspaces: workspaceConfigs }
         : {}),
@@ -293,7 +293,7 @@ function installFrontendCheckScript(repositoryRoot, layout) {
   }
   manifest.scripts ??= {};
   if (Object.hasOwn(manifest.scripts, "check")) return null;
-  manifest.scripts.check = "repoatlas check";
+  manifest.scripts.check = "matlas check";
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   return path.relative(repositoryRoot, manifestPath).replaceAll(path.sep, "/");
 }

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-oxlint-typed-remediation
+ * @scenario-id monoatlas-analyzer-oxlint-typed-remediation
  * @targets package:analyzer
  * @scenario Preserves typed lint fixes and suggestions after native Oxlint detection.
  * @flow Run both lint paths against the same declared TypeScript project.
@@ -18,7 +18,7 @@ import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 import { oxlintTypeAwareRule } from "#src/infrastructure/eslint/oxlint-type-aware.js";
 
 it("preserves typed lint fixes and suggestions after native Oxlint detection", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-typed-remediation-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-typed-remediation-"));
   try {
     const project = path.join(root, "tsconfig.json");
     const clean = path.join(root, "clean.ts");

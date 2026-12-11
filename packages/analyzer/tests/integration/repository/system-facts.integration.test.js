@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-repository-system-facts
+ * @scenario-id monoatlas-analyzer-repository-system-facts
  * @targets package:analyzer
  * @scenario requires a complete system declaration when present while permitting multiple contract versions per package
  * @flow Resolve repository files and imports → inspect ownership and adapter facts → compare the observed result.
@@ -45,7 +45,7 @@ function listRouteSource(responseExpression, declarations = []) {
 }
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-system-contracts-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-system-contracts-"));
   roots.push(root);
   const schemaSource = write(root, schemaPath, [
     "export const createNoteBodySchema = { type: 'object' } as const;",

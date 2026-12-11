@@ -5,7 +5,7 @@ import { SearchField } from "@web/shared/ui/components/fields.js";
 
 import styles from "@web/features/seed-design/ui/components/export/seed-dialog.module.css";
 
-import type { RepositorySeedProject } from "@repoatlas/analyzer/architecture";
+import type { RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
 export function SeedFiles({ project, activeRoot, initialPath }: { project: RepositorySeedProject; activeRoot?: string; initialPath: string }): ReactElement {
   const roots = Object.values(project.config.workspaces).map(({ root }) => root).sort((a, b) => b.length - a.length);

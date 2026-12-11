@@ -8,7 +8,7 @@ function rule(code, name, summary, reason, fix, messageIds) {
     certainty: "static-approximation",
     tags: ["architecture", "workflow", "xstate"],
     details: ["Checks direct inline machine configurations from imported XState APIs, including setup().createMachine, named aliases and namespaces. Dynamic configuration, cross-file wrappers and whole-program behavior require separate review."],
-    executors: [{ provider: "repoatlas", integration: "custom-eslint-rule", rule: `repoatlas-xstate/${name}`, ...(messageIds ? { messageIds: messageIds.map((id) => `${code}::${id}`) } : {}), file: "src/infrastructure/eslint/rules/xstate/index.js" }],
+    executors: [{ provider: "monoatlas", integration: "custom-eslint-rule", rule: `monoatlas-xstate/${name}`, ...(messageIds ? { messageIds: messageIds.map((id) => `${code}::${id}`) } : {}), file: "src/infrastructure/eslint/rules/xstate/index.js" }],
   });
 }
 

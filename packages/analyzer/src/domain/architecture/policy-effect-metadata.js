@@ -102,7 +102,7 @@ export function resolvePolicyEffectMetadata(catalog, references = []) {
   const effects = [...instances.values()].sort((a, b) => a.instanceId.localeCompare(b.instanceId));
   validatePolicyEffectInstances(catalog, effects);
   return {
-    apiVersion: "repoatlas.policy-effect-metadata/v1",
+    apiVersion: "monoatlas.policy-effect-metadata/v1",
     status: references.length ? "metadata-only" : "no-profile",
     effects,
   };

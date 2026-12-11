@@ -8,8 +8,8 @@ import { createServerArchitecture } from "#src/domain/architecture/server-archit
 import { createServerHttp } from "#src/domain/architecture/server-runtime-config.js";
 import { normalizeSeedModules, validateSeedHttpEntries } from "#src/domain/architecture/server-seed.js";
 
-const apiVersion = "repoatlas.system-seed-design/v3";
-const historicalApiVersion = "repoatlas.system-seed-design/v2";
+const apiVersion = "monoatlas.system-seed-design/v3";
+const historicalApiVersion = "monoatlas.system-seed-design/v2";
 const applicationIds = ["api", "client"];
 
 function mapping(value, label, allowed, required = []) {
@@ -161,7 +161,7 @@ export function createSystemSeedDesign(options = {}) {
 export function normalizeSystemSeedDesign(input) {
   if (input?.apiVersion === apiVersion) return validateV3(input);
   if (input?.apiVersion === historicalApiVersion) return validateV3(canonicalizeLegacy(input, true));
-  if (typeof input?.apiVersion === "string" && input.apiVersion.startsWith("repoatlas.system-seed-design/")) {
+  if (typeof input?.apiVersion === "string" && input.apiVersion.startsWith("monoatlas.system-seed-design/")) {
     throw new TypeError(`Expected ${apiVersion} or ${historicalApiVersion}; unsupported system seed design ${input.apiVersion}.`);
   }
   throw new TypeError(`Expected ${apiVersion} or ${historicalApiVersion}.`);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { repositoryExplorerProject } from "@web/features/seed-design/application/use-cases/repository-explorer-project.js";
 
-import type { RepositoryModelReference, RepositorySeedProject, SeedProject } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelReference, RepositorySeedProject, SeedProject } from "@monoatlas/analyzer/architecture";
 
 describe("repository explorer content labels", () => {
   it("preserves base, starter, and example metadata from active and other workspaces", () => {

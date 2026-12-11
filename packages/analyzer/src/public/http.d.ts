@@ -40,7 +40,7 @@ export interface FastifyRouteInspectionRow {
 }
 
 export interface FastifyRouteInspection {
-  readonly apiVersion: "repoatlas.fastify-route-inspection/v1";
+  readonly apiVersion: "monoatlas.fastify-route-inspection/v1";
   readonly applicationId: string;
   readonly routes: readonly FastifyRouteInspectionRow[];
   readonly coveragePaths: readonly string[];

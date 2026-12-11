@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-core-boundaries-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const rules = {
@@ -16,7 +16,7 @@ const rules = {
   R4: "BOUNDARY-038",
 };
 const featureRoot = "client/src/features/orders";
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -71,7 +71,7 @@ function assertExecutionEvidence(result, ruleId, relativePath, coverage) {
 }
 
 function saveConfig(mutator) {
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   mutator(config);
   fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -101,9 +101,9 @@ try {
 
   // Local tarballs and npm's local cache only: acceptance never contacts a registry.
   run(npm, ["install", "--offline", "--no-audit", "--no-fund", "--no-save", "--no-package-lock", ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(cli), "the consumer must run the installed CLI tarball");
-  const configPath = path.join(consumer, ".repoatlas/config.yaml");
+  const configPath = path.join(consumer, ".monoatlas/config.yaml");
   const initialConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
   assert.equal(initialConfig.applications.client.architecture.extensions["backend-integration"], false);
   assert.equal(initialConfig.applications.client.architecture.features.orders.extensions["backend-integration"], false);
@@ -116,7 +116,7 @@ try {
 
   // Baseline at cdb4eeff92af307c177ee8be18ef5e2299d59348: only domain React
   // produced BOUNDARY-011. Application React, domain fetch, domain storage, and
-  // application fetch had no RepoAtlas boundary diagnostic. All five runs had
+  // application fetch had no MonoAtlas boundary diagnostic. All five runs had
   // errors: []; files had explicit return types to avoid incidental lint findings.
   const baselinePaths = {
     domainReact: `${featureRoot}/domain/audit-react-control.ts`,
@@ -288,6 +288,6 @@ export function maybeRead(url) {
   passed = true;
   console.log("Installed core-boundaries consumer acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) console.log(`Consumer and evidence retained at ${scratch}`);
   else fs.rmSync(scratch, { recursive: true, force: true });
 }

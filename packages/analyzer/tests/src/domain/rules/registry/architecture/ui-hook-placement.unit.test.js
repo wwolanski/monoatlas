@@ -8,7 +8,7 @@ describe("UI hook placement registry entry", () => {
       code: "PLACEMENT-001",
       certainty: "deterministic",
       executors: [{
-        provider: "repoatlas",
+        provider: "monoatlas",
         integration: "custom-eslint-rule",
         rule: "local/ui-hook-placement",
         file: "src/infrastructure/eslint/rules/architecture/ui-hook-placement.js",

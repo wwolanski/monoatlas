@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-apply-change-plan
+ * @scenario-id monoatlas-analyzer-workspace-apply-change-plan
  * @targets package:analyzer
  * @scenario previews without writes or extension execution and preserves inherited YAML on apply
  * @flow Create a bounded repository fixture → invoke the declared analyzer responsibility → inspect its result and evidence.
@@ -18,21 +18,21 @@ import { parse, stringify } from "yaml";
 
 import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
-import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@repoatlas/analyzer";
-import { createSeedDesign, createSeedProject } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
+import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
 function fixture(options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } }, ...options });
   linkWorkspaceNodeModules(root);
   return root;
 }
 function editConfig(root, edit) {
-  const target = path.join(root, ".repoatlas/config.yaml");
+  const target = path.join(root, ".monoatlas/config.yaml");
   const config = parse(fs.readFileSync(target, "utf8"));
   edit(config);
   fs.writeFileSync(target, stringify(config));
@@ -75,22 +75,22 @@ afterEach(() => {
 describe("applying a reviewed repository change plan", () => {
   it("updates an included configuration fragment while preserving the include and rejecting fragment drift", async () => {
     const root = fixture();
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     const applications = config.applications;
     const tooling = config.tooling;
     delete config.applications;
     delete config.tooling;
-    fs.mkdirSync(path.join(root, ".repoatlas/config"));
-    fs.writeFileSync(path.join(root, ".repoatlas/config/applications.yaml"), stringify(applications));
-    fs.writeFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), stringify(tooling));
+    fs.mkdirSync(path.join(root, ".monoatlas/config"));
+    fs.writeFileSync(path.join(root, ".monoatlas/config/applications.yaml"), stringify(applications));
+    fs.writeFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), stringify(tooling));
     fs.writeFileSync(configPath, `${stringify(config)}applications: !include config/applications.yaml\ntooling: !include config/tooling.yaml\n`);
 
     const plan = planFor(root);
     expect(plan.operations.find(({ kind }) => kind === "update-config")?.configurationFiles)
-      .toEqual([expect.objectContaining({ path: ".repoatlas/config/applications.yaml", sourceFingerprint: expect.any(String) })]);
-    const fragmentPath = path.join(root, ".repoatlas/config/applications.yaml");
-    fs.appendFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "\n# preserved fragment note\n");
+      .toEqual([expect.objectContaining({ path: ".monoatlas/config/applications.yaml", sourceFingerprint: expect.any(String) })]);
+    const fragmentPath = path.join(root, ".monoatlas/config/applications.yaml");
+    fs.appendFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), "\n# preserved fragment note\n");
     const stale = await applyRepositoryChangePlan({ root, plan, dryRun: true });
     expect(stale).toMatchObject({ ok: false });
     expect(stale.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
@@ -102,20 +102,20 @@ describe("applying a reviewed repository change plan", () => {
     expect(fs.readFileSync(configPath, "utf8")).toContain("applications: !include config/applications.yaml");
     expect(fs.readFileSync(configPath, "utf8")).toContain("tooling: !include config/tooling.yaml");
     expect(parse(fs.readFileSync(fragmentPath, "utf8")).client.architecture.features).toHaveProperty("billing");
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config/tooling.yaml"), "utf8")).toContain("# preserved fragment note");
   }, 30000);
 
   it("previews without writes or extension execution and preserves inherited YAML on apply", async () => {
     const root = fixture();
-    const config = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
+    const config = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
     const plan = planFor(root);
     const baseline = await analyzeRepository({ root, command: "check" });
     expect(baseline.errors).toEqual([]);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("dry-run must not execute extensions");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("dry-run must not execute extensions");\n');
     const before = snapshot(root);
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run", verification: { status: "not-run" } });
     expect(snapshot(root)).toEqual(before);
-    fs.unlinkSync(path.join(root, ".repoatlas/index.js"));
+    fs.unlinkSync(path.join(root, ".monoatlas/index.js"));
     fs.writeFileSync(path.join(root, "unrelated-dirty.txt"), "unfinished user work\n");
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: true, status: "completed", verification: { status: "passed", errors: [] } });
@@ -133,20 +133,20 @@ describe("applying a reviewed repository change plan", () => {
     expect(deadFileWarnings(result.verification.diagnostics).map(warningTuple).sort((a, b) => a[2].localeCompare(b[2])))
       .toEqual(expectedWarnings.sort((a, b) => a[2].localeCompare(b[2])));
     expect(result.verification.diagnostics.filter((entry) => entry.ruleId !== "DEAD-001")).toEqual([]);
-    const appliedConfig = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8"));
+    const appliedConfig = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
     const expectedConfig = parse(config);
     expectedConfig.applications.client.architecture.features.billing = plan.targetContract.applications.client.architecture.features.billing;
     expect(appliedConfig).toEqual(expectedConfig);
     expect(appliedConfig.applications.client.architecture.features).toHaveProperty("billing");
     expect(fs.readFileSync(path.join(root, "unrelated-dirty.txt"), "utf8")).toBe("unfinished user work\n");
     expect(inspectRepositoryPath({ root, target: "client/src/features/billing/index.ts" })).toMatchObject({ status: "declared", path: "client/src/features/billing/index.ts" });
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
   it("creates the exact projected feature with local overrides and custom paths without editing app, manifests or sibling", async () => {
     const options = { applications: { client: { kind: "react-client", root: "web/source" } }, architecture: { version: 2, layers: { infrastructure: "adapters" } } };
     const root = fixture(options);
-    const target = path.join(root, ".repoatlas/config.yaml");
+    const target = path.join(root, ".monoatlas/config.yaml");
     fs.appendFileSync(target, "\n# Preserve this repository note\n");
     const before = snapshot(root);
     const change = { extensions: { "backend-integration": true, "client-state": true }, presets: { "backend-integration": { preset: "advanced", version: 1 } } };
@@ -198,7 +198,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     if (kind === "modified") plan.operations[0].path = "client/src/shared/forged";
-    if (kind === "version") plan.apiVersion = "repoatlas.change-plan/v0";
+    if (kind === "version") plan.apiVersion = "monoatlas.change-plan/v0";
     if (kind === "configuration") editConfig(root, (config) => { config.tooling.alias = "@new"; });
     if (kind === "collision") {
       fs.mkdirSync(path.join(root, plan.scope.path));
@@ -212,7 +212,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(result.verification.status).toBe("not-run");
     const after = before === null ? null : snapshot(root);
     expect(after).toEqual(before);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes"))).toBe(false);
   }, 30000);
 
   it("rejects an API migration after source fingerprints drift, before writing", async () => {
@@ -237,7 +237,7 @@ describe("applying a reviewed repository change plan", () => {
     });
     expect(snapshot(root)).toEqual(beforeApply);
     expect(fs.existsSync(path.join(root, "client/src/features/orders/infrastructure/api/read/orders.ts"))).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
   }, 30000);
 
   it("refuses a freshly recomputed identifier for forged operations", async () => {
@@ -289,15 +289,15 @@ describe("applying a reviewed repository change plan", () => {
     spy.mockRestore();
     expect(result).toMatchObject({ ok: false, status: "rolled-back" });
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
-    expect(fs.readdirSync(path.join(root, ".repoatlas/changes"))).toEqual([]);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
+    expect(fs.readdirSync(path.join(root, ".monoatlas/changes"))).toEqual([]);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
   }, 30000);
 
   it("reports verification failure and can explicitly recover unchanged outputs including YAML", async () => {
     const root = fixture();
-    const baseline = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification extension failed");\n');
+    const baseline = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification extension failed");\n');
     const plan = planFor(root, { extensions: { "backend-integration": true } });
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "verification-failed", verification: { status: "failed" } });
     const before = snapshot(root);
@@ -305,25 +305,25 @@ describe("applying a reviewed repository change plan", () => {
     expect(snapshot(root)).toEqual(before);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "rolled-back" });
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(baseline);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(baseline);
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "no-pending-change" });
   }, 30000);
 
   it("retries verification after failure and blocks other plans while it is incomplete", async () => {
     const root = fixture();
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
     const plan = planFor(root);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
     const other = planFor(root, { feature: "returns" });
     expect(await applyRepositoryChangePlan({ root, plan: other })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "change-in-progress" })] });
-    fs.unlinkSync(path.join(root, ".repoatlas/index.js"));
+    fs.unlinkSync(path.join(root, ".monoatlas/index.js"));
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: true, status: "completed", alreadyApplied: true });
   }, 30000);
 
   it("serializes apply and recovery across processes through asynchronous verification", async () => {
     const root = fixture();
     const plan = planFor(root);
-    const marker = path.join(os.tmpdir(), `repoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
+    const marker = path.join(os.tmpdir(), `monoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
     const entry = fileURLToPath(new URL("../../../src/composition/change-execution.js", import.meta.url));
     const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], unknown: [{ code: 'fixture-unknown', message: 'Unresolved fixture fact' }], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
     // Keep stdin available for the verification signal; plan JSON may exceed argv limits.
@@ -363,7 +363,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(JSON.parse(stdout)).toMatchObject({ status: "completed", verification: { unknown: [
       { code: "fixture-unknown", message: "Unresolved fixture fact" },
     ] } });
-    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/.change-execution.lock"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
   }, 30000);
 
@@ -374,12 +374,12 @@ describe("applying a reviewed repository change plan", () => {
     expect(await applyRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "dry-run" });
     expect(recoverRepositoryChangePlan({ root, plan, dryRun: true })).toMatchObject({ ok: true, status: "no-pending-change" });
     expect(snapshot(root)).toEqual(before);
-    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/.change-execution.lock"))).toBe(false);
   });
 
   it("preserves later source and configuration edits during recovery", async () => {
     const root = fixture();
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
     const plan = planFor(root, { extensions: { "backend-integration": true } });
     await applyRepositoryChangePlan({ root, plan });
     const userFile = path.join(root, plan.scope.path, "index.ts");
@@ -391,12 +391,12 @@ describe("applying a reviewed repository change plan", () => {
     expect(snapshot(root)).toEqual(before);
     const recovered = recoverRepositoryChangePlan({ root, plan });
     expect(recovered).toMatchObject({ ok: false, status: "recovery-required" });
-    expect(recovered.issues.map((entry) => entry.path)).toContain(".repoatlas/config.yaml");
+    expect(recovered.issues.map((entry) => entry.path)).toContain(".monoatlas/config.yaml");
     const expectedTree = plan.scope.path.split("/").reduce((entries, name) => entries.find(([entry]) => entry === name)[1], before);
     expect(snapshot(path.join(root, plan.scope.path))).toEqual(expectedTree);
     expect(fs.readFileSync(userFile, "utf8")).toBe("// later user work\n");
     expect(fs.readFileSync(path.join(root, plan.scope.path, "notes.txt"), "utf8")).toBe("later notes\n");
-    expect(parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).tooling.alias).toBe("@later");
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).tooling.alias).toBe("@later");
   }, 30000);
 
   it("recovers a real process interrupted after publishing a file", async () => {
@@ -434,30 +434,30 @@ describe("applying a reviewed repository change plan", () => {
     expect(statuses).toContain("rolled-back");
     expect(statuses.every((status) => ["rolled-back", "no-pending-change", "rejected"].includes(status))).toBe(true);
     expect(fs.existsSync(path.join(root, plan.scope.path))).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
-    expect(fs.existsSync(path.join(root, ".repoatlas/.change-execution.lock"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/.change-execution.lock"))).toBe(false);
   }, 30000);
 
   it("protects later configuration choices after applying explicit feature declarations", async () => {
     const root = fixture();
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
     const plan = planFor(root);
     expect(plan.operations.some((step) => step.kind === "update-config")).toBe(true);
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
     editConfig(root, (config) => { config.applications.client.architecture.features.billing.extensions["backend-integration"] = true; });
-    const authoredConfig = fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8");
-    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".repoatlas/config.yaml" })] });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
+    const authoredConfig = fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8");
+    expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, status: "recovery-required", issues: [expect.objectContaining({ code: "recovery-conflict", path: ".monoatlas/config.yaml" })] });
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
     expect(await applyRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "interrupted-change" })] });
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).toBe(authoredConfig);
   }, 30000);
 
   it.each(["apply", "apply-failure", "recover"])("recognizes a completed receipt after interruption during finalization via %s", async (operation) => {
     const root = fixture();
     const plan = planFor(root);
     await interruptedProcess(root, plan, "apply", `const original = fs.unlinkSync; fs.unlinkSync = (target) => { if (target.endsWith('/changes/active.json')) process.exit(71); return original(target); }`);
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(true);
-    if (operation === "apply-failure") fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("new unrelated failure");\n');
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(true);
+    if (operation === "apply-failure") fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("new unrelated failure");\n');
     const applyFailure = operation === "apply-failure"
       ? await applyRepositoryChangePlan({ root, plan })
       : null;
@@ -468,16 +468,16 @@ describe("applying a reviewed repository change plan", () => {
       ? await applyRepositoryChangePlan({ root, plan })
       : recoverRepositoryChangePlan({ root, plan });
     expect(completion).toMatchObject({ ok: true, status: operation === "apply" ? "completed" : "already-completed" });
-    expect(fs.existsSync(path.join(root, ".repoatlas/changes/active.json"))).toBe(false);
+    expect(fs.existsSync(path.join(root, ".monoatlas/changes/active.json"))).toBe(false);
     expect(fs.existsSync(path.join(root, plan.scope.path, "index.ts"))).toBe(true);
   }, 30000);
 
   it("continues recovery after interruption immediately after restoring YAML", async () => {
     const root = fixture();
-    const configFile = path.join(root, ".repoatlas/config.yaml");
+    const configFile = path.join(root, ".monoatlas/config.yaml");
     const baseline = fs.readFileSync(configFile, "utf8");
     fs.chmodSync(configFile, 0o640);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification failed");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification failed");\n');
     const plan = planFor(root, { extensions: { "backend-integration": true } });
     expect((await applyRepositoryChangePlan({ root, plan })).status).toBe("verification-failed");
     expect(fs.statSync(configFile).mode & 0o777).toBe(0o640);
@@ -492,7 +492,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     expect((await applyRepositoryChangePlan({ root, plan })).ok).toBe(true);
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), `import fs from 'node:fs'; fs.appendFileSync(new URL('../client/src/features/billing/index.ts', import.meta.url), '// later edit during check\\n'); export default { name: 'mutating-extension' };\n`);
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), `import fs from 'node:fs'; fs.appendFileSync(new URL('../client/src/features/billing/index.ts', import.meta.url), '// later edit during check\\n'); export default { name: 'mutating-extension' };\n`);
     const result = await applyRepositoryChangePlan({ root, plan });
     expect(result).toMatchObject({ ok: false, status: "verification-failed" });
     expect(result.issues).toContainEqual(expect.objectContaining({ code: "applied-state-changed" }));
@@ -502,7 +502,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     await interruptedProcess(root, plan, "apply", `const original = fs.linkSync; fs.linkSync = (from, to) => { original(from, to); if (to.endsWith('/billing/index.ts')) process.exit(71); }`);
-    const journalFile = path.join(root, ".repoatlas/changes/active.json");
+    const journalFile = path.join(root, ".monoatlas/changes/active.json");
     const source = fs.readFileSync(journalFile, "utf8");
     const journal = JSON.parse(source);
     const stage = journal.steps.find((step) => step.kind === "create-file" && step.state === "intent").stage;
@@ -515,7 +515,7 @@ describe("applying a reviewed repository change plan", () => {
     expect(recoverRepositoryChangePlan({ root, plan })).toMatchObject({ ok: false, issues: [expect.objectContaining({ code: "recovery-failed" })] });
     const other = fixture();
     const next = planFor(other);
-    fs.symlinkSync(path.join(root, ".repoatlas/changes"), path.join(other, ".repoatlas/changes"), "dir");
+    fs.symlinkSync(path.join(root, ".monoatlas/changes"), path.join(other, ".monoatlas/changes"), "dir");
     expect(await applyRepositoryChangePlan({ root: other, plan: next })).toMatchObject({ ok: false, status: "rejected" });
     expect(fs.existsSync(path.join(other, next.scope.path))).toBe(false);
   }, 30000);

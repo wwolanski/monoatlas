@@ -2,7 +2,7 @@
  * @scenario-id web-app
  * @targets application:web
  * @scenario edits application identity and root, derives paths, and exports only authored application data
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect edits application identity and root, derives paths, and exports only authored application data
  */
 
@@ -10,8 +10,8 @@ import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { createReferenceArchitecture } from "@repoatlas/analyzer/architecture";
-import { lintMessageRegistry } from "@repoatlas/analyzer/registry";
+import { createReferenceArchitecture } from "@monoatlas/analyzer/architecture";
+import { lintMessageRegistry } from "@monoatlas/analyzer/registry";
 
 import { createActiveClientSeedDesign, ownerArchitectureEntries, projectActiveClientSeedArchitecture, readRepositoryDesign, setSwitchState } from "./helpers.js";
 
@@ -241,7 +241,7 @@ test.describe("repository structure explorer", () => {
     await chooseRadixOption(page, "Shared UI state implementation", "React reducer + context");
     await configuration.getByRole("button", { name: "About Shared UI state implementation", exact: true }).click();
     const learningDialog = page.getByRole("dialog", { name: "Shared UI state implementation" });
-    await expect(learningDialog).toContainText("Separate hooks is a RepoAtlas integration convention, not a React requirement.");
+    await expect(learningDialog).toContainText("Separate hooks is a MonoAtlas integration convention, not a React requirement.");
     await page.keyboard.press("Escape");
     await page.getByRole("combobox", { name: "UI state binding" }).click();
     await expect(page.getByRole("radio", { name: "Direct consumption", exact: true })).toBeDisabled();
@@ -681,14 +681,14 @@ test.describe("repository structure explorer", () => {
 
     await page.getByRole("button", { name: /Preview seed/ }).click();
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
-    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "repoatlas.repository-design/v2"');
+    await expect(dialog.getByTestId("seed-command-preview")).toContainText('"apiVersion": "monoatlas.repository-design/v2"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"backend-integration": {');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"preset": "simple"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"api-operations": "read-write"');
     await expect(dialog.getByTestId("seed-command-preview")).toContainText('"orders"');
     await dialog.getByText("Run from the terminal", { exact: true }).click();
     const commandText = await dialog.getByTestId("seed-command-preview").innerText();
-    expect(commandText).toContain("repoatlas seed --design - --dry-run");
+    expect(commandText).toContain("matlas seed --design - --dry-run");
     expect(commandText.match(/"api-operations": "read-write"/g)).toHaveLength(1);
     await dialog.getByRole("button", { name: "Close seed preview" }).click();
 
@@ -977,7 +977,7 @@ test.describe("repository structure explorer", () => {
     await page.getByRole("button", { name: "Preview seed" }).click();
     const seedDialog = page.getByRole("dialog", { name: "Start with this structure" });
     await expect(seedDialog).toBeVisible();
-    await expect(seedDialog).toContainText('"apiVersion": "repoatlas.repository-design/v2"');
+    await expect(seedDialog).toContainText('"apiVersion": "monoatlas.repository-design/v2"');
     await expect(seedDialog).toContainText('"billing"');
     await expect(seedDialog).toContainText('"backend-integration": true');
     await expect(seedDialog).toContainText('"api-contracts": "dto"');
@@ -1049,14 +1049,14 @@ test.describe("repository structure explorer", () => {
     const dialog = page.getByRole("dialog", { name: "Start with this structure" });
     await dialog.getByText("Run from the terminal", { exact: true }).click();
     const command = await dialog.getByTestId("seed-command-preview").innerText();
-    expect(command).toContain("repoatlas seed --design - --dry-run");
+    expect(command).toContain("matlas seed --design - --dry-run");
     await expect(dialog).toContainText("client/src/features/orders");
     await expect(dialog).toContainText("client/src/features/billing");
     await expect(dialog.getByRole("radio", { name: "client/src/features/orders/infrastructure/storage/storage.ts", exact: true })).toHaveCount(0);
     await expect(dialog).toContainText("_reserve-stock.example.ts");
     await dialog.getByLabel("Files in workspace").selectOption("@root");
-    await dialog.getByLabel("Filter generated files", { exact: true }).fill(".repoatlas/config.yaml");
-    await expect(dialog.getByRole("radio", { name: ".repoatlas/config.yaml", exact: true })).toBeChecked();
+    await dialog.getByLabel("Filter generated files", { exact: true }).fill(".monoatlas/config.yaml");
+    await expect(dialog.getByRole("radio", { name: ".monoatlas/config.yaml", exact: true })).toBeChecked();
     await expect(dialog.getByTestId("seed-content-preview")).toContainText('"catalogVersion"');
 
     const downloadPromise = page.waitForEvent("download");
@@ -1146,10 +1146,10 @@ test.describe("repository structure explorer", () => {
     await dialog.getByText("After generating the seed", { exact: true }).click();
     await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm install");
     await expect(dialog).toContainText("npx playwright install chromium");
-    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run dev --workspace @repoatlas/client");
+    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run dev --workspace @monoatlas/client");
     await expect(dialog).toContainText("npm test");
     await expect(dialog).toContainText("npm run build");
-    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run check --workspace @repoatlas/client");
+    await expect(dialog.getByRole("list", { name: "Next project commands" })).toContainText("npm run check --workspace @monoatlas/client");
     await expect(dialog.getByRole("button", { name: "Open in Operations" })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
@@ -1164,7 +1164,7 @@ test.describe("repository structure explorer", () => {
     const command = await dialog.getByTestId("seed-command-preview").innerText();
     const commandDesign = command.split("\n").slice(1, -1).join("\n");
     expect(JSON.parse(commandDesign)).toEqual(document);
-    expect(design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(Object.keys(design.architecture.features)).toEqual(["orders"]);
     expect(design.architecture.blueprint).toBe("feature-layered");
 
@@ -1190,7 +1190,7 @@ test.describe("repository structure explorer", () => {
     const download = await downloadPromise;
     const { config: repositoryConfig } = readRepositoryDesign(await readFile(await download.path(), "utf8"));
     const design = createActiveClientSeedDesign(repositoryConfig);
-    expect(design.apiVersion).toBe("repoatlas.seed-design/v2");
+    expect(design.apiVersion).toBe("monoatlas.seed-design/v2");
     expect(design.architecture.features.orders.decisions["server-cache-library"]).toBe("tanstack-query");
     expect(design.architecture.extensions["client-state"]).not.toBe(true);
     expect(design.selection.examples).toEqual([]);

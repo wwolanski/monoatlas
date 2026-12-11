@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-tests-test-module-boundary
+ * @scenario-id monoatlas-analyzer-eslint-rules-tests-test-module-boundary
  * @targets package:analyzer
  * @scenario test module boundary
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -21,7 +21,7 @@ const projectRoot = fixturePath("eslint-rules", "reference-policies");
 const fixture = (...parts) =>
   fixturePath("eslint-rules", "reference-policies", ...parts);
 const settings = {
-  repoatlas: {
+  monoatlas: {
     root: projectRoot,
     alias: "@",
     paths: {

@@ -4,7 +4,7 @@ import {
   buildReferenceTree,
   filterReferenceTree,
 } from "@web/features/architecture-explorer/ui/model/reference-tree.js";
-import { createReferenceArchitecture, type ArchitectureReferenceNode, type ReferenceArchitecture } from "@repoatlas/analyzer/architecture";
+import { createReferenceArchitecture, type ArchitectureReferenceNode, type ReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 const nodes: ArchitectureReferenceNode[] = [
   {

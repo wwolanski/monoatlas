@@ -12,7 +12,7 @@ export default {
         "tests/integration/**/*.integration.test.js"
       ]
     },
-    ".repoatlas": {
+    ".monoatlas": {
       "entry": [
         "index.js"
       ],

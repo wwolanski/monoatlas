@@ -7,12 +7,12 @@ describe("TYPE-002 runtimeConstruct", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(runtimeConstruct, {
       code: "TYPE-002",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: "local/type-files-only",
           file: "src/infrastructure/eslint/rules/types/type-files-only.js",

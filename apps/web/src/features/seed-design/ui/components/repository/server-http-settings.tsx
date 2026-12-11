@@ -1,5 +1,5 @@
+import { getHttpRuntimeOptionsDefinition, previewHttpRuntimeOptions, previewRepositoryHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
 import { Checkbox, Switch } from "@radix-ui/themes";
-import { getHttpRuntimeOptionsDefinition, previewHttpRuntimeOptions, previewRepositoryHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
 import { useState } from "react";
 
 import { PathCode } from "@web/shared/ui/components/fields.js";
@@ -10,7 +10,7 @@ import { exportPattern, fieldText, workspaceFile } from "@web/features/seed-desi
 import type { RuntimeSettings } from "@web/features/seed-design/ui/components/repository/server-runtime-options.types.js";
 import styles from "@web/features/seed-design/ui/components/repository/server-runtime.module.css";
 
-import type { FastifyArchitectureConfig, FastifyRuntimeOptions, HttpRuntimeOptionId } from "@repoatlas/analyzer/architecture";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, HttpRuntimeOptionId } from "@monoatlas/analyzer/architecture";
 import type { ReactElement, ReactNode } from "react";
 
 type Http = FastifyArchitectureConfig;

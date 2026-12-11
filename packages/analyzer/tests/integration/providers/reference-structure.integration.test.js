@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-providers-reference-structure
+ * @scenario-id monoatlas-analyzer-providers-reference-structure
  * @targets package:analyzer
  * @scenario reports a missing base bootstrap independently of starter preferences
  * @flow Create bounded repository fixtures → run the provider adapter → inspect facts, results, and evidence.
@@ -21,7 +21,7 @@ const architecture = {
 };
 
 function createRoot({ features = ["orders"], entrypoint = "index.ts" } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-structure-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-structure-"));
   roots.push(root);
   fs.mkdirSync(path.join(root, "src/app"), { recursive: true });
   fs.writeFileSync(path.join(root, "src/app/main.ts"), 'import "../shared/ui/styles/globals.css";\n');
@@ -204,7 +204,7 @@ describe("atomic reference structure providers", () => {
   });
 
   it("reports a missing nested source root even when its parent directory is absent", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-nested-source-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-nested-source-"));
     roots.push(root);
 
     const diagnostics = checkReferenceStructure({
@@ -531,7 +531,7 @@ describe("atomic reference structure providers", () => {
 
   it("reports symlinks without following them, unless their paths are ignored", () => {
     const root = createRoot();
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-reference-outside-"));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-reference-outside-"));
     roots.push(outside);
     fs.writeFileSync(path.join(outside, "hooks.ts"), "export {};\n");
     fs.mkdirSync(path.join(root, "src/features/orders/domain"), { recursive: true });

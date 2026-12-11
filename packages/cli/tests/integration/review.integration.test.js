@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-cli-analysis-comparison
+ * @scenario-id monoatlas-cli-analysis-comparison
  * @targets package:cli
  * @scenario Review the observed effects of a change using two saved analysis reports.
  * @flow Read two reports from a temporary repository → compare findings and rule controls → render text or JSON.
@@ -16,15 +16,15 @@ import { runReviewCommand } from "#cli/commands/review.js";
 const roots = [];
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-review-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-review-cli-"));
   roots.push(root);
   const report = (fingerprint, diagnostics = [], controls = []) => ({
-    apiVersion: "repoatlas.analysis/v2",
+    apiVersion: "monoatlas.analysis/v2",
     status: "complete",
     diagnostics,
     errors: [],
     configuration: { fingerprint },
-    policy: { apiVersion: "repoatlas.analysis-policy/v1", status: "observed", controls },
+    policy: { apiVersion: "monoatlas.analysis-policy/v1", status: "observed", controls },
   });
   fs.writeFileSync(path.join(root, "before.json"), JSON.stringify(report("before", [], [
     { ruleId: "IMPORT-001", scope: { kind: "repository", id: "repository" }, enabled: true, severity: "error", exceptions: ["src/legacy/**"] },
@@ -51,7 +51,7 @@ describe("CLI analysis review", () => {
     const parsed = JSON.parse(output);
 
     expect(result.ok).toBe(true);
-    expect(parsed.apiVersion).toBe("repoatlas.analysis-comparison/v1");
+    expect(parsed.apiVersion).toBe("monoatlas.analysis-comparison/v1");
     expect(parsed.findings.introduced).toContainEqual(expect.objectContaining({ ruleId: "IMPORT-001" }));
   });
 
@@ -59,7 +59,7 @@ describe("CLI analysis review", () => {
     const root = fixture();
     const { output } = run(root, ["before.json", "after.json"]);
 
-    expect(output).toContain("RepoAtlas change review");
+    expect(output).toContain("MonoAtlas change review");
     expect(output).toContain("introduced");
     expect(output).toContain("src/catalog.js");
     expect(output).toContain("IMPORT-001");
@@ -80,7 +80,7 @@ describe("CLI analysis review", () => {
   });
 
   it("reports unreadable and malformed report files as structured errors", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-review-cli-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-review-cli-"));
     roots.push(root);
     const missing = run(root, ["missing.json", "after.json"], "json");
     expect(missing.result.ok).toBe(false);
@@ -94,6 +94,6 @@ describe("CLI analysis review", () => {
 
   it("rejects anything other than two report paths", () => {
     const root = fixture();
-    expect(() => run(root, ["before.json"])).toThrow("Usage: repoatlas review");
+    expect(() => run(root, ["before.json"])).toThrow("Usage: matlas review");
   });
 });

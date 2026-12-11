@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-selector-atomic-controls
+ * @scenario-id monoatlas-analyzer-config-selector-atomic-controls
  * @targets package:analyzer
  * @scenario reports distinct IDs for runtime imports, external effects and input mutation
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -18,7 +18,7 @@ import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js"
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-selector-controls-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-selector-controls-"));
 const directory = "src/features/orders/ui/state/selectors";
 const allFile = `${directory}/all.js`;
 const mixedFile = `${directory}/mixed.js`;

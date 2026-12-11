@@ -2,7 +2,7 @@
  * @scenario-id web-policy-projection
  * @targets application:web
  * @scenario keeps the local-state function-role condition under both policies with unchanged folders and STATE-011
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect keeps the local-state function-role condition under both policies with unchanged folders and STATE-011
  */
 

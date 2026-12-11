@@ -24,7 +24,7 @@ export function checkCodeGraphSourceIndex(readGitignore, { root, rules, selected
         diagnostics.push(createDiagnostic({
           ruleId,
           capability: definition.capability,
-          provider: { id: "repoatlas", rule: definition.executors[0].rule, version: "1" },
+          provider: { id: "monoatlas", rule: definition.executors[0].rule, version: "1" },
           severity: control.severity ?? definition.defaultSeverity,
           certainty: definition.certainty,
           location: { file: CODEGRAPH_GITIGNORE_PATH, line: 1, column: 1 },

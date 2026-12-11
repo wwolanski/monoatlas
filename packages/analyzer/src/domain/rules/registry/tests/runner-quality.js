@@ -11,7 +11,7 @@ const make = (code, summary, reason, fix, capability, executor) => defineMessage
   fix,
   capability,
   certainty: "static-approximation",
-  provider: "repoatlas",
+  provider: "monoatlas",
   tags: ["tests", "quality", "async"],
   defaultSeverity: "error",
   configuration: {
@@ -22,7 +22,7 @@ const make = (code, summary, reason, fix, capability, executor) => defineMessage
     optionsSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   executors: [{
-    provider: "repoatlas",
+    provider: "monoatlas",
     integration: "native",
     rule: executor,
     file: "src/infrastructure/repository/testing-quality.js",

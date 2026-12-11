@@ -2,7 +2,7 @@
  * @scenario-id web-explorer-toolbar
  * @targets application:web
  * @scenario shows policy projection help in an information tooltip
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect shows policy projection help in an information tooltip
  */
 

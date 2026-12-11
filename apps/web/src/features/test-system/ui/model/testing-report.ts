@@ -270,20 +270,20 @@ function uniqueSuiteKeys(rows: TestingSuiteReport[]): TestingSuiteReport[] {
   });
 }
 
-/** Accept only RepoAtlas projections. A runner's raw JSON is not normalized evidence. */
+/** Accept only MonoAtlas projections. A runner's raw JSON is not normalized evidence. */
 export function normalizeTestingReport(value: unknown): TestingReportView {
   const report = record(value);
-  const operationReport = report.apiVersion === "repoatlas.test-operation/v1";
+  const operationReport = report.apiVersion === "monoatlas.test-operation/v1";
   const nestedResult = record(report.result);
   const payload = operationReport && Object.keys(nestedResult).length ? nestedResult : report;
   const system = record(payload.system);
   const staticReport = record(payload.static);
-  const inspection = payload.apiVersion === "repoatlas.testing-inspection/v1";
-  const gate = payload.apiVersion === "repoatlas.test-gate/v1";
-  const discovery = payload.apiVersion === "repoatlas.test-discovery/v1";
-  const imported = payload.apiVersion === "repoatlas.test-import/v1";
+  const inspection = payload.apiVersion === "monoatlas.testing-inspection/v1";
+  const gate = payload.apiVersion === "monoatlas.test-gate/v1";
+  const discovery = payload.apiVersion === "monoatlas.test-discovery/v1";
+  const imported = payload.apiVersion === "monoatlas.test-import/v1";
   if (!inspection && !gate && !discovery && !imported && !operationReport) {
-    throw new TypeError("Choose a RepoAtlas testing inspection, discovery, import, operation or gate report JSON file.");
+    throw new TypeError("Choose a MonoAtlas testing inspection, discovery, import, operation or gate report JSON file.");
   }
 
   const reportFreshness = payload.freshness;

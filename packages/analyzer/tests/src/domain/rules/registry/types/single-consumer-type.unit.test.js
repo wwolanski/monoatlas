@@ -7,12 +7,12 @@ describe("TYPE-004 singleConsumerType", () => {
   it("keeps the stable registry identity and executor contract", () => {
     expectRegistryRule(singleConsumerType, {
       code: "TYPE-004",
-      provider: "repoatlas",
+      provider: "monoatlas",
       certainty: "deterministic",
       defaultSeverity: "error",
       executors: [
         {
-          provider: "repoatlas",
+          provider: "monoatlas",
           integration: "repository-check",
           rule: "type-locality",
           file: "src/infrastructure/repository/type-locality.mjs",

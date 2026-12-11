@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-xstate-xstate
+ * @scenario-id monoatlas-analyzer-eslint-rules-xstate-xstate
  * @targets package:analyzer
  * @scenario requires initial on every compound node, accepts parallel regions and object initial targets
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -19,8 +19,8 @@ function lint(code, rule) {
   return new Linter().verify(code, [{
     files: ["**/*.ts"],
     languageOptions: { parser: tseslint.parser, ecmaVersion: "latest", sourceType: "module" },
-    plugins: { "repoatlas-xstate": { rules: xstateRules } },
-    rules: { [`repoatlas-xstate/${rule}`]: "error" },
+    plugins: { "monoatlas-xstate": { rules: xstateRules } },
+    rules: { [`monoatlas-xstate/${rule}`]: "error" },
   }], { filename: "machine.ts" });
 }
 const machine = (source) => `import { createMachine } from "xstate"; createMachine(${source});`;

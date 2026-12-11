@@ -5,7 +5,7 @@ import {
   createReferenceArchitecture,
   getNodeInspection,
   resolveArchitecturePath,
-} from "@repoatlas/analyzer/architecture";
+} from "@monoatlas/analyzer/architecture";
 
 const reactRules = Object.values(lintMessageRegistry.react).map(({ code }) => code);
 

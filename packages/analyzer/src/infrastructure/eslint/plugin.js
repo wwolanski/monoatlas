@@ -10,7 +10,7 @@ import typeFilesOnly from "#src/infrastructure/eslint/rules/types/type-files-onl
 
 const eslintPlugin = {
   meta: {
-    name: "repoatlas",
+    name: "monoatlas",
     version: "2.0.0",
   },
   configs: {},
@@ -31,16 +31,16 @@ const eslintPlugin = {
 Object.assign(eslintPlugin.configs, {
   "flat/recommended": [
     {
-      plugins: { repoatlas: eslintPlugin },
+      plugins: { monoatlas: eslintPlugin },
       rules: {
-        "repoatlas/no-internal-reexports": "error",
-        "repoatlas/no-pass-through-public-api": "error",
-        "repoatlas/no-public-api-export-alias": "error",
-        "repoatlas/no-public-api-wildcard-export": "error",
-        "repoatlas/no-types-types-file": "error",
-        "repoatlas/relative-import-extension": "error",
-        "repoatlas/type-file-requires-export": "error",
-        "repoatlas/type-files-only": "error",
+        "monoatlas/no-internal-reexports": "error",
+        "monoatlas/no-pass-through-public-api": "error",
+        "monoatlas/no-public-api-export-alias": "error",
+        "monoatlas/no-public-api-wildcard-export": "error",
+        "monoatlas/no-types-types-file": "error",
+        "monoatlas/relative-import-extension": "error",
+        "monoatlas/type-file-requires-export": "error",
+        "monoatlas/type-files-only": "error",
       },
     },
   ],

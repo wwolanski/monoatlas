@@ -1,6 +1,6 @@
+import { getArchitectureOptions } from "@monoatlas/analyzer/architecture";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Switch } from "@radix-ui/themes";
-import { getArchitectureOptions } from "@repoatlas/analyzer/architecture";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";

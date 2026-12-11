@@ -60,7 +60,7 @@ describe("structured lint runner", () => {
     expect(result.execution[0]).toMatchObject({ executor: { rule: "eslint" }, status: "failed" });
   });
   it.each(["--config", "-cother.js", "--format=json", "-fjson", "--output-file=result.json", "--max-warnings=3", "--quiet"])("rejects conflicting option %s", (argument) => {
-    expect(() => run([], { eslintArgs: [argument] })).toThrow(/RepoAtlas owns/);
+    expect(() => run([], { eslintArgs: [argument] })).toThrow(/MonoAtlas owns/);
   });
   it.each([
     { status: 2, stdout: "", stderr: "Broken config" },

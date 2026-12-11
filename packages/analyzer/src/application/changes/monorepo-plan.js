@@ -13,7 +13,7 @@ export function assertChangeFields(change, fields, required = fields) {
 
 export function assertRepositoryPath(value) {
   if (typeof value !== "string" || !value.split("/").every((part, index, parts) =>
-    (/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part) || index === 0 && part === ".repoatlas" ||
+    (/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part) || index === 0 && part === ".monoatlas" ||
       index === parts.length - 1 && [".env.example", ".node-version", ".gitkeep"].includes(part)) &&
       !["node_modules", "dist", "coverage"].includes(part))) throw new TypeError("Use a normalized repository-relative path without traversal or unsupported hidden files.");
 }
@@ -21,7 +21,7 @@ export function assertRepositoryPath(value) {
 /** One observation/write vocabulary shared by bounded changes. No writes occur here. */
 export function createMonorepoPlanContext({ root }, adapter) {
   const repositoryRoot = adapter.resolveRepositoryRoot(root);
-  if (adapter.observeChangePath(repositoryRoot, ".repoatlas/config.yaml").kind !== "file") throw new TypeError("Planning requires a regular .repoatlas/config.yaml.");
+  if (adapter.observeChangePath(repositoryRoot, ".monoatlas/config.yaml").kind !== "file") throw new TypeError("Planning requires a regular .monoatlas/config.yaml.");
   const configuration = adapter.loadConfigurationFiles(repositoryRoot);
   const parsed = configuration.parsed;
   const config = resolveRepositoryConfig(parsed, repositoryRoot);
@@ -119,14 +119,14 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
     }
   }
   try { resolveRepositoryConfig(target, root); }
-  catch (error) { context.block("target-contract-invalid", ".repoatlas/config.yaml", error.message); }
+  catch (error) { context.block("target-contract-invalid", ".monoatlas/config.yaml", error.message); }
   const targetContract = canonicalOrigin ? authorRepositoryConfiguration(target) : target;
   const review = canonicalOrigin && architectureReview ? authoredApplicationReview(architectureReview, scope.application) : architectureReview;
   const configurationPaths = canonicalOrigin
     ? configurationChanges(configuration.authored, targetContract)
     : configurationChanges(parsed, target);
   if (configurationPaths.length) {
-    const operation = { kind: "update-config", path: ".repoatlas/config.yaml",
+    const operation = { kind: "update-config", path: ".monoatlas/config.yaml",
       automatic: configurationAutomatic, reason: { code: "monorepo-contract" } };
     if (patchConfigurationFiles) operation.configurationFiles = adapter.patchConfigurationFiles(configuration, target).map(({ path, expected }) => ({
       path,
@@ -152,8 +152,8 @@ export function finishMonorepoPlan(context, { change, scope, summary = {}, impac
   const preconditions = [...observed.values()].sort((a, b) => a.path.localeCompare(b.path));
   const digest = (value) => adapter.contentFingerprint(canonicalJson(value));
   const body = {
-    apiVersion: "repoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract,
-    monorepoChange: { ...summary, apiVersion: "repoatlas.monorepo-change/v1", kind: change.kind, configurationPaths,
+    apiVersion: "monoatlas.change-plan/v3", root, executable: false, change: structuredClone(change), scope, targetContract,
+    monorepoChange: { ...summary, apiVersion: "monoatlas.monorepo-change/v1", kind: change.kind, configurationPaths,
       consumers, verification: { commands: [...new Set([...(observation.verification?.commands ?? []), ...(verification.commands ?? [])])] } },
     status: blockers.length ? "blocked" : operations.some((operation) => operation.automatic !== true) ? "manual"
       : tasks.length ? operations.length ? "requires-work" : "manual" : "reviewable",

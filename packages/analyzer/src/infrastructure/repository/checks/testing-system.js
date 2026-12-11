@@ -51,7 +51,7 @@ function testingPathRecords(ruleId, owner, checks, controls, inventoryKnown) {
   }
   if (!pathsByStatus.size) pathsByStatus.set(control.enabled ? "not-applicable" : "disabled", []);
   return [...pathsByStatus].map(([status, paths]) => ({
-    executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+    executor: { provider: "monoatlas", integration: "native", rule: "testing-system" },
     ruleId, owner, status,
     scope: { kind: "paths", paths, exceptions: status === "excepted" ? paths : [],
       coverage: inventoryKnown && ["completed", "not-applicable"].includes(status) ? "observed" : "unknown",
@@ -466,7 +466,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
         : !applicable ? "not-applicable"
         : scopedFiles.length > 0 && exceptionPaths.length === scopedFiles.length ? "excepted"
           : hasUnknown ? "unknown" : "completed";
-      records.push({ executor: { provider: "repoatlas", integration: "native", rule: "testing-system" }, ruleId,
+      records.push({ executor: { provider: "monoatlas", integration: "native", rule: "testing-system" }, ruleId,
         owner: owner.owner, status,
         scope: { kind: "paths", paths: scopedFiles, exceptions: exceptionPaths,
           coverage: control.enabled ? coverage : "unknown",
@@ -486,7 +486,7 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
       const hasUnknown = unknown.some((item) => item.ruleIds?.includes(ruleId) && item.path === file.path);
       const count = diagnostics.filter((entry) => entry.ruleId === ruleId && entry.location?.file === file.path).length;
       const executorRule = qualityExecutorRule(ruleId, runner);
-      records.push({ executor: { provider: "repoatlas", integration: "native", rule: executorRule }, ruleId,
+      records.push({ executor: { provider: "monoatlas", integration: "native", rule: executorRule }, ruleId,
         owner: file.owner, status: !control.enabled ? "disabled" : excepted ? "excepted" : hasUnknown ? "unknown" : "completed",
         scope: { kind: "paths", paths: [file.path], exceptions: excepted ? [file.path] : [], coverage: "unknown",
           description: `${count} finding(s) emitted; bounded runner AST recognition does not prove all wrapper semantics.` } });

@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-import-boundary-policies
+ * @scenario-id monoatlas-analyzer-config-import-boundary-policies
  * @targets package:analyzer
  * @scenario validates the canonical catalog and rejects malformed policy data
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.
@@ -24,7 +24,7 @@ import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-
 
 import { createConfig } from "../../support/create-config.js";
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-import-boundaries-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-import-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 const source = "client/src";
@@ -202,7 +202,7 @@ describe("structural import policy catalog", () => {
     const productionToTests = policies.find((policy) => policy.disallow.to.file?.categories === "test-only");
     expect(productionToTests).toMatchObject({ message: messages.productionToTests.message });
     expect(productionToTests).not.toHaveProperty("from");
-    expect(policies.some((policy) => policy.repoatlasRuleId === "BOUNDARY-021")).toBe(true);
+    expect(policies.some((policy) => policy.monoatlasRuleId === "BOUNDARY-021")).toBe(true);
   });
 
   it.each(policyCases)("keeps ESLint aligned with the pure evaluator: $name", async (entry) => {
@@ -214,7 +214,7 @@ describe("structural import policy catalog", () => {
       profile: true,
     }).map(({ ruleId }) => ruleId);
     const actual = messages
-      .filter(({ ruleId }) => ruleId === "repoatlas-boundaries/dependencies")
+      .filter(({ ruleId }) => ruleId === "monoatlas-boundaries/dependencies")
       .map(({ messageId }) => messageId)
       .filter(Boolean);
     for (const ruleId of actual) {

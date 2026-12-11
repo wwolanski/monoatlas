@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-analysis-r10-execution
+ * @scenario-id monoatlas-analyzer-analysis-r10-execution
  * @targets package:analyzer
  * @scenario resolves native rule controls from the deepest declared owner, including a root application
  * @flow Read a configured repository → run analyzer stages → inspect diagnostics and execution evidence.
@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { analyzeRepository as analyzePublicRepository } from "@repoatlas/analyzer";
-import { resolveRepositoryModel } from "@repoatlas/analyzer/architecture";
+import { analyzeRepository as analyzePublicRepository } from "@monoatlas/analyzer";
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
@@ -41,7 +41,7 @@ function setup({ scope, command = "check", apps, servers, packages, graphChanges
   ];
   const files = config.model.applications.map((app) => ({ path: app.root === "." ? "src/main.ts" : `${app.root}/src/main.ts`, workspaceId: app.workspaceId, owner: app.owner }));
   const inventory = { nodes, files, excluded: [], issues: [] };
-  const graph = { apiVersion: "repoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
+  const graph = { apiVersion: "monoatlas.workspace-graph/v1", nodes, edges: [], manifests: [], projects: [],
     unknown: [], errors: [], prerequisites: [], ...graphChanges };
   const operations = {
     fingerprint: vi.fn(() => "stable"),
@@ -94,9 +94,9 @@ describe("R10 workspace analysis execution and scope", () => {
 
     expect(operations.runClients.mock.results[0].value).toBeInstanceOf(Promise);
     expect(result).toMatchObject({
-      apiVersion: "repoatlas.analysis/v2",
-      execution: { apiVersion: "repoatlas.execution/v2" },
-      coverage: { apiVersion: "repoatlas.workspace-coverage/v1" },
+      apiVersion: "monoatlas.analysis/v2",
+      execution: { apiVersion: "monoatlas.execution/v2" },
+      coverage: { apiVersion: "monoatlas.workspace-coverage/v1" },
     });
     const owners = Object.fromEntries(result.coverage.owners.map(({ workspaceId, status }) => [workspaceId, status]));
     expect(owners).toMatchObject({ storefront: "selected", api: "selected", admin: "not-selected" });
@@ -230,7 +230,7 @@ describe("R10 workspace analysis execution and scope", () => {
       diagnostics: [],
       errors: [],
       records: [{
-        executor: { provider: "repoatlas", integration: "native", rule: "testing-system" },
+        executor: { provider: "monoatlas", integration: "native", rule: "testing-system" },
         owner: "application:storefront", status: "completed",
         scope: { kind: "paths", paths: ["apps/storefront/tests/save.unit.test.ts"], coverage: "observed" },
       }],
@@ -288,9 +288,9 @@ describe("R10 workspace analysis execution and scope", () => {
   });
 
   it("reports a test-root symlink through native execution without failing discovery", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r10-symlink-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r10-symlink-"));
     try {
-      fs.mkdirSync(path.join(root, ".repoatlas"));
+      fs.mkdirSync(path.join(root, ".monoatlas"));
       fs.mkdirSync(path.join(root, "tests"));
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "symlink-fixture", type: "module" }));
       fs.writeFileSync(path.join(root, "tsconfig.json"), JSON.stringify({ include: ["src/**/*.ts"] }));
@@ -302,7 +302,7 @@ describe("R10 workspace analysis execution and scope", () => {
         testing: { client: { runner: "vitest", layout: "mirrored", environment: "jsdom", coverage: "v8" } },
         tools: { typecheck: { enabled: false }, knip: { enabled: false } },
       });
-      fs.writeFileSync(path.join(root, ".repoatlas/config.yaml"), JSON.stringify(config));
+      fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
 
       const result = await analyzePublicRepository({ root, command: "repo" });
 
@@ -311,7 +311,7 @@ describe("R10 workspace analysis execution and scope", () => {
         ruleId: "STRUCTURE-003", evidence: { path: "tests/linked.test.js", kind: "symbolic-link" },
       }));
       expect(result.execution.records).toContainEqual(expect.objectContaining({
-        executor: expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "repository-symlink" }),
+        executor: expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "repository-symlink" }),
         ruleId: "STRUCTURE-003", owner: expect.objectContaining({ kind: "application", applicationId: "client" }),
         status: "completed", scope: expect.objectContaining({ coverage: "observed",
           paths: expect.arrayContaining([expect.stringMatching(/(?:^|\/)tests\/linked\.test\.js$/)]) }),

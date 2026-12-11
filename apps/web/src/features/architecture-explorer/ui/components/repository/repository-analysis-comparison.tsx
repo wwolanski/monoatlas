@@ -1,4 +1,4 @@
-import { compareAnalysisReports, readAnalysisReviewReport } from "@repoatlas/analyzer/architecture";
+import { compareAnalysisReports, readAnalysisReviewReport } from "@monoatlas/analyzer/architecture";
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { FileImportField } from "@web/shared/ui/components/file-import-field.js";
@@ -8,7 +8,7 @@ import styles from "@web/features/architecture-explorer/ui/components/repository
 import { downloadJson, isRecord, list, pretty, text } from "@web/features/architecture-explorer/ui/model/repository-review-model.js";
 import type { JsonRecord } from "@web/features/architecture-explorer/ui/model/repository-review.types.js";
 
-import type { AnalysisReportComparison } from "@repoatlas/analyzer/architecture";
+import type { AnalysisReportComparison } from "@monoatlas/analyzer/architecture";
 
 type ReportSide = "before" | "after";
 type ImportedReport = {
@@ -55,7 +55,7 @@ function compareSafely(before: ImportedReport | null, after: ImportedReport | nu
   try {
     return { value: compareAnalysisReports(before.report, after.report), error: "" };
   } catch (error) {
-    return { value: null, error: error instanceof Error ? error.message : "RepoAtlas could not compare these reports." };
+    return { value: null, error: error instanceof Error ? error.message : "MonoAtlas could not compare these reports." };
   }
 }
 
@@ -234,7 +234,7 @@ export function RepositoryAnalysisComparison({ children }: { children: (panel: R
     {!beforeReport || !afterReport ? null
       : comparison.error ? <InlineNotice tone="error">Could not compare the selected reports. {comparison.error}</InlineNotice>
         : comparison.value && <>
-          <div className={styles.comparisonActions}><strong>Analysis changes</strong><button type="button" onClick={() => downloadJson("repoatlas-analysis-comparison.json", pretty(comparison.value))}>Download full comparison</button></div>
+          <div className={styles.comparisonActions}><strong>Analysis changes</strong><button type="button" onClick={() => downloadJson("monoatlas-analysis-comparison.json", pretty(comparison.value))}>Download full comparison</button></div>
           <div className={styles.comparisonGrid}>
             <ComparisonSection title="Findings" status={comparison.value.findings.status ?? comparison.value.status} changes={comparison.value.findings} />
             <ComparisonSection title="Rule policy" status={text(comparison.value.policyChanges.status)} changes={comparison.value.policyChanges} />

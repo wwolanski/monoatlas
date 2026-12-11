@@ -16,13 +16,13 @@ import tseslint from "typescript-eslint";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
-const INSPECTION_API_VERSION = "repoatlas.provider-rule-inspection/v1";
+const INSPECTION_API_VERSION = "monoatlas.provider-rule-inspection/v1";
 const require = createRequire(import.meta.url);
-const repoatlasRuleNamespaces = new Set([
+const monoatlasRuleNamespaces = new Set([
   "local",
-  "repoatlas-xstate",
-  "repoatlas-react-hooks",
-  "repoatlas-boundaries",
+  "monoatlas-xstate",
+  "monoatlas-react-hooks",
+  "monoatlas-boundaries",
   "relative-import-extension",
   "internal-import-alias",
 ]);
@@ -91,7 +91,7 @@ function publicMappings(ruleId, registry) {
     .sort();
 }
 
-/** Inspect an installed upstream ESLint rule without making it a RepoAtlas control. */
+/** Inspect an installed upstream ESLint rule without making it a MonoAtlas control. */
 export function inspectEslintRule(ruleId, { registry = lintMessageRegistry } = {}) {
   const parsed = splitRuleId(ruleId);
   const { provider, rule } = resolveProviderRule(parsed.id);
@@ -135,8 +135,8 @@ export function eslintProviderIdentity(ruleId) {
   return { id: provider?.id ?? parsed.namespace };
 }
 
-export function isRepoAtlasEslintRule(ruleId) {
+export function isMonoAtlasEslintRule(ruleId) {
   if (typeof ruleId !== "string") return false;
   const slash = ruleId.lastIndexOf("/");
-  return slash > 0 && repoatlasRuleNamespaces.has(ruleId.slice(0, slash));
+  return slash > 0 && monoatlasRuleNamespaces.has(ruleId.slice(0, slash));
 }

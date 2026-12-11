@@ -19,12 +19,12 @@ import { inputEvidence } from "../release/input-evidence.mjs";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const fixturePath = fileURLToPath(new URL("./fixtures/testing-system.mjs", import.meta.url));
 const npmManager = resolvePackageManager("npm");
-const npmOffline = process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1";
-const keepScratch = process.env.REPOATLAS_KEEP_TESTING_SYSTEM_ACCEPTANCE === "1";
-const receiptPath = process.env.REPOATLAS_TESTING_SYSTEM_RECEIPT
-  ? path.resolve(process.env.REPOATLAS_TESTING_SYSTEM_RECEIPT) : null;
+const npmOffline = process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1";
+const keepScratch = process.env.MONOATLAS_KEEP_TESTING_SYSTEM_ACCEPTANCE === "1";
+const receiptPath = process.env.MONOATLAS_TESTING_SYSTEM_RECEIPT
+  ? path.resolve(process.env.MONOATLAS_TESTING_SYSTEM_RECEIPT) : null;
 const scratchRoot = assertIsolatedTemporaryRoot();
-const scratch = fs.mkdtempSync(path.join(scratchRoot, "repoatlas-testing-system-"));
+const scratch = fs.mkdtempSync(path.join(scratchRoot, "monoatlas-testing-system-"));
 const consumer = path.join(scratch, "consumer");
 const artifacts = path.join(scratch, "artifacts");
 const commands = [];
@@ -83,15 +83,15 @@ function command(cli, args, acceptedStatuses = [0], cwd = consumer) {
   const result = run(process.execPath, [cli, ...args, "--format", "json", "--full"], cwd, acceptedStatuses);
   let value;
   try { value = JSON.parse(result.stdout); }
-  catch (error) { throw new Error(`Expected JSON from repoatlas tests ${args.join(" ")}: ${result.stdout}\n${result.stderr}`, { cause: error }); }
+  catch (error) { throw new Error(`Expected JSON from matlas tests ${args.join(" ")}: ${result.stdout}\n${result.stderr}`, { cause: error }); }
   const operation = args[1];
   const expectedApiVersions = {
-    inspect: ["repoatlas.testing-inspection/v1", "repoatlas.test-operation/v1"],
-    discover: ["repoatlas.test-discovery/v1", "repoatlas.test-operation/v1"],
-    run: ["repoatlas.test-gate/v1", "repoatlas.test-operation/v1"],
-    verify: ["repoatlas.test-gate/v1", "repoatlas.test-operation/v1"],
-    import: ["repoatlas.test-import/v1", "repoatlas.test-operation/v1"],
-  }[operation] ?? ["repoatlas.test-operation/v1"];
+    inspect: ["monoatlas.testing-inspection/v1", "monoatlas.test-operation/v1"],
+    discover: ["monoatlas.test-discovery/v1", "monoatlas.test-operation/v1"],
+    run: ["monoatlas.test-gate/v1", "monoatlas.test-operation/v1"],
+    verify: ["monoatlas.test-gate/v1", "monoatlas.test-operation/v1"],
+    import: ["monoatlas.test-import/v1", "monoatlas.test-operation/v1"],
+  }[operation] ?? ["monoatlas.test-operation/v1"];
   assert.ok(expectedApiVersions.includes(value.apiVersion), `unexpected CLI response API for ${operation}: ${value.apiVersion}`);
   return { ...result, value };
 }
@@ -109,7 +109,7 @@ function cleanup() {
   const resourceUsage = process.resourceUsage();
   const finalInputFingerprint = inputFingerprint();
   const receipt = {
-    apiVersion: "repoatlas.testing-system-acceptance/v1",
+    apiVersion: "monoatlas.testing-system-acceptance/v1",
     status: successful ? "passed" : "failed",
     startedAt,
     finishedAt: new Date().toISOString(),
@@ -123,8 +123,8 @@ function cleanup() {
     environment: {
       node: process.version,
       npm: spawnSync(npmManager.executable, [...npmManager.args, "--version"], { cwd: repository, encoding: "utf8" }).stdout?.trim() ?? null,
-      python: process.env.REPOATLAS_PYTHON ?? null,
-      dotnet: process.env.REPOATLAS_DOTNET ?? null,
+      python: process.env.MONOATLAS_PYTHON ?? null,
+      dotnet: process.env.MONOATLAS_DOTNET ?? null,
       platform: process.platform,
       arch: process.arch,
       os: os.release(),
@@ -155,7 +155,7 @@ async function main() {
   initialInputFingerprint = inputFingerprint();
   assertIsolatedTemporaryRoot(scratchRoot);
   fs.mkdirSync(consumer, { recursive: true });
-  writeJson(consumer, "package.json", { name: "repoatlas-testing-system-consumer", version: "1.0.0", private: true, type: "module" });
+  writeJson(consumer, "package.json", { name: "monoatlas-testing-system-consumer", version: "1.0.0", private: true, type: "module" });
 
   const analyzer = pack("analyzer");
   const cliPackage = pack("cli");
@@ -165,21 +165,21 @@ async function main() {
     "vitest@4.1.12", "@vitest/coverage-v8@4.1.12", "@playwright/test@1.64.1"], consumer,
   [0], { timeout: 600_000 });
 
-  const installedAnalyzer = path.join(consumer, "node_modules/@repoatlas/analyzer/package.json");
-  const installedCli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const installedAnalyzer = path.join(consumer, "node_modules/@monoatlas/analyzer/package.json");
+  const installedCli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   assert.ok(fs.existsSync(installedAnalyzer), "the analyzer tarball must be installed in the consumer");
   assert.ok(fs.existsSync(installedCli), "the CLI tarball must be installed in the consumer");
   const require = createRequire(path.join(consumer, "package.json"));
   const analyzerRequire = createRequire(installedAnalyzer);
   const { parse: parseYaml } = analyzerRequire("yaml");
-  const arch = require("@repoatlas/analyzer/architecture");
-  const testingPath = require.resolve("@repoatlas/analyzer/testing");
+  const arch = require("@monoatlas/analyzer/architecture");
+  const testingPath = require.resolve("@monoatlas/analyzer/testing");
   const testing = await import(pathToFileURL(testingPath).href);
   const versions = {
     vitest: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/vitest/package.json"), "utf8")).version,
     playwright: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@playwright/test/package.json"), "utf8")).version,
     analyzer: JSON.parse(fs.readFileSync(installedAnalyzer, "utf8")).version,
-    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@repoatlas/cli/package.json"), "utf8")).version,
+    cli: JSON.parse(fs.readFileSync(path.join(consumer, "node_modules/@monoatlas/cli/package.json"), "utf8")).version,
   };
   assert.equal(versions.vitest, "4.1.12");
   assert.equal(versions.playwright, "1.64.1");
@@ -189,8 +189,8 @@ async function main() {
   const consumerFixture = path.join(consumer, "testing-system-fixture.mjs");
   fs.copyFileSync(fixturePath, consumerFixture);
   const { testingSystemFixture, testingSystemSources } = await import(pathToFileURL(consumerFixture).href);
-  const python = process.env.REPOATLAS_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
-  const dotnet = process.env.REPOATLAS_DOTNET ?? (process.platform === "win32" ? "dotnet.exe" : "dotnet");
+  const python = process.env.MONOATLAS_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  const dotnet = process.env.MONOATLAS_DOTNET ?? (process.platform === "win32" ? "dotnet.exe" : "dotnet");
   const pythonVersionResult = run(python, ["--version"], consumer);
   const pythonVersionOutput = pythonVersionResult.stdout + pythonVersionResult.stderr;
   const pythonVersion = pythonVersionOutput.match(/\d+\.\d+\.\d+/)?.[0];
@@ -201,8 +201,8 @@ async function main() {
   assert.ok(dotnetVersion, `could not record an exact .NET runtime version: ${dotnetRuntimes}`);
   const config = testingSystemFixture({ python, dotnet, pythonVersion, dotnetVersion,
     dotnetBuildRoot: path.join(scratch, "dotnet-build"), nodeVersion: process.version.slice(1) });
-  writeJson(consumer, ".repoatlas/config.yaml", config);
-  const diskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  writeJson(consumer, ".monoatlas/config.yaml", config);
+  const diskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.deepEqual(config, diskConfig, "fixture config must match the file consumed by the CLI before any runs");
   for (const [relative, contents] of Object.entries(testingSystemSources())) write(consumer, relative, contents);
   // The generic fixture remains JSON-valid YAML and includes two non-npm workspaces without package manifests.
@@ -315,8 +315,8 @@ async function main() {
   const proposedFacts = arch.inspectTestFile(pilotSystem, { path: pilotTestPath, owner: "technical:execbook", level: "integration",
     targets: [{ owner: "technical:execbook", responsibility: "scripts" }], suiteId: "execbook-discovery-pilot" });
   assert.equal(proposedFacts.location.status, "matched");
-  writeJson(consumer, ".repoatlas/config.yaml", execbookConfig);
-  const pilotDiskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  writeJson(consumer, ".monoatlas/config.yaml", execbookConfig);
+  const pilotDiskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.deepEqual(execbookConfig, pilotDiskConfig, "the pilot config passed to APIs must match the file consumed by the CLI before suite runs");
   const pilotDiscovery = command(installedCli, ["tests", "discover", "--suite", "execbook-discovery-pilot", "--variant", "node"], [0, 3]);
   const discoveryRuns = pilotDiscovery.value.runs ?? [];
@@ -384,7 +384,7 @@ async function main() {
           : versionOutput.match(/^Microsoft\.NETCore\.App (\d+\.\d+\.\d+)\s/m)?.[1];
     if (suite.runner === "external") {
       assert.equal(suite.runnerVersion, `${suite.id === "python-bridge" ? "python" : "dotnet"}/${installedVersion}`);
-      assert.equal(suite.bridgeVersion, "repoatlas.test-bridge/v1");
+      assert.equal(suite.bridgeVersion, "monoatlas.test-bridge/v1");
     } else assert.equal(suite.runnerVersion, installedVersion, `frozen adapter version must match installed ${suite.id}`);
     capabilities[suite.id] = { runner: suite.runner, executable: runnerName, version: suite.runnerVersion, bridgeVersion: suite.bridgeVersion,
       installedVersion,
@@ -400,7 +400,7 @@ async function main() {
     `a real assertion failure must remain a failure: ${JSON.stringify(failedRun.value)}`);
   gates.push({ id: "failure-is-not-pass", status: "passed", suite: "client-unit", observedStatus: "failed" });
   fs.writeFileSync(path.join(consumer, positiveTest), originalPositiveTest);
-  fs.rmSync(path.join(consumer, ".repoatlas/testing-evidence"), { recursive: true, force: true });
+  fs.rmSync(path.join(consumer, ".monoatlas/testing-evidence"), { recursive: true, force: true });
 
   const successfulRuns = [];
   for (const suite of config.testingSystem.suites) {
@@ -468,7 +468,7 @@ async function main() {
   gates.push({ id: "selected-scope-is-partial", status: "passed", result: receiptProbe.status });
 
   const imported = path.join(scratch, "imported-report.json");
-  writeJson(scratch, path.basename(imported), { apiVersion: "repoatlas.test-run/v1", runId: "untrusted-import",
+  writeJson(scratch, path.basename(imported), { apiVersion: "monoatlas.test-run/v1", runId: "untrusted-import",
     command: ["touch", path.join(scratch, "must-not-run")], scope: { suiteId: "client-unit", variantId: "node" },
     execution: { status: "completed", result: "passed", exitCode: 0 } });
   const importResult = command(cli, ["tests", "import", "--evidence", imported], [0, 3]);
@@ -482,7 +482,7 @@ async function main() {
     `all current required suite results should satisfy the gate: ${JSON.stringify(gateResult.value)}`);
   gates.push({ id: "required-runner-matrix-gate", status: "passed", result: gateResult.value.status });
 
-  const finalDiskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".repoatlas/config.yaml"), "utf8"));
+  const finalDiskConfig = parseYaml(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.deepEqual(execbookConfig, finalDiskConfig, "the final API config must still match the CLI's on-disk input after all runs");
   const after = testing.verifyTestingEvidence({ root: consumer, config: finalDiskConfig, gate: "required-tests", scope: "all" });
   assert.ok(after && typeof after.then === "function", "evidence verification is async and reads stored run artifacts");
@@ -495,27 +495,27 @@ async function main() {
   const pnpmRoot = path.join(scratch, "pnpm-consumer");
   fs.mkdirSync(pnpmRoot, { recursive: true });
   writeJson(pnpmRoot, "package.json", {
-    name: "repoatlas-testing-system-pnpm-consumer", version: "1.0.0", private: true, type: "module",
+    name: "monoatlas-testing-system-pnpm-consumer", version: "1.0.0", private: true, type: "module",
     dependencies: {
-      "@repoatlas/analyzer": `file:${analyzer.filename}`,
-      "@repoatlas/cli": `file:${cliPackage.filename}`,
+      "@monoatlas/analyzer": `file:${analyzer.filename}`,
+      "@monoatlas/cli": `file:${cliPackage.filename}`,
     },
   });
-  write(pnpmRoot, "pnpm-workspace.yaml", `${JSON.stringify({ overrides: { "@repoatlas/analyzer": `file:${analyzer.filename}` } })}\n`);
+  write(pnpmRoot, "pnpm-workspace.yaml", `${JSON.stringify({ overrides: { "@monoatlas/analyzer": `file:${analyzer.filename}` } })}\n`);
   const pnpmPrefix = ["pnpm@12.16.1"];
   const pnpmEnvironment = { COREPACK_HOME: path.join(scratch, "corepack-cache") };
   const pnpmVersion = run(pnpm.executable, [...pnpm.args, ...pnpmPrefix, "--version"], pnpmRoot, [0], { env: pnpmEnvironment }).stdout.trim();
   assert.equal(pnpmVersion, "12.16.1", "the pnpm installed-consumer lane records its exact manager version");
   run(pnpm.executable, [...pnpm.args, ...pnpmPrefix, "install", "--store-dir", path.join(scratch, "pnpm-store"), "--no-frozen-lockfile",
     ...(npmOffline ? ["--offline"] : [])], pnpmRoot, [0], { timeout: 600_000, env: pnpmEnvironment });
-  const pnpmCli = path.join(pnpmRoot, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+  const pnpmCli = path.join(pnpmRoot, "node_modules/@monoatlas/cli/bin/matlas.js");
   const pnpmConfig = testingSystemFixture({ pythonVersion: "3.14.4", dotnetVersion: "10.0.0", nodeVersion: process.version.slice(1) });
   pnpmConfig.testingSystem.requirements = [];
   pnpmConfig.testingSystem.gates = [{ id: "pnpm-node-smoke", scopeOwners: ["repository"],
     requiredSuites: [{ suite: "repository-unit", variants: ["node"] }], requiredCapabilities: [],
     policy: { allowSkip: false, allowFlaky: false, allowQuarantine: false } }];
   const pnpmLegacyName = "tests/scripts/legacy.test.js";
-  writeJson(pnpmRoot, ".repoatlas/config.yaml", pnpmConfig);
+  writeJson(pnpmRoot, ".monoatlas/config.yaml", pnpmConfig);
   for (const [relative, contents] of Object.entries(testingSystemSources())) write(pnpmRoot, relative, contents);
   for (const relative of ["apps/storefront/tests/src/features/orders/total.unit.test.js", "apps/storefront/tests/e2e/order.e2e.test.js"]) {
     const filename = path.join(pnpmRoot, relative);
@@ -523,7 +523,7 @@ async function main() {
   }
   write(pnpmRoot, pnpmLegacyName, `import test from "node:test";\ntest("unapproved suffix stays visible", () => {});\n`);
   const pnpmInspect = command(pnpmCli, ["tests", "inspect"], [0, 1], pnpmRoot);
-  assert.equal(pnpmInspect.value.apiVersion, "repoatlas.testing-inspection/v1",
+  assert.equal(pnpmInspect.value.apiVersion, "monoatlas.testing-inspection/v1",
     `the pnpm consumer must load installed inspection APIs: ${JSON.stringify(pnpmInspect.value)}`);
   assert.ok(pnpmInspect.value.suites.some(({ id, owner }) => id === "repository-unit" && owner === "repository"));
   assert.ok(pnpmInspect.value.static.findings.some(({ ruleId, file, status }) =>
@@ -544,7 +544,7 @@ async function main() {
 
   const retryCounter = path.join(scratch, "native-node-retry-counter");
   pnpmConfig.testingSystem.suites.find(({ id }) => id === "repository-unit").retryPolicy.retries = 1;
-  writeJson(pnpmRoot, ".repoatlas/config.yaml", pnpmConfig);
+  writeJson(pnpmRoot, ".monoatlas/config.yaml", pnpmConfig);
   write(pnpmRoot, "tests/scripts/identity.unit.test.mjs", `import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";

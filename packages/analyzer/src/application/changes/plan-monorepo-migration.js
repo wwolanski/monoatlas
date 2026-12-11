@@ -145,7 +145,7 @@ function rename(context, change) {
   for (const op of context.operations) if (op.kind === "move-file" && movedUpdates.has(op.path)) {
     op.contents = movedUpdates.get(op.path); op.contentFingerprint = context.adapter.contentFingerprint(op.contents);
   }
-  context.task("verify-migration-behavior", source.root, "Run the affected owners and consumers' build, behavior and contract tests, then repoatlas check; review deployment paths and external consumers explicitly.");
+  context.task("verify-migration-behavior", source.root, "Run the affected owners and consumers' build, behavior and contract tests, then matlas check; review deployment paths and external consumers explicitly.");
   return finishMonorepoPlan(context, { change, scope, impact: { consumers: documents.consumers }, summary: { before: { id: source.id, root: source.root, name: source.declaration.name ?? null }, after: { id: change.id ?? source.id, root: targetRoot, name: change.name ?? source.declaration.name ?? null }, moves } });
 }
 
@@ -175,7 +175,7 @@ function extract(context, change) {
   index.contentFingerprint = context.adapter.contentFingerprint(index.contents);
   const scope = { kind: "package", packageId: packageChange.packageId, owner: change.source, path: source.root, module: "extraction" };
   moveFiles(context, change, scope, moves, { publicEntries: { [change.entry]: packageChange.name } });
-  context.task("verify-pure-extraction", source.root, "Review purity, side effects, cycles, default exports and public API compatibility; run the same behavior tests before and after extraction plus consumer contract tests and repoatlas check.");
+  context.task("verify-pure-extraction", source.root, "Review purity, side effects, cycles, default exports and public API compatibility; run the same behavior tests before and after extraction plus consumer contract tests and matlas check.");
   // Parent directories shared with blueprint operations must appear once.
   context.operations = context.operations.filter((op, index, all) => op.kind !== "create-directory" || all.findIndex((candidate) => candidate.kind === op.kind && candidate.path === op.path) === index);
   return finishMonorepoPlan(context, { change, scope, summary: { source: change.source, package: creation.packageCreation, moves } });

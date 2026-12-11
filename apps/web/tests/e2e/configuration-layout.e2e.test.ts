@@ -2,7 +2,7 @@
  * @scenario-id web-configuration-layout
  * @targets application:web
  * @scenario presents a compact category rail, focused editors and contextual education
- * @flow Desktop and narrow browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop and narrow browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect category icons expose labels and settings and education can be opened and dismissed with focus restoration
  */
 

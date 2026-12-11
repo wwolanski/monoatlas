@@ -7,7 +7,7 @@ import { resolvePackageManager } from "../../../scripts/acceptance/package-manag
 const fixtureRoots = [];
 
 function fixtureRoot() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-package-manager-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-manager-"));
   fixtureRoots.push(root);
   return root;
 }

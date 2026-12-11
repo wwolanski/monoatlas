@@ -143,8 +143,8 @@ export function planTestingSystemChange(input, operations) {
 
   const changedConfig = JSON.stringify(context.target.testingSystem) !== JSON.stringify(context.parsed.testingSystem);
   if (changedConfig) context.target.testingSystem = structuredClone(change.testingSystem);
-  context.task("review-testing-discovery", ".repoatlas/config.yaml", "Update runner selectors and configuration, then compare declared files with actual runner discovery before accepting this migration.");
-  context.task("review-testing-lifecycle", ".repoatlas/config.yaml", "Review CI commands, coverage inputs and exclusions, snapshots, imported evidence, and pre/post result denominators; no execution evidence is inferred by this plan.");
+  context.task("review-testing-discovery", ".monoatlas/config.yaml", "Update runner selectors and configuration, then compare declared files with actual runner discovery before accepting this migration.");
+  context.task("review-testing-lifecycle", ".monoatlas/config.yaml", "Review CI commands, coverage inputs and exclusions, snapshots, imported evidence, and pre/post result denominators; no execution evidence is inferred by this plan.");
   for (const issue of inventory.issues) context.task("review-inventory-issue", issue.path ?? ".", `Resolve inventory issue ${issue.code} before relying on repository-wide test coverage.`);
 
   const scope = { kind: "repository", path: "." };

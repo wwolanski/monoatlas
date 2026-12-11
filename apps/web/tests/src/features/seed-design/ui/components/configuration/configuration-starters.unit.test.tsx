@@ -1,4 +1,4 @@
-import { createRepositoryDesign, createRepositorySeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, createSystemSeedDesign, createSystemSeedProject, readRepositoryDesign } from "@monoatlas/analyzer/architecture";
 import { Theme } from "@radix-ui/themes";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";

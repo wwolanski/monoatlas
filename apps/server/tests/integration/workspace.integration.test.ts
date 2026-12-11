@@ -2,7 +2,7 @@
  * @scenario-id server-workspace-local-cli
  * @targets application:server
  * @scenario serves a loopback workspace and runs canonical CLI arguments in its selected repository root
- * @flow HTTP request → local RepoAtlas workspace runner → captured command result.
+ * @flow HTTP request → local MonoAtlas workspace runner → captured command result.
  * @expect browser requests stay origin-bound and CLI output, status and cancellation remain available
  */
 
@@ -56,7 +56,7 @@ async function submittedRunId(response: Response): Promise<string> {
 }
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "repoatlas-server-test-"));
+  const directory = await mkdtemp(join(tmpdir(), "monoatlas-server-test-"));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -125,7 +125,7 @@ async function startServer(maxOutputFileBytes?: number): Promise<{ handle: Works
 }
 
 function apiHeaders(origin: string, token: string): Record<string, string> {
-  return { origin, "x-repoatlas-token": token };
+  return { origin, "x-monoatlas-token": token };
 }
 
 async function readRun(origin: string, token: string, id: string): Promise<Record<string, unknown>> {
@@ -219,8 +219,8 @@ test("executes exact CLI arguments from the fixed repository root and streams co
   });
   assert.equal(downloaded.status, 200);
   assert.equal(downloaded.headers.get("content-disposition")?.includes(`${submitted.id}-stdout.txt`), true);
-  assert.equal(downloaded.headers.get("x-repoatlas-output-truncated"), "false");
-  assert.equal(downloaded.headers.get("x-repoatlas-output-bytes"), String(Buffer.byteLength(String(completed.stdout))));
+  assert.equal(downloaded.headers.get("x-monoatlas-output-truncated"), "false");
+  assert.equal(downloaded.headers.get("x-monoatlas-output-bytes"), String(Buffer.byteLength(String(completed.stdout))));
   assert.equal(await downloaded.text(), completed.stdout);
   assert.equal(await readFile(marker, "utf8"), "exact args\n");
 });
@@ -408,7 +408,7 @@ test("binds authentication to the exact loopback origin and bounds downloaded ou
     headers: apiHeaders(origin, token),
   });
   assert.equal(download.status, 200);
-  assert.equal(download.headers.get("x-repoatlas-output-truncated"), "true");
+  assert.equal(download.headers.get("x-monoatlas-output-truncated"), "true");
   assert.equal(Number(download.headers.get("content-length")), maxOutputFileBytes);
 });
 

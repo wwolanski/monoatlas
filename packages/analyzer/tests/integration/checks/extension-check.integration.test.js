@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-checks-extension-check
+ * @scenario-id monoatlas-analyzer-checks-extension-check
  * @targets package:analyzer
  * @scenario uses canonical configured severity in the standalone runner
  * @flow Build source and test fixtures → run the repository checker → inspect its diagnostics and evidence.
@@ -19,16 +19,16 @@ import {
   runExtensionCheck,
   validateExtensionChecks,
 } from "#src/infrastructure/extensions/extension-check.js";
-import { materializeRepositoryConfig } from "@repoatlas/analyzer/config";
+import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 
 function createDirectRunnerFixture({ ruleControl, runBody, defaultSeverity = "error" }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-extension-check-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-extension-check-"));
   const analyzerRoot = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     "../../..",
   );
-  const extensionDirectory = path.join(root, ".repoatlas");
+  const extensionDirectory = path.join(root, ".monoatlas");
   fs.mkdirSync(extensionDirectory, { recursive: true });
   fs.writeFileSync(
     path.join(root, "package.json"),

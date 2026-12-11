@@ -1,6 +1,6 @@
-import { inspectRepositoryPath, previewRepositoryDecision } from "@repoatlas/analyzer";
-import { previewRepositoryHttpRuntimeOptions } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { inspectRepositoryPath, previewRepositoryDecision } from "@monoatlas/analyzer";
+import { previewRepositoryHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { applicationText, decisionPreviewText } from "#cli/presentation/decision-preview.js";
 import { configurationFailure } from "#cli/presentation/diagnostics.js";
@@ -10,7 +10,7 @@ import { writeJson } from "#cli/presentation/write-json.js";
 
 function inspectionText(inspection) {
   const lines = [
-    `RepoAtlas repository path inspection — ${inspection.status}`,
+    `MonoAtlas repository path inspection — ${inspection.status}`,
     `Path: ${inspection.path}`, `Owner: ${JSON.stringify(inspection.owner)}`,
     `Scope: ${JSON.stringify(inspection.scope)}`,
     `Profile: ${inspection.profile ? `${inspection.profile.id}@${inspection.profile.version}` : "none"}`,
@@ -135,10 +135,10 @@ function disabledHttpOptions(definition) {
 
 function httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection) {
   const state = readRepositoryConfig(repositoryRoot);
-  if (state.parsed === undefined) throw new Error("No .repoatlas/config.yaml exists to inspect.");
+  if (state.parsed === undefined) throw new Error("No .monoatlas/config.yaml exists to inspect.");
   const applicationId = owner.slice("application:".length);
   const application = state.parsed.applications?.[applicationId];
-  if (!application) throw new Error(`Application owner ${owner} is not declared in .repoatlas/config.yaml.`);
+  if (!application) throw new Error(`Application owner ${owner} is not declared in .monoatlas/config.yaml.`);
   const runtime = inspection.options?.options?.httpRuntime;
   if (!runtime) throw new Error(`Application owner ${owner} has no HTTP runtime option reference.`);
   const { definition } = runtime;
@@ -146,7 +146,7 @@ function httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection)
   const declared = runtime.current ?? {};
   const before = runtime.current ?? disabled;
   if (!assignment) {
-    return { apiVersion: "repoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
+    return { apiVersion: "monoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
       definition, disabledDefaults: disabled, http: runtime.source === "application-declaration" ? "enabled" : "disabled",
       current: declared, preview: null };
   }
@@ -158,17 +158,17 @@ function httpRuntimeOptionsResult(repositoryRoot, owner, assignment, inspection)
   }
   const after = { ...before, [assignment.id]: assignment.setting };
   const preview = previewRepositoryHttpRuntimeOptions(state.parsed, applicationId, after);
-  return { apiVersion: "repoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
+  return { apiVersion: "monoatlas.http-runtime-options/v1", owner: { kind: "application", id: applicationId },
     definition, disabledDefaults: disabled, http: "enabled", current: declared, proposed: after, preview };
 }
 
 function repositoryOwnerOptionsResult(repositoryRoot, owner, assignment) {
   const state = readRepositoryConfig(repositoryRoot);
-  if (state.parsed === undefined) throw new Error("No .repoatlas/config.yaml exists to inspect.");
+  if (state.parsed === undefined) throw new Error("No .monoatlas/config.yaml exists to inspect.");
   const [kind, id] = owner.split(":");
   if (kind === "application") {
     const application = state.parsed.applications?.[id];
-    if (!application) throw new Error(`Application owner ${owner} is not declared in .repoatlas/config.yaml.`);
+    if (!application) throw new Error(`Application owner ${owner} is not declared in .monoatlas/config.yaml.`);
     if (application.profile?.id === "node-server") {
       const workspace = state.parsed.workspaces?.[application.workspaceId];
       if (!workspace?.root) throw new Error(`Application owner ${owner} has no declared workspace root.`);
@@ -187,7 +187,7 @@ function repositoryOwnerOptionsResult(repositoryRoot, owner, assignment) {
   }
 
   const pkg = state.parsed.packages?.[id];
-  if (!pkg) throw new Error(`Package owner ${owner} is not declared in .repoatlas/config.yaml.`);
+  if (!pkg) throw new Error(`Package owner ${owner} is not declared in .monoatlas/config.yaml.`);
   if (assignment) throw new Error(`--set is only supported for HTTP server options; ${owner} is a package.`);
   const workspace = state.parsed.workspaces?.[pkg.workspaceId];
   if (!workspace?.root) throw new Error(`Package owner ${owner} has no declared workspace root.`);
@@ -250,13 +250,13 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
       return { ok: true, command, diagnostics: [], errors: [], inspection: result };
     } catch (error) {
       const errors = [{ stage: "inspection", code: "HTTP_OPTION_INSPECTION_ERROR", message: error.message }];
-      if (format === "json") writeJson(write, { apiVersion: "repoatlas.http-runtime-options/v1", command, errors });
+      if (format === "json") writeJson(write, { apiVersion: "monoatlas.http-runtime-options/v1", command, errors });
       else write(`ERROR ${errors[0].code}\n${errors[0].message}`);
       return { ok: false, command, diagnostics: [], errors };
     }
   }
   if (args.paths.length !== 1 || args.paths[0].startsWith("-")) {
-    throw new Error(`Usage: repoatlas ${command} <path> [--format json|text]`);
+    throw new Error(`Usage: matlas ${command} <path> [--format json|text]`);
   }
   let inspection;
   try {
@@ -270,10 +270,10 @@ export function runInspectCommand({ command = "inspect", root, repositoryRoot, f
   } catch (error) {
     if (error.stage !== "inspection") {
       return configurationFailure({ command, root: repositoryRoot, format,
-        issues: [{ field: ".repoatlas/config.yaml", message: error.message }], write });
+        issues: [{ field: ".monoatlas/config.yaml", message: error.message }], write });
     }
     const errors = [{ stage: "inspection", code: error.code, message: error.message }];
-    if (format === "json") writeJson(write, { apiVersion: "repoatlas.repository-path-inspection/v1", command, errors });
+    if (format === "json") writeJson(write, { apiVersion: "monoatlas.repository-path-inspection/v1", command, errors });
     else write(`ERROR ${error.code}\n${error.message}`);
     return { ok: false, command, diagnostics: [], errors };
   }

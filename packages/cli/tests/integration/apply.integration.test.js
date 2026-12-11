@@ -1,8 +1,8 @@
 /*
- * @scenario-id repoatlas-cli-apply
+ * @scenario-id monoatlas-cli-apply
  * @targets package:cli
  * @scenario previews through the public CLI without mutating the repository
- * @flow Invoke the RepoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
+ * @flow Invoke the MonoAtlas CLI → pass arguments with a temporary repository → inspect output or filesystem changes.
  * @expect The CLI satisfies this scenario: previews through the public CLI without mutating the repository
  */
 
@@ -12,16 +12,16 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
-import { seedWorkspace } from "@repoatlas/analyzer/workspace";
+import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
+import { seedWorkspace } from "@monoatlas/analyzer/workspace";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { prepareReactPlatformFixture } from "../support/react-platform-fixture.js";
 
 const roots = [];
-const cli = fileURLToPath(new URL("../../bin/repoatlas.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../bin/matlas.js", import.meta.url));
 function fixture(change = { kind: "add-feature", feature: "billing" }) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-apply-cli-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-apply-cli-"));
   roots.push(root);
   seedWorkspace(root, { featureName: "orders", applications: { client: { kind: "react-client", root: "client" } } });
   prepareReactPlatformFixture(root, "client/src");
@@ -48,7 +48,7 @@ describe("CLI plan application", () => {
     const process = run(root, "apply", "plan.json", "--dry-run");
     expect(process.status).toBe(0);
     expect(process.stderr).toBe("");
-    expect(JSON.parse(process.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: true });
+    expect(JSON.parse(process.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-application/v1", ok: true, dryRun: true });
     expect(tree(root)).toEqual(before);
   });
 
@@ -57,14 +57,14 @@ describe("CLI plan application", () => {
     const { root } = fixture();
     const applied = run(root, "apply", "plan.json", "--full");
     expect(applied.status).toBe(0);
-    expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-application/v1", ok: true, dryRun: false });
+    expect(JSON.parse(applied.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-application/v1", ok: true, dryRun: false });
     expect(fs.existsSync(path.join(root, "client/src/features/billing/index.ts"))).toBe(true);
     const inspected = run(root, "inspect", "client/src/features/billing", "--format", "json", "--full");
     expect(inspected.status).toBe(0);
     expect(JSON.parse(inspected.stdout).path).toBe("client/src/features/billing");
     const checked = run(root, "check", "--format", "json", "--full");
     expect(checked.status).toBe(0);
-    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "repoatlas.analysis/v2", command: "check" });
+    expect(JSON.parse(checked.stdout)).toMatchObject({ apiVersion: "monoatlas.analysis/v2", command: "check" });
   }, 30000);
 
   it("reports requires-work tasks in text and JSON after applying library operations", () => {
@@ -72,7 +72,7 @@ describe("CLI plan application", () => {
     const applied = run(root, "apply", "plan.json", "--format", "text");
     expect(applied.status).toBe(0);
     expect(applied.stderr).toBe("");
-    expect(applied.stdout).toContain("RepoAtlas application: requires-work");
+    expect(applied.stdout).toContain("MonoAtlas application: requires-work");
     expect(applied.stdout).toContain("Verification: not-run");
     expect(applied.stdout).toContain("Verification reason: The plan still has semantic integration tasks.");
     expect(applied.stdout).toContain("Manual task:");
@@ -103,12 +103,12 @@ describe("CLI plan application", () => {
     const { root } = fixture();
     const recovery = run(root, "recover-plan", "plan.json", "--dry-run");
     expect(recovery.status).toBe(0);
-    expect(JSON.parse(recovery.stdout)).toMatchObject({ apiVersion: "repoatlas.plan-recovery/v1", ok: true, status: "no-pending-change", dryRun: true });
+    expect(JSON.parse(recovery.stdout)).toMatchObject({ apiVersion: "monoatlas.plan-recovery/v1", ok: true, status: "no-pending-change", dryRun: true });
   });
 
   it("returns a failing process status when verification fails", () => {
     const { root } = fixture();
-    fs.writeFileSync(path.join(root, ".repoatlas/index.js"), 'throw new Error("verification fixture failure");\n');
+    fs.writeFileSync(path.join(root, ".monoatlas/index.js"), 'throw new Error("verification fixture failure");\n');
     const applied = run(root, "apply", "plan.json", "--format", "text");
     expect(applied.status).toBe(1);
     expect(applied.stdout).toContain("Verification: failed");
@@ -119,10 +119,10 @@ describe("CLI plan application", () => {
     const { root } = fixture();
     const invalid = run(root, "apply", "plan.json", "--unknown");
     expect(invalid.status).toBe(1);
-    expect(invalid.stderr).toContain("Unknown repoatlas apply option");
+    expect(invalid.stderr).toContain("Unknown matlas apply option");
     const help = run(root, "help", "change");
     expect(help.status).toBe(0);
-    expect(help.stdout).toContain("repoatlas help change apply");
-    expect(help.stdout).toContain("repoatlas help change recover-plan");
+    expect(help.stdout).toContain("matlas help change apply");
+    expect(help.stdout).toContain("matlas help change recover-plan");
   });
 });

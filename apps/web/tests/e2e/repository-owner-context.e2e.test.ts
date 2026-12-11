@@ -2,13 +2,13 @@
  * @scenario-id web-repository-owner-context
  * @targets application:web
  * @scenario separates contract history for an application and package with the same ID
- * @flow Desktop browser interaction → rendered RepoAtlas workspace → observed result.
+ * @flow Desktop browser interaction → rendered MonoAtlas workspace → observed result.
  * @expect separates contract history for an application and package with the same ID
  */
 
 import { expect, test } from "@playwright/test";
-import { createRepositoryDesign, materializeArchitecture } from "@repoatlas/analyzer/architecture";
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import { createRepositoryDesign, materializeArchitecture } from "@monoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../scripts/acceptance/fixtures/repository-model.mjs";
 

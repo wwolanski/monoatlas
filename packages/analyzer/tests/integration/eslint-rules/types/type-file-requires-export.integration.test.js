@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-eslint-rules-types-type-file-requires-export
+ * @scenario-id monoatlas-analyzer-eslint-rules-types-type-file-requires-export
  * @targets package:analyzer
  * @scenario type file requires export
  * @flow Lint positive and negative source fixtures with the configured rule → inspect diagnostics, controls, and exceptions.
@@ -18,11 +18,11 @@ RuleTester.it = it;
 RuleTester.itOnly = it.only;
 
 const fixture = (...parts) => fixturePath("eslint-rules", "type-policy", ...parts);
-const scaffoldRoot = "/tmp/repoatlas-type-file-scaffold";
+const scaffoldRoot = "/tmp/monoatlas-type-file-scaffold";
 const dtoScaffold = (feature) =>
   `${scaffoldRoot}/src/features/${feature}/infrastructure/api/dto/transport.types.ts`;
 const scaffoldSettings = (selection = { excluded: [], examples: [] }) => ({
-  repoatlas: {
+  monoatlas: {
     root: scaffoldRoot,
     paths: { source: "src", features: "src/features", packages: null, tests: null },
     architecture: {

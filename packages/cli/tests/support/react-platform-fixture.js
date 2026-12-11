@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { seedRuntimeCatalog } from "@repoatlas/analyzer/architecture";
-import { readRepositoryConfig } from "@repoatlas/analyzer/config";
+import { seedRuntimeCatalog } from "@monoatlas/analyzer/architecture";
+import { readRepositoryConfig } from "@monoatlas/analyzer/config";
 
 const workspaceNodeModules = fileURLToPath(new URL("../../../../node_modules", import.meta.url));
 const reactDependencies = seedRuntimeCatalog["react-vite"].dependencies;
@@ -25,7 +25,7 @@ export function prepareReactPlatformFixture(root, sourcePath = "src") {
     fs.symlinkSync(workspaceNodeModules, localNodeModules, process.platform === "win32" ? "junction" : "dir");
   }
 
-  const configPath = path.join(repositoryRoot, ".repoatlas/config.yaml");
+  const configPath = path.join(repositoryRoot, ".monoatlas/config.yaml");
   if (fs.existsSync(configPath)) {
     const config = readRepositoryConfig(repositoryRoot).parsed;
     config.externalPackages ??= {};

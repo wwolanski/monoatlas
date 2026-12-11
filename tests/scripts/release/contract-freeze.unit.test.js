@@ -12,7 +12,7 @@ import {
 const temporaryDirectories = [];
 
 function temporaryBaseline() {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-contract-freeze-"));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-contract-freeze-"));
   temporaryDirectories.push(directory);
   return path.join(directory, "baseline.json");
 }
@@ -27,29 +27,29 @@ describe("candidate public contract freeze", () => {
     const second = buildContractSnapshot();
 
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
-    expect(first.packages["@repoatlas/analyzer"].manifest.exports).toBeDefined();
-    expect(first.packages["@repoatlas/cli"].manifest.analyzerDependency).toBe("2.0.0");
-    expect(first.packages["@repoatlas/analyzer"].publicFiles["packages/analyzer/src/public/architecture.d.ts"]).toContain("ArchitecturePolicyModel");
+    expect(first.packages["@monoatlas/analyzer"].manifest.exports).toBeDefined();
+    expect(first.packages["@monoatlas/cli"].manifest.analyzerDependency).toBe("2.0.0");
+    expect(first.packages["@monoatlas/analyzer"].publicFiles["packages/analyzer/src/public/architecture.d.ts"]).toContain("ArchitecturePolicyModel");
     expect(first.schemas.repositoryModelConfigSchema.properties.catalogVersion.const).toBe(1);
     expect(first.catalogs.seedRuntime["react-vite"].engines.node).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(first.catalogs.serverRuntime.node.engines).toBe(">=24.22.1 <25 || >=26.12.1 <27");
     expect(first.catalogs.serverRuntime.node.reference).toBe("24.22.1");
     expect(first.modelVersions.runtime).toMatchObject({
-      analysis: "repoatlas.analysis/v2",
-      execution: "repoatlas.execution/v2",
-      repositoryModel: "repoatlas.repository-model/v1",
-      repositoryDesign: "repoatlas.repository-design/v2",
-      repositoryPathInspection: "repoatlas.repository-path-inspection/v1",
-      changePlan: "repoatlas.change-plan/v3",
+      analysis: "monoatlas.analysis/v2",
+      execution: "monoatlas.execution/v2",
+      repositoryModel: "monoatlas.repository-model/v1",
+      repositoryDesign: "monoatlas.repository-design/v2",
+      repositoryPathInspection: "monoatlas.repository-path-inspection/v1",
+      changePlan: "monoatlas.change-plan/v3",
     });
-    expect(first.modelVersions.declaredInPublicTypes).toContain("repoatlas.server-seed-design/v2");
+    expect(first.modelVersions.declaredInPublicTypes).toContain("monoatlas.server-seed-design/v2");
   });
 
   it.each([
-    ["manifest", (snapshot) => { snapshot.packages["@repoatlas/analyzer"].manifest.engines.node = ">=999.0.0"; }],
+    ["manifest", (snapshot) => { snapshot.packages["@monoatlas/analyzer"].manifest.engines.node = ">=999.0.0"; }],
     ["schema", (snapshot) => { snapshot.schemas.repositoryModelConfigSchema.properties.catalogVersion.const = 99; }],
     ["runtime catalog", (snapshot) => { snapshot.catalogs.serverRuntime.node.reference = "99.0.0"; }],
-    ["model API version", (snapshot) => { snapshot.modelVersions.runtime.repositoryDesign = "repoatlas.repository-design/v99"; }],
+    ["model API version", (snapshot) => { snapshot.modelVersions.runtime.repositoryDesign = "monoatlas.repository-design/v99"; }],
     ["registry atom", (snapshot) => { snapshot.registry.find(({ id }) => id === "TYPECHECK-001").remediation += " Review the project config."; }],
   ])("detects %s drift", (_label, change) => {
     const baselinePath = temporaryBaseline();

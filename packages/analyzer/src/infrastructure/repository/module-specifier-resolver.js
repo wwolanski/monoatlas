@@ -158,7 +158,7 @@ function sameSettingsCacheValue(left, right) {
   return Object.keys(right).every((key) => left[key] === right[key]);
 }
 
-const FEATURE_CONTEXT = Symbol("repoatlas.resolverContext");
+const FEATURE_CONTEXT = Symbol("monoatlas.resolverContext");
 
 function resolverState(resolverContext) {
   return resolverContext.cache("module-specifier-resolver", () => ({

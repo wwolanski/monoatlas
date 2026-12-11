@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-config-eslint-architecture
+ * @scenario-id monoatlas-analyzer-config-eslint-architecture
  * @targets package:analyzer
  * @scenario rejects internal forwarding exports with API-005
  * @flow Resolve repository and ESLint configuration → analyze the selected source fixture → inspect mapped controls and diagnostics.

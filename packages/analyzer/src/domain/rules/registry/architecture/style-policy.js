@@ -93,6 +93,6 @@ export const stylePolicyMessages = Object.freeze(Object.fromEntries(definitions.
     capability: "repository.styles.architecture",
     certainty: "deterministic",
     tags: ["architecture", "styles", "css"],
-    executors: [{ provider: "repoatlas", integration: "native", rule: "style-policy", file: "src/infrastructure/repository/checks/styles.js" }],
+    executors: [{ provider: "monoatlas", integration: "native", rule: "style-policy", file: "src/infrastructure/repository/checks/styles.js" }],
   })];
 })));

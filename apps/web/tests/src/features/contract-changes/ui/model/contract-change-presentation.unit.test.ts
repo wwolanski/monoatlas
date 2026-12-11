@@ -1,9 +1,9 @@
-import { architectureDecisionCatalog as catalog, comparePolicyEffects, createReferenceArchitecture, resolveArchitecturePolicyModel } from "@repoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, comparePolicyEffects, createReferenceArchitecture, resolveArchitecturePolicyModel } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { changedLocations, changedParameters, contractIdentity } from "@web/features/contract-changes/ui/model/contract-change-presentation.js";
 
-import type { ResolvedPolicyEffect } from "@repoatlas/analyzer/architecture";
+import type { ResolvedPolicyEffect } from "@monoatlas/analyzer/architecture";
 
 function model(value: string) {
   return resolveArchitecturePolicyModel({ references: [createReferenceArchitecture({ featureName: "orders", architecture: {

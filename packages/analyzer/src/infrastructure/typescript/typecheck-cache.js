@@ -21,12 +21,12 @@ function canonicalPath(filename) {
 }
 
 function cacheDirectory(root) {
-  const setting = process.env.REPOATLAS_TYPECHECK_CACHE;
+  const setting = process.env.MONOATLAS_TYPECHECK_CACHE;
   if (setting === "off") return null;
   const base = process.platform === "win32" ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
     : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
       : process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
-  const requested = setting || path.join(base, "repoatlas", "typecheck");
+  const requested = setting || path.join(base, "monoatlas", "typecheck");
   if (!path.isAbsolute(requested)) return null;
   const repository = fs.realpathSync(root);
   const directory = canonicalPath(requested);
@@ -89,7 +89,7 @@ export function prepareTypecheckBuildInfo({ root, project, runtime, identity }) 
     }
   } catch { directory = null; }
   // A read-only/unwritable cache must not prevent a real compiler invocation.
-  working ??= fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-tsbuildinfo-"));
+  working ??= fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-tsbuildinfo-"));
   const filename = path.join(working, "project.tsbuildinfo");
   const entryPath = directory ? path.join(directory, `${key}.json`) : null;
   const contents = entryPath ? readState(entryPath, key, runtime.version) : null;

@@ -9,13 +9,13 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 import { ESLint } from "eslint";
-import { createSystemSeedDesign, createSystemSeedProject } from "@repoatlas/analyzer/architecture";
+import { createSystemSeedDesign, createSystemSeedProject } from "@monoatlas/analyzer/architecture";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = path.resolve(path.dirname(scriptPath), "../..");
 const outputPath = path.join(repositoryRoot, "docs/archive/vision/implementation/r7-projects.json");
-const sampleCount = Math.max(3, Number.parseInt(process.env.REPOATLAS_R7_SAMPLES ?? "3", 10));
-const keepScratch = process.env.REPOATLAS_R7_KEEP === "1";
+const sampleCount = Math.max(3, Number.parseInt(process.env.MONOATLAS_R7_SAMPLES ?? "3", 10));
+const keepScratch = process.env.MONOATLAS_R7_KEEP === "1";
 const workerFlag = "--worker";
 const sourceExtensions = /\.(?:[cm]?[jt]sx?)$/i;
 const testPath = /(?:^|\/)(?:__tests__|tests?|test)(?:\/|\.)/i;
@@ -29,7 +29,7 @@ if (!tseslintPackageName) throw new Error("The analyzer package must declare the
 const tseslint = createRequire(analyzerPackagePath)(tseslintPackageName);
 const tsParser = tseslint.parser;
 const tsPlugin = tseslint.plugin;
-const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-r7-projects-"));
+const scratchRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r7-projects-"));
 
 function sha256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -104,7 +104,7 @@ function resolvePackageVersion(packageName) {
 
 function materializeSeedWithCli(destination) {
   fs.mkdirSync(destination, { recursive: true });
-  const cliPath = path.join(repositoryRoot, "packages/cli/bin/repoatlas.js");
+  const cliPath = path.join(repositoryRoot, "packages/cli/bin/matlas.js");
   const result = run(process.execPath, [cliPath, "seed", "--profile", "full-system", "--format", "json", "--full"], { cwd: destination });
   let response;
   try {
@@ -132,7 +132,7 @@ function collectExternalDependencies(corpusRoot) {
     const manifest = JSON.parse(content.toString("utf8"));
     for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
       for (const [name, version] of Object.entries(manifest[field] ?? {})) {
-        if (name.startsWith("@example/") || name === "@repoatlas/cli") continue;
+        if (name.startsWith("@example/") || name === "@monoatlas/cli") continue;
         const prior = merged.get(name);
         if (prior && prior !== version) throw new Error(`Generated manifests disagree on ${name}: ${prior} vs ${version}.`);
         merged.set(name, version);
@@ -146,7 +146,7 @@ function makeDependencyCache(corpusRoot) {
   const cacheRoot = path.join(scratchRoot, "dependencies");
   fs.mkdirSync(cacheRoot, { recursive: true });
   const dependencies = collectExternalDependencies(corpusRoot);
-  writeJson(path.join(cacheRoot, "package.json"), { name: "repoatlas-r7-projects-dependencies", private: true, dependencies });
+  writeJson(path.join(cacheRoot, "package.json"), { name: "monoatlas-r7-projects-dependencies", private: true, dependencies });
   run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-progress"], { cwd: cacheRoot });
   return { cacheRoot, dependencies };
 }
@@ -211,15 +211,15 @@ function addUnionLintProject(corpusRoot) {
       esModuleInterop: true, allowSyntheticDefaultImports: true, resolveJsonModule: true,
     },
     include: ["../**/*.ts", "../**/*.tsx", "../**/*.js", "../**/*.jsx", "../**/*.mjs", "../**/*.cjs"],
-    exclude: ["../**/node_modules/**", "../**/dist/**", "../.repoatlas/**", "../tools/r7-excluded.ts"],
+    exclude: ["../**/node_modules/**", "../**/dist/**", "../.monoatlas/**", "../tools/r7-excluded.ts"],
   };
-  writeFile(corpusRoot, ".repoatlas/tsconfig.eslint.json", JSON.stringify(eslintProject, null, 2) + "\n");
+  writeFile(corpusRoot, ".monoatlas/tsconfig.eslint.json", JSON.stringify(eslintProject, null, 2) + "\n");
 }
 
 function lintTargets(corpusRoot, { includeExcluded = false, includeJavaScript = true } = {}) {
   return walkFiles(corpusRoot)
     .map((file) => file.path)
-    .filter((file) => sourceExtensions.test(file) && !file.startsWith(".repoatlas/"))
+    .filter((file) => sourceExtensions.test(file) && !file.startsWith(".monoatlas/"))
     .filter((file) => includeJavaScript || /\.(?:[cm]?ts|tsx)$/i.test(file))
     .filter((file) => includeExcluded || file !== "tools/r7-excluded.ts")
     .sort((left, right) => left.localeCompare(right));
@@ -645,10 +645,10 @@ function setupCorpora() {
   };
   const probeRunConfig = {
     files: probeTargets,
-    projects: [".repoatlas/tsconfig.eslint.json"],
+    projects: [".monoatlas/tsconfig.eslint.json"],
     allowDefaultProject: probeServiceDefaults.allowDefaultProject.filter((file) => file !== "tools/r7-excluded.ts"),
     defaultProject: typescriptConfig.projects.at(-1) ?? "tsconfig.tools.json",
-    negativeControlProjects: [".repoatlas/tsconfig.eslint.json"],
+    negativeControlProjects: [".monoatlas/tsconfig.eslint.json"],
   };
   const overlapRunConfig = {
     files: nestedTestTargets,
@@ -658,8 +658,8 @@ function setupCorpora() {
     negativeControlProjects: nestedTestProjects,
   };
   const lintProjectDigests = {
-    authoredUnion: digestFile(path.join(probeRoot, ".repoatlas/tsconfig.eslint.json")),
-    supplemental: digestFile(path.join(probeRoot, ".repoatlas/tsconfig.eslint.json")),
+    authoredUnion: digestFile(path.join(probeRoot, ".monoatlas/tsconfig.eslint.json")),
+    supplemental: digestFile(path.join(probeRoot, ".monoatlas/tsconfig.eslint.json")),
   };
   return {
     defaultRoot, probeRoot, overlapRoot, generated, dependencyResult,
@@ -797,7 +797,7 @@ async function main() {
   if (!controlsRejected) reasons.push("An excluded-file negative control did not remain a fatal parser error for both strategies.");
   if (!costAcceptable) reasons.push("The local exploratory cost check found mixed results across valid current and per-owner project scopes; no consistent advantage was demonstrated.");
   const receipt = {
-    schema: "repoatlas.r7-projects/v2",
+    schema: "monoatlas.r7-projects/v2",
     createdAt: new Date().toISOString(),
     repository: captureRepoState(),
     command: "rtk node scripts/experiments/r7-projects.mjs",
@@ -827,14 +827,14 @@ async function main() {
       installedGeneratedDependencies: setup.dependencyResult.dependencies,
       exactCommands: [
         "rtk node scripts/experiments/r7-projects.mjs",
-        "node packages/cli/bin/repoatlas.js seed --profile full-system --format json --full",
+        "node packages/cli/bin/matlas.js seed --profile full-system --format json --full",
         "npm install --ignore-scripts --no-audit --no-fund --no-progress",
         "node <temporary-dependencies>/node_modules/typescript/bin/tsc -b packages/contracts packages/core",
         "node scripts/experiments/r7-projects.mjs --worker <corpus> <project|projectService> <phase> <negativeControl:0|1>",
       ],
     },
     generation: {
-      publicApi: "repoatlas seed --profile full-system --format json --full",
+      publicApi: "matlas seed --profile full-system --format json --full",
       cliPath: path.relative(repositoryRoot, setup.generated.cliPath),
       responseApiVersion: setup.generated.response.apiVersion,
       architecture: setup.generated.response.architecture,
@@ -872,7 +872,7 @@ async function main() {
           scope: setup.nestedTestOverlapScope,
           configOwnership: setup.serviceOwnership.nestedTestProjectOverlap,
         },
-        unionCalibration: ".repoatlas/tsconfig.eslint.json is a single-program allowJs/checkJs calibration, not the generated lint project or a default-seed reference.",
+        unionCalibration: ".monoatlas/tsconfig.eslint.json is a single-program allowJs/checkJs calibration, not the generated lint project or a default-seed reference.",
         targetScope: setup.probeScope,
         corpusDigest: setup.probeDigest,
       },

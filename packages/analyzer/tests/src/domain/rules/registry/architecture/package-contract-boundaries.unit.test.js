@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { collectRuleDefinitions, inspectRule } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 
-const nativeWorkspaceExecutor = expect.objectContaining({ provider: "repoatlas", integration: "native", rule: "workspace-graph" });
+const nativeWorkspaceExecutor = expect.objectContaining({ provider: "monoatlas", integration: "native", rule: "workspace-graph" });
 
 describe("package contract boundary requirements", () => {
   it.each([

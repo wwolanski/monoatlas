@@ -16,13 +16,13 @@ import {
 } from "#src/domain/architecture/testing-system.js";
 
 const model = {
-  apiVersion: "repoatlas.repository-model/v1",
+  apiVersion: "monoatlas.repository-model/v1",
   workspaces: { client: { root: "apps/client" }, tests: { root: "." } },
   applications: [{ id: "client", root: "apps/client" }], packages: [],
   technical: [{ id: "server", root: "services/server", language: "python" }],
 };
 const declaration = {
-  apiVersion: "repoatlas.testing-system/v1", convention: "owner-mirror/v1",
+  apiVersion: "monoatlas.testing-system/v1", convention: "owner-mirror/v1",
   owners: [
     { owner: "application:client", sourceRoots: ["src", "extension/background"], testRoot: "tests", management: "managed", reason: null },
     { owner: "technical:server", sourceRoots: ["src"], testRoot: "tests", management: "managed", reason: null },
@@ -31,7 +31,7 @@ const declaration = {
   suites: ["application:client", "technical:server", "repository"].map((owner) => ({
     id: `main-${owner.split(":")[1]}`, owner, kind: "unit", runner: owner.startsWith("technical:") ? "external" : "vitest",
     runnerVersion: owner.startsWith("technical:") ? "pytest/9.0.2" : "4.1.12",
-    bridgeVersion: owner.startsWith("technical:") ? "repoatlas.test-bridge/v1" : null, cwd: ".", config: null,
+    bridgeVersion: owner.startsWith("technical:") ? "monoatlas.test-bridge/v1" : null, cwd: ".", config: null,
     command: owner.startsWith("technical:") ? { executable: "python", args: ["-m", "pytest"] } : null,
     retryPolicy: { retries: 0 }, requiredCapabilities: ["inventory", "discovery", "results"],
     files: { include: ["tests/**/*.unit.test.*"], exclude: [] }, timeoutMs: 30000, environment: "node",
@@ -134,7 +134,7 @@ describe("testing system model", () => {
   });
 
   it("allows a root owner to mirror its direct responsibility under root tests without a tests/tests tree", () => {
-    const rootModel = { apiVersion: "repoatlas.repository-model/v1", workspaces: { root: { root: "." } },
+    const rootModel = { apiVersion: "monoatlas.repository-model/v1", workspaces: { root: { root: "." } },
       applications: [{ id: "root-app", root: ".", units: [] }], packages: [], technical: [] };
     const rootDeclaration = { ...declaration,
       owners: [{ owner: "application:root-app", sourceRoots: ["."], testRoot: "tests", management: "managed", reason: null }],

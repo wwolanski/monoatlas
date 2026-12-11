@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-workspace-configure-fastify-routes-plan
+ * @scenario-id monoatlas-analyzer-workspace-configure-fastify-routes-plan
  * @targets package:analyzer
  * @scenario Adopts only exact, reviewed Fastify route observations and preserves authored configuration through safe plan/apply.
  * @flow Seed one server application → inspect a route → plan exact adoption → verify stale source rejection → dry-run and apply the refreshed plan.
@@ -19,17 +19,17 @@ import { seedWorkspace } from "#src/composition/seed-workspace.js";
 import { createServerSeedDesign } from "#src/composition/server-seed.js";
 import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
 import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
-import { inspectFastifyRoutes } from "@repoatlas/analyzer/http";
-import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
+import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 const roots = [];
 const inspectionFingerprint = `sha256:${"a".repeat(64)}`;
 
 function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-plan-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-route-plan-"));
   roots.push(root);
   seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: ["orders"] }) });
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const application = parse(fs.readFileSync(configPath, "utf8"));
   application.applications.api.architecture.extensions.http.routes = [];
   application.applications.api.architecture.extensions.http.modules = { orders: "src/modules/orders/register-http.ts" };
@@ -38,7 +38,7 @@ function fixture() {
     ...createChangePlanningOperations(),
     catalogFingerprint: () => inspectionFingerprint,
     inspectFastifyRoutes: () => ({
-      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      apiVersion: "monoatlas.fastify-route-inspection/v1",
       applicationId: "api",
       routes: [],
       unknown: [],
@@ -79,7 +79,7 @@ describe("configure-fastify-routes plan", () => {
   it("adopts only selected complete proposals and preserves unrelated configuration", () => {
     const { root, operations } = fixture();
     operations.inspectFastifyRoutes = () => ({
-      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      apiVersion: "monoatlas.fastify-route-inspection/v1",
       applicationId: "api",
       routes: [{ ...request().change.routes[0], status: "new", declaration: null, observed: {}, proposal: candidate, source: null }],
       unknown: [],
@@ -95,7 +95,7 @@ describe("configure-fastify-routes plan", () => {
     expect(plan.monorepoChange.routes).toEqual([{ method: candidate.method, url: candidate.url, status: "new", weakens: false, proposal: candidate, issues: [] }]);
     const configuration = operations.loadConfigurationFiles(root);
     const writes = operations.patchConfigurationFiles(configuration, plan.targetContract);
-    expect(writes.map(({ path: file }) => file)).toEqual([".repoatlas/config.yaml"]);
+    expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config.yaml"]);
     const patched = parse(writes[0].contents);
     expect(patched.applications.api.architecture.extensions.http.routes).toEqual([candidate]);
     expect(patched.applications.api.architecture.extensions.http.modules).toEqual({ orders: "src/modules/orders/register-http.ts" });
@@ -104,7 +104,7 @@ describe("configure-fastify-routes plan", () => {
   it("blocks stale observations, incomplete proposals and specification-owned routes", () => {
     const { root, operations } = fixture();
     const inspection = (overrides = {}) => ({
-      apiVersion: "repoatlas.fastify-route-inspection/v1",
+      apiVersion: "monoatlas.fastify-route-inspection/v1",
       applicationId: "api",
       routes: [{ ...request().change.routes[0], status: "new", declaration: null, observed: {}, proposal: candidate, source: null }],
       unknown: [],
@@ -139,16 +139,16 @@ describe("configure-fastify-routes plan", () => {
   });
 
   it("applies a reviewed observation through a YAML include and rejects stale source evidence", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-apply-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-route-apply-"));
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     config.applications.api.architecture.extensions.http.routes = [];
     const app = config.applications.api;
     config.applications.api = "__FASTIFY_INCLUDE__";
-    fs.mkdirSync(path.join(root, ".repoatlas/config"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".repoatlas/config/api.yaml"), `# Keep this authored fragment.\n${stringify(app)}`);
+    fs.mkdirSync(path.join(root, ".monoatlas/config"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".monoatlas/config/api.yaml"), `# Keep this authored fragment.\n${stringify(app)}`);
     fs.writeFileSync(configPath, stringify(config).replace("__FASTIFY_INCLUDE__", "!include config/api.yaml"));
     const entry = app.architecture.extensions.http.entry;
     const entryPath = path.join(root, "server", entry.file);
@@ -172,24 +172,24 @@ describe("configure-fastify-routes plan", () => {
     const stale = await executeRepositoryChangePlan({ root, plan, dryRun: true });
     expect(stale.ok).toBe(false);
     expect(stale.issues.some(({ code }) => code === "files-changed" || code === "plan-outdated")).toBe(true);
-    expect(fs.readFileSync(path.join(root, ".repoatlas/config/api.yaml"), "utf8")).toContain("# Keep this authored fragment.");
+    expect(fs.readFileSync(path.join(root, ".monoatlas/config/api.yaml"), "utf8")).toContain("# Keep this authored fragment.");
     const refreshedInspection = inspectFastifyRoutes({ root, applicationId: "api" });
     const refreshed = planRepositoryChange({ root, change: { ...plan.change, expectedFingerprint: refreshedInspection.fingerprint } });
     const dryRun = await executeRepositoryChangePlan({ root, plan: refreshed, dryRun: true });
     expect(dryRun).toMatchObject({ ok: true, status: "dry-run" });
     const applied = await executeRepositoryChangePlan({ root, plan: refreshed, verify: async () => ({ ok: true, diagnostics: [], errors: [] }) });
     expect(applied.status).toBe("completed");
-    const fragment = fs.readFileSync(path.join(root, ".repoatlas/config/api.yaml"), "utf8");
+    const fragment = fs.readFileSync(path.join(root, ".monoatlas/config/api.yaml"), "utf8");
     expect(fragment).toContain("# Keep this authored fragment.");
     expect(parse(fragment).architecture.extensions.http.routes).toEqual([observed.proposal]);
     expect(fs.readFileSync(configPath, "utf8")).toContain("!include config/api.yaml");
   });
 
   it("keeps new manual routes before imported OpenAPI routes in a single-file configuration", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-fastify-route-openapi-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-fastify-route-openapi-"));
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const config = parse(fs.readFileSync(configPath, "utf8"));
     const http = config.applications.api.architecture.extensions.http;
     http.routes = [];
@@ -217,7 +217,7 @@ describe("configure-fastify-routes plan", () => {
     expect(plan.targetContract.applications.api.architecture.extensions.http.routes.map(({ url }) => url))
       .toEqual(["/probe"]);
     expect(plan.operations.find(({ kind }) => kind === "update-config").configurationFiles)
-      .toEqual([expect.objectContaining({ path: ".repoatlas/config.yaml" })]);
+      .toEqual([expect.objectContaining({ path: ".monoatlas/config.yaml" })]);
     const specBytes = fs.readFileSync(specPath);
     fs.appendFileSync(specPath, "\n");
     const staleSpec = await executeRepositoryChangePlan({ root, plan, dryRun: true });
@@ -236,20 +236,20 @@ describe("configure-fastify-routes plan", () => {
     const packagePlan = planRepositoryChange({ root, change: { kind: "add-package", packageId: "money", workspaceId: "money",
       name: "@example/money", root: "packages/money", blueprint: "pure", distribution: "source", examples: false, consumers: [] } });
     expect(packagePlan.operations.find(({ kind }) => kind === "update-config")?.configurationFiles)
-      .toEqual([expect.objectContaining({ path: ".repoatlas/config.yaml" })]);
+      .toEqual([expect.objectContaining({ path: ".monoatlas/config.yaml" })]);
   });
 
   it("patches the canonical owner include and rejects a changed include fingerprint before writing", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-authored-owner-plan-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-authored-owner-plan-"));
     roots.push(root);
     seedWorkspace(root, { design: createServerSeedDesign({ applicationId: "api", root: "server", units: [] }) });
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const authored = parse(fs.readFileSync(configPath, "utf8"));
     expect(authored.architectureVersion).toBe(2);
     const api = authored.applications.api;
     authored.applications.api = "__API_INCLUDE__";
-    fs.mkdirSync(path.join(root, ".repoatlas/config"), { recursive: true });
-    const apiPath = path.join(root, ".repoatlas/config/api.yaml");
+    fs.mkdirSync(path.join(root, ".monoatlas/config"), { recursive: true });
+    const apiPath = path.join(root, ".monoatlas/config/api.yaml");
     fs.writeFileSync(apiPath, `# Canonical API owner declaration.\n${stringify(api)}`);
     fs.writeFileSync(configPath, stringify(authored).replace("__API_INCLUDE__", "!include config/api.yaml"));
 
@@ -257,7 +257,7 @@ describe("configure-fastify-routes plan", () => {
       ...createChangePlanningOperations(),
       catalogFingerprint: () => inspectionFingerprint,
       inspectFastifyRoutes: () => ({
-        apiVersion: "repoatlas.fastify-route-inspection/v1",
+        apiVersion: "monoatlas.fastify-route-inspection/v1",
         applicationId: "api",
         routes: [{ method: candidate.method, url: candidate.url, status: "new", declaration: null,
           observed: {}, proposal: candidate, source: null }],
@@ -270,13 +270,13 @@ describe("configure-fastify-routes plan", () => {
       expectedFingerprint: inspectionFingerprint } }, operations);
 
     expect(plan.status).toBe("reviewable");
-    expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: ".repoatlas/config/api.yaml", kind: "file" }));
+    expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: ".monoatlas/config/api.yaml", kind: "file" }));
     const writes = operations.patchConfigurationFiles(operations.loadConfigurationFiles(root), plan.targetContract);
-    expect(writes.map(({ path: file }) => file)).toEqual([".repoatlas/config/api.yaml"]);
+    expect(writes.map(({ path: file }) => file)).toEqual([".monoatlas/config/api.yaml"]);
     expect(writes[0].contents).toContain("# Canonical API owner declaration.");
     expect(parse(writes[0].contents).architecture.extensions.http.routes).toContainEqual(candidate);
 
     fs.appendFileSync(apiPath, "# changed after review\n");
-    expect(() => makeSteps(root, plan)).toThrow("Configuration source changed: .repoatlas/config/api.yaml");
+    expect(() => makeSteps(root, plan)).toThrow("Configuration source changed: .monoatlas/config/api.yaml");
   });
 });

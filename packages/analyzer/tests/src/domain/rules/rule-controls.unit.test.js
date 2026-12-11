@@ -7,7 +7,7 @@ import { repositoryRelativeRulePath } from "#src/infrastructure/repository/rule-
 import {
   isRuleEnabled as isExtensionRuleEnabled,
   isRuleExcepted as isExtensionRuleExcepted,
-} from "@repoatlas/analyzer/extension";
+} from "@monoatlas/analyzer/extension";
 
 const rules = { CUSTOM: { exceptions: ["src/private/**"] } };
 

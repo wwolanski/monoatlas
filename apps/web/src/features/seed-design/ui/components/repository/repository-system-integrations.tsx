@@ -5,7 +5,7 @@ import { PathCode } from "@web/shared/ui/components/fields.js";
 
 import styles from "@web/features/seed-design/ui/components/repository/repository-designer.module.css";
 
-import type { RepositorySystemConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositorySystemConfig } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function RepositorySystemIntegrations({ system, applicationId, profile }: {

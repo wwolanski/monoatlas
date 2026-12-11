@@ -14,7 +14,7 @@ export function expectSeedProviderOutcome(result, projection) {
   // Static participant inspection cannot prove the runtime topology of the
   // generated browser harness. Preserve that exact limitation in the receipt.
   expect(result.execution.records.filter(({ status, ruleId, executor, scope }) => status === "failed" || status === "unknown" &&
-    !(ruleId === "TEST-025" && executor.provider === "repoatlas" && executor.rule === "testing-system" && scope.coverage === "unknown" &&
+    !(ruleId === "TEST-025" && executor.provider === "monoatlas" && executor.rule === "testing-system" && scope.coverage === "unknown" &&
       scope.paths.length > 0 && scope.paths.every((file) => generatedE2e.has(file))))).toEqual([]);
 
   const expected = projection.filter((entry) => entry.kind === "file" &&

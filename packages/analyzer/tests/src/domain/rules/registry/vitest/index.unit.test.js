@@ -6,7 +6,7 @@ import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry
 import { hasBuiltinEslintExecutor } from "#src/infrastructure/eslint/base-eslint-config.js";
 
 describe("Vitest rule registry", () => {
-  it("publishes actionable RepoAtlas requirements for every recommended plugin rule", () => {
+  it("publishes actionable MonoAtlas requirements for every recommended plugin rule", () => {
     const definitions = Object.values(lintMessageRegistry.vitest);
     const registered = [...new Set(definitions
       .map((definition) => definition.executors[0].rule)

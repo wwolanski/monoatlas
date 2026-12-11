@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { SeedFiles } from "@web/features/seed-design/ui/components/export/seed-files.js";
 
-import type { RepositorySeedProject } from "@repoatlas/analyzer/architecture";
+import type { RepositorySeedProject } from "@monoatlas/analyzer/architecture";
 
 const project = {
   config: { workspaces: { client: { root: "apps/client" } } },

@@ -12,11 +12,11 @@ import { repositoryModelConfig } from "./fixtures/repository-model.mjs";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const analyzerRequire = createRequire(path.join(repository, "packages/analyzer/package.json"));
 const { parse: parseYaml, stringify: stringifyYaml } = analyzerRequire("yaml");
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-styles-acceptance-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-styles-acceptance-"));
 const consumer = path.join(scratch, "consumer");
 const npm = process.platform === "win32" ? "npm.cmd" : "npm";
 const node = process.execPath;
-let cli = path.join(repository, "packages/cli/bin/repoatlas.js");
+let cli = path.join(repository, "packages/cli/bin/matlas.js");
 let passed = false;
 
 function run(executable, args, cwd = consumer, status = 0) {
@@ -59,7 +59,7 @@ function clean(root, projection, operations = []) {
 }
 
 function setRule(root, ruleId, control) {
-  const configPath = path.join(root, ".repoatlas/config.yaml");
+  const configPath = path.join(root, ".monoatlas/config.yaml");
   const config = parseYaml(fs.readFileSync(configPath, "utf8"));
   config.tooling.rules ??= {};
   if (control === null) delete config.tooling.rules[ruleId];
@@ -104,18 +104,18 @@ try {
   console.log(JSON.stringify({ event: "installed-style-acceptance-artifacts",
     analyzerSha256: sha256(tarballs[0]), cliSha256: sha256(tarballs[1]) }));
   run(npm, ["install", "--no-audit", "--no-fund", "--no-save", "--no-package-lock",
-    ...(process.env.REPOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
-  cli = path.join(consumer, "node_modules/@repoatlas/cli/bin/repoatlas.js");
+    ...(process.env.MONOATLAS_ACCEPTANCE_OFFLINE === "1" ? ["--offline"] : []), ...tarballs]);
+  cli = path.join(consumer, "node_modules/@monoatlas/cli/bin/matlas.js");
   const installedRequire = createRequire(path.join(consumer, "package.json"));
   const { createSeedDesign } = await import(pathToFileURL(
-    installedRequire.resolve("@repoatlas/analyzer/architecture")).href);
+    installedRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const modules = path.join(consumer, "node_modules");
   clean(consumer, seed.projection);
   run(npm, ["run", "build"]);
   console.log("PASS installed React seed imports the generated global stylesheet and builds");
 
   {
-    const { analyzeRepository } = await import(pathToFileURL(installedRequire.resolve("@repoatlas/analyzer")).href);
+    const { analyzeRepository } = await import(pathToFileURL(installedRequire.resolve("@monoatlas/analyzer")).href);
     const projectFile = path.join(consumer, "client/tsconfig.json");
     const originalProject = fs.readFileSync(projectFile, "utf8");
     const originalBootstrap = fs.readFileSync(path.join(consumer, bootstrap), "utf8");
@@ -204,9 +204,9 @@ try {
         "",
       ].join("\n"));
     }
-    writeAt(dualOwner, "package.json", JSON.stringify({ name: "repoatlas-dual-owner-styles", private: true, type: "module",
+    writeAt(dualOwner, "package.json", JSON.stringify({ name: "monoatlas-dual-owner-styles", private: true, type: "module",
       workspaces: ["apps/client", "apps/admin"] }));
-    writeAt(dualOwner, ".repoatlas/config.yaml", JSON.stringify(dualConfig, null, 2));
+    writeAt(dualOwner, ".monoatlas/config.yaml", JSON.stringify(dualConfig, null, 2));
     fs.symlinkSync(modules, path.join(dualOwner, "node_modules"), "junction");
     const dualPositive = command(dualOwner, ["check"], 1);
     assert.deepEqual(dualPositive.errors, []);
@@ -377,9 +377,9 @@ try {
   assert.ok(fs.existsSync(path.join(noStyles, globals)), "activation creates the required global stylesheet");
   assert.equal(fs.readFileSync(path.join(noStyles, bootstrap), "utf8").includes("globals.css"), false,
     "activation leaves bootstrap imports for the reported semantic work");
-  const enabledStyleFiles = snapshotFiles(noStyles, new Set(["configure-global-styles.plan.json", ".repoatlas/changes"]));
+  const enabledStyleFiles = snapshotFiles(noStyles, new Set(["configure-global-styles.plan.json", ".monoatlas/changes"]));
   for (const [relative, contents] of beforeStylePreview) {
-    if (relative === ".repoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config.yaml") continue;
     assert.deepEqual(enabledStyleFiles.get(relative), contents, `style activation must preserve ${relative}`);
   }
   assert.ok(enabledStyleFiles.has(globals));
@@ -387,7 +387,7 @@ try {
     "applying the style transition must preserve existing off-target CSS bytes");
   assert.deepEqual(fs.readFileSync(path.join(noStyles, bootstrap)), bootstrapBytes,
     "applying the style transition must preserve existing bootstrap import bytes");
-  const enabledStyleConfig = parseYaml(fs.readFileSync(path.join(noStyles, ".repoatlas/config.yaml"), "utf8"));
+  const enabledStyleConfig = parseYaml(fs.readFileSync(path.join(noStyles, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(enabledStyleConfig.applications.client.architecture.extensions["global-styles"], true);
   assert.equal(enabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], "split");
   const styleDiagnostics = check(noStyles, 1);
@@ -441,7 +441,7 @@ try {
   assert.ok(disableStylePlan.operations.every((operation) => operation.kind === "update-config"),
     "turning styles off updates configuration and preserves all existing style files");
   const beforeDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json"]));
-  const beforeDisableStyleFiles = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".repoatlas/changes"]));
+  const beforeDisableStyleFiles = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".monoatlas/changes"]));
   const disableStylePreview = command(split, ["apply", "disable-global-styles.plan.json", "--dry-run"]);
   assert.equal(disableStylePreview.ok, true);
   assert.equal(disableStylePreview.status, "dry-run");
@@ -450,7 +450,7 @@ try {
   assert.equal(disableStyleApplication.ok, true);
   assert.equal(disableStyleApplication.status, "requires-work");
   assert.equal(disableStyleApplication.verification.status, "not-run");
-  const disabledStyleConfig = parseYaml(fs.readFileSync(path.join(split, ".repoatlas/config.yaml"), "utf8"));
+  const disabledStyleConfig = parseYaml(fs.readFileSync(path.join(split, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(disabledStyleConfig.applications.client.architecture.extensions["global-styles"], false);
   assert.equal(disabledStyleConfig.applications.client.architecture.decisions["global-style-organization"], null,
     "disabling global styles retires the selected organization decision");
@@ -458,10 +458,10 @@ try {
   for (const fragment of ["reset.css", "tokens.css"]) {
     assert.ok(fs.existsSync(path.join(split, "client/src/shared/ui/styles", fragment)));
   }
-  const afterDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".repoatlas/changes"]));
+  const afterDisableStyle = snapshotFiles(split, new Set(["disable-global-styles.plan.json", ".monoatlas/changes"]));
   assert.deepEqual([...afterDisableStyle.keys()].sort(), [...beforeDisableStyleFiles.keys()].sort());
   for (const [relative, contents] of beforeDisableStyleFiles) {
-    if (relative === ".repoatlas/config.yaml") continue;
+    if (relative === ".monoatlas/config.yaml") continue;
     assert.deepEqual(afterDisableStyle.get(relative), contents, `disabling global styles must preserve ${relative}`);
   }
   const disabledStyleDiagnostics = check(split, 1);
@@ -532,7 +532,7 @@ try {
   passed = true;
   console.log("Style consumer acceptance passed.");
 } finally {
-  if (process.env.REPOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
+  if (process.env.MONOATLAS_ACCEPTANCE_KEEP === "1" || !passed) {
     console.log(`Consumer and evidence retained at ${scratch}`);
   } else fs.rmSync(scratch, { recursive: true, force: true });
 }

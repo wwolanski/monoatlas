@@ -51,8 +51,8 @@ const testMessages = {
   ...runnerQualityMessages,
   crossModulePrivateImport: withConfigurationInputs(
     { ...crossModulePrivateImport, executors: [...crossModulePrivateImport.executors,
-      { provider: "repoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
-      { provider: "repoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
+      { provider: "monoatlas", integration: "native", rule: "testing-system", file: "src/infrastructure/repository/checks/testing-system.js" },
+      { provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/composition/workspace-server-analysis.js" }] },
     testInputs,
   ),
   testOnlyPublicExport: withConfigurationInputs(testOnlyPublicExport, [

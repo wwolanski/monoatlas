@@ -21,7 +21,7 @@ export const exhaustiveDeps = defineMessage({
     providerOptions: {
       exposed: false,
       reason:
-        "RepoAtlas does not expose provider-specific allowlists for query-key dependencies.",
+        "MonoAtlas does not expose provider-specific allowlists for query-key dependencies.",
     },
   },
   executors: [

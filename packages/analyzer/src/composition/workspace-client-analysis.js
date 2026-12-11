@@ -248,7 +248,7 @@ function portAdapterBindingDiagnostics({ repositoryRoot, config, files, portRefe
       return createDiagnostic({
         ruleId,
         capability: definition.capability,
-        provider: { id: "repoatlas", rule: executors.find((executor) => executor.ruleId === ruleId).rule, version: "1" },
+        provider: { id: "monoatlas", rule: executors.find((executor) => executor.ruleId === ruleId).rule, version: "1" },
         severity: finding.severity ?? getRuleControl(config.rules, ruleId).severity ?? definition.defaultSeverity,
         certainty: definition.certainty,
         location: { file: path.resolve(repositoryRoot, file), line, column },
@@ -289,7 +289,7 @@ function unsupportedEslintArgs(eslintArgs) {
   return eslintArgs.filter((argument) => !internal.has(argument));
 }
 
-/** Execute client-owned native architecture checks and RepoAtlas ESLint rules. */
+/** Execute client-owned native architecture checks and MonoAtlas ESLint rules. */
 export async function runWorkspaceClientAnalysis({
   root,
   config,
@@ -332,7 +332,7 @@ export async function runWorkspaceClientAnalysis({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       errors.push({ stage: "client-analysis", message, owner });
-      execution.push(record({ executor: { provider: "repoatlas", integration: "native", rule: "client-analysis" },
+      execution.push(record({ executor: { provider: "monoatlas", integration: "native", rule: "client-analysis" },
         application: { ...application, owner }, status: "failed", description: "Application settings could not be projected to the private owner analysis context.", error: message }));
       continue;
     }

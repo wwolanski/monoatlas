@@ -1,5 +1,5 @@
 /*
- * @scenario-id repoatlas-analyzer-changes-monorepo-additions
+ * @scenario-id monoatlas-analyzer-changes-monorepo-additions
  * @targets package:analyzer
  * @scenario integrates a complete server seed into repository configuration, workspaces and tooling
  * @flow Open a temporary repository → plan or apply the declared change → inspect files and recovery evidence.
@@ -13,9 +13,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { applyRepositoryChangePlan } from "@repoatlas/analyzer";
-import { createServerSeedDesign, createServerSeedProject } from "@repoatlas/analyzer/architecture";
-import { planRepositoryChange } from "@repoatlas/analyzer/workspace";
+import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
+import { createServerSeedDesign, createServerSeedProject } from "@monoatlas/analyzer/architecture";
+import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -27,12 +27,12 @@ const write = (root, relative, contents) => {
 };
 
 function fixture({ server = null } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-monorepo-additions-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-monorepo-additions-"));
   roots.push(root);
   const apps = [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] }];
   const servers = server ? [{ id: "api", workspaceId: "api", root: "services/api", units: server.units }] : [];
   const config = repositoryModelConfig({ apps, servers, packages: [], unmanaged: [] });
-  config.tooling.tools.knip.config = ".repoatlas/knip.json";
+  config.tooling.tools.knip.config = ".monoatlas/knip.json";
   let serverProject;
   if (server) {
     serverProject = createServerSeedProject(createServerSeedDesign({
@@ -58,7 +58,7 @@ function fixture({ server = null } = {}) {
     }
   }
 
-  write(root, ".repoatlas/config.yaml", stringify(config));
+  write(root, ".monoatlas/config.yaml", stringify(config));
   write(root, "package.json", `${JSON.stringify({
     name: "fixture", private: true, type: "module", workspaces: ["apps/*", "services/*"], scripts: {},
   }, null, 2)}\n`);
@@ -66,14 +66,14 @@ function fixture({ server = null } = {}) {
   write(root, "apps/storefront/package.json", `${JSON.stringify({ name: "@example/storefront", private: true }, null, 2)}\n`);
   const knip = { $schema: "https://unpkg.com/knip@6/schema.json", workspaces: {} };
   if (serverProject) {
-    const serverKnip = JSON.parse(serverProject.entries.find((entry) => entry.path === ".repoatlas/knip.json").content);
+    const serverKnip = JSON.parse(serverProject.entries.find((entry) => entry.path === ".monoatlas/knip.json").content);
     Object.assign(knip.workspaces, serverKnip.workspaces);
     write(root, "services/api/package.json", `${JSON.stringify({ name: "@example/api", private: true }, null, 2)}\n`);
     for (const entry of serverProject.entries) {
       if (entry.kind === "file" && entry.path.startsWith("services/api/")) write(root, entry.path, entry.content);
     }
   }
-  write(root, ".repoatlas/knip.json", `${JSON.stringify(knip, null, 2)}\n`);
+  write(root, ".monoatlas/knip.json", `${JSON.stringify(knip, null, 2)}\n`);
   return root;
 }
 
@@ -104,12 +104,12 @@ describe("add-server monorepo planning", () => {
     expect(result.targetContract.tooling.tools.typecheck.projects).toContain("services/catalog-api/tsconfig.json");
     expect(result.targetContract.tooling.typescript.manifest).toContain("services/catalog-api/src/**/*.ts");
     expect(result.targetContract.tooling.testing.roots).toContainEqual({ path: "services/catalog-api/tests", ownership: "external" });
-    expect(result.operations).toContainEqual(expect.objectContaining({ kind: "update-config", path: ".repoatlas/config.yaml" }));
+    expect(result.operations).toContainEqual(expect.objectContaining({ kind: "update-config", path: ".monoatlas/config.yaml" }));
 
     const workspaceManifest = JSON.parse(result.operations.find((entry) => entry.path === "services/catalog-api/package.json").contents);
     const rootManifest = JSON.parse(result.operations.find((entry) => entry.path === "package.json").contents);
     const tsconfig = JSON.parse(result.operations.find((entry) => entry.path === "services/catalog-api/tsconfig.json").contents);
-    const knip = JSON.parse(result.operations.find((entry) => entry.path === ".repoatlas/knip.json").contents);
+    const knip = JSON.parse(result.operations.find((entry) => entry.path === ".monoatlas/knip.json").contents);
     const reference = JSON.parse(result.operations.find((entry) => entry.path === "tsconfig.json").contents);
     expect(workspaceManifest.name).toBe("@example/catalog-api");
     expect(rootManifest.scripts).toMatchObject({
@@ -134,12 +134,12 @@ describe("add-server monorepo planning", () => {
     expect(result.blockers).toContainEqual(expect.objectContaining({ code: "server-root-collision", path: "services/catalog-api" }));
     expect(result.operations.some((entry) => entry.kind === "update-file" && entry.path === "services/catalog-api/README.md")).toBe(false);
     expect(result.operations.some((entry) => entry.path.startsWith("services/catalog-api/"))).toBe(false);
-    expect(result.operations.some((entry) => entry.path === ".repoatlas/config.yaml")).toBe(false);
+    expect(result.operations.some((entry) => entry.path === ".monoatlas/config.yaml")).toBe(false);
   });
 
   it("rejects incomplete and open add-server requests", () => {
     const root = fixture();
-    expect(() => plan(root, { kind: "add-server", design: { apiVersion: "repoatlas.server-seed-design/v1" }, name: "@example/api" }))
+    expect(() => plan(root, { kind: "add-server", design: { apiVersion: "monoatlas.server-seed-design/v1" }, name: "@example/api" }))
       .toThrow(/requires "applicationId"/);
     const design = createServerSeedDesign({ applicationId: "api", root: "services/api" });
     expect(() => plan(root, { kind: "add-server", design, name: "@example/api", force: true }))
@@ -193,7 +193,7 @@ describe("add-module monorepo planning", () => {
 
   it("adds a business module to a background-only server without creating runtime registrations", () => {
     const root = fixture({ server: { units: ["orders"], http: false, schedule: true, workers: true } });
-    const before = parse(fs.readFileSync(path.join(root, ".repoatlas/config.yaml"), "utf8")).applications.api.architecture;
+    const before = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).applications.api.architecture;
     const result = plan(root, { kind: "add-module", application: "api", unit: "billing", starters: true });
     const after = result.targetContract.applications.api.architecture;
 
@@ -231,13 +231,13 @@ describe("add-module monorepo planning", () => {
     const root = fixture({ server: { units: ["orders"] } });
     const change = { kind: "add-module", application: "api", unit: "billing", starters: false };
     const result = plan(root, change);
-    const configPath = path.join(root, ".repoatlas/config.yaml");
+    const configPath = path.join(root, ".monoatlas/config.yaml");
     const configBefore = fs.readFileSync(configPath, "utf8");
     const moduleEntry = path.join(root, "services/api/src/modules/billing/index.ts");
 
     expect(result.change).toEqual(change);
     expect(result.monorepoChange).toMatchObject({
-      apiVersion: "repoatlas.monorepo-change/v1",
+      apiVersion: "monoatlas.monorepo-change/v1",
       kind: "add-module",
       configurationPaths: [
         ["applications", "api", "architecture", "fastify", "modules", "billing"],
@@ -269,7 +269,7 @@ describe("add-module monorepo planning", () => {
     expect(result.blockers.some((entry) => ["module-path-collision", "file-collision"].includes(entry.code) && entry.path.includes("billing"))).toBe(true);
     expect(result.operations.some((entry) => entry.path === existing)).toBe(false);
     expect(result.operations.some((entry) => entry.path.startsWith("services/api/src/modules/billing/"))).toBe(false);
-    expect(result.operations.some((entry) => entry.path === ".repoatlas/config.yaml")).toBe(false);
+    expect(result.operations.some((entry) => entry.path === ".monoatlas/config.yaml")).toBe(false);
     expect(fs.readFileSync(path.join(root, existing), "utf8")).toBe("export const preserved = true;\n");
   });
 

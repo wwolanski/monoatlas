@@ -6,7 +6,7 @@ import { createEmptyRepositoryConfig } from "@web/features/seed-design/domain/em
 import { NewOwnerForm } from "@web/features/seed-design/ui/components/repository/new-owner-form.js";
 import styles from "@web/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 
-import type { RepositoryModelConfig } from "@repoatlas/analyzer/architecture";
+import type { RepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 export function FirstOwnerDialog({ open, onOpenChange, onCreate }: {
   open: boolean;

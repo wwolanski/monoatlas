@@ -5,7 +5,7 @@ import { cx } from "@web/features/architecture-explorer/ui/components/styles.js"
 import { ProjectionStatusBadge } from "@web/features/architecture-explorer/ui/components/tree/projection-status.js";
 import { policyTargetStatus } from "@web/features/architecture-explorer/ui/model/inspection-projection.js";
 
-import type { ArchitecturePolicyProjection } from "@repoatlas/analyzer/architecture";
+import type { ArchitecturePolicyProjection } from "@monoatlas/analyzer/architecture";
 import type { ReactElement } from "react";
 
 export function PolicyProjectionBanner({ projection }: { projection: ArchitecturePolicyProjection }): ReactElement {
