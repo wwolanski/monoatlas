@@ -63,10 +63,17 @@ describe("ports and adapters configuration", () => {
     fireEvent.click(ports);
     fireEvent.click(screen.getByRole("button", { name: "Configure Ports and adapters" }));
 
+    const layout = screen.getByRole("combobox", { name: "Ports and adapters layout" });
+    expect(layout).toHaveTextContent("Flat");
+    fireEvent.click(layout);
+    fireEvent.click(screen.getByRole("radio", { name: /Inbound and outbound/ }));
+
     expect(store.getState().document.configuration.featureConfigurations.orders.extensions).toEqual({ "ports-and-adapters": true });
+    expect(store.getState().document.configuration.featureConfigurations.orders.decisions["ports-and-adapters-layout"]).toBe("directional");
     expect(store.getState().document.configuration.featureConfigurations.billing?.extensions).toBeUndefined();
     expect(store.getState().projection.design.architecture.features.orders.extensions).toMatchObject({ "ports-and-adapters": true });
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.nodeId === "feature.ports-dir" && node.owner === "orders"))).toBeDefined();
+    expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.nodeId === "feature.ports-in-dir" && node.owner === "orders"))).toBeDefined();
     expect(store.getState().projection.project.references.find((reference) => reference.nodes.some((node) => node.owner === "billing" && node.role === "feature"))?.nodes.some((node) => node.nodeId === "feature.ports-dir")).toBe(false);
 
     fireEvent.change(activeFeature, { target: { value: "billing" } });

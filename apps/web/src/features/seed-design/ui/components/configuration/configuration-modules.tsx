@@ -98,7 +98,8 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
     ? getArchitectureOptions(reference, featureNode, { featureName: normalizedFeatureName })
     : getArchitectureOptions(reference, repositoryNode, {});
   const profile = moduleOptions.presets.find((entry) => entry.module === moduleId);
-  const portsEnabled = reference.architecture.features[normalizedFeatureName]?.extensions?.["ports-and-adapters"] ?? options.extensions["ports-and-adapters"];
+  const featureExtensions = { ...options.extensions, ...reference.architecture.features[normalizedFeatureName]?.extensions };
+  const portsEnabled = featureExtensions["ports-and-adapters"];
   return <div className={layoutStyles.moduleSettings} role="group" aria-label={module.label}>
     {!policyFocus && moduleId === "ports-and-adapters" && portsEnabled &&
       <PortsAndAdaptersDeclarations reference={reference} examples={selection.examples} owner={normalizedFeatureName} />}
@@ -117,7 +118,7 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
         updatePreset(profile.module, selected?.value ?? null, selected?.version ?? 1);
       }} />
     </div>}
-    {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, options.extensions) &&
+    {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, featureExtensions) &&
       isArchitectureDecisionRelevant(decisionId, moduleOptions)).map(([decisionId, definition]) => {
       const currentDecision = decisionRecord.find((decision) => decision.id === decisionId);
       const selectedValue = currentDecision?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
