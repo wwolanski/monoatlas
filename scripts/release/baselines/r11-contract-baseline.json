@@ -9670,6 +9670,191 @@
       "activation": {
         "applications": [
           {
+            "applicability": "unknown",
+            "id": "[\"BOUNDARY-063\",\"repository\",\"repository\",\"repository\",\"repository\"]",
+            "parameters": {},
+            "unresolvedInputs": [
+              {
+                "path": "architecture.profile",
+                "role": "activation"
+              },
+              {
+                "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+                "role": "requirement-activation"
+              },
+              {
+                "path": "architecture",
+                "role": "architecture-profile"
+              },
+              {}
+            ]
+          }
+        ],
+        "architecture": {
+          "effects": [
+            "composition-port-bindings"
+          ],
+          "reason": "The ports-and-adapters extension makes this requirement available for explicitly configured composition exports, independently of flat or directional layout.",
+          "status": "declared"
+        },
+        "inputs": [
+          {
+            "description": "Optional versioned feature-layered contract; layers maps architectural roles to directory names.",
+            "path": "architecture",
+            "role": "architecture-profile"
+          },
+          {
+            "description": "Production source root analyzed by architecture rules.",
+            "path": "paths.source",
+            "role": "scope"
+          },
+          {
+            "description": "Feature-module root and public API entrypoint scope.",
+            "path": "paths.features",
+            "role": "layout"
+          },
+          {
+            "description": "Optional package source scope.",
+            "path": "paths.packages",
+            "role": "scope"
+          },
+          {
+            "description": "Optional dedicated test-only scope.",
+            "path": "paths.tests",
+            "role": "classification"
+          },
+          {
+            "description": "Canonical internal import alias used in dependency patterns.",
+            "path": "alias",
+            "role": "resolution"
+          },
+          {
+            "description": "Activates this one requirement for the owning React feature; rule controls, severity and exceptions remain independent.",
+            "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Activates this one requirement for the owning Node business module; rule controls, severity and exceptions remain independent.",
+            "path": "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Uses the shared architecture resolver so renamed boundaries and feature ownership retain their meaning.",
+            "path": "resolved feature role, owner and boundary paths",
+            "role": "resolved-role"
+          },
+          {
+            "description": "Explicitly selects each repository-relative composition file and named export to inspect for this owner.",
+            "path": "rules.BOUNDARY-063.options.entries[]",
+            "role": "composition-entry"
+          },
+          {
+            "description": "Restricts each configured entry to the composition role of the matching feature or server module.",
+            "path": "resolved owner composition boundary",
+            "role": "resolved-role"
+          },
+          {
+            "description": "Connects required outbound ports to recognized adapter declarations, local values, or forwarded typed inputs.",
+            "path": "typed application port parameters and composition arguments",
+            "role": "checker-facts"
+          },
+          {
+            "description": "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed.",
+            "path": "applications.<id>.architecture",
+            "role": "server-activation"
+          }
+        ]
+      },
+      "capability": "architecture.ports-and-adapters.composition-port-bindings",
+      "category": "architecture",
+      "certainty": "static-approximation",
+      "defaultSeverity": "error",
+      "description": "Configured composition entries must bind required outbound ports.",
+      "details": [
+        "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
+        "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs.",
+        "A violation requires a recognized application call that omits a required port or passes a recognized adapter for a different port. Unresolved, dynamic, and unsupported bindings remain unknown. A recognized binding describes static source evidence and does not prove runtime reachability or behavior."
+      ],
+      "executors": [
+        {
+          "file": "src/composition/workspace-client-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "port-adapter-bindings"
+        },
+        {
+          "file": "src/composition/workspace-server-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "server-architecture"
+        }
+      ],
+      "family": "BOUNDARY",
+      "id": "BOUNDARY-063",
+      "kind": "rule",
+      "name": "compositionPortBindings",
+      "params": {
+        "optionsSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {
+            "entries": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "export": {
+                    "pattern": "^[A-Za-z_$][\\w$]*$",
+                    "type": "string"
+                  },
+                  "file": {
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$))(?!.*[\\\\:*?{}\\[\\]])[^/]+(?:/[^/]+)*\\.[cm]?[jt]sx?$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "export"
+                ],
+                "type": "object"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "type": "object"
+        },
+        "parametersSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "activation": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "activation"
+          ],
+          "type": "object"
+        }
+      },
+      "provider": "repoatlas",
+      "rationale": "A named composition entry makes it possible to trace which implementation an application operation receives through each required outbound port.",
+      "remediation": "Pass an adapter or an application factory result that declares the required outbound port, or forward a value typed with that port from the composition entry's input.",
+      "subject": "api-call",
+      "tags": [
+        "static-approximation",
+        "architecture",
+        "boundaries",
+        "ports-and-adapters",
+        "composition"
+      ]
+    },
+    {
+      "activation": {
+        "applications": [
+          {
             "applicability": "applicable",
             "id": "[\"DEAD-001\",\"repository\",\"repository\",\"repository\",\"repository\"]",
             "parameters": {},

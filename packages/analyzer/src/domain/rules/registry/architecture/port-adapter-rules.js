@@ -118,6 +118,65 @@ export const adapterPortDeclaration = defineMessage({
   }],
 });
 
+const compositionEntriesSchema = {
+  type: "array",
+  uniqueItems: true,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    required: ["file", "export"],
+    properties: {
+      file: {
+        type: "string",
+        minLength: 1,
+        pattern: "^(?!/)(?!.*(?:^|/)(?:\\.|\\.\\.)(?:/|$))(?!.*[\\\\:*?{}\\[\\]])[^/]+(?:/[^/]+)*\\.[cm]?[jt]sx?$",
+      },
+      export: { type: "string", pattern: "^[A-Za-z_$][\\w$]*$" },
+    },
+  },
+};
+
+export const compositionPortBindings = defineMessage({
+  code: "BOUNDARY-063",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  subject: "api-call",
+  summary: "Configured composition entries must bind required outbound ports.",
+  reason: "A named composition entry makes it possible to trace which implementation an application operation receives through each required outbound port.",
+  fix: "Pass an adapter or an application factory result that declares the required outbound port, or forward a value typed with that port from the composition entry's input.",
+  certainty: "static-approximation",
+  capability: "architecture.ports-and-adapters.composition-port-bindings",
+  tags: ["architecture", "boundaries", "ports-and-adapters", "composition"],
+  details: [
+    "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
+    "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs.",
+    "A violation requires a recognized application call that omits a required port or passes a recognized adapter for a different port. Unresolved, dynamic, and unsupported bindings remain unknown. A recognized binding describes static source evidence and does not prove runtime reachability or behavior.",
+  ],
+  configuration: {
+    optionsSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: { entries: compositionEntriesSchema },
+    },
+    architecture: {
+      status: "declared",
+      effects: ["composition-port-bindings"],
+      reason: "The ports-and-adapters extension makes this requirement available for explicitly configured composition exports, independently of flat or directional layout.",
+    },
+    inputs: [
+      ...activationInputs,
+      { path: "rules.BOUNDARY-063.options.entries[]", role: "composition-entry", description: "Explicitly selects each repository-relative composition file and named export to inspect for this owner." },
+      { path: "resolved owner composition boundary", role: "resolved-role", description: "Restricts each configured entry to the composition role of the matching feature or server module." },
+      { path: "typed application port parameters and composition arguments", role: "checker-facts", description: "Connects required outbound ports to recognized adapter declarations, local values, or forwarded typed inputs." },
+    ],
+  },
+  executors: [{
+    provider: "repoatlas",
+    integration: "native",
+    rule: "port-adapter-bindings",
+    file: "src/composition/workspace-client-analysis.js",
+  }],
+});
+
 export const adapterPortDirection = dependencyRule({
   code: "BOUNDARY-059",
   effect: "adapter-port-direction",

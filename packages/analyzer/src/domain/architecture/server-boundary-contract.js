@@ -18,7 +18,7 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "API-001", "API-006", "TEST-001", "DEPS-005",
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "BOUNDARY-063", "API-001", "API-006", "TEST-001", "DEPS-005",
   ...Object.values(directionalPortAdapterRules), ...Object.values(portAdapterFilenameRules).map(({ ruleId }) => ruleId),
   ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
 
@@ -38,6 +38,7 @@ export function serverRuleApplications(app) {
       const { ports, adapters, portsIn, portsOut, adaptersIn, adaptersOut } = serverModuleBoundaryPaths(app.architecture, unit.id, unit.path);
       add("BOUNDARY-039", [`${unit.path}/${app.roles.infrastructure}`], unit, "ports-and-adapters");
       add("BOUNDARY-040", [portsOut ?? ports], unit, "ports-and-adapters");
+      add("BOUNDARY-063", [`${unit.path}/${app.roles.composition}`], unit, "ports-and-adapters");
       add("BOUNDARY-041", ["api", "storage"].map((part) => `${unit.path}/${app.roles.infrastructure}/${part}`), unit, "ports-and-adapters");
       add("API-006", [adaptersOut ?? adapters], unit, "ports-and-adapters");
       add(portAdapterFilenameRules["port-filename"].ruleId, [ports], unit, "ports-and-adapters", false, "ports-and-adapters");

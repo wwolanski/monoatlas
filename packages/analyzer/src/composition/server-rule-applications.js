@@ -41,7 +41,7 @@ export function composeServerRuleApplications(model, app) {
     const parameters = entry.parameters ?? (ruleId === "BOUNDARY-039" ? { contract: "ports-and-adapters" }
       : ["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037", "BOUNDARY-038"].includes(ruleId)
         ? { activation: entry.activation }
-        : ["BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006", "STRUCTURE-009", "STRUCTURE-010"].includes(ruleId)
+        : ["BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063", "API-006", "STRUCTURE-009", "STRUCTURE-010"].includes(ruleId)
           ? { activation: "ports-and-adapters" }
           : entry.activation === "directional" || /^BOUNDARY-0(?:4[7-9]|5[0-8])$/.test(ruleId) ? { activation: entry.activation } : {});
     const scope = entry.repositoryScope.kind === "business-unit" ? "feature" : "repository";

@@ -25,6 +25,9 @@ vi.mock("#src/domain/architecture/server-boundary-contract.js", () => ({
   { ruleId: "BOUNDARY-040", paths: ["api/src/modules/orders/presentation"], activation: "ports-and-adapters",
     repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } },
+  { ruleId: "BOUNDARY-063", paths: ["api/src/modules/orders/composition"], activation: "ports-and-adapters",
+    repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
+    repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } },
   { ruleId: "BOUNDARY-007", paths: ["api/src/modules/orders/domain"], activation: "module-layered",
     repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } }]),
@@ -45,13 +48,13 @@ import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-s
 import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
 import { collectServerEffectFacts } from "../../../src/infrastructure/eslint/server-effect-facts.js";
 
-function input({ rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {
+function input({ root = "/repo", rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {
   const application = { id: "api", workspaceId: "api", root: "api", profile: { id: "node-server" },
     owner: { kind: "application", applicationId: "api", workspaceId: "api" },
     paths: { source: "api/src", tests: "api/tests" }, architecture: { directories: { tests: "tests" } },
     roles: { domain: "domain" }, units: [{ id: "orders", path: "api/src/modules/orders", owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } }],
     rules };
-  return { root: "/repo", config: { model: { applications: [application] }, tooling: { rules: {
+  return { root, config: { model: { applications: [application] }, tooling: { rules: {
     "TYPE-001": false, "TYPE-003": false, "TYPE-004": false,
   }, ignores } },
     inventory: { files: files ?? [{ path: "api/src/modules/orders/domain/model.ts", workspaceId: "api",
@@ -84,6 +87,71 @@ describe("workspace server analysis dispatch", () => {
     const disabled = runWorkspaceServerAnalysis(input({ rules: { "BOUNDARY-001": false } }));
     expect(disabled.diagnostics.map(({ ruleId }) => ruleId)).toEqual(["BOUNDARY-007"]);
     expect(disabled.execution.find(({ ruleId }) => ruleId === "BOUNDARY-001").status).toBe("disabled");
+  });
+
+  it("keeps BOUNDARY-063 behaviorally off without explicit entries and honors its disable control", () => {
+    const unconfigured = runWorkspaceServerAnalysis(input());
+    expect(unconfigured.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("BOUNDARY-063");
+    expect(unconfigured.execution.find(({ ruleId }) => ruleId === "BOUNDARY-063").status).toBe("not-applicable");
+
+    const otherApplication = runWorkspaceServerAnalysis(input({ rules: { "BOUNDARY-063": { options: {
+      entries: [{ file: "desktop/src/modules/orders/composition/setup.ts", export: "setupOrders" }],
+    } } } }));
+    expect(otherApplication.execution.find(({ ruleId }) => ruleId === "BOUNDARY-063")).toMatchObject({
+      status: "not-applicable", scope: { paths: [] },
+    });
+
+    const disabled = runWorkspaceServerAnalysis(input({ rules: { "BOUNDARY-063": { enabled: false, options: {
+      entries: [{ file: "api/src/modules/orders/composition/setup.ts", export: "setupOrders" }],
+    } } } }));
+    expect(disabled.diagnostics.map(({ ruleId }) => ruleId)).not.toContain("BOUNDARY-063");
+    expect(disabled.execution.find(({ ruleId }) => ruleId === "BOUNDARY-063").status).toBe("disabled");
+  });
+
+  it("reports a confirmed missing configured composition binding and keeps unknown bindings separate", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "repoatlas-server-port-bindings-"));
+    const compositionFile = "api/src/modules/orders/composition/setup.ts";
+    const entry = { file: compositionFile, export: "setupOrders" };
+    state.portGraph = {
+      apiVersion: "repoatlas.ports-and-adapters/v1",
+      status: "unknown",
+      boundaries: [{ owner: "server-orders", nodeId: "feature.composition", path: "api/src/modules/orders/composition",
+        repositoryOwner: { applicationId: "api", unitId: "orders" } }],
+      compositionEntries: [{ owner: "server-orders", name: "setupOrders", location: { file: compositionFile, line: 1, column: 1 } }],
+      bindings: [
+        { owner: "server-orders", entries: ["setupOrders"], operation: "createPlaceOrder", parameter: 0,
+          dependency: "store", ports: ["server-orders::application/ports/out/order-store-port.ts#OrderStore"],
+          location: { file: compositionFile, line: 8, column: 13 }, status: "missing", candidates: [] },
+        { owner: "server-orders", entries: ["setupOrders"], operation: "createPlaceOrder", parameter: 0,
+          dependency: "mailer", ports: ["server-orders::application/ports/out/email-port.ts#Email"],
+          location: { file: compositionFile, line: 8, column: 13 }, status: "unknown", candidates: [], reason: "dynamic-container-resolution" },
+      ],
+      adapterPoints: [],
+      unknown: [],
+    };
+    try {
+      for (const file of ["api/src/modules/orders/domain/model.ts", compositionFile]) {
+        const target = path.join(root, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, "export {}\n");
+      }
+      const result = runWorkspaceServerAnalysis(input({
+        root,
+        rules: { "BOUNDARY-063": { options: { entries: [entry] } } },
+        files: ["api/src/modules/orders/domain/model.ts", compositionFile].map((path) => ({ path, workspaceId: "api",
+          owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } })),
+      }));
+
+      expect(result.diagnostics).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ruleId: "BOUNDARY-063", location: { file: compositionFile, line: 8, column: 13 },
+          message: expect.stringContaining("createPlaceOrder") }),
+      ]));
+      expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-063")).toMatchObject({ status: "unknown",
+        scope: { coverage: "unknown", paths: [compositionFile] } });
+      expect(result.errors).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("records source parser errors as failures and skips the stage for eslint-only", () => {

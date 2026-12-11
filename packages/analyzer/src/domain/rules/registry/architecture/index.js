@@ -32,6 +32,7 @@ import {
   technicalApplicationDependencies,
   adapterPrivacy,
   adapterPortDeclaration,
+  compositionPortBindings,
   adapterPortDirection,
   adapterDirectionIsolation,
   inboundPortApplicationDependencies,
@@ -139,6 +140,7 @@ export const architectureMessages = {
   technicalApplicationDependencies: configured(technicalApplicationDependencies),
   adapterPrivacy: configured(adapterPrivacy),
   adapterPortDeclaration: configured(adapterPortDeclaration),
+  compositionPortBindings: configured(compositionPortBindings),
   adapterPortDirection: configured(adapterPortDirection),
   adapterDirectionIsolation: configured(adapterDirectionIsolation),
   inboundPortApplicationDependencies: configured(inboundPortApplicationDependencies),
@@ -276,7 +278,7 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
 
 const serverExecutors = new Set(["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-004", "BOUNDARY-007", "BOUNDARY-008",
   "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-013", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037",
-  "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
+  "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063",
   "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
   "API-001", "API-006", "API-010"]);
 for (const [name, definition] of Object.entries(architectureMessages)) {

@@ -56,6 +56,10 @@ function lint(status = 0, cwd = consumer) {
   return result;
 }
 
+function nativeLint(status = 1, cwd = consumer) {
+  return command(["lint"], status, cwd);
+}
+
 function diagnosticsFor(result, relativePath) {
   return result.diagnostics.filter(({ location }) => location?.file === relativePath);
 }
@@ -857,6 +861,84 @@ export const adapter = billingAdapter;
   for (const relativePath of [billingInPort, billingOutPort, billingInboundAdapter, billingOutboundAdapter, billingComposition]) {
     assert.deepEqual(diagnosticsFor(result, relativePath), [], `valid directional contract and wiring must pass: ${relativePath}`);
   }
+
+  const billingStoreApplication = `${billing}/application/use-cases/create-billing-storage.ts`;
+  const billingStoreAdapter = `${billing}/infrastructure/adapters/out/save-billing-adapter.ts`;
+  const directBindingComposition = `${billing}/composition/configure-billing-storage-direct.ts`;
+  const localBindingComposition = `${billing}/composition/configure-billing-storage-local.ts`;
+  const missingBindingComposition = `${billing}/composition/configure-billing-storage-missing.ts`;
+  const dynamicBindingComposition = `${billing}/composition/configure-billing-storage-dynamic.ts`;
+  write(billingStoreApplication, `import type { SaveBillingPort } from "../ports/out/save-billing-port.js";
+export function createBillingStorage(dependencies: { store: SaveBillingPort }): (amount: number) => Promise<void> { return dependencies.store.save; }
+`);
+  write(billingStoreAdapter, `import type { SaveBillingPort } from "../../../application/ports/out/save-billing-port.js";
+export const saveBillingAdapter: SaveBillingPort = { async save() {} };
+`);
+  write(directBindingComposition, `import { createBillingStorage } from "../application/use-cases/create-billing-storage.js";
+import { saveBillingAdapter } from "../infrastructure/adapters/out/save-billing-adapter.js";
+export function configureBillingStorageDirect(): (amount: number) => Promise<void> { return createBillingStorage({ store: saveBillingAdapter }); }
+`);
+  write(localBindingComposition, `import { createBillingStorage } from "../application/use-cases/create-billing-storage.js";
+import { saveBillingAdapter } from "../infrastructure/adapters/out/save-billing-adapter.js";
+export function configureBillingStorageLocal(): (amount: number) => Promise<void> { const store = saveBillingAdapter; return createBillingStorage({ store }); }
+`);
+  write(missingBindingComposition, `import { createBillingStorage } from "../application/use-cases/create-billing-storage.js";
+export function configureBillingStorageMissing(): (amount: number) => Promise<void> { return createBillingStorage({}); }
+`);
+  write(dynamicBindingComposition, `import { createBillingStorage } from "../application/use-cases/create-billing-storage.js";
+
+import type { SaveBillingPort } from "../application/ports/out/save-billing-port.js";
+export function configureBillingStorageDynamic(extras: { store?: SaveBillingPort }): (amount: number) => Promise<void> { return createBillingStorage({ ...extras }); }
+`);
+
+  const configuredBindings = [
+    { file: directBindingComposition, export: "configureBillingStorageDirect" },
+    { file: localBindingComposition, export: "configureBillingStorageLocal" },
+    { file: missingBindingComposition, export: "configureBillingStorageMissing" },
+    { file: dynamicBindingComposition, export: "configureBillingStorageDynamic" },
+  ];
+  const bindingsBeforeOptIn = nativeLint(1);
+  assert.deepEqual(bindingsBeforeOptIn.diagnostics.filter(({ ruleId }) => ruleId === "BOUNDARY-063"), [],
+    "composition port-binding enforcement must remain off until entries are explicitly configured");
+  saveConfig((config) => {
+    config.tooling.rules["BOUNDARY-063"] = {
+      enabled: true,
+      severity: "error",
+      options: { entries: configuredBindings },
+      exceptions: [],
+    };
+  });
+  const configuredBindingsResult = nativeLint(1);
+  assert.deepEqual(configuredBindingsResult.errors.map(({ stage, code, field, specifier }) => ({ stage, code, field, specifier })),
+    bindingsBeforeOptIn.errors.map(({ stage, code, field, specifier }) => ({ stage, code, field, specifier })),
+    "enabling BOUNDARY-063 must not add analysis or provider errors to the existing native lint errors");
+  assert.deepEqual(diagnosticsFor(configuredBindingsResult, directBindingComposition).filter(({ ruleId }) => ruleId === "BOUNDARY-063"), [],
+    "a directly supplied adapter must satisfy the configured composition binding");
+  assert.deepEqual(diagnosticsFor(configuredBindingsResult, localBindingComposition).filter(({ ruleId }) => ruleId === "BOUNDARY-063"), [],
+    "a local const holding a declared adapter must satisfy the configured composition binding");
+  assert.deepEqual(diagnosticsFor(configuredBindingsResult, missingBindingComposition).map(({ ruleId }) => ruleId), ["BOUNDARY-063"],
+    "a confirmed missing required port field must report BOUNDARY-063");
+  assert.deepEqual(diagnosticsFor(configuredBindingsResult, dynamicBindingComposition).filter(({ ruleId }) => ruleId === "BOUNDARY-063"), [],
+    "a dynamic spread must remain unknown instead of becoming a false violation");
+  const directBindingContext = command(["context", "--symbol", "configureBillingStorageDirect"]);
+  const directBinding = directBindingContext.portsAndAdapters.bindings.find(({ status }) => status === "bound");
+  assert.ok(directBinding, "context queried by composition export must include its recognized binding");
+  assert.equal(directBinding.dependency, "store");
+  assert.ok(directBinding.ports.some((port) => port.includes("#SaveBillingPort")));
+  assert.ok(directBinding.candidates.some(({ kind, symbolId }) => kind === "adapter" && symbolId.includes("#saveBillingAdapter")),
+    "context must connect the application operation and port to the selected adapter");
+  assert.ok(directBindingContext.portsAndAdapters.symbols.some(({ id }) => id === directBinding.operation),
+    "context must include the bound application operation symbol");
+  const directBindingText = run(process.execPath, [cli, "context", "--symbol", "configureBillingStorageDirect", "--full"]);
+  assert.match(directBindingText, /Observed outbound port bindings/);
+  assert.match(directBindingText, /SaveBillingPort/);
+  assert.match(directBindingText, /saveBillingAdapter/);
+  const unknownBindingRecords = configuredBindingsResult.execution.records.filter((entry) => entry.ruleId === "BOUNDARY-063" &&
+    entry.scope.paths.includes(dynamicBindingComposition));
+  assert.equal(unknownBindingRecords.length, 1, "the configured dynamic composition must produce one execution record");
+  assert.equal(unknownBindingRecords[0].scope.coverage, "unknown",
+    "native execution coverage must preserve unresolved dynamic binding evidence");
+
   const inspectedDirectionalRule = command(["inspect-rule", "BOUNDARY-059"]);
   assert.match(JSON.stringify(inspectedDirectionalRule), /BOUNDARY-059/);
   const inspectedDirectionalPath = command(["inspect", wrongAdapterDirection]);

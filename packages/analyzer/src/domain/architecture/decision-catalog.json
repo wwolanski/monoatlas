@@ -4429,6 +4429,49 @@
         }
       },
       {
+        "id": "composition-port-bindings",
+        "label": "Composition outbound port bindings",
+        "description": "Configured composition exports pass an implementation of each required outbound port to the owning application operation.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "dependency-access",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "api-call",
+        "area": {
+          "role": ["composition"]
+        },
+        "targets": {
+          "role": ["composition"]
+        },
+        "parameters": {
+          "activation": {
+            "source": "catalog-contract",
+            "id": "ports-and-adapters",
+            "influence": "availability",
+            "purposes": ["establishment"]
+          }
+        },
+        "establishedBy": "activation",
+        "conditions": [
+          {
+            "id": "configured-composition-exports",
+            "description": "The owner explicitly selects the composition files and named exports whose outbound port bindings are checked."
+          }
+        ],
+        "checks": [
+          {
+            "rule": "BOUNDARY-063",
+            "evidence": "Recognized typed application calls and composition arguments in configured exports.",
+            "limitations": "Only configured, statically recognized exports and supported application calls are assessed. Unsupported or dynamic bindings remain unknown, and source evidence does not establish runtime reachability or behavior."
+          }
+        ],
+        "combination": "all-constraints",
+        "projection": {
+          "support": "metadata-only",
+          "reason": "The extension activates the requirement and the owner selects entries; repository observation supplies binding evidence."
+        }
+      },
+      {
         "id": "adapter-port-direction",
         "label": "Adapter port direction",
         "description": "An adapter depends on ports of the same direction.",
@@ -8408,9 +8451,10 @@
           "kind": "responsibility",
           "rules": [
             "API-006",
-            "API-010"
+            "API-010",
+            "BOUNDARY-063"
           ],
-          "description": "Require recognized exported adapter points to declare their application port."
+          "description": "Require recognized exported adapter points to declare their application port and configured composition entries to bind required outbound ports."
         },
         {
           "kind": "structure",

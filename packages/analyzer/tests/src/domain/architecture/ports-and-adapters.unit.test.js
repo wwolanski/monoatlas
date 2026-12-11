@@ -57,11 +57,13 @@ describe("ports and adapters capability", () => {
     ]));
     expect(architectureDecisionCatalog.policyEffects.definitions.filter(({ id }) => [
       "port-application-dependencies", "technical-application-dependencies", "adapter-privacy", "adapter-port-declaration",
+      "composition-port-bindings",
     ].includes(id)).map(({ id, checks }) => [id, checks.map(({ rule }) => rule)])).toEqual([
       ["port-application-dependencies", ["BOUNDARY-040"]],
       ["technical-application-dependencies", ["BOUNDARY-041"]],
       ["adapter-privacy", ["BOUNDARY-042"]],
       ["adapter-port-declaration", ["API-006"]],
+      ["composition-port-bindings", ["BOUNDARY-063"]],
     ]);
   });
 

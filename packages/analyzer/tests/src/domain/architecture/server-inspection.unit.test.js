@@ -5,6 +5,26 @@ import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 describe("server repository inspection", () => {
+  it("keeps BOUNDARY-063 available per opted-in unit without activating it when no entries are configured", () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders", "billing"] }] });
+    config.applications.api.architecture = createServerArchitecture({ units: ["orders", "billing"] });
+
+    const app = getRepositoryModelReference(config).applications[0];
+    const bindings = app.ruleApplications.filter(({ ruleId }) => ruleId === "BOUNDARY-063");
+    expect(bindings).toHaveLength(2);
+    expect(bindings.map(({ repositoryScope, paths }) => [repositoryScope.unitId, paths]).sort(([left], [right]) => left.localeCompare(right))).toEqual([
+      ["billing", ["services/api/src/modules/billing/composition"]],
+      ["orders", ["services/api/src/modules/orders/composition"]],
+    ]);
+    expect(bindings.map(({ controls }) => controls.options?.entries ?? [])).toEqual([[], []]);
+
+    const inspection = inspectRepositoryModelPath(config, "services/api/src/modules/orders/composition/orders.ts");
+    expect(getRepositoryDesignCoverage(config, inspection).rules.find(({ ruleId }) => ruleId === "BOUNDARY-063")).toMatchObject({
+      ruleId: "BOUNDARY-063", status: "not-run", configuration: { enabled: true },
+    });
+  });
+
   it("distinguishes the HTTP registration file from the configured public business entry", () => {
     const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
       servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });
@@ -34,6 +54,11 @@ describe("server repository inspection", () => {
     config.applications.api.rules["BOUNDARY-039"] = {
       enabled: true, severity: "error", exceptions: [], options: {},
     };
+    config.applications.api.rules["BOUNDARY-063"] = {
+      enabled: true, severity: "error", exceptions: [], options: {
+        entries: [{ file: "services/api/src/modules/orders/composition/orders.ts", export: "createOrders" }],
+      },
+    };
 
     const app = getRepositoryModelReference(config).applications[0];
     expect(app).toMatchObject({ references: [], policy: null, server: {
@@ -43,6 +68,7 @@ describe("server repository inspection", () => {
     expect(app.server.activations).toEqual(expect.arrayContaining([
       expect.objectContaining({ ruleId: "BOUNDARY-037", activation: "domain" }),
       expect.objectContaining({ ruleId: "BOUNDARY-039", activation: "ports-and-adapters" }),
+      expect.objectContaining({ ruleId: "BOUNDARY-063", activation: "ports-and-adapters" }),
     ]));
     expect(app.ruleApplications.find(({ ruleId }) => ruleId === "BOUNDARY-037")).toMatchObject({
       parameters: { activation: "domain" },
@@ -50,6 +76,13 @@ describe("server repository inspection", () => {
     });
     expect(app.ruleApplications.find(({ ruleId }) => ruleId === "BOUNDARY-039")).toMatchObject({
       parameters: { contract: "ports-and-adapters" }, controls: { enabled: true, severity: "error" },
+    });
+    expect(app.ruleApplications.find(({ ruleId }) => ruleId === "BOUNDARY-063")).toMatchObject({
+      activation: "ports-and-adapters",
+      paths: ["services/api/src/modules/orders/composition"],
+      controls: { enabled: true, severity: "error", options: { entries: [
+        { file: "services/api/src/modules/orders/composition/orders.ts", export: "createOrders" },
+      ] } },
     });
 
     const inspection = inspectRepositoryModelPath(config, "services/api/src/modules/orders/application/place-order.ts");
@@ -61,7 +94,10 @@ describe("server repository inspection", () => {
       apiVersion: "repoatlas.server-architecture-options/v1",
       options: {
         scope: { kind: "business-unit", applicationId: "api", unitId: "orders" },
-        choices: [expect.objectContaining({ id: "ports-and-adapters", current: true, source: "architecture" })],
+      choices: expect.arrayContaining([
+        expect.objectContaining({ id: "ports-and-adapters", current: true, source: "architecture" }),
+        expect.objectContaining({ id: "ports-and-adapters-layout", current: "flat", source: "architecture" }),
+      ]),
       },
       context: { role: "application", module: "application" },
     });
@@ -116,7 +152,7 @@ describe("server repository inspection", () => {
     config.applications.api.architecture = createServerArchitecture({ units: ["orders"], portsAndAdapters: false });
     const app = getRepositoryModelReference(config).applications[0];
     expect(app.ruleApplications.map(({ ruleId }) => ruleId)).not.toEqual(expect.arrayContaining([
-      "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "API-006",
+      "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063", "API-006",
     ]));
     expect(app.ruleApplications.map(({ ruleId }) => ruleId)).toContain("BOUNDARY-037");
     const inspection = inspectRepositoryModelPath(config, "services/api/src/modules/orders/domain/entity.ts");

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import {
+  adapterPortDeclaration,
+  adapterPrivacy,
+  compositionPortBindings,
   portApplicationDependencies,
   technicalApplicationDependencies,
-  adapterPrivacy,
-  adapterPortDeclaration,
 } from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
 import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
@@ -30,5 +32,29 @@ describe("atomic ports-and-adapters rule registry", () => {
     });
     expect(definition.configuration.architecture.effects).toEqual([effect]);
     expect(definition.fix).not.toMatch(/disable|suppress|ignore/i);
+  });
+
+  it("publishes BOUNDARY-063 with explicit, repository-relative composition entries", () => {
+    expectRegistryRule(compositionPortBindings, {
+      code: "BOUNDARY-063",
+      provider: "repoatlas",
+      certainty: "static-approximation",
+      defaultSeverity: "error",
+      executors: [expect.objectContaining({
+        provider: "repoatlas",
+        integration: "native",
+        rule: "port-adapter-bindings",
+      })],
+    });
+    expect(compositionPortBindings.configuration.architecture.effects).toEqual(["composition-port-bindings"]);
+    const schema = compositionPortBindings.configuration.optionsSchema;
+    expect(validateDeclarations(schema, { entries: [{ file: "src/features/orders/composition/orders.ts", export: "createOrders" }] })).toEqual([]);
+    for (const file of ["/src/features/orders/composition/orders.ts", "../composition/orders.ts", "src/../composition/orders.ts"]) {
+      expect(validateDeclarations(schema, { entries: [{ file, export: "createOrders" }] })).not.toEqual([]);
+    }
+    expect(validateDeclarations(schema, { entries: [
+      { file: "src/features/orders/composition/orders.ts", export: "createOrders" },
+      { file: "src/features/orders/composition/orders.ts", export: "createOrders" },
+    ] })).not.toEqual([]);
   });
 });
