@@ -17,10 +17,11 @@ import {
   WORKSPACE_TOOL_PARTS,
 } from "#src/composition/workspace-tools.js";
 import { measureAnalysisStage, fingerprintAnalysisEvidence } from "#src/infrastructure/repository/analysis-measurement.js";
+import { checkResources } from "#src/infrastructure/repository/check-resources.js";
 import { readCodeGraphGitignore } from "#src/infrastructure/repository/checks/codegraph-source-index.js";
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
-import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
+import { admittedWorkerCount, runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
 import { runWorkspaceTypecheckProject } from "#src/infrastructure/typescript/typecheck-project.js";
@@ -133,7 +134,7 @@ function clientTasks(task, applications, analysisScope, counts) {
   return jobs.length ? jobs : [task];
 }
 
-async function runPlannedProviders({ tasks, execution, signal, identity }, cache, requestContext) {
+async function runPlannedProviders({ tasks, execution, signal, identity }, cache, requestContext, resources) {
   const tools = tasks.find(({ id }) => id === "tools");
   if (!tools || tools.context.eslintArgs.includes("--fix") || !["check", "typecheck"].includes(tools.context.command)) {
     return runWorkspaceProviderPool({ tasks, execution, signal, workerURL });
@@ -153,11 +154,14 @@ async function runPlannedProviders({ tasks, execution, signal, identity }, cache
   const { applications, packages } = config.model;
   const clientJobs = context.command === "check" ? clientTasks(clients, applications, analysisScope, fileCounts) : [clients].filter(Boolean);
   let packageJobs = [toolTasks.get("packages")];
-  if (context.command === "check" && capacity > 1) {
+  // Stable owner groups let a warm check reuse work even when free RAM fluctuates.
+  const batchCapacity = resources?.automatic.includes("concurrency")
+    ? Math.max(1, Math.min(resources.processors - 1, 12)) : capacity;
+  if (context.command === "check" && batchCapacity > 1) {
     const packageFiles = selectedFileCount(packages, fileCounts, analysisScope);
     const applicationFiles = selectedFileCount(applications, fileCounts, analysisScope);
     const packageDominated = packageFiles >= MIN_FILES_FOR_SECOND_PACKAGE_BATCH && packageFiles > applicationFiles;
-    const packageBatches = packageDominated ? capacity : Math.ceil(capacity / 2);
+    const packageBatches = packageDominated ? batchCapacity : Math.ceil(batchCapacity / 2);
     packageJobs = ownerJobs(packageJobs[0], packages, packageBatches, fileCounts, analysisScope);
   }
   const bySize = (a, b) => (b.weight ?? 0) - (a.weight ?? 0) ||
@@ -174,6 +178,7 @@ async function runPlannedProviders({ tasks, execution, signal, identity }, cache
   }
   const responses = await runCachedProviders({ tasks: queue, cache, identity, context: requestContext,
     run: (pending) => {
+      if (resources) Object.assign(resources, { capacity, tasks: queue.length, scheduled: pending.length });
       return execution === undefined && signal === undefined ? runLocalProviders(pending)
         : runWorkspaceProviderPool({ tasks: pending, execution, signal, workerURL });
     } });
@@ -210,7 +215,14 @@ async function runPlannedProviders({ tasks, execution, signal, identity }, cache
   });
 }
 
-export function analyzeRepositoryWorkspace(context) {
+export function analyzeRepositoryWorkspace(context, onCheckResources) {
+  const plan = context.command === "check" && context.cacheDirectory !== null &&
+    (context.execution === undefined || (context.execution && typeof context.execution === "object" && !Array.isArray(context.execution)))
+    ? checkResources(context.execution) : null;
+  if (plan) {
+    context = { ...context, execution: plan.execution };
+    onCheckResources?.({ ...plan.resources, capacity: admittedWorkerCount(plan.execution) }, context.config.tooling.tools.output.format);
+  }
   const { cache, discover, observe, finish, providerIdentity } = workspaceCache(context);
   if (context.command === "check" && (!context.scope || context.scope.mode === "full") && context.cacheDirectory === undefined) {
     context = { ...context, cacheDirectory: defaultImportFactsCacheDirectory(context.root) };
@@ -221,12 +233,13 @@ export function analyzeRepositoryWorkspace(context) {
     discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph,
     readCodeGraphGitignore,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
-    runSystem: runWorkspaceSystemAnalysis, runProviders: (request) => runPlannedProviders(request, cache, context),
+    runSystem: runWorkspaceSystemAnalysis, runProviders: (request) => runPlannedProviders(request, cache, context, plan?.resources),
     runTesting: runWorkspaceTestingProvider,
     runExtensionChecks: runWorkspaceExtensionChecks,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
     validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),
     evidenceFingerprint: fingerprintAnalysisEvidence }, context).then((report) => {
+      if (plan?.resources.capacity) report.performance.resources = plan.resources;
       const choices = projectOwnerArchitectureChoices({ applications: context.config.model.applications,
         packages: context.config.model.packages, config: context.config,
         authored: context.config.ownerConfigurationVersion === 2 });

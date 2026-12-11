@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, it } from "vitest";
 
-import { runWorkspaceProviderPool } from "../../../src/infrastructure/repository/provider-pool.js";
+import { checkResources } from "../../../src/infrastructure/repository/check-resources.js";
+import { runWorkspaceProviderPool, workspaceProviderCapacity } from "../../../src/infrastructure/repository/provider-pool.js";
 
 const compositionWorker = new URL("../../../src/composition/workspace-provider-worker.js", import.meta.url);
 const fixtureURL = fileURLToPath(new URL("../../fixtures/provider-pool-worker.js", import.meta.url));
@@ -285,5 +286,29 @@ describe("runWorkspaceProviderPool", () => {
     await wait(500);
     assert.equal(result.output.value, "system");
     assert.equal(fs.existsSync(marker), false);
+  });
+});
+
+describe("default check resources", () => {
+  const host = { processors: 20, availableMb: 20_000, totalMb: 32_000 };
+
+  it("reserves CPU and RAM for other processes and respects constrained memory", () => {
+    assert.deepEqual(checkResources({}, host).execution, { concurrency: 11, memoryBudgetMb: 12000, workerMemoryMb: 1024 });
+    assert.equal(checkResources({}, { ...host, processors: 4 }).execution.concurrency, 3);
+    assert.equal(checkResources({}, { ...host, processors: 1 }).execution.concurrency, 1);
+    const limited = checkResources({}, { ...host, totalMb: 4096 }).execution;
+    assert.equal(limited.memoryBudgetMb, 2048);
+    assert.equal(limited.concurrency, 2);
+    assert.equal(checkResources({}, { ...host, availableMb: 1200 }).execution.concurrency, 1);
+  });
+
+  it("fills omitted limits independently and honors explicit budgets, timeouts and worker counts", () => {
+    const manual = { concurrency: 8, memoryBudgetMb: 1024, workerMemoryMb: 512, timeoutMs: 456 };
+    assert.deepEqual(checkResources(manual, host).execution, manual);
+    assert.equal(workspaceProviderCapacity(checkResources(manual, host).execution), 2);
+    assert.equal(checkResources({ memoryBudgetMb: 2048 }, host).execution.concurrency, 2);
+    assert.equal(checkResources({ concurrency: 3 }, host).execution.concurrency, 3);
+    assert.equal(checkResources({ workerMemoryMb: 2048 }, host).execution.concurrency, 5);
+    assert.throws(() => workspaceProviderCapacity(checkResources({ memoryBudgetMb: 512, workerMemoryMb: 1024 }, host).execution));
   });
 });

@@ -54,7 +54,12 @@ afterEach(() => {
 });
 
 describe("CLI analysis signal handling", () => {
-  it.each(["SIGINT", "SIGTERM"])("aborts analysis on %s and removes temporary handlers", async (name) => {
+  it.each([
+    ["SIGINT", ["check"]],
+    ["SIGTERM", ["check"]],
+    ["SIGINT", ["check", "--workers", "2"]],
+    ["SIGTERM", ["check", "--workers", "2"]],
+  ])("aborts analysis on %s for %j and removes temporary handlers", async (name, argv) => {
     const before = { sigint: process.listenerCount("SIGINT"), sigterm: process.listenerCount("SIGTERM") };
     const onSpy = vi.spyOn(process, "on");
     analyzeRepository.mockImplementation(async (options) => {
@@ -66,7 +71,7 @@ describe("CLI analysis signal handling", () => {
       return analysisResult();
     });
 
-    await runMonoAtlas({ root, argv: ["check", "--workers", "2"], write: () => {} });
+    await runMonoAtlas({ root, argv, write: () => {} });
 
     expect(analyzeRepository).toHaveBeenCalledOnce();
     expect(process.listenerCount("SIGINT")).toBe(before.sigint);
@@ -89,11 +94,11 @@ describe("CLI analysis signal handling", () => {
     expect(process.listenerCount("SIGTERM")).toBe(before.sigterm);
   });
 
-  it("does not attach process handlers for legacy analysis calls", async () => {
+  it("does not attach process handlers for repo without worker options", async () => {
     const onSpy = vi.spyOn(process, "on");
     analyzeRepository.mockResolvedValueOnce(analysisResult());
 
-    await runMonoAtlas({ root, argv: ["check"], write: () => {} });
+    await runMonoAtlas({ root, argv: ["repo"], write: () => {} });
 
     expect(signalListeners(onSpy)).toEqual([]);
     expect(analyzeRepository.mock.calls[0][0]).not.toHaveProperty("signal");

@@ -109,7 +109,7 @@ export async function runWorkspaceProviderPool({ tasks: suppliedTasks, execution
   });
 }
 
-function admittedWorkerCount({ concurrency, memoryBudgetMb, workerMemoryMb }) {
+export function admittedWorkerCount({ concurrency, memoryBudgetMb, workerMemoryMb }) {
   return Math.min(concurrency, Math.floor(memoryBudgetMb / workerMemoryMb));
 }
 

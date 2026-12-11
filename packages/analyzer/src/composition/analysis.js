@@ -9,6 +9,7 @@ import { validateConsumerTypeScript } from "#src/infrastructure/typescript/consu
 /** Node composition; imported lazily by the public async entrypoint. */
 export function analyzeRepository(options = {}) {
   return analyze({ createResolverContext, resolveRepositoryRoot, loadConfig,
-    loadWorkspaceCustomization, validateTypeScript: validateConsumerTypeScript, analyzeWorkspace: analyzeRepositoryWorkspace,
+    loadWorkspaceCustomization, validateTypeScript: validateConsumerTypeScript,
+    analyzeWorkspace: (context) => analyzeRepositoryWorkspace(context, options.onCheckResources),
   }, { root: process.cwd(), ...options });
 }

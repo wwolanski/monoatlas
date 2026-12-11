@@ -89,18 +89,17 @@ export async function runAnalysisCommand({
     return skipped;
   }
 
-  if (command === "check" && requestedFormat !== "json") {
-    let progressFormat = requestedFormat;
-    if (!progressFormat) {
-      try {
-        progressFormat = readRepositoryConfig(repositoryRoot).parsed?.tooling?.tools?.output?.format;
-      } catch {
-        // Analysis reports configuration read and parse errors below.
-      }
-    }
-    if (progressFormat !== "json") {
-      write("Running check. This may take up to few minutes. Please wait..");
-    }
+  function onCheckResources(resources, configuredFormat) {
+    if ((requestedFormat ?? configuredFormat) === "json") return;
+    const source = (key) => resources.automatic.includes(key) ? "auto" : "manual";
+    const settings = [
+      `--workers ${resources.concurrency} (${source("concurrency")})`,
+      `--memory-budget ${resources.memoryBudgetMb} MiB (${source("memoryBudgetMb")})`,
+      `--worker-memory ${resources.workerMemoryMb} MiB (${source("workerMemoryMb")})`,
+    ];
+    if (execution?.timeoutMs) settings.push(`--timeout ${execution.timeoutMs} ms (manual)`);
+    if (resources.capacity < resources.concurrency) settings.push(`effective worker limit ${resources.capacity}`);
+    write(`Running check | ${settings.join(" | ")}`);
   }
 
   const showDetails = command !== "check" || detailed || full;
@@ -118,7 +117,7 @@ export async function runAnalysisCommand({
   };
   // Preserve provider stream order for detailed text output.
   const collectProviderOutput = showDetails && requestedFormat !== "json";
-  const abortController = execution && !signal ? new AbortController() : null;
+  const abortController = (command === "check" || execution) && !signal ? new AbortController() : null;
   const abortOnSignal = (name) => {
     const reason = new Error(`Received ${name}`);
     reason.name = "AbortError";
@@ -136,6 +135,7 @@ export async function runAnalysisCommand({
       root: repositoryRoot,
       command,
       eslintArgs: forwarded,
+      onCheckResources,
       ...(scope ? { scope: gitBase ? { ...scope, baseRevision: gitBase } : scope } : {}),
       ...(execution ? { execution } : {}),
       ...(cacheDirectory ? { cacheDirectory } : {}),
@@ -155,6 +155,10 @@ export async function runAnalysisCommand({
     return result;
   }
 
+  const resources = result.performance?.resources;
+  if (resources && detailed) {
+    write(`Scheduled ${resources.scheduled} of ${resources.tasks} tasks after cache lookup.`);
+  }
   const detailLimit = unlimited ? Infinity : 4;
   const records = result.execution.records;
   const unknownExecutionRecords = records.filter((record) => record.status === "unknown").length;

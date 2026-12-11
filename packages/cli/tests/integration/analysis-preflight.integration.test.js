@@ -93,6 +93,30 @@ afterEach(() => {
 });
 
 describe("analysis CLI preparation", () => {
+  it("announces the actual automatic pool before opening the cache and labels manual overrides", async () => {
+    const root = temporaryRoot();
+    writeConfig(root);
+    linkConsumerTypeScript(root);
+    const lines = [];
+    let cacheExistedAtStart;
+    const result = await runMonoAtlas({ root, argv: ["check"], write(line) {
+      if (!lines.length) cacheExistedAtStart = fs.existsSync(path.join(root, ".monoatlas/.cache/analysis.sqlite"));
+      lines.push(line);
+    } });
+    expect(cacheExistedAtStart).toBe(false);
+    const { concurrency, memoryBudgetMb, workerMemoryMb } = result.performance.resources;
+    expect(lines[0]).toBe(`Running check | --workers ${concurrency} (auto) | --memory-budget ${memoryBudgetMb} MiB (auto) | --worker-memory ${workerMemoryMb} MiB (auto)`);
+    const manual = [];
+    await runMonoAtlas({ root, argv: ["check", "--workers", "8", "--memory-budget", "2048"],
+      write: (line) => manual.push(line) });
+    expect(manual[0]).toBe("Running check | --workers 8 (manual) | --memory-budget 2048 MiB (manual) | --worker-memory 1024 MiB (auto) | effective worker limit 2");
+    writeConfig(root, { tooling: { tools: { output: { format: "json" } } } });
+    const json = [];
+    await runMonoAtlas({ root, argv: ["check"], write: (line) => json.push(line) });
+    expect(json).toHaveLength(1);
+    expect(JSON.parse(json[0]).performance.resources).toBeDefined();
+  }, 30000);
+
   it("preserves multiple structured resolver issues in JSON preflight output", () => {
     const output = [];
     const issues = [

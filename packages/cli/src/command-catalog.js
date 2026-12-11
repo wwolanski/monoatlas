@@ -55,7 +55,10 @@ export const commandCatalog = {
     options: { "--format": diagnosticFormat, ...analysisOptions, ...eslintOptions,
       "--detailed": { description: "Include execution records, provider output, scope and coverage details in text output." } },
     examples: ["matlas check", "matlas check --since HEAD", "matlas check --output check.json"],
-    notes: [...analysisNotes, ...eslintNotes, "--fix is available only with matlas lint."],
+    notes: [...analysisNotes, ...eslintNotes,
+      "Check chooses worker count and memory budget from available CPU and RAM. Explicit limits take precedence.",
+      "Use --select /performance/resources to inspect pool capacity and scheduled tasks.",
+      "--fix is available only with matlas lint."],
   },
   lint: {
     group: "verify",
