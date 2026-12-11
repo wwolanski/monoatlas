@@ -1,7 +1,9 @@
 import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } from "#src/composition/policy-effects.js";
 import { isBackendPolicyEffect } from "#src/domain/architecture/backend-policy-contract.js";
 import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
+import { featurePublicEntryPaths } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
+import { portAdapterOperationBoundaries } from "#src/domain/architecture/port-adapter-operation-contracts.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 
@@ -37,14 +39,19 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
         reference: { profile: "feature-layered", version: 2, nodes: model.boundaries }, node,
       }).permission !== "out-of-scope";
     });
-    const coreRoots = new Set(getCorePolicyEffectTargetRootIds(effect.definitionId));
-    const targetNodes = coreRoots.size ? nodes.filter(({ nodeId }) => coreRoots.has(nodeId)) : nodes;
+    const operationBoundary = portAdapterOperationBoundaries[rule];
+    const roots = new Set(operationBoundary ? [operationBoundary] : getCorePolicyEffectTargetRootIds(effect.definitionId));
+    const targetNodes = roots.size ? nodes.filter(({ nodeId }) => roots.has(nodeId)) : nodes;
+    const targetPaths = rule === "API-012" ? model.boundaries
+      .filter((node) => node.owner === effect.owner && node.role === "feature")
+      .flatMap((node) => featurePublicEntryPaths(node.path, rules["BOUNDARY-007"]?.options?.entrypoints))
+      : targetNodes.map(({ path }) => path);
     const sharedBackendRequirement = isBackendPolicyEffect(effect.definitionId);
     return {
       ruleId: rule, scope: effect.scope, owner: effect.owner,
       target: { id: sharedBackendRequirement ? `backend-requirement:${effect.owner}:${rule}` : effect.definitionId,
         owner: effect.owner, module: sharedBackendRequirement ? rule : effect.module, selector: targetSelector,
-        paths: targetNodes.map(({ path }) => path).sort() },
+        paths: targetPaths.sort() },
       parameters: ruleParameters(definitions.find(({ code }) => code === rule).parametersSchema, effect.parameters),
       conditions: sharedBackendRequirement
         ? effect.conditions.filter(({ id }) => !["behavior-review", "cache-behavior-review"].includes(id))

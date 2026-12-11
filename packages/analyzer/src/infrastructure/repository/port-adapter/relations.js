@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import { bindingNames, staticName } from "#src/infrastructure/repository/port-adapter/ast.js";
+import { bindingNames, returnedExpressions, staticName } from "#src/infrastructure/repository/port-adapter/ast.js";
 import { moduleRecords } from "#src/infrastructure/repository/port-adapter/modules.js";
 
 const PORT_NODE = "feature.ports-dir";
@@ -52,6 +52,26 @@ function importOrigin(collector, module, localName, referenceNode) {
   if (!target.file) return { status: "unknown", reason: target.reason, imported };
   const origin = collector.resolveExport(collector.loadFile(target.file), imported.name);
   return { ...origin, imported, targetFile: target.file };
+}
+
+function callableOrigin(collector, module, expression, seen = new Set()) {
+  const node = unwrap(expression);
+  if (ts.isIdentifier(node)) {
+    const origin = importOrigin(collector, module, node.text, node);
+    if (origin.status !== "missing") return origin;
+    const binding = lexicalBinding(module, node);
+    const marker = binding && `${module.file}:${binding.pos}`;
+    const initializer = !seen.has(marker) && immutableInitializer(binding, node, module.sourceFile);
+    return initializer ? callableOrigin(collector, module, initializer, new Set(seen).add(marker)) : origin;
+  }
+  if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+    const imported = moduleRecords(module).imports.get(node.expression.text);
+    if (!imported?.namespace || imported.typeOnly || lexicalBinding(module, node.expression)) return { status: "missing" };
+    const target = collector.resolveSpecifier(module.file, imported.from);
+    if (!target.file) return { status: "unknown", reason: target.reason, imported };
+    return { ...collector.resolveExport(collector.loadFile(target.file), node.name.text), imported, targetFile: target.file };
+  }
+  return { status: "missing" };
 }
 
 function targetFunction(collector, origin, nodeId) {
@@ -459,6 +479,11 @@ function immutableInitializer(binding, reference, sourceFile) {
     ? binding.initializer : undefined;
 }
 
+function absentValue(module, node) {
+  return node?.kind === ts.SyntaxKind.NullKeyword || node && ts.isIdentifier(node) && node.text === "undefined" &&
+    !moduleRecords(module).imports.has(node.text) && !lexicalBinding(module, node);
+}
+
 function callablePortMember(collector, portId, memberName) {
   const separator = portId.indexOf("::");
   const hash = portId.lastIndexOf("#");
@@ -481,31 +506,40 @@ function callablePortMember(collector, portId, memberName) {
   });
 }
 
-function objectPropertyValue(expression, name) {
+function objectPropertyValues(expression, name, module, seen = new Set()) {
   const node = unwrap(expression);
-  if (!node) return undefined;
-  if (ts.isConditionalExpression(node)) {
-    const trueValue = objectPropertyValue(node.whenTrue, name);
-    const falseValue = objectPropertyValue(node.whenFalse, name);
-    return trueValue === null && falseValue === null ? null : undefined;
+  if (!node) return [undefined];
+  if (ts.isIdentifier(node)) {
+    const binding = lexicalBinding(module, node);
+    const marker = binding && `${module.file}:${binding.pos}`;
+    const initializer = !seen.has(marker) && immutableInitializer(binding, node, module.sourceFile);
+    const scope = enclosingFunction(node) ?? module.sourceFile;
+    if (initializer && !assignmentNames(scope).has(node.text)) {
+      return objectPropertyValues(initializer, name, module, new Set(seen).add(marker));
+    }
   }
-  if (!ts.isObjectLiteralExpression(node)) return undefined;
-  for (let index = node.properties.length - 1; index >= 0; index -= 1) {
-    const property = node.properties[index];
+  if (ts.isConditionalExpression(node)) {
+    if (node.condition.kind === ts.SyntaxKind.TrueKeyword) return objectPropertyValues(node.whenTrue, name, module, seen);
+    if (node.condition.kind === ts.SyntaxKind.FalseKeyword) return objectPropertyValues(node.whenFalse, name, module, seen);
+    return [...objectPropertyValues(node.whenTrue, name, module, seen), ...objectPropertyValues(node.whenFalse, name, module, seen)];
+  }
+  if (!ts.isObjectLiteralExpression(node)) return [undefined];
+  let values = [null];
+  for (const property of node.properties) {
     if (ts.isSpreadAssignment(property)) {
-      const spreadValue = objectPropertyValue(property.expression, name);
-      if (spreadValue !== null) return spreadValue;
+      const spreadValues = objectPropertyValues(property.expression, name, module, seen);
+      values = [...new Set(spreadValues.flatMap((value) => value === null ? values : [value]))];
       continue;
     }
     const propertyName = staticName(property.name);
-    if (propertyName === null) return undefined;
-    if (propertyName === "__proto__" && ts.isPropertyAssignment(property)) return undefined;
+    if (propertyName === null || propertyName === "__proto__" && ts.isPropertyAssignment(property)) {
+      values = [undefined];
+    }
     if (propertyName !== name) continue;
-    if (ts.isPropertyAssignment(property)) return property.initializer;
-    if (ts.isShorthandPropertyAssignment(property)) return property.name;
-    return undefined;
+    values = [ts.isPropertyAssignment(property) ? property.initializer
+      : ts.isShorthandPropertyAssignment(property) ? property.name : undefined];
   }
-  return null;
+  return values;
 }
 
 function forwardedPort(collector, module, node, owner, includeOptional) {
@@ -539,8 +573,7 @@ function returnsPromise(signature) {
 
 function providerValue(collector, module, node, points, slot, owner, awaited) {
   const reference = ts.isCallExpression(node) && !node.questionDotToken ? node.expression : node;
-  if (!ts.isIdentifier(reference)) return null;
-  const origin = importOrigin(collector, module, reference.text, reference);
+  const origin = callableOrigin(collector, module, reference);
   if (origin.status !== "resolved") return null;
   const { declaration } = origin;
   const signature = callableDeclaration(declaration);
@@ -569,6 +602,47 @@ function providerValue(collector, module, node, points, slot, owner, awaited) {
     candidate: { kind: "adapter", symbolId: pointId, location } };
 }
 
+function returnedPropertyEvidence(collector, module, expression, name, context, factories = new Set(), awaited = false) {
+  const node = unwrap(expression);
+  const { points, slot, owner } = context;
+  const unknown = [{ status: "unknown" }];
+  const trace = (value) => returnedPropertyEvidence(collector, module, value, name, context, factories, awaited);
+  if (!node) return unknown;
+  if (ts.isAwaitExpression(node)) return returnedPropertyEvidence(collector, module, node.expression, name, context, factories, true);
+  if (ts.isIdentifier(node)) {
+    const binding = lexicalBinding(module, node);
+    const initializer = immutableInitializer(binding, node, module.sourceFile);
+    const scope = enclosingFunction(node) ?? module.sourceFile;
+    return initializer && !assignmentNames(scope).has(node.text) ? trace(initializer) : unknown;
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    return objectPropertyValues(node, name, module).flatMap((value) => {
+      if (value === null) return [{ status: "missing" }];
+      return compositionValueEvidence(collector, module, value, points, slot, owner, { factories })
+        .map((item) => factories.size && item.candidate?.kind === "forwarded" ? { status: "unknown" } : item);
+    });
+  }
+  if (ts.isConditionalExpression(node)) {
+    const alternatives = node.condition.kind === ts.SyntaxKind.TrueKeyword ? [node.whenTrue]
+      : node.condition.kind === ts.SyntaxKind.FalseKeyword ? [node.whenFalse] : [node.whenTrue, node.whenFalse];
+    return alternatives.flatMap(trace);
+  }
+  if (!ts.isCallExpression(node) || node.questionDotToken) return unknown;
+  const origin = callableOrigin(collector, module, node.expression);
+  if (origin.status !== "resolved" || collector.boundary(origin.file, COMPOSITION_NODE)?.owner !== owner ||
+      factories.has(origin.declaration)) return unknown;
+  const signature = callableDeclaration(origin.declaration);
+  if (!signature?.type || !signature.body || returnsPromise(signature) && !awaited) return unknown;
+  const targetModule = collector.loadFile(origin.file);
+  const type = awaited && isPromiseType(signature.type) ? signature.type.typeArguments[0] : signature.type;
+  const field = dependencyPortFields(collector, targetModule, [type], owner).find((candidate) =>
+    candidate.name === name && !candidate.optional && candidate.portId === slot.portId && candidate.member === slot.member);
+  if (!field) return unknown;
+  const returned = returnedExpressions(signature.body);
+  const next = new Set(factories).add(origin.declaration);
+  return returned.length ? returned.flatMap((value) => returnedPropertyEvidence(collector, targetModule, value, name, context, next, awaited)) : unknown;
+}
+
 function compositionValueEvidence(collector, module, expression, points, slot, owner, options = {}) {
   const node = unwrap(expression);
   if (!node) return [{ status: "unknown" }];
@@ -589,12 +663,13 @@ function compositionValueEvidence(collector, module, expression, points, slot, o
   }
   if (ts.isBinaryExpression(node) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(node.operatorToken.kind)) {
     const left = unwrapAdapterValue(node.left);
-    const alternatives = left?.kind === ts.SyntaxKind.NullKeyword ? [node.right] : [node.left, node.right];
+    const alternatives = absentValue(module, left) ? [node.right] : [node.left, node.right];
     return alternatives.flatMap((branch) =>
       compositionValueEvidence(collector, module, branch, points, slot, owner, {
         ...options, includeOptional: branch === node.left,
       }));
   }
+  if (absentValue(module, node)) return [{ status: "missing" }];
   const forwarded = forwardedPort(collector, module, node, owner, options.includeOptional);
   if (forwarded?.portId === slot.portId && forwarded.member === slot.member) {
     return [{ status: "bound", candidate: { kind: "forwarded", symbolId: forwarded.portId,
@@ -603,6 +678,10 @@ function compositionValueEvidence(collector, module, expression, points, slot, o
   if (slot.member && ts.isPropertyAccessExpression(node) && !node.questionDotToken &&
       node.name.text === slot.member && callablePortMember(collector, slot.portId, slot.member)) {
     return compositionValueEvidence(collector, module, node.expression, points, { portId: slot.portId }, owner, options);
+  }
+  if (ts.isPropertyAccessExpression(node) && !node.questionDotToken) {
+    const evidence = returnedPropertyEvidence(collector, module, node.expression, node.name.text, { points, slot, owner }, options.factories);
+    if (evidence.some((item) => item.status !== "unknown")) return evidence;
   }
   if (slot.member) return [{ status: "unknown" }];
   return [providerValue(collector, module, node, points, slot, owner, options.awaited) ?? { status: "unknown" }];
@@ -656,8 +735,9 @@ function compositionExports(collector, module, owner) {
       if (ts.isCallExpression(initializer)) scope = declaration;
     }
     if (!scope) continue;
-    declarations.set(scope, [...(declarations.get(scope) ?? []), name]);
-    collector.compositionEntries.push({ owner, name, location: collector.location(module.file, declaration) });
+    const observed = { owner, name, location: collector.location(module.file, declaration) };
+    declarations.set(scope, [...(declarations.get(scope) ?? []), observed]);
+    collector.compositionEntries.push(observed);
   }
   return declarations;
 }
@@ -679,43 +759,48 @@ function recordCompositionBindings(collector, module, call, context) {
     const { index, name, portId } = slot;
     const argument = call.arguments[index];
     const shifted = spread !== -1 && index >= spread;
-    const value = !shifted && argument && name ? objectPropertyValue(argument, name) : argument;
-    let evidence = [];
-    let status;
-    let reason;
-    if (shifted || argument && value === undefined) {
-      status = "unknown";
-      reason = shifted ? "An argument spread prevents locating the port input." :
-        "The dependency object does not expose a statically identifiable field.";
-    } else if (!argument || value === null) {
-      status = "missing";
-      reason = !argument ? "The required port argument is omitted." : "The required port field is absent from the dependency object.";
-    } else {
-      evidence = compositionValueEvidence(collector, module, value, points, slot, owner);
-      status = evidence.every((item) => item.status === "bound") ? "bound" :
-        evidence.every((item) => item.status === "mismatched") ? "mismatched" : "unknown";
-      if (status === "unknown") reason = "The required port could not be established for every source variant.";
-      if (status === "mismatched") reason = "The selected adapter declares a different port.";
-    }
-    const location = collector.location(module.file, value || argument || call);
-    collector.bindings.push({
-      owner, composition, operation, entries, parameter: index, ...(name ? { dependency: name } : {}),
-      ports: [portId], location, status, candidates: evidence.flatMap(({ candidate }) => candidate ? [candidate] : []),
-      ...(reason ? { reason } : {}),
-    });
-    for (const item of evidence) {
-      if (item.status !== "bound") continue;
-      const { kind } = item.candidate;
-      const prefix = kind === "adapter" ? "passes-adapter" : kind === "application" ? "passes-application-provider" : "forwards-port-input";
-      collector.addRelation("composition", composition, operation, location, `${prefix}:${item.candidate.symbolId}`);
-    }
-    if (status === "unknown") {
-      collector.addUnknown(module.file, value || argument || call, "unsupported-or-dynamic-composition-binding", {
-        owner, entries, targetId: operation, parameter: index, ...(name ? { dependency: name } : {}),
+    const values = shifted ? [undefined] : !argument ? [null] : name
+      ? objectPropertyValues(argument, name, module) : [argument];
+    for (const value of values) {
+      let evidence = [];
+      let status;
+      let reason;
+      if (shifted || value === undefined) {
+        status = "unknown";
+        reason = shifted ? "An argument spread prevents locating the port input." :
+          "The dependency object does not expose a statically identifiable field.";
+      } else if (value === null) {
+        status = "missing";
+        reason = !argument ? "The required port argument is omitted." : "The required port field is absent from a dependency branch.";
+      } else {
+        evidence = compositionValueEvidence(collector, module, value, points, slot, owner);
+        status = evidence.every((item) => item.status === "bound") ? "bound" :
+          evidence.some((item) => item.status === "missing") ? "missing" :
+            evidence.some((item) => item.status === "mismatched") ? "mismatched" : "unknown";
+        if (status === "unknown") reason = "The required port could not be established for this source variant.";
+        if (status === "mismatched") reason = "The selected adapter declares a different port.";
+        if (status === "missing") reason = "A source variant supplies a null or undefined value for the required port.";
+      }
+      const location = collector.location(module.file, value || argument || call);
+      collector.bindings.push({
+        owner, composition, operation, entries, parameter: index, ...(name ? { dependency: name } : {}),
+        ports: [portId], location, status, candidates: evidence.flatMap(({ candidate }) => candidate ? [candidate] : []),
+        ...(reason ? { reason } : {}),
       });
+      for (const item of evidence) {
+        if (item.status !== "bound") continue;
+        const { kind } = item.candidate;
+        const prefix = kind === "adapter" ? "passes-adapter" : kind === "application" ? "passes-application-provider" : "forwards-port-input";
+        collector.addRelation("composition", composition, operation, location, `${prefix}:${item.candidate.symbolId}`);
+      }
+      if (status === "unknown") {
+        collector.addUnknown(module.file, value || argument || call, "unsupported-or-dynamic-composition-binding", {
+          owner, entries, targetId: operation, parameter: index, ...(name ? { dependency: name } : {}), reasonDetail: reason,
+        });
+      }
     }
   }
-  if (expected.unresolved && expected.parameters.length === 0) {
+  if (expected.unresolved) {
     collector.addUnknown(module.file, call, "unresolved-composition-target-ports", {
       owner, entries, targetId: operation, reasonDetail: expected.unresolved,
     });
@@ -733,9 +818,10 @@ export function collectCompositionRelations(collector) {
     const declarations = compositionExports(collector, module, owner);
     const queryIntegrationActive = hasActiveQueryIntegration(collector, boundary);
     const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-        const entries = sourceExports(declarations, node);
-        const origin = importOrigin(collector, module, node.expression.text, node.expression);
+      if (ts.isCallExpression(node) && (ts.isIdentifier(node.expression) || ts.isPropertyAccessExpression(node.expression))) {
+        const sourceEntries = sourceExports(declarations, node);
+        const entries = sourceEntries.map(({ name }) => name);
+        const origin = callableOrigin(collector, module, node.expression);
         if (queryIntegrationActive) {
           const queryBinding = queryMutationApplication(collector, module, node, owner);
           const containing = enclosingFunction(node);
@@ -755,6 +841,7 @@ export function collectCompositionRelations(collector) {
           if (entryId) {
             collector.addRelation("composition", composition, entryId, location, "direct-application-factory-call");
             if (!node.questionDotToken) {
+              for (const entry of sourceEntries) entry.hasApplicationCall = true;
               recordCompositionBindings(collector, module, node, { composition, operation: entryId, entries, origin, owner, points });
             } else {
               collector.addUnknown(file, node, "unsupported-optional-composition-call", { owner, entries });

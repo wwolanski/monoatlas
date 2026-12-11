@@ -1,4 +1,7 @@
+import path from "node:path";
+
 import { PortAdapterFactCollector } from "#src/infrastructure/repository/port-adapter/collector.js";
+import { collectInboundContracts, collectPublicPortSignatures } from "#src/infrastructure/repository/port-adapter/contracts.js";
 import {
   collectApplicationUses,
   collectCompositionRelations,
@@ -11,8 +14,8 @@ import {
 } from "#src/infrastructure/repository/port-adapter/roles.js";
 
 /** Collect static, versioned ports-and-adapters facts for a repository observation. */
-export function collectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier } = {}) {
-  return collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier });
+export function collectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles } = {}) {
+  return collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
 }
 
 /** Project qualified server ownership into the common port recognizer's boundaries. */
@@ -24,6 +27,9 @@ export function serverPortAdapterReferences(boundaryContexts = []) {
       throw new TypeError("Server port boundary contexts require applicationId, unitId, and workspaceId.");
     }
     const owner = serverOwnerIdentity(applicationId, unitId, workspaceId);
+    if (context.publicEntry) {
+      nodes.push({ nodeId: "feature.public-entry", owner, path: context.publicEntry, role: "public", kind: "file" });
+    }
     for (const boundary of context.boundaries ?? []) {
       const nodeId = boundary.nodeId === "module.presentation" ? "feature.ui" : boundary.nodeId;
       const role = boundary.nodeId === "module.presentation" ? "ui" : boundary.role;
@@ -35,13 +41,13 @@ export function serverPortAdapterReferences(boundaryContexts = []) {
 }
 
 /** Collect port and adapter facts for explicitly owned server module boundaries. */
-export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier } = {}) {
+export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier, contractFiles } = {}) {
   const references = serverPortAdapterReferences(boundaryContexts);
   const nodes = references[0].nodes;
   const ownerByIdentity = new Map(boundaryContexts.map(({ applicationId, unitId, workspaceId }) => [
     serverOwnerIdentity(applicationId, unitId, workspaceId), { kind: "business-unit", applicationId, unitId, workspaceId },
   ]));
-  const graph = collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier });
+  const graph = collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
   graph.boundaries = boundaryContexts.flatMap((context) => {
     const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
     const repositoryOwner = ownerByIdentity.get(owner);
@@ -74,7 +80,7 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
   return graph;
 }
 
-function collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier } = {}) {
+function collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles } = {}) {
   const collector = new PortAdapterFactCollector({ root, settings, references, files, sources, resolveTypeSpecifier });
   if (collector.files.length === 0) {
     collector.addUnknown(pathRoot(root, settings), null, "no-source-files-provided");
@@ -89,6 +95,12 @@ function collectFacts({ root, settings, references, files, sources, resolveTypeS
     collectUiBindings(collector);
     collectCompositionRelations(collector);
   }
+  // The graph uses the normal observation scope. Checker contracts use production sources.
+  const contractFileSet = contractFiles && new Set(contractFiles.map((file) => path.resolve(collector.root, file)));
+  if (contractFileSet) collector.files = collector.files.filter((file) => contractFileSet.has(file));
+  const inboundContracts = collectInboundContracts(collector).filter(({ symbol }) =>
+    !contractFileSet || contractFileSet.has(path.resolve(collector.root, symbol.file)));
+  const contracts = contractFileSet ? { inboundContracts, publicSignatures: collectPublicPortSignatures(collector) } : null;
   return {
     apiVersion: "repoatlas.ports-and-adapters/v1",
     status: collector.unknown.length > 0 ? "unknown" : "observed",
@@ -99,6 +111,7 @@ function collectFacts({ root, settings, references, files, sources, resolveTypeS
     adapterPoints: collector.adapterPoints.sort((left, right) => left.symbolId.localeCompare(right.symbolId)),
     bindings: collector.bindings,
     compositionEntries: collector.compositionEntries,
+    ...(contracts ? { contracts } : {}),
     unknown: collector.unknown.sort((left, right) =>
       `${left.file}:${left.line}:${left.column}:${left.reason}`
         .localeCompare(`${right.file}:${right.line}:${right.column}:${right.reason}`)),

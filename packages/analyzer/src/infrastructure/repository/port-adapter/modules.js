@@ -77,8 +77,8 @@ function collectTopLevel(module) {
           const localName = (element.propertyName ?? element.name).text;
           const typeOnly = statement.isTypeOnly || element.isTypeOnly;
           exports.set(exportName, from
-            ? { exportName, localName, from, typeOnly, kind: "reexport" }
-            : { exportName, localName, typeOnly, kind: "alias" });
+            ? { exportName, localName, from, typeOnly, kind: "reexport", node: element }
+            : { exportName, localName, typeOnly, kind: "alias", node: element });
         }
       } else if (from) {
         unsupportedExports.push(statement);

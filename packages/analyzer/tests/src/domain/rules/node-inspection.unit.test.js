@@ -32,7 +32,7 @@ describe("public architecture node inspection", () => {
     ["src/shared/http/client.ts", ["BOUNDARY-019", "BOUNDARY-020"]],
     ["src/shared/ui/styles/globals.css", ["STYLE-001", "STYLE-005", "STYLE-006"]],
     ["src/features/orders/application/ports/operations-port.ts", ["BOUNDARY-004", "BOUNDARY-005", "BOUNDARY-008", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038", "BOUNDARY-040"]],
-    ["src/features/orders/composition/create-feature.ts", ["BOUNDARY-008", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", ...reactRules]],
+    ["src/features/orders/composition/create-feature.ts", ["BOUNDARY-008", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-063", ...reactRules]],
     ["src/features/orders/ui", ["BOUNDARY-006", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-008", "PLACEMENT-001", "STATE-011", "STATE-012", "STATE-013", ...reactRules]],
     ["src/features/orders/infrastructure/storage/storage.ts", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-039", "BOUNDARY-041", "BOUNDARY-042"]],
     ["src/features/orders/infrastructure/api/cache/invalidation", ["BOUNDARY-008", "BOUNDARY-009", "BOUNDARY-013", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023", "BOUNDARY-039", "BOUNDARY-042"]],

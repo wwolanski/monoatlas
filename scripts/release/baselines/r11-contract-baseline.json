@@ -2406,6 +2406,338 @@
       "activation": {
         "applications": [
           {
+            "applicability": "unknown",
+            "id": "[\"API-011\",\"repository\",\"repository\",\"repository\",\"repository\"]",
+            "parameters": {},
+            "unresolvedInputs": [
+              {
+                "path": "architecture.profile",
+                "role": "activation"
+              },
+              {
+                "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+                "role": "requirement-activation"
+              },
+              {
+                "path": "architecture.features.<feature>.decisions.ports-and-adapters-layout",
+                "role": "requirement-activation"
+              },
+              {
+                "path": "architecture",
+                "role": "architecture-profile"
+              },
+              {}
+            ]
+          }
+        ],
+        "architecture": {
+          "effects": [
+            "inbound-port-application-implementation"
+          ],
+          "reason": "Directional owners require each inbound application contract to identify its application implementation.",
+          "status": "declared"
+        },
+        "inputs": [
+          {
+            "description": "Optional versioned feature-layered contract; layers maps architectural roles to directory names.",
+            "path": "architecture",
+            "role": "architecture-profile"
+          },
+          {
+            "description": "Production source root analyzed by architecture rules.",
+            "path": "paths.source",
+            "role": "scope"
+          },
+          {
+            "description": "Feature-module root and public API entrypoint scope.",
+            "path": "paths.features",
+            "role": "layout"
+          },
+          {
+            "description": "Optional package source scope.",
+            "path": "paths.packages",
+            "role": "scope"
+          },
+          {
+            "description": "Optional dedicated test-only scope.",
+            "path": "paths.tests",
+            "role": "classification"
+          },
+          {
+            "description": "Canonical internal import alias used in dependency patterns.",
+            "path": "alias",
+            "role": "resolution"
+          },
+          {
+            "description": "Activates this one requirement for the owning React feature; rule controls, severity and exceptions remain independent.",
+            "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Activates this one requirement for the owning Node business module; rule controls, severity and exceptions remain independent.",
+            "path": "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Uses the shared architecture resolver so renamed boundaries and feature ownership retain their meaning.",
+            "path": "resolved feature role, owner and boundary paths",
+            "role": "resolved-role"
+          },
+          {
+            "description": "Activates this requirement for a React feature that selects directional ports and adapters.",
+            "path": "architecture.features.<feature>.decisions.ports-and-adapters-layout",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Activates this requirement for a Node module that selects directional ports and adapters.",
+            "path": "applications.<id>.architecture.modules.<module>.decisions.ports-and-adapters-layout",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Matches supported operation names and signatures to named application implementations under the same owner.",
+            "path": "resolved inbound port operations and application declarations",
+            "role": "checker-facts"
+          },
+          {
+            "description": "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed.",
+            "path": "applications.<id>.architecture",
+            "role": "server-activation"
+          }
+        ]
+      },
+      "capability": "architecture.ports-and-adapters.inbound-port-implementation",
+      "category": "architecture",
+      "certainty": "static-approximation",
+      "defaultSeverity": "error",
+      "description": "Each inbound port operation must have a named application implementation.",
+      "details": [
+        "Checks supported operation declarations in directional application/ports/in files against named declarations in the same owner's application boundary.",
+        "Recognizes explicit annotations, class implements, factory return types, satisfies on returned values, and named callbacks returned from a factory. A callable result type that is used only inside another inbound port's return signature does not establish a separate obligation.",
+        "Static symbol matching does not establish assignability, runtime wiring or behavior."
+      ],
+      "executors": [
+        {
+          "file": "src/composition/workspace-client-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "inbound-port-application-implementation"
+        },
+        {
+          "file": "src/composition/workspace-server-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "server-architecture"
+        }
+      ],
+      "family": "API",
+      "id": "API-011",
+      "kind": "rule",
+      "name": "inboundPortApplicationImplementation",
+      "params": {
+        "optionsSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {},
+          "type": "object"
+        },
+        "parametersSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "activation": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "activation"
+          ],
+          "type": "object"
+        }
+      },
+      "provider": "repoatlas",
+      "rationale": "Inbound ports describe the operations application provides, so readers need a stable application symbol that implements each declared operation.",
+      "remediation": "Type the named application implementation with this inbound port or its indexed operation type and connect it to the inbound adapter in composition. If the operation is supplied from outside this application, place its contract at the boundary that consumes it.",
+      "subject": "export-declaration",
+      "tags": [
+        "static-approximation",
+        "architecture",
+        "api",
+        "ports-and-adapters"
+      ]
+    },
+    {
+      "activation": {
+        "applications": [
+          {
+            "applicability": "unknown",
+            "id": "[\"API-012\",\"repository\",\"repository\",\"repository\",\"repository\"]",
+            "parameters": {},
+            "unresolvedInputs": [
+              {
+                "path": "architecture.profile",
+                "role": "activation"
+              },
+              {
+                "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+                "role": "requirement-activation"
+              },
+              {
+                "path": "architecture.features.<feature>.decisions.ports-and-adapters-layout",
+                "role": "requirement-activation"
+              },
+              {
+                "path": "architecture",
+                "role": "architecture-profile"
+              },
+              {}
+            ]
+          }
+        ],
+        "architecture": {
+          "effects": [
+            "provider-public-operation-signature"
+          ],
+          "reason": "Directional provider modules keep their outbound implementation requirements behind their public application operations.",
+          "status": "declared"
+        },
+        "inputs": [
+          {
+            "description": "Optional versioned feature-layered contract; layers maps architectural roles to directory names.",
+            "path": "architecture",
+            "role": "architecture-profile"
+          },
+          {
+            "description": "Production source root analyzed by architecture rules.",
+            "path": "paths.source",
+            "role": "scope"
+          },
+          {
+            "description": "Feature-module root and public API entrypoint scope.",
+            "path": "paths.features",
+            "role": "layout"
+          },
+          {
+            "description": "Optional package source scope.",
+            "path": "paths.packages",
+            "role": "scope"
+          },
+          {
+            "description": "Optional dedicated test-only scope.",
+            "path": "paths.tests",
+            "role": "classification"
+          },
+          {
+            "description": "Canonical internal import alias used in dependency patterns.",
+            "path": "alias",
+            "role": "resolution"
+          },
+          {
+            "description": "Activates this one requirement for the owning React feature; rule controls, severity and exceptions remain independent.",
+            "path": "architecture.features.<feature>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Activates this one requirement for the owning Node business module; rule controls, severity and exceptions remain independent.",
+            "path": "applications.<id>.architecture.modules.<module>.extensions.ports-and-adapters",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Uses the shared architecture resolver so renamed boundaries and feature ownership retain their meaning.",
+            "path": "resolved feature role, owner and boundary paths",
+            "role": "resolved-role"
+          },
+          {
+            "description": "Activates this requirement for a React feature that selects directional ports and adapters.",
+            "path": "architecture.features.<feature>.decisions.ports-and-adapters-layout",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Activates this requirement for a Node module that selects directional ports and adapters.",
+            "path": "applications.<id>.architecture.modules.<module>.decisions.ports-and-adapters-layout",
+            "role": "requirement-activation"
+          },
+          {
+            "description": "Selects which entrypoint filenames expose the React provider's public operations.",
+            "path": "rules.BOUNDARY-007.options.entrypoints",
+            "role": "public-entry-contract"
+          },
+          {
+            "description": "Finds public runtime operations and resolves parameter and return types to same-owner outbound ports.",
+            "path": "resolved provider public entry and exported application operation signatures",
+            "role": "checker-facts"
+          },
+          {
+            "description": "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed.",
+            "path": "applications.<id>.architecture",
+            "role": "server-activation"
+          }
+        ]
+      },
+      "capability": "architecture.ports-and-adapters.public-operation-signature",
+      "category": "architecture",
+      "certainty": "static-approximation",
+      "defaultSeverity": "error",
+      "description": "Public application operations must not expose their provider's outbound ports.",
+      "details": [
+        "Checks public runtime operations declared in the application layer or directly at the public entry. Follows supported aliases and re-exports to their declarations. Composition entry re-exports can expose the dependencies they wire.",
+        "Follows explicit parameter and return types, including supported nested object types, named aliases and re-exports. Inferred signatures and dynamic exports may require manual inspection."
+      ],
+      "executors": [
+        {
+          "file": "src/composition/workspace-client-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "provider-public-operation-signature"
+        },
+        {
+          "file": "src/composition/workspace-server-analysis.js",
+          "integration": "native",
+          "provider": "repoatlas",
+          "rule": "server-architecture"
+        }
+      ],
+      "family": "API",
+      "id": "API-012",
+      "kind": "rule",
+      "name": "providerPublicOperationSignature",
+      "params": {
+        "optionsSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "default": {},
+          "properties": {},
+          "type": "object"
+        },
+        "parametersSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "activation": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "activation"
+          ],
+          "type": "object"
+        }
+      },
+      "provider": "repoatlas",
+      "rationale": "A module's public business contract should describe its own operation without leaking the external capabilities its implementation needs.",
+      "remediation": "Keep outbound port parameters on the private application implementation and expose a public operation signature that contains only the provider's business contract.",
+      "subject": "export-declaration",
+      "tags": [
+        "static-approximation",
+        "architecture",
+        "api",
+        "ports-and-adapters"
+      ]
+    },
+    {
+      "activation": {
+        "applications": [
+          {
             "applicability": "applicable",
             "id": "[\"ARTIFACT-001\",\"repository\",\"repository\",\"repository\",\"repository\"]",
             "parameters": {},
@@ -9773,7 +10105,7 @@
       "details": [
         "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
         "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs.",
-        "A violation requires a recognized application call that omits a required port or passes a recognized adapter for a different port. Unresolved, dynamic, and unsupported bindings remain unknown. A recognized binding describes static source evidence and does not prove runtime reachability or behavior."
+        "A recognized missing or mismatched binding is a violation. Configured exports and bindings that cannot be traced produce a warning and unknown coverage. Static source evidence does not establish runtime reachability or behavior."
       ],
       "executors": [
         {

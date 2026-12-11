@@ -53,8 +53,9 @@ function nodeForFile(filename, root, references) {
     .sort((left, right) => right.path.length - left.path.length)[0] ?? null;
 }
 
-function boundaryForOwner(owner, nodeId, references) {
-  return referenceNodes(references).find((node) => node.owner === owner && node.nodeId === nodeId) ?? null;
+function boundaryForOwner(owner, nodeId, references, file) {
+  return referenceNodes(references).find((node) => node.owner === owner && node.nodeId === nodeId &&
+    (file === undefined || within(file, node.path))) ?? null;
 }
 
 function absolutePath(root, filename) {
@@ -256,9 +257,8 @@ export class PortAdapterFactCollector {
   boundary(file, nodeId) {
     const node = this.nodeForFile(file);
     if (!node) return null;
-    const boundary = boundaryForOwner(node.owner, nodeId, this.references);
     const relative = slash(path.relative(this.root, file));
-    return boundary && within(relative, boundary.path) ? boundary : null;
+    return boundaryForOwner(node.owner, nodeId, this.references, relative);
   }
 
   nodeForFile(file) {
@@ -491,7 +491,8 @@ export class PortAdapterFactCollector {
       if (seen.has(marker)) return;
       seen.add(marker);
       const declaration = origin.declaration;
-      if (!declaration || this.isPortTarget(origin.file, declaration, expectedOwner).isPort) return;
+      const port = declaration && this.isPortTarget(origin.file, declaration, expectedOwner);
+      if (!declaration || port.isPort && (mode !== "public-signature" || port.direction === "out")) return;
       const originModule = this.loader.load(origin.file);
       if (!originModule) {
         markUnknown("source-file-unavailable");
@@ -505,7 +506,8 @@ export class PortAdapterFactCollector {
         }
         if (!adapterMode) {
           for (const member of declaration.members) {
-            if (member.type) visit(member.type, originModule);
+            if (mode === "public-signature") visit(member, originModule);
+            else if (member.type) visit(member.type, originModule);
           }
         }
       }

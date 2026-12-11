@@ -4,7 +4,7 @@ const architectureGroups = [
   { id: "module-boundaries", label: "Module and layer boundaries", families: ["BOUNDARY"] },
   { id: "module-public-apis", label: "Module public APIs", families: ["API"] },
   { id: "ports-and-adapters", label: "Ports and adapters", rules: [
-    "API-006", "API-010", "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
+    "API-006", "API-010", "API-011", "API-012", "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063",
     "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
   ] },
   { id: "workspaces-and-packages", label: "Workspaces and packages", rules: [

@@ -58,6 +58,42 @@ describe("evaluatePortAdapterBindings", () => {
     expect(result.paths).toEqual(["client/src/features/orders/composition/missing.ts"]);
   });
 
+  it("keeps a configured entry unresolved when no application call was recognized", () => {
+    const result = evaluatePortAdapterBindings({
+      graph: {
+        boundaries: graph.boundaries,
+        compositionEntries: [graph.compositionEntries[0]],
+        bindings: [],
+        unknown: [],
+      },
+      owner: "orders",
+      entries: [{ file: "client/src/features/orders/composition/create-orders.ts", export: "createOrders" }],
+    });
+
+    expect(result.findings).toEqual([]);
+    expect(result.unknown).toEqual([expect.objectContaining({
+      entry: "createOrders", reason: "configured-composition-entry-has-no-recognized-application-call",
+    })]);
+  });
+
+  it("accepts a recognized call with no required slots and reports duplicate absent variants once", () => {
+    const [entry] = graph.compositionEntries;
+    const entries = [{ file: entry.location.file, export: entry.name }];
+    const compositionEntries = [{ ...entry, hasApplicationCall: true }];
+    const withoutPorts = evaluatePortAdapterBindings({
+      graph: { ...graph, compositionEntries, bindings: [], unknown: [] },
+      owner: entry.owner, entries,
+    });
+    expect(withoutPorts).toMatchObject({ findings: [], unknown: [] });
+
+    const missing = graph.bindings[0];
+    const withMissingBranches = evaluatePortAdapterBindings({
+      graph: { ...graph, compositionEntries, bindings: [missing, { ...missing }], unknown: [] },
+      owner: entry.owner, entries,
+    });
+    expect(withMissingBranches.findings).toEqual([expect.objectContaining({ status: "missing" })]);
+  });
+
   it("scopes a shared application entry list to each module composition", () => {
     const entries = [
       { file: "client/src/features/orders/composition/create-orders.ts", export: "createOrders" },

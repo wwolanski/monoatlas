@@ -2,10 +2,12 @@ import path from "node:path";
 
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
+import { evaluateCompositionEntries } from "#src/composition/port-adapter-checks.js";
 import { composeServerRuleApplications } from "#src/composition/server-rule-applications.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
 import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/domain/architecture/fastify-contract.js";
-import { compositionEntriesAt, describePortAdapterBindingFinding, evaluatePortAdapterBindings } from "#src/domain/architecture/port-adapter-bindings.js";
+import { compositionEntriesAt } from "#src/domain/architecture/port-adapter-bindings.js";
+import { evaluatePortAdapterOperationContracts, portAdapterOperationBoundaries } from "#src/domain/architecture/port-adapter-operation-contracts.js";
 import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
 import { evaluateServerArchitecture } from "#src/domain/architecture/server-boundary-contract.js";
 import { evaluateServerRuntime, serverRuntimeRuleIds } from "#src/domain/architecture/server-runtime-contract.js";
@@ -112,7 +114,7 @@ function asDiagnostic(finding, control, ruleApplicationId) {
     ruleId: finding.ruleId,
     capability: definition.capability ?? `architecture.server.${finding.ruleId.toLowerCase()}`,
     provider: { id: "repoatlas", rule: "server-architecture", version: "1" },
-    severity: control.severity ?? definition.defaultSeverity ?? "error",
+    severity: finding.severity ?? control.severity ?? definition.defaultSeverity ?? "error",
     certainty: definition.certainty ?? "static-approximation",
     ...(location ? { location } : {}),
     message: `${details} ${renderFix(definition.fix, finding.templateData)}`,
@@ -235,7 +237,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
       if (boundaryContexts.length > 0) {
         portsAndAdapters = collectServerPortAdapterFacts({ root: repositoryRoot,
           settings: { ...tooling, root: repositoryRoot, resolverContext }, files, boundaryContexts,
-          resolveTypeSpecifier: workspaceResolver.resolve });
+          resolveTypeSpecifier: workspaceResolver.resolve, contractFiles: productionFiles });
         portGraphs.push(portsAndAdapters);
       }
       const relevantGraph = { ...graph,
@@ -243,8 +245,12 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         unknown: appUnknown };
       evaluation = evaluateServerArchitecture({ application: app, graph: relevantGraph,
         effects: effectFacts.effects, portsAndAdapters, testPaths, testOwners, files: productionFiles, ignored: ignoredRequiredFiles });
+      const operations = evaluatePortAdapterOperationContracts(portsAndAdapters.contracts);
+      evaluation.findings.push(...operations.findings);
+      evaluation.unknown.push(...operations.unknown);
       for (const bindingApplication of applicationsForRules.filter(({ ruleId }) => ruleId === "BOUNDARY-063")) {
-        const entries = compositionEntriesAt(bindingApplication.controls?.options?.entries ?? [], bindingApplication.paths);
+        const entries = compositionEntriesAt(bindingApplication.controls?.options?.entries ?? [], bindingApplication.paths)
+          .filter(({ file }) => !testFiles.has(file));
         if (!entries.length) continue;
         const paths = [...new Set(entries.map(({ file }) => file))].sort();
         const rules = { ...tooling.rules, ...app.rules };
@@ -267,12 +273,9 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
           evaluation.unknown.push(...result.unknown.map((item) => ({ ...item, ruleId: "BOUNDARY-063" })));
           continue;
         }
-        const result = evaluatePortAdapterBindings({ graph: portsAndAdapters, owner: boundary.owner, entries: activeEntries });
+        const result = evaluateCompositionEntries(portsAndAdapters, boundary.owner, activeEntries);
         portBindingResults.set(bindingApplication.id, { ...result, paths });
-        evaluation.findings.push(...result.findings.map((finding) => ({
-          ...finding,
-          details: describePortAdapterBindingFinding(finding),
-        })));
+        evaluation.findings.push(...result.findings);
         evaluation.unknown.push(...result.unknown.map((item) => ({ ...item, ruleId: "BOUNDARY-063" })));
       }
       if (app.architecture.fastify || getRuleControl({ ...tooling.rules, ...app.rules }, "HTTP-009").enabled) {
@@ -336,9 +339,10 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         const transportErrors = isFastify && !application.filePresence ? [...fastifyFacts.errors, ...knipFacts.errors].filter((error) =>
           !error.ruleIds || error.ruleIds.includes(application.ruleId)) : [];
         const declaredPaths = application.paths ?? [];
+        const isPortOperation = Object.hasOwn(portAdapterOperationBoundaries, application.ruleId);
         const bindingResult = application.ruleId === "BOUNDARY-063" ? portBindingResults.get(application.id) : null;
         const scopedFiles = application.ruleId === "BOUNDARY-063" ? (bindingResult?.paths ?? []) : application.filePresence ? declaredPaths
-          : (isRuntime ? productionFiles : files).filter((file) => declaredPaths.some((scopePath) => inside(scopePath, file)));
+          : (isRuntime || isPortOperation ? productionFiles : files).filter((file) => declaredPaths.some((scopePath) => inside(scopePath, file)));
         const rules = { ...tooling.rules, ...app.rules };
         const control = getRuleControl(rules, application.ruleId);
         const hasConfiguredPortAdapterEntries = application.ruleId !== "BOUNDARY-063" || Boolean(bindingResult);
@@ -347,7 +351,7 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
           unknownAppliesToRule(error, application) && activePaths.includes(error.path));
         const status = !control.enabled ? "disabled"
           : !hasConfiguredPortAdapterEntries ? "not-applicable"
-          : !scopedFiles.length ? "unknown"
+          : !scopedFiles.length ? isPortOperation ? "not-applicable" : "unknown"
             : !activePaths.length ? "excepted"
               : runtimeErrors || transportErrors.length || !application.filePresence && !isRuntime &&
                 (effectFacts.errors.length && failedPaths.length === 0 || failedPaths.some((failedPath) => activePaths.includes(failedPath)))
@@ -355,6 +359,8 @@ export function runWorkspaceServerAnalysis({ root, config, inventory, graph, pro
         const scopedUnknown = !hasConfiguredPortAdapterEntries ? [] : application.ruleId === "BOUNDARY-063"
           ? (bindingResult?.unknown ?? []).filter((entry) =>
             isRuleEnabled(rules, application.ruleId, entry.file, { root: repositoryRoot }))
+          : isPortOperation ? operations.unknown.filter((entry) =>
+            unknownAppliesToRule(entry, application) && activePaths.includes(entry.file))
           : application.filePresence ? [...runtime.unknown, ...evaluationUnknown, ...fastifyEvaluation.unknown]
           .filter((entry) => unknownAppliesToRule(entry, application) && activePaths.includes(entry.path ?? entry.file))
           : isRuntime ? runtime.unknown.filter((entry) =>

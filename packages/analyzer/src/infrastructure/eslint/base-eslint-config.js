@@ -14,6 +14,7 @@ import tseslint from "typescript-eslint";
 import { profileBoundaryElements } from "#src/domain/architecture/boundaries.js";
 import { resolveClientTesting } from "#src/domain/architecture/client-testing.js";
 import { corePresentationDependencyPatterns, legacyPresentationDependencyPatterns, domainInfrastructureDependencyPatterns } from "#src/domain/architecture/core-boundary-contract.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
@@ -41,7 +42,6 @@ import relativeImportExtensionRule from "#src/infrastructure/eslint/rules/relati
 import { adaptTypeScriptRuleConfig } from "#src/infrastructure/eslint/typescript-rule-adapter.js";
 import { createVitestEslintConfigs } from "#src/infrastructure/eslint/vitest-eslint-config.js";
 import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 
 const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;

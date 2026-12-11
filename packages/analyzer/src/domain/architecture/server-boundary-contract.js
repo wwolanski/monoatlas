@@ -18,7 +18,7 @@ const roleRules = {
 };
 export const serverRuleIds = Object.freeze([...new Set([...Object.values(roleRules).flat(),
   "BOUNDARY-007", "BOUNDARY-008", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-039", "BOUNDARY-040",
-  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "BOUNDARY-063", "API-001", "API-006", "TEST-001", "DEPS-005",
+  "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-051", "BOUNDARY-052", "BOUNDARY-053", "BOUNDARY-056", "BOUNDARY-057", "BOUNDARY-058", "BOUNDARY-063", "API-001", "API-006", "API-011", "API-012", "TEST-001", "DEPS-005",
   ...Object.values(directionalPortAdapterRules), ...Object.values(portAdapterFilenameRules).map(({ ruleId }) => ruleId),
   ...fastifyRuleIds, ...serverRuntimeRuleIds, ...serverStorageRuleIds])]);
 
@@ -44,6 +44,7 @@ export function serverRuleApplications(app) {
       add(portAdapterFilenameRules["port-filename"].ruleId, [ports], unit, "ports-and-adapters", false, "ports-and-adapters");
       add(portAdapterFilenameRules["adapter-filename"].ruleId, [adapters], unit, "ports-and-adapters", false, "ports-and-adapters");
       if (portsIn) {
+        add("API-012", [publicEntry], unit, "directional", false, "ports-and-adapters");
         const scopes = {
           "adapter-port-direction": [adaptersIn, adaptersOut],
           "adapter-direction-isolation": [adaptersIn, adaptersOut],
@@ -52,6 +53,7 @@ export function serverRuleApplications(app) {
           "port-adapter-direction-placement": [ports, adapters],
           "inbound-adapter-port-declaration": [adaptersIn],
         };
+        add("API-011", [portsIn], unit, "directional", false, "ports-and-adapters");
         for (const [effectId, paths] of Object.entries(scopes)) {
           add(directionalPortAdapterRules[effectId], paths, unit, "directional", false, "ports-and-adapters");
         }

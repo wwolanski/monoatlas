@@ -39,6 +39,8 @@ import {
   portDirectionIsolation,
   portAdapterDirectionPlacement,
   inboundAdapterPortDeclaration,
+  inboundPortApplicationImplementation,
+  providerPublicOperationSignature,
   portFilename,
   adapterFilename,
 } from "#src/domain/rules/registry/architecture/port-adapter-rules.js";
@@ -147,6 +149,8 @@ export const architectureMessages = {
   portDirectionIsolation: configured(portDirectionIsolation),
   portAdapterDirectionPlacement: configured(portAdapterDirectionPlacement),
   inboundAdapterPortDeclaration: configured(inboundAdapterPortDeclaration),
+  inboundPortApplicationImplementation: configured(inboundPortApplicationImplementation),
+  providerPublicOperationSignature: configured(providerPublicOperationSignature),
   portFilename: configured(portFilename),
   adapterFilename: configured(adapterFilename),
   applicationToUi: configured(applicationToUi),
@@ -280,7 +284,7 @@ const serverExecutors = new Set(["BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-004",
   "BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-013", "BOUNDARY-016", "BOUNDARY-020", "BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-037",
   "BOUNDARY-038", "BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042", "BOUNDARY-063",
   "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
-  "API-001", "API-006", "API-010"]);
+  "API-001", "API-006", "API-010", "API-011", "API-012"]);
 for (const [name, definition] of Object.entries(architectureMessages)) {
   if (!serverExecutors.has(definition.code)) continue;
   architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,

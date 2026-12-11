@@ -4,12 +4,10 @@ import path from "node:path";
 import { minimatch } from "minimatch";
 import ts from "typescript";
 
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import {
-  DEFAULT_PUBLIC_ENTRYPOINTS,
-  resolveModuleSpecifier,
-} from "#src/infrastructure/repository/module-specifier-resolver.js";
+import { resolveModuleSpecifier } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";

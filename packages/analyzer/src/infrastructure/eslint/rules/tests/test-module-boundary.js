@@ -1,8 +1,8 @@
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { testsMessages } from "#src/domain/rules/registry/tests/index.js";
 import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
 import { moduleDependencyVisitors } from "#src/infrastructure/repository/module-dependency-visitors.js";
 import {
-  DEFAULT_PUBLIC_ENTRYPOINTS,
   featureForFile,
   featuresRootForSettings,
   isFeatureEntrypoint,

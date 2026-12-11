@@ -78,3 +78,15 @@ export function bindingNames(name) {
 export function staticName(node) {
   return ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : null;
 }
+
+export function returnedExpressions(body) {
+  if (!body) return [];
+  if (!ts.isBlock(body)) return [body];
+  const expressions = [];
+  const visit = (node) => {
+    if (ts.isReturnStatement(node)) expressions.push(node.expression);
+    else if (!ts.isFunctionLike(node) && !ts.isClassLike(node)) ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return expressions;
+}

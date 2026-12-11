@@ -151,6 +151,7 @@ export function serverPortBoundaryContexts(app) {
     const directional = module.portsAndAdaptersLayout === "directional";
     return {
       applicationId: app.id, workspaceId: app.workspaceId, unitId: unit.id,
+      publicEntry: directional ? `${unit.path}/${app.architecture.entries.public}` : null,
       boundaries: [
         ...Object.entries(app.roles).map(([role, directory]) => ({ role, path: `${unit.path}/${directory}`,
           nodeId: role === "presentation" ? "module.presentation" : `feature.${role}` })),

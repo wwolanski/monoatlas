@@ -142,10 +142,12 @@ describe("workspace server analysis dispatch", () => {
           owner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" } })),
       }));
 
-      expect(result.diagnostics).toEqual(expect.arrayContaining([
-        expect.objectContaining({ ruleId: "BOUNDARY-063", location: { file: compositionFile, line: 8, column: 13 },
-          message: expect.stringContaining("createPlaceOrder") }),
-      ]));
+      expect(result.diagnostics.filter(({ ruleId }) => ruleId === "BOUNDARY-063")).toEqual([
+        expect.objectContaining({ severity: "error", location: { file: compositionFile, line: 8, column: 13 },
+          message: expect.stringContaining("createPlaceOrder"), evidence: expect.objectContaining({ dependency: "store", status: "missing" }) }),
+        expect.objectContaining({ severity: "warning", location: { file: compositionFile, line: 8, column: 13 },
+          message: expect.stringContaining("mailer"), evidence: expect.objectContaining({ reason: "dynamic-container-resolution" }) }),
+      ]);
       expect(result.execution.find(({ ruleId }) => ruleId === "BOUNDARY-063")).toMatchObject({ status: "unknown",
         scope: { coverage: "unknown", paths: [compositionFile] } });
       expect(result.errors).toEqual([]);

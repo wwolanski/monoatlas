@@ -9,10 +9,12 @@ import {
 } from "#src/application/analysis/command-selection.js";
 import { createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
+import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleId } from "#src/composition/port-adapter-checks.js";
 import { runWorkspaceTypeLocality } from "#src/composition/workspace-type-locality.js";
-import { compositionEntriesAt, describePortAdapterBindingFinding, evaluatePortAdapterBindings } from "#src/domain/architecture/port-adapter-bindings.js";
-import { getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
+import { featurePublicEntryPaths } from "#src/domain/architecture/feature-public-entrypoints.js";
+import { evaluatePortAdapterOperationContracts, portAdapterOperationBoundaries } from "#src/domain/architecture/port-adapter-operation-contracts.js";
 import { providerCompatibilityIssue } from "#src/domain/architecture/provider-compatibility.js";
+import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { deriveApplicationTestingRoots } from "#src/domain/configuration/testing-policy.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
@@ -31,13 +33,12 @@ import { collectPortAdapterFacts } from "#src/infrastructure/repository/port-ada
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { ruleApplicationReferences } from "#src/infrastructure/repository/rule-application-context.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 const SOURCE_EXTENSIONS = new Set([".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
 const TYPESCRIPT_EXTENSIONS = new Set([".cts", ".mts", ".ts", ".tsx"]);
-const PORT_ADAPTER_BINDING_RULE_ID = "BOUNDARY-063";
-const portAdapterBindingDefinition = collectRuleDefinitions(lintMessageRegistry)
-  .find(({ definition }) => definition.code === PORT_ADAPTER_BINDING_RULE_ID)?.definition;
+const ruleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 const relative = (root, target) => path.relative(root, target).split(path.sep).join("/");
 const inside = (parent, child) => parent === child || child.startsWith(`${parent}${path.sep}`);
 
@@ -200,48 +201,62 @@ function providerForStage(stageId, context, evidence) {
   }
 }
 
-function portAdapterBindingDiagnostics({ repositoryRoot, config, application, files, portReferences }, evidence) {
-  const control = getRuleControl(config.rules, PORT_ADAPTER_BINDING_RULE_ID);
-  const references = portReferences.filter((reference) => reference.applicationId === application.id &&
-    reference.nodes.some((node) => node.nodeId === "feature.adapters-dir"));
-  const boundaries = references.flatMap((reference) => getDeclaredPortAdapterRelations(reference).boundaries);
-  const entries = compositionEntriesAt(control.options?.entries ?? [],
-    boundaries.filter(({ nodeId }) => nodeId === "feature.composition").map(({ path }) => path));
-  if (!entries.length) {
-    evidence[PORT_ADAPTER_BINDING_RULE_ID] = { paths: [], coverage: "observed", status: "not-applicable" };
-    return [];
+function portAdapterBindingDiagnostics({ repositoryRoot, config, files, portReferences, resolverContext, executors }, evidence) {
+  const references = portReferences.filter((reference) => reference.nodes.some((node) => node.nodeId === "feature.adapters-dir"))
+    .map((reference) => {
+      const feature = reference.nodes.find(({ role }) => role === "feature");
+      const publicEntry = reference.nodes.find(({ nodeId }) => nodeId === "feature.public-entry");
+      if (!feature || !publicEntry || !reference.nodes.some(({ nodeId }) => nodeId === "feature.ports-in-dir")) return reference;
+      const publicPaths = featurePublicEntryPaths(feature.path, getRuleControl(config.rules, "BOUNDARY-007").options.entrypoints);
+      return { ...reference, nodes: [...reference.nodes.filter((node) => node !== publicEntry),
+        ...publicPaths.map((file) => ({ ...publicEntry, path: file }))] };
+    });
+  const directional = references.filter((reference) => reference.nodes.some((node) => node.nodeId === "feature.ports-in-dir"));
+  const { boundaries, entries } = compositionBindingEntries(references, getRuleControl(config.rules, portBindingRuleId).options?.entries ?? []);
+  const pathsForRule = (ruleId) => {
+    if (ruleId === portBindingRuleId) return entries.map(({ file }) => file);
+    const targets = directional.flatMap((reference) => reference.nodes)
+      .filter(({ nodeId }) => nodeId === portAdapterOperationBoundaries[ruleId]).map(({ path: target }) => target);
+    return files.map((file) => relative(repositoryRoot, file)).filter((file) => targets.some((target) => inside(target, file)));
+  };
+  const activePaths = new Map();
+  for (const { ruleId } of executors) {
+    const paths = [...new Set(pathsForRule(ruleId))].sort();
+    const active = paths.filter((file) =>
+      isRuleEnabled(config.rules, ruleId, path.resolve(repositoryRoot, file), { root: config.ownerRoot }));
+    evidence[ruleId] = { paths, coverage: "observed", status: !paths.length ? "not-applicable" : !active.length ? "excepted" : "completed" };
+    if (active.length) activePaths.set(ruleId, new Set(active));
   }
-  const activeEntries = entries.filter(({ file }) => isRuleEnabled(config.rules, PORT_ADAPTER_BINDING_RULE_ID, file, { root: repositoryRoot }));
-  if (!activeEntries.length) {
-    evidence[PORT_ADAPTER_BINDING_RULE_ID] = {
-      paths: [...new Set(entries.map(({ file }) => file))].sort(), coverage: "observed", status: "excepted",
-    };
-    return [];
-  }
+  if (!activePaths.size) return [];
 
-  const facts = collectPortAdapterFacts({ root: repositoryRoot, settings: { ...config, root: repositoryRoot },
-    references, files });
-  const graph = { ...facts, boundaries };
-  const results = references.map((reference) => evaluatePortAdapterBindings({
-    graph, owner: reference.nodes.find((node) => node.role === "feature")?.owner,
-    entries: activeEntries,
-  }));
-  const findings = results.flatMap(({ findings: entriesForOwner }) => entriesForOwner);
-  const unknown = results.flatMap(({ unknown: unknownForOwner }) => unknownForOwner);
-  const paths = [...new Set(results.flatMap((result) => result.paths))].sort();
-  evidence[PORT_ADAPTER_BINDING_RULE_ID] = { paths, coverage: unknown.length ? "unknown" : "observed" };
-  return findings.filter((finding) => isRuleEnabled(config.rules, PORT_ADAPTER_BINDING_RULE_ID, finding.path, { root: repositoryRoot }))
-    .map((finding) => createDiagnostic({
-      ruleId: PORT_ADAPTER_BINDING_RULE_ID,
-      capability: portAdapterBindingDefinition.capability,
-      provider: { id: "repoatlas", rule: "port-adapter-bindings", version: "1" },
-      severity: control.severity ?? portAdapterBindingDefinition.defaultSeverity ?? "error",
-      certainty: portAdapterBindingDefinition.certainty ?? "static-approximation",
-      location: { file: path.resolve(repositoryRoot, finding.path), line: finding.line, column: finding.column },
-      message: `${describePortAdapterBindingFinding(finding)} ${portAdapterBindingDefinition.fix}`,
-      evidence: finding,
-      fix: { available: false, automatic: false },
-    }));
+  const graph = { ...collectPortAdapterFacts({
+    root: repositoryRoot, settings: { ...config, root: repositoryRoot, resolverContext }, references, files, contractFiles: files,
+  }), boundaries };
+  const operationResults = evaluatePortAdapterOperationContracts(graph.contracts);
+  const bindingEntries = entries.filter(({ file }) => activePaths.get(portBindingRuleId)?.has(file));
+  const bindingResults = bindingEntries.length ? references.map((reference) =>
+    evaluateCompositionEntries(graph, reference.nodes.find((node) => node.role === "feature")?.owner, bindingEntries)) : [];
+  for (const item of operationResults.unknown) {
+    if (activePaths.get(item.ruleId)?.has(item.file)) evidence[item.ruleId].coverage = "unknown";
+  }
+  if (bindingResults.some(({ unknown }) => unknown.length)) evidence[portBindingRuleId].coverage = "unknown";
+  return [...operationResults.findings, ...bindingResults.flatMap(({ findings }) => findings)]
+    .filter(({ ruleId, path: file }) => activePaths.get(ruleId)?.has(file))
+    .map((finding) => {
+      const { ruleId, path: file, line, column, details } = finding;
+      const definition = ruleDefinitions.get(ruleId);
+      return createDiagnostic({
+        ruleId,
+        capability: definition.capability,
+        provider: { id: "repoatlas", rule: executors.find((executor) => executor.ruleId === ruleId).rule, version: "1" },
+        severity: finding.severity ?? getRuleControl(config.rules, ruleId).severity ?? definition.defaultSeverity,
+        certainty: definition.certainty,
+        location: { file: path.resolve(repositoryRoot, file), line, column },
+        message: `${details} ${definition.fix}`,
+        evidence: finding,
+        fix: { available: false, automatic: false },
+      });
+    });
 }
 
 function stageScope(stageId, executor, evidence) {
@@ -347,12 +362,6 @@ export async function runWorkspaceClientAnalysis({
         if (!nativeSelected && !["type-locality", "port-adapter-bindings"].includes(stage.id)) continue;
         if (["type-locality", "port-adapter-bindings"].includes(stage.id) && !typeLocalitySelected) continue;
         if (stage.id === "client-testing" && !Object.hasOwn(scopedConfig.testing, "client")) continue;
-        if (stage.id === "port-adapter-bindings" && !getRuleControl(scopedConfig.rules, PORT_ADAPTER_BINDING_RULE_ID).options?.entries?.length) {
-          for (const executor of stage.executors) execution.push(record({ executor, ruleId: executor.ruleId,
-            application: { ...application, owner }, status: "not-applicable",
-            description: "No composition exports are configured for outbound port binding checks." }));
-          continue;
-        }
         if (["reference-structure", "style-policy", "library-dependencies"].includes(stage.id) && !scopedConfig.architecture) {
           for (const executor of stage.executors) execution.push(record({ executor, ruleId: executor.ruleId,
             application: { ...application, owner }, status: "not-applicable", description: "This client has no architecture profile to evaluate." }));
@@ -392,8 +401,9 @@ export async function runWorkspaceClientAnalysis({
           const found = providerForStage(stage.id, { root: ownerRoot, repositoryRoot, config: scopedConfig, resolverContext,
             projects: appProjects, eligibleFiles: eligibleTypeFiles, requiredFiles: typeSourceFiles,
             ...(stage.id === "port-adapter-bindings" ? {
-              application,
-              files: clientFiles,
+              executors,
+              files: clientFiles.filter((file) => !isIgnoredPath(relative(ownerRoot, file), scopedConfig.ignores) &&
+                !classifyTestFile(file, scopedConfig, ownerRoot)),
             } : {}),
             portReferences: ownerPortReferences }, evidence);
           diagnostics.push(...found.map((diagnostic) => rebaseDiagnostic(diagnostic, ownerRoot, clientConfig.ownerRootRelative)));

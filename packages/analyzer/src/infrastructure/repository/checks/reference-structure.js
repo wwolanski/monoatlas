@@ -2,13 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { matchesPathGlob } from "#src/domain/architecture/path-glob.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import runtimeCatalog from "#src/domain/architecture/seed-runtime-catalog.json" with { type: "json" };
 import { extensionRequirements } from "#src/domain/architecture/validate-catalog.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { getRuleControl } from "#src/domain/rules/rule-controls.js";
-import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/infrastructure/repository/module-specifier-resolver.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 import { classifyTestFile } from "#src/infrastructure/repository/test-policy.js";
 

@@ -25,6 +25,13 @@ const executor = (effect) => ({
   file: "src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js",
 });
 
+const operationExecutor = (rule) => ({
+  provider: "repoatlas",
+  integration: "native",
+  rule,
+  file: "src/composition/workspace-client-analysis.js",
+});
+
 function dependencyRule({ code, effect, summary, reason, fix, target, details, directional = false }) {
   return defineMessage({
     code,
@@ -149,7 +156,7 @@ export const compositionPortBindings = defineMessage({
   details: [
     "Checks explicitly configured named exports in the owning feature or module composition boundary. The owner selects entries with rules.BOUNDARY-063.options.entries, each containing a repository-relative file and export name.",
     "Recognizes explicitly typed same-owner ports, adapter values and factory results, application factories returning the port, local constants, and forwarded typed inputs.",
-    "A violation requires a recognized application call that omits a required port or passes a recognized adapter for a different port. Unresolved, dynamic, and unsupported bindings remain unknown. A recognized binding describes static source evidence and does not prove runtime reachability or behavior.",
+    "A recognized missing or mismatched binding is a violation. Configured exports and bindings that cannot be traced produce a warning and unknown coverage. Static source evidence does not establish runtime reachability or behavior.",
   ],
   configuration: {
     optionsSchema: {
@@ -258,6 +265,54 @@ export const inboundAdapterPortDeclaration = defineMessage({
       { path: "adapter signature and resolved port symbols", role: "checker-facts", description: "Uses supported static declarations, including typed application operations supplied by composition." }],
   },
   executors: [executor("inbound-adapter-port-declaration")],
+});
+
+export const inboundPortApplicationImplementation = defineMessage({
+  code: "API-011",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  subject: "export-declaration",
+  summary: "Each inbound port operation must have a named application implementation.",
+  reason: "Inbound ports describe the operations application provides, so readers need a stable application symbol that implements each declared operation.",
+  fix: "Type the named application implementation with this inbound port or its indexed operation type and connect it to the inbound adapter in composition. If the operation is supplied from outside this application, place its contract at the boundary that consumes it.",
+  certainty: "static-approximation",
+  capability: "architecture.ports-and-adapters.inbound-port-implementation",
+  tags: ["architecture", "api", "ports-and-adapters"],
+  details: [
+    "Checks supported operation declarations in directional application/ports/in files against named declarations in the same owner's application boundary.",
+    "Recognizes explicit annotations, class implements, factory return types, satisfies on returned values, and named callbacks returned from a factory. A callable result type that is used only inside another inbound port's return signature does not establish a separate obligation.",
+    "Static symbol matching does not establish assignability, runtime wiring or behavior.",
+  ],
+  configuration: {
+    architecture: { status: "declared", effects: ["inbound-port-application-implementation"],
+      reason: "Directional owners require each inbound application contract to identify its application implementation." },
+    inputs: [...activationInputs, ...directionalInputs,
+      { path: "resolved inbound port operations and application declarations", role: "checker-facts", description: "Matches supported operation names and signatures to named application implementations under the same owner." }],
+  },
+  executors: [operationExecutor("inbound-port-application-implementation")],
+});
+
+export const providerPublicOperationSignature = defineMessage({
+  code: "API-012",
+  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  subject: "export-declaration",
+  summary: "Public application operations must not expose their provider's outbound ports.",
+  reason: "A module's public business contract should describe its own operation without leaking the external capabilities its implementation needs.",
+  fix: "Keep outbound port parameters on the private application implementation and expose a public operation signature that contains only the provider's business contract.",
+  certainty: "static-approximation",
+  capability: "architecture.ports-and-adapters.public-operation-signature",
+  tags: ["architecture", "api", "ports-and-adapters"],
+  details: [
+    "Checks public runtime operations declared in the application layer or directly at the public entry. Follows supported aliases and re-exports to their declarations. Composition entry re-exports can expose the dependencies they wire.",
+    "Follows explicit parameter and return types, including supported nested object types, named aliases and re-exports. Inferred signatures and dynamic exports may require manual inspection.",
+  ],
+  configuration: {
+    architecture: { status: "declared", effects: ["provider-public-operation-signature"],
+      reason: "Directional provider modules keep their outbound implementation requirements behind their public application operations." },
+    inputs: [...activationInputs, ...directionalInputs,
+      { path: "rules.BOUNDARY-007.options.entrypoints", role: "public-entry-contract", description: "Selects which entrypoint filenames expose the React provider's public operations." },
+      { path: "resolved provider public entry and exported application operation signatures", role: "checker-facts", description: "Finds public runtime operations and resolves parameter and return types to same-owner outbound ports." }],
+  },
+  executors: [operationExecutor("provider-public-operation-signature")],
 });
 
 function filenameRule(noun, code) {

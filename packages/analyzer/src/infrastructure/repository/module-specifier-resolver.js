@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-public-entrypoints.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { typeScriptPathsForFile, typeScriptPathTargets } from "#src/infrastructure/repository/typescript-paths.js";
 
@@ -14,17 +15,6 @@ export const DEFAULT_EXTENSION_MAP = Object.freeze({
   ".mjs": ".mjs",
   ".cjs": ".cjs",
 });
-
-export const DEFAULT_PUBLIC_ENTRYPOINTS = Object.freeze([
-  "index.ts",
-  "index.tsx",
-  "index.js",
-  "index.jsx",
-  "index.mts",
-  "index.mjs",
-  "index.cts",
-  "index.cjs",
-]);
 
 export function publicEntrypointsForSettings(settings) {
   const configured = settings?.publicEntrypoints;

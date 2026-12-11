@@ -689,6 +689,8 @@ describe("collectPortAdapterFacts", () => {
     const composition = write(root, `${base}/composition/orders.ts`, `
       import { createApplicationStore, createOrder, takeStore, defaultStore, defaultField, withThis } from "../application/create-order.js";
       import { createAsyncStore, createDatabaseStore, memoryStore } from "../infrastructure/adapters/stores-adapter.js";
+      import { chooseRuntime } from "./runtime.js";
+      import * as orderApplication from "../application/create-order.js";
       import type { OrderStore } from "../application/ports/order-port.js";
       function assemble(flag: boolean) {
         const preferred = flag ? createDatabaseStore() : memoryStore;
@@ -696,6 +698,21 @@ describe("collectPortAdapterFacts", () => {
         return createOrder({ primary, backup: memoryStore });
       }
       export { assemble as production };
+      export function localBag() {
+        const dependencies = { primary: memoryStore, backup: createDatabaseStore() };
+        return createOrder(dependencies);
+      }
+      export function callAliases() {
+        const makeOrder = createOrder;
+        return makeOrder({ primary: memoryStore, backup: memoryStore });
+      }
+      export function namespaceCall() {
+        return orderApplication.createOrder({ primary: memoryStore, backup: memoryStore });
+      }
+      export function guarded(flag: boolean) {
+        if (flag) return createOrder({ primary: memoryStore, backup: memoryStore });
+        return null;
+      }
       export function omit() { return createOrder({ primary: memoryStore }); }
       export function opaque(flag: boolean, resolve: () => OrderStore) {
         const primary = flag ? createDatabaseStore() : resolve();
@@ -706,6 +723,17 @@ describe("collectPortAdapterFacts", () => {
       }
       export function conditionalPresence(flag: boolean) {
         return createOrder(flag ? { primary: memoryStore, backup: memoryStore } : { primary: createDatabaseStore() });
+      }
+      export function conditionalNull(flag: boolean) {
+        return createOrder({ primary: flag ? memoryStore : null, backup: undefined });
+      }
+      export function guardedSpread(flag: boolean) {
+        return createOrder({ primary: memoryStore, backup: memoryStore, ...(flag ? { primary: createDatabaseStore() } : {}) });
+      }
+      export function modifiedBag(other: OrderStore) {
+        const bag = { primary: memoryStore, backup: memoryStore };
+        bag.primary = other;
+        return createOrder(bag);
       }
       export function unknownSpread(args: [OrderStore], extras: object) {
         takeStore(...args);
@@ -730,12 +758,34 @@ describe("collectPortAdapterFacts", () => {
       export function composedApplication() { return takeStore(createApplicationStore()); }
       export function asyncValue() { return takeStore(createAsyncStore()); }
       export async function awaitedValue() { return takeStore(await createAsyncStore()); }
+      export async function runtimeProperty(flag: boolean) {
+        const runtime = await chooseRuntime(flag);
+        return takeStore(runtime.storage);
+      }
+    `);
+    const runtime = write(root, `${base}/composition/runtime.ts`, `
+      import { createDatabaseStore } from "../infrastructure/adapters/stores-adapter.js";
+      import type { OrderStore } from "../application/ports/order-port.js";
+      import { createMemoryRuntime } from "./memory-runtime.js";
+      export async function chooseRuntime(flag: boolean): Promise<{ storage: OrderStore }> {
+        if (flag) return { storage: createDatabaseStore() };
+        const runtime = createMemoryRuntime();
+        return runtime;
+      }
+    `);
+    const memoryRuntime = write(root, `${base}/composition/memory-runtime.ts`, `
+      import { memoryStore } from "../infrastructure/adapters/stores-adapter.js";
+      import type { OrderStore } from "../application/ports/order-port.js";
+      export function createMemoryRuntime(): { storage: OrderStore } {
+        const storage = memoryStore;
+        return { storage };
+      }
     `);
     const graph = collectPortAdapterFacts({
       root,
       settings: settings(root),
       references: [{ nodes: featureNodes("orders") }],
-      files: [port, application, adapters, composition],
+      files: [port, application, adapters, composition, runtime, memoryRuntime],
     });
 
     const entries = (name) => graph.bindings.filter(({ entries }) => entries.includes(name));
@@ -751,8 +801,22 @@ describe("collectPortAdapterFacts", () => {
     expect(entries("opaque")[0]).toMatchObject({
       dependency: "primary", status: "unknown", candidates: [candidate("createDatabaseStore")],
     });
-    expect(entries("conditionalOmission").map(({ status }) => status)).toEqual(["unknown", "missing"]);
-    expect(entries("conditionalPresence").map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    expect(entries("localBag").map(({ status }) => status)).toEqual(["bound", "bound"]);
+    expect(entries("callAliases").map(({ status }) => status)).toEqual(["bound", "bound"]);
+    expect(entries("namespaceCall").map(({ status }) => status)).toEqual(["bound", "bound"]);
+    expect(entries("guarded").map(({ status }) => status)).toEqual(["bound", "bound"]);
+    expect(entries("conditionalOmission").filter(({ dependency }) => dependency === "primary")
+      .map(({ status }) => status).sort()).toEqual(["bound", "bound"]);
+    expect(entries("conditionalOmission").filter(({ dependency }) => dependency === "backup")
+      .map(({ status }) => status)).toEqual(["missing", "missing"]);
+    expect(entries("conditionalPresence").filter(({ dependency }) => dependency === "backup")
+      .map(({ status }) => status).sort()).toEqual(["bound", "missing"]);
+    expect(entries("conditionalNull").map(({ status }) => status)).toEqual(["missing", "missing"]);
+    expect(entries("guardedSpread").map(({ status }) => status)).toEqual(["bound", "bound", "bound"]);
+    expect(entries("modifiedBag").map(({ status }) => status)).toEqual(["unknown", "unknown"]);
+    expect(entries("runtimeProperty")).toEqual([
+      expect.objectContaining({ status: "bound", candidates: [candidate("createDatabaseStore"), candidate("memoryStore")] }),
+    ]);
     expect(entries("unknownSpread").map(({ status }) => status)).toEqual(["unknown", "unknown", "unknown"]);
     expect(entries("forwarded")[0]).toMatchObject({
       status: "bound", candidates: [expect.objectContaining({ kind: "forwarded", symbolId: expect.stringContaining("#OrderStore") })],
@@ -771,7 +835,7 @@ describe("collectPortAdapterFacts", () => {
     expect(entries("asyncValue")[0]).toMatchObject({ status: "unknown" });
     expect(entries("awaitedValue")[0]).toMatchObject({ status: "bound", candidates: [candidate("createAsyncStore")] });
     expect(entries("harmless")).toEqual([]);
-    expect(graph.compositionEntries.map(({ name }) => name)).toContain("harmless");
+    expect(graph.compositionEntries).toContainEqual(expect.objectContaining({ name: "harmless", hasApplicationCall: true }));
     expect(graph.compositionEntries.map(({ name }) => name)).not.toContain("assemble");
   });
 

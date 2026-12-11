@@ -132,6 +132,7 @@ try {
     orders: { portsAndAdapters: true },
     payments: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
   } });
+  write(".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
   const config = repositoryModelConfig({
     apps: [],
     servers: [{ id: "api", workspaceId: "api", root: appRoot, units: ["orders", "billing", "payments"] }],
@@ -510,6 +511,57 @@ try {
     ["TYPE-003", "TYPE-004"].includes(ruleId)), [],
   "a type reexported from the declared module entry must retain its dedicated public-type status");
   assertions.push("server-module-public-entry-type-contract-and-dedicated-reexport-classified");
+
+  const chargePort = write(`${payments}/application/ports/in/charge-port.ts`,
+    `export interface ChargeReceipt { close(): Promise<void> }
+export interface ChargePort { charge(orderId: string): Promise<ChargeReceipt>; refund(orderId: string): Promise<void> }
+export type CancelPort = () => Promise<void>;
+export type InspectChargePort = { inspect(): Promise<boolean> };
+export type ListChargesPort = { list(): Promise<string[]> };
+`);
+  const paymentOperation = write(`${payments}/application/charge.ts`, `import type { ChargePort } from "./ports/in/charge-port.js";
+import type { PaymentPort } from "./ports/out/payment-port.js";
+export const buildCharge = (payment: PaymentPort): ChargePort["charge"] => async (orderId) => {
+  await payment.charge(orderId);
+  return { async close() {} };
+};
+`);
+  write(`${payments}/composition/runtime.ts`, `import type { PaymentPort } from "../application/ports/out/payment-port.js";
+export function wirePayments(payment: PaymentPort): PaymentPort { return payment; }
+`);
+  const paymentPublicEntry = write(`${payments}/index.ts`, `export { buildCharge } from "./application/charge.js";
+export { wirePayments } from "./composition/runtime.js";
+`);
+  write(`${payments}/application/reconciliation.ts`, `import type { CancelPort, InspectChargePort, ListChargesPort } from "./ports/in/charge-port.js";
+export function createCancellation() {
+  const cancel: CancelPort = async () => {};
+  return { cancel };
+}
+export function createInspection() {
+  return { async inspect() { return true; }, async list() { return []; } } satisfies InspectChargePort & ListChargesPort;
+}
+`);
+  const openContracts = command(["repo"], 1);
+  const missingRefund = diagnosticsAt(openContracts, chargePort).find(({ ruleId }) => ruleId === "API-011");
+  assert.match(missingRefund?.message ?? "", /ChargePort\['refund'\]/);
+  assert.equal(diagnosticsAt(openContracts, chargePort).filter(({ ruleId }) => ruleId === "API-011").length, 1);
+  assert.equal(diagnosticsAt(openContracts, paymentPublicEntry).filter(({ ruleId }) => ruleId === "API-012").length, 1);
+  assert.match(diagnosticsAt(openContracts, paymentPublicEntry).find(({ ruleId }) => ruleId === "API-012")?.message ?? "", /PaymentPort/);
+  for (const [file, ruleId] of [[chargePort, "API-011"], [paymentPublicEntry, "API-012"]]) {
+    const inspection = command(["inspect", file]);
+    assert.ok(inspection.ruleApplications.some((application) => application.ruleId === ruleId &&
+      application.target.paths.some((target) => file === target || file.startsWith(`${target}/`))));
+    assert.ok(openContracts.execution.records.some((entry) => entry.ruleId === ruleId && entry.owner.unitId === "payments" &&
+      entry.status === "completed" && entry.scope.paths.includes(file)));
+  }
+  write(paymentOperation, fs.readFileSync(path.join(consumer, paymentOperation), "utf8") +
+    'export const refund = (async (_orderId: string) => {}) satisfies ChargePort["refund"];\n');
+  write(paymentPublicEntry, `export { refund } from "./application/charge.js";
+export { wirePayments } from "./composition/runtime.js";
+`);
+  const closedContracts = command(["repo"], 1);
+  assert.ok(!closedContracts.diagnostics.some(({ ruleId }) => ["API-011", "API-012"].includes(ruleId)));
+  assertions.push("directional-inbound-operations-and-public-signatures-are-checked");
 
   // S-080: extension activation and its rule controls remain independent.
   const disabled = saveConfig((config) => {

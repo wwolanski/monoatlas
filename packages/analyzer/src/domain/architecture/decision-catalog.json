@@ -4786,6 +4786,56 @@
         }
       },
       {
+        "id": "inbound-port-application-implementation",
+        "label": "Inbound port application implementation",
+        "description": "Every declared inbound operation has a named implementation in its owner's application boundary.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "export-declaration",
+        "area": { "role": ["application"] },
+        "targets": { "role": ["application"] },
+        "parameters": {
+          "activation": { "source": "decision", "id": "ports-and-adapters-layout", "influence": "availability", "purposes": ["establishment"] }
+        },
+        "establishedBy": "activation",
+        "when": [{ "decision": "ports-and-adapters-layout", "values": ["directional"] }],
+        "conditions": [],
+        "checks": [{
+          "rule": "API-011",
+          "evidence": "A recognized inbound port operation without a named same-owner application implementation.",
+          "limitations": "Only supported static operation and declaration forms can establish a match. Static evidence does not establish runtime binding or behavior."
+        }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The owner layout establishes applicability. The checker supplies source evidence." }
+      },
+      {
+        "id": "provider-public-operation-signature",
+        "label": "Provider public operation signature",
+        "description": "Public application operations do not expose their provider's outbound port contracts.",
+        "policy": "ports-and-adapters-boundaries",
+        "kind": "structural-requirement",
+        "scope": "feature",
+        "module": "ports-and-adapters",
+        "subject": "export-declaration",
+        "area": { "role": ["entrypoint"] },
+        "targets": { "role": ["entrypoint"] },
+        "parameters": {
+          "activation": { "source": "decision", "id": "ports-and-adapters-layout", "influence": "availability", "purposes": ["establishment"] }
+        },
+        "establishedBy": "activation",
+        "when": [{ "decision": "ports-and-adapters-layout", "values": ["directional"] }],
+        "conditions": [],
+        "checks": [{
+          "rule": "API-012",
+          "evidence": "A runtime operation on the provider's designated public entry exposes a same-owner outbound port type.",
+          "limitations": "Only recognized public entry exports and statically resolved signature types are assessed. Unsupported or unresolved declarations remain unknown."
+        }],
+        "combination": "all-constraints",
+        "projection": { "support": "metadata-only", "reason": "The owner layout establishes applicability. The checker supplies source evidence." }
+      },
+      {
         "id": "port-filename",
         "label": "Port filename",
         "description": "Every production source file under the declared ports directory has -port in its filename.",
@@ -8452,9 +8502,11 @@
           "rules": [
             "API-006",
             "API-010",
+            "API-011",
+            "API-012",
             "BOUNDARY-063"
           ],
-          "description": "Require recognized exported adapter points to declare their application port and configured composition entries to bind required outbound ports."
+          "description": "Require adapter declarations, named application implementations for inbound operations, public operations that hide outbound requirements, and configured composition entries that bind required outbound ports."
         },
         {
           "kind": "structure",
