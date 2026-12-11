@@ -12,7 +12,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { createImportFactsCache, importFactsCacheSchema } from "../../../src/infrastructure/repository/import-facts-cache.js";
+import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
+import { discoverWorkspaceInventory } from "../../../src/infrastructure/repository/workspace-inventory.js";
 
 const roots = [];
 function makeDirectory(prefix) {
@@ -24,9 +30,9 @@ function makeDirectory(prefix) {
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 const input = { relativePath: "src/main.ts", scriptKind: 3, source: "import './target.js';\n" };
-const facts = [{ specifier: "./target.js", form: "import", kind: "value", line: 1, column: 1 }];
+const facts = [{ specifier: "./target.js", form: "import", kind: "value", importedNames: [], line: 1, column: 1 }];
 const unknownFacts = [{ specifier: null, form: "dynamic-import", kind: "value", line: 1, column: 1, code: "import(getModuleName())",
-  unknown: "Computed module specifier is outside static recognition." }];
+  importedNames: null, unknown: "Computed module specifier is outside static recognition." }];
 const options = (root, cacheDirectory) => ({ root, cacheDirectory, recognizerDigest: "recognizer-a", typescriptVersion: "5.9.3" });
 
 describe("opt-in parsed import facts cache", () => {
@@ -56,6 +62,54 @@ describe("opt-in parsed import facts cache", () => {
       .toEqual(unknownFacts);
   });
 
+  it("round-trips every parser import shape and preserves the observed graph on a warm read", () => {
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
+    const config = repositoryModelConfig({ apps: [], servers: [{ id: "api", workspaceId: "api", root: "services/api", units: [] }],
+      packages: [], unmanaged: [] });
+    config.model = resolveRepositoryModel(config);
+    fs.mkdirSync(path.join(root, "services/api/src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "cache-fixture", private: true, type: "module",
+      workspaces: ["services/*"] }));
+    fs.writeFileSync(path.join(root, "services/api/package.json"), JSON.stringify({ name: "@cache/api", version: "1.0.0" }));
+    fs.writeFileSync(path.join(root, "services/api/src/target.js"), "export const value = 1;\n");
+    fs.writeFileSync(path.join(root, "services/api/src/main.ts"), [
+      'import { value as importedValue } from "./target.js";',
+      'import "./target.js";',
+      'import type { Value } from "./target.js";',
+      'import { type Value as InlineValue } from "./target.js";',
+      'export { value as reexportedValue } from "./target.js";',
+      'export * from "./target.js";',
+      'export { type Value as InlineValue } from "./target.js";',
+      'import("./target.js");',
+      'import(loadModuleName());',
+      'require("./target.js");',
+      'require(loadModuleName());',
+      'import target = require("./target.js");',
+      'type ImportedType = import("./target.js").Value;',
+      'const modules = import.meta.glob("./*.js", { eager: true, import: "default" });',
+      'const unknownModules = import.meta.glob(loadGlobPattern(), { import: "default" });',
+      'void [importedValue, modules];',
+    ].join("\n"));
+    const observe = () => observeWorkspaceImports({ root, config, inventory: discoverWorkspaceInventory({ root, config }),
+      projects: [], resolverContext: createResolverContext(), cacheDirectory });
+
+    const cold = observe();
+    const warm = observe();
+    const withoutCacheStats = (graph) => ({ ...graph, cache: undefined });
+    expect(cold.errors).toEqual([]);
+    expect(warm.cache.hits).toBeGreaterThan(0);
+    expect(withoutCacheStats(warm)).toEqual(withoutCacheStats(cold));
+    expect(cold.edges.map(({ form }) => form)).toEqual(expect.arrayContaining([
+      "import", "re-export", "dynamic-import", "require", "vite-glob",
+    ]));
+    expect(cold.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "import(loadModuleName())" }),
+      expect.objectContaining({ code: "require(loadModuleName())" }),
+      expect.objectContaining({ reason: expect.stringContaining("Vite glob patterns") }),
+    ]));
+  });
+
   it("reuses parsed facts in memory when the disk cache is disabled", () => {
     const root = makeDirectory("monoatlas-cache-repository-");
     const memoryOptions = { root, recognizerDigest: "recognizer-a", typescriptVersion: "5.9.3" };
@@ -83,6 +137,21 @@ describe("opt-in parsed import facts cache", () => {
     expect(recovered.stats).toMatchObject({ misses: 1, ignored: 1 });
     recovered.set(miss.key, facts);
     expect(createImportFactsCache(options(root, cacheDirectory)).get(cacheInput).facts).toEqual(facts);
+  });
+
+  it("rejects well-formed cache entries containing facts outside the parser contract", () => {
+    const root = makeDirectory("monoatlas-cache-repository-");
+    const cacheDirectory = path.join(makeDirectory("monoatlas-cache-external-"), "facts");
+    const cache = createImportFactsCache(options(root, cacheDirectory));
+    const cacheInput = { ...input, relativePath: "invalid-facts/file.ts" };
+    const { key } = cache.get(cacheInput);
+    fs.mkdirSync(cacheDirectory, { recursive: true });
+    fs.writeFileSync(path.join(cacheDirectory, `${key}.json`), JSON.stringify({ schema: importFactsCacheSchema, key,
+      facts: [{ ...facts[0], importedNames: ["value"], unrecognized: true }], integrity: "invalid" }));
+
+    const recovered = createImportFactsCache(options(root, cacheDirectory));
+    expect(recovered.get(cacheInput).facts).toBeNull();
+    expect(recovered.stats).toMatchObject({ misses: 1, ignored: 1 });
   });
 
   it("reuses validated memory facts and invalidates changed recognizer or TypeScript identities", () => {
