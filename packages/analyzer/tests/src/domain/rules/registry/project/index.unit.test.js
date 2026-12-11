@@ -5,6 +5,8 @@ import { projectMessages } from "#src/domain/rules/registry/project/index.js";
 describe("projectMessages", () => {
   it("exports exactly the category rules", () => {
     expect(Object.keys(projectMessages).sort()).toEqual([
+      "TOOLING-011",
+      "TOOLING-012",
       "circularDependencies",
       "duplicateExports",
       "sourceDirectory",
