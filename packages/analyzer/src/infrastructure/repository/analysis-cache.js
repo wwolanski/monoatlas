@@ -1,0 +1,154 @@
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { deserialize, serialize } from "node:v8";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+
+import { analysisSnapshot, cacheDigest, resolutionObservations } from "#src/infrastructure/repository/analysis-snapshot.js";
+import { validateCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
+
+const MAX_ENTRY = 128 * 1024 * 1024;
+const MAX_CACHE = 256 * 1024 * 1024;
+
+function dynamicInputs(root) {
+  let declared = process.env.MONOATLAS_CACHE_DYNAMIC;
+  let keys;
+  if (declared === undefined) {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(root, ".monoatlas", "package.json"), "utf8"));
+      declared = manifest.monoatlasCacheInputs;
+      keys = manifest.monoatlasCacheEnvironment;
+    } catch { return null; }
+  }
+  if (declared !== "repository") return null;
+  if (keys === undefined) keys = Object.keys(process.env);
+  if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) return null;
+  const inputs = new Set([...keys, "NODE_ENV", "NODE_OPTIONS", "NODE_PATH", "PATH", "CI"]);
+  return cacheDigest(JSON.stringify([...inputs].sort().map((key) => [key, process.env[key]])));
+}
+
+function databaseFile(root, override) {
+  const repository = fs.realpathSync(root);
+  const directory = override ? validateCacheDirectory(repository, override) : path.join(repository, ".monoatlas", ".cache");
+  if (!override && !fs.lstatSync(path.dirname(directory)).isDirectory()) return null;
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const physical = fs.realpathSync(directory);
+  if (override ? physical === repository || physical.startsWith(repository + path.sep) : physical !== directory) return null;
+  const filename = path.join(physical, "analysis.sqlite");
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const stat = fs.lstatSync(filename + suffix, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || stat.nlink !== 1)) return null;
+  }
+  if (!override && !fs.existsSync(path.join(directory, ".gitignore"))) {
+    try { fs.writeFileSync(path.join(directory, ".gitignore"), "/.gitignore\n/analysis.sqlite*\n", { flag: "wx" }); }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  return filename;
+}
+
+function pack(value) {
+  const raw = serialize(value);
+  if (raw.length > MAX_ENTRY) return null;
+  return raw.length < 4096 ? Buffer.concat([Buffer.from([0]), raw])
+    : Buffer.concat([Buffer.from([1]), deflateRawSync(raw, { level: 1 })]);
+}
+
+function unpack(data) {
+  const payload = data.subarray(1);
+  return deserialize(data[0] === 0 ? payload : inflateRawSync(payload, { maxOutputLength: MAX_ENTRY }));
+}
+
+function close(db) {
+  try { db?.close(); } catch { /* Optional cache. */ }
+}
+
+function publish(db, pending) {
+  if (!pending.size) return true;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    const insert = db.prepare("INSERT OR REPLACE INTO entries(kind, key, digest, payload) VALUES(?, ?, ?, ?)");
+    for (const [key, { kind, digest, payload }] of pending) insert.run(kind, key, digest, payload);
+    // Keep recent generations within a shared byte budget. Reclaimed pages
+    // are reused by SQLite without a blocking VACUUM on the read path.
+    db.prepare(`DELETE FROM entries WHERE rowid IN (
+      SELECT id FROM (SELECT rowid AS id, sum(length(payload) + 128)
+        OVER (ORDER BY rowid DESC) AS bytes FROM entries) WHERE bytes > ?
+    )`).run(MAX_CACHE);
+    db.exec("COMMIT");
+    pending.clear();
+    return true;
+  } catch {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    return false;
+  }
+}
+
+/** Short WAL transactions only at publication. No DB lock is held during analysis. */
+export function openAnalysisCache({ root, config, cacheDirectory, providers = false }) {
+  const override = cacheDirectory ?? process.env.MONOATLAS_ANALYSIS_CACHE;
+  if (override === "off") return null;
+  let db;
+  try {
+    const filename = databaseFile(root, override);
+    if (!filename) return null;
+    db = new DatabaseSync(filename, { timeout: 500 });
+    db.exec(`PRAGMA trusted_schema = OFF;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      CREATE TABLE IF NOT EXISTS entries (
+        kind TEXT NOT NULL, key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, payload BLOB NOT NULL
+      ) STRICT`);
+    const read = db.prepare("SELECT digest, payload FROM entries WHERE key = ? AND kind = ?");
+    const snapshotOptions = { root, config, providers };
+    const before = analysisSnapshot(snapshotOptions);
+    const observations = resolutionObservations(root);
+    const pending = new Map();
+    const stats = { hits: {}, misses: {}, writes: {}, bypassed: {}, invalid: 0 };
+    const count = (group, kind) => { group[kind] = (group[kind] ?? 0) + 1; };
+    const entryKey = (kind, key) => cacheDigest(JSON.stringify([before.namespace, kind, key]));
+    const integrity = (key, payload) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
+    return {
+      ...before, stats, dynamicInputs: providers && dynamicInputs(root), observeFile: observations.observeFile,
+      get(kind, id) {
+        try {
+          const key = entryKey(kind, id);
+          const row = read.get(key, kind);
+          if (row && integrity(key, row.payload) === row.digest) {
+            const entry = unpack(row.payload);
+            if (!entry.probes || observations.current(entry.probes)) {
+              count(stats.hits, kind);
+              return entry.value;
+            }
+          }
+          if (row) stats.invalid++;
+        } catch { stats.invalid++; }
+        count(stats.misses, kind);
+        return undefined;
+      },
+      put(kind, id, value) {
+        try {
+          const key = entryKey(kind, id);
+          const payload = pack({ value, probes: ["context-index", "graph", "resolutions"].includes(kind) ? observations.files : undefined });
+          if (payload) pending.set(key, { kind, payload, digest: integrity(key, payload) });
+        } catch { stats.invalid++; }
+      },
+      commit(allowWrite = true) {
+        if (!providers && !pending.size) return true;
+        try {
+          const after = analysisSnapshot(snapshotOptions);
+          if (before.snapshot !== after.snapshot || before.installation !== after.installation || !observations.current()) return false;
+          if (allowWrite) {
+            const kinds = Array.from(pending.values(), ({ kind }) => kind);
+            if (publish(db, pending)) for (const kind of kinds) count(stats.writes, kind);
+            else stats.invalid++;
+          }
+          return true;
+        } catch { return false; }
+      },
+      close: () => close(db),
+    };
+  } catch {
+    close(db);
+    return null;
+  }
+}

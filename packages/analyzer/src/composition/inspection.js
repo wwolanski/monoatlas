@@ -1,10 +1,10 @@
 import { inspectRepositoryPath as inspect } from "#src/application/inspection/inspect-repository-path.js";
 import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
 import { previewArchitectureDecision } from "#src/composition/decision-preview.js";
-import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
+import { inspectRepositoryModelReference, projectModelReference } from "#src/composition/repository-model.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
-import { observeInspectionTarget, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
+import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/infrastructure/repository/path-inspection.js";
 
 function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }) {
   return repositoryControlCoverage({
@@ -16,7 +16,17 @@ function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling,
 
 /** Synchronous inspection observes repository state without executing checks or extensions. */
 export function inspectRepositoryPath({ root = process.cwd(), target } = {}) {
-  return inspect({ root, target }, { observeInspectionTarget, observePackageRoleDirectories, inspectRepositoryModelPath, resolveRepositoryConfig, resolveCoverage });
+  const observed = observeInspectionTarget({ root, target });
+  return inspectResolvedPath(observed, resolveRepositoryConfig(observed.parsed, observed.directory));
+}
+
+/** A symbol lookup can select another path under the same validated configuration. */
+export function inspectResolvedPath(initial, config, selectedPath = initial.relativePath) {
+  const observed = selectedPath === initial.relativePath ? initial
+    : { ...initial, ...observeInspectionPath({ root: initial.repositoryRoot, target: selectedPath }) };
+  return inspect({ observed, model: config.model }, {
+    observePackageRoleDirectories, projectModelReference, inspectRepositoryModelReference, resolveCoverage,
+  });
 }
 
 /** Resolve the actual application before previewing its catalog decision. */

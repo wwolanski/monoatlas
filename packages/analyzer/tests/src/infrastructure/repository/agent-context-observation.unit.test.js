@@ -19,7 +19,7 @@ function repository(files) {
   return root;
 }
 
-function observe(root, target, symbol, testPaths = []) {
+function observe(root, target, symbol, testPaths = [], options = {}) {
   const sourceFiles = [];
   const visit = (directory) => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -29,14 +29,39 @@ function observe(root, target, symbol, testPaths = []) {
     }
   };
   visit(root);
-  const resolver = ({ path: importer, specifier }) => {
+  const defaultResolver = ({ path: importer, specifier }) => {
     const base = path.resolve(root, path.dirname(importer), specifier);
     const withoutJsSuffix = base.replace(/\.js$/, "");
     const candidates = [base, withoutJsSuffix, ...[".ts", ".tsx", ".js", ".mjs"].map((extension) => `${withoutJsSuffix}${extension}`), ...["index.ts", "index.js"].map((entry) => path.join(withoutJsSuffix, entry))];
     const targetPath = candidates.find((candidate) => fs.existsSync(candidate));
     return targetPath ? { status: "resolved", target: targetPath } : { status: "unresolved" };
   };
-  return observeAgentContextSources({ root, target, symbol, files: sourceFiles, resolve: resolver, tests: testPaths });
+  return observeAgentContextSources({ root, target, symbol, files: options.files ?? sourceFiles,
+    resolve: options.resolve ?? defaultResolver, tests: testPaths, cache: options.cache, projects: options.projects });
+}
+
+function analysisCache(snapshot = "snapshot-1") {
+  const entries = new Map();
+  const stats = { hits: {}, misses: {}, writes: {} };
+  const count = (group, kind) => { group[kind] = (group[kind] ?? 0) + 1; };
+  return {
+    entries,
+    stats,
+    snapshot,
+    get(kind, key) {
+      const composite = `${kind}\0${key}`;
+      if (entries.has(composite)) {
+        count(stats.hits, kind);
+        return entries.get(composite);
+      }
+      count(stats.misses, kind);
+      return undefined;
+    },
+    put(kind, key, value) {
+      entries.set(`${kind}\0${key}`, value);
+      count(stats.writes, kind);
+    },
+  };
 }
 
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
@@ -188,5 +213,74 @@ describe("observeAgentContextSources", () => {
       expect.objectContaining({ path: "src/consumer.ts", host: "node", resolutionStatus: "missing-artifact" }),
     ]));
     expect(hosts).toEqual(expect.arrayContaining(["browser", "node"]));
+  });
+
+  it("reuses one resolved source index across path and exact-symbol queries", () => {
+    const root = repository({
+      "src/store.ts": "export interface Store {}\n",
+      "src/index.ts": "export { Store as PublicStore } from './store.js';\n",
+      "src/consumer.ts": "import { PublicStore } from './index.js';\n",
+      "tests/store.test.ts": "import { Store } from '../src/store.js';\n",
+    });
+    const cache = analysisCache();
+    const projectResult = { projects: [] };
+    const resolverCalls = [];
+    const resolve = (request) => {
+      resolverCalls.push(request);
+      const base = path.resolve(root, path.dirname(request.path), request.specifier);
+      const target = [base, `${base.slice(0, -3)}.ts`, path.join(base, "index.ts")].find((candidate) => fs.existsSync(candidate));
+      return target ? { status: "resolved", target } : { status: "unresolved" };
+    };
+    const pathCold = observe(root, "src/store.ts", null, ["tests/store.test.ts"], { cache, projects: projectResult, resolve });
+    const symbolCold = observe(root, "src/store.ts", "Store", ["tests/store.test.ts"], { cache, projects: projectResult, resolve });
+    const resolverCallCount = resolverCalls.length;
+    const pathWarm = observe(root, "src/store.ts", null, ["tests/store.test.ts"], { cache, projects: projectResult, resolve });
+    const symbolWarm = observe(root, "src/store.ts", "Store", ["tests/store.test.ts"], { cache, projects: projectResult, resolve });
+
+    expect(pathCold.importers).toEqual(expect.arrayContaining([expect.objectContaining({ path: "src/index.ts" })]));
+    expect(symbolCold.importers).toEqual(expect.arrayContaining([expect.objectContaining({ path: "src/consumer.ts" })]));
+    expect(pathWarm).toEqual(pathCold);
+    expect(symbolWarm).toEqual(symbolCold);
+    expect(resolverCalls).toHaveLength(resolverCallCount);
+    expect(cache.stats.writes["context-index"]).toBe(1);
+    expect(cache.stats.writes["context-file"]).toBe(4);
+    expect(cache.stats.hits["context-index"]).toBe(3);
+  });
+
+  it("rebuilds the index for a new snapshot while reusing unchanged per-file syntax facts", () => {
+    const root = repository({
+      "src/store.ts": "export interface Store {}\n",
+      "src/consumer.ts": "import type { Store } from './store.js';\n",
+      "src/unrelated.ts": "export function helper() {}\n",
+    });
+    const cache = analysisCache();
+    const projectResult = { projects: [] };
+    observe(root, "src/store.ts", null, [], { cache, projects: projectResult });
+    fs.appendFileSync(path.join(root, "src/store.ts"), "export interface AddedStore {}\n");
+    cache.snapshot = "snapshot-2";
+
+    const result = observe(root, "src/store.ts", null, [], { cache, projects: projectResult });
+
+    expect(result.declarations.map(({ name }) => name)).toEqual(["Store", "AddedStore"]);
+    expect(cache.stats.misses["context-index"]).toBe(2);
+    expect(cache.stats.hits["context-file"]).toBe(2);
+    expect(cache.stats.misses["context-file"]).toBe(4);
+    expect(cache.stats.writes["context-index"]).toBe(2);
+  });
+
+  it("does not cache an index or file facts for unreadable inventoried source", () => {
+    const root = repository({ "src/store.ts": "export interface Store {}\n" });
+    const cache = analysisCache();
+    const files = [
+      { path: "src/store.ts", host: "node" },
+      { path: "src/missing.ts", host: "node" },
+    ];
+
+    const result = observe(root, "src/store.ts", null, [], { cache, files, projects: { projects: [] } });
+
+    expect(result.limitations).toEqual(expect.arrayContaining([expect.objectContaining({ code: "unresolved-import-targets" })]));
+    expect(cache.stats.writes["context-index"]).toBeUndefined();
+    expect(cache.stats.writes["context-file"]).toBe(1);
+    expect([...cache.entries.keys()].some((key) => key.startsWith("context-index\0"))).toBe(false);
   });
 });

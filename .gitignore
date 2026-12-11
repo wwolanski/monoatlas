@@ -17,3 +17,6 @@ tmp/
 # Keep source ports and adapters in the CodeGraph index.
 !**/application/ports/out/
 !**/infrastructure/adapters/out/
+
+# Local analysis snapshots and SQLite journals
+/.monoatlas/.cache/

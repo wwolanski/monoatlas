@@ -252,7 +252,10 @@ function packageApplications(model, pkg) {
 
 /** Resolve each application's catalog in isolation; attach qualified identity at the boundary. */
 export function getRepositoryModelReference(config, { ownerConfigurationVersion } = {}) {
-  const model = resolveRepositoryModel(config);
+  return projectModelReference(config, resolveRepositoryModel(config), ownerConfigurationVersion);
+}
+
+export function projectModelReference(config, model, ownerConfigurationVersion) {
   const choices = projectOwnerArchitectureChoices({ applications: model.applications, packages: model.packages,
     config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 });
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));

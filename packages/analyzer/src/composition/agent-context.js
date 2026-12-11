@@ -1,17 +1,19 @@
 import { queryAgentContext } from "#src/application/inspection/query-agent-context.js";
-import { inspectRepositoryPath } from "#src/composition/inspection.js";
+import { discoverCachedInventory } from "#src/composition/cached-inventory.js";
+import { inspectResolvedPath } from "#src/composition/inspection.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { resolveRepositoryOwner } from "#src/domain/architecture/repository-model.js";
 import { serverPortBoundaryContexts } from "#src/domain/architecture/server-architecture.js";
 import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
 import { observeAgentContextSources } from "#src/infrastructure/repository/agent-context-observation.js";
+import { openAnalysisCache } from "#src/infrastructure/repository/analysis-cache.js";
+import { cachedWorkspaceResolver } from "#src/infrastructure/repository/cached-workspace-resolver.js";
+import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
 import { observeInspectionTarget } from "#src/infrastructure/repository/path-inspection.js";
 import { collectServerPortAdapterFacts } from "#src/infrastructure/repository/port-adapter-facts.js";
 import { observePortAdapterRelations } from "#src/infrastructure/repository/port-adapter-observation.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
-import { createWorkspaceResolver } from "#src/infrastructure/repository/workspace-resolver.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 
 const inside = (parent, child) => child === parent || child.startsWith(`${parent}/`);
@@ -120,38 +122,59 @@ function consumerImpact(importers, config, inspection) {
 }
 
 /** Resolve ownership and observe source relationships for an agent's next change. */
-export async function getAgentContext({ root = process.cwd(), target, symbol } = {}) {
+export async function getAgentContext({ root = process.cwd(), target, symbol, requireIndex = false } = {}) {
   if (target === undefined && typeof symbol !== "string") {
     throw new TypeError("Agent context requires a target path or symbol name.");
   }
   if (target !== undefined && typeof target !== "string") throw new TypeError("target must be a repository-relative path.");
   if (symbol !== undefined && (typeof symbol !== "string" || !symbol.trim())) throw new TypeError("symbol must be a non-empty name.");
 
-  const initial = observeInspectionTarget({ root, target: target ?? "." });
-  if (target !== undefined && !initial.existence.exists) {
-    return { apiVersion: "monoatlas.agent-context/v1", status: "not-found", reason: "missing-path",
-      query: { target: initial.relativePath, symbol: symbol ?? null }, candidates: [] };
+  // A concurrent edit can invalidate a cold index while it is being built.
+  // Retry once from configuration discovery, then report unstable inputs.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const initial = observeInspectionTarget({ root, target: target ?? "." });
+    if (target !== undefined && !initial.existence.exists) {
+      return { apiVersion: "monoatlas.agent-context/v1", status: "not-found", reason: "missing-path",
+        query: { target: initial.relativePath, symbol: symbol ?? null }, candidates: [] };
+    }
+    const repositoryRoot = initial.repositoryRoot;
+    const targetPath = target === undefined ? null : initial.relativePath;
+    const config = resolveRepositoryConfig(initial.parsed, initial.directory);
+    const cacheDirectory = defaultImportFactsCacheDirectory(repositoryRoot);
+    const cache = openAnalysisCache({ root: repositoryRoot, config });
+    if (requireIndex && !cache) throw new Error("Cannot open the analysis cache for this repository.");
+    try {
+      const result = projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache });
+      if (cache && !cache.commit()) continue;
+      if (requireIndex && !cache.stats.hits["context-index"] && !cache.stats.writes["context-index"]) {
+        throw new Error("Could not publish a complete context index.");
+      }
+      return result;
+    } finally { cache?.close(); }
   }
-  const repositoryRoot = initial.repositoryRoot;
-  const targetPath = target === undefined ? null : initial.relativePath;
-  const config = resolveRepositoryConfig(initial.parsed, initial.directory);
-  const inventory = await discoverWorkspaceInventory({ root: repositoryRoot, config });
+  throw Object.assign(new Error("Repository inputs changed during context indexing. Retry after editing stops."),
+    { code: "stale-inputs" });
+}
+
+function projectContext({ initial, config, repositoryRoot, targetPath, symbol, cacheDirectory, cache }) {
+  const inventory = discoverCachedInventory({ root: repositoryRoot, config, cacheDirectory }, cache);
   const projectResult = discoverWorkspaceProjects({ root: repositoryRoot, config, inventory });
-  const resolver = createWorkspaceResolver({ root: repositoryRoot, config, inventory,
-    projects: projectResult.projects, resolverContext: createResolverContext() });
+  const resolver = cachedWorkspaceResolver({ root: repositoryRoot, config, inventory,
+    projects: projectResult.projects, resolverContext: createResolverContext() }, cache);
   const testingSystem = resolveAgentTestingSystem(config);
   const testPaths = [...(inventory.testingFiles ?? new Map())]
     .filter(([, facts]) => facts.role === "test" && facts.executable)
     .map(([file]) => file);
   const sourceIndex = observeAgentContextSources({ root: repositoryRoot, target: targetPath, symbol,
-    files: inventory.files, resolve: resolver.resolve, tests: testPaths });
+    files: inventory.files, resolve: resolver.resolve, tests: testPaths, cache, projects: projectResult });
+  resolver.persist?.();
   const declarations = sourceIndex.declarations ?? [];
   const matchingDeclarations = symbol ? declarations.filter((entry) => entry.name === symbol || entry.qualifiedName === symbol) : [];
   if (symbol && matchingDeclarations.length !== 1) return queryAgentContext({ target: targetPath, symbol, declarations });
 
   const selectedPath = matchingDeclarations[0]?.path ?? targetPath;
   if (!selectedPath) return queryAgentContext({ target: targetPath, symbol, declarations });
-  const inspection = inspectRepositoryPath({ root: repositoryRoot, target: selectedPath });
+  const inspection = inspectResolvedPath(initial, config, selectedPath);
   const selectedTesting = testingContext(testingSystem, inspection,
     sourceIndex.tests.map(({ path: testPath }) => testPath), inventory.testingFiles);
   const portsAndAdapters = portGraphFor({ repositoryRoot, config, inspection, inventory,

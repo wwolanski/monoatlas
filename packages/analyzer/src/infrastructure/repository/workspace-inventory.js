@@ -67,6 +67,7 @@ function readManifest(root, filename, issues) {
 function walk(root, issues, directory = ".", result = [], directories = [], options = {}) {
   for (const entry of fs.readdirSync(path.resolve(root, directory), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const relative = directory === "." ? entry.name : `${directory}/${entry.name}`;
+    if (relative === ".monoatlas/.cache") continue;
     if (options.visiblePath && !options.visiblePath(relative)) continue;
     if (entry.isDirectory() && neverTraverseDirectories.has(entry.name)) continue;
     const requiredBelow = options.requiredAncestors?.has(relative) ?? false;

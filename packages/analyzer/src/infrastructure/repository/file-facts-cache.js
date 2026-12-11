@@ -30,7 +30,7 @@ function canonicalTarget(filename) {
   return path.resolve(fs.realpathSync(current), ...suffix);
 }
 
-function validateCacheDirectory(root, cacheDirectory) {
+export function validateCacheDirectory(root, cacheDirectory) {
   if (!path.isAbsolute(cacheDirectory)) throw new TypeError("Import facts cache directory must be absolute.");
   const repository = fs.realpathSync(root);
   const requested = path.resolve(cacheDirectory);
