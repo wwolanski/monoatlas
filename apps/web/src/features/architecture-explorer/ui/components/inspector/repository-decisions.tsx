@@ -67,11 +67,15 @@ export function RepositoryDecisions({ inspection, app, config, onSelect }: {
   }
   if (options?.apiVersion === "monoatlas.server-architecture-options/v1" && options.options.choices.length) {
     const unit = app?.units.find(({ id }) => id === inspection.unitId);
-    const paths = app?.server && unit ? Object.values(serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path)).filter((path) => path !== null)
-      .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" })) : [];
+    const boundary = app?.server && unit ? serverModuleBoundaryPaths(app.server.architecture, unit.id, unit.path) : null;
     return <div className={cx("node-tab-content")}>{options.options.choices.map((choice) => {
       const runtimeId = choice.id === "http" ? "fastify" : choice.id === "ports-and-adapters" ? "portsAndAdapters" : choice.id;
-      const locations = unit ? paths : choice.current ? applicationRuntimeLocations(app, runtimeId) : [];
+      const paths = !boundary ? [] : choice.id === "ports-and-adapters-layout"
+        ? [boundary.portsIn, boundary.portsOut, boundary.adaptersIn, boundary.adaptersOut]
+        : [boundary.ports, boundary.adapters];
+      const locations = unit ? paths.filter((path) => path !== null)
+        .map((path) => ({ path, label: path.slice(unit.path.length + 1) + "/" }))
+        : choice.current ? applicationRuntimeLocations(app, runtimeId) : [];
       const selected = typeof choice.current === "boolean" ? choice.current ? "Enabled" : "Disabled"
         : choice.current === null ? "Unavailable" : choice.current === "directional" ? "Directional" : "Flat";
       return <section key={choice.id} className={cx("node-choice")}>
