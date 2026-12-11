@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 
 import ts from "typescript";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
@@ -26,7 +26,7 @@ import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../
 import { createWorkspaceResolver } from "../../../src/infrastructure/repository/workspace-resolver.js";
 
 const roots = [];
-afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 const write = (root, filename, value) => {
   fs.mkdirSync(path.dirname(path.join(root, filename)), { recursive: true });
   fs.writeFileSync(path.join(root, filename), typeof value === "string" ? value : JSON.stringify(value));
@@ -54,6 +54,35 @@ function fixture(manager = "npm") {
   const resolver = (projects = []) => createWorkspaceResolver({ root, config, inventory: inventory(), projects, resolverContext: createResolverContext() });
   return { root, config, inventory, resolver };
 }
+
+describe("workspace resolver filesystem memoization", () => {
+  it("memoizes positive and negative file checks and installed manifests per resolver", () => {
+    const { root, config, inventory } = fixture();
+    write(root, "node_modules/tiny-lib/package.json", { name: "tiny-lib", version: "1.0.0", main: "index.js" });
+    write(root, "node_modules/tiny-lib/index.js", "export const value = 1;\n");
+    write(root, "services/api/src/second.ts", "export {};\n");
+    const sourceInventory = inventory();
+    const manifestPath = path.join(root, "node_modules/tiny-lib/package.json");
+    const readFile = vi.spyOn(fs, "readFileSync");
+    const observed = [];
+    const makeResolver = () => createWorkspaceResolver({ root, config, inventory: sourceInventory, projects: [],
+      resolverContext: createResolverContext(), observeFile: (filename, exists) => observed.push([filename, exists]) });
+
+    const resolver = makeResolver();
+    for (const importer of ["services/api/src/main.ts", "packages/nested/contracts/src/index.ts"]) {
+      expect(resolver.resolve({ path: importer, specifier: "tiny-lib" })).toMatchObject({ status: "resolved", installedManifest: manifestPath });
+      expect(resolver.resolve({ path: importer, specifier: "missing-lib" })).toMatchObject({ status: "unresolved" });
+    }
+    expect(readFile.mock.calls.filter(([filename]) => filename === manifestPath)).toHaveLength(1);
+    expect(observed.filter(([filename]) => filename === manifestPath)).toEqual([[manifestPath, true]]);
+    expect(observed.filter(([filename]) => filename === path.join(root, "node_modules/missing-lib/package.json"))).toEqual([
+      [path.join(root, "node_modules/missing-lib/package.json"), false],
+    ]);
+
+    makeResolver().resolve({ path: "services/api/src/main.ts", specifier: "tiny-lib" });
+    expect(readFile.mock.calls.filter(([filename]) => filename === manifestPath)).toHaveLength(2);
+  });
+});
 
 describe("workspace import symbol facts", () => {
   it("retains named import and re-export names while marking opaque module access", () => {

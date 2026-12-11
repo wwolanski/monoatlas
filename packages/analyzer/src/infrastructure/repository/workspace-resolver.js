@@ -15,19 +15,18 @@ import { repositoryPath, workspaceNodeForPath } from "#src/infrastructure/reposi
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
-const fileExists = (filename) => { try { return fs.statSync(filename).isFile(); } catch { return false; } };
 const inside = (parent, filename) => { const relative = path.relative(parent, filename); return !relative.startsWith("..") && !path.isAbsolute(relative); };
 const packageName = (specifier) => specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
 const dependencySections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 
-function installedTypeProvider(root, importer, importerManifest, importedPackage) {
+function installedTypeProvider(root, importer, importerManifest, importedPackage, installedNode, fileExists) {
   const providerName = typeDeclarationPackageName(importedPackage);
   const declaration = dependencySections
     .map((section) => ({ section, range: importerManifest[section]?.[providerName] }))
     .find(({ range }) => typeof range === "string");
   if (!declaration) return null;
 
-  const installed = installedNode(root, importer, providerName);
+  const installed = installedNode(importer, providerName);
   if (!installed || installed.error || installed.manifest.name !== providerName ||
       !semver.valid(installed.manifest.version) || semver.validRange(declaration.range) &&
       !semver.satisfies(installed.manifest.version, declaration.range)) return null;
@@ -61,7 +60,7 @@ function sourceCandidates(filename, host, form = "import", kind = "value") {
   return [filename, ...sourceExtensions.map((ext) => filename + ext), ...sourceExtensions.map((ext) => path.join(filename, `index${ext}`))];
 }
 
-function sourceForOutput(target, node, membership) {
+function sourceForOutput(target, node, membership, fileExists) {
   const candidates = new Set();
   for (const project of membership.projectsForOutput(target, node?.id)) {
     const { outDir, declarationDir, rootDir } = project.options;
@@ -78,27 +77,46 @@ function sourceForOutput(target, node, membership) {
   return [...candidates];
 }
 
-function installedNode(root, importer, name) {
-  let directory = path.dirname(path.resolve(root, importer));
-  while (inside(root, directory)) {
-    const entry = path.join(directory, "node_modules", name);
-    const filename = path.join(entry, "package.json");
-    if (fileExists(filename)) {
-      try {
-        return { root: fs.realpathSync(entry), manifest: JSON.parse(fs.readFileSync(filename, "utf8")), manifestPath: filename };
-      } catch (error) { return { error: error.message }; }
+function createInstalledNodeLookup(root, fileExists) {
+  const lookupCache = new Map();
+  const manifestCache = new Map();
+  return (importer, name) => {
+    const start = path.dirname(path.resolve(root, importer));
+    const key = JSON.stringify([start, name]);
+    if (lookupCache.has(key)) return lookupCache.get(key);
+
+    let directory = start;
+    let result = null;
+    while (inside(root, directory)) {
+      const entry = path.join(directory, "node_modules", name);
+      const filename = path.join(entry, "package.json");
+      if (fileExists(filename)) {
+        let parsed = manifestCache.get(filename);
+        if (!manifestCache.has(filename)) {
+          try { parsed = { manifest: JSON.parse(fs.readFileSync(filename, "utf8")) }; }
+          catch (error) { parsed = { error: error.message }; }
+          manifestCache.set(filename, parsed);
+        }
+        if (parsed.error) result = { error: parsed.error };
+        else {
+          try { result = { root: fs.realpathSync(entry), manifest: parsed.manifest, manifestPath: filename }; }
+          catch (error) { result = { error: error.message }; }
+        }
+        break;
+      }
+      const parent = path.dirname(directory);
+      if (parent === directory) break;
+      directory = parent;
     }
-    const parent = path.dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return null;
+    lookupCache.set(key, result);
+    return result;
+  };
 }
 
-function packageScriptUsesTsx(root, importerNode, importer) {
+function packageScriptUsesTsx(root, importerNode, importer, installedNode) {
   const manifest = importerNode?.manifest;
   const declared = dependencySections.map((section) => manifest?.[section]?.tsx).find((range) => typeof range === "string");
-  const installed = declared ? installedNode(root, importer, "tsx") : null;
+  const installed = declared ? installedNode(importer, "tsx") : null;
   if (!installed || installed.error || installed.manifest.name !== "tsx" || !semver.valid(installed.manifest.version) ||
       !semver.validRange(declared) || !semver.satisfies(installed.manifest.version, declared)) return false;
   const scripts = manifest?.scripts;
@@ -196,8 +214,21 @@ function aliasTarget(specifier, importer, membership, root) {
 }
 
 /** One per-run resolver for all workspace graph observations. No install or emit. */
-export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config }) {
+export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config, observeFile }) {
   const cache = resolverContext.cache("workspace-resolution", () => new Map());
+  const fileCache = new Map();
+  const fileExists = (filename) => {
+    const resolved = path.resolve(filename);
+    if (fileCache.has(resolved)) return fileCache.get(resolved);
+    let exists = false;
+    try {
+      if (fs.existsSync(resolved)) exists = fs.statSync(resolved).isFile();
+    } catch { exists = false; }
+    fileCache.set(resolved, exists);
+    observeFile?.(filename, exists);
+    return exists;
+  };
+  const installedNode = createInstalledNodeLookup(root, fileExists);
   const projectMembership = typeScriptProjectMembership(projects, resolverContext);
   const typeScriptTests = new Set(inventory.files?.filter(({ executesTypeScript }) => executesTypeScript).map(({ path }) => path));
   const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }, depth = 0) => {
@@ -247,7 +278,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       targetPackage = packageName(moduleSpecifier);
       targetNode = inventory.nodes.find((node) => node.manifest.name === targetPackage);
       // Runtime imports from another workspace still require an installed link.
-      const installed = installedNode(root, importer, targetPackage);
+      const installed = installedNode(importer, targetPackage);
       if (installed?.error) return finish({ status: "unknown", reason: installed.error, packageName: targetPackage, conditions });
       const declared = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].map((field) => importerNode.manifest[field]?.[targetPackage]).find(Boolean);
       const localTarball = typeof declared === "string" && declared.startsWith("file:") && localTarballPattern.test(declared.slice("file:".length));
@@ -274,7 +305,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
       }
       const subpath = moduleSpecifier === targetPackage ? "." : `.${moduleSpecifier.slice(targetPackage.length)}`;
       if (kind === "type" && !assetQuery && moduleSpecifier === targetPackage && !targetNode && !manifest) {
-        const typeProvider = installedTypeProvider(root, importer, importerNode.manifest, targetPackage);
+        const typeProvider = installedTypeProvider(root, importer, importerNode.manifest, targetPackage, installedNode, fileExists);
         if (typeProvider) return finish({
           status: "resolved",
           target: typeProvider.target,
@@ -316,7 +347,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     const candidates = assetQuery ? [target].filter(fileExists) : sourceCandidates(target, via === "package-export" ? "node" : host,
       via === "package-export" ? "import" : via === "package-main" ? "require" : form, kind).filter(fileExists);
     const direct = candidates[0];
-    const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership) : [];
+    const mapped = !assetQuery && targetNode ? sourceForOutput(target, targetNode, projectMembership, fileExists) : [];
     const sourceTarget = assetQuery ? null : mapped.length === 1 ? mapped[0] : direct;
     const base = { target: inside(root, target) ? repositoryPath(root, target) : target,
       sourceTarget: sourceTarget && inside(root, sourceTarget) ? repositoryPath(root, sourceTarget) : null,
@@ -341,7 +372,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
         path.extname(target) === ".js" && candidates.length === 1;
       const testSource = testOnly && ((localRelative || crossWorkspaceRelative) && typeScriptTests.has(importer) ||
         testRunnerResolvesTypeScript(config, importerNode, importer));
-      const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer);
+      const toolingSource = !bundledSource && !testSource && packageScriptUsesTsx(root, importerNode, importer, installedNode);
       if (bundledSource || testSource || toolingSource) {
         const sourcePath = repositoryPath(root, direct);
         return finish({ ...base, target: sourcePath, sourceTarget: sourcePath, status: "resolved",
