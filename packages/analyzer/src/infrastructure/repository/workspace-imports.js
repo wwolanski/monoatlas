@@ -203,8 +203,8 @@ const importFactsRecognizerDigest = createHash("sha256").update([
 ].join("\0")).digest("hex");
 
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
-export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory }) {
-  const resolver = createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
+export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver }) {
+  const resolver = suppliedResolver ?? createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
   const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
   const serverWorkspaces = new Set((config?.model?.applications ?? [])
     .filter((application) => application.profile?.id === "node-server").map((application) => application.workspaceId));

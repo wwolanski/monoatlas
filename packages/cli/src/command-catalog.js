@@ -24,7 +24,7 @@ const analysisOptions = {
   "--memory-budget": { value: "MB", description: "Total analysis memory budget in megabytes (positive integer)." },
   "--worker-memory": { value: "MB", description: "Memory budget per worker in megabytes (positive integer)." },
   "--timeout": { value: "MS", description: "Analysis timeout in milliseconds (positive integer)." },
-  "--analysis-cache": { value: "DIR", description: "Opt-in directory for the analysis syntax cache." },
+  "--analysis-cache": { value: "DIR", description: "External directory for syntax facts and persistent analysis results." },
 };
 const architectureOptions = {
   "--feature": { value: "NAME", description: "Feature name to generate or display (default: example)." },

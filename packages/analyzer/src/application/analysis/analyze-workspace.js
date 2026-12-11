@@ -266,7 +266,7 @@ export async function analyzeWorkspace(operations, context) {
     result.errors.push({ stage: "analysis-scope", code: "invalid-scope", message: error.message });
     return fingerprint();
   }
-  const pooled = (context.execution !== undefined || context.signal !== undefined) && operations.runProviders;
+  const pooled = (context.execution !== undefined || context.signal !== undefined || operations.planProviders) && operations.runProviders;
   const testingContext = selected && operations.runTesting && (config.testingSystem ?? config.model?.testingSystem)
     ? { root, config, inventory: result.workspace, graph, scope: result.scope, cacheDirectory: context.cacheDirectory }
     : null;
@@ -377,7 +377,8 @@ export async function analyzeWorkspace(operations, context) {
     const tasks = providers.map(([id]) => ({ id, context: scopedContext(baseContext, result.scope) }));
     if (testingContext) tasks.unshift({ id: "testing-static", context: testingContext });
     try {
-      outputs = await operations.runProviders({ execution: context.execution, signal: context.signal, tasks });
+      const identity = operations.providerIdentity?.({ scope: result.scope, dependencies: observedBefore, toolchain: executionToolchain });
+      outputs = await operations.runProviders({ execution: context.execution, signal: context.signal, tasks, identity });
     } catch (error) {
       outputs = tasks.map(({ id }) => ({ id, error: { code: "invalid-execution", message: error.message } }));
     }
@@ -421,7 +422,9 @@ export async function analyzeWorkspace(operations, context) {
     const [after, observedAfter] = measure("fingerprint-after", () => [operations.fingerprint(root), operations.fingerprint(root, observedPaths)]);
     const toolchainBefore = result.toolchain ? seedDataFingerprint(result.toolchain) : null;
     const toolchainAfter = result.toolchain ? seedDataFingerprint(measure("toolchain-after", () => operations.describeToolchain({ ...context, inventory: result.workspace, projects: discovered.projects }))) : null;
-    const current = before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter;
+    const unchanged = before === after && observedBefore === observedAfter && toolchainBefore === toolchainAfter;
+    const stable = operations.finish?.(unchanged && !result.errors.length, result.performance) ?? true;
+    const current = unchanged && stable;
     result.freshness = { status: current ? "current" : "stale", fingerprint: before, observedFingerprint: after, dependenciesFingerprint: observedBefore,
       ...(result.toolchain ? { toolchainFingerprint: toolchainBefore, observedToolchainFingerprint: toolchainAfter } : {}) };
     if (!current) result.errors.push({ stage: "workspace-inputs", code: "stale-inputs", message: "Repository inputs changed during analysis; run analysis again against stable inputs." });

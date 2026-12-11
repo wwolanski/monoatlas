@@ -152,6 +152,52 @@ describe("workspace client owner context", () => {
     }
   });
 
+  it("combines native and lint client parts into the original single-owner result", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-client-parts-"));
+    roots.push(root);
+    const repository = repositoryModelConfig({
+      apps: [{ id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    const application = config.model.applications[0];
+    const source = "apps/admin/src/app/main.js";
+    const sourcePath = path.join(root, source);
+    fs.mkdirSync(path.dirname(sourcePath), { recursive: true });
+    fs.writeFileSync(sourcePath, "export const value = true;\n");
+    const inventory = { files: [{ path: source, workspaceId: application.workspaceId,
+      owner: { ...application.owner, kind: "business-unit" } }] };
+    spawn.mockImplementation(() => mockedLintWorker());
+    const input = { root, config, inventory, ownerWorkspaceIds: [application.workspaceId], command: "check" };
+
+    const combined = await runWorkspaceClientAnalysis(input);
+    const native = await runWorkspaceClientAnalysis({ ...input, clientPart: "native" });
+    const lint = await runWorkspaceClientAnalysis({ ...input, clientPart: "lint" });
+
+    expect({ diagnostics: [...native.diagnostics, ...lint.diagnostics], errors: [...native.errors, ...lint.errors],
+      execution: [...native.execution, ...lint.execution] }).toEqual(combined);
+    expect(native.execution.some(({ executor }) => executor?.provider === "eslint")).toBe(false);
+    expect(lint.execution.length).toBeGreaterThan(0);
+    expect(lint.execution.every(({ executor }) => executor?.provider === "eslint")).toBe(true);
+  });
+
+  it("reports a client projection failure only in the native part", async () => {
+    const repository = repositoryModelConfig({
+      apps: [{ id: "admin", workspaceId: "admin", root: "apps/admin", units: ["orders"] }],
+      servers: [], packages: [], unmanaged: [],
+    });
+    const config = { ...repository, model: resolveRepositoryModel(repository) };
+    config.model.applications[0].root = "../outside";
+    const input = { root: "/tmp/repo", config, inventory: { files: [] }, ownerWorkspaceIds: ["admin"] };
+
+    const native = await runWorkspaceClientAnalysis({ ...input, clientPart: "native" });
+    const lint = await runWorkspaceClientAnalysis({ ...input, clientPart: "lint" });
+
+    expect(native.errors).toHaveLength(1);
+    expect(lint.errors).toEqual([]);
+    expect([...native.errors, ...lint.errors]).toHaveLength(1);
+  });
+
   it("limits ESLint to source files owned by the current application", async () => {
     const repository = repositoryModelConfig({
       apps: [

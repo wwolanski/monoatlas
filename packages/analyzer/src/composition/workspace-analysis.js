@@ -2,6 +2,8 @@ import { analyzeWorkspace } from "#src/application/analysis/analyze-workspace.js
 import { describeAnalysisToolchain } from "#src/composition/analysis-toolchain.js";
 import { projectOwnerArchitectureChoices } from "#src/composition/owner-architecture-choices.js";
 import { validatePolicyEffectRegistry } from "#src/composition/policy-effects.js";
+import { runCachedProviders } from "#src/composition/provider-cache.js";
+import { workspaceCache } from "#src/composition/workspace-cache.js";
 import { runWorkspaceClientAnalysis } from "#src/composition/workspace-client-analysis.js";
 import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
 import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
@@ -20,8 +22,8 @@ import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/works
 import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
 import { runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
-import { discoverWorkspaceInventory, workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
+import { workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
+import { runWorkspaceTypecheckProject } from "#src/infrastructure/typescript/typecheck-project.js";
 import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
 
 const workerURL = new URL("./workspace-provider-worker.js", import.meta.url);
@@ -95,7 +97,43 @@ function clientResults(responses) {
   }, ...responses.flatMap(({ id, error }) => error ? [{ id, error }] : [])];
 }
 
-async function runPlannedProviders({ tasks, execution, signal }) {
+const localProviders = {
+  "typecheck-project": runWorkspaceTypecheckProject,
+  "testing-static": runWorkspaceTestingProvider,
+  tools: runWorkspaceTools, servers: runWorkspaceServerAnalysis, clients: runWorkspaceClientAnalysis,
+  system: runWorkspaceSystemAnalysis,
+};
+
+async function runLocalProviders(tasks) {
+  const responses = [];
+  for (const { id, context } of tasks) {
+    const stages = [];
+    const startedAtMs = Date.now();
+    try {
+      const output = await measureAnalysisStage(id, () => localProviders[id](context), stages);
+      responses.push({ id, output, performance: { ...stages[0], startedAtMs } });
+    } catch (error) {
+      responses.push({ id, error: { code: "provider-error", message: error.message }, performance: { ...stages[0], startedAtMs } });
+    }
+  }
+  return responses;
+}
+
+function clientTasks(task, applications, analysisScope, counts) {
+  if (!task) return [];
+  const selected = analysisScope && !analysisScope.full ? new Set(analysisScope.selectedWorkspaceIds) : null;
+  const jobs = applications.filter(({ profile }) => profile?.id === "react-client").flatMap((app) => {
+    const id = app.workspaceId ?? app.owner.workspaceId;
+    if (selected && !selected.has(id)) return [];
+    return ["native", "lint"].map((clientPart) => ({
+      id: task.id, weight: counts.get(id) ?? 0,
+      context: { ...task.context, ownerWorkspaceIds: [id], clientPart },
+    }));
+  });
+  return jobs.length ? jobs : [task];
+}
+
+async function runPlannedProviders({ tasks, execution, signal, identity }, cache, requestContext) {
   const tools = tasks.find(({ id }) => id === "tools");
   if (!tools || tools.context.eslintArgs.includes("--fix") || !["check", "typecheck"].includes(tools.context.command)) {
     return runWorkspaceProviderPool({ tasks, execution, signal, workerURL });
@@ -110,23 +148,20 @@ async function runPlannedProviders({ tasks, execution, signal }) {
     [toolPart, { id: "tools", context: { ...toolContext, toolPart } }]));
   const clients = providers.get("clients");
   const capacity = workspaceProviderCapacity(execution);
-  let clientJobs = clients ? [clients] : [];
+  const fileCounts = new Map();
+  for (const { workspaceId } of inventory.files) fileCounts.set(workspaceId, (fileCounts.get(workspaceId) ?? 0) + 1);
+  const { applications, packages } = config.model;
+  const clientJobs = context.command === "check" ? clientTasks(clients, applications, analysisScope, fileCounts) : [clients].filter(Boolean);
   let packageJobs = [toolTasks.get("packages")];
   if (context.command === "check" && capacity > 1) {
-    const fileCounts = new Map();
-    for (const { workspaceId } of inventory.files) fileCounts.set(workspaceId, (fileCounts.get(workspaceId) ?? 0) + 1);
-    const { applications, packages } = config.model;
-    if (capacity > 2) {
-      clientJobs = ownerJobs(clients, applications.filter(({ profile }) => profile?.id === "react-client"),
-        capacity, fileCounts, analysisScope);
-    }
     const packageFiles = selectedFileCount(packages, fileCounts, analysisScope);
     const applicationFiles = selectedFileCount(applications, fileCounts, analysisScope);
     const packageDominated = packageFiles >= MIN_FILES_FOR_SECOND_PACKAGE_BATCH && packageFiles > applicationFiles;
     const packageBatches = packageDominated ? capacity : Math.ceil(capacity / 2);
     packageJobs = ownerJobs(packageJobs[0], packages, packageBatches, fileCounts, analysisScope);
   }
-  const bySize = (a, b) => (b.weight ?? 0) - (a.weight ?? 0);
+  const bySize = (a, b) => (b.weight ?? 0) - (a.weight ?? 0) ||
+    Number(b.context.clientPart === "lint") - Number(a.context.clientPart === "lint");
   const [firstClient, ...remainingClients] = clientJobs.toSorted(bySize);
   const [firstPackage, ...remainingPackages] = packageJobs.toSorted(bySize);
   const [nextOwner, ...remainingOwners] = [...remainingClients, ...remainingPackages].sort(bySize);
@@ -134,7 +169,14 @@ async function runPlannedProviders({ tasks, execution, signal }) {
   const queue = [firstClient, firstPackage, providers.get("servers"), nextOwner,
     providers.get("testing-static"), ...remainingOwners, toolTasks.get("lint"), toolTasks.get("knip"), ...typecheckJobs,
     providers.get("system")].filter(Boolean);
-  const responses = await runWorkspaceProviderPool({ tasks: queue, execution, signal, workerURL });
+  for (const task of queue) {
+    if (task.id === "clients" || task.id === "system") task.context = { ...task.context, graph: undefined };
+  }
+  const responses = await runCachedProviders({ tasks: queue, cache, identity, context: requestContext,
+    run: (pending) => {
+      return execution === undefined && signal === undefined ? runLocalProviders(pending)
+        : runWorkspaceProviderPool({ tasks: pending, execution, signal, workerURL });
+    } });
   const responseByTask = new Map(queue.map((task, index) => [task, ownerResponse(task, responses[index])]));
   const projectResults = typecheckJobs.map((task) => responseByTask.get(task));
   const packageResults = packageJobs.map((task) => responseByTask.get(task));
@@ -169,15 +211,17 @@ async function runPlannedProviders({ tasks, execution, signal }) {
 }
 
 export function analyzeRepositoryWorkspace(context) {
+  const { cache, discover, observe, finish, providerIdentity } = workspaceCache(context);
   if (context.command === "check" && (!context.scope || context.scope.mode === "full") && context.cacheDirectory === undefined) {
     context = { ...context, cacheDirectory: defaultImportFactsCacheDirectory(context.root) };
   }
-  return analyzeWorkspace({ discover: discoverWorkspaceInventory, createResolverContext,
+  return analyzeWorkspace({ discover, createResolverContext, finish, providerIdentity,
+    planProviders: Boolean(cache),
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
-    discoverProjects: discoverWorkspaceProjects, observe: observeWorkspaceImports, evaluate: checkWorkspaceGraph,
+    discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph,
     readCodeGraphGitignore,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
-    runSystem: runWorkspaceSystemAnalysis, runProviders: runPlannedProviders,
+    runSystem: runWorkspaceSystemAnalysis, runProviders: (request) => runPlannedProviders(request, cache, context),
     runTesting: runWorkspaceTestingProvider,
     runExtensionChecks: runWorkspaceExtensionChecks,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
@@ -188,5 +232,5 @@ export function analyzeRepositoryWorkspace(context) {
         authored: context.config.ownerConfigurationVersion === 2 });
       return { ...report, ownerChoices: { apiVersion: "monoatlas.owner-architecture-choices-report/v1",
         applications: choices.applications, packages: choices.packages } };
-    });
+    }).finally(() => cache?.close());
 }

@@ -3,5 +3,5 @@ import { executeRepositoryChangePlan } from "#src/composition/change-execution.j
 
 /** Explicit invocation authorizes reviewed add-feature/API organization plans and repository check. */
 export function applyRepositoryChangePlan(options = {}) {
-  return executeRepositoryChangePlan({ ...options, verify: (root) => analyzeRepository({ root, command: "check", write: () => {}, writeOutput: () => {} }) });
+  return executeRepositoryChangePlan({ ...options, verify: (root) => analyzeRepository({ root, command: "check", cacheDirectory: null, write: () => {}, writeOutput: () => {} }) });
 }

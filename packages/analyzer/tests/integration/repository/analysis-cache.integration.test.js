@@ -1,0 +1,188 @@
+/*
+ * @scenario-id monoatlas-analyzer-repository-analysis-cache
+ * @targets package:analyzer
+ * @scenario Replay completed work only for the same repository inputs
+ * @flow Write a local SQLite generation → change a source or dependency → read the next generation.
+ * @expect Stale and corrupt entries are discarded while complete evidence survives a cache hit.
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { afterEach, expect, it, vi } from "vitest";
+
+import { analyzeRepository } from "@monoatlas/analyzer";
+
+import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
+import { openAnalysisCache } from "../../../src/infrastructure/repository/analysis-cache.js";
+import { workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
+
+const roots = [];
+const sessions = [];
+afterEach(() => {
+  for (const session of sessions.splice(0)) session.close();
+  for (const root of roots.splice(0)) fs.rmSync(root, { force: true, recursive: true });
+  vi.unstubAllEnvs();
+});
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-snapshot-"));
+  roots.push(root);
+  vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", undefined);
+  const write = (file, contents) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), contents);
+  };
+  write(".monoatlas/config.yaml", "{}");
+  write("entry.js", "export const entry = 1;");
+  const open = (providers = false) => {
+    const cache = openAnalysisCache({ root, providers, config: { model: { fingerprint: "config" } } });
+    if (cache) sessions.push(cache);
+    return cache;
+  };
+  return { root, write, open, database: path.join(root, ".monoatlas/.cache/analysis.sqlite") };
+}
+
+it("isolates pending writes, checks checksums and never fingerprints its own SQLite journals", () => {
+  const { root, open, database } = fixture();
+  const before = workspaceInputFingerprint(root);
+  const first = open();
+  const second = open();
+  first.put("test", first.snapshot, new Map([["name", "a".repeat(9000)]]));
+  expect(second.get("test", second.snapshot)).toBeUndefined();
+  expect(first.commit()).toBe(true);
+  expect(second.get("test", second.snapshot).get("name")).toHaveLength(9000);
+  expect(workspaceInputFingerprint(root)).toBe(before);
+  const db = new DatabaseSync(database);
+  try { db.exec("UPDATE entries SET payload = x'0000'"); }
+  finally { db.close(); }
+  expect(second.get("test", second.snapshot)).toBeUndefined();
+  expect(second.stats.invalid).toBe(1);
+  second.put("test", second.snapshot, "repaired");
+  expect(second.commit()).toBe(true);
+  expect(first.get("test", first.snapshot)).toBe("repaired");
+});
+
+it("discards a changed generation even if the source size and mtime were restored", () => {
+  const { root, write, open } = fixture();
+  const file = path.join(root, "entry.js");
+  const original = fs.statSync(file);
+  const first = open(true);
+  first.put("test", first.snapshot, "outdated");
+  write("entry.js", "export const entry = 2;");
+  fs.utimesSync(file, original.atime, original.mtime);
+  expect(first.commit()).toBe(false);
+  const next = open(true);
+  expect(next.snapshot).not.toBe(first.snapshot);
+  expect(next.get("test", first.snapshot)).toBeUndefined();
+  write("dist/generated.d.ts", "export declare const entry: number;");
+  expect(open(true).snapshot).not.toBe(next.snapshot);
+  fs.rmSync(path.join(root, "dist"), { recursive: true });
+  expect(open(true).snapshot).toBe(next.snapshot);
+  write("node_modules/example/lib.d.ts", "export declare const item: number;");
+  expect(open(true).installation).not.toBe(next.installation);
+});
+
+it("ignores transient browser traces in linked dependencies while observing published types", () => {
+  const { root, open } = fixture();
+  const linked = fixture();
+  linked.write("package.json", "{}");
+  linked.write("test-results/.last-run.json", "{}");
+  fs.mkdirSync(path.join(root, "node_modules"));
+  fs.symlinkSync(linked.root, path.join(root, "node_modules", "web"), "junction");
+  const original = open(true);
+  linked.write("test-results/.playwright-artifacts-0/traces/trace.network", "data");
+  linked.write("test-results/scenario/screenshot.png", "data");
+  expect(original.commit()).toBe(true);
+  linked.write("dist/index.d.ts", "export type Changed = true;");
+  expect(original.commit()).toBe(false);
+});
+
+it("invalidates both missing and newly redirected resolution targets", () => {
+  const { root, write, open } = fixture();
+  const manifest = path.join(root, "node_modules/example/package.json");
+  const first = open();
+  first.observeFile(manifest, false);
+  first.put("context-index", "index", "unresolved");
+  expect(first.commit()).toBe(true);
+  write("one/package.json", "{}");
+  write("two/package.json", "{}");
+  fs.mkdirSync(path.dirname(path.dirname(manifest)));
+  const link = path.dirname(manifest);
+  fs.symlinkSync(path.join(root, "one"), link, "junction");
+  const second = open();
+  expect(second.get("context-index", "index")).toBeUndefined();
+  second.observeFile(manifest, true);
+  second.put("context-index", "index", "resolved");
+  expect(second.commit()).toBe(true);
+  expect(open().get("context-index", "index")).toBe("resolved");
+  fs.unlinkSync(link);
+  fs.symlinkSync(path.join(root, "two"), link, "junction");
+  expect(open().get("context-index", "index")).toBeUndefined();
+});
+
+it("bypasses disabled, corrupt and redirected local database files", () => {
+  const { root, write, open, database } = fixture();
+  vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
+  expect(open()).toBeNull();
+  expect(fs.existsSync(database)).toBe(false);
+  vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", undefined);
+  write(".monoatlas/.cache/analysis.sqlite", "corrupt");
+  expect(open()).toBeNull();
+  fs.unlinkSync(database);
+  fs.symlinkSync(path.join(root, "entry.js"), database);
+  expect(open()).toBeNull();
+  expect(fs.readFileSync(database, "utf8")).toBe("export const entry = 1;");
+});
+
+it("only narrows environment inputs when a repository explicitly declares them", () => {
+  const { write, open } = fixture();
+  vi.stubEnv("MONOATLAS_CACHE_DYNAMIC", undefined);
+  expect(open(true).dynamicInputs).toBeNull();
+  write(".monoatlas/package.json", JSON.stringify({ monoatlasCacheInputs: "repository" }));
+  const full = open(true).dynamicInputs;
+  vi.stubEnv("FIXTURE_SESSION", "a");
+  expect(open(true).dynamicInputs).not.toBe(full);
+  write(".monoatlas/package.json", JSON.stringify({
+    monoatlasCacheInputs: "repository", monoatlasCacheEnvironment: ["FIXTURE_OPTION"],
+  }));
+  const selected = open(true).dynamicInputs;
+  vi.stubEnv("FIXTURE_SESSION", "b");
+  expect(open(true).dynamicInputs).toBe(selected);
+  vi.stubEnv("FIXTURE_OPTION", "enabled");
+  expect(open(true).dynamicInputs).not.toBe(selected);
+});
+
+it("replays full check evidence including unknowns and invalidates on policy and source changes", async () => {
+  const { root, write } = fixture();
+  linkConsumerTypeScript(root);
+  const config = explicitFixtureConfig({ applications: {}, typescript: { projects: [], lintProject: null },
+    tools: { eslint: { enabled: false }, typecheck: { enabled: false, projects: [] }, knip: { enabled: false } } });
+  write(".monoatlas/config.yaml", JSON.stringify(config));
+  write(".gitignore", "!**/application/ports/out/\n!**/infrastructure/adapters/out/\n");
+  write("helper.js", "export const helper = true;");
+  write("entry.js", "import './helper.js';\nexport const run = name => import(name);");
+  const run = () => analyzeRepository({ root });
+  const cold = await run();
+  expect(cold.errors).toEqual([]);
+  expect(cold.unknown).not.toHaveLength(0);
+  const warm = await run();
+  expect(warm.performance.cache.hits).toMatchObject({ inventory: 1, graph: 1, servers: 1, "tools:packages": 1 });
+  expect(warm.evidenceFingerprint).toBe(cold.evidenceFingerprint);
+  expect(warm.execution).toEqual(cold.execution);
+  expect(warm.coverage).toEqual(cold.coverage);
+  config.tooling.rules["QUALITY-001"] = { enabled: false, severity: null, options: {}, exceptions: [] };
+  write(".monoatlas/config.yaml", JSON.stringify(config));
+  const controlled = await run();
+  expect(controlled.performance.cache.misses.graph).toBe(1);
+  expect(controlled.evidenceFingerprint).not.toBe(cold.evidenceFingerprint);
+  write("entry.js", "import './helper.js';\nexport const run = () => 1;");
+  const edited = await run();
+  expect(edited.performance.cache.hits.resolutions).toBe(1);
+  expect(edited.unknown).toEqual([]);
+  vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
+  expect((await run()).evidenceFingerprint).toBe(edited.evidenceFingerprint);
+}, 30000);

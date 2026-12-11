@@ -61,12 +61,18 @@ function writeConfig(root, overrides = {}) {
   fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), JSON.stringify(config));
 }
 
-function snapshot(root) {
+function snapshot(root, allowAnalysisCache = false) {
   const entries = [];
   const visit = (directory) => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const absolute = path.join(directory, entry.name);
       const relative = path.relative(root, absolute);
+      if (allowAnalysisCache && (relative === path.join(".monoatlas", ".cache") ||
+        relative === path.join(".monoatlas", ".cache", ".gitignore") ||
+        relative === path.join(".monoatlas", ".cache", "analysis.sqlite"))) {
+        if (entry.isDirectory()) visit(absolute);
+        continue;
+      }
       if (entry.isSymbolicLink()) {
         entries.push([relative, "symlink", fs.readlinkSync(absolute)]);
       } else if (entry.isDirectory()) {
@@ -180,7 +186,7 @@ describe("analysis CLI preparation", () => {
     ] : [];
     expect(result.diagnostics).toMatchObject(expectedDiagnostics);
     expect(JSON.parse(output.join("")).diagnostics).toEqual(result.diagnostics);
-    expect(snapshot(root)).toEqual(before);
+    expect(snapshot(root, ["check", "typecheck"].includes(command))).toEqual(before);
   });
 
   it("preserves recognized legacy scaffold bytes", async () => {
@@ -194,7 +200,7 @@ describe("analysis CLI preparation", () => {
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
 
     expect(result.ok).toBe(true);
-    expect(snapshot(root)).toEqual(before);
+    expect(snapshot(root, true)).toEqual(before);
   });
 
   it.each([null, "5.9.3", "7.0.1", "7.0.2-rc", "7.0.2"])("stops check before loading extensions for an unavailable compiler (%s)", async (version) => {
@@ -451,7 +457,7 @@ describe("analysis CLI preparation", () => {
     const result = await runMonoAtlas({ root, argv: ["check", "--format=json"], write() {} });
 
     expect(result.ok, JSON.stringify(result.errors)).toBe(true);
-    expect(snapshot(root)).toEqual(before);
+    expect(snapshot(root, true)).toEqual(before);
   }, 30000);
 
   it.each(commands)("returns one JSON document and a failing process status for unprepared %s", (command) => {

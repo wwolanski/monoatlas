@@ -296,6 +296,7 @@ export async function runWorkspaceClientAnalysis({
   inventory,
   analysisScope,
   ownerWorkspaceIds,
+  clientPart = "all",
   command = "check",
   eslintArgs = [],
   resolverContext = createResolverContext(),
@@ -310,6 +311,9 @@ export async function runWorkspaceClientAnalysis({
   if (typeof root !== "string" || !Array.isArray(inventory?.files)) {
     throw new TypeError("Client analysis requires a repository root and resolved inventory files.");
   }
+  if (!new Set(["all", "native", "lint"]).has(clientPart)) {
+    throw new TypeError(`Unsupported client analysis part ${clientPart}.`);
+  }
   const repositoryRoot = path.resolve(root);
   const model = config?.model ?? config;
   const applications = selectedApplications(Array.isArray(model?.applications) ? model.applications : [], analysisScope);
@@ -320,7 +324,9 @@ export async function runWorkspaceClientAnalysis({
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_TIMEOUT_MS;
   let portReferences;
 
-  const lintSession = createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout });
+  const runsNative = clientPart !== "lint";
+  const runsLint = clientPart !== "native";
+  const lintSession = runsLint ? createWorkspaceClientLintSession({ root: repositoryRoot, config, timeoutMs: timeout }) : null;
   try {
   for (const application of applications.filter((entry) => entry.profile?.id === "react-client")) {
     if (batchOwners && !batchOwners.has(application.workspaceId ?? application.owner?.workspaceId)) continue;
@@ -330,6 +336,7 @@ export async function runWorkspaceClientAnalysis({
     try {
     clientConfig = projectWorkspaceClientConfig({ root: repositoryRoot, config, application: { ...application, owner } });
     } catch (error) {
+      if (!runsNative) continue;
       const message = error instanceof Error ? error.message : String(error);
       errors.push({ stage: "client-analysis", message, owner });
       execution.push(record({ executor: { provider: "monoatlas", integration: "native", rule: "client-analysis" },
@@ -351,9 +358,9 @@ export async function runWorkspaceClientAnalysis({
       TYPESCRIPT_EXTENSIONS.has(path.extname(file).toLowerCase()));
     const eligibleTypeFiles = [...new Set(appProjects.flatMap(projectFileNames)
       .map((file) => path.resolve(repositoryRoot, file)).filter((file) => clientFileSet.has(file)))];
-    const nativeSelected = isClientNativeCheckSelected(command, eslintArgs);
-    const typeLocalitySelected = isRepositoryNativeCheckSelected(command, eslintArgs);
-    const eslintSelected = selectWorkspaceTools(command, eslintArgs).has("eslint");
+    const nativeSelected = runsNative && isClientNativeCheckSelected(command, eslintArgs);
+    const typeLocalitySelected = runsNative && isRepositoryNativeCheckSelected(command, eslintArgs);
+    const eslintSelected = runsLint && selectWorkspaceTools(command, eslintArgs).has("eslint");
     const stages = analysisStages.filter((stage) => ["client-testing", "react-platform", "reference-structure", "type-locality", "port-adapter-bindings", "style-policy",
       "source-directory", "file-lines", "test-public-api", "library-dependencies"].includes(stage.id));
 
@@ -524,6 +531,6 @@ export async function runWorkspaceClientAnalysis({
 
     // The resolved TS project graph supplies exact typed-file membership without invoking tsc.
   }
-  } finally { await lintSession.close(); }
+  } finally { await lintSession?.close(); }
   return { diagnostics, errors, execution };
 }
