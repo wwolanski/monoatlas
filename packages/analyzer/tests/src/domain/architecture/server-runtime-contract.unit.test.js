@@ -125,6 +125,36 @@ describe("independent runtime findings", () => {
     expect(codes(findings)).toEqual(["SCHEDULE-007", "WORKER-003"]);
   });
 
+  it("reports a custom recurring clock as misplaced or unselected without requiring job identity", () => {
+    const placed = evaluation(fixture(), { facts(facts, { schedule }) {
+      facts.schedule.registrations.push({ path: schedule, customRecurringClock: true, id: null });
+    } });
+    expect(placed).toMatchObject({ findings: [], unknown: [] });
+    const active = evaluation(fixture(), { facts(facts) {
+      facts.schedule.registrations.push({ path: `${root}/src/modules/vault/vault-routes.ts`, line: 12, column: 3,
+        customRecurringClock: true, id: null, handler: null });
+    } });
+    expect(codes(active.findings)).toContain("SCHEDULE-003");
+    expect(codes(active.findings)).not.toContain("SCHEDULE-009");
+
+    const input = fixture();
+    delete input.architecture.schedule;
+    const inactive = evaluation(input, { facts(facts) {
+      facts.schedule.registrations.push({ path: `${root}/src/modules/vault/vault-routes.ts`, line: 12, column: 3,
+        customRecurringClock: true, id: null, handler: null });
+    } });
+    expect(codes(inactive.findings)).toContain("SCHEDULE-007");
+  });
+
+  it("keeps misplaced registration and undeclared task findings independent", () => {
+    const result = evaluation(fixture(), { facts(facts) {
+      facts.schedule.registrations.push({ path: `${root}/src/modules/vault/schedule.ts`, line: 12, column: 3,
+        id: "unlisted-cleanup", handler: { path: handlerPath, export: "expire" }, schedule: { everyMs: 30000 } });
+    } });
+    expect(codes(result.findings)).toContain("SCHEDULE-003");
+    expect(codes(result.findings)).toContain("SCHEDULE-009");
+  });
+
   it("leaves dynamic timezone unknown while still diagnosing the known timing mismatch", () => {
     const { findings, unknown } = evaluation(fixture(), { facts(facts) {
       const row = facts.schedule.registrations[0];

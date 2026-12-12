@@ -133,9 +133,18 @@ export function evaluateServerRuntime({ application: app, facts, graph, ignored 
     }
 
     const expected = new Map(config[mechanism.declarations].map((row) => [row.id, row]));
+    // Keep an explicit unexpected task independently actionable even when its
+    // assembly location already violates SCHEDULE-003.
+    if (mechanism.key === "schedule") for (const registration of registrations) {
+      if (registration.customRecurringClock || registration.path === entry.path || registration.id == null) continue;
+      if (!expected.has(registration.id)) add(id(9), registration,
+        `${registration.id} has no ${mechanism.name} declaration in this application.`);
+    }
     const count = new Map();
     const conditionalIds = new Set();
-    const local = registrations.filter(({ path, inConfiguredEntry }) => path === entry.path && inConfiguredEntry !== false);
+    // A clock with lifecycle evidence establishes placement, not scheduler job identity.
+    const local = registrations.filter(({ path, inConfiguredEntry, customRecurringClock }) =>
+      !customRecurringClock && path === entry.path && inConfiguredEntry !== false);
     const entryIncomplete = incomplete.filter(({ path }) => path === entry.path);
     const incompleteIds = entryIncomplete.some(({ fields }) => fields.includes("id") || fields.includes("registration"));
     const problems = new Map(entryIncomplete.map((item) => [`${item.path}:${item.line}:${item.column}`, item.fields]));

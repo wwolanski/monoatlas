@@ -143,6 +143,40 @@ describe("collectServerRuntimeFacts", () => {
     expect(facts.schedule.registrations).toEqual([expect.objectContaining({ id: "purge", reachable: false })]);
   });
 
+  it("recognizes recurring custom clocks that invoke work and excludes one-shot timeouts", () => {
+    const root = repository();
+    const bootstrap = write(root, "apps/api/src/app/bootstrap/index.ts", "export function start() {}\n");
+    const route = write(root, "apps/api/src/modules/vault/presentation/vault-routes.ts", `
+      export function registerVaultRoutes(app: App) {
+        app.register();
+        const cleanup = setInterval(() => { collectExpiredVaultItems(); }, 60000);
+        app.addHook("onClose", () => clearInterval(cleanup));
+        const compaction = clock.every(() => { compactVaultIndex(); }, 30000);
+        return () => clock.cancel(compaction);
+        setInterval(() => { sendHeartbeat(); }, 10000);
+        setInterval(() => { retryFailedRequest(); }, 3000);
+        items.every((item) => item.isValid());
+        setTimeout(() => { sendResponse(); }, 1000);
+      }
+    `);
+    const entry = write(root, "apps/api/src/app/assembly/schedule-jobs.ts", `
+      export function scheduleJobs(scheduler: Scheduler) {
+        const timer = setInterval(() => { runDeclaredScheduleWork(); }, 5000);
+        return () => clearInterval(timer);
+      }
+    `);
+    const facts = collect(root, [bootstrap, route, entry], { schedule: {
+      bootstrap: { file: "src/app/bootstrap/index.ts", export: "start" },
+      entry: { file: "src/app/assembly/schedule-jobs.ts", export: "scheduleJobs" },
+    } });
+
+    expect(facts.schedule.registrations).toHaveLength(3);
+    expect(facts.schedule.registrations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: route, customRecurringClock: true, id: null, reachable: "unknown", inConfiguredEntry: false }),
+      expect.objectContaining({ path: entry, customRecurringClock: true, inConfiguredEntry: true }),
+    ]));
+  });
+
   it("finds registrations placed in another explicitly typed runtime-port function", () => {
     const root = repository();
     const bootstrap = write(root, "apps/api/src/app/bootstrap/index.ts", "export function start() {}");

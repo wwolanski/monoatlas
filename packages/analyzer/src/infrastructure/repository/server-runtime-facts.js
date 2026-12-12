@@ -19,6 +19,84 @@ function conditionalFlow(node) {
       ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind);
 }
 
+const recurringClockMethods = new Set(["setInterval", "every", "scheduleRecurring", "repeat"]);
+
+function recurringClockCall(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = unwrap(node.expression);
+  const method = ts.isIdentifier(callee) ? callee.text
+    : ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
+  const receiver = ts.isPropertyAccessExpression(callee) && ts.isIdentifier(unwrap(callee.expression))
+    ? unwrap(callee.expression).text : "";
+  return method === "setInterval" ||
+    ["every", "scheduleRecurring", "repeat"].includes(method) && /clock|timer|scheduler/i.test(receiver);
+}
+
+function invokesRecurringCallbackWork(callback) {
+  if (!callback || !ts.isFunctionLike(callback)) return false;
+  let invokesWork = false;
+  const visit = (node) => {
+    if (node !== callback && ts.isFunctionLike(node)) return;
+    if (ts.isCallExpression(node) && !recurringClockMethods.has(
+      ts.isPropertyAccessExpression(unwrap(node.expression)) ? unwrap(node.expression).name.text :
+        ts.isIdentifier(unwrap(node.expression)) ? unwrap(node.expression).text : "")) invokesWork = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(callback.body);
+  return invokesWork;
+}
+
+function hasLifecycleStop(owner, handle) {
+  if (!owner?.body || !handle) return false;
+  const containsStop = (root) => {
+    let stopped = false;
+    const visit = (node) => {
+      if (stopped || node !== root && ts.isFunctionLike(node)) return;
+      if (ts.isCallExpression(node)) {
+        const callee = unwrap(node.expression);
+        const method = ts.isIdentifier(callee) ? callee.text
+          : ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+        if ((method === "clearInterval" || ["clear", "cancel", "stop"].includes(method)) &&
+            node.arguments.some((argument) => ts.isIdentifier(unwrap(argument)) && unwrap(argument).text === handle)) {
+          stopped = true;
+          return;
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(root);
+    return stopped;
+  };
+
+  let found = false;
+  const visit = (node) => {
+    if (found || node !== owner.body && ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node)) {
+      const returned = unwrap(node.expression);
+      if (returned && (ts.isArrowFunction(returned) || ts.isFunctionExpression(returned)) && containsStop(returned.body)) {
+        found = true;
+        return;
+      }
+    }
+    if (ts.isCallExpression(node)) {
+      const callee = unwrap(node.expression);
+      const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
+      const hookName = unwrap(node.arguments[0]);
+      const callback = unwrap(node.arguments[1]);
+      const lifecycle = hookName && ts.isStringLiteralLike(hookName) &&
+        /close|shutdown|stop|dispose/i.test(hookName.text);
+      if (["addHook", "on"].includes(method) && lifecycle && callback &&
+          (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && containsStop(callback.body)) {
+        found = true;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(owner.body);
+  return found;
+}
+
 /** Collect bounded schedule and worker registration facts without executing application code. */
 export function collectServerRuntimeFacts({ root, files, application, graph, settings = {} } = {}) {
   const result = {
@@ -540,5 +618,37 @@ export function collectServerRuntimeFacts({ root, files, application, graph, set
 
   inspect("schedule", application.architecture.schedule);
   inspect("workers", application.architecture.workers);
+  // Recognize a narrow class of hand-written recurring clocks independently of
+  // the configured Scheduler interface. Keep these facts separate from jobs:
+  // they establish ownership (003/007), not a declared timing contract.
+  const configuredScheduleEntry = application.architecture.schedule?.entry?.file
+    ? path.posix.normalize(path.posix.join(application.root === "." ? "" : application.root,
+      application.architecture.schedule.entry.file)) : null;
+  for (const candidate of files) {
+    if (typeof candidate !== "string") continue;
+    const file = path.resolve(repositoryRoot, candidate);
+    const filePath = relative(file);
+    if (application.root !== "." && !filePath.startsWith(`${application.root}/`)) continue;
+    const record = source(file);
+    if (!record || record.failed) continue;
+    function findRecurringClock(node) {
+      if (recurringClockCall(node)) {
+        const callback = unwrap(node.arguments[0]);
+        const declaration = ts.isVariableDeclaration(node.parent) && unwrap(node.parent.initializer) === node
+          ? node.parent : null;
+        const handle = declaration && ts.isIdentifier(declaration.name) ? declaration.name.text : null;
+        let owner = node.parent;
+        while (owner && !ts.isFunctionLike(owner)) owner = owner.parent;
+        if (hasLifecycleStop(owner, handle) && invokesRecurringCallbackWork(callback)) {
+          result.schedule.registrations.push({ ...location(file, node), id: null,
+            handler: null, handlerResolution: "unknown", schedule: null, conditional: false,
+            reachable: "unknown", inConfiguredEntry: filePath === configuredScheduleEntry,
+            customRecurringClock: true, invocations: 1 });
+        }
+      }
+      ts.forEachChild(node, findRecurringClock);
+    }
+    findRecurringClock(record.parsed);
+  }
   return result;
 }
