@@ -1,38 +1,3 @@
-.panelHeading { padding: 24px 20px 20px; }
-
-.panelTitleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.panelTitleRow:first-child { margin-top: 0; }
-
-.panelHeading h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: -.2px;
-  line-height: 1.4;
-}
-
-.sectionLabel {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .09em;
-  line-height: 1.5;
-  text-transform: uppercase;
-}
-
-.panelHeading > .sectionLabel { margin: 0; font-size: 9px; letter-spacing: .13em; }
-.sectionLabel > span { color: #aaaeba; font-variant-numeric: tabular-nums; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .searchField {

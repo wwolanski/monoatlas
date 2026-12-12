@@ -26,7 +26,7 @@
 .dialogFooter > span { margin-right: auto; }
 .configurationDialog { height: min(760px, calc(100dvh - 64px)); }
 .jsonEditor { flex: 1; min-height: 160px; font: 11px/1.6 var(--font-mono); }
-.owners { display: grid; gap: 2px; min-height: 0; max-height: 55dvh; overflow: auto; margin-top: 12px; }
+.owners { display: grid; gap: 2px; min-height: 0; max-height: 55dvh; overflow: auto; scrollbar-gutter: stable; margin-top: 12px; }
 .owners button { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-width: 0; padding: 9px 12px; border: 0; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; text-align: left; }
 .owners button:hover { background: var(--gray-a3); }
 .owners button[aria-current="true"] { background: var(--accent-a3); color: var(--accent-11); }
@@ -44,7 +44,6 @@
 .persistenceDetail { color: var(--muted); }
 .persistenceWarning { color: var(--red-11); }
 .persistenceActions { display: flex; flex-wrap: wrap; gap: 5px; }
-.srOnly { position: absolute; width: 1px; height: 1px; margin: -1px; clip-path: inset(50%); overflow: hidden; }
 .quick { display: flex; align-items: center; gap: 14px; padding-top: 12px; }
 .quick button { font-size: 12px; height: 30px; border-radius: 7px; padding-inline: 9px; gap: 6px; }
 .quick button:last-child { color: var(--muted); }

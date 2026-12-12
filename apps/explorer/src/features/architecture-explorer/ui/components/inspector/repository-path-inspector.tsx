@@ -59,13 +59,14 @@ export function RepositoryPathInspector({ config, reference, selection: inspecti
   const context = [kindLabel, owner, role].filter(Boolean).join(" · ");
   const title = path === "." ? "Repository" : path.split("/").filter(Boolean).at(-1) ?? "Location";
   const selectedRule = coverage.rules.find(({ ruleId }) => ruleId === inspectedRuleId);
-  const workspaceRoot = inspection.workspaceId ? config.workspaces[inspection.workspaceId]?.root : undefined;
+  const workspaceId = inspection.workspaceId ?? (inspection.packageId ? config.packages[inspection.packageId]?.workspaceId : undefined);
+  const workspaceRoot = workspaceId ? config.workspaces[workspaceId]?.root : undefined;
   const isWorkspace = (app?.root ?? workspaceRoot) === path;
   const scopeDescription = pkg?.contract ? packageResponsibilities[pkg.contract.kind].description : ownerKind ? workspacePresentation[ownerKind].description : undefined;
   const unitNavigation = app && (path === app.root || path === app.paths.units) ? <UnitLocations units={app.units} onSelect={onSelect} /> : null;
   const entryDescription = currentEntry?.reason?.code === "server-seed" ? undefined : currentEntry?.description;
-  const description = technical?.reason ?? inspection.reason ?? entryDescription ??
-    (inspection.node && "description" in inspection.node ? inspection.node.description : isWorkspace ? scopeDescription : undefined);
+  const description = isWorkspace && scopeDescription ? scopeDescription : technical?.reason ?? inspection.reason ?? entryDescription ??
+    (inspection.node && "description" in inspection.node ? inspection.node.description : undefined);
   const beginnerWorkspaceKind = isWorkspace && (ownerKind === "react-client" || ownerKind === "node-server" || ownerKind === "package") ? ownerKind : undefined;
   const locationKind = currentEntry?.kind ?? inspection.node?.kind ?? "directory";
   return <LocationInspector title={title} subtitle={metadata ? "Repository configuration" : context} path={path}

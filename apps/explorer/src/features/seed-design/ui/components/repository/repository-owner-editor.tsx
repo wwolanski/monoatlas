@@ -94,7 +94,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
       <h2>{workspaceKindLabels[owner.kind]}</h2>
       <code>{owner.root}</code>
     </div></header>
-    {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
+    {app?.profile.id === "react-client" && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
     {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();
@@ -106,7 +106,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
       <p className={styles.note}>{technical ? "Tracked in the architecture contract. Seeding this workspace is unavailable." : "MonoAtlas skips architecture checks here. A design containing this directory cannot be seeded."}</p>
       {(language !== (technical?.language ?? "") || reason !== (technical?.reason ?? unmanaged?.reason)) && <Button type="submit" size="1" variant="soft">Save changes</Button>}
     </form>}
-    {workspace && workspaceId && section === "project" && <details className={styles.disclosure}><summary><Folder size={15} />Workspace location</summary>
+    {workspace && workspaceId && section === "project" && <details open className={styles.disclosure}><summary><Folder size={15} />Workspace location</summary>
       <form className={styles.section} onSubmit={(event) => {
         event.preventDefault();
         onEdit((current) => {

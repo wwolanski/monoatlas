@@ -1,8 +1,9 @@
 import { renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
-import { FileCode2 } from "lucide-react";
+import { FileCode2, LockKeyhole } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
-import { packageResponsibilities } from "@explorer/shared/ui/architecture/model/workspace-presentation.js";
+import { packageEnvironments, packageResponsibilities } from "@explorer/shared/ui/architecture/model/workspace-presentation.js";
+import { Entity } from "@explorer/shared/ui/components/entity.js";
 
 import { repositoryPackageKinds } from "@explorer/features/seed-design/domain/repository-draft.js";
 import styles from "@explorer/features/seed-design/ui/components/repository/repository-designer.module.css";
@@ -15,7 +16,18 @@ interface RepositoryPackageEditorProps {
   onSave: (value: RepositoryPackage) => string | null | void;
 }
 
-const environments = { browser: "Browser", node: "Node.js", tooling: "Development tools" } satisfies Record<PackageCapability, string>;
+export function PackageOverview({ value }: { value: RepositoryPackage }): ReactElement {
+  const entries = Object.entries(value.contract?.entries ?? {});
+  return <>
+    <h2><Entity kind="public-files" size={23} />Public files<small>{entries.length}</small></h2>
+    <p className={styles.note}>{value.contract ? packageResponsibilities[value.contract.kind].description : "Choose a responsibility in Package contract to define public files."}</p>
+    {entries.map(([key, entry]) => <div key={key} className={styles.publicFile}>
+      <strong>Import as</strong><code>{value.name}{key === "." ? "" : key.slice(1)}</code>
+      <strong>Source</strong><code>{entry.source}</code>
+      <strong>Runs in</strong><span>{entry.capabilities.map((id) => packageEnvironments[id]).join(", ") || "No runtime required"}</span>
+    </div>)}
+  </>;
+}
 
 export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPackageEditorProps): ReactElement {
   const roleHint = useId();
@@ -30,7 +42,11 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
   const [error, setError] = useState<string | null>(null);
   const changingKind = Boolean(kind && kind !== value.contract?.kind);
   const projectDirty = name !== value.name || changingKind || distribution !== (value.contract?.distribution ?? "publishable");
-  const dependenciesDirty = capabilities.join("\0") !== value.capabilities.join("\0") || unrestricted !== (value.policy.allowedDependencies === null) || dependencies !== (value.policy.allowedDependencies?.join(", ") ?? "");
+  const requiredBy = (capability: PackageCapability) => Object.values(value.contract?.entries ?? {})
+    .filter((entry) => entry.capabilities.includes(capability)).map((entry) => entry.source);
+  const allowed = dependencies.split(",").map((entry) => entry.trim()).filter(Boolean);
+  const dependenciesDirty = capabilities.length !== value.capabilities.length || capabilities.some((id) => !value.capabilities.includes(id)) ||
+    unrestricted !== (value.policy.allowedDependencies === null) || (!unrestricted && allowed.join(",") !== value.policy.allowedDependencies?.join(","));
   const blueprintFor = (blueprint: PackageContract["kind"]) => renderPackageBlueprint({ name, blueprint, distribution, examples: false });
   const save = (event: FormEvent): void => {
     event.preventDefault();
@@ -39,7 +55,7 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
       const issue = onSave(section === "project" ? { ...value, name,
         ...(blueprint ? { capabilities: blueprint.capabilities, contract: blueprint.contract } : value.contract ? { contract: { ...value.contract, distribution } } : {}),
         ...(blueprint ? { policy: { ...value.policy, layout: blueprint.policy.layout, layers: blueprint.policy.layers, sourceEntrypoints: blueprint.policy.sourceEntrypoints } } : {}) }
-        : { ...value, capabilities, policy: { ...value.policy, allowedDependencies: unrestricted ? null : dependencies.split(",").map((entry) => entry.trim()).filter(Boolean) } });
+        : { ...value, capabilities, policy: { ...value.policy, allowedDependencies: unrestricted ? null : allowed } });
       setError(issue || null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
   };
@@ -68,18 +84,28 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
         {Object.entries(entries).map(([key, entry]) => <dl key={key}>
           <div><dt>Import</dt><dd><code>{name}{key === "." ? "" : key.replace(/^\./, "")}</code></dd></div>
           <div><dt>Source</dt><dd><code>{entry.source}</code></dd></div>
-          <div><dt>Runs in</dt><dd>{entry.capabilities.map((capability) => environments[capability]).join(", ") || "No runtime required"}</dd></div>
+          <div><dt>Runs in</dt><dd>{entry.capabilities.map((capability) => packageEnvironments[capability]).join(", ") || "No runtime required"}</dd></div>
         </dl>)}
       </section>}
       {section === "dependencies" && <>
-        <p className={styles.note}>Choose every environment where this package can run. For example, code that uses the browser window needs a browser.</p>
-        <fieldset className={styles.checks}><legend>Supported runtimes</legend>{(Object.keys(environments) as PackageCapability[]).map((capability) => <label className={styles.check} key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => setCapabilities(event.target.checked ? [...capabilities, capability] : capabilities.filter((entry) => entry !== capability))} />{environments[capability]}</label>)}</fieldset>
+        <fieldset className={styles.checks}><legend>Supported runtimes</legend>
+          <p className={styles.note}>Choose where this code can run. Public files require the runtimes listed in the package contract.</p>
+          {(Object.keys(packageEnvironments) as PackageCapability[]).map((capability) => {
+            const files = requiredBy(capability);
+            return <label className={styles.check} key={capability}>
+              <input type="checkbox" aria-label={packageEnvironments[capability]} checked={capabilities.includes(capability)}
+                disabled={files.length > 0} onChange={(event) => setCapabilities(event.target.checked ? [...capabilities, capability] : capabilities.filter((entry) => entry !== capability))} />
+              <span>{packageEnvironments[capability]}{files.length > 0 && <small><LockKeyhole size={12} />Required by {files.join(", ")}</small>}</span>
+            </label>;
+          })}
+        </fieldset>
+        <h3 className={styles.withIcon}><Entity kind="dependencies" size={23} />Package imports</h3>
         <label className={styles.check}><input type="checkbox" checked={unrestricted} onChange={(event) => setUnrestricted(event.target.checked)} />Allow any package dependency</label>
         {unrestricted && <p className={styles.note}>Turn this off to limit imports to a list of approved npm packages.</p>}
         {!unrestricted && <label className={styles.field}>Allowed dependency names<input value={dependencies} onChange={(event) => setDependencies(event.target.value)} placeholder="@example/contracts, @example/core" /><small>Comma-separated npm names. Leave empty to allow none.</small></label>}
       </>}
-      {(section === "project" ? projectDirty : dependenciesDirty) && <button className={styles.save} type="submit">{section === "project" ? "Save package" : "Save dependencies and runtimes"}</button>}
-      {error && <p role="alert">{error}</p>}
+      <button className={styles.save} type="submit" disabled={!(section === "project" ? projectDirty : dependenciesDirty)}>{section === "project" ? "Save package" : "Save dependencies and runtimes"}</button>
+      {error && <p role="alert" className={styles.problem}>{error}</p>}
     </form>
   </section>;
 }

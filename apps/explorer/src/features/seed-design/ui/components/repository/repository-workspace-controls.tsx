@@ -97,11 +97,16 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     }
   };
 
-  const saveStatus = persistence?.savedAt && !persistence.issue && !persistence.conflict ? (
-    <Tooltip content={`Saved in this browser at ${new Date(persistence.savedAt).toLocaleTimeString()}`}>
-      <span className={styles.saved} tabIndex={0} role="status" aria-label="Saved in this browser"><CheckIcon />Saved</span>
+  const imported = notice === "Design imported." && !importError;
+  const savedAt = !persistence?.issue && !persistence?.conflict ? persistence?.savedAt : null;
+  const saveStatus = savedAt || imported ? (
+    <Tooltip content={savedAt ? `Saved in this browser at ${new Date(savedAt).toLocaleTimeString()}` : "Design imported"}>
+      <span className={styles.saved} tabIndex={0} role="status" aria-label={imported ? "Design imported" : "Saved in this browser"}>
+        <CheckIcon />{imported ? "Imported" : "Saved"}
+      </span>
     </Tooltip>
   ) : null;
+  const message = importError ?? (imported ? null : notice);
   const noticeIsError = Boolean(importError || notice?.startsWith("Import rejected:") || notice?.startsWith("Change rejected:"));
   const repositoryOption = owners.has(".") ? "" : ".";
   const scopeControl = <section className={styles.scopeControl} aria-label="Configuration scope">
@@ -128,7 +133,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
         <Tooltip content="Export design JSON"><a className={styles.exportLink} aria-label="Export design JSON" aria-disabled={Boolean(error)} tabIndex={error ? -1 : 0} href={error ? undefined : exportUrl} download="repository-design.json"><DownloadIcon /></a></Tooltip>
       </div>
     </div>
-    {(notice || importError) && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{importError ?? notice}</p>}
+    {message && <p role={noticeIsError ? "alert" : "status"} className={noticeIsError ? styles.error : styles.notice}>{message}</p>}
     {error && <p role="alert" className={styles.error}>Design needs attention: {error}</p>}
     {(persistence?.conflict || persistence?.issue) && <div className={styles.persistence} aria-live="polite">
       {persistence.conflict ? <>

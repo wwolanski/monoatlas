@@ -1,26 +1,26 @@
-.header, .title, .actions, .quick, .quick button, .extension, .extension button, .body h2, .category, .history, .history button, .diff, .diff > div > div, .disclosure summary, .rule > div, .group button, .relation, .compare, .choice, .extensionGuide > div:first-child, .unlock > div {
+.header, .title, .actions, .quick, .quick button, .extension, .extension button, .body h2, .category, .history, .history button, .diff, .diff > div > div, .disclosure summary, .rule > div, .group button, .relation, .choice, .extensionGuide > div:first-child, .unlock > div {
   display: flex; align-items: center; gap: 9px;
 }
 .header { min-height: var(--panel-head); padding: 0 20px; border-bottom: 1px solid var(--border); gap: 12px; }
 .header h1 { font: var(--panel-title); letter-spacing: -.025em; color: var(--ink); margin: 0 auto 0 0; }
 .header > svg { color: #58596c; }
-.scroller { overflow-y: auto; min-height: 0; padding: 7px 0 20px; background: #fafafd; }
+.scroller { overflow-y: auto; scrollbar-gutter: stable; flex: 1; min-height: 0; padding: 7px 0 20px; background: #fafafd; }
 .body { margin: 0; padding: 0 17px; min-width: 0; border: 0; }
 .body h2 { font-size: 13px; font-weight: 640; letter-spacing: -.018em; color: var(--ink); margin: 15px 0 7px; }
 .body h2 > svg { color: #7d8091; }
 .body h2 small { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 470; }
 .body h2:not(:first-of-type) { border-top: 1px solid var(--line); padding-top: 15px; }
 .quick { gap: 8px; margin-bottom: 10px; }
-.quick button, .extension button:not([role=switch]), .category, .group button, .relation, .compare, .history > button:first-child, .period button {
+.quick button, .extension button:not([role=switch]), .category, .group button, .relation, .history > button:first-child, .period button {
   background: none; border: 0; padding: 0; color: var(--text); text-align: left; font-weight: 480; border-radius: 7px; transition: background .15s, color .15s;
 }
 .quick button { background: white; border: 1px solid var(--line); flex: 1; padding: 5px 8px; font-size: 12.5px; gap: 6px; box-shadow: var(--shadow); }
 .body > label { margin: 0; padding: 0; font-size: 12px; }
 .body > label select { font: 520 12.5px var(--font-sans); color: var(--text); border-radius: 7px; padding: 4px 8px; }
 .extension, .category { min-height: 42px; margin: 0 -8px; padding: 0 8px; gap: 6px; border-radius: 8px; }
-.extension button:first-child { align-self: stretch; flex: 1; font-weight: 465; letter-spacing: -.013em; font-size: 13px; }
-.extension button:nth-child(2) { justify-content: center; width: 25px; height: 28px; color: #838697; }
-.extension button:nth-child(2):hover { background: #e3dffc; color: var(--primary-text); }
+.extension > button:first-child { align-self: stretch; flex: 1; font-weight: 465; letter-spacing: -.013em; font-size: 13px; }
+.extension > button:nth-child(2) { justify-content: center; width: 28px; height: 28px; color: #838697; }
+.extension > button:nth-child(2):hover { background: #e3dffc; color: var(--primary-text); }
 .toggle { display: flex; flex: none; }
 .layer:not([hidden]) { display: contents; }
 .layer[hidden] { display: none; }
@@ -29,7 +29,7 @@
 .category > svg, .group button > svg, .relation > svg:last-child { color: #9395a5; flex: none; }
 .quick button:hover, .extension:hover, .category:hover, .group button:hover, .relation:hover { background: #f0eff7; color: var(--primary-text); }
 .extension[data-active=true], .quick button[aria-expanded=true], .category[aria-expanded=true] { color: var(--primary-text); background: #eeebff; border-color: #dbd5ff; }
-.extension[data-active=true] button { color: var(--primary-text); font-weight: 600; }
+.extension[data-active=true] > button { color: var(--primary-text); font-weight: 540; }
 .lead { font: 400 13.5px/1.65 var(--font-sans); color: #515466; margin: 0 0 16px; }
 .group { padding: 10px 0; border-top: 1px solid var(--line); }
 .group button, .relation { padding: 10px 8px; width: 100%; font-size: 13px; }
@@ -50,8 +50,6 @@
 .warning { padding: 12px; border-radius: 8px; font: var(--type-helper); }
 .warning p { margin: 0 0 5px; }
 .warning summary, .rule summary { cursor: pointer; }
-.compare { margin: 10px 0; padding: 6px 0; color: var(--primary-text); font-size: 12px; }
-.compare:hover { text-decoration: underline; }
 .choice { gap: 10px; justify-content: space-between; width: 100%; background: white; border: 1px solid var(--border); border-radius: 11px; padding: 13px; text-align: left; margin-bottom: 10px; color: var(--text); }
 .choice[aria-pressed=true] { background: #f8f7ff; border-color: var(--primary); color: var(--primary-text); box-shadow: 0 0 0 1px var(--primary); }
 .choice:hover { border-color: var(--primary); }
@@ -71,7 +69,7 @@
 .disclosure p { margin-top: 0; font: var(--type-description); color: var(--muted); }
 .disclosure > code, .rule details > code { display: flex; align-items: flex-start; gap: 8px; font: 12px/1.55 var(--mono); overflow-wrap: anywhere; padding-bottom: 7px; }
 .disclosure code svg { flex: none; margin-top: 3px; }
-.diff { padding: 7px 0; align-items: flex-start; }
+.diff { overflow-wrap: anywhere; padding: 7px 0; align-items: flex-start; }
 .diff strong { font-weight: 550; font-size: 13px; }
 .diff > div > div { font-size: 12px; color: var(--muted); gap: 6px; flex-wrap: wrap; margin-top: 3px; }
 .diff b { color: var(--primary-text); font-weight: 550; }
@@ -97,12 +95,12 @@
   .extension { gap: 3px; }
   .header { padding-inline: 15px; }
 }
-.affects { color: var(--muted); font-size: 12px; }
 @media (max-height: 975px) {
   .categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .categories .category { font-size: 12px; padding: 5px; border: 1px solid var(--line); margin: 0; width: auto; gap: 5px; background: white; min-height: 36px; }
   .categories .category:hover, .categories .category[aria-expanded=true] { border-color: #cdc8ff; background: #f3f1ff; }
   .categories .category > svg { display: none; }
+  .categories .category > span { max-width: 23px; max-height: 23px; }
 }
 @media (max-height: 795px) {
   .extension { min-height: 34px; }
@@ -114,3 +112,8 @@
 .fixed strong { color: var(--primary-text); font-size: 12px; }
 .fixed p { font-weight: 580; margin: 4px 0; }
 .fixed small { color: var(--muted); font: var(--type-helper); }
+.extension > button:first-child { min-width: 0; overflow-wrap: anywhere; }
+.extension > button:first-child small { display: block; margin-top: 2px; color: var(--muted); font: var(--type-helper); letter-spacing: 0; }
+.extension:has(small) { min-height: 55px; padding-block: 6px; }
+.extension button[data-setting] { flex: none; }
+.category { font-size: 13px; }

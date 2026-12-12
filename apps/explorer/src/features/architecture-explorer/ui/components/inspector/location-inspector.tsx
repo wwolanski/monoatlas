@@ -26,19 +26,22 @@ export function LocationInspector({ title, subtitle, icon, color, path, checkCou
   return <div className={styles.inspector}>
     <header><PanelRight size={18} /><h1>Inspector</h1>
       <HelpButton label="About the inspector" heading="Selected location">Choose a file or folder in the tree. Overview explains its job, Rules lists what can be checked, and Relationships shows which choices shape it.</HelpButton></header>
-    <div key={path + activeTab} className={styles.scroll}>
-      {activeTab === "overview" && <div className={styles.diagram} data-layer={color}><LayersDiagram /></div>}
-      <div className={styles.name} data-layer={color}>{icon}<h2>{title}</h2><span>{subtitle}</span></div>
-      <div className={cx("location-path")}><code data-testid="node-path">{path}</code><CopyButton value={path} hint="Copy path" label="Copy path" /></div>
+    <div key={path} className={styles.scroll}>
+      <div className={styles.location}>
+        <div className={styles.name} data-layer={color}>{icon}<h2>{title}</h2><span>{subtitle}</span></div>
+        <div className={cx("location-path")}><code data-testid="node-path">{path}</code><CopyButton value={path} hint="Copy path" label="Copy path" /></div>
+      </div>
       <Tabs.Root value={activeTab} onValueChange={onTabChange} className={cx("node-inspector-tabs")}>
         <Tabs.List aria-label="Location details">
           <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-          <Tabs.Trigger value="checks">Rules <span className={cx("inspector-tab-count")}>{checkCount}</span></Tabs.Trigger>
+          <Tabs.Trigger value={activeTab === "rule" ? "rule" : "checks"}>Rules <span className={cx("inspector-tab-count")}>{checkCount}</span></Tabs.Trigger>
           <Tabs.Trigger value="decisions">Relationships</Tabs.Trigger>
-          {activeTab === "rule" && <Tabs.Trigger value="rule"><ShieldCheck size={15} />Why</Tabs.Trigger>}
         </Tabs.List>
-        {activeTab === "rule" && <button className={styles.back} onClick={() => onTabChange("checks")}><ArrowLeft size={14} />All rules here</button>}
-        {children}
+        <div key={activeTab} data-inspector-content="" className={styles.tabContent}>
+          {activeTab === "overview" && <div aria-hidden="true" className={styles.diagram} data-layer={color}><LayersDiagram /></div>}
+          {activeTab === "rule" && <button className={styles.back} onClick={() => onTabChange("checks")}><ArrowLeft size={14} />All rules here</button>}
+          {children}
+        </div>
       </Tabs.Root>
     </div>
   </div>;

@@ -10,6 +10,7 @@ import { Entity } from "@explorer/shared/ui/components/entity.js";
 import type { DesignSnapshot, RepositoryEditorState, SeedDesignChange } from "@explorer/features/seed-design/application/state/store/seed-design-store.types.js";
 import styles from "@explorer/features/seed-design/ui/components/configuration/learn.module.css";
 import { describeSeedEdit } from "@explorer/features/seed-design/ui/model/seed-edit-presentation.js";
+import { workspaceChanges } from "@explorer/features/seed-design/ui/model/workspace-changes.js";
 
 import type { RenderRuleReference } from "@explorer/shared/ui/rule-reference.types.js";
 import type { SeedProject } from "@monoatlas/analyzer/architecture";
@@ -95,21 +96,30 @@ export function EditHistory({ history, repository, project, undo, lastChange, re
     setOpen(false);
   }
   const previous = all ? history[0] : history.at(-1);
+  const before = previous?.repository.config;
+  const changes = useMemo(() => before ? workspaceChanges(before, repository.config) : [], [before, repository.config]);
   if (!previous) return null;
   const edit = describeSeedEdit(lastChange);
+  const latest = changes.length === 1 ? changes[0] : null;
   const comparable = repository.clientEditable && previous.repository.clientEditable && previous.repository.activeApplicationId === repository.activeApplicationId;
   const stepBack = () => { setOpen(false); setAll(false); undo(); };
   return <div className={styles.history}>
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={(next) => { setOpen(next); if (!next) setAll(false); }}>
       <Dialog.Trigger><button aria-label={`Review changes (${history.length})`}><GitCompareArrows size={16} />
-        <span role="status">{edit ? edit.label + " · " + edit.summary : "Review project changes"}</span><strong>{history.length}</strong></button></Dialog.Trigger>
-      {open && <Dialog.Content maxWidth="550px">
+        <span role="status">{edit ? edit.label + " · " + edit.summary : latest && !all ? latest.owner + " · " + latest.label + " → " + latest.to : "Review project changes"}</span><strong>{history.length}</strong></button></Dialog.Trigger>
+      {open && <Dialog.Content maxWidth="550px" data-expandable="">
         <div className={styles.title}><Entity kind="effect" size={34} /><Dialog.Title>Review changes</Dialog.Title>
           <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close"><X size={17} /></IconButton></Dialog.Close></div>
-        <Dialog.Description size="2" color="gray">File changes cover the repository. Settings and rules compare the selected client when it is present in both views.</Dialog.Description>
+        <Dialog.Description size="2" color="gray">Review server and package settings and file changes across the repository. Rule impact compares the selected client when both versions include it.</Dialog.Description>
         <div className={styles.period}>{["Last edit", history.length < 30 ? "Since opening" : "Last 30 edits"].map((label, index) =>
           <button key={label} aria-pressed={all === Boolean(index)} onClick={() => setAll(Boolean(index))}>{label}</button>)}</div>
         {!all && <h3>{edit?.label ?? "Repository settings"}</h3>}
+        {changes.map(({ key, id, label, owner, from, to }) => <div key={key} className={styles.diff}>
+          <Entity kind={id} size={26} />
+          <div><strong>{label}</strong><small> · {owner}</small>
+            <div>{from}<ArrowRight size={13} /><b>{to}</b></div>
+          </div>
+        </div>)}
         <Impact before={comparable ? previous.projection.project : undefined} after={comparable ? project : undefined}
           from={previous.repository.seedProject?.entries ?? []} to={repository.seedProject?.entries ?? []} renderRuleReference={renderRuleReference} />
         <Button mt="4" onClick={stepBack}><Undo2 size={15} />Undo last edit</Button>

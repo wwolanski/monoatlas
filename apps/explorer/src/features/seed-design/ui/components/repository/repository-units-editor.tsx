@@ -2,6 +2,7 @@ import { Button, IconButton, Switch, TextField } from "@radix-ui/themes";
 import { ArrowLeft, ChevronRight, Database, Layers3, Plus, Plug, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
+import { Entity } from "@explorer/shared/ui/components/entity.js";
 import { HelpButton } from "@explorer/shared/ui/components/help-button.js";
 
 import { featureNameError } from "@explorer/features/seed-design/domain/feature-name.js";
@@ -13,11 +14,11 @@ import type { RepositoryModelConfig, RepositoryModelReference } from "@monoatlas
 export function RepositoryUnitList({ units, label, onSelect, selectedPath }: {
   units: readonly { id: string; path: string }[];
   label: string;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, button?: HTMLButtonElement) => void;
   selectedPath?: string;
 }): ReactElement {
   return <ul className={styles.unitList} aria-label={label}>
-    {units.map((entry) => <li key={entry.id}><button type="button" className={styles.unitLink} data-unit-path={entry.path} aria-current={selectedPath === entry.path ? "true" : undefined} onClick={() => onSelect(entry.path)}>
+    {units.map((entry) => <li key={entry.id}><button type="button" className={styles.unitLink} data-unit-path={entry.path} aria-current={selectedPath === entry.path ? "true" : undefined} onClick={(event) => onSelect(entry.path, event.currentTarget)}>
       <Layers3 size={15} aria-hidden="true" /><span>{entry.id}</span><ChevronRight size={14} aria-hidden="true" />
     </button></li>)}
   </ul>;
@@ -27,11 +28,12 @@ interface RepositoryUnitsEditorProps {
   application: RepositoryModelReference["applications"][number];
   config: RepositoryModelConfig;
   unitId: string | null;
+  selectedPath?: string;
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, button?: HTMLButtonElement) => void;
 }
 
-export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onSelect }: RepositoryUnitsEditorProps): ReactElement {
+export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onSelect, selectedPath }: RepositoryUnitsEditorProps): ReactElement {
   const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -46,9 +48,9 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
   const unit = units.find(({ id }) => id === unitId);
   const panel = useRef<HTMLElement>(null);
   const focusPath = useRef<string | null>(null);
-  const navigate = (path: string): void => {
+  const navigate = (path: string, button?: HTMLButtonElement): void => {
     focusPath.current = unit?.path ?? path;
-    onSelect(path);
+    onSelect(path, button);
   };
   useLayoutEffect(() => {
     if (!focusPath.current) return;
@@ -69,14 +71,14 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
     <button data-unit-back className={styles.back} type="button" onClick={() => navigate(application.root)}><ArrowLeft size={14} />All {label}s</button>
       <RepositoryUnitDetail key={unit.id} application={application} config={config} unitId={unit.id} onEdit={onEdit} />
   </section>;
-  return <section ref={panel} className={styles.section} aria-label={isServer ? "Modules" : "Features"}>
-    <div className={styles.line}><h3>{isServer ? "Modules" : "Features"}<span>{units.length}</span></h3>
+  return <section ref={panel} className={styles.units} data-owner-kind={isServer ? "node-server" : "react-client"} aria-label={isServer ? "Modules" : "Features"}>
+    <h2><Entity kind={isServer ? "module" : "feature"} size={23} />{isServer ? "Modules" : "Features"}
       <HelpButton label={isServer ? "About server modules" : "About client features"} heading={isServer ? "Server modules" : "Client features"}>
         {isServer ? "Each module owns one business area, such as billing. Select a module to configure its boundaries." : "Each feature owns a user-facing part of the application. Add the first feature to open its configuration."}
-      </HelpButton></div>
-    <p className={styles.note}>{isServer ? "Give each business area its own module. Open one to choose how it stores data and connects to other code."
+      </HelpButton><small>{units.length}</small></h2>
+    <p className={styles.note}>{isServer ? "Open a module to choose its storage and how it connects to other code."
       : "A feature groups the screens and logic for one task, such as checkout."}</p>
-    {units.length > 0 && <RepositoryUnitList units={units} label={isServer ? "Modules" : "Features"} onSelect={navigate} />}
+    {units.length > 0 && <RepositoryUnitList units={units} label={isServer ? "Modules" : "Features"} onSelect={navigate} selectedPath={selectedPath} />}
     {adding ? <form className={styles.newUnit} onSubmit={add}>
       <label className={styles.field} htmlFor="unit-name">New {label} name</label>
       <div className={styles.addUnit}>
@@ -87,11 +89,10 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
       </div>
       <p className={styles.note} id="unit-guide" role={invalid || problem ? "alert" : undefined}>{problem ?? invalid ?? "Creates a folder for " + name.trim() + " in this application."}</p>
     </form> : <Button size="2" variant="soft" type="button" onClick={() => { setName(suggestion); setAdding(true); setProblem(null); }}><Plus size={14} />Add {label}</Button>}
-    {isServer && <aside className={styles.nextStep}><Plug size={16} /><p>In <strong>Runtime</strong>, choose which modules answer HTTP requests, run on a schedule or process messages.</p></aside>}
   </section>;
 }
 
-function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<RepositoryUnitsEditorProps, "application" | "config" | "onEdit"> & { unitId: string }): ReactElement {
+export function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<RepositoryUnitsEditorProps, "application" | "config" | "onEdit"> & { unitId: string }): ReactElement {
   const [removing, setRemoving] = useState(false);
   const label = application.profile.id === "node-server" ? "module" : "feature";
   const architecture = application.server?.architecture;
@@ -107,8 +108,8 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
     : config.system && unitId === "inventory"
       ? "The inventory example only supports in-memory storage."
       : "This records the choice in your design. File generation depends on the server template.";
-  return <div className={styles.moduleDetail}>
-      <div className={styles.line}><h4>{unitId}</h4>
+  return <div className={styles.moduleDetail} data-owner-kind={application.profile.id}>
+      <div className={styles.line}><h4><Entity kind="decision" size={23} /> {architecture ? "Module decisions" : unitId}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unitId}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
       </div>
       {uses.length > 0 && <p className={styles.note}>Used by {uses.join(", ")}.</p>}

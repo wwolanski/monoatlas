@@ -150,7 +150,7 @@ function SeedDesignWorkspace({ children, renderRuleReference, onOpenSeed, persis
       previousProject={state.lastChange?.before.project}
       setFeatureName={(name) => state.renameFeature(state.activeFeatureName, name)} selectFeatureName={state.setActiveFeatureName}
       reference={reference} decisionRecord={reference.decisionRecord} /> :
-      <OwnerConfiguration key={panelOwner?.root ?? `repository-${seedRequest}`} initialCategory={!panelOwner && seedRequest ? "seed" : "project"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
+      <OwnerConfiguration onSelect={selectPath} configurationTarget={navigation.configurationTarget} key={panelOwner?.root ?? `repository-${seedRequest}`} initialCategory={!panelOwner && seedRequest ? "seed" : "project"} owner={panelOwner} disabled={Boolean(error)} scopeControl={scopeControl} saveStatus={saveStatus}
         serverRuntime={panelApplication?.server ? { application: panelApplication, onEdit: actions.edit, config: repository.config, options: serverOptions } : undefined}
         packageSettings={panelPackage && panelOwner ? { value: panelPackage, onSave: (value) => actions.edit((config) => ({
           ...config, packages: { ...config.packages, [panelOwner.id]: value },

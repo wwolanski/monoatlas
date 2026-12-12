@@ -81,7 +81,7 @@ test("return to seed settings from preview, then follow a decision into checks a
   const workspaces = page.getByRole("list", { name: "Included workspaces" });
   await expect(workspaces).toContainText("39 files");
   await expect(workspaces).toContainText("11 files");
-  await expect(page.getByRole("tab", { name: "Seed", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Seed", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByLabel("Seed target application")).toHaveValue("client");
   await page.getByLabel("Active owner").selectOption("client");
   await page.getByRole("switch", { name: "Backend integration" }).click();
@@ -167,7 +167,7 @@ test("explains the HTTP prerequisite before saving client transport and retains 
   await expect(page.getByText(/In Runtime, configure HTTP and enable CORS/)).toBeVisible();
 
   await workspace.selectOption("apps/api");
-  await page.getByRole("tab", { name: "Runtime" }).click();
+  await expect(page.getByRole("heading", { name: /^Runtime/ })).toBeVisible();
   await page.getByRole("button", { name: "Configure HTTP", exact: true }).click();
   await page.getByRole("switch", { name: "Enable CORS" }).click();
   await page.getByRole("button", { name: "Save HTTP options" }).click();
@@ -213,14 +213,16 @@ test("guide a server from its module to HTTP, schedule and queue settings", asyn
   await expect(panel.getByText("Request logging")).toHaveCount(0);
   await panel.getByRole("button", { name: "orders" }).click();
   await expect(page.getByRole("region", { name: "Plain language guide" })).toContainText("Owns one business area");
-  await panel.getByRole("button", { name: "All modules" }).click();
+  await expect(page.getByRole("complementary", { name: "orders" })).toContainText("Module decisions");
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "orders" })).toBeFocused();
   await panel.getByRole("button", { name: "Add module" }).click();
   await panel.getByLabel("New module name").fill("orders");
   await expect(panel.getByRole("alert")).toContainText("unique");
   await panel.getByLabel("New module name").fill("inventory");
   await panel.getByRole("button", { name: "Add", exact: true }).click();
   await expect(panel.getByRole("button", { name: "inventory" })).toBeVisible();
-  await page.getByRole("tab", { name: "Runtime" }).click();
+  await expect(page.getByRole("heading", { name: /^Runtime/ })).toBeVisible();
   await panel.getByRole("button", { name: "Configure HTTP" }).click();
   await page.getByRole("button", { name: "Enable HTTP" }).click();
   await page.getByRole("checkbox", { name: "HTTP module orders" }).click();
@@ -229,6 +231,11 @@ test("guide a server from its module to HTTP, schedule and queue settings", asyn
   await logging.getByRole("switch").click();
   await expect(logging.getByRole("checkbox", { name: "Hide Cookies" })).toBeChecked();
   await expect(panel).toContainText("1 module · Logging on");
+  await page.getByRole("button", { name: /Review changes/ }).click();
+  const loggingReview = page.getByRole("dialog", { name: "Review changes" });
+  await expect(loggingReview).toContainText("Request logging");
+  await expect(loggingReview).toContainText("req.headers.cookie");
+  await page.keyboard.press("Escape");
   await panel.getByRole("switch", { name: "HTTP (Fastify)" }).click();
   await expect(panel.getByRole("alert")).toContainText("Request logging");
   await logging.getByRole("switch").click();
@@ -250,7 +257,7 @@ test("guide a server from its module to HTTP, schedule and queue settings", asyn
   }
   await expect(panel).toContainText("1 queue · 1 consumer");
   await page.reload();
-  await page.getByRole("tab", { name: "Runtime" }).click();
+  await expect(page.getByRole("heading", { name: /^Runtime/ })).toBeVisible();
   await expect(panel).toContainText("1 module · Logging on");
   await expect(panel).toContainText("1 queue · 1 consumer");
 });
@@ -278,4 +285,43 @@ test("pick a suite by purpose, verify its files and return to tests with Escape"
   await expect(page.getByRole("button", { name: "File placement" })).toBeFocused();
   await page.getByRole("button", { name: "Application settings" }).click();
   await expect(page.getByRole("switch", { name: "Manage Vitest tests" })).toBeChecked();
+});
+
+test("keeps the same configuration controls across workspaces and explains required package runtimes", async ({ page }) => {
+  await page.goto("/structure");
+  await page.getByRole("button", { name: "Full system example" }).click();
+  await page.getByRole("button", { name: "Replace design" }).click();
+  const panel = page.getByTestId("configuration-shell");
+  const owner = page.getByLabel("Active owner");
+  const controls = () => panel.getByRole("button", { name: "Tests", exact: true }).boundingBox();
+  const position = await controls();
+  for (const root of ["apps/api", "packages/contracts", "apps/client"]) {
+    await owner.selectOption(root);
+    expect(await controls()).toEqual(position);
+    await panel.getByRole("button", { name: "Tests", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Testing" })).toContainText(root.split("/")[1]);
+    await page.keyboard.press("Escape");
+    await expect(panel.getByRole("button", { name: "Tests", exact: true })).toBeFocused();
+  }
+  await owner.selectOption("packages/contracts");
+  const dependencies = "Runtimes and dependencies";
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("textbox").fill("dependencies");
+  await page.keyboard.press("Enter");
+  const settings = page.getByRole("complementary", { name: dependencies });
+  await expect(settings.getByRole("checkbox", { name: "Browser" })).toBeDisabled();
+  await expect(settings.getByRole("checkbox", { name: "Node.js" })).toBeDisabled();
+  await expect(settings).toContainText("Required by src/index.ts");
+  await settings.getByRole("checkbox", { name: "Development tools" }).check();
+  await settings.getByRole("button", { name: "Save dependencies and runtimes" }).click();
+  await expect(settings.getByRole("button", { name: "Save dependencies and runtimes" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "Configure " + dependencies })).toBeFocused();
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await owner.selectOption("apps/api");
+  await page.getByRole("button", { name: "Guide", exact: true }).click();
+  await page.getByRole("button", { name: "Explore HTTP" }).click();
+  await expect(page.getByRole("heading", { name: "HTTP settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel.getByRole("button", { name: "Configure HTTP" })).toBeFocused();
 });

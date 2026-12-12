@@ -1,7 +1,7 @@
 import { AppWindow, Folder, Package, Server, Wrench } from "lucide-react";
 
 import type { WorkspaceOwner } from "@explorer/shared/ui/architecture/model/workspace-owner.types.js";
-import type { PackageContract } from "@monoatlas/analyzer/architecture";
+import type { PackageCapability, PackageContract } from "@monoatlas/analyzer/architecture";
 
 
 export const workspacePresentation = {
@@ -12,6 +12,8 @@ export const workspacePresentation = {
   unmanaged: { icon: Folder, description: "An existing directory excluded from managed architecture." },
 } satisfies Record<WorkspaceOwner["kind"], { icon: typeof Folder; description: string }>;
 
+export const packageEnvironments = { browser: "Browser", node: "Node.js", tooling: "Development tools" } satisfies Record<PackageCapability, string>;
+
 export const packageResponsibilities = {
   contracts: { label: "API contracts", description: "Share request and response schemas between clients and servers." },
   pure: { label: "Shared logic", description: "Share calculations and domain logic across browser and Node.js." },
@@ -19,3 +21,10 @@ export const packageResponsibilities = {
   node: { label: "Node.js library", description: "Share server-side code that uses Node.js APIs." },
   tooling: { label: "Development tools", description: "Share build scripts, generators or checks used during development." },
 } satisfies Record<PackageContract["kind"], { label: string; description: string }>;
+
+export const serverSettings = {
+  fastify: "HTTP", schedule: "Schedule", workers: "Workers", operations: "API operations",
+};
+export const packageSettings = {
+  contract: "Package contract", dependencies: "Runtimes and dependencies",
+};

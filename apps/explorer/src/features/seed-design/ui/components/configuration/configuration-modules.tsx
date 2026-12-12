@@ -1,18 +1,18 @@
 import { explainArchitectureChoice, getArchitectureOptions, getChoiceGuide, getChoiceOptionGuide, isArchitectureDecisionVisible } from "@monoatlas/analyzer/architecture";
-import { ArrowRightIcon } from "@radix-ui/react-icons";
-import { GitCompareArrows } from "lucide-react";
+import { ChevronDown, GitCompareArrows, Route } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { architectureRequirementsEnabled } from "@explorer/shared/lib/architecture-requirements.js";
 import { baseline, catalog } from "@explorer/shared/ui/architecture/model/catalog-presentation.js";
 import { ArchitectureChoiceSelect } from "@explorer/shared/ui/components/architecture/architecture-choice-select.js";
-import { SemanticMark } from "@explorer/shared/ui/components/architecture/architecture-visuals.js";
+import { Toggle } from "@explorer/shared/ui/components/controls.js";
 import { EducationHelp } from "@explorer/shared/ui/components/education-help.js";
 import { Entity } from "@explorer/shared/ui/components/entity.js";
 
 import { getSeedDecisionAvailability } from "@explorer/features/seed-design/domain/seed-configuration.js";
 import layoutStyles from "@explorer/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import styles from "@explorer/features/seed-design/ui/components/configuration/configuration-modules.module.css";
 import type { ConfigurationProps } from "@explorer/features/seed-design/ui/components/configuration/configuration-panel.types.js";
-import styles from "@explorer/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import learn from "@explorer/features/seed-design/ui/components/configuration/learn.module.css";
 import { PortsAndAdaptersDeclarations } from "@explorer/features/seed-design/ui/components/configuration/ports-and-adapters-declarations.js";
 import { moduleCards } from "@explorer/features/seed-design/ui/model/configuration-modules.js";
@@ -37,13 +37,18 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
   const profile = moduleOptions.presets.find((entry) => entry.module === moduleId);
   const featureExtensions = { ...options.extensions, ...reference.architecture.features[normalizedFeatureName]?.extensions };
   const portsEnabled = featureExtensions["ports-and-adapters"];
-  return <div className={layoutStyles.moduleSettings} role="group" aria-label={module.label}>
+  const container = useRef<HTMLDivElement>(null);
+  const [guided, setGuided] = useState(true);
+  const visible = ownedDecisions.filter(([id, definition]) => architectureRequirementsEnabled(definition.requires, featureExtensions) &&
+    isArchitectureDecisionVisible(reference, id));
+  const canCompare = visible.some(([, field]) => Object.keys(field.options).length > 1);
+  return <div ref={container} className={styles.settings} role="group" aria-label={module.label}>
     {!extension && <p className={learn.lead}>{module.description}</p>}
     {moduleId === "ports-and-adapters" && portsEnabled &&
       <PortsAndAdaptersDeclarations reference={reference} examples={selection.examples} owner={normalizedFeatureName} />}
-    {profile && <div className={layoutStyles["configuration-field"]}>
-      <div className={layoutStyles["module-decision-heading"]}>
-        <span>{module.label} profile</span>
+    {profile && <div className={styles.profile}>
+      <div className={styles.title}>
+        <Entity kind="profile" size={24} /><h3>{module.label} profile</h3>
         <EducationHelp label={`About ${module.label} profiles`} title={`${module.label} profiles`} summary="A profile sets local defaults for the selected feature.">
           <p>Enable the capabilities required by a profile before applying it. Removing a profile also clears its local overrides.</p>
         </EducationHelp>
@@ -56,8 +61,24 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
         updatePreset(profile.module, selected?.value ?? null, selected?.version ?? 1);
       }} />
     </div>}
-    {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, featureExtensions) &&
-      isArchitectureDecisionVisible(reference, decisionId)).map(([decisionId, definition]) => {
+    {visible.length > 0 && <div className={styles.toolbar}>
+      <div className={styles.index}>
+        <Entity kind="decision" size={24} /><h3>{visible.length === 1 ? "Decision" : "Decisions"} <span>{visible.length}</span></h3>
+        {visible.length > 2 && <><ChevronDown size={14} />
+          <select aria-label="Jump to decision" value="" onChange={(event) => {
+            const card = container.current?.querySelector<HTMLElement>(`[data-decision-id="${event.target.value}"]`);
+            card?.scrollIntoView({ block: "start" });
+            (card?.querySelector<HTMLElement>('[role="combobox"]') ?? card)?.focus({ preventScroll: true });
+          }}>
+            <option value="" disabled>Jump to decision</option>
+            {visible.map(([id, field]) => <option key={id} value={id}>{field.label}</option>)}
+          </select>
+        </>}
+      </div>
+      {visible.length > 1 && <label>Guidance<Toggle label="Show decision guidance" checked={guided} onChange={setGuided} /></label>}
+    </div>}
+    {canCompare && <p className={styles.tip}>Selections apply immediately. Use Compare to preview changes first.</p>}
+    {visible.map(([decisionId, definition]) => {
       const currentDecision = decisionRecord.find((decision) => decision.id === decisionId);
       const selectedValue = currentDecision?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
       const selectedOption = definition.options[selectedValue];
@@ -74,41 +95,38 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
           })} onValueChange={(value) => updateDecision(decisionId, value)} />;
       const crossModuleEffects = currentDecision?.affectedModules.filter((id) => id !== moduleId) ?? [];
       const effects = policyModel?.effects.filter((effect) => effect.owner === decisionOwner && effect.origins.some((origin) => origin.decision?.id === decisionId)) ?? [];
-      return <div className={layoutStyles["module-decision"]} key={decisionId} data-decision-id={decisionId} tabIndex={-1}>
-        <div className={layoutStyles["module-decision-heading"]}>
-          <Entity kind="decision" size={23} />
-          <span>{definition.label}</span>
+      return <section className={styles.card} key={decisionId} data-decision-id={decisionId} tabIndex={-1} aria-label={definition.label}>
+        <div className={styles.title}>
+          <Entity kind={decisionId} size={26} />
+          <h4>{definition.label}</h4>
           <EducationHelp label={`About ${definition.label}`} title={definition.label} summary={getChoiceGuide(decisionId) ?? definition.description}>
             {selectedOption && <p><strong>{selectedOption.label}</strong> · {selectedOption.description}</p>}
-            <p>Open Policy effects to see which requirements and checks apply to the current choice.</p>
+            {currentDecision && <p><strong>Decision source</strong><br />
+              {currentDecision.source === "preset" ? "This value comes from the feature profile." :
+                currentDecision.source === "feature" ? "This value is set specifically for " + currentDecision.owner + "." :
+                  currentDecision.source === "configuration" ? "This value comes from the application settings." : "This is the default for this architecture."}
+              {currentDecision.preset && <> Profile · {currentDecision.preset.preset} v{currentDecision.preset.version}</>}
+            </p>}
+            <p>Open Policy effects to see the requirements and checks linked to this choice.</p>
           </EducationHelp>
         </div>
         {decisionControl}
-        {selectedOption && <p className={layoutStyles.optionGuide}>
+        {(guided || visible.length === 1) && selectedOption && <p className={styles.description}>
           {getChoiceOptionGuide(decisionId, selectedValue) ?? selectedOption.description}
         </p>}
-        {currentDecision && <details className={layoutStyles.decisionSource}><summary>Decision source</summary>
-          <p className={layoutStyles["configuration-field-hint"]}>
-            {currentDecision.source === "preset" ? "This value comes from the feature profile." :
-              currentDecision.source === "feature" ? "This value is set specifically for " + currentDecision.owner + "." :
-                currentDecision.source === "configuration" ? "This value comes from the application settings." : "This is the default for this architecture."}
-            {currentDecision.preset && <> Profile · {currentDecision.preset.preset} v{currentDecision.preset.version}</>}
-          </p>
-        </details>}
-        {Object.keys(definition.options).length > 1 &&
-          <button className={learn.compare} aria-label={"Compare options for " + definition.label} onClick={() => onCompare(decisionId)}><GitCompareArrows size={15} />Compare options</button>}
-        <button className={styles["configuration-policy-link"]} type="button" aria-label={`Policy effects for ${definition.label}`}
-          onClick={(event) => onTogglePolicyEffects(decisionId, decisionOwner, event.currentTarget)}>
-          <span>Policy effects <span className={styles["configuration-policy-count"]}>{effects.length}</span></span><ArrowRightIcon aria-hidden="true" />
-        </button>
-        {crossModuleEffects.length > 0 && <div className={layoutStyles["influence-chips"]} role="list" aria-label={`Modules affected by ${definition.label}`}>
-          <span className={learn.affects}>Also affects</span>
-          {crossModuleEffects.map((id) => <span className={layoutStyles["influence-chip"]} key={id} role="listitem">
-            {catalog.modules[id] && <SemanticMark identity={catalog.modules[id].identity} className={`${layoutStyles["configuration-semantic-mark"]} ${layoutStyles["chip-identity"]}`} />}
-            <span>{catalog.modules[id]?.label ?? id}</span>
-          </span>)}
+        {crossModuleEffects.length > 0 && <div className={styles.affects} aria-label={`Modules affected by ${definition.label}`}>
+          Also affects {crossModuleEffects.map((id) => <span key={id}><Entity kind={id} size={18} />{catalog.modules[id]?.label ?? id}</span>)}
         </div>}
-      </div>;
+        <div className={styles.links}>
+          {Object.keys(definition.options).length > 1 &&
+            <button type="button" aria-label={"Compare options for " + definition.label} onClick={() => onCompare(decisionId)}>
+              <GitCompareArrows size={15} />Compare</button>}
+          <button type="button" aria-label={`Policy effects for ${definition.label}`}
+            onClick={(event) => onTogglePolicyEffects(decisionId, decisionOwner, event.currentTarget)}>
+            <Route size={14} />Policy effects <span>{effects.length}</span>
+          </button>
+        </div>
+      </section>;
     })}
   </div>;
 }

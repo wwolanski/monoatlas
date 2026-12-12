@@ -8,6 +8,8 @@
 
 import { expect, test } from "@playwright/test";
 
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/structure?mode=learn");
 });
@@ -213,4 +215,62 @@ test("jumps from a rule application to a decision and reveals filtered locations
   await expect(page.getByRole("button", { name: "Seed output" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Inspect client/src/features/orders/domain/model.ts" })).toBeVisible();
   await expect(page.getByLabel("Inspector", { exact: true })).toContainText("orders/domain/model.ts");
+});
+
+test.describe("stable panels", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("keeps a rule in place while expanding its locations", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 940 });
+    await page.getByRole("button", { name: /^Read BOUNDARY-001/ }).first().click();
+    const summary = page.getByRole("dialog").locator("summary").filter({ hasText: "Locations in this project" });
+    const before = await summary.boundingBox();
+    await summary.click();
+    expect(await summary.boundingBox()).toEqual(before);
+  });
+
+  test("keeps the inspector tabs and extension controls aligned across short and scrolling views", async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const relationships = page.getByRole("tab", { name: "Relationships" });
+    const original = await relationships.boundingBox();
+    const content = page.locator("[data-inspector-content]");
+    const scrolled = await content.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      return element.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+    expect(await relationships.boundingBox()).toEqual(original);
+    await relationships.click();
+    expect(await content.evaluate((element) => element.scrollTop)).toBe(0);
+    expect(await relationships.boundingBox()).toEqual(original);
+    await relationships.press("ArrowLeft");
+    await expect(page.getByRole("tab", { name: /Rules/ })).toBeFocused();
+    expect(await relationships.boundingBox()).toEqual(original);
+    await page.getByRole("button", { name: "Configure Global styles" }).click();
+    const settings = page.getByRole("complementary", { name: "Global styles settings" });
+    const disclosure = settings.locator("summary").filter({ hasText: "If you disable it" });
+    const before = await disclosure.boundingBox();
+    await disclosure.click();
+    await expect(settings.locator("[data-settings-scroll]")).toHaveCSS("scrollbar-gutter", "stable");
+    expect(await disclosure.boundingBox()).toEqual(before);
+    await page.getByRole("button", { name: "Configure Feature UI state" }).click();
+    const state = page.getByRole("complementary", { name: "Feature UI state settings" });
+    const guidance = state.getByRole("switch", { name: "Show decision guidance" });
+    const cards = state.locator("[data-decision-id]");
+    expect(await cards.count()).toBeGreaterThan(2);
+    const index = state.getByRole("combobox", { name: "Jump to decision" });
+    await index.selectOption({ index: await cards.count() });
+    await expect(cards.last().getByRole("combobox")).toBeFocused();
+    await expect(index).toBeInViewport();
+    await index.selectOption({ index: 1 });
+    await expect(cards.first().getByRole("combobox")).toBeFocused();
+    const height = await cards.first().evaluate((element) => element.clientHeight);
+    await guidance.click();
+    expect(await cards.first().evaluate((element) => element.clientHeight)).toBeLessThan(height);
+    await expect(cards.first().getByRole("combobox")).toBeVisible();
+    await cards.first().getByRole("button", { name: /Policy effects/ }).click();
+    await page.getByRole("button", { name: "Back to previous settings" }).click();
+    await expect(guidance).not.toBeChecked();
+    await expect(cards.first().getByRole("button", { name: /Policy effects/ })).toBeFocused();
+  });
 });

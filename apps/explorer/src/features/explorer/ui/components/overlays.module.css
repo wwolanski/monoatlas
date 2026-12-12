@@ -15,3 +15,15 @@
 .results h3 { margin: 14px 9px 5px; font-size: 12px; color: var(--muted); font-weight: 560; }
 .results svg { flex: none; }
 .results button:focus-visible { outline-offset: -2px; }
+.dialog[data-search=true] { height: min(575px, calc(100dvh - 60px)); padding-bottom: 14px; }
+.dialog[data-search=true] > :is(header, p, div) { flex-shrink: 0; }
+.dialog[data-search=true] .results { flex: 1 1 auto; min-height: 0; max-height: none; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.results > button[data-rule-reference] { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: start; }
+.results img { flex: none; width: 18px; height: 18px; }
+.results h3 { font-weight: 610; margin-top: 12px; }
+.results h3:first-child { margin-top: 5px; }
+.results p { padding: 8px; color: var(--muted); font: var(--type-description); }
+
+.searchHelp { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; color: var(--muted); font: var(--type-helper); }
+.searchHelp span { margin-right: auto; }
+.searchHelp kbd { font: 11px var(--font-sans); padding: 2px 6px; border-radius: 5px; background: var(--sidebar); border: 1px solid var(--border); }

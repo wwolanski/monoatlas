@@ -18,6 +18,7 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
   if (profile === "server") {
     const provided = operations.filter(([, operation]) => operation.owner === applicationId);
     return <section className={styles.apiOperations} aria-label="API operations" data-testid="api-operations">
+      {provided.length > 0 && <p className={styles.note}>Each route links a server handler to a shared contract. Clients use the same contract to prepare a request and read the response.</p>}
       {provided.length ? <ul>
         {provided.map(([id, operation]) => {
           const contractId = typeof operation.contract === "string" ? operation.contract : operation.contract.id;
@@ -30,7 +31,7 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
             <PathCode className={styles.apiSource} path={operation.source} />
           </li>;
         })}
-      </ul> : <p className={styles.note}>No shared operations yet. Enable HTTP in Runtime to serve routes. To describe an endpoint shared with clients, open Repository settings → Project → System API contracts.</p>}
+      </ul> : <p className={styles.note}>No shared operations yet. Enable HTTP in Runtime to serve routes. To describe an endpoint shared with clients, open Repository settings → System API contracts.</p>}
     </section>;
   }
   const items = Object.entries(system?.consumers ?? {}).filter(([, consumer]) => consumer.owner === applicationId)

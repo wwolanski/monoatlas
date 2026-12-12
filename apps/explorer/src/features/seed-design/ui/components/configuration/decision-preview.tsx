@@ -39,7 +39,7 @@ export function ExtensionGuide({ reference, id, preview, featureName, updateExte
       const count = project.references.filter((item) => item.extensionRecord.some((entry) => entry.id === key && entry.enabled)).length;
       const required = needs.includes(key);
       const hint = required ? count === project.references.length ? "Required · Already enabled" : "Required · Turns on with this extension"
-        : count && enabled ? "Depends on this · Turns off with it" : "This makes it available";
+        : count && enabled ? "Turns off if you disable " + definition.label : "Needs " + definition.label + " to work";
       return <button key={key} className={styles.relation} onClick={() => open(key)}>
         <Entity kind={key} /><span>{field.label}<small>{hint}</small></span><ChevronRight size={15} /></button>;
     })}
@@ -48,7 +48,7 @@ export function ExtensionGuide({ reference, id, preview, featureName, updateExte
         <Entity kind="transport" /><span>HTTP transport<small>{transport && getChoiceOptionGuide(transport.id, transport.value)}</small></span><ChevronRight size={15} /></button>}
     {!enabled && owned.length > 0 && <div className={styles.unlock}>
       <strong>Decisions this unlocks</strong>
-      {owned.map(([key, field]) => <div key={key}><Entity kind="decision" size={21} />{field.label}</div>)}
+      {owned.map(([key, field]) => <div key={key}><Entity kind={key} size={23} />{field.label}</div>)}
       {candidate && catalog.modules[definition.module].state?.subscriptionDecision &&
         <small>Choosing Zustand also lets you decide how screens subscribe to changes.</small>}
     </div>}

@@ -1,7 +1,7 @@
 import { getChoiceGuide, isArchitectureDecisionVisible } from "@monoatlas/analyzer/architecture";
 import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
-import { ChevronRight, CircleHelp, RotateCcw, Settings, SlidersHorizontal } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { ChevronRight, RotateCcw, Settings } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactElement } from "react";
 
 import { architectureRequirementIds } from "@explorer/shared/lib/architecture-requirements.js";
 import { catalog, extensions } from "@explorer/shared/ui/architecture/model/catalog-presentation.js";
@@ -10,12 +10,13 @@ import { Entity } from "@explorer/shared/ui/components/entity.js";
 import { HelpButton } from "@explorer/shared/ui/components/help-button.js";
 
 import { ConfigurationDetail } from "@explorer/features/seed-design/ui/components/configuration/configuration-detail.js";
+import { ConfigurationItem } from "@explorer/features/seed-design/ui/components/configuration/configuration-item.js";
 import layout from "@explorer/features/seed-design/ui/components/configuration/configuration-layout.module.css";
 import { ConfigurationModuleSettings } from "@explorer/features/seed-design/ui/components/configuration/configuration-modules.js";
 import type { ConfigurationProps } from "@explorer/features/seed-design/ui/components/configuration/configuration-panel.types.js";
 import { ConfigurationPolicyEffects } from "@explorer/features/seed-design/ui/components/configuration/configuration-policy-effects.js";
-import policy from "@explorer/features/seed-design/ui/components/configuration/configuration-policy-effects.module.css";
 import { ConfigurationProject } from "@explorer/features/seed-design/ui/components/configuration/configuration-project.js";
+import { ConfigurationShell } from "@explorer/features/seed-design/ui/components/configuration/configuration-shell.js";
 import { ConfigurationTests } from "@explorer/features/seed-design/ui/components/configuration/configuration-tests.js";
 import { ConfigurationUnitSwitcher } from "@explorer/features/seed-design/ui/components/configuration/configuration-unit-switcher.js";
 import { DecisionPreview, ExtensionGuide } from "@explorer/features/seed-design/ui/components/configuration/decision-preview.js";
@@ -45,7 +46,8 @@ function SettingsPanel({ props, panel, open, back, close }: {
       panel.kind === "decision" ? decision.label : (extension?.[1].label ?? module?.module.label) + " settings";
   const context = panel.kind === "group" ? "Decisions" : panel.kind === "policy" ? "Decision · " + (module?.module.label ?? decision.label) :
     panel.kind === "decision" ? [module?.module.label, scope === "feature" ? featureName : "Whole app"].join(" · ") :
-    scope === "feature" ? "Choices for " + featureName : "Application · " + (props.repositoryApplicationId ?? "Client");
+    panel.kind === "module" && extension ? "Extension settings · " + (scope === "feature" ? featureName : "Whole app") :
+      scope === "feature" ? "Choices for " + featureName : "Application · " + (props.repositoryApplicationId ?? "Client");
   const effects = policyModel?.effects.filter((effect) => effect.owner === owner && effect.origins.some((origin) => origin.decision?.id === id)) ?? [];
   const isPolicy = panel.kind === "policy";
   const integrations = project.references.flatMap((item) => {
@@ -54,8 +56,8 @@ function SettingsPanel({ props, panel, open, back, close }: {
     return linked && feature ? [feature.owner] : [];
   });
   const usage = integrations.length ? `Used by ${integrations.length} ${integrations.length === 1 ? "feature" : "features"}` : "No active integrations";
-  return <ConfigurationDetail title={title} context={context}
-    mark={<Entity kind={isPolicy ? "effect" : panel.kind === "project" ? "project" : decision ? "decision" : extension?.[0] ?? id} size={35} />}
+  return <ConfigurationDetail title={title} context={context} heading={panel.kind === "module" ? extension?.[1].label : undefined}
+    mark={<Entity kind={isPolicy ? "effect" : decision ? "decision" : extension?.[0] ?? id} size={35} />}
     onClose={close} back={back && { label: "Back to previous settings", onClick: back }}>
     {isPolicy ? <ConfigurationPolicyEffects decisionId={id} owner={owner} effects={effects} project={project}
       previousProject={previousProject} onPolicySelectionChange={onPolicySelectionChange} renderRuleReference={renderRuleReference} /> :
@@ -142,90 +144,67 @@ export function Configuration(props: ConfigurationProps): ReactElement {
     trigger.current = button;
     setStack([next]);
   };
-  useEffect(() => {
-    if (!panel) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-        pendingFocus.current = trigger.current;
-        setStack([]);
-      }
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [panel]);
   const active = new Set(reference.extensionRecord.filter(({ enabled }) => enabled).map(({ id }) => id));
-  return <div className={layout["configuration-panels"] + " " + policy.configurationPanels} data-detail-open={Boolean(panel)} data-repository-workspace="true">
-    <div className={layout["configuration-shell"]} data-testid="configuration-shell">
-      <header className={styles.header}><SlidersHorizontal size={18} /><h1>Configuration</h1>{props.repositorySaveStatus}
-        <Dialog.Root>
-          <Tooltip content="Reset configuration"><Dialog.Trigger><IconButton variant="ghost" size="1" color="gray" disabled={repositoryInvalid} aria-label="Reset configuration"><RotateCcw size={15} /></IconButton></Dialog.Trigger></Tooltip>
-          <Dialog.Content maxWidth="430px">
-            <Dialog.Title>Reset configuration?</Dialog.Title>
-            <Dialog.Description size="2">Restore the starting settings for this client, including its features and seed choices. Other workspaces stay as they are.</Dialog.Description>
-            <div className={styles.actions}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
-              <Dialog.Close><Button onClick={() => { props.reset(); close(); }}>Reset configuration</Button></Dialog.Close></div>
-          </Dialog.Content>
-        </Dialog.Root>
-      </header>
-      <div className={styles.scroller}>
-        {props.repositoryScopeControl}
-        <fieldset ref={controls} disabled={repositoryInvalid} className={styles.body}>
-          <div className={styles.quick}>
-            <button aria-label="Project" aria-expanded={panel?.kind === "project"} onClick={(event) => select({ kind: "project" }, event.currentTarget)}><Entity kind="project" size={23} />Project</button>
-            <button aria-expanded={panel?.kind === "tests"} onClick={(event) => select({ kind: "tests" }, event.currentTarget)}><Entity kind="tests" size={23} />Tests</button>
-          </div>
-          <ConfigurationUnitSwitcher kind="feature" names={props.featureNames} active={featureName} onChange={props.selectFeatureName} disabled={!props.valid} />
-          {props.selectionNotice && <p role="status">{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
-          {!props.valid && <button className={layout["configuration-error"]} onClick={() => setStack([{ kind: "project" }])}>Open project settings to fix this configuration.</button>}
-          <h2><Entity kind="extension" size={23} />Extensions
-            <HelpButton label="About extensions" heading="Extensions">An extension adds a capability. Use its gear to preview the changes, or flip the switch to apply them right away. Required extensions turn on together.</HelpButton>
-            <small>{active.size} of {extensions.length} on</small></h2>
-          {extensions.map(([id, field]) => {
-            const enabled = active.has(id);
-            const selected = panel?.kind === "module" && panel.id === field.module;
-            const affected = props.project.references;
-            const missing = architectureRequirementIds(field.requires).filter((key) =>
-              affected.some((item) => item.extensionRecord.some((entry) => entry.id === key && !entry.enabled)));
-            const dependents = extensions.filter(([, other]) => architectureRequirementIds(other.requires).includes(id))
-              .filter(([key]) => affected.some((item) => item.extensionRecord.some((entry) => entry.id === key && entry.enabled)));
-            const scope = field.scope === "repository" ? "the whole application" : id === "ports-and-adapters" ? featureName : "all features";
-            const impact = enabled && dependents.length ? " Also disables " + dependents.map(([, other]) => other.label).join(", ") + "."
-              : !enabled && missing.length ? " Also enables " + missing.map((key) => catalog.extensions[key].label).join(", ") + "." : "";
-            const action = (enabled ? "Disable " : "Enable ") + field.label + " for " + scope + "." + impact;
-            const hint = getChoiceGuide(id) ?? field.description;
-            return <div key={id} className={styles.extension} data-active={selected}>
-              <Tooltip content={hint} side="right"><button aria-expanded={selected} onClick={(event) => select(destination(id), event.currentTarget)}>
-                <Entity kind={id} />{field.label}</button></Tooltip>
-              <Tooltip content={"Configure " + field.label}><button data-setting={id} aria-expanded={selected} aria-label={"Configure " + field.label}
-                onClick={(event) => select(destination(id), event.currentTarget)}><Settings size={15} /></button></Tooltip>
-              <Tooltip content={action}>
-                <span className={styles.toggle}><Toggle label={field.label} description={action} checked={enabled} onChange={(checked) => {
-                  props.updateExtension(id, checked, id === "ports-and-adapters" ? featureName.trim() : undefined);
-                  if (!checked && panel && panel.kind !== "module" && panel.kind !== "group") close();
-                }} /></span>
-              </Tooltip>
-            </div>;
-          })}
-          <h2><Entity kind="decision" size={23} />Decisions
-            <Tooltip content="Decisions choose how each capability works. Counts show the choices currently available."><CircleHelp size={14} tabIndex={0} /></Tooltip></h2>
-          <div className={styles.categories}>{groups.map(([id, group]) => {
-            const count = reference.decisionRecord.filter((entry) => entry.active && group.modules.includes(catalog.decisions[entry.id].module) && isArchitectureDecisionVisible(reference, entry.id)).length;
-            return <button key={id} data-setting={id} className={styles.category} aria-label={group.label} aria-expanded={panel?.kind === "group" && panel.id === id}
-              onClick={(event) => select({ kind: "group", id }, event.currentTarget)}><Entity kind={id} />{group.label}<small>{count}</small><ChevronRight size={15} /></button>;
-          })}</div>
-        </fieldset>
-      </div>
-    </div>
-    {panel && stack.map((item, index) => <div key={`${target?.revision}:${index}:${JSON.stringify(item)}`} className={styles.layer} hidden={index !== stack.length - 1}>
-      <SettingsPanel panel={item} props={props} close={close} back={index > 0 ? back : undefined} open={(next) => {
-        if (document.activeElement instanceof HTMLElement) invokers.current[stack.length] = document.activeElement;
-        const ancestor = stack.findIndex((entry) => JSON.stringify(entry) === JSON.stringify(next));
-        if (ancestor === -1) setStack([...stack, next]);
-        else {
-          pendingFocus.current = invokers.current[ancestor + 1];
-          setStack(stack.slice(0, ancestor + 1));
-        }
-      }} />
-    </div>)}
-  </div>;
+  const status = <>{props.repositorySaveStatus}
+    <Dialog.Root>
+      <Tooltip content="Reset configuration"><Dialog.Trigger><IconButton variant="ghost" size="1" color="gray" disabled={repositoryInvalid} aria-label="Reset configuration"><RotateCcw size={15} /></IconButton></Dialog.Trigger></Tooltip>
+      <Dialog.Content maxWidth="430px">
+        <Dialog.Title>Reset configuration?</Dialog.Title>
+        <Dialog.Description size="2">Restore the starting settings for this client, including its features and seed choices. Other workspaces stay as they are.</Dialog.Description>
+        <div className={styles.actions}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close>
+          <Dialog.Close><Button onClick={() => { props.reset(); close(); }}>Reset configuration</Button></Dialog.Close></div>
+      </Dialog.Content>
+    </Dialog.Root>
+  </>;
+  const detail = panel && stack.map((item, index) => <div key={`${target?.revision}:${index}:${JSON.stringify(item)}`} className={styles.layer} hidden={index !== stack.length - 1}>
+    <SettingsPanel panel={item} props={props} close={close} back={index > 0 ? back : undefined} open={(next) => {
+      if (document.activeElement instanceof HTMLElement) invokers.current[stack.length] = document.activeElement;
+      const ancestor = stack.findIndex((entry) => JSON.stringify(entry) === JSON.stringify(next));
+      if (ancestor === -1) setStack([...stack, next]);
+      else {
+        pendingFocus.current = invokers.current[ancestor + 1];
+        setStack(stack.slice(0, ancestor + 1));
+      }
+    }} />
+  </div>);
+  return <ConfigurationShell status={status} scope={props.repositoryScopeControl} controls={controls} disabled={repositoryInvalid}
+    selected={panel?.kind} onSelect={(key, button) => select({ kind: key === "tests" ? "tests" : "project" }, button)}
+    onDismiss={close} detail={detail}>
+    <ConfigurationUnitSwitcher kind="feature" names={props.featureNames} active={featureName} onChange={props.selectFeatureName} disabled={!props.valid} />
+    {props.selectionNotice && <p role="status">{props.selectionNotice} <button type="button" onClick={props.clearSelectionNotice}>Dismiss</button></p>}
+    {!props.valid && <button className={layout["configuration-error"]} onClick={() => setStack([{ kind: "project" }])}>Open project settings to fix this configuration.</button>}
+    <h2><Entity kind="extension" size={23} />Extensions
+      <HelpButton label="About extensions" heading="Extensions">An extension adds a capability. Use its gear to preview the changes, or flip the switch to apply them right away. Required extensions turn on together.</HelpButton>
+      <small>{active.size} of {extensions.length} on</small></h2>
+    {extensions.map(([id, field]) => {
+      const enabled = active.has(id);
+      const selected = panel?.kind === "module" && panel.id === field.module;
+      const affected = props.project.references;
+      const missing = architectureRequirementIds(field.requires).filter((key) =>
+        affected.some((item) => item.extensionRecord.some((entry) => entry.id === key && !entry.enabled)));
+      const dependents = extensions.filter(([, other]) => architectureRequirementIds(other.requires).includes(id))
+        .filter(([key]) => affected.some((item) => item.extensionRecord.some((entry) => entry.id === key && entry.enabled)));
+      const scope = field.scope === "repository" ? "the whole application" : id === "ports-and-adapters" ? featureName : "all features";
+      const impact = enabled && dependents.length ? " Also disables " + dependents.map(([, other]) => other.label).join(", ") + "."
+        : !enabled && missing.length ? " Also enables " + missing.map((key) => catalog.extensions[key].label).join(", ") + "." : "";
+      const action = (enabled ? "Disable " : "Enable ") + field.label + " for " + scope + "." + impact;
+      const hint = getChoiceGuide(id) ?? field.description;
+      return <ConfigurationItem key={id} id={id} label={field.label} hint={hint} open={selected}
+        onConfigure={(button) => select(destination(id), button)}>
+        <Tooltip content={action}>
+          <span className={styles.toggle}><Toggle label={field.label} description={action} checked={enabled} onChange={(checked) => {
+            props.updateExtension(id, checked, id === "ports-and-adapters" ? featureName.trim() : undefined);
+            if (!checked && (panel?.kind === "decision" || panel?.kind === "policy")) close();
+          }} /></span>
+        </Tooltip>
+      </ConfigurationItem>;
+    })}
+    <h2><Entity kind="decision" size={23} />Decisions
+      <HelpButton label="About decisions" heading="Decisions">Choose how a capability works. Each number counts the decisions currently available in that group. Enabling an extension can unlock more choices.</HelpButton></h2>
+    <div className={styles.categories}>{groups.map(([id, group]) => {
+      const count = reference.decisionRecord.filter((entry) => entry.active && group.modules.includes(catalog.decisions[entry.id].module) && isArchitectureDecisionVisible(reference, entry.id)).length;
+      return <button key={id} data-setting={id} className={styles.category} aria-label={group.label} aria-expanded={panel?.kind === "group" && panel.id === id}
+        onClick={(event) => select({ kind: "group", id }, event.currentTarget)}><Entity kind={id} />{group.label}<small>{count}</small><ChevronRight size={15} /></button>;
+    })}</div>
+  </ConfigurationShell>;
 }

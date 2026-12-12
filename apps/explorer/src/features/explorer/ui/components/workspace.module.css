@@ -9,15 +9,14 @@
   --panel-head: 62px;
   display: grid; min-height: 0;
   grid-template-columns: calc(var(--configuration-width) + var(--details)) minmax(0,1fr) var(--right);
-  transition: grid-template-columns .24s cubic-bezier(.22,.75,.22,1);
 }
 .grid:has([data-detail-open=true]) { --details: var(--settings-width); }
 .grid[data-inspector=false] { --right: 0px; }
 .grid > * { min-height: 0; min-width: 0; }
 .configuration { overflow: hidden; border-right: 1px solid var(--border); background: var(--sidebar); }
-.inspector { overflow: auto; border-left: 1px solid var(--border); }
+.inspector { overflow: hidden; border-left: 1px solid var(--border); }
 .tree { display: flex; flex-direction: column; container: workspace / inline-size; }
-.scroll { min-height: 0; flex: 1; overflow: auto; }
+.scroll { min-height: 0; flex: 1; overflow: auto; scrollbar-gutter: stable; }
 .toolbar { padding: 0 20px; min-height: var(--panel-head); display: flex; align-items: center; container: structure-heading / inline-size; }
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 41px; padding: 8px 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .footer > span, .tools { display: flex; align-items: center; gap: 8px; }
@@ -29,7 +28,6 @@
 @media (max-width: 1510px) { .tools { gap: 2px; padding-left: 5px; } }
 @media (max-height: 820px) { .grid { --panel-head: 54px; } }
 @container workspace (max-width: 490px) { .footer { padding-inline: 12px; font-size: 11px; } .footer > span:first-child { display: none; } .toolbar { padding-inline: 12px; } }
-@media (prefers-reduced-motion: reduce) { .grid { transition: none; } }
 @media (max-width: 1365px) {
   .grid { --configuration-width: 294px; --settings-width: 324px; --right: 336px; }
   .learn button.search { width: 146px; }

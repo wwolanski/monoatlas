@@ -4,17 +4,12 @@ import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNod
 
 import styles from "@explorer/shared/ui/components/fields.module.css";
 
-interface PanelHeadingProps { icon?: ReactNode; eyebrow?: string; title: string; children?: ReactNode; className?: string; }
 interface SearchFieldProps { type?: "search" | "text"; label: string; placeholder: string; value: string; onChange: (value: string) => void; }
 interface FieldSelectOption<Value extends string> { value: Value; label: string; }
 interface FieldSelectProps<Value extends string> { label: string; value: Value; onValueChange: (value: Value) => void; options: readonly FieldSelectOption<Value>[]; }
 interface CopyButtonProps { value: string; label?: string; hint?: string; }
 interface StatusBadgeProps<Tone extends string = string> { children: ReactNode; tone?: Tone; }
 interface EmptyStateProps { title: string; children?: ReactNode; }
-
-export function PanelHeading({ icon, eyebrow, title, children, className = "" }: PanelHeadingProps): ReactElement {
-  return <div className={`${styles.panelHeading} ${className}`.trim()}>{eyebrow && <span className={styles.sectionLabel}>{eyebrow}</span>}<div className={styles.panelTitleRow}><h2>{icon}{title}</h2>{children}</div></div>;
-}
 
 export function PathCode({ path, className }: { path: string; className?: string }): ReactElement {
   return <code className={className}>{path.split(/(?<=\/)/).map((part, index) => <Fragment key={index}>

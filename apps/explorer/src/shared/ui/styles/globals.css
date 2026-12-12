@@ -69,10 +69,14 @@ code, pre { font-family: var(--font-mono); }
   color: var(--text);
 }
 
+/* Keep the trigger under the pointer when a disclosure changes the dialog height. */
+.radix-themes .rt-DialogScrollPadding:has(> [data-expandable]) { margin-block: clamp(0px, 50dvh - 360px, 12dvh) auto; }
+.radix-themes :is(.rt-DialogContent, .rt-AlertDialogContent) { scrollbar-gutter: stable; }
+:where(summary, input:not(.rt-reset), select, textarea:not(.rt-reset)):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .radix-themes .rt-TooltipContent { max-width: 30ch; padding: 7px 10px; font: var(--type-helper); border-radius: 6px; }
 
 
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #dcdce5 transparent; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #c9cbd6 transparent; }
 .badge, .count { display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 500; letter-spacing: 0; border-radius: 6px; padding: 2px 7px; color: var(--muted); background: #f3f3f6; }
 .small-screen { display: none; }
 @media (width < 1024px) {
@@ -166,6 +170,7 @@ code, kbd { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
 .library-results header h2 { display: flex; align-items: center; gap: 9px; font-size: 16px; }
 .library-results .search-box { width: clamp(214px, 17vw, 360px); height: 34px; }
 .library-results > p, .rule-inspector > p { margin: 20px; color: var(--muted); }
+.library-rows, .rule-inspection, .library .categories > div { scrollbar-gutter: stable; }
 .library-rows { padding: 10px 12px 24px; overflow-y: auto; }
 .library-rows .row { padding: 14px 12px; font-weight: 500; border-radius: 8px; line-height: 1.48; border: 0; font-size: 13.5px; }
 .library-rows .row:not(:hover, [aria-pressed=true]) { box-shadow: 0 1px var(--line); }

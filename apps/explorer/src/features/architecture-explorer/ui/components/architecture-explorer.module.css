@@ -174,7 +174,7 @@
 .project-entry-inspector .node-identity { padding-bottom: 14px; }
 .projection-error { margin: 0 24px 12px; padding: 10px 12px; border: 1px solid #efd6ad; border-radius: 7px; background: #fffaf1; color: #805e2b; font-size: 11px; line-height: 1.55; }
 
-.node-inspector-tabs > [hidden] { display: none; }
+.node-inspector-tabs [role="tabpanel"][hidden] { display: none; }
 .tree-guide-dialog { background: white; }
 .policy-effect-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .policy-effect-actions button, .projection-notice button { border: 1px solid var(--gray-a6); background: var(--gray-a2); color: var(--accent-11); border-radius: 4px; padding: 4px 7px; cursor: pointer; font-size: 11px; }
@@ -433,7 +433,7 @@
 @container explorer (max-width: 598px) {
   .explorer-actions { gap: 7px; display: grid; grid-template-columns: minmax(0,1fr) max-content; }
   .tree-view-switch { display: flex; }
-  .tree-view-switch button { flex: 1; padding-inline: 4px; }
+  .tree-view-switch button { flex: 1 1 auto; padding-inline: 4px; }
   .imports { padding-inline: 7px; }
   .explorer-actions .tree-tools { grid-column: 2; grid-row: 2; justify-self: end; }
   .explorer-actions > :last-child { grid-column: 1; grid-row: 2; margin-left: 0; width: 100%; max-width: none; }
@@ -451,10 +451,11 @@
 .file-row .template-marker { font-size: 10px; color: #717687; border: 0; background: #f2f3f7; border-radius: 4px; padding: 2px 6px; }
 .file-row .base-marker { background: #e9f7f2; color: #267156; }
 .file-row .file-responsibility { color: #777989; }
-@container explorer (max-width: 350px) {
+@container explorer (max-width: 370px) {
+  .explorer-controls { padding-inline: 8px; }
   .imports { padding-inline: 5px; }
   .imports svg { display: none; }
-  .tree-view-switch button { font-size: 11px; }
+  .tree-view-switch button { font-size: 11px; padding-inline: 2px; }
   .file-row .template-marker:not(.example-marker) { display: none; }
 }
 .node-inspector-tabs [role=tabpanel] > .node-tab-content { padding-inline: 0; }

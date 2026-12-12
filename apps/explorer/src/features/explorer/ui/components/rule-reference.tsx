@@ -72,7 +72,7 @@ function RuleReader({ code }: { code: string }): ReactElement {
   const here = inspection.ruleApplications.filter((entry) => entry.ruleId === code && entry.applicability === "applicable");
   const locations = project.entries.filter((node) => links?.has(node.path) || node.rules.includes(code) ||
     applications.some(({ target }) => target.paths.includes(node.path)));
-  return <Dialog.Content maxWidth="578px" className={styles.reader}>
+  return <Dialog.Content maxWidth="578px" className={styles.reader} data-expandable="">
     <header><Entity kind="rule" size={34} /><RuleBadge code={code} />{byCode.get(code)?.group}
       <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close"><X size={17} /></IconButton></Dialog.Close></header>
     <Dialog.Title mt="4" size="5">{rule.summary}</Dialog.Title>
@@ -117,7 +117,7 @@ export function RuleReference({ code, presentation }: { code: string; presentati
   if (!rule) return <RuleBadge code={code} />;
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger>
-      <button type="button" className={styles.reference} data-muted={presentation?.muted} aria-label={`Read ${code}: ${rule.summary}`}>
+      <button type="button" className={styles.reference} data-rule-reference="" data-muted={presentation?.muted} aria-label={`Read ${code}: ${rule.summary}`}>
         <RuleBadge code={code} />{presentation?.layout !== "compact" && <span>{rule.summary}</span>}
       </button>
     </Dialog.Trigger>
