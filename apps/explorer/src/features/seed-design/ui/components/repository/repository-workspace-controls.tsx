@@ -37,7 +37,7 @@ interface RepositoryWorkspaceControlsProps {
 const downloadJson = (source: string): string => `data:application/json;charset=utf-8,${encodeURIComponent(`${source}\n`)}`;
 
 const dialogs = {
-  add: { title: "Add application or package", description: "Select a workspace type and enter its ID.", width: "490px" },
+  add: { title: "Add application or package", description: "What do you want to build? Keep the suggested names or enter your own.", width: "664px" },
   browse: { title: "Browse repository", description: "Select an application, package or directory to configure or inspect.", width: "800px" },
   configuration: { title: "Repository configuration", description: "Edit the complete design used by the configuration panels and seed export.", width: "800px" },
   example: { title: "Replace this design?", description: "The POS/WMS example will replace the repository design saved in this project. To keep both designs, load the example in a new project.", width: "450px" },
@@ -167,7 +167,7 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     {children({ scopeControl, saveStatus, repositoryActions, onLoadSystem: () => setDialog("example") })}
     <Dialog.Content className={`${styles.dialog} ${dialog === "configuration" ? styles.configurationDialog : ""}`} maxWidth={activeDialog.width} onCloseAutoFocus={restoreDialogFocus}>
       <div className={styles.dialogHeading}><Dialog.Title>{activeDialog.title}</Dialog.Title><Dialog.Close><IconButton variant="ghost" color="gray" aria-label={`Close ${activeDialog.title}`}><Cross2Icon /></IconButton></Dialog.Close></div>
-      <Dialog.Description className={dialog === "add" ? styles.srOnly : styles.description}>{activeDialog.description}</Dialog.Description>
+      <Dialog.Description className={styles.description}>{activeDialog.description}</Dialog.Description>
       {dialog === "example" && <div className={styles.dialogFooter}><Dialog.Close><Button variant="soft" color="gray">Cancel</Button></Dialog.Close><Button color="red" onClick={loadFullSystemExample}>Replace design</Button></div>}
       {dialog === "add" && <NewOwnerForm config={config} onCreate={(next, path) => {
         const problem = onEdit(() => next, path);

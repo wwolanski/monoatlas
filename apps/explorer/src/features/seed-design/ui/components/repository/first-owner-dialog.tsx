@@ -15,12 +15,12 @@ export function FirstOwnerDialog({ open, onOpenChange, onCreate }: {
 }): ReactElement {
   const [config] = useState(createEmptyRepositoryConfig);
   return <Dialog.Root open={open} onOpenChange={onOpenChange}>
-    <Dialog.Content className={styles.dialog} maxWidth="490px">
+    <Dialog.Content className={styles.dialog} maxWidth="664px">
       <div className={styles.dialogHeading}>
         <Dialog.Title>Choose your first workspace</Dialog.Title>
         <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close first workspace dialog"><Cross2Icon /></IconButton></Dialog.Close>
       </div>
-      <Dialog.Description className={styles.description}>Start with an application or a package. You can add more workspaces as the repository takes shape.</Dialog.Description>
+      <Dialog.Description className={styles.description}>Start with one part of your project. Keep the suggested names or enter your own.</Dialog.Description>
       <NewOwnerForm config={config} onCreate={(next, path) => { onCreate(next, path); onOpenChange(false); }} />
     </Dialog.Content>
   </Dialog.Root>;

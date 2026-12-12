@@ -44,9 +44,9 @@ test("edit the starter, create a client and add server and package workspaces", 
     await page.getByRole("button", { name: /Add application or package/ }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("radio", { name: kind }).check();
-    await dialog.getByLabel("New owner ID").fill(name);
+    await dialog.getByRole("textbox", { name: /^(Application|Package) name$/ }).fill(name);
     if (unit) await dialog.getByRole("textbox", { name: /First/ }).fill(unit);
-    await dialog.getByRole("button", { name: "Add", exact: true }).click();
+    await dialog.getByRole("button", { name: /^Add (client|server|package)$/ }).click();
     await expect(page.getByLabel("Active owner")).toHaveValue((unit ? "apps/" : "packages/") + name);
   }
   await page.getByRole("button", { name: "Current project: Store" }).click();
@@ -180,4 +180,26 @@ test("explains the HTTP prerequisite before saving client transport and retains 
   await page.reload();
   await project.click();
   await expect(mode).toHaveValue("cors");
+});
+
+test("suggest independent workspace names and create a server without typing", async ({ page }) => {
+  await page.goto("/structure");
+  await page.getByRole("button", { name: "Add application or package" }).click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByLabel("Application name");
+  await name.fill("client");
+  await expect(dialog.getByRole("alert")).toContainText("taken");
+  await expect(dialog.getByRole("button", { name: "Add client" })).toBeDisabled();
+  await dialog.getByRole("radio", { name: "Package" }).check();
+  await dialog.getByLabel("What will it share?").selectOption("contracts");
+  await expect(dialog).toContainText("request and response schemas");
+  await dialog.getByRole("radio", { name: "React client" }).check();
+  await expect(name).toHaveValue("client");
+  await dialog.getByRole("radio", { name: "Node server" }).check();
+  await expect(dialog).toContainText("apps/api/src/modules/orders/");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  await expect(page.getByLabel("Active owner")).toHaveValue("apps/api");
+  await page.getByRole("button", { name: "Add application or package" }).click();
+  await dialog.getByRole("radio", { name: "Node server" }).check();
+  await expect(name).toHaveValue("api-2");
 });

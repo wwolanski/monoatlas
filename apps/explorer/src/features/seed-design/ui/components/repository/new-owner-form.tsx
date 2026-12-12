@@ -1,10 +1,12 @@
 import { Button, Dialog, TextField } from "@radix-ui/themes";
-import { Check, Folder } from "lucide-react";
+import { Check, FolderTree, Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactElement } from "react";
 
 import { workspaceKindLabels } from "@explorer/shared/ui/architecture/model/workspace-owners.js";
-import { packageResponsibilities, workspacePresentation } from "@explorer/shared/ui/architecture/model/workspace-presentation.js";
+import { packageResponsibilities } from "@explorer/shared/ui/architecture/model/workspace-presentation.js";
+import { Entity } from "@explorer/shared/ui/components/entity.js";
 
+import { featureNameError } from "@explorer/features/seed-design/domain/feature-name.js";
 import { addRepositoryApplication, addRepositoryPackage, repositoryPackageKinds, updateRepositoryUnits } from "@explorer/features/seed-design/domain/repository-draft.js";
 import styles from "@explorer/features/seed-design/ui/components/repository/repository-workspace-controls.module.css";
 
@@ -13,47 +15,101 @@ import type { PackageContract, RepositoryModelConfig } from "@monoatlas/analyzer
 const kinds = ["react-client", "node-server", "package"] as const;
 type NewOwnerKind = typeof kinds[number];
 
+const purpose = {
+  "react-client": "Build screens people use in a browser, like a shop or dashboard.",
+  "node-server": "Handle requests or run background work, like sending receipts.",
+  package: "Share code across apps, like price calculations or API types.",
+};
+const suggestions = { "react-client": "storefront", "node-server": "api", package: "core" };
+
+function workspaceIdError(config: RepositoryModelConfig, kind: NewOwnerKind, name: string): string | null {
+  if (!name) return "Enter a short name for this folder.";
+  if (!/^[a-z][a-z0-9-]*$/.test(name)) return "Start with a lowercase letter. Use lowercase letters, digits and hyphens.";
+  if (["constructor", "prototype", "repository"].includes(name)) return "This name is reserved. Choose another name.";
+  const root = (kind === "package" ? "packages/" : "apps/") + name;
+  return Object.hasOwn(config.workspaces, name) || Object.hasOwn(kind === "package" ? config.packages : config.applications, name) ||
+    Object.values(config.workspaces).some((entry) => entry.root.toLowerCase() === root)
+    ? "This name is taken. Choose another name to keep the folders separate." : null;
+}
+
+function suggest(config: RepositoryModelConfig, kind: NewOwnerKind): string {
+  const name = suggestions[kind];
+  let candidate = name;
+  for (let index = 2; workspaceIdError(config, kind, candidate); index++) candidate = name + "-" + index;
+  return candidate;
+}
+
 export function NewOwnerForm({ config, onCreate }: {
   config: RepositoryModelConfig;
   onCreate: (next: RepositoryModelConfig, path: string) => void;
 }): ReactElement {
   const [kind, setKind] = useState<NewOwnerKind>("react-client");
-  const [id, setId] = useState("");
-  const [unit, setUnit] = useState("");
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(kinds.map((key) => [key, { id: suggest(config, key), unit: "orders" }])));
   const [blueprint, setBlueprint] = useState<PackageContract["kind"]>("pure");
   const [error, setError] = useState<string | null>(null);
-  const root = (kind === "package" ? "packages/" : "apps/") + id.trim();
+  const draft = drafts[kind];
+  const change = (patch: Partial<typeof draft>) => {
+    setDrafts({ ...drafts, [kind]: { ...draft, ...patch } });
+    setError(null);
+  };
+  const client = kind === "react-client";
+  const pkg = kind === "package";
+  const name = draft.id.trim();
+  const unit = draft.unit.trim();
+  const root = (pkg ? "packages/" : "apps/") + name;
+  const nameError = workspaceIdError(config, kind, name);
+  const unitError = pkg || (!client && !unit) ? null : client && !unit ? "Give the first feature a name, such as orders."
+    : featureNameError(unit, []) ?? (!/^[a-z][a-z0-9-]*$/.test(unit) ? "Use lowercase letters, numbers and hyphens, like order-history." : null);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    const name = id.trim();
+    if (nameError || unitError) return;
     try {
-      let next = kind === "package" ? addRepositoryPackage(config, name, blueprint) : addRepositoryApplication(config, name, kind);
-      if (kind !== "package" && unit.trim()) next = updateRepositoryUnits(next, name, [unit.trim()]);
+      let next = pkg ? addRepositoryPackage(config, name, blueprint) : addRepositoryApplication(config, name, kind);
+      if (!pkg && unit) next = updateRepositoryUnits(next, name, [unit]);
       onCreate(next, root);
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
   };
-  return <form className={styles.form} onSubmit={submit}>
+  return <form className={styles.form} onSubmit={submit} noValidate>
     <fieldset className={styles.kindList}><legend className={styles.srOnly}>Workspace type</legend>
-      {kinds.map((entry) => {
-        const { icon: Icon, description } = workspacePresentation[entry];
-        return <label key={entry} className={styles.kindOption} data-kind={entry}>
-          <input type="radio" name="owner-kind" aria-label={workspaceKindLabels[entry]} value={entry} checked={kind === entry} onChange={() => { setKind(entry); setError(null); }} />
-          <span className={styles.kindIcon}><Icon size={20} aria-hidden="true" /></span>
-          <span><strong>{workspaceKindLabels[entry]}</strong><small>{description}</small></span>
-          <span className={styles.indicator} aria-hidden="true">{kind === entry && <Check size={12} />}</span>
-        </label>;
-      })}
+      {kinds.map((entry) => <label key={entry} className={styles.kindOption} data-kind={entry}>
+        <input type="radio" name="owner-kind" aria-label={workspaceKindLabels[entry]} aria-describedby={"purpose-" + entry} value={entry}
+          checked={kind === entry} onChange={() => { setKind(entry); setError(null); }} />
+        <Entity kind={entry} size={34} />
+        <strong>{workspaceKindLabels[entry]}</strong>
+        <small id={"purpose-" + entry}>{purpose[entry]}</small>
+        <span className={styles.indicator} aria-hidden="true">{kind === entry && <Check size={12} />}</span>
+      </label>)}
     </fieldset>
-    {kind === "package" && <label className={styles.field}>Package responsibility
-      <select aria-label="Package responsibility" className={styles.nativeSelect} value={blueprint} onChange={(event) => setBlueprint(event.target.value as PackageContract["kind"])}>
-        {repositoryPackageKinds().map((entry) => <option key={entry} value={entry}>{packageResponsibilities[entry].label}</option>)}
-      </select><small>{packageResponsibilities[blueprint].description}</small>
-    </label>}
     <div className={styles.newOwnerFields}>
-      <label className={styles.field}>Workspace ID<TextField.Root required pattern="[a-z][a-z0-9\-]*" aria-label="New owner ID" placeholder={kind === "package" ? "core" : kind === "node-server" ? "api" : "storefront"} value={id} onChange={(event) => setId(event.target.value)} /></label>
-      {kind !== "package" && <label className={styles.field}>{kind === "react-client" ? "First feature" : "First module (optional)"}<TextField.Root required={kind === "react-client"} pattern="[a-z][a-z0-9\-]*" placeholder="orders" value={unit} onChange={(event) => setUnit(event.target.value)} /></label>}
+      <div className={styles.field}>
+        <label htmlFor="new-workspace">{pkg ? "Package" : "Application"} name</label>
+        <TextField.Root id="new-workspace" required aria-describedby="workspace-name-help" aria-invalid={Boolean(nameError)}
+          value={draft.id} onFocus={(event) => event.target.select()} onChange={(event) => change({ id: event.target.value })} />
+        <small id="workspace-name-help" role={nameError ? "alert" : undefined}>{nameError ?? "Used for the folder and workspace ID. Choose a short name like " + (pkg ? "shared-math." : client ? "customer-portal." : "orders-api.")}</small>
+      </div>
+      {pkg ? <div className={styles.field}><label htmlFor="new-package-kind">What will it share?</label>
+        <select id="new-package-kind" aria-describedby="package-purpose" className={styles.nativeSelect} value={blueprint}
+          onChange={(event) => { setBlueprint(event.target.value as PackageContract["kind"]); setError(null); }}>
+          {repositoryPackageKinds().map((entry) => <option key={entry} value={entry}>{packageResponsibilities[entry].label}</option>)}
+        </select><small id="package-purpose">{packageResponsibilities[blueprint].description}</small>
+      </div> : <div className={styles.field}>
+        <label htmlFor="new-unit">{client ? "First feature" : "First module (optional)"}</label>
+        <TextField.Root id="new-unit" required={client} aria-invalid={Boolean(unitError)} aria-describedby="new-unit-help" value={draft.unit}
+          onFocus={(event) => event.target.select()} onChange={(event) => change({ unit: event.target.value })} />
+        <small id="new-unit-help" role={unitError ? "alert" : undefined}>{unitError ?? (client
+          ? "One task people can do, like browsing orders. Each feature gets its own folder."
+          : "One area the server handles, like orders. Clear this field to add modules later.")}</small>
+      </div>}
     </div>
+    {!nameError && !unitError && <div className={styles.rootPreview} role="status"><FolderTree size={19} />
+      <div><strong>In your project</strong><code>{root}/{!pkg && unit ? "src/" + (client ? "features/" : "modules/") + unit + "/" : ""}</code>
+        <small>{pkg ? "Other workspaces can import @example/" + name + ". Review its public files in the Project tab."
+          : client ? "Open the new client to choose its features and extensions." : "Open Runtime to add HTTP, scheduled jobs or workers."}</small></div>
+    </div>}
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <div className={styles.dialogFooter}><span className={styles.rootPreview}><Folder size={14} /><code>{root || "/"}</code></span><Dialog.Close><Button type="button" size="2" variant="soft" color="gray">Cancel</Button></Dialog.Close><Button size="2" type="submit" disabled={!id.trim() || kind === "react-client" && !unit.trim()}>Add</Button></div>
+    <div className={styles.dialogFooter}><span>Only your browser project changes.</span>
+      <Dialog.Close><Button type="button" size="2" variant="soft" color="gray">Cancel</Button></Dialog.Close>
+      <Button size="2" type="submit" disabled={Boolean(nameError || unitError)}><Plus size={15} />Add {pkg ? "package" : client ? "client" : "server"}</Button>
+    </div>
   </form>;
 }
