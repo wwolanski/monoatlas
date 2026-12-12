@@ -6,6 +6,7 @@ const RULES = Object.freeze({
   productionTooling: "BOUNDARY-046",
   contractTypeLeak: "API-007",
   publishedTypesDependency: "DEPS-016",
+  publicExportContract: "API-015",
 });
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -21,6 +22,7 @@ export function packageContractRuleIds(pkg) {
   const entries = object(contract) ? Object.values(contract.entries ?? {}) : [];
   const runtimeEntries = entries.filter((entry) => entry?.kind === "runtime");
   return [
+    ...(entries.length ? [RULES.publicExportContract] : []),
     ...(runtimeEntries.some((entry) => entry?.capabilities?.includes("browser")) ? [RULES.browserNode] : []),
     ...(runtimeEntries.length ? ["BOUNDARY-010", RULES.productionTooling] : []),
     ...(contract?.kind === "contracts" && entries.some((entry) => ["types", "runtime"].includes(entry?.kind)) ? [RULES.contractTypeLeak] : []),
@@ -50,6 +52,48 @@ function sourceFor(entry) {
 
 function contractOf(node) {
   return node?.packageContract ?? node?.contract ?? null;
+}
+
+function packageKeyForEdge(edge, packageName) {
+  if (edge.packageName && edge.packageName !== packageName || typeof edge.specifier !== "string") return null;
+  if (edge.specifier === packageName) return ".";
+  return edge.specifier.startsWith(`${packageName}/`) ? `.${edge.specifier.slice(packageName.length)}` : null;
+}
+
+function evaluatePublicExportCatalog(graph, nodes) {
+  const findings = [];
+  const facts = graph.packageContractFacts?.publicExports ?? [];
+  for (const node of nodes.values()) {
+    if (node.owner?.kind !== "package" || node.managed !== true || (node.packagePolicy ?? node.policy)?.enabled === false) continue;
+    const contract = contractOf(node);
+    if (!object(contract?.entries) || Object.keys(contract.entries).length === 0 || !object(node.manifest)) continue;
+    const packageName = node.manifest.name;
+    const imports = graph.edges.filter((edge) => object(edge) && edge.fromWorkspaceId !== node.id && text(packageName))
+      .map((edge) => ({ edge, key: packageKeyForEdge(edge, packageName) }))
+      .filter(({ key }) => key !== null)
+      .sort((left, right) => left.edge.path.localeCompare(right.edge.path) || (left.edge.line ?? 0) - (right.edge.line ?? 0));
+    const publicKeys = new Map();
+    for (const item of facts.filter((fact) => fact.workspaceId === node.id && text(fact.key))) {
+      if (!publicKeys.has(item.key)) publicKeys.set(item.key, item);
+    }
+    for (const { edge, key } of imports) {
+      if (publicKeys.has(key) && edge.testOnly !== true && !publicKeys.get(key).firstProductionImport) {
+        publicKeys.set(key, { ...publicKeys.get(key), firstProductionImport: edge });
+      }
+    }
+
+    for (const [exportKey, publicExport] of publicKeys) {
+      if (Object.hasOwn(contract.entries, exportKey)) continue;
+      const firstImport = publicExport.firstProductionImport;
+      const importEvidence = firstImport && firstImport.testOnly !== true ? [{ path: firstImport.path, line: firstImport.line,
+        specifier: firstImport.specifier, target: firstImport.target }] : [];
+      const consumerText = importEvidence.length ? ` First production import: ${firstImport.path}${firstImport.line ? `:${firstImport.line}` : ""}.` : "";
+      findings.push({ ...finding(RULES.publicExportContract, { path: node.manifestPath },
+        `Package "${packageName ?? node.id}" publishes "${exportKey}" without a matching package contract entry.${consumerText}`,
+        importEvidence), packageName: packageName ?? node.id, exportKey });
+    }
+  }
+  return findings;
 }
 
 function entryForTarget(node, edge, graph) {
@@ -158,6 +202,7 @@ export function evaluatePackageContractGraph(graph) {
   const factByOwnerEntry = new Map(facts.map((fact) => [`${fact.workspaceId}\0${fact.key}\0${fact.host}`, fact]));
   const traversal = { graph, nodes, edgesByHost: runtimeEdgesByHost(graph.edges),
     testOnlyPaths: new Set(graph.packageContractFacts?.testOnlyPaths ?? []) };
+  findings.push(...evaluatePublicExportCatalog(graph, nodes));
 
   const browserRoots = graph.packageContractFacts?.browserRoots ?? [];
   const seenBrowserRoots = new Set();

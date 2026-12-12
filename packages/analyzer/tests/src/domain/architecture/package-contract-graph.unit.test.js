@@ -26,9 +26,73 @@ const edge = (overrides = {}) => ({ path: "packages/browser/src/index.js", host:
 
 describe("package contract graph evaluation", () => {
   it("activates only rules declared by a package contract", () => {
-    expect(packageContractRuleIds(packages[0])).toEqual(["BOUNDARY-045", "BOUNDARY-010", "BOUNDARY-046"]);
+    expect(packageContractRuleIds(packages[0])).toEqual(["API-015", "BOUNDARY-045", "BOUNDARY-010", "BOUNDARY-046"]);
     expect(packageContractRuleIds({ capabilities: ["browser"] })).toEqual([]);
     expect(packageContractRuleIds({ ...packages[0], packagePolicy: { enabled: false } })).toEqual([]);
+  });
+
+  it("reports public manifest subpaths missing from the owning package contract once at the manifest", () => {
+    const cataloged = { ...packages[1], manifestPath: "packages/node-only/package.json",
+      manifest: { name: "@shop/node-only", exports: {
+        ".": "./dist/index.js",
+        "./public": { import: "./dist/public.js", require: "./dist/public.cjs" },
+        "./private": null,
+      } },
+      packageContract: { kind: "node", distribution: "source", entries: {
+        ".": { source: "src/index.js", capabilities: ["node"], kind: "runtime" },
+      } } };
+    const importer = edge({ fromWorkspaceId: "client", toWorkspaceId: cataloged.id, packageName: "@shop/node-only",
+      specifier: "@shop/node-only/public", path: "apps/client/src/first.js", line: 5 });
+    const secondImport = { ...importer, path: "apps/client/src/second.js", line: 2 };
+    const result = evaluatePackageContractGraph({ nodes: [cataloged], edges: [secondImport, importer], packageContractFacts: {
+      publicExports: [{ workspaceId: cataloged.id, key: ".", manifestKey: "." },
+        { workspaceId: cataloged.id, key: "./public", manifestKey: "./public" }],
+    } });
+    expect(result.findings).toEqual([expect.objectContaining({
+      ruleId: "API-015",
+      path: "packages/node-only/package.json",
+      details: expect.stringContaining('publishes "./public" without a matching package contract entry'),
+      chain: [expect.objectContaining({ path: "apps/client/src/first.js", line: 5 })],
+    })]);
+    expect(result.unknown.filter(({ rule }) => rule === "API-015")).toEqual([]);
+  });
+
+  it("checks expanded wildcard keys against the contract and ignores explicitly closed keys", () => {
+    const cataloged = { ...packages[1], manifestPath: "packages/node-only/package.json",
+      manifest: { name: "@shop/node-only", exports: { "./icons/*": "./dist/icons/*.js", "./closed": null,
+        "./conditional": { custom: 42 } } },
+      packageContract: { kind: "node", distribution: "source", entries: {
+        "./icons/add": { source: "src/icons/add.js", capabilities: ["node"], kind: "runtime" },
+      } } };
+    const missingWildcardImport = edge({ fromWorkspaceId: "client", toWorkspaceId: cataloged.id, packageName: "@shop/node-only",
+      specifier: "@shop/node-only/icons/remove", path: "apps/client/src/icons.js" });
+    const catalogedWildcardImport = { ...missingWildcardImport, specifier: "@shop/node-only/icons/add", path: "apps/client/src/add-icon.js" };
+    const closedImport = { ...missingWildcardImport, specifier: "@shop/node-only/closed" };
+    const result = evaluatePackageContractGraph({ nodes: [cataloged], edges: [catalogedWildcardImport, missingWildcardImport, closedImport], packageContractFacts: {
+      publicExports: [{ workspaceId: cataloged.id, key: "./icons/add", manifestKey: "./icons/*" },
+        { workspaceId: cataloged.id, key: "./icons/remove", manifestKey: "./icons/*" }],
+      unknown: [{ rule: "API-015", workspaceId: cataloged.id, exportKey: "./icons/*",
+        reason: "No observed package file matches this wildcard target; generated or ignored artifacts may be omitted." }],
+    } });
+    expect(result.findings.map(({ ruleId, details }) => [ruleId, details])).toEqual([
+      ["API-015", expect.stringContaining('publishes "./icons/remove" without a matching package contract entry')],
+    ]);
+    expect(result.unknown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "API-015", workspaceId: cataloged.id, exportKey: "./icons/*" }),
+    ]));
+    expect(result.findings).not.toContainEqual(expect.objectContaining({ details: expect.stringContaining('"./closed"') }));
+  });
+
+  it("does not activate export coverage outside a managed package with an enabled policy and explicit catalog", () => {
+    const packageWithPublicExport = { ...packages[1], manifestPath: "packages/node-only/package.json",
+      manifest: { name: "@shop/node-only", exports: { "./public": "./dist/public.js" } },
+      packageContract: { kind: "node", distribution: "source", entries: { ".": { source: "src/index.js", capabilities: ["node"], kind: "runtime" } } } };
+    const disabled = { ...packageWithPublicExport, packagePolicy: { enabled: false } };
+    const unmanaged = { ...packageWithPublicExport, managed: false };
+    const noCatalog = { ...packageWithPublicExport, packageContract: undefined };
+    for (const node of [disabled, unmanaged, noCatalog]) {
+      expect(evaluatePackageContractGraph({ nodes: [node], edges: [], packageContractFacts: {} }).findings).toEqual([]);
+    }
   });
 
   it("follows host-specific browser value edges through the selected entry to Node-only packages and builtins", () => {

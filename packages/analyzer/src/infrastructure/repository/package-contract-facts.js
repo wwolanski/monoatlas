@@ -2,12 +2,135 @@ import path from "node:path";
 
 import { collectPublicDeclarationFacts } from "#src/infrastructure/repository/package-declaration-facts.js";
 
+const publicExportRule = "API-015";
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const text = (value) => typeof value === "string" && value.length > 0;
+
+function exportTargets(value, conditions = [], targets = [], unknown = []) {
+  if (value === null) return { targets, unknown };
+  if (text(value)) {
+    if (value.startsWith("./") && !value.slice(2).split("/").some((part) => !part || part === "." || part === ".." || part === "node_modules")) {
+      targets.push({ target: value, conditions });
+    } else unknown.push({ conditions, reason: "The export target is not a safe package-relative path." });
+    return { targets, unknown };
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) unknown.push({ conditions, reason: "The export target fallback array is empty." });
+    for (const candidate of value) exportTargets(candidate, conditions, targets, unknown);
+    return { targets, unknown };
+  }
+  if (object(value)) {
+    if (Object.keys(value).length === 0) unknown.push({ conditions, reason: "The conditional export has no branches." });
+    for (const [condition, candidate] of Object.entries(value)) {
+      exportTargets(candidate, [...conditions, condition], targets, unknown);
+    }
+    return { targets, unknown };
+  }
+  unknown.push({ conditions, reason: "The export target or condition branch is not a string, null, array, or condition map." });
+  return { targets, unknown };
+}
+
+function matchesPattern(pattern, value) {
+  const wildcard = pattern.indexOf("*");
+  if (wildcard < 0) return pattern === value;
+  const prefix = pattern.slice(0, wildcard);
+  const suffix = pattern.slice(wildcard + 1);
+  return value.startsWith(prefix) && value.endsWith(suffix) && value.length >= prefix.length + suffix.length;
+}
+
+function selectedExport(entries, key) {
+  const exact = entries.find((entry) => entry.key === key);
+  if (exact) return exact;
+  return entries.filter((entry) => entry.key.includes("*") && matchesPattern(entry.key, key))
+    .sort((left, right) => {
+      const baseLength = (entry) => entry.key.slice(0, entry.key.indexOf("*")).length;
+      return baseLength(right) - baseLength(left) || right.key.length - left.key.length || left.key.localeCompare(right.key);
+    })[0] ?? null;
+}
+
+function packageTargetPath(root, target) {
+  if (!target.startsWith("./")) return null;
+  const relative = target.slice(2);
+  if (relative.split("/").some((part) => !part || part === "." || part === ".." || part === "node_modules")) return null;
+  return path.posix.join(root === "." ? "" : root, relative);
+}
+
+function expandPackageManifestExports({ node, inventory, unknown }) {
+  const exports = node.manifest?.exports;
+  if (exports === undefined) return [];
+  const subpathMap = object(exports) && Object.keys(exports).some((key) => key === "." || key.startsWith("./"));
+  const rawEntries = subpathMap ? Object.entries(exports) : [[".", exports]];
+  const entries = [];
+  for (const [key, value] of rawEntries) {
+    if (key !== "." && !key.startsWith("./")) {
+      unknown.push({ rule: publicExportRule, stage: "package-contract-exports", workspaceId: node.id, owner: node.owner,
+        field: node.manifestPath, exportKey: key, reason: "The exports map mixes public subpath keys with condition keys." });
+      continue;
+    }
+    if ((key.match(/\*/g) ?? []).length > 1) {
+      unknown.push({ rule: publicExportRule, stage: "package-contract-exports", workspaceId: node.id, owner: node.owner,
+        field: node.manifestPath, exportKey: key, reason: "Only one wildcard in an export key can be expanded." });
+      continue;
+    }
+    const parsed = exportTargets(value);
+    for (const item of parsed.unknown) unknown.push({ rule: publicExportRule, stage: "package-contract-exports",
+      workspaceId: node.id, owner: node.owner, field: node.manifestPath, exportKey: key,
+      conditions: item.conditions, reason: item.reason });
+    entries.push({ key, closed: parsed.targets.length === 0 && parsed.unknown.length === 0, targets: parsed.targets });
+  }
+
+  const files = [...new Set([...(inventory?.files ?? []).map(({ path: filename }) => filename), ...(inventory?.assetFiles ?? [])])]
+    .filter((filename) => node.root === "." || filename.startsWith(`${node.root}/`));
+  const facts = [];
+  for (const entry of entries) {
+    if (!entry.key.includes("*")) {
+      if (!entry.closed && entry.targets.length > 0) facts.push({ workspaceId: node.id, key: entry.key, manifestKey: entry.key,
+        targets: entry.targets });
+      continue;
+    }
+    const keyWildcard = entry.key.indexOf("*");
+    for (const { target, conditions } of entry.targets) {
+      if ((target.match(/\*/g) ?? []).length !== 1) {
+        unknown.push({ rule: publicExportRule, stage: "package-contract-exports", workspaceId: node.id, owner: node.owner,
+          field: node.manifestPath, exportKey: entry.key, conditions, reason: "A wildcard export target must contain exactly one expansion marker." });
+        continue;
+      }
+      const targetPath = packageTargetPath(node.root, target);
+      if (!targetPath) {
+        unknown.push({ rule: publicExportRule, stage: "package-contract-exports", workspaceId: node.id, owner: node.owner,
+          field: node.manifestPath, exportKey: entry.key, conditions, reason: "The wildcard export target cannot be mapped safely inside its package." });
+        continue;
+      }
+      const targetWildcard = targetPath.indexOf("*");
+      const prefix = targetPath.slice(0, targetWildcard);
+      const suffix = targetPath.slice(targetWildcard + 1);
+      const matched = files.map((filename) => ({ filename, capture: filename.startsWith(prefix) && filename.endsWith(suffix) &&
+        filename.length >= prefix.length + suffix.length ? filename.slice(prefix.length, filename.length - suffix.length) : null }))
+        .filter(({ capture }) => capture !== null && capture.length > 0);
+      if (!matched.length) {
+        unknown.push({ rule: publicExportRule, stage: "package-contract-exports", workspaceId: node.id, owner: node.owner,
+          field: node.manifestPath, exportKey: entry.key, conditions,
+          reason: "No observed package file matches this wildcard target; generated or ignored artifacts may be omitted." });
+        continue;
+      }
+      for (const { filename, capture } of matched) {
+        const key = `${entry.key.slice(0, keyWildcard)}${capture}${entry.key.slice(keyWildcard + 1)}`;
+        const selected = selectedExport(entries, key);
+        if (selected !== entry || selected.closed) continue;
+        facts.push({ workspaceId: node.id, key, manifestKey: entry.key, targets: [{ target: `./${path.posix.relative(node.root === "." ? "" : node.root, filename)}`, conditions }] });
+      }
+    }
+  }
+  return [...new Map(facts.map((fact) => [`${fact.workspaceId}\0${fact.key}`, fact])).values()];
+}
+
 /** Resolve declared entries per host; source mapping never substitutes for built artifacts. */
 export function collectPackageContractFacts({ root, inventory, resolver } = {}) {
   const entries = [];
   const declarationEntries = [];
   const prerequisites = [];
   const unknown = [];
+  const publicExports = [];
   const applicationSources = new Map((inventory?.nodes ?? []).filter((node) => node.sourceRoot)
     .map((node) => [node.id, node.sourceRoot]));
   const productionRoots = (inventory?.files ?? []).filter((file) => !file.testOnly &&
@@ -31,6 +154,9 @@ export function collectPackageContractFacts({ root, inventory, resolver } = {}) 
   for (const node of inventory?.nodes ?? []) {
     const contract = node.packageContract;
     if (node.owner?.kind !== "package" || node.managed !== true || node.packagePolicy?.enabled === false || !contract) continue;
+    if (object(contract.entries) && Object.keys(contract.entries).length > 0) {
+      publicExports.push(...expandPackageManifestExports({ node, inventory, unknown }));
+    }
     for (const [key, entry] of Object.entries(contract.entries)) {
       const source = path.posix.join(node.root, entry.source);
       const hosts = entry.capabilities;
@@ -49,7 +175,7 @@ export function collectPackageContractFacts({ root, inventory, resolver } = {}) 
     }
   }
   const declarations = collectPublicDeclarationFacts({ root, inventory, declarationEntries });
-  return { entries, declarationEntries, declarationEdges: declarations.declarationEdges, typeLeaks: declarations.typeLeaks,
+  return { entries, declarationEntries, declarationEdges: declarations.declarationEdges, typeLeaks: declarations.typeLeaks, publicExports,
     prerequisites, errors: declarations.errors, unknown: [...unknown, ...declarations.unknown], browserRoots, productionRoots,
     testOnlyPaths, observedPaths: [...new Set([...observedPaths, ...declarations.observedPaths])].sort() };
 }

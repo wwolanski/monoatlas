@@ -8,6 +8,11 @@ import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
 const definitions = new Map(collectRuleDefinitions(lintMessageRegistry)
   .map(({ definition }) => [definition.code, definition]));
 
+function renderTemplate(template, data) {
+  return typeof template === "string" ? template.replace(/\{\{\s*([\w]+)\s*\}\}/g, (match, key) =>
+    data[key] === undefined || data[key] === null ? match : String(data[key])) : "";
+}
+
 /** Convert workspace graph findings into controlled MonoAtlas diagnostics. */
 export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = process.cwd() } = {}) {
   const evaluation = evaluateWorkspaceGraphResult(graph);
@@ -41,7 +46,7 @@ export function checkWorkspaceGraph({ graph, rules = {}, rulesForPath, root = pr
         ...(finding.line ? { line: finding.line } : {}),
         ...(finding.column ? { column: finding.column } : {}),
       },
-      message: `${finding.details} ${definition.fix}`,
+      message: `${finding.details} ${renderTemplate(definition.fix, finding)}`,
       evidence,
       fix: { available: false, automatic: false },
     })];

@@ -13,6 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph.js";
+import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
 import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
@@ -36,19 +37,25 @@ const setup = ({ apps = [] } = {}) => {
     "./browser": { source: "src/browser.js", capabilities: ["browser"], kind: "runtime" },
     "./node": { source: "src/node.js", capabilities: ["node"], kind: "runtime" },
     "./style.css": { source: "src/style.css", capabilities: ["browser"], kind: "asset" },
+    "./icons/check": { source: "src/icons/check.js", capabilities: ["node"], kind: "runtime" },
   } };
   write(root, "package.json", JSON.stringify({ name: "test-root", private: true, workspaces: ["packages/*", "apps/*"] }));
-  for (const app of apps) write(root, `${app.root}/package.json`, JSON.stringify({ name: `@shop/${app.id}`, type: "module" }));
+  for (const app of apps) write(root, `${app.root}/package.json`, JSON.stringify({ name: `@shop/${app.id}`, type: "module",
+    dependencies: { "@shop/platform": "workspace:*" } }));
   write(root, "packages/platform/package.json", JSON.stringify({ name: "@shop/platform", type: "module", exports: {
     "./browser": { types: "./src/browser.d.ts", default: "./src/browser.js" },
     "./node": { types: "./src/node.d.ts", default: "./src/node.js" },
     "./style.css": "./src/style.css",
+    "./icons/*": { types: "./src/icons/*.d.ts", default: "./src/icons/*.js" },
+    "./closed": null,
   } }));
   write(root, "packages/platform/src/browser.js", "export const label = 'portable';\n");
   write(root, "packages/platform/src/node.js", "export { readFile } from 'node:fs/promises';\n");
   write(root, "packages/platform/src/browser.d.ts", "export declare const label: string;\n");
   write(root, "packages/platform/src/node.d.ts", "export declare const readFile: unknown;\n");
   write(root, "packages/platform/src/style.css", ".label { color: red; }\n");
+  write(root, "packages/platform/src/icons/check.js", "export const icon = 'check';\n");
+  write(root, "packages/platform/src/icons/check.d.ts", "export declare const icon: string;\n");
   const observe = () => {
     const resolved = resolveRepositoryConfig(config, root);
     const inventory = discoverWorkspaceInventory({ root, config: resolved });
@@ -67,12 +74,72 @@ describe("package contract observation with the real workspace resolver", () => 
     expect(graph.packageContractFacts.entries).toEqual(expect.arrayContaining([
       expect.objectContaining({ key: "./style.css", status: "resolved" }),
     ]));
+    expect(graph.packageContractFacts.publicExports).toContainEqual(expect.objectContaining({
+      workspaceId: "platform", key: "./icons/check", manifestKey: "./icons/*",
+    }));
+    expect(graph.packageContractFacts.publicExports).not.toContainEqual(expect.objectContaining({ key: "./closed" }));
+    expect(graph.packageContractFacts.unknown.filter(({ rule }) => rule === "API-015")).toEqual([]);
     expect(graph.packageContractFacts.declarationEntries.some((entry) => entry.key === "./style.css")).toBe(false);
     fs.unlinkSync(path.join(root, "packages/platform/src/style.css"));
     graph = observe();
     expect(graph.prerequisites).toEqual(expect.arrayContaining([
       expect.objectContaining({ stage: "package-contract-entries", entry: "./style.css" }),
     ]));
+  });
+
+  it("expands available wildcard targets and reports each public path missing from the package catalog", () => {
+    const { root, observe } = setup({ apps: [
+      { id: "client", workspaceId: "client", root: "apps/client", units: ["orders"] },
+    ] });
+    write(root, "packages/platform/src/icons/remove.js", "export const icon = 'remove';\n");
+    write(root, "packages/platform/src/icons/remove.d.ts", "export declare const icon: string;\n");
+    write(root, "apps/client/src/icon.js", 'import { icon } from "@shop/platform/icons/remove"; export { icon };\n');
+    const graph = observe();
+    expect(graph.packageContractFacts.publicExports).toContainEqual(expect.objectContaining({
+      workspaceId: "platform", key: "./icons/remove", manifestKey: "./icons/*",
+    }));
+    expect(graph.packageContractFacts.unknown.filter(({ rule }) => rule === "API-015")).toEqual([]);
+    expect(evaluateWorkspaceGraph(graph).filter(({ ruleId }) => ruleId === "API-015")).toEqual([
+      expect.objectContaining({
+        path: "packages/platform/package.json",
+        details: expect.stringContaining('publishes "./icons/remove" without a matching package contract entry'),
+        chain: [expect.objectContaining({ path: "apps/client/src/icon.js", specifier: "@shop/platform/icons/remove" })],
+      }),
+    ]);
+    const diagnostics = checkWorkspaceGraph({ graph, root });
+    expect(diagnostics.filter(({ ruleId }) => ruleId === "API-015")).toEqual([
+      expect.objectContaining({
+        provider: { id: "monoatlas", rule: "workspace-graph", version: "2" },
+        location: { file: "packages/platform/package.json" },
+        message: expect.stringContaining('publishes "./icons/remove"'),
+      }),
+    ]);
+    const apiDiagnostic = diagnostics.find(({ ruleId }) => ruleId === "API-015");
+    expect(apiDiagnostic.message).not.toContain("{{exportKey}}");
+    expect(checkWorkspaceGraph({ graph, root, rules: { "API-015": false } }).some(({ ruleId }) => ruleId === "API-015")).toBe(false);
+    expect(checkWorkspaceGraph({ graph, root, rules: { "API-015": { severity: "warning" } } })
+      .find(({ ruleId }) => ruleId === "API-015").severity).toBe("warning");
+    expect(checkWorkspaceGraph({ graph, root, rules: { "API-015": { exceptions: ["packages/platform/package.json"] } } })
+      .some(({ ruleId }) => ruleId === "API-015")).toBe(false);
+  });
+
+  it("keeps wildcard exports outside the observed inventory unknown under their package owner", () => {
+    const { root, observe } = setup();
+    const manifestPath = path.join(root, "packages/platform/package.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest.exports["./generated/*"] = "./dist/generated/*.js";
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    const graph = observe();
+    expect(graph.packageContractFacts.unknown).toContainEqual(expect.objectContaining({
+      rule: "API-015",
+      stage: "package-contract-exports",
+      workspaceId: "platform",
+      owner: expect.objectContaining({ kind: "package", packageId: "platform" }),
+      field: "packages/platform/package.json",
+      exportKey: "./generated/*",
+      reason: expect.stringContaining("No observed package file matches this wildcard target"),
+    }));
+    expect(evaluateWorkspaceGraph(graph).some(({ ruleId }) => ruleId === "API-015")).toBe(false);
   });
 
   it("starts browser checks at the selected public entry, excluding an unrelated Node subpath", () => {
