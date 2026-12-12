@@ -1,13 +1,12 @@
 import { defineMessage } from "@monoatlas/analyzer/extension";
 
-import { collectArchitectureFindings } from "./observe.js";
+import { browserApps, collectArchitectureFindings, manifestFor, sourceRoots } from "./observe.js";
 
-const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
 const analyzerLayout = ["packages/analyzer/src", ".monoatlas/rules/architecture/analyzer-layers.js"];
-const manifests = ["packages/analyzer/package.json", "packages/cli/package.json", "apps/web/package.json", "packages/workspace-routes/package.json"];
+const manifests = ["analyzer", "cli", ...browserApps, "workspace-routes"].map(manifestFor);
 const imports = [...sourceRoots, ...manifests];
 const browserClosure = ["packages/analyzer/package.json#exports", "node_modules"];
-const webImports = ["apps/web/src", "the @web source alias"];
+const webImports = browserApps.flatMap((name) => [`apps/${name}/src`, `the @${name} source alias`]);
 const dependency = "dependency-edge";
 
 // Each entry names one requirement, with its own control and execution record.
@@ -80,7 +79,7 @@ const requirements = {
   "canonical-source-imports": ["SELF-018", dependency,
     "Workspace source must address internal dependencies through its canonical alias.",
     "Canonical aliases identify the workspace owner and avoid location-dependent relative addressing.",
-    "Use #src for analyzer, #cli for CLI, or @web for web-owned source.", imports],
+    "Use #src for analyzer, #cli for CLI, @web for web, or @explorer for explorer.", imports],
   "local-source-resolution": ["SELF-019", dependency,
     "Workspace-local code imports must resolve to source files.",
     "Dependencies on missing targets cannot be verified or loaded.",

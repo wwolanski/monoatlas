@@ -2,12 +2,14 @@ catalogVersion: 1
 architectureVersion: 2
 workspaces:
   web: { root: apps/web, manifest: apps/web/package.json }
+  explorer: { root: apps/explorer, manifest: apps/explorer/package.json }
   server: { root: apps/server, manifest: apps/server/package.json }
   analyzer: { root: packages/analyzer, manifest: packages/analyzer/package.json }
   cli: { root: packages/cli, manifest: packages/cli/package.json }
   workspace-routes: { root: packages/workspace-routes, manifest: packages/workspace-routes/package.json }
 applications:
   web: !include config/applications/web.yaml
+  explorer: !include config/applications/explorer.yaml
   server: !include config/applications/server.yaml
 packages: !include config/packages.yaml
 unmanaged: {}

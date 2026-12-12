@@ -19,7 +19,7 @@ import extension from "../../.monoatlas/index.js";
 import { getRegistryCoverage } from "../../scripts/check-registry-coverage.mjs";
 
 const root = process.cwd();
-const workspaces = ["packages/analyzer", "packages/cli", "apps/web"];
+const workspaces = ["packages/analyzer", "packages/cli", "apps/web", "apps/explorer"];
 
 describe("repository structure", () => {
   it("keeps registry contract tests complete under their package owner", () => {

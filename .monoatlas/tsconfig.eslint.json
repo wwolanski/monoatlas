@@ -1,23 +1,39 @@
 {
-  "extends": "../apps/web/tsconfig.tools.json",
+  "extends": "../apps/explorer/tsconfig.tools.json",
   "include": [
-    "../apps/web/src/**/*.ts",
-    "../apps/web/src/**/*.tsx",
-    "../apps/web/tests/**/*.ts",
-    "../apps/web/tests/**/*.tsx",
+    "../apps/explorer/src/**/*.ts",
+    "../apps/explorer/src/**/*.tsx",
+    "../apps/explorer/tests/**/*.ts",
+    "../apps/explorer/tests/**/*.tsx",
     "../apps/server/src/**/*.ts",
     "../apps/server/tests/**/*.ts",
     "../packages/workspace-routes/src/**/*.ts",
     "../packages/workspace-routes/tests/**/*.ts",
-    "../apps/web/src/**/*.mts",
-    "../apps/web/src/**/*.cts",
-    "../apps/web/src/features/**/*.mts",
-    "../apps/web/src/features/**/*.cts",
-    "../apps/web/tests/**/*.mts",
-    "../apps/web/tests/**/*.cts",
+    "../apps/explorer/src/**/*.mts",
+    "../apps/explorer/src/**/*.cts",
+    "../apps/explorer/tests/**/*.mts",
+    "../apps/explorer/tests/**/*.cts",
     "../tests/**/*.mts",
     "../tests/**/*.cts",
     "../packages/analyzer/src/**/*.d.ts",
-    "../packages/cli/src/**/*.d.ts"
-  ]
+    "../packages/cli/src/**/*.d.ts",
+    "../apps/web/src/**/*.ts",
+    "../apps/web/src/**/*.tsx",
+    "../apps/web/tests/**/*.ts",
+    "../apps/web/tests/**/*.tsx",
+    "../apps/web/src/**/*.mts",
+    "../apps/web/src/**/*.cts",
+    "../apps/web/tests/**/*.mts",
+    "../apps/web/tests/**/*.cts"
+  ],
+  "compilerOptions": {
+    "paths": {
+      "@web/*": [
+        "../apps/web/src/*"
+      ],
+      "@explorer/*": [
+        "../apps/explorer/src/*"
+      ]
+    }
+  }
 }

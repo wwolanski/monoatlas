@@ -87,6 +87,10 @@
   version: 3.3.0
   entries:
     .: *browser-runtime
+fflate:
+  version: 0.8.3
+  entries:
+    .: *browser-runtime
 lucide-react:
   version: 1.59.0
   entries:
@@ -99,6 +103,10 @@ motion:
   version: 14.4.0
   entries:
     ./react: *browser-runtime
+radix-ui:
+  version: 1.8.1
+  entries:
+    .: *browser-runtime
 react:
   version: 19.3.1
   entries:

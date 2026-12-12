@@ -4,7 +4,13 @@ import { createRequire, isBuiltin } from "node:module";
 import ts from "typescript";
 import { analyzerLayerOwners, analyzerOwnerDependencies } from "./analyzer-layers.js";
 
-const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", "apps/web/src"];
+export const browserApps = ["web", "explorer"];
+export const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", ...browserApps.map((name) => `apps/${name}/src`)];
+const aliases = Object.fromEntries(browserApps.map((name) => [`@${name}/`, `apps/${name}/src/`]));
+
+export function manifestFor(name) {
+  return `${browserApps.includes(name) ? "apps" : "packages"}/${name}/package.json`;
+}
 const codePattern = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const webLayers = { domain: ["domain"], application: ["domain", "application"], ui: ["domain", "application", "ui"] };
 const allowedLayers = {
@@ -152,7 +158,7 @@ function validatePackageExports(manifests, report) {
       if (typeof target === "string") {
         const normalized = path.posix.normalize(target.replace(/^\.\//, ""));
         if (normalized === "tests" || normalized.startsWith("tests/")) {
-          const manifestPath = ownerName === "web" ? "apps/web/package.json" : `packages/${ownerName}/package.json`;
+          const manifestPath = manifestFor(ownerName);
           report("test-exports", manifestPath, `Export ${exportPath} exposes package test files. Keep tests out of the public package API.`);
         }
       } else if (Array.isArray(target)) {
@@ -290,7 +296,6 @@ function packageImportTargets(file, specifier, manifests, conditions) {
 
 function resolveImportEdges(file, specifier, manifests, options) {
   if (specifier.startsWith("#")) return packageImportTargets(file, specifier, manifests, options?.conditions);
-  const aliases = { "@web/": "apps/web/src/" };
   const alias = Object.keys(aliases).find((prefix) => specifier.startsWith(prefix));
   const target = alias ? path.posix.normalize(aliases[alias] + specifier.slice(alias.length))
     : specifier.startsWith(".") ? path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier)) : null;
@@ -298,7 +303,7 @@ function resolveImportEdges(file, specifier, manifests, options) {
 }
 
 function webLocation(file) {
-  const match = file.match(/^apps\/web\/src\/features\/([^/]+)\/(.*)$/);
+  const match = file.match(/^apps\/[^/]+\/src\/features\/([^/]+)\/(.*)$/);
   return match ? { feature: match[1], layer: match[2].split("/")[0] } : null;
 }
 
@@ -321,8 +326,9 @@ export function collectArchitectureFindings(root) {
     .map((file) => path.relative(root, file).split(path.sep).join("/"));
   const fileSet = new Set(files);
   const sourceCache = new Map();
-  const manifests = Object.fromEntries(["analyzer", "cli", "web", "workspace-routes"].map((name) => [name,
-    JSON.parse(fs.readFileSync(path.join(root, name === "web" ? "apps/web/package.json" : `packages/${name}/package.json`), "utf8")),
+  const clients = browserApps.filter((name) => fs.existsSync(path.join(root, manifestFor(name))));
+  const manifests = Object.fromEntries(["analyzer", "cli", ...clients, "workspace-routes"].map((name) => [name,
+    JSON.parse(fs.readFileSync(path.join(root, manifestFor(name)), "utf8")),
   ]));
   const report = (name, file, message) => {
     if (!issues.has(name)) issues.set(name, []);
@@ -352,7 +358,7 @@ export function collectArchitectureFindings(root) {
           if (!packageExportAllows(manifests[target], dependency)) report("declared-package-exports", file, `Import ${dependency} is not a declared public package export.`);
           if (owner(file) === "analyzer") report("analyzer-package-dependencies", file, "Analyzer modules cannot depend on application packages or import their own package facade.");
           const cliCatalogTypes = typeOnly && dependency === "@monoatlas/cli/operations";
-          if (owner(file) === "web" && !cliCatalogTypes && !["@monoatlas/analyzer/architecture", "@monoatlas/analyzer/registry", "@monoatlas/workspace-routes"].includes(dependency)) {
+          if (browserApps.includes(owner(file)) && !cliCatalogTypes && !["@monoatlas/analyzer/architecture", "@monoatlas/analyzer/registry", "@monoatlas/workspace-routes"].includes(dependency)) {
             report("web-analyzer-exports", file, "Use the architecture, registry or workspace route API in browser code. Import CLI operation types with import type and load catalog data at build time.");
           }
         }
@@ -362,18 +368,19 @@ export function collectArchitectureFindings(root) {
         const targetPath = resolveSourcePath(local, fileSet);
         const target = targetPath ?? local;
         const toLayered = layeredLocation(target);
-        if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/web\/tests|tests)(?:\/|$)/.test(local)) {
+        if (/^(?:packages\/(?:analyzer|cli)\/tests|apps\/[^/]+\/tests|tests)(?:\/|$)/.test(local)) {
           report("production-test-imports", file, `Production code imports test code through ${specifier}. Move reusable production code into its owning source module.`);
         }
         if (packageRoot(file) !== packageRoot(local)) report("cross-workspace-imports", file, `Import ${specifier} crosses a package boundary. Use the target workspace's public contract.`);
         else {
-          if (specifier.startsWith(".")) report("canonical-source-imports", file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@web"}/ address for internal imports so each dependency names its source owner.`);
+          if (specifier.startsWith(".")) report("canonical-source-imports", file, `Use the canonical ${owner(file) === "analyzer" ? "#src" : owner(file) === "cli" ? "#cli" : "@" + owner(file)}/ address for internal imports so each dependency names its source owner.`);
           if (codePattern.test(local) && !fileSet.has(target)) report("local-source-resolution", file, `Import ${specifier} does not resolve to a source file.`);
         }
-        if (owner(file) === "web") {
+        if (browserApps.includes(owner(file))) {
           const from = webLocation(file);
           const to = webLocation(target);
-          if (file.startsWith("apps/web/src/shared/") && !target.startsWith("apps/web/src/shared/")) report("web-shared-dependencies", file, "Shared code may only use local modules under apps/web/src/shared.");
+          const shared = `${packageRoot(file)}/src/shared`;
+          if (file.startsWith(shared + "/") && !target.startsWith(shared + "/")) report("web-shared-dependencies", file, `Shared code may only use local modules under ${shared}.`);
           if (from && to?.feature === from.feature && webLayers[from.layer] && !webLayers[from.layer].includes(to.layer)) report("web-layer-directions", file, `Layer ${from.layer} cannot depend on ${to.layer}. Put composition in app and pass dependencies inward.`);
         }
         if (fromLayered && toLayered) {
