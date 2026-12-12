@@ -6,6 +6,7 @@ import { authorRepositoryConfiguration, createServerHttp, getDisabledHttpRuntime
 import { createSeedDesignStore } from "@explorer/features/seed-design/application/state/store/seed-design-store.js";
 import { addRepositoryApplication, updateRepositoryUnits } from "@explorer/features/seed-design/domain/repository-draft.js";
 import { RepositoryOwnerEditor } from "@explorer/features/seed-design/ui/components/repository/repository-owner-editor.js";
+import { RequestLogging } from "@explorer/features/seed-design/ui/components/repository/request-logging.js";
 import { RepositoryUnitsEditor } from "@explorer/features/seed-design/ui/components/repository/repository-units-editor.js";
 
 function withHttp(config: RepositoryModelConfig): RepositoryModelConfig {
@@ -21,21 +22,26 @@ describe("repository owner runtime settings", () => {
     let config = updateRepositoryUnits(addRepositoryApplication(createSeedDesignStore().getState().repository.config, "api", "node-server"), "api", ["notes"]);
     config = withHttp(config);
     const application = () => getRepositoryModelReference(config).applications.find(({ id }) => id === "api")!;
-    const inspection = () => inspectRepositoryModelPath(config, "apps/api");
     const onEdit = (update: (current: RepositoryModelConfig) => RepositoryModelConfig): string | null => {
       config = update(config);
       return null;
     };
-    render(<RepositoryOwnerEditor config={config} application={application()} owner={{ kind: "node-server", id: "api", root: "apps/api" }}
-      inspection={inspection()} onSelect={vi.fn()} onEdit={onEdit} />,
-    { wrapper: Theme });
-
+    const form = () => <RequestLogging application={application()} onEdit={onEdit} />;
+    const view = render(form(), { wrapper: Theme });
+    expect(screen.queryByRole("textbox")).toBeNull();
     fireEvent.click(screen.getByRole("switch", { name: "Log HTTP requests" }));
-    fireEvent.change(screen.getByPlaceholderText("req.headers.authorization"), { target: { value: "req.headers.authorization\nreq.headers.cookie" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save logging policy" }));
-
+    view.rerender(form());
+    expect(screen.getByRole("checkbox", { name: "Hide Cookies" })).toBeChecked();
+    fireEvent.click(screen.getByText("Other fields to hide"));
+    fireEvent.click(screen.getByRole("button", { name: "Add field path" }));
+    fireEvent.change(screen.getByPlaceholderText("req.body.password"), { target: { value: "req.body.password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fields" }));
+    view.rerender(form());
+    fireEvent.click(screen.getByRole("switch", { name: "Log HTTP requests" }));
+    view.rerender(form());
+    expect(screen.queryByRole("checkbox")).toBeNull();
     expect(config.applications.api.architecture).toMatchObject({ logging: {
-      requests: true, redact: ["req.headers.authorization", "req.headers.cookie"],
+      requests: false, redact: ["req.headers.authorization", "req.headers.cookie", "req.body.password"],
     } });
   });
 

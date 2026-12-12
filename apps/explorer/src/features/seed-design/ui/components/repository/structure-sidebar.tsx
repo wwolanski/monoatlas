@@ -62,7 +62,7 @@ export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, 
   const [settingsTrigger, setSettingsTrigger] = useState<HTMLButtonElement | null>(null);
   const restoreFocus = useRef<HTMLButtonElement | null>(null);
   const architecture = serverRuntime?.application.server?.architecture;
-  const activeRuntimeTarget = runtimeTarget && architecture?.[runtimeTarget.kind] && !disabled && category === "runtime" ? runtimeTarget : null;
+  const activeRuntimeTarget = runtimeTarget && architecture && !disabled && category === "runtime" ? runtimeTarget : null;
   const packageSection = packageSettings && (category === "project" || category === "dependencies") ? category : null;
   const clientChoices = owner?.kind === "react-client" && hasChoices && category === "decisions";
   const settingsOpen = Boolean((packageSection || clientChoices) && settingsTrigger && !disabled);

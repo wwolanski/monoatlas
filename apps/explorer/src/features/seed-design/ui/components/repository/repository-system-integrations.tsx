@@ -26,10 +26,11 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
             <div className={styles.apiEndpoint}><Badge color={operation.method === "GET" || operation.method === "HEAD" ? "blue" : "teal"}>{operation.method}</Badge>{" "}<PathCode path={operation.path} /></div>
             <div className={styles.apiContract}>Contract <strong>{contractId}</strong>{contract?.version && <span>v{contract.version}</span>}
               {contract?.owner && <span>in {contract.owner}</span>}</div>
+            <span className={styles.note}>Used by {[...new Set(Object.values(system?.consumers ?? {}).filter((consumer) => consumer.contract === contractId).map((consumer) => consumer.owner))].join(", ") || "no declared clients"}</span>
             <PathCode className={styles.apiSource} path={operation.source} />
           </li>;
         })}
-      </ul> : <p className={styles.note}>No API operations declared for this server.</p>}
+      </ul> : <p className={styles.note}>No shared operations yet. Enable HTTP in Runtime to serve routes. To describe an endpoint shared with clients, open Repository settings → Project → System API contracts.</p>}
     </section>;
   }
   const items = Object.entries(system?.consumers ?? {}).filter(([, consumer]) => consumer.owner === applicationId)

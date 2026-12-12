@@ -1,5 +1,6 @@
 import { getHttpRuntimeOptionsDefinition, previewHttpRuntimeOptions, previewRepositoryHttpRuntimeOptions } from "@monoatlas/analyzer/architecture";
-import { Checkbox, Switch } from "@radix-ui/themes";
+import { Button, Checkbox, Switch } from "@radix-ui/themes";
+import { FileJson, Gauge, Globe, KeyRound, Network, Radio, ShieldCheck, SlidersHorizontal, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { PathCode } from "@explorer/shared/ui/components/fields.js";
@@ -30,6 +31,20 @@ const canonicalOptionIds: Record<string, string> = {
   "openapi-publication": "openapi-publication",
 };
 
+const guidance = {
+  rateLimit: [Gauge, "Cap requests in a time window. For example, 60,000 ms is one minute."],
+  cors: [Globe, "Let a browser call this API directly from another origin, such as a local React app."],
+  helmet: [ShieldCheck, "Add response headers that tell browsers how to handle your content."],
+  multipart: [Upload, "Accept forms with file uploads. Set limits for each request."],
+  jwt: [KeyRound, "Verify signed access tokens. Enter the variable name that holds the key. Keep the key itself out of this project."],
+  openapiExport: [FileJson, "Write a JSON description of your routes for API tools and documentation."],
+  openapiPublication: [Radio, "Expose that document at a URL. Enable OpenAPI export first."],
+} as const;
+
+const limits = {
+  fileSize: "Bytes per file", files: "Files", fields: "Text fields", parts: "Total parts", fieldSize: "Bytes per field", fieldNameSize: "Bytes per name",
+};
+
 function RuntimeOption({ id, enabled, summary, children, onToggle }: {
   id: HttpRuntimeOptionId;
   enabled: boolean;
@@ -38,17 +53,20 @@ function RuntimeOption({ id, enabled, summary, children, onToggle }: {
   onToggle: (enabled: boolean) => void;
 }): ReactElement {
   const definition = optionsDefinition.options[id];
-  return <section className={styles.option} aria-label={definition.label} data-option-id={canonicalOptionIds[id]} data-muted={!enabled || undefined}>
+  const [Icon, why] = guidance[id];
+  return <section className={styles.option} aria-label={definition.label} data-option-id={canonicalOptionIds[id]} data-enabled={enabled}>
     <div className={styles.optionHeading}>
-      <div><h4>{definition.label}</h4><p>{definition.description}</p></div>
-      <Switch type="button" checked={enabled} aria-label={`Enable ${definition.label}`} onCheckedChange={onToggle} />
+      <h4><Icon size={16} aria-hidden="true" />{definition.label}</h4>
+      <Switch size="1" type="button" checked={enabled} aria-label={`Enable ${definition.label}`} onCheckedChange={onToggle} />
     </div>
+    <p className={styles.hint}>{why}</p>
     {enabled && <div className={styles.optionBody}>{children}<p className={styles.optionSummary}>{summary}</p>
+      <details className={styles.advanced}><summary>Rules and dependencies</summary>
       <p className={styles.optionRules}>Generator {definition.support.generation} · Plan {definition.support.planning} · Evidence {definition.support.evidence}</p>
       <p className={styles.optionRules}>{definition.package && <>Dependency <code>{definition.package}</code></>}
         {definition.requires?.length ? <>Requires {definition.requires.map((required) => <code key={required}>{optionsDefinition.options[required].label}</code>)}</> : null}
         {definition.ruleIds.length ? <>Requirements {definition.ruleIds.map((ruleId) => <RuleBadge key={ruleId} code={ruleId} />)}</> : null}
-      </p>
+      </p></details>
     </div>}
   </section>;
 }
@@ -56,6 +74,7 @@ function RuntimeOption({ id, enabled, summary, children, onToggle }: {
 function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSettings<Http>, "value" | "onUpdate" | "config"> & { applicationId: string }): ReactElement {
   const [draft, setDraft] = useState<FastifyRuntimeOptions>(value.options);
   const [message, setMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const preview = config
     ? previewRepositoryHttpRuntimeOptions(config, applicationId, draft)
     : { ...previewHttpRuntimeOptions(value.options, draft), target: null, ruleApplications: null };
@@ -63,6 +82,7 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
   const update = (patch: Partial<FastifyRuntimeOptions>): void => {
     setDraft((current) => ({ ...current, ...patch }));
     setMessage(null);
+    setSaved(false);
   };
   const save = (): void => {
     if (preview.issues.length) {
@@ -70,7 +90,8 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
       return;
     }
     const error = onUpdate((current) => ({ ...current, options: draft }));
-    setMessage(error ?? "HTTP options saved.");
+    setMessage(error);
+    setSaved(!error);
   };
   const rateLimit = draft.rateLimit;
   const cors = draft.cors;
@@ -78,7 +99,7 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
   const jwt = draft.jwt;
   return <section className={styles.section} aria-label="HTTP options" data-owner={`application:${applicationId}`}>
     <div className={styles.sectionHeading}><h3>HTTP options</h3></div>
-    <p className={styles.fieldHelp}>Application {applicationId}. Configure HTTP behavior for this server. Suggested values come from the HTTP contract.</p>
+    <p className={styles.hint}>Choose how the API handles requests. Review the suggested values, then save your changes together.</p>
     <RuntimeOption id="rateLimit" enabled={rateLimit !== null} summary={rateLimit ? `${rateLimit.max} requests per ${rateLimit.timeWindowMs} ms` : "Disabled"}
       onToggle={(enabled) => update({ rateLimit: enabled ? optionsDefinition.options.rateLimit.suggested : null })}>
       {rateLimit && <div className={styles.fieldPair}>
@@ -93,7 +114,8 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
           <option value="value">Explicit origin</option><option value="env">Environment variable</option></select></label>
         <label className={styles.field}>{"value" in cors.origin ? "Allowed origin" : "Environment variable name"}<input value={"value" in cors.origin ? cors.origin.value : cors.origin.env}
           onChange={(event) => update({ cors: { ...cors, origin: "value" in cors.origin ? { value: event.target.value } : { env: event.target.value } } })} /></label>
-        <label className={styles.checkField}><Checkbox checked={cors.credentials} onCheckedChange={(checked) => update({ cors: { ...cors, credentials: checked === true } })} />Allow credentials</label>
+        <p className={styles.hint}>Use a fixed browser address for one client, or read it from the server environment at startup.</p>
+        <label className={styles.checkField}><Checkbox checked={cors.credentials} onCheckedChange={(checked) => update({ cors: { ...cors, credentials: checked === true } })} />Allow credentials such as cookies</label>
         <label className={styles.checkField}><Checkbox checked={cors.rejectInvalidOrigin} onCheckedChange={(checked) => update({ cors: { ...cors, rejectInvalidOrigin: checked === true } })} />Reject other origins</label>
       </>}
     </RuntimeOption>
@@ -102,14 +124,14 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
     <RuntimeOption id="multipart" enabled={multipart !== null} summary={multipart ? `${multipart.files} files · ${multipart.fileSize} byte file limit` : "Disabled"}
       onToggle={(enabled) => update({ multipart: enabled ? optionsDefinition.options.multipart.suggested : null })}>
       {multipart && <div className={styles.optionGrid}>
-        {(["fileSize", "files", "fields", "parts", "fieldSize", "fieldNameSize"] as const).map((field) => <label className={styles.field} key={field}>{field}<input type="number" min="1" step="1" value={multipart[field]}
+        {(["fileSize", "files", "fields", "parts", "fieldSize", "fieldNameSize"] as const).map((field) => <label className={styles.field} key={field}>{limits[field]}<input type="number" min="1" step="1" value={multipart[field]}
           onChange={(event) => update({ multipart: { ...multipart, [field]: Number(event.target.value) } })} /></label>)}
         <label className={styles.checkField}><Checkbox checked={multipart.throwFileSizeLimit} onCheckedChange={(checked) => update({ multipart: { ...multipart, throwFileSizeLimit: checked === true } })} />Reject files over the size limit</label>
       </div>}
     </RuntimeOption>
     <RuntimeOption id="jwt" enabled={jwt !== null} summary={jwt ? `Signing key from ${jwt.secretEnv}` : "Disabled"}
       onToggle={(enabled) => update({ jwt: enabled ? optionsDefinition.options.jwt.suggested : null })}>
-      {jwt && <label className={styles.field}>Secret environment variable<input value={jwt.secretEnv} onChange={(event) => update({ jwt: { secretEnv: event.target.value } })} /></label>}
+      {jwt && <label className={styles.field}>Variable name<input value={jwt.secretEnv} onChange={(event) => update({ jwt: { secretEnv: event.target.value } })} /></label>}
     </RuntimeOption>
     <RuntimeOption id="openapiExport" enabled={draft.openapiExport !== null} summary={draft.openapiExport ? `Artifact ${draft.openapiExport.artifact}` : "Disabled"}
       onToggle={(enabled) => update({ openapiExport: enabled ? optionsDefinition.options.openapiExport.suggested : null })}>
@@ -120,17 +142,25 @@ function HttpOptions({ value, onUpdate, applicationId, config }: Pick<RuntimeSet
       onToggle={(enabled) => update({ openapiPublication: enabled ? optionsDefinition.options.openapiPublication.suggested : null })}>
       {draft.openapiPublication && <label className={styles.field}>OpenAPI route<input value={draft.openapiPublication.route} onChange={(event) => update({ openapiPublication: { route: event.target.value } })} /></label>}
     </RuntimeOption>
-    <RuntimeError message={message ?? (preview.issues.length ? preview.issues.map(({ field, message: issue }) => `${field}: ${issue}`).join(" ") : null)} />
+    {saved && <p role="status" className={styles.success}>HTTP options saved.</p>}
     {preview.changes.length > 0 && <div className={styles.preview} role="region" aria-label="HTTP option effects">
-      <strong>Change preview</strong>
-      {preview.changes.map(({ id, before, after, definition, source }) => <p key={id}><code>{canonicalOptionIds[id]}</code> {definition.label}: {JSON.stringify(before)} → {JSON.stringify(after)} · Source {source === "application-declaration" ? "application declaration" : "explicitly disabled"}</p>)}
-      {target !== null && <p>Owner application:{applicationId} · Factory {target.entry}{target.manifest ? ` · Manifest ${target.manifest}` : ""}</p>}
-      {ruleChanges && <>
-        <p>Rule applications {ruleChanges.enable.length} added · {ruleChanges.disable.length} removed · {ruleChanges.change.length} changed</p>
-        {[...ruleChanges.enable, ...ruleChanges.disable, ...ruleChanges.change].map((application) => <div key={application.id}><RuleBadge code={application.ruleId} /><details><summary>Application ID</summary><code>{application.id}</code></details></div>)}
-      </>}
+      <strong>What will change</strong>
+      {preview.changes.map(({ id, before, after, definition }) => <p key={id}>{!after ? "Disable" : before ? "Update" : "Enable"} {definition.label}</p>)}
+      <details className={styles.advanced}><summary>Files and rule changes</summary>
+        {target !== null && <p>Factory <code>{target.entry}</code>{target.manifest && <> · Manifest <code>{target.manifest}</code></>}</p>}
+        {ruleChanges && <>
+          <p>Rule applications · {ruleChanges.enable.length} added · {ruleChanges.disable.length} removed · {ruleChanges.change.length} changed</p>
+          {[...ruleChanges.enable, ...ruleChanges.disable, ...ruleChanges.change].map((application) => <details key={application.id}><summary><RuleBadge code={application.ruleId} /></summary><code>{application.id}</code></details>)}
+        </>}
+      </details>
     </div>}
-    <button className={styles.saveOptions} type="button" onClick={save}>Save HTTP options</button>
+    {(preview.changes.length > 0 || preview.issues.length > 0) && <div className={styles.saveOptions}>
+      <RuntimeError message={message ?? (preview.issues.length ? preview.issues.map(({ message: issue }) => issue).join(" ") : null)} />
+      <div className={styles.dialogActions}>
+        <Button size="2" variant="soft" color="gray" onClick={() => { setDraft(value.options); setMessage(null); setSaved(false); }}>Reset</Button>
+        <Button size="2" disabled={preview.issues.length > 0} onClick={save}>Save HTTP options</Button>
+      </div>
+    </div>}
   </section>;
 }
 
@@ -144,6 +174,7 @@ function HttpFields({ value, defaultGlob }: { value: Http; defaultGlob: string }
       onChange={(event) => setRegistration(event.target.value === "autoload" ? "autoload" : "explicit")}>
       <option value="explicit">Explicit imports</option><option value="autoload">Autoload</option>
     </select></label>
+    <p className={styles.hint}>{registration === "autoload" ? "Find route files by matching the patterns below." : "Import each module’s route file directly from the factory."}</p>
     {registration === "autoload" && <div className={styles.fieldHelp}>
       <label className={styles.field}>Autoload entries<textarea name="entries" value={entries} rows={3} required onChange={(event) => setEntries(event.target.value)} /></label>
       <HelpButton label="Help with autoload entries" heading="Autoload entries">Enter one file or glob per line, relative to this server’s workspace.</HelpButton>
@@ -151,12 +182,36 @@ function HttpFields({ value, defaultGlob }: { value: Http; defaultGlob: string }
   </>;
 }
 
-export function ServerHttpSettings({ application, architecture, config, value, onUpdate }: RuntimeSettings<Http>): ReactElement {
+export function ServerHttpSettings({ application, architecture, config, value, onUpdate, logging }: RuntimeSettings<Http> & { logging?: ReactNode }): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const { directories } = architecture;
   return <>
+    <section className={styles.section} aria-label="Modules exposing routes">
+      <div className={styles.sectionHeading}><Network size={17} /><h3>Modules exposing routes</h3>
+        <HelpButton label="Help with HTTP modules" heading="Module route registration">Select the modules that expose routes through their register-http.ts entry.</HelpButton>
+      </div>
+      <p className={styles.hint}>Choose which modules can answer HTTP requests. Each selected module gets a file to register its routes.</p>
+      {application.units.length ? <ul className={styles.rows}>{application.units.map(({ id }) => {
+        const file = `${directories.units}/${id}/register-http.ts`;
+        const checked = Object.hasOwn(value.modules, id);
+        return <li key={id}><label className={styles.module}>
+          <Checkbox checked={checked} aria-label={`HTTP module ${id}`} onCheckedChange={(enabled) => setError(onUpdate((current) => {
+            const modules = { ...current.modules };
+            if (enabled === true) modules[id] = file;
+            else delete modules[id];
+            return { ...current, modules };
+          }))} />
+          <span><strong>{id}</strong>{checked && <PathCode path={workspaceFile(application.root, value.modules[id] ?? file)} />}</span>
+        </label></li>;
+      })}</ul> : <p className={styles.empty}>Add a module in Project to register its routes.</p>}
+      <RuntimeError message={error} />
+    </section>
+    {logging}
+    <HttpOptions applicationId={application.id} config={config} value={value} onUpdate={onUpdate} />
     <section className={styles.section} aria-label="Fastify setup">
-      <div className={styles.sectionHeading}><h3>Fastify setup</h3></div>
+      <div className={styles.sectionHeading}><SlidersHorizontal size={17} /><h3>Fastify setup</h3></div>
+      <p className={styles.hint}>The factory creates the HTTP server and connects its routes. Change this when adapting an existing server.</p>
+      <PathCode className={styles.workspace} path={workspaceFile(application.root, value.entry.file)} />
       <dl className={styles.details}>
         <div><dt>Factory export</dt><dd><code>{value.entry.export}</code></dd></div>
         <div><dt>Route registration</dt><dd>{value.registration === "explicit" ? "Explicit imports" : "Autoload"}</dd></div>
@@ -169,26 +224,6 @@ export function ServerHttpSettings({ application, architecture, config, value, o
         })}>
         <HttpFields value={value} defaultGlob={`${directories.units}/*/register-http.ts`} />
       </RuntimeFormDialog>
-    </section>
-    <HttpOptions applicationId={application.id} config={config} value={value} onUpdate={onUpdate} />
-    <section className={styles.section} aria-label="Modules exposing routes">
-      <div className={styles.sectionHeading}><h3>Modules exposing routes</h3>
-        <HelpButton label="Help with HTTP modules" heading="Module route registration">Select the modules that expose routes through their register-http.ts entry.</HelpButton>
-      </div>
-      {application.units.length ? <ul className={styles.rows}>{application.units.map(({ id }) => {
-        const file = `${directories.units}/${id}/register-http.ts`;
-        const checked = Object.hasOwn(value.modules, id);
-        return <li key={id}><label className={styles.module}>
-          <Checkbox checked={checked} aria-label={`HTTP module ${id}`} onCheckedChange={(enabled) => setError(onUpdate((current) => {
-            const modules = { ...current.modules };
-            if (enabled === true) modules[id] = file;
-            else delete modules[id];
-            return { ...current, modules };
-          }))} />
-          <span><strong>{id}</strong>{checked && <PathCode path={workspaceFile(application.root, file)} />}</span>
-        </label></li>;
-      })}</ul> : <p className={styles.empty}>Add a module in Project to register its routes.</p>}
-      <RuntimeError message={error} />
     </section>
   </>;
 }

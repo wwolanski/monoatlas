@@ -1,6 +1,6 @@
 import { validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
-import { Button, Switch } from "@radix-ui/themes";
-import { Cable, Folder, ScrollText } from "lucide-react";
+import { Button } from "@radix-ui/themes";
+import { Cable, Folder } from "lucide-react";
 import { useState, type ReactElement } from "react";
 
 import { workspaceKindLabels } from "@explorer/shared/ui/architecture/model/workspace-owners.js";
@@ -24,49 +24,6 @@ interface RepositoryOwnerEditorProps {
   inspection: RepositoryModelInspection;
   onSelect: (path: string) => void;
   onEdit: (update: (config: RepositoryModelConfig) => RepositoryModelConfig, path?: string) => string | null;
-}
-
-function ServerLoggingEditor({ application, onEdit }: Pick<RepositoryOwnerEditorProps, "application" | "onEdit">): ReactElement | null {
-  if (!application || application.profile.id !== "node-server") return null;
-  const server = application.server;
-  if (!server) return null;
-  const configApplication = application;
-  const architecture = server.architecture;
-  const initial = architecture.logging ?? { requests: false, redact: [] };
-  return <ServerLoggingForm key={`${configApplication.id}:${JSON.stringify(initial)}`} applicationId={configApplication.id}
-    http={Boolean(architecture.fastify)} requests={initial.requests} redact={initial.redact} onEdit={onEdit} />;
-}
-
-function ServerLoggingForm({ applicationId, http, requests, redact, onEdit }: {
-  http: boolean;
-  applicationId: string;
-  requests: boolean;
-  redact: readonly string[];
-  onEdit: RepositoryOwnerEditorProps["onEdit"];
-}): ReactElement {
-  const [enabled, setEnabled] = useState(requests);
-  const [paths, setPaths] = useState(redact.join("\n"));
-  const [error, setError] = useState<string | null>(null);
-  const save = (): void => {
-    const redactionPaths = paths.split("\n").map((path) => path.trim()).filter(Boolean);
-    setError(onEdit((config) => {
-      const app = config.applications[applicationId];
-      if (app?.architecture?.profile !== "module-layered") return config;
-      return { ...config, applications: { ...config.applications, [applicationId]: { ...app,
-        architecture: { ...app.architecture, logging: { requests: enabled, redact: redactionPaths } } } } };
-    }));
-  };
-  const changed = enabled !== requests || paths !== redact.join("\n");
-  return <section className={styles.connection} aria-label="Request logging policy">
-    <h3><ScrollText size={17} />Request logging</h3>
-    <p className={styles.note}>Record incoming requests to trace activity on the server. Logging requires HTTP to stay enabled in Runtime.</p>
-    <label className={styles.check}>Log HTTP requests<Switch size="1" checked={enabled} aria-label="Log HTTP requests" onCheckedChange={setEnabled} /></label>
-    {enabled && !http && <p role="status" className={styles.prerequisite}>In Runtime, enable HTTP for {applicationId} before saving request logging.</p>}
-    <label className={styles.field}>Redaction paths<textarea rows={3} value={paths} placeholder="req.headers.authorization" onChange={(event) => setPaths(event.target.value)} />
-      <small>Hide sensitive fields such as the authorization header. Enter one log path per line.</small></label>
-    {error && <p role="alert" className={styles.problem}>{error}</p>}
-    <Button size="2" variant="soft" disabled={!changed || (enabled && !http)} onClick={save}>Save logging policy</Button>
-  </section>;
 }
 
 export function ClientTransportEditor({ config, application, onEdit }: Pick<RepositoryOwnerEditorProps, "config" | "application" | "onEdit">): ReactElement | null {
@@ -138,15 +95,14 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
       <code>{owner.root}</code>
     </div></header>
     {app && section === "project" && <RepositoryUnitsEditor key={app.id} application={app} config={config} unitId={unitId} onEdit={onEdit} onSelect={onSelect} />}
-    {app && section === "project" && <ServerLoggingEditor application={app} onEdit={onEdit} />}
     {app && section === "project" && <ClientTransportEditor config={config} application={app} onEdit={onEdit} />}
     {(technical || unmanaged) && section === "project" && <form className={styles.section} onSubmit={(event) => {
       event.preventDefault();
       onEdit((current) => technical ? { ...current, technical: { ...current.technical, [id]: { ...technical, reason: reason.trim(), language: language.trim() } } }
         : { ...current, unmanaged: { ...current.unmanaged, [id]: { ...current.unmanaged[id], reason: reason.trim() } } });
     }}>
-      {technical && <label className={styles.field}>Language<input value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
-      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      {technical && <label className={styles.field}>Language<input placeholder="typescript" value={language} required onChange={(event) => setLanguage(event.target.value)} /></label>}
+      <label className={styles.field}>{technical ? "Workspace purpose" : "Reason for exclusion"}<textarea rows={2} required placeholder={technical ? "Builds internal tools" : "Managed in a separate repository"} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       <p className={styles.note}>{technical ? "Tracked in the architecture contract. Seeding this workspace is unavailable." : "MonoAtlas skips architecture checks here. A design containing this directory cannot be seeded."}</p>
       {(language !== (technical?.language ?? "") || reason !== (technical?.reason ?? unmanaged?.reason)) && <Button type="submit" size="1" variant="soft">Save changes</Button>}
     </form>}
@@ -160,7 +116,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
         });
 
       }}><label className={styles.field}>Workspace root<input required value={root} onChange={(event) => setRoot(event.target.value)} /></label>
-        <p className={styles.note}>Relative to the repository root.</p>
+        <p className={styles.note}>Choose the folder inside this repository. Changing it updates the paths in this design, including linked test suites.</p>
         {app && workspace.manifest && <p className={styles.note}>Package manifest <code>{workspace.manifest}</code></p>}
         <Button type="submit" size="1" variant="soft" disabled={root === workspace.root}>Save workspace root</Button>
       </form>

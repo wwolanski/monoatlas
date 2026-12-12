@@ -1,5 +1,5 @@
 import { Button, Dialog, IconButton, Tooltip } from "@radix-ui/themes";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 
 import styles from "@explorer/features/seed-design/ui/components/repository/server-runtime.module.css";
@@ -26,9 +26,11 @@ export function RuntimeFormDialog({ title, description, action, submit = "Save c
   }}>
     <RuntimeFormTrigger {...action} />
     <Dialog.Content className={styles.dialog} maxWidth="480px">
-      <Dialog.Title>{title}</Dialog.Title>
+      <div className={styles.title}><Dialog.Title mb="0">{title}</Dialog.Title>
+        <Dialog.Close><IconButton variant="ghost" color="gray" aria-label="Close dialog"><X size={18} /></IconButton></Dialog.Close>
+      </div>
       <Dialog.Description size="2" color="gray">{description}</Dialog.Description>
-      <form className={styles.form} onSubmit={(event) => {
+      <form className={styles.form} onChange={() => setError(null)} onSubmit={(event) => {
         event.preventDefault();
         const problem = onSave(new FormData(event.currentTarget));
         setError(problem);

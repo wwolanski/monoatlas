@@ -1,4 +1,4 @@
-import { AppWindow, Boxes, Braces, Component, Database, FlaskConical, FolderCog, FolderTree, Globe, Layers3, LayoutPanelLeft, Network, Package, Plug, Puzzle, Route, Server, ShieldCheck, Signpost, Target, Warehouse, Workflow, type LucideIcon } from "lucide-react";
+import { AppWindow, Boxes, CalendarClock, ListTodo, ScrollText, Braces, Component, Database, FlaskConical, FolderCog, FolderTree, Globe, Layers3, LayoutPanelLeft, Network, Package, Plug, Puzzle, Route, Server, ShieldCheck, Signpost, Target, Warehouse, Workflow, type LucideIcon } from "lucide-react";
 
 import { catalog, semanticIcons } from "@explorer/shared/ui/architecture/model/catalog-presentation.js";
 import styles from "@explorer/shared/ui/components/entity.module.css";
@@ -6,6 +6,7 @@ import styles from "@explorer/shared/ui/components/entity.module.css";
 import type { ReactElement } from "react";
 
 const entities = {
+  fastify: [Globe, "blue"], schedule: [CalendarClock, "amber"], workers: [ListTodo, "violet"], logging: [ScrollText, "teal"],
   extension: [Puzzle, "teal"], decision: [Signpost, "violet"], rule: [ShieldCheck, "orange"], application: [AppWindow, "blue"],
   system: [Warehouse, "cyan"], project: [FolderCog, "indigo"], target: [Target, "pink"], feature: [Component, "indigo"], repository: [Boxes, "slate"], tests: [FlaskConical, "teal"],
   "react-client": [AppWindow, "blue"], "node-server": [Server, "teal"], package: [Package, "amber"],
