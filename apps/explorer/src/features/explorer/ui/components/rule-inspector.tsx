@@ -99,7 +99,7 @@ export function RuleInspector({ code, nodes, targets }: { targets?: ReadonlySet<
     </header>
     {entry ? <div className="rule-inspection">
       <div className="rule-labels"><RuleBadge code={entry.rule.id} />
-        <Badge variant="dot" tone={entry.configuration.defaults.severity === "error" ? "red" : "amber"}>{entry.configuration.defaults.severity}</Badge>
+        <Badge variant="dot" tone={entry.configuration.defaults.severity === "error" ? "red" : "amber"}>Default severity · {entry.configuration.defaults.severity}</Badge>
         {entry.rule.kind === "project-validation" && <Badge>Project validation</Badge>}
         {copy && <small role="status">{copy}</small>}
       </div>

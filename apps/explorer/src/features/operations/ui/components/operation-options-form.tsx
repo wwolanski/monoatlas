@@ -20,18 +20,20 @@ const commonOptions: Record<string, string> = {
 };
 
 const shortHints: Record<string, string> = {
-  "--owner": "One workspace ID per line.",
-  "--since": "Git reference to compare with the current working tree.",
+  "--owner": "Limit the command to specific workspaces. Enter one ID per line.",
+  "--since": "Compare files with a commit or branch. HEAD means your latest commit.",
   "--design": "Enter a design path, or use - to upload or paste JSON.",
   "--search": "Enter a term to narrow the results.",
-  "--format": "Choose a format or keep the CLI default.",
+  "--format": "Choose how to display the command result.",
 };
 
 function OptionField({ flag, option, value, required, onChange }: {
   flag: string; option: BrowserOperationOption; value: OptionValues[string] | undefined;
   required: boolean; onChange: OperationOptionsFormProps["onChange"];
 }): ReactElement {
-  const name = commonOptions[flag] ?? flag.slice(2).replaceAll("-", " ");
+  const words = flag.slice(2).replaceAll("-", " ");
+  const name = commonOptions[flag] ?? words.charAt(0).toUpperCase() + words.slice(1);
+  const example = ({ "--since": "HEAD", "--owner": "client", "--design": "design.json" } as Record<string, string>)[flag] ?? option.value;
   const id = `operation-flag-${flag.slice(2)}`;
   const help = `${id}-help`;
   const label = <span className={styles.fieldLabel}><span>{name}</span>{required && <small>Required</small>}</span>;
@@ -45,14 +47,14 @@ function OptionField({ flag, option, value, required, onChange }: {
   return <div className={styles.field}>
     <div className={styles.fieldHeading}><label htmlFor={id}>{label}</label>
       {shortHints[flag] && <HelpButton label={`About ${flag}`} heading={<code>{flag}</code>}>{option.description}</HelpButton>}</div>
-    {option.repeatable ? <textarea {...inputProps} rows={2} placeholder={option.value}
+    {option.repeatable ? <textarea {...inputProps} rows={2} placeholder={example}
       value={Array.isArray(value) ? value.join("\n") : typeof value === "string" ? value : ""}
       onChange={(event) => onChange(flag, event.target.value.split("\n"))} />
       : option.choices?.length ? <select {...inputProps} value={typeof value === "string" ? value : ""}
         onChange={(event) => onChange(flag, event.target.value)}>
         <option value="">CLI default</option>{option.choices.map((choice) => <option key={choice}>{choice}</option>)}
       </select>
-      : <input {...inputProps} type={option.kind === "number" ? "number" : "text"} placeholder={option.value}
+      : <input {...inputProps} type={option.kind === "number" ? "number" : "text"} placeholder={example}
         value={typeof value === "string" ? value : ""} onChange={(event) => onChange(flag, event.target.value)} />}
     <span id={help} className={styles.fieldHelp}>{shortHints[flag] ?? option.description}{option.repeatable && !shortHints[flag] ? " One value per line." : ""}</span>
   </div>;
