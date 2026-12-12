@@ -127,6 +127,27 @@ export function resolveServerLocation(app, path) {
     path: directory ? joinServerPath(app.root, directory[1]) : app.root };
 }
 
+/** Educational context can be more specific than the role used by boundary checks. */
+export function serverGuideRole(app, path, location) {
+  const { architecture, root } = app;
+  if (location.entryRole) return location.entryRole;
+  if (location.unit) {
+    if (location.portsAndAdapters && location.isPort) return "server-port";
+    if (location.portsAndAdapters && location.isAdapter) return "server-adapter";
+    return location.role ?? "server-module";
+  }
+  for (const kind of ["fastify", "workers", "schedule"]) {
+    const runtime = architecture[kind];
+    if (runtime && path === joinServerPath(root, runtime.entry.file)) return "server-" + kind;
+  }
+  if (location.role) return location.role;
+  const { directories } = architecture;
+  if (path === joinServerPath(root, directories.units)) return "server-modules";
+  if (serverPathInside(joinServerPath(root, directories.tests), path)) return "tests";
+  if (path === joinServerPath(root, directories.source)) return "source";
+  return null;
+}
+
 /** Directories that own repository contracts and implementations in this module. */
 export function serverModuleBoundaryPaths(architecture, id, modulePath) {
   const module = architecture.modules[id];

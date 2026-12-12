@@ -1,10 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
+import { createServerArchitecture, createServerHttp, getRepositoryDesignCoverage, getRoleGuide, getRepositoryModelReference, inspectRepositoryModelPath } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 describe("server repository inspection", () => {
+  it("explains the selected server location without changing its rule boundary", () => {
+    const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
+      servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders"] }] });
+    const architecture = createServerArchitecture({ units: ["orders"] });
+    architecture.layers.application = "actions";
+    architecture.fastify = createServerHttp(architecture);
+    config.applications.api.architecture = architecture;
+    for (const [file, guideRole, role] of [
+      ["src/modules", "server-modules", null],
+      ["src/modules/orders", "server-module", null],
+      ["src/modules/orders/actions/ports", "server-port", "application"],
+      ["src/modules/orders/infrastructure/adapters", "server-adapter", "infrastructure"],
+      ["src/modules/orders/presentation", "presentation", "presentation"],
+      ["src/modules/orders/register-http.ts", "http-registration", "http-registration"],
+      [architecture.fastify.entry.file, "server-fastify", "app-assembly"],
+      ["tests", "tests", null],
+    ]) {
+      const entry = inspectRepositoryModelPath(config, "services/api/" + file);
+      expect(entry).toMatchObject({ guideRole, role });
+      expect(getRoleGuide(entry.guideRole).label).not.toBe("Other");
+    }
+  });
+
   it("keeps BOUNDARY-063 available per opted-in unit without activating it when no entries are configured", () => {
     const config = repositoryModelConfig({ apps: [], packages: [], unmanaged: [],
       servers: [{ id: "api", workspaceId: "api", root: "services/api", units: ["orders", "billing"] }] });

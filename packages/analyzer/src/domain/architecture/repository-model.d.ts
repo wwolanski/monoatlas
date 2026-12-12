@@ -303,6 +303,7 @@ export interface RepositoryLocation {
   readonly workspaceId?: string; readonly reason?: string;
 }
 export interface RepositoryModelInspection extends RepositoryLocation {
+  readonly guideRole?: string | null;
   readonly apiVersion: "monoatlas.repository-path-inspection/v1";
   readonly fingerprint: string; readonly boundaryPath: string;
   readonly profile: RepositoryApplication["profile"] | null;

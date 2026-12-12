@@ -1,4 +1,82 @@
 const guides = Object.freeze({
+  "server-modules": {
+    label: "Server modules",
+    purpose: "Groups the business areas of the server. Each module has its own rules and a public entry for other modules.",
+    example: "Give orders and billing separate modules so each can evolve independently.",
+    avoid: "Putting unrelated business logic in a single shared service.",
+  },
+  "server-module": {
+    label: "Server module",
+    purpose: "Owns one business area. Its layers separate business rules, use cases, request handling and connections to outside systems.",
+    example: "An orders module can check whether an order is valid, save it and return a confirmation.",
+    avoid: "Reaching into another module’s private files. Call its public entry instead.",
+  },
+  "server-port": {
+    label: "Port",
+    purpose: "Defines the operations a module offers or needs. The business code depends on this contract.",
+    example: "An order repository port can ask for save and find operations without choosing a database.",
+    avoid: "Putting database queries or framework types in the contract.",
+  },
+  "server-adapter": {
+    label: "Adapter",
+    purpose: "Connects a module to a concrete system through a port. The implementation can change while the business contract stays stable.",
+    example: "A PostgreSQL adapter saves orders using the repository contract. A test can use an in-memory implementation.",
+    avoid: "Deciding business rules inside integration code.",
+  },
+  presentation: {
+    label: "Presentation",
+    purpose: "Translates incoming requests into calls to the module’s use cases and turns the results into responses.",
+    example: "A handler reads the order ID, calls the order lookup and returns a response.",
+    avoid: "Putting pricing rules or SQL queries in a request handler.",
+  },
+  public: {
+    label: "Public module entry",
+    purpose: "Defines what the rest of the server can call in this module.",
+    example: "Expose an order lookup function so billing can request an order by ID.",
+    avoid: "Exporting internal storage or HTTP setup just to make imports shorter.",
+  },
+  "http-registration": {
+    label: "HTTP registration",
+    purpose: "Connects a module’s routes to the HTTP server. The module must be selected under HTTP in Runtime.",
+    example: "Register the handler that answers a request for a single order.",
+    avoid: "Mixing route registration with the module’s public business exports.",
+  },
+  "app-bootstrap": {
+    label: "Startup",
+    purpose: "Starts a server process and hands control to the functions that assemble its parts.",
+    example: "Read startup settings, build the HTTP server and start listening for requests.",
+    avoid: "Running business logic while the server is starting.",
+  },
+  "app-assembly": {
+    label: "Server assembly",
+    purpose: "Connects modules and services so that the server can start handling work.",
+    example: "Pass a repository adapter to the orders module when building the application.",
+    avoid: "Embedding business decisions in setup functions.",
+  },
+  "app-plugins": {
+    label: "Server plugins",
+    purpose: "Groups reusable runtime integrations that the server can register during setup.",
+    example: "Register a plugin to add shared response headers to requests.",
+    avoid: "Hiding module-specific order or billing behavior inside a shared plugin.",
+  },
+  "server-fastify": {
+    label: "HTTP factory",
+    purpose: "Creates the Fastify server and connects the routes and plugins selected in HTTP settings.",
+    example: "Register the orders routes and the rate limit before accepting requests.",
+    avoid: "Starting a second listener when constructing a server for a test.",
+  },
+  "server-schedule": {
+    label: "Job registration",
+    purpose: "Connects a timer to each module function chosen in Schedule settings.",
+    example: "Call the inventory refresh function every minute.",
+    avoid: "Putting the work itself inside the timer setup.",
+  },
+  "server-workers": {
+    label: "Worker registration",
+    purpose: "Connects queue consumers to module functions using the selected queue adapter.",
+    example: "Listen for order confirmations and call the function that sends receipts.",
+    avoid: "Making message handling depend on private files of another module.",
+  },
   source: {
     label: "Source",
     purpose: "Holds the code that makes up the application. Its folders give each kind of code a clear home.",

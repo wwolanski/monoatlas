@@ -17,7 +17,7 @@ import { getArchitecturePolicyInspection } from "#src/domain/architecture/policy
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/domain/architecture/port-adapter-relations.js";
 import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig } from "#src/domain/architecture/repository-model.js";
-import { resolveServerLocation } from "#src/domain/architecture/server-architecture.js";
+import { resolveServerLocation, serverGuideRole } from "#src/domain/architecture/server-architecture.js";
 import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
@@ -360,7 +360,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     const effects = app.server.effects.filter((effect) => effect.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
     return { apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
-      ...location, path, role, boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
+      ...location, path, role, guideRole: serverGuideRole(app, path, serverLocation), boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection(node, [], [], [], []) : null,
       options: serverOptions(app, { ...serverLocation, role, path: boundary }, ruleApplications, inspectionReference),
       ownerChoices: ownerChoicesFor(app.ownerChoices, location.unitId),
