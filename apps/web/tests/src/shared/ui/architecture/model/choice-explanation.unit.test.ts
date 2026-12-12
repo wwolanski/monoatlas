@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { architectureDecisionCatalog as catalog, createReferenceArchitecture, getArchitectureOptions } from "@monoatlas/analyzer/architecture";
 
-import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
+import { explainArchitectureChoice } from "@monoatlas/analyzer/architecture";
 
 import type { ArchitectureChoiceOption, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 

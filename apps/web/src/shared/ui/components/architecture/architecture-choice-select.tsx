@@ -8,14 +8,13 @@ import { ChoiceExplanationContent } from "@web/shared/ui/components/architecture
 import { BorderBeam } from "@web/shared/ui/components/border-beam.js";
 import fieldStyles from "@web/shared/ui/components/fields.module.css";
 
-import type { SemanticIdentity } from "@monoatlas/analyzer/architecture";
-import type { ChoiceExplanation } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
+import type { ArchitectureChoiceExplanation, SemanticIdentity } from "@monoatlas/analyzer/architecture";
 
 interface SelectChoice {
   value: string;
   label: string;
   identity?: SemanticIdentity;
-  explain?: () => ChoiceExplanation;
+  explain?: () => ArchitectureChoiceExplanation;
 }
 
 /** A dialog popup allows disabled radio choices and independent, keyboard-accessible Info buttons. */
@@ -24,7 +23,7 @@ export function ArchitectureChoiceSelect({ label, value, choices, onValueChange,
   attention?: { revision: number; onAcknowledge: () => void };
 }): ReactElement {
   const [open, setOpen] = useState(false);
-  const [explanation, setExplanation] = useState<ChoiceExplanation | null>(null);
+  const [explanation, setExplanation] = useState<ArchitectureChoiceExplanation | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const openingExplanation = useRef(false);

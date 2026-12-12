@@ -1,9 +1,7 @@
+import { explainArchitectureChoice, isArchitectureDecisionVisible } from "@monoatlas/analyzer/architecture";
 import { type ReactElement } from "react";
 
-
 import { catalog } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
-import { isArchitectureDecisionRelevant } from "@web/shared/ui/architecture/model/decision-visibility.js";
 import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explanation-dialog.js";
 
 import { cx } from "@web/features/architecture-explorer/ui/components/styles.js";
@@ -23,8 +21,8 @@ function originLabel(origin: ArchitectureOrigin): string {
 
 export function NodeDecisions({ decisions, origins, options, reference, presets = [] }: { decisions: readonly ArchitectureDecisionRecord[]; origins: readonly ArchitectureOrigin[]; options: ArchitectureOptions; reference: DecisionReferenceArchitecture; presets?: readonly ArchitecturePresetRecord[] }): ReactElement {
   const featureName = options.scope === "feature" ? options.owner : undefined;
-  const relevantDecisions = decisions.filter((decision) => isArchitectureDecisionRelevant(decision.id, options));
-  const availableDecisions = options.decisions.filter((decision) => isArchitectureDecisionRelevant(decision.id, options));
+  const relevantDecisions = decisions.filter((decision) => isArchitectureDecisionVisible(reference, decision.id));
+  const availableDecisions = options.decisions.filter((decision) => isArchitectureDecisionVisible(reference, decision.id));
   return <div className={cx("node-tab-content")}>
     <p className={cx("inspector-intro")}>The choices that shape this part of the tree. Change them in Configuration on the left.</p>
     {relevantDecisions.length ? <div className={cx("node-choice-list")}>{relevantDecisions.map((decision) => {

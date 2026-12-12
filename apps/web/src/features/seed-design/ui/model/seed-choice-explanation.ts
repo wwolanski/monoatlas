@@ -1,14 +1,11 @@
-import { architectureDecisionCatalog as catalog, libraryIntegrationCatalog, seedRuntimeCatalog } from "@monoatlas/analyzer/architecture";
+import { architectureDecisionCatalog as catalog, choiceLocation, decisionExplanationNode, extensionRelationships, libraryIntegrationCatalog, seedRuntimeCatalog } from "@monoatlas/analyzer/architecture";
 
-import { choiceLocation, decisionExplanationNode, extensionRelationships } from "@web/shared/ui/architecture/model/choice-explanation.js";
-
-import type { ArchitectureReferenceNode, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
-import type { ChoiceExplanation, ChoiceRelationship, ExplanationNode } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
+import type { ArchitectureChoiceExplanation, ArchitectureChoiceRelationship, ArchitectureExplanationNode, ArchitectureReferenceNode, DecisionReferenceArchitecture } from "@monoatlas/analyzer/architecture";
 
 
-export function explainSeedExample(reference: DecisionReferenceArchitecture, featureName: string, id: string, reasons: readonly string[]): ChoiceExplanation {
+export function explainSeedExample(reference: DecisionReferenceArchitecture, featureName: string, id: string, reasons: readonly string[]): ArchitectureChoiceExplanation {
   const definition = catalog.examples[id];
-  const subject: ExplanationNode = { label: "Example content", values: [definition.label], location: choiceLocation("feature", featureName), state: "Requested" };
+  const subject: ArchitectureExplanationNode = { label: "Example content", values: [definition.label], location: choiceLocation("feature", featureName), state: "Requested" };
   const requirements = { ...definition.requiresDecisions };
   const integration = definition.integration ? libraryIntegrationCatalog.integrations[definition.integration] : undefined;
   if (integration) requirements[integration.decision] = [integration.value];
@@ -27,10 +24,10 @@ export function explainSeedExample(reference: DecisionReferenceArchitecture, fea
 }
 
 export function explainSeedNode(reference: DecisionReferenceArchitecture, node: ArchitectureReferenceNode,
-  reason: string | null, excludedParent?: ArchitectureReferenceNode): ChoiceExplanation {
-  const subject: ExplanationNode = { label: node.contentKind === "starter" ? "Optional starter file" : node.seedSelection === "area" ? "Repository starter area" : "Seed location",
+  reason: string | null, excludedParent?: ArchitectureReferenceNode): ArchitectureChoiceExplanation {
+  const subject: ArchitectureExplanationNode = { label: node.contentKind === "starter" ? "Optional starter file" : node.seedSelection === "area" ? "Repository starter area" : "Seed location",
     values: [node.path], location: choiceLocation(node.owner === "repository" ? "repository" : "feature", node.owner) };
-  const relationships: ChoiceRelationship[] = [];
+  const relationships: ArchitectureChoiceRelationship[] = [];
   const notes: string[] = [];
   if (excludedParent) {
     relationships.push({ source: subject, target: { label: "Repository starter area", values: [excludedParent.path], location: "Entire repository" },
@@ -46,7 +43,7 @@ export function explainSeedNode(reference: DecisionReferenceArchitecture, node: 
   });
   for (const dependency of dependencies) {
     const extension = catalog.extensions[dependency.when.extension];
-    const conditions: ExplanationNode[] = [{ label: extension.label, values: [dependency.when.enabled ? "On" : "Off"], identity: extension.identity,
+    const conditions: ArchitectureExplanationNode[] = [{ label: extension.label, values: [dependency.when.enabled ? "On" : "Off"], identity: extension.identity,
       location: choiceLocation(extension.scope, reference.nodes.find((entry) => entry.role === "feature")?.owner) },
       ...Object.entries(dependency.when.requiresDecisions ?? {}).map(([id, values]) => decisionExplanationNode(id, values, node.owner === "repository" ? undefined : node.owner))];
     relationships.push({ source: { ...decisionExplanationNode(dependency.when.decision, [dependency.when.value], node.owner === "repository" ? undefined : node.owner), state: "Selected" },

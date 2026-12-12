@@ -5,9 +5,9 @@ import { useState, type ReactElement } from "react";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import styles from "@web/shared/ui/components/architecture/choice-explanation-dialog.module.css";
 
-import type { ChoiceExplanation, ExplanationNode } from "@web/shared/ui/architecture/model/choice-explanation.types.js";
+import type { ArchitectureChoiceExplanation, ArchitectureExplanationNode } from "@monoatlas/analyzer/architecture";
 
-function DependencyNode({ node }: { node: ExplanationNode }): ReactElement {
+function DependencyNode({ node }: { node: ArchitectureExplanationNode }): ReactElement {
   return <Box className={styles.dependencyNode}>
     <Flex align="center" gap="2">{node.identity && <SemanticMark identity={node.identity} />}<Text size="2" weight="medium">{node.label}</Text></Flex>
     <Flex gap="1" wrap="wrap" mt="2">{node.values.map((value, index) => <span className={styles.dependencyValue} key={value}>{index > 0 && <Text size="1" color="gray">or</Text>}<Badge size="2" color="gray" variant="soft">{value}</Badge></span>)}</Flex>
@@ -15,7 +15,7 @@ function DependencyNode({ node }: { node: ExplanationNode }): ReactElement {
   </Box>;
 }
 
-export function ChoiceExplanationContent({ explanation, onCloseAutoFocus }: { explanation: ChoiceExplanation;
+export function ChoiceExplanationContent({ explanation, onCloseAutoFocus }: { explanation: ArchitectureChoiceExplanation;
   onCloseAutoFocus?: (event: Event) => void }): ReactElement {
   const blocked = explanation.relationships.filter((edge) => !edge.satisfied);
   const actions = [...new Set(blocked.map((edge) => edge.action))];
@@ -47,7 +47,7 @@ export function ChoiceExplanationContent({ explanation, onCloseAutoFocus }: { ex
   </Dialog.Content>;
 }
 
-export function ChoiceInfo({ label, explain }: { label: string; explain: () => ChoiceExplanation }): ReactElement {
-  const [explanation, setExplanation] = useState<ChoiceExplanation | null>(null);
+export function ChoiceInfo({ label, explain }: { label: string; explain: () => ArchitectureChoiceExplanation }): ReactElement {
+  const [explanation, setExplanation] = useState<ArchitectureChoiceExplanation | null>(null);
   return <Dialog.Root><Dialog.Trigger><Button type="button" variant="ghost" size="1" className={styles.choiceInfo} aria-label={`Info: ${label}`} onClick={() => setExplanation(explain())}><InfoCircledIcon />Info</Button></Dialog.Trigger>{explanation && <ChoiceExplanationContent explanation={explanation} />}</Dialog.Root>;
 }

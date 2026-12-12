@@ -1,11 +1,9 @@
-import { getArchitectureOptions } from "@monoatlas/analyzer/architecture";
+import { explainArchitectureChoice, getArchitectureOptions, isArchitectureDecisionVisible } from "@monoatlas/analyzer/architecture";
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { Switch } from "@radix-ui/themes";
 
 import { architectureRequirementIds, architectureRequirementsEnabled } from "@web/shared/lib/architecture-requirements.js";
 import { baseline, catalog, decisions, extensions } from "@web/shared/ui/architecture/model/catalog-presentation.js";
-import { explainArchitectureChoice } from "@web/shared/ui/architecture/model/choice-explanation.js";
-import { isArchitectureDecisionRelevant } from "@web/shared/ui/architecture/model/decision-visibility.js";
 import { ArchitectureChoiceSelect } from "@web/shared/ui/components/architecture/architecture-choice-select.js";
 import { SemanticMark } from "@web/shared/ui/components/architecture/architecture-visuals.js";
 import { ChoiceInfo } from "@web/shared/ui/components/architecture/choice-explanation-dialog.js";
@@ -119,7 +117,7 @@ export function ConfigurationModuleSettings({ moduleId, options, reference, feat
       }} />
     </div>}
     {ownedDecisions.filter(([decisionId, definition]) => architectureRequirementsEnabled(definition.requires, featureExtensions) &&
-      isArchitectureDecisionRelevant(decisionId, moduleOptions)).map(([decisionId, definition]) => {
+      isArchitectureDecisionVisible(reference, decisionId)).map(([decisionId, definition]) => {
       const currentDecision = decisionRecord.find((decision) => decision.id === decisionId);
       const selectedValue = currentDecision?.value ?? options.decisions[decisionId] ?? baseline.decisions[decisionId];
       const selectedOption = definition.options[selectedValue];
