@@ -90,6 +90,7 @@ describe("decision preview", () => {
     });
     expect(preview.status).toBe("ready");
     expect(preview.applications.enable).toContainEqual(expect.objectContaining({ ruleId: "STATE-012", owner: "orders" }));
+    expect(preview.applications.unresolved).toEqual([]);
     expect(preview.applications.unchanged).toContainEqual(expect.objectContaining({ ruleId: "STATE-011" }));
     expect([...preview.applications.enable, ...preview.applications.disable, ...preview.applications.change]
       .some(({ ruleId }) => ruleId === "STATE-011")).toBe(false);

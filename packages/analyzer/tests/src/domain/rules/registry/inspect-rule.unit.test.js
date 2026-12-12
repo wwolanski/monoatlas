@@ -4,7 +4,6 @@ import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import {
   formatRuleInspection,
   inspectRule,
-  INSPECTION_API_VERSION,
   collectRuleDefinitions,
   mergeRuleRegistries,
   validateRuleConfiguration,
@@ -12,6 +11,7 @@ import {
   validateRuleData,
 } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { INSPECTION_API_VERSION } from "#src/domain/rules/registry/static-inspection.js";
 
 describe("rule inspection API", () => {
   it("returns a versioned full control schema for an option-bearing rule", () => {

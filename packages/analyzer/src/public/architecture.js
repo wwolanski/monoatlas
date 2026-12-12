@@ -1,3 +1,7 @@
+export { exploreArchitecture, changeExploration, compareExplorations } from "#src/domain/architecture/exploration.js";
+export { getChoiceGuide, getChoiceOptionGuide } from "#src/domain/architecture/choice-guide.js";
+export { getRoleGuide } from "#src/domain/architecture/role-guide.js";
+export { getRepositoryRuleLocations, getRuleGuide, getRuleInspection } from "#src/domain/rules/registry/rule-guide.js";
 export { createReferenceArchitecture, normalizeArchitecture } from "#src/domain/architecture/reference.js";
 export { architectureDecisionCatalog, setArchitectureExtension } from "#src/domain/architecture/decisions.js";
 export { materializeArchitecture, validateExplicitArchitecture } from "#src/domain/architecture/explicit-architecture.js";
@@ -60,3 +64,4 @@ export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, eva
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
 
 export { CONSUMER_TYPESCRIPT_VERSION } from "#src/domain/architecture/consumer-typescript.js";
+export { choiceLocation, decisionExplanationNode, extensionRelationships, explainArchitectureChoice, isArchitectureDecisionVisible } from "#src/domain/architecture/choice-explanation.js";

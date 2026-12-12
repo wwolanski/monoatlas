@@ -2,6 +2,7 @@ import { resolveArchitecturePolicyModel, validatePartialPolicyEffectRegistry } f
 import { isBackendPolicyEffect } from "#src/domain/architecture/backend-policy-contract.js";
 import { getCorePolicyEffectTargetRootIds, packageCoreBoundaryRuleIds } from "#src/domain/architecture/core-boundary-contract.js";
 import { featurePublicEntryPaths } from "#src/domain/architecture/feature-public-entrypoints.js";
+import { importBoundaryPolicyCatalog } from "#src/domain/architecture/import-boundary-policies.js";
 import { evaluatePolicyEffect, getPolicyEffectProjection } from "#src/domain/architecture/policy-contract.js";
 import { portAdapterOperationBoundaries } from "#src/domain/architecture/port-adapter-operation-contracts.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
@@ -60,12 +61,14 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
       applicability: effect.applicability, unresolvedInputs: effect.unresolvedInputs,
     };
   }));
-  const mapped = new Set(model.effects.filter((effect) => effect.applicability !== "out-of-scope")
-    .flatMap((effect) => effect.checks.map(({ rule }) => rule)));
-  // An inactive owner-local contract retains its scope. It has no repository-wide fallback.
-  for (const effect of model.effects) for (const { rule } of effect.checks) {
-    if (rule === "API-001" || effect.module === "ports-and-adapters") mapped.add(rule);
-  }
+  // An owner-scoped application is already mapped even when its condition is
+  // false. A second registry fallback would turn a known change into an unknown.
+  // Import-boundary checks also need a registry source when the policy effect
+  // is inactive and has no target paths: path inspection resolves that source
+  // against the actual file's import-policy scope.
+  const importBoundaryRules = new Set(importBoundaryPolicyCatalog.policies.map(({ ruleId }) => ruleId));
+  const mapped = new Set(sources.filter(({ ruleId, applicability, target }) =>
+    !importBoundaryRules.has(ruleId) || applicability !== "out-of-scope" || target.paths.length > 0).map(({ ruleId }) => ruleId));
   for (const context of packageRoles) {
     for (const ruleId of packageCoreBoundaryRuleIds(context.role)) {
       sources.push({ ruleId, scope: "repository", owner: "repository",

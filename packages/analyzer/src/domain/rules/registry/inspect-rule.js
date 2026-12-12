@@ -3,10 +3,8 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { getRuleCatalogGroup } from "#src/domain/rules/registry/catalog-groups.js";
 import { defineMessage } from "#src/domain/rules/registry/define-message.js";
 import { normalizeRuleContract } from "#src/domain/rules/registry/rule-contract.js";
+import { controlSchema, createRuleInspection } from "#src/domain/rules/registry/static-inspection.js";
 import ruleIdMigration from "#src/domain/rules/rule-id-migration.json" with { type: "json" };
-
-const INSPECTION_API_VERSION = "monoatlas.rule-inspection/v3";
-const JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 export function collectRuleDefinitions(registry) {
   return Object.entries(registry).flatMap(([category, definitions]) =>
@@ -37,52 +35,6 @@ function compiledValidator(schema) {
   return validate;
 }
 
-function controlSchema(definition, code = definition.code) {
-  return {
-    $schema: JSON_SCHEMA_DIALECT,
-    title: `MonoAtlas configuration for ${code}`,
-    description:
-      `Value accepted at rules.${code}. A boolean is shorthand for enabled.`,
-    oneOf: [
-      {
-        type: "boolean",
-        description: "Enable or disable the rule using shorthand notation.",
-      },
-      {
-        type: "object",
-        additionalProperties: false,
-        required: ["enabled", "severity", "exceptions", "options"],
-        properties: {
-          enabled: {
-            type: "boolean",
-            default: true,
-            description: "Whether the rule is enabled.",
-          },
-          severity: {
-            type: ["string", "null"],
-            enum: [null, "info", "warning", "warn", "error"],
-            default: definition.defaultSeverity,
-            description: 'Diagnostic severity; null uses the rule default and "warn" is an alias for "warning".',
-          },
-          exceptions: {
-            type: "array",
-            default: [],
-            uniqueItems: true,
-            items: {
-              type: "string",
-              minLength: 1,
-              pattern: "^(?![!/]|[A-Za-z]:/)(?!.*(?:^|/)\\.\\.(?:/|$)).+",
-            },
-            description:
-              "Non-negated repository-relative glob patterns excluded from this rule.",
-          },
-          options: definition.configuration.optionsSchema,
-        },
-      },
-    ],
-  };
-}
-
 function validatorFor(definition) {
   // Rule-specific titles and descriptions are only needed by inspection.
   return compiledValidator(controlSchema(definition, "<rule>"));
@@ -107,51 +59,7 @@ export function inspectRule(registry, ruleId) {
     );
   }
 
-  const { category, name, definition } = match;
-  /** @type {import("#src/domain/rules/registry/model.js").RuleInspectionRule} */
-  const rule = {
-    id: definition.code,
-    kind: definition.kind,
-    family: definition.family,
-    subject: definition.subject,
-    templateDataSchema: definition.templateDataSchema,
-    parametersSchema: definition.parametersSchema,
-    name,
-    category,
-    summary: definition.summary,
-    message: definition.message,
-    reason: definition.reason,
-    details: definition.details,
-    fix: definition.fix,
-    capability: definition.capability,
-    certainty: definition.certainty,
-    provider: definition.provider,
-    tags: definition.tags,
-    executors: definition.executors,
-  };
-  return {
-    apiVersion: INSPECTION_API_VERSION,
-    rule,
-    configuration: {
-      path: `rules.${definition.code}`,
-      architecture: definition.configuration.architecture,
-      options: {
-        supported:
-          Object.keys(definition.configuration.optionsSchema.properties ?? {})
-            .length > 0,
-        schema: definition.configuration.optionsSchema,
-      },
-      inputs: definition.configuration.inputs,
-      providerOptions: definition.configuration.providerOptions,
-      defaults: {
-        enabled: true,
-        severity: definition.defaultSeverity,
-        exceptions: [],
-      },
-      schema: controlSchema(definition),
-      examples: definition.configuration.examples,
-    },
-  };
+  return createRuleInspection(match);
 }
 
 function definitionForControl(registry, identifier) {
@@ -387,5 +295,3 @@ export function validateRuleData(definition, value, field = "parametersSchema") 
   if (!validate(value)) throw new TypeError(`${definition.code}.${field}: ${ajv.errorsText(validate.errors)}`);
   return value;
 }
-
-export { INSPECTION_API_VERSION };

@@ -5,11 +5,11 @@ export {
   formatRuleInspection,
   collectRuleDefinitions,
   inspectRule,
-  INSPECTION_API_VERSION,
   mergeRuleRegistries,
   validateRuleConfiguration,
   validateRuleRegistry,
 } from "#src/domain/rules/registry/inspect-rule.js";
+export { INSPECTION_API_VERSION } from "#src/domain/rules/registry/static-inspection.js";
 export { architectureMessages } from "#src/domain/rules/registry/architecture/index.js";
 export { projectMessages } from "#src/domain/rules/registry/project/index.js";
 export { queryMessages } from "#src/domain/rules/registry/query/index.js";

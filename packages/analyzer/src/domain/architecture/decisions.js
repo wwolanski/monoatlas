@@ -159,7 +159,9 @@ export function setArchitectureExtension(choices, id, enabled) {
   if (enabled) {
     for (const [key, definition] of Object.entries(catalog.decisions)) {
       const required = extensionRequirements(definition);
-      if (!Object.hasOwn(nextDecisions, key) && required.length && required.every(effective)) {
+      // Complete declarations can explicitly mark dormant decisions as null.
+      // Once activated they must resolve to a real choice, just like omitted ones.
+      if (nextDecisions[key] == null && required.length && required.every(effective)) {
         const value = blueprint.decisions[key];
         if (extensionRequirements(definition.options[value]).every(effective)) nextDecisions[key] = value;
       }

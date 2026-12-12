@@ -43,6 +43,12 @@ try {
   const expectedEntry = path.join(consumer, "node_modules/@monoatlas/analyzer/src/public/architecture.js");
   assert.equal(architectureEntry, expectedEntry, "the test must load the installed tarball without workspace aliases");
   const architecture = await import(pathToFileURL(architectureEntry).href);
+  const sample = architecture.exploreArchitecture({ featureName: "orders" });
+  const withCache = architecture.changeExploration(sample, { kind: "extension", id: "server-cache", value: true });
+  assert.equal(withCache.controls.find(({ id }) => id === "backend-integration").enabled, true);
+  assert.ok(architecture.compareExplorations(sample, withCache).added.includes("src/features/orders/infrastructure/api/cache"));
+  assert.equal(architecture.getRoleGuide("domain").label, "Domain");
+  assert.ok(architecture.getRuleGuide().some(({ code }) => code === "BOUNDARY-001"));
   const decisions = (localState) => ({
     "ui-hooks": "directory",
     "ui-local-state": localState,

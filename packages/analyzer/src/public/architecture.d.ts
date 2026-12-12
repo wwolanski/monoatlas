@@ -1,5 +1,53 @@
+export interface ArchitectureExploration {
+  readonly featureName: string;
+  readonly architecture: ArchitectureInput;
+  readonly reference: DecisionReferenceArchitecture;
+  readonly controls: readonly {
+    id: string; scope: string; label: string; description: string; enabled: boolean; requires: readonly string[];
+  }[];
+  readonly choices: readonly {
+    id: string; scope: string; label: string; description: string; group: string; value: string; current: string; requires: readonly string[];
+    options: readonly { value: string; label: string; description: string; requirements: readonly string[]; dependents: readonly string[] }[];
+  }[];
+  readonly locations: readonly {
+    node: ArchitectureReferenceNode; decisions: readonly string[]; reviews: readonly { id: string; label: string; description: string }[];
+  }[];
+}
+export type ExplorationRequest = { kind: "extension"; id: string; value: boolean } | { kind: "decision"; id: string; value: string };
+export function exploreArchitecture(input: {
+  featureName: string; extensions?: Record<string, boolean>; decisions?: Record<string, string>;
+}): ArchitectureExploration;
+export function changeExploration(model: ArchitectureExploration, request: ExplorationRequest): ArchitectureExploration;
+export function compareExplorations(before: ArchitectureExploration, after: ArchitectureExploration): {
+  changes: { id: string; label: string; before: string; after: string }[]; added: string[]; removed: string[];
+};
+export function getChoiceGuide(id: string): string | undefined;
+export function getChoiceOptionGuide(id: string, value: string): string | undefined;
+export function getRepositoryRuleLocations(reference: RepositoryModelReference): ReadonlyMap<string, ReadonlySet<string>>;
+export function getRoleGuide(role: string): { label: string; purpose: string; example: string; avoid: string };
+export function getRuleInspection(code: string): {
+  apiVersion: string;
+  rule: RuleInspectionRule;
+  configuration: {
+    path: string;
+    defaults: { enabled: boolean; severity: string; exceptions: readonly string[] };
+    options: { supported: boolean; schema: { properties?: Record<string, {
+      type?: string | readonly string[]; description?: string; default?: unknown; enum?: readonly unknown[]; "x-defaultFrom"?: string;
+    }> } };
+    inputs: readonly { path: string; description: string; role: string }[];
+    examples: readonly { description: string; config: Record<string, unknown> }[];
+    providerOptions: { exposed: boolean; reason: string };
+    architecture: RuleArchitectureMapping;
+    schema: Record<string, unknown>;
+  };
+};
+export function getRuleGuide(): { code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[];
+
 import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type {
+  ArchitectureRequirement,
+  ArchitectureChoiceOption,
+  SemanticIdentity,
   PortAdapterGraph,
   PolicyEffectCatalog,
   PolicyEffectInstance,
@@ -62,6 +110,7 @@ import type {
 import type { AuthoredClientArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/domain/architecture/repository-model.js";
 import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
+import type { RuleArchitectureMapping, RuleInspectionRule } from "#src/domain/rules/registry/model.js";
 import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/domain/architecture/testing-system.js";
@@ -688,3 +737,39 @@ export function getRepositoryDesignGraphs(config: RepositoryModelConfig): Reposi
 export const CONSUMER_TYPESCRIPT_VERSION: string;
 
 export function configureInventoryReservationExample(config: RepositoryModelConfig): RepositoryModelConfig;
+
+export interface ArchitectureExplanationNode {
+  readonly label: string;
+  readonly values: readonly string[];
+  readonly location: string;
+  readonly identity?: SemanticIdentity;
+  readonly state?: "Requested" | "Selected";
+}
+export interface ArchitectureChoiceRelationship {
+  readonly source: ArchitectureExplanationNode;
+  readonly target: ArchitectureExplanationNode;
+  readonly satisfied: boolean;
+  readonly actual: string;
+  readonly actualLabel?: string;
+  readonly action: string;
+  readonly conditions?: readonly ArchitectureExplanationNode[];
+}
+export interface ArchitectureChoiceExplanation {
+  readonly subject: ArchitectureExplanationNode;
+  readonly description: string;
+  readonly relationships: readonly ArchitectureChoiceRelationship[];
+  readonly notes: readonly string[];
+  readonly technical: readonly { readonly code: string; readonly message: string }[];
+  readonly guidanceTitle?: string;
+}
+export type ArchitectureChoiceRequest =
+  | { readonly kind: "decision"; readonly id: string; readonly value: string }
+  | { readonly kind: "preset"; readonly id: string; readonly value: string }
+  | { readonly kind: "extension"; readonly id: string; readonly value: boolean };
+export function isArchitectureDecisionVisible(reference: DecisionReferenceArchitecture, decisionId: string): boolean;
+export function choiceLocation(scope: string, featureName?: string): string;
+export function decisionExplanationNode(id: string, values: readonly string[], featureName?: string): ArchitectureExplanationNode;
+export function extensionRelationships(reference: DecisionReferenceArchitecture, source: ArchitectureExplanationNode,
+  requirement: ArchitectureRequirement | undefined, featureName?: string): ArchitectureChoiceRelationship[];
+export function explainArchitectureChoice(reference: DecisionReferenceArchitecture, featureName: string | undefined,
+  request: ArchitectureChoiceRequest, availability: ArchitectureChoiceOption<string | boolean>): ArchitectureChoiceExplanation;
