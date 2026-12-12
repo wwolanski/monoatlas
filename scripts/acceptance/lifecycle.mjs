@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { checkOperationContracts, checkPublicExports, checkTestingInputs } from "./fixtures/operation-contracts.mjs";
 import { assertSeedProviderOutcome } from "./fixtures/seed-provider-outcome.mjs";
 import { assertIsolatedTemporaryRoot } from "./isolated-scratch.mjs";
 import { resolvePackageManager } from "./package-manager.mjs";
@@ -393,6 +394,8 @@ function checkSelfArchitectureExtension() {
   write(".monoatlas/config.yaml", projectInstalledConfiguration(config).authored);
   assert.ok(command(["check"]).execution.records.some(({ ruleId, status }) => ruleId === "SELF-001" && status === "disabled"));
   console.log("PASS installed check enforces the self-architecture owner matrix and honors rule controls");
+  checkPublicExports({ root, config, write, command, projectInstalledConfiguration });
+  checkTestingInputs({ root, config, write, command, projectInstalledConfiguration });
 }
 
 try {
@@ -434,6 +437,7 @@ try {
   console.log("PASS legitimate feature source has only expected seed placeholder warnings");
 
   checkCodeGraphOptIns(cleanCheck);
+  checkOperationContracts({ root: temporaryRoot, appendRuleControl, readJsonOutput, run });
   checkLintSelection(seed.projection);
   checkModuleExtensions();
 
