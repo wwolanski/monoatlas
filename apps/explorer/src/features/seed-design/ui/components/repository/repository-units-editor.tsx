@@ -1,9 +1,10 @@
 import { Button, IconButton, Switch, TextField } from "@radix-ui/themes";
-import { ArrowLeft, ChevronRight, Layers3, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronRight, Database, Layers3, Plus, Plug, Trash2, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import { HelpButton } from "@explorer/shared/ui/components/help-button.js";
 
+import { featureNameError } from "@explorer/features/seed-design/domain/feature-name.js";
 import { updateRepositoryUnits } from "@explorer/features/seed-design/domain/repository-draft.js";
 import styles from "@explorer/features/seed-design/ui/components/repository/repository-designer.module.css";
 
@@ -32,10 +33,16 @@ interface RepositoryUnitsEditorProps {
 
 export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onSelect }: RepositoryUnitsEditorProps): ReactElement {
   const [name, setName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const isServer = application.profile.id === "node-server";
   const label = isServer ? "module" : "feature";
   const units = application.units;
+  const names = units.map(({ id }) => id);
+  const suggestion = ["orders", "billing", "inventory", "shipping"].find((id) => !names.includes(id)) ?? "";
+  const invalid = featureNameError(name, names)?.replace("feature", label) ??
+    (!/^[a-z][a-z0-9-]*$/.test(name.trim()) ? "Use lowercase letters, digits and hyphens." : null);
   const unit = units.find(({ id }) => id === unitId);
   const panel = useRef<HTMLElement>(null);
   const focusPath = useRef<string | null>(null);
@@ -52,9 +59,11 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
   }, [unitId]);
   const add = (event: FormEvent): void => {
     event.preventDefault();
+    if (invalid) return;
     const id = name.trim();
     const error = onEdit((config) => updateRepositoryUnits(config, application.id, [...units.map((entry) => entry.id), id]));
-    if (!error) setName("");
+    setProblem(error);
+    if (!error) { setName(""); setAdding(false); }
   };
   if (unit) return <section ref={panel} className={styles.section} aria-label={isServer ? "Modules" : "Features"}>
     <button data-unit-back className={styles.back} type="button" onClick={() => navigate(application.root)}><ArrowLeft size={14} />All {label}s</button>
@@ -65,12 +74,20 @@ export function RepositoryUnitsEditor({ application, config, unitId, onEdit, onS
       <HelpButton label={isServer ? "About server modules" : "About client features"} heading={isServer ? "Server modules" : "Client features"}>
         {isServer ? "Each module owns one business area, such as billing. Select a module to configure its boundaries." : "Each feature owns a user-facing part of the application. Add the first feature to open its configuration."}
       </HelpButton></div>
+    <p className={styles.note}>{isServer ? "Give each business area its own module. Open one to choose how it stores data and connects to other code."
+      : "A feature groups the screens and logic for one task, such as checkout."}</p>
     {units.length > 0 && <RepositoryUnitList units={units} label={isServer ? "Modules" : "Features"} onSelect={navigate} />}
-    <form className={styles.addUnit} onSubmit={add}>
-      <TextField.Root size="2" required pattern="[a-z][a-z0-9\-]*" aria-label={`New ${label} name`} placeholder={`New ${label} name`} value={name} onChange={(event) => setName(event.target.value)} />
-      <Button size="2" variant="soft" type="submit" disabled={!name.trim() || units.some(({ id }) => id === name.trim())}><Plus size={14} />Add</Button>
-    </form>
-
+    {adding ? <form className={styles.newUnit} onSubmit={add}>
+      <label className={styles.field} htmlFor="unit-name">New {label} name</label>
+      <div className={styles.addUnit}>
+        <TextField.Root size="2" id="unit-name" required autoFocus aria-invalid={Boolean(invalid)} aria-describedby="unit-guide"
+          value={name} onFocus={(event) => event.target.select()} onChange={(event) => { setName(event.target.value); setProblem(null); }} />
+        <Button size="2" variant="soft" type="submit" disabled={Boolean(invalid)}>Add</Button>
+        <IconButton type="button" aria-label="Cancel" size="1" variant="ghost" color="gray" onClick={() => setAdding(false)}><X size={15} /></IconButton>
+      </div>
+      <p className={styles.note} id="unit-guide" role={invalid || problem ? "alert" : undefined}>{problem ?? invalid ?? "Creates a folder for " + name.trim() + " in this application."}</p>
+    </form> : <Button size="2" variant="soft" type="button" onClick={() => { setName(suggestion); setAdding(true); setProblem(null); }}><Plus size={14} />Add {label}</Button>}
+    {isServer && <aside className={styles.nextStep}><Plug size={16} /><p>In <strong>Runtime</strong>, choose which modules answer HTTP requests, run on a schedule or process messages.</p></aside>}
   </section>;
 }
 
@@ -80,16 +97,23 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
   const architecture = application.server?.architecture;
   const module = architecture?.modules[unitId];
   const portsEnabled = module?.portsAndAdapters ?? false;
+  const uses = [
+    architecture?.fastify?.modules[unitId] && "HTTP routes",
+    ...architecture?.schedule?.jobs.filter((job) => job.handler.module === unitId).map((job) => "job " + job.id) ?? [],
+    ...architecture?.workers?.consumers.filter((worker) => worker.handler.module === unitId).map((worker) => "consumer " + worker.id) ?? [],
+  ].filter(Boolean);
   const storageSupport = config.system && unitId === "notes"
     ? "The Notes system seed supports memory and PostgreSQL. PostgreSQL adds DATABASE_URL, migration, readiness, and dedicated integration-test requirements."
     : config.system && unitId === "inventory"
-      ? "The Inventory reservation seed currently supports memory storage only; it does not generate a PostgreSQL adapter."
-      : "Storage is an optional module declaration. A selected adapter is generated only when the owning server seed supports it.";
+      ? "The inventory example only supports in-memory storage."
+      : "This records the choice in your design. File generation depends on the server template.";
   return <div className={styles.moduleDetail}>
       <div className={styles.line}><h4>{unitId}</h4>
         <IconButton title={`Remove ${label}`} aria-label={`Remove ${label} ${unitId}`} type="button" variant="ghost" size="1" color="gray" onClick={() => setRemoving(!removing)}><Trash2 size={14} /></IconButton>
       </div>
-      {architecture && <label className={styles.choice} data-muted={!portsEnabled || undefined}><span><strong>Ports and adapters</strong><small>{portsEnabled
+      {uses.length > 0 && <p className={styles.note}>Used by {uses.join(", ")}.</p>}
+      {architecture && <p className={styles.note}>A port describes what the module needs, such as saving an order. An adapter provides the code that does it.</p>}
+      {architecture && <label className={styles.choice} data-muted={!portsEnabled || undefined}><span><strong className={styles.withIcon}><Plug size={15} />Ports and adapters</strong><small>{portsEnabled
         ? module?.portsAndAdaptersLayout === "directional" ? "Ports and adapters use matching in/ and out/ directories." : "Repository contracts live in ports/ and implementations in adapters/."
         : "Contracts and implementations live directly in their module layers."}</small></span><Switch size="1" aria-label="Ports and adapters" checked={portsEnabled} onCheckedChange={(enabled) => onEdit((config) => {
         const app = config.applications[application.id];
@@ -112,8 +136,8 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
           } } } };
         })}>
         <option value="flat">Flat</option><option value="directional">In and out</option>
-      </select><small>The selected layout applies to both ports and adapters.</small></label>}
-      {architecture && module && <label className={styles.field}>Storage adapter<select aria-label={`${unitId} storage adapter`} value={module.storage ?? ""} onChange={(event) => onEdit((config) => {
+      </select><small>Use a flat layout for a few connections. Split incoming and outgoing connections as the module grows.</small></label>}
+      {architecture && module && <label className={styles.field}><span className={styles.withIcon}><Database size={15} />Storage adapter</span><select aria-label={`${unitId} storage adapter`} value={module.storage ?? ""} onChange={(event) => onEdit((config) => {
         const app = config.applications[application.id];
         const contract = app.architecture;
         if (contract?.profile !== "module-layered") return config;
@@ -126,7 +150,8 @@ function RepositoryUnitDetail({ application, config, unitId, onEdit }: Pick<Repo
       })}>
         <option value="">Not declared</option><option value="memory">Memory</option>
         <option value="postgres" disabled={Boolean(config.system && unitId === "inventory")}>PostgreSQL</option>
-      </select><small>{storageSupport}</small></label>}
-      {removing && <div className={styles.confirm}><span>Remove {unitId} and its settings from the design?</span><Button variant="soft" color="gray" size="1" onClick={() => setRemoving(false)}>Cancel</Button><Button color="red" size="1" onClick={() => onEdit((config) => updateRepositoryUnits(config, application.id, application.units.filter((entry) => entry.id !== unitId).map((entry) => entry.id)), application.root)}>Remove</Button></div>}
+      </select><small>{module.storage === "memory" ? "Keep records in this process. Restarting clears them." : module.storage === "postgres"
+        ? "Keep records in a PostgreSQL database across restarts." : "Choose Memory to try the module locally or PostgreSQL to keep data across restarts."}</small><small>{storageSupport}</small></label>}
+      {removing && <div className={styles.confirm}><span>Remove {unitId} and its settings from the design? {uses.length > 0 && "This also removes its links to " + uses.join(", ") + "."}</span><Button variant="soft" color="gray" size="1" onClick={() => setRemoving(false)}>Cancel</Button><Button color="red" size="1" onClick={() => onEdit((config) => updateRepositoryUnits(config, application.id, application.units.filter((entry) => entry.id !== unitId).map((entry) => entry.id)), application.root)}>Remove</Button></div>}
     </div>;
 }

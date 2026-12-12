@@ -81,6 +81,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       </> : <>
         <div className={repositoryStyles.line}><h3>Features<span>{featureNames.length}</span></h3>
           <HelpButton label="About client features" heading="Client features">Each feature owns a user-facing part of the application. Select a feature to edit its name and settings.</HelpButton></div>
+        <p className={repositoryStyles.note}>Group screens and logic by what people do. Add a task like checkout, or select a feature to rename it.</p>
         {featureUnits.length > 0 && <RepositoryUnitList units={featureUnits} label="Features" selectedPath={selectedFeaturePath} onSelect={(path) => {
           focusDetail.current = true;
           if (onSelectFeaturePath) onSelectFeaturePath(path);
@@ -98,6 +99,7 @@ export function ConfigurationProject({ featureNames, featureName, setFeatureName
       </>}
     </section>
     <section className={`${layoutStyles["configuration-section"]}`}><h3 className={layoutStyles["configuration-section-label"]}>Workspace details</h3>
+      <p className={repositoryStyles.note}>The identity names this app in the project. Its root determines where the source and tests go.</p>
       <div className={layoutStyles.workspaceFields}>
         <label className={layoutStyles["configuration-field"]}><span className={layoutStyles["configuration-field-label"]}>Application identity</span>
           <TextField.Root value={applicationId} onChange={(event) => setApplicationIdentity(event.target.value)} aria-invalid={Boolean(applicationError)} aria-describedby={applicationError ? "application-error" : undefined} />

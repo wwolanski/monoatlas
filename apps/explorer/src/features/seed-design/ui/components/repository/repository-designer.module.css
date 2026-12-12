@@ -3,13 +3,13 @@
 .editor[data-owner-kind="package"] { --owner-ink: var(--amber-11); --owner-tint: var(--amber-3); }
 .editor[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
 .section[data-owner-kind="react-client"] { --owner-ink: var(--indigo-11); --owner-tint: var(--indigo-3); }
-.ownerHeader { display: flex; align-items: center; gap: 10px; padding: 2px 0 16px; }
+.ownerHeader { display: flex; align-items: center; gap: 10px; padding: 12px 0 16px; }
 .ownerHeader > div { min-width: 0; }
 .ownerHeader h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
 .ownerHeader code { display: block; overflow-wrap: anywhere; color: var(--muted); font: 11px/1.45 var(--font-mono); }
 .ownerIcon { display: grid; flex: 0 0 36px; height: 36px; place-items: center; border-radius: 7px; color: var(--owner-ink); background: var(--owner-tint); }
 .section, .stack { display: grid; min-width: 0; gap: 12px; }
-.section { padding: 4px 0 15px; }
+.section { padding: 10px 0 15px; }
 .section h3, .section h4, .section p, .stack p { margin: 0; }
 .section h3, .section h4 { font-size: 12px; font-weight: 600; }
 .section h3 span { margin-left: 6px; color: var(--muted); font-weight: 400; }
@@ -32,8 +32,8 @@
 .checks legend { margin-bottom: 5px; font-weight: 550; }
 .check { display: flex; align-items: center; gap: 7px; }
 .check input { accent-color: var(--accent-9); }
-.unitList { margin: 0; padding: 0; list-style: none; max-height: 195px; overflow-y: auto; }
-.unitLink { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 4px; background: transparent; color: var(--text); border: 0; border-radius: 4px; font: 12px var(--font-mono); text-align: left; cursor: pointer; }
+.unitList { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 9px; max-height: 234px; overflow-y: auto; }
+.unitLink { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 9px; background: transparent; color: var(--text); border: 0; border-radius: 4px; font: 500 13px var(--font-sans); text-align: left; cursor: pointer; }
 .unitLink svg { flex: 0 0 auto; color: var(--owner-ink); }
 .unitLink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unitLink svg:last-child { margin-left: auto; color: var(--muted); }
@@ -81,3 +81,23 @@
 .connection .field textarea, .connection .field select { font-size: 12.5px; background: white; }
 .problem { color: var(--red-11); font: var(--type-helper); }
 .prerequisite { font: var(--type-helper); background: #fff3dc; color: #854812; padding: 10px 12px; border-radius: 7px; }
+
+.unitList > * + * { border-top: 1px solid var(--border); }
+.newUnit { display: grid; gap: 7px; padding: 12px; background: var(--gray-2); border-radius: 9px; }
+.newUnit [role=alert] { color: var(--red-11); }
+.nextStep { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 9px; background: var(--teal-2); color: var(--teal-12); line-height: 1.55; }
+.nextStep svg { flex: none; color: var(--teal-11); margin-top: 2px; }
+.withIcon { display: flex; align-items: center; gap: 7px; }
+.withIcon svg { color: var(--owner-ink); }
+.advancedLabel { margin-top: 8px; font-size: 13px; font-weight: 600; }
+.editor .section h3, .moduleDetail .field, .section .field, .section .check { font-size: 13px; }
+.moduleDetail { grid-template-columns: minmax(0, 1fr); }
+.moduleDetail .choice { padding: 11px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.moduleDetail h4 { margin: 0; overflow-wrap: anywhere; }
+
+.packageEntries { padding: 12px; display: grid; gap: 8px; border: 1px solid var(--amber-5); border-radius: 9px; background: var(--amber-2); }
+.packageEntries svg { color: var(--amber-11); }
+.packageEntries dl { display: grid; gap: 5px; margin: 0; padding-top: 8px; border-top: 1px solid var(--amber-5); }
+.packageEntries dl div { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 7px; }
+.packageEntries dt { color: var(--muted); }
+.packageEntries dd { margin: 0; overflow-wrap: anywhere; }

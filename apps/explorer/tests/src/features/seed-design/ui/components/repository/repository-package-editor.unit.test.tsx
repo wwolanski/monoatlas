@@ -12,6 +12,8 @@ describe("repository package editing", () => {
       contract: original.contract, policy: { ...original.policy, allowedDependencies: ["@example/contracts"] } }} section="project" onSave={save} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Package responsibility" }), { target: { value: "browser" } });
     expect(screen.getByText(/replaces public entries and default runtimes/)).toBeTruthy();
+    expect(screen.getByText("src/index.ts")).toBeVisible();
+    expect(screen.getByText("Browser")).toBeVisible();
     fireEvent.change(screen.getByRole("combobox", { name: "Distribution" }), { target: { value: "source" } });
     fireEvent.click(screen.getByRole("button", { name: "Save package" }));
     expect(save).toHaveBeenCalledOnce();

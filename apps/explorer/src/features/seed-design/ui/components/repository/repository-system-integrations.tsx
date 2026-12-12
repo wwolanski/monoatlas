@@ -57,6 +57,6 @@ export function RepositorySystemIntegrations({ system, applicationId, profile }:
           <ul>{relatedOperations.map(([operationId, operation]) =>
             <li key={operationId}><code>{operation.method} {operation.path}</code></li>)}</ul>
         </li>)}
-    </ul> : <p>No shared API contract is declared for this client.</p>}
+    </ul> : <p className={styles.note}>No shared API contract yet. Connect a server to choose how this client sends requests. Declare shared operations in Repository settings.</p>}
   </section>;
 }

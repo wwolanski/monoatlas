@@ -1,4 +1,4 @@
-import { AppWindow, Boxes, Folder, Server, Wrench } from "lucide-react";
+import { AppWindow, Folder, Package, Server, Wrench } from "lucide-react";
 
 import type { WorkspaceOwner } from "@explorer/shared/ui/architecture/model/workspace-owner.types.js";
 import type { PackageContract } from "@monoatlas/analyzer/architecture";
@@ -7,7 +7,7 @@ import type { PackageContract } from "@monoatlas/analyzer/architecture";
 export const workspacePresentation = {
   "react-client": { icon: AppWindow, description: "A React application that runs in the browser, organized by feature." },
   "node-server": { icon: Server, description: "A Node.js application for APIs and background work, organized by module." },
-  package: { icon: Boxes, description: "Code imported by other workspaces through a public package entry." },
+  package: { icon: Package, description: "Code imported by other workspaces through a public package entry." },
   technical: { icon: Wrench, description: "An existing tool or service tracked by language and purpose." },
   unmanaged: { icon: Folder, description: "An existing directory excluded from managed architecture." },
 } satisfies Record<WorkspaceOwner["kind"], { icon: typeof Folder; description: string }>;

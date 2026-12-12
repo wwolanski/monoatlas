@@ -1,4 +1,5 @@
 import { renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
+import { FileCode2 } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 import { packageResponsibilities } from "@explorer/shared/ui/architecture/model/workspace-presentation.js";
@@ -22,6 +23,7 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
   const [name, setName] = useState(value.name);
   const [kind, setKind] = useState<PackageContract["kind"] | "">(value.contract?.kind ?? "");
   const [distribution, setDistribution] = useState<PackageContract["distribution"]>(value.contract?.distribution ?? "publishable");
+  const [entries, setEntries] = useState(value.contract?.entries);
   const [capabilities, setCapabilities] = useState(value.capabilities);
   const [dependencies, setDependencies] = useState(value.policy.allowedDependencies?.join(", ") ?? "");
   const [unrestricted, setUnrestricted] = useState(value.policy.allowedDependencies === null);
@@ -42,12 +44,14 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
   };
   return <section aria-label={section === "project" ? "Package project settings" : "Package dependency settings"}>
-    <form className={styles.section} onSubmit={save}>
-      {section === "project" && <label className={styles.field}>Package name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>}
+    <form className={styles.section} onSubmit={save} onChange={() => setError(null)}>
+      {section === "project" && <label className={styles.field}>Package name<input aria-label="Package name" required value={name} onChange={(event) => setName(event.target.value)} /><small>The name other workspaces use when importing this package.</small></label>}
       {section === "project" && <label className={styles.field}>Package responsibility<select aria-label="Package responsibility" aria-describedby={roleHint} value={kind} onChange={(event) => {
         const next = event.target.value as PackageContract["kind"] | "";
         try {
-          setCapabilities(next && next !== value.contract?.kind ? blueprintFor(next).capabilities : value.capabilities);
+          const blueprint = next && next !== value.contract?.kind ? blueprintFor(next) : value;
+          setCapabilities(blueprint.capabilities);
+          setEntries(blueprint.contract?.entries);
           setKind(next);
           setError(null);
         } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); }
@@ -58,9 +62,20 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
         <option value="publishable">Built package</option><option value="source">Private source package</option>
       </select><small id={distributionHint}>{distribution === "publishable" ? "Consumers import the compiled files from dist/." : "Workspaces import TypeScript directly from src/."}</small></label>}
       {section === "project" && changingKind && <p className={styles.note}>Changing responsibility replaces public entries and default runtimes with the selected blueprint.</p>}
+      {section === "project" && entries && Object.keys(entries).length > 0 && <section className={styles.packageEntries}>
+        <h3 className={styles.withIcon}><FileCode2 size={16} />Public files</h3>
+        <p className={styles.note}>Other workspaces use the import name. The source file determines what they can access.</p>
+        {Object.entries(entries).map(([key, entry]) => <dl key={key}>
+          <div><dt>Import</dt><dd><code>{name}{key === "." ? "" : key.replace(/^\./, "")}</code></dd></div>
+          <div><dt>Source</dt><dd><code>{entry.source}</code></dd></div>
+          <div><dt>Runs in</dt><dd>{entry.capabilities.map((capability) => environments[capability]).join(", ") || "No runtime required"}</dd></div>
+        </dl>)}
+      </section>}
       {section === "dependencies" && <>
+        <p className={styles.note}>Choose every environment where this package can run. For example, code that uses the browser window needs a browser.</p>
         <fieldset className={styles.checks}><legend>Supported runtimes</legend>{(Object.keys(environments) as PackageCapability[]).map((capability) => <label className={styles.check} key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => setCapabilities(event.target.checked ? [...capabilities, capability] : capabilities.filter((entry) => entry !== capability))} />{environments[capability]}</label>)}</fieldset>
         <label className={styles.check}><input type="checkbox" checked={unrestricted} onChange={(event) => setUnrestricted(event.target.checked)} />Allow any package dependency</label>
+        {unrestricted && <p className={styles.note}>Turn this off to limit imports to a list of approved npm packages.</p>}
         {!unrestricted && <label className={styles.field}>Allowed dependency names<input value={dependencies} onChange={(event) => setDependencies(event.target.value)} placeholder="@example/contracts, @example/core" /><small>Comma-separated npm names. Leave empty to allow none.</small></label>}
       </>}
       {(section === "project" ? projectDirty : dependenciesDirty) && <button className={styles.save} type="submit">{section === "project" ? "Save package" : "Save dependencies and runtimes"}</button>}
