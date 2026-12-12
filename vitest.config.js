@@ -22,6 +22,7 @@ export default defineConfig({
         include: ["packages/workspace-routes/tests/**/*.unit.test.ts"] } },
       { extends: true, test: { name: "server", environment: "node",
         include: ["apps/server/tests/**/*.integration.test.ts"] } },
+      "apps/explorer/vitest.config.js",
       "apps/web/vitest.config.js",
     ],
     coverage: { provider: "v8", include: ["apps/web/src/**/*.{ts,tsx}"],

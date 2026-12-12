@@ -1,0 +1,17 @@
+.dialog { display: flex; flex-direction: column; padding: 26px; }
+.dialog header { display: flex; align-items: center; justify-content: space-between; }
+.dialog header > * { margin: 0; }
+.dialog > p { font: var(--type-description); color: var(--muted); margin: 8px 0 18px; }
+.dialog > button { align-self: flex-end; }
+.guide { margin: 3px 0 20px; position: relative; }
+.guide::before { content: ""; position: absolute; left: 17px; top: 20px; bottom: 45px; border-left: 1px dashed #d1d1e4; z-index: -1; }
+.guide section { display: flex; gap: 15px; padding: 10px 0; }
+.guide h3 { margin: 0 0 3px; font-size: 14px; letter-spacing: -.02em; }
+.guide p { margin: 0; font: var(--type-description); color: #565767; }
+.results { margin: 8px -8px 0; max-height: 54dvh; overflow-y: auto; }
+.results > button { display: flex; align-items: center; justify-content: flex-start; flex-wrap: nowrap; gap: 10px; text-align: left; width: 100%; padding: 9px; border-radius: 8px; border: 0; color: var(--ink); background: transparent; font-size: 13px; overflow-wrap: anywhere; }
+.results > button:hover { background: var(--hover); }
+.results small { margin-left: auto; text-transform: capitalize; color: var(--muted); }
+.results h3 { margin: 14px 9px 5px; font-size: 12px; color: var(--muted); font-weight: 560; }
+.results svg { flex: none; }
+.results button:focus-visible { outline-offset: -2px; }

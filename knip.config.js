@@ -69,6 +69,17 @@ export default {
         "tests/**/*.test.ts",
         "tests/e2e/**/*.e2e.test.ts"
       ]
+    },
+    "apps/explorer": {
+      "project": [
+        "src/**/*.{ts,tsx,css}",
+        "tests/**/*.{ts,tsx}"
+      ],
+      "entry": [
+        "src/app/routes/*-entry.tsx",
+        "tests/src/**/*.unit.test.ts",
+        "tests/e2e/*.e2e.test.ts"
+      ]
     }
   },
   // CSS imports own the font and theme dependencies loaded by globals.css.

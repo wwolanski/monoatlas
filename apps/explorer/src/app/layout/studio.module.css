@@ -1,0 +1,29 @@
+.studio { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; font-size: 13px; line-height: 1.5; background: var(--app-bg); }
+.skip { position: fixed; inset: 8px auto auto 12px; z-index: 20; transform: translateY(calc(-100% - 12px)); padding: 8px 14px; border-radius: 6px; background: white; }
+.skip:focus { transform: none; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; --configuration-width: clamp(270px,20vw,340px); --right: clamp(308px,24vw,390px); transition: grid-template-columns .26s cubic-bezier(.22, 1, .36, 1); }
+.layout[data-panels=three] { grid-template-columns: var(--configuration-width) minmax(0, 1fr) var(--right); }
+.layout[data-panels=two] { grid-template-columns: var(--configuration-width) minmax(0, 1fr); }
+.sidebar { position: relative; min-width: 0; overflow: auto; border-right: 1px solid var(--border); background: var(--sidebar); }
+.inspector { min-width: 0; overflow: auto; border-left: 1px solid var(--border); background: #fff; }
+.main { container: workspace / inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 14px 18px 8px; container: structure-heading / inline-size; }
+.content { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: auto; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 8px 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; }
+.footer > span { display: flex; align-items: center; gap: 7px; }
+@media (prefers-reduced-motion: reduce) { .layout { transition: none; } }
+
+@container workspace (max-width: 520px) {
+  .footer { justify-content: center; padding-inline: 8px; }
+  .footer > span:first-child:not(:only-child) { display: none; }
+}
+.layout { gap: 12px; padding: 14px; }
+.layout > :is(.sidebar,.main,.inspector) {
+  border-radius: var(--panel-radius);
+  background: white;
+  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--border);
+}
+.main { overflow: hidden; }
+.footer { background: #fcfcfe; font-size: 12px; }
+@media (max-height: 820px) { .layout { padding: 10px; gap: 10px; } }

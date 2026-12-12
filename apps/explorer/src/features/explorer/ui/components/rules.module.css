@@ -1,0 +1,17 @@
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.filters label { display: inline-flex; align-items: center; gap: 6px; }
+.filters select { max-width: 105px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); padding: 4px 6px; font: inherit; }
+.filters button { margin-left: auto; }
+.subgroups { padding-left: 12px; margin: 4px 0 6px 12px; border-left: 1px solid var(--border); }
+.subgroups button { font-size: 12px; }
+.copied { position: absolute; right: 12px; top: 90%; z-index: 1; background: var(--ink); color: white; border-radius: 6px; padding: 6px 10px; font-size: 12px; }

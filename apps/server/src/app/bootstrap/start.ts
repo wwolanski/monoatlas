@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 
 import { createWorkspaceServer } from "../assembly/workspace.ts";
 
-function parseArguments(argv: string[]): { repositoryRoot: string; port: number } {
+function parseArguments(argv: string[]): { repositoryRoot: string; port: number; explorer: boolean } {
   let repositoryRoot = process.cwd();
   let port = 0;
+  let explorer = false;
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === "--root") {
@@ -20,14 +21,16 @@ function parseArguments(argv: string[]): { repositoryRoot: string; port: number 
       if (!Number.isInteger(value) || value < 0 || value > 65535) throw new Error("--port must be an integer from 0 to 65535.");
       port = value;
       index += 1;
+    } else if (argument === "--explorer") {
+      explorer = true;
     } else if (argument === "--help") {
-      process.stdout.write("Usage: npm run workspace:web -- [--root DIRECTORY] [--port PORT]\n");
+      process.stdout.write(`Usage: npm run workspace:${explorer ? "explorer" : "web"} -- [--root DIRECTORY] [--port PORT]\n`);
       process.exit(0);
     } else {
       throw new Error(`Unknown option: ${argument}`);
     }
   }
-  return { repositoryRoot, port };
+  return { repositoryRoot, port, explorer };
 }
 
 async function cliBinPath(): Promise<string> {
@@ -40,8 +43,8 @@ async function cliBinPath(): Promise<string> {
 }
 
 async function startFromCommandLine(): Promise<void> {
-  const { repositoryRoot, port } = parseArguments(process.argv.slice(2));
-  const staticRoot = fileURLToPath(new URL("../../../../../dist/web", import.meta.url));
+  const { repositoryRoot, port, explorer } = parseArguments(process.argv.slice(2));
+  const staticRoot = fileURLToPath(new URL(`../../../../../dist/${explorer ? "explorer" : "web"}`, import.meta.url));
   const cliPath = await cliBinPath();
   const handle = await createWorkspaceServer({ repositoryRoot, staticRoot, cliPath, port });
   const { host: addressHost, port: addressPort } = handle.address();

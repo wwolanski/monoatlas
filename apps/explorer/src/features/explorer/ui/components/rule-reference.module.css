@@ -1,0 +1,36 @@
+.reference { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: 100%; padding: 6px; background: transparent; text-align: left; border: 0; border-radius: 6px; color: var(--ink); font: 465 13px/1.5 var(--font-sans); overflow-wrap: anywhere; }
+.reference[data-muted=true] { color: var(--muted); }
+.reference:hover { background: var(--tint); color: var(--primary-text); }
+.reader header, .reader h3, .reader summary, .location, .reader footer { display: flex; gap: 9px; align-items: center; }
+.reader { padding: 26px; }
+.reader header { color: var(--muted); font: var(--type-helper); }
+.reader header button { margin: 0 0 0 auto; }
+.reader h3 { margin: 20px 0 7px; font-size: 14px; letter-spacing: -.02em; }
+.reader h3 svg { color: var(--primary); }
+.reader p { margin: 0; color: #505267; font: 14px/1.65 var(--font-sans); overflow-wrap: anywhere; }
+.fix { padding: 16px; background: #f5f4ff; border-radius: 12px; margin-block: 20px; }
+.fix h3 { margin: 0 0 5px; color: var(--primary-text); }
+.reader summary { padding: 13px 0; cursor: pointer; font-size: 13px; font-weight: 560; }
+.reader summary > svg, .location > svg { margin-left: auto; color: var(--muted); }
+.reader details[open] > summary > svg { transform: rotate(180deg); }
+.reader > details { border-top: 1px solid var(--line); }
+.reader details[open] { padding-bottom: 14px; }
+.reader details p { font-size: 13px; margin-bottom: 7px; }
+.reader section { display: grid; gap: 5px; background: #fcf6fa; margin-bottom: 9px; padding: 14px; font-size: 13px; border-radius: 9px; }
+.reader section span:not([aria-hidden]) { color: var(--muted); }
+.reader section code, .location { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
+.location { width: 100%; text-align: left; color: var(--text); background: transparent; padding: 8px; border: 0; border-radius: 6px; }
+.location:hover { background: var(--hover); }
+.location img { width: 18px; height: 18px; }
+.reader footer { justify-content: flex-end; padding-top: 18px; border-top: 1px solid var(--line); }
+.reader pre { font-size: 12px; padding: 10px 12px; background: var(--sidebar); border-radius: 8px; }
+.reader section .decision { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px; border-radius: 8px; text-align: left; background: white; border: 1px solid #ede5ed; font-size: 13px; font-weight: 540; }
+.reader section .decision span:not([aria-hidden]) { color: var(--ink); }
+.decision small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 460; }
+.decision > svg { margin-left: auto; color: var(--primary-text); }
+.reader section .decision:hover { border-color: #bfb9ea; }
+.reader section strong { color: #962759; margin-bottom: 5px; }
+.reader section .location { padding-block: 4px; }
+.reader section summary { color: var(--muted); font-size: 12px; padding: 4px 8px; }
+.pathLabel { margin: 6px 0 0 8px; font-size: 12px; font-weight: 500; }
+.reader section details p { padding: 3px 8px; }
