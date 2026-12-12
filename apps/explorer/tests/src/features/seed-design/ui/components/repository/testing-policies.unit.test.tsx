@@ -100,13 +100,13 @@ describe("testing policy editor", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Affected path" }), { target: { value: "apps/client/src/session.ts" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Maintainer" }), { target: { value: "security" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Tracking issue" }), { target: { value: "RA-405" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Expires at (ISO date-time)" }), { target: { value: "2027-02-01T00:00:00Z" } });
+    fireEvent.change(screen.getByLabelText(/Expires at/), { target: { value: "2027-02-01T00:00" } });
     fireEvent.change(screen.getByRole("textbox", { name: "Reason for deviation" }), { target: { value: "Separate tracked path." } });
     fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
 
     expect(edit).toHaveBeenCalledOnce();
     const next = edit.mock.calls[0]?.[0](config);
     expect(next.testingSystem?.deviations).toHaveLength(2);
-    expect(next.testingSystem?.deviations[1]).toMatchObject({ ruleId: "CUSTOM-404", path: "apps/client/src/session.ts" });
+    expect(next.testingSystem?.deviations[1]).toMatchObject({ ruleId: "CUSTOM-404", path: "apps/client/src/session.ts", expiresAt: "2027-02-01T00:00:00Z" });
   });
 });

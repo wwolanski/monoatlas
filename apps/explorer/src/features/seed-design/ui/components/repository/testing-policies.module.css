@@ -6,13 +6,13 @@
 .policyTile[aria-current="page"] { border-color: var(--violet-8); box-shadow: inset 3px 0 var(--violet-9); }
 .policyTileTitle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 650; }
 .policyTileTitle svg { color: var(--violet-10); }
-.policyTile p { grid-column: 1; color: var(--gray-10); font-size: 11px; }
-.policyCount { display: inline-grid; min-width: 24px; height: 24px; place-items: center; padding: 0 6px; border-radius: 99px; background: var(--violet-3); color: var(--violet-11); font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.policyHeader { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.policyTile p { grid-column: 1; color: var(--gray-11); font-size: 12.5px; }
+.policyCount { display: inline-grid; min-width: 24px; height: 24px; place-items: center; padding: 0 6px; border-radius: 99px; background: var(--violet-3); color: var(--violet-11); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.policyHeader { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; }
 .policyHeader > div { flex: 1; min-width: 0; }
 .policyHeader h3 { font-size: 14px; font-weight: 650; letter-spacing: -.15px; }
-.policyHeader p { margin-top: 2px; color: var(--gray-10); font-size: 11px; }
-.policyBack { display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; color: var(--violet-11); font: inherit; font-weight: 600; cursor: pointer; }
+.policyHeader p { margin-top: 2px; color: var(--gray-11); font-size: 12.5px; }
+.policyBack { grid-column: 1/-1; justify-self: start; display: inline-flex; align-items: center; gap: 5px; padding: 4px 0; border: 0; background: none; color: var(--violet-11); font: inherit; font-weight: 600; cursor: pointer; }
 .policyAdd, .policyPrimary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 6px 11px; border: 0; border-radius: 6px; background: var(--violet-9); color: white; font: inherit; font-weight: 600; cursor: pointer; }
 .policyAdd:hover, .policyPrimary:hover { background: var(--violet-10); }
 .policyAdd:disabled { opacity: .48; cursor: not-allowed; }
@@ -20,41 +20,41 @@
 .policyRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; padding: 11px 12px; border: 1px solid var(--gray-5); border-radius: 8px; background: var(--color-surface); }
 .policyRowMain { min-width: 0; }
 .policyRowTitle { display: block; overflow: hidden; color: var(--gray-12); font-size: 12px; font-weight: 630; text-overflow: ellipsis; white-space: nowrap; }
-.policyRowSummary { display: block; overflow: hidden; margin-top: 3px; color: var(--gray-10); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.policyRowDescription { display: block; margin-top: 5px; color: var(--gray-9); font-size: 10px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.policyRowSummary { display: block; overflow: hidden; margin-top: 3px; color: var(--gray-11); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.policyRowDescription { display: block; margin-top: 5px; color: var(--gray-11); font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .policyRowActions { display: flex; align-items: center; gap: 5px; }
-.policyIconButton { display: inline-grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 1px solid var(--gray-5); border-radius: 6px; background: transparent; color: var(--gray-10); cursor: pointer; }
+.policyIconButton { display: inline-grid; width: 30px; height: 30px; place-items: center; padding: 0; border: 1px solid var(--gray-5); border-radius: 6px; background: transparent; color: var(--gray-11); cursor: pointer; }
 .policyIconButton:hover { border-color: var(--violet-7); color: var(--violet-11); background: var(--violet-2); }
 .policyIconButton[data-danger="true"]:hover { border-color: var(--red-7); color: var(--red-11); background: var(--red-2); }
 .policyEmpty { display: grid; justify-items: start; gap: 7px; padding: 17px 14px; border: 1px dashed var(--gray-6); border-radius: 8px; background: var(--gray-2); }
 .policyEmpty h4 { font-size: 12px; }
-.policyEmpty p { max-width: 38ch; color: var(--gray-10); font-size: 11px; }
-.policyDialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(660px, calc(100vw - 32px)); max-height: min(790px, calc(100dvh - 40px)); padding: 0; overflow: hidden; border: 1px solid var(--gray-5); border-radius: 12px; background: var(--color-surface); box-shadow: 0 20px 70px #17162635; }
+.policyEmpty p { max-width: 38ch; color: var(--gray-11); font-size: 12.5px; }
+.policyDialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(660px, calc(100vw - 32px)); max-height: min(790px, calc(100dvh - 40px)); padding: 0; overflow: hidden; border: 1px solid var(--gray-5); border-radius: 12px; background: var(--color-panel-solid); box-shadow: 0 20px 70px #17162635; }
 .policyDialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 13px; border-bottom: 1px solid var(--gray-4); }
-.policyDialogHeader h2 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.2px; }
-.policyDialogHeader p { margin: 3px 0 0; color: var(--gray-10); font-size: 11px; }
+.policyDialogHeader :is(h1,h2) { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.2px; }
+.policyDialogHeader p { margin: 3px 0 0; color: var(--gray-11); font-size: 12.5px; }
 .policyDialogBody { display: grid; gap: 13px; padding: 16px 20px 18px; overflow: auto; overscroll-behavior: contain; }
 .policyFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.policyField { display: grid; min-width: 0; gap: 5px; color: var(--gray-12); font-size: 11px; font-weight: 600; }
+.policyField { display: grid; min-width: 0; gap: 5px; color: var(--gray-12); font-size: 12.5px; font-weight: 600; }
 .policyFieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .policyFieldset legend { margin-bottom: 5px; color: var(--gray-12); font: inherit; }
-.policyChoice span small, .policySuiteChoice small { display: block; margin-top: 2px; color: var(--gray-9); font-size: 10px; font-weight: 400; }
+.policyChoice span small, .policySuiteChoice small { display: block; margin-top: 2px; color: var(--gray-11); font-size: 12px; font-weight: 400; }
 .policySuiteChoice + .policySuiteChoice { border-top: 1px solid var(--gray-3); }
-.policyVariantChoices { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px 7px 30px; color: var(--gray-10); font-size: 10px; }
+.policyVariantChoices { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 8px 7px 30px; color: var(--gray-11); font-size: 12px; }
 .policyVariantChoices label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .policyVariantChoices input { accent-color: var(--violet-9); }
 .policyField[data-wide="true"] { grid-column: 1 / -1; }
-.policyField small { color: var(--gray-9); font-size: 10px; font-weight: 400; line-height: 1.4; }
-.policyField > :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--gray-6); border-radius: 6px; outline: 0; background: var(--color-surface); color: var(--gray-12); font: 12px/1.35 inherit; font-weight: 400; }
+.policyField small { color: var(--gray-11); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.policyField > :is(input:not([type="checkbox"]), select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--gray-6); border-radius: 6px; outline: 0; background: var(--color-surface); color: var(--gray-12); font: 13px/1.4 var(--font-sans); font-weight: 400; }
 .policyField > :is(input:not([type="checkbox"]), select, textarea):focus-visible { border-color: var(--violet-8); box-shadow: 0 0 0 3px var(--violet-4); }
 .policyField textarea { min-height: 72px; resize: vertical; }
 .policyChoiceList { display: grid; max-height: 160px; gap: 2px; padding: 5px; overflow: auto; border: 1px solid var(--gray-5); border-radius: 7px; }
-.policyChoice { display: flex; align-items: flex-start; gap: 8px; padding: 6px 7px; border-radius: 4px; color: var(--gray-11); font-size: 11px; font-weight: 450; cursor: pointer; }
+.policyChoice { display: flex; align-items: flex-start; gap: 8px; padding: 6px 7px; border-radius: 4px; color: var(--gray-11); font-size: 12.5px; font-weight: 450; cursor: pointer; }
 .policyChoice:hover { background: var(--gray-3); }
 .policyChoice input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--violet-9); }
 .policyChoice span { min-width: 0; overflow-wrap: anywhere; }
 .policyToggleList { display: grid; gap: 7px; padding: 2px 0; }
-.policyToggle { display: flex; align-items: center; gap: 8px; color: var(--gray-11); font-size: 11px; cursor: pointer; }
+.policyToggle { display: flex; align-items: center; gap: 8px; color: var(--gray-11); font-size: 12.5px; cursor: pointer; }
 .policyToggle input { accent-color: var(--violet-9); }
 .policyTokens { display: grid; gap: 7px; }
 .policyTokenList { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -64,9 +64,22 @@
 .policyTokenAdd { display: flex; gap: 6px; }
 .policyTokenAdd input { flex: 1; min-width: 0; }
 .policyTokenAdd button { flex: 0 0 auto; padding: 0 9px; border: 1px solid var(--gray-6); border-radius: 6px; background: var(--gray-2); color: var(--gray-11); font: inherit; cursor: pointer; }
-.policyError { padding: 9px 10px; border: 1px solid var(--red-6); border-radius: 6px; background: var(--red-2); color: var(--red-11); font-size: 11px; overflow-wrap: anywhere; }
+.policyError { padding: 9px 10px; border: 1px solid var(--red-6); border-radius: 6px; background: var(--red-2); color: var(--red-11); font-size: 12.5px; overflow-wrap: anywhere; }
 .policyDialogFooter { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--gray-4); background: var(--gray-2); }
 .policySecondary { min-height: 32px; padding: 6px 11px; border: 1px solid var(--gray-6); border-radius: 6px; background: var(--color-surface); color: var(--gray-11); font: inherit; font-weight: 550; cursor: pointer; }
 .policySecondary:hover { background: var(--gray-3); }
-.policyFootnote { color: var(--gray-9); font-size: 10px; }
+.policyFootnote { color: var(--gray-11); font-size: 12px; }
 @media (max-width: 520px) { .policyFormGrid { grid-template-columns: 1fr; } .policyField[data-wide="true"] { grid-column: 1; } .policyDialogHeader, .policyDialogBody { padding-left: 14px; padding-right: 14px; } .policyDialogFooter { padding-left: 14px; padding-right: 14px; } }
+
+.policyDialog > form { display: flex; flex-direction: column; min-height: 0; }
+.policyDialogHeader, .policyDialogFooter { flex: none; }
+.policyDialogFooter { font-size: 13px; }
+.policyDialogHeader p { font-size: 13px; margin-top: 6px; }
+.policyDialogHeader .policyIconButton { flex-shrink: 0; }
+.policyFootnote { font-weight: 400; margin: 0 0 7px; }
+.policyToggleList { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.policyField { align-content: start; }
+.evidence summary { cursor: pointer; font-size: 13px; font-weight: 550; color: var(--primary-text); padding-block: 4px; }
+.evidence .policyChoiceList { grid-template-columns: repeat(3,minmax(0,1fr)); max-height: unset; }
+.evidence legend { font-size: 12px; margin-block: 6px; }
+.confirm { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

@@ -1,6 +1,6 @@
 import { testingSystemCatalog, validateTestingSystemConfig, type RepositoryModelConfig, type TestingDeviation, type TestingOwnerReference, type TestingQuarantine, type TestingRequirement, type TestingSystemGate } from "@monoatlas/analyzer/architecture";
-import { Cross2Icon, Pencil1Icon, PlusIcon, TrashIcon } from "@radix-ui/react-icons";
-import { Dialog } from "@radix-ui/themes";
+import { AlertDialog, Button, Dialog } from "@radix-ui/themes";
+import { ArrowLeft, ClipboardCheck, FileClock, ListChecks, PauseCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 
 import type { RepositoryEditorActions } from "@explorer/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -14,8 +14,23 @@ const areas: { key: PolicyKey; title: string; description: string }[] = [
   { key: "gates", title: "Test gates", description: "Required suites and evidence for a release or workflow." },
   { key: "requirements", title: "Behavior requirements", description: "Expected behavior, criticality and review ownership." },
   { key: "quarantine", title: "Quarantined cases", description: "Known unstable cases with an owner and expiry date." },
-  { key: "deviations", title: "Tracked deviations", description: "Time limited exceptions to a specific analyzer rule." },
+  { key: "deviations", title: "Tracked deviations", description: "Temporary exceptions to a specific analyzer rule." },
 ];
+const icons = { gates: ListChecks, requirements: ClipboardCheck, quarantine: PauseCircle, deviations: FileClock };
+const explanations = {
+  gates: "A gate defines the checks needed to proceed. Select the workspaces and suites, then choose which results count.",
+  requirements: "Describe a user-visible outcome and who owns it. A critical behavior needs at least one test variant.",
+  quarantine: "Track an unstable test until a deadline. Gates decide separately whether a quarantined result is acceptable.",
+  deviations: "Record a temporary exception for one rule at one path. Include a contact, a follow-up issue and a deadline.",
+};
+const evidence: Record<string, string> = {
+  inventory: "List test files", imports: "Trace dependencies", quality: "Check test code",
+  discovery: "Identify test cases", results: "Collect outcomes", coverage: "Measure exercised code",
+};
+const hints: Record<string, string> = {
+  id: "Use a stable name to identify this policy in reports.", maintainer: "Person or team responsible for follow-up.",
+  issue: "A ticket number or link, such as QA-42.", path: "File or folder from the repository root.",
+};
 const keys = ["gates", "requirements", "quarantine", "deviations"] as const;
 const caps = testingSystemCatalog.capabilities;
 const ruleIds: string[] = [];
@@ -109,14 +124,14 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
     return "";
   };
   const textInput = (field: string, label: string, options: { required?: boolean; placeholder?: string; wide?: boolean } = {}): ReactElement => (
-    <Label wide={options.wide}>
+    <Label wide={options.wide} hint={hints[field]}>
       <span>{label}</span>
       <input required={options.required} aria-label={label} value={text(field)} placeholder={options.placeholder}
         onChange={(event) => update({ [field]: event.target.value })} />
     </Label>
   );
   const textarea = (field: string, label: string): ReactElement => (
-    <Label wide><span>{label}</span><textarea required aria-label={label} value={text(field)}
+    <Label wide><span>{label}</span><textarea placeholder={field === "description" ? "A customer receives a receipt after checkout." : "Describe the problem and how you plan to resolve it."} required aria-label={label} value={text(field)}
       onChange={(event) => update({ [field]: event.target.value })} /></Label>
   );
   const choose = (label: string, options: readonly string[], selected: string, onChange: (value: string) => void): ReactElement => (
@@ -129,14 +144,22 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />{label}
     </label>
   );
+  const expiry = "expiresAt" in value && <Label hint="Use UTC. New entries start with a 30-day deadline.">
+    <span>Expires at (UTC)</span>
+    <input required type="datetime-local" step="1" value={value.expiresAt.replace(/Z$/, "")} onChange={(event) => {
+      const time = event.currentTarget.value;
+      update({ expiresAt: time ? time + (time.length === 16 ? ":00Z" : "Z") : "" });
+    }} />
+  </Label>;
   const choiceOwners = system.owners.map(({ owner }) => owner);
   let form: ReactElement;
   if (area === "gates") {
     const gate = value as TestingSystemGate;
     form = <><div className={styles.policyFormGrid}>{textInput("id", "Gate ID", { required: true })}<CheckList label="Owners in scope" options={[...new Set([...choiceOwners, ...gate.scopeOwners])]} value={gate.scopeOwners} onChange={(scopeOwners) => update({ scopeOwners })} />
-      <CheckList label="Required capabilities" options={caps} value={gate.requiredCapabilities} onChange={(requiredCapabilities) => update({ requiredCapabilities })} /></div>
+      </div>
       <fieldset className={`${styles.policyField} ${styles.policyFieldset}`}>
         <legend>Required suites and variants</legend>
+        <p className={styles.policyFootnote}>Choose which suites must run. A variant is a named way to run a suite, such as a browser or platform.</p>
         {system.suites.length ? <div className={styles.policyChoiceList}>
           {system.suites.map((suite) => {
             const selected = gate.requiredSuites.find(({ suite: id }) => id === suite.id);
@@ -167,12 +190,18 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
       </fieldset>
       <fieldset className={`${styles.policyField} ${styles.policyFieldset}`}>
         <legend>Policy allowances</legend>
+        <p className={styles.policyFootnote}>Leave these unchecked for a strict gate. A flaky test only passed after retrying.</p>
         <div className={styles.policyToggleList}>
           {toggle("Allow skipped tests", gate.policy.allowSkip, (allowSkip) => update({ policy: { ...gate.policy, allowSkip } }))}
           {toggle("Allow flaky tests", gate.policy.allowFlaky, (allowFlaky) => update({ policy: { ...gate.policy, allowFlaky } }))}
           {toggle("Allow quarantined tests", gate.policy.allowQuarantine, (allowQuarantine) => update({ policy: { ...gate.policy, allowQuarantine } }))}
         </div>
-      </fieldset></>;
+      </fieldset>
+      <details className={styles.evidence} open={gate.requiredCapabilities.length > 0 || undefined}>
+        <summary>Required evidence · {gate.requiredCapabilities.length}</summary>
+        <CheckList label="Required capabilities" options={caps} description={(option) => evidence[option]}
+          value={gate.requiredCapabilities} onChange={(requiredCapabilities) => update({ requiredCapabilities })} />
+      </details></>;
   } else if (area === "requirements") {
     const requirement = value as TestingRequirement;
     const requirementOwners = [...new Set([...choiceOwners, requirement.owner])];
@@ -182,7 +211,7 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
       {choose("Owner", requirementOwners, requirement.owner, (owner) => update({ owner: owner as TestingOwnerReference }))}
       {textarea("description", "Behavior requirement")}
       <div className={styles.policyField} data-wide="true"><TestingListField label="Required variants" value={requirement.variants} onChange={(variants) => update({ variants })} placeholder="default" />
-        {suggestedVariants.length > 0 && <small>Existing suite variants: {suggestedVariants.join(", ")}. You can also enter any variant name used by your project.</small>}
+        {suggestedVariants.length > 0 && <small>Available suite variants · {suggestedVariants.join(", ")}. You can also enter any variant name used by your project.</small>}
       </div>
       <div className={styles.policyToggleList}>
         {toggle("Critical behavior", requirement.critical, (critical) => update({ critical }))}
@@ -191,9 +220,9 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
       {requirement.review.required && <>
         <Label><span>Reviewer</span><input aria-label="Reviewer" value={requirement.review.reviewer ?? ""}
           onChange={(event) => update({ review: { ...requirement.review, reviewer: event.target.value || null } })} /></Label>
-        <Label><span>Reviewed at (UTC)</span><input aria-label="Reviewed at (UTC)" value={requirement.review.reviewedAt ?? ""}
+        <Label hint="Use a UTC timestamp like 2026-03-01T10:00:00Z"><span>Reviewed at (UTC)</span><input aria-label="Reviewed at (UTC)" value={requirement.review.reviewedAt ?? ""}
           onChange={(event) => update({ review: { ...requirement.review, reviewedAt: event.target.value || null } })} /></Label>
-        <Label><span>Review scope</span><input aria-label="Review scope" value={requirement.review.scope ?? ""}
+        <Label hint="Which behavior or part of the project was reviewed?"><span>Review scope</span><input aria-label="Review scope" value={requirement.review.scope ?? ""}
           onChange={(event) => update({ review: { ...requirement.review, scope: event.target.value || null } })} /></Label>
       </>}
     </div>;
@@ -202,22 +231,22 @@ function PolicyForm({ area, config, initial, onSave, onCancel }: {
     form = <div className={styles.policyFormGrid}>
       {choose("Suite", [...new Set([...system.suites.map(({ id }) => id), item.suite])], item.suite, (suite) => update({ suite, variant: suiteVariants(suite)[0] ?? "" }))}
       {choose("Variant", [...new Set([...suiteVariants(item.suite), item.variant])], item.variant, (variant) => update({ variant }))}
-      <Label><span>Case ID (optional)</span><input aria-label="Case ID (optional)" value={item.caseId ?? ""}
+      <Label hint="Leave empty to cover the whole variant."><span>Case ID (optional)</span><input aria-label="Case ID (optional)" value={item.caseId ?? ""}
         onChange={(event) => update({ caseId: event.target.value || null })} /></Label>
-      {textInput("maintainer", "Maintainer")}
-      {textInput("issue", "Tracking issue")}
-      {textInput("expiresAt", "Expires at (ISO date-time)", { required: true })}
+      {textInput("maintainer", "Maintainer", { required: true })}
+      {textInput("issue", "Tracking issue", { required: true })}
+      {expiry}
       {textarea("reason", "Quarantine reason")}
     </div>;
   } else {
     const item = value as TestingDeviation;
     form = <div className={styles.policyFormGrid}>
-      <Label>Analyzer rule ID<input aria-label="Analyzer rule ID" list="testing-analyzer-rule-ids" required value={item.ruleId} onChange={(event) => update({ ruleId: event.target.value })} /></Label>
+      <Label hint="Choose an ID or enter a custom rule like TEAM-001.">Analyzer rule ID<input aria-label="Analyzer rule ID" list="testing-analyzer-rule-ids" required value={item.ruleId} onChange={(event) => update({ ruleId: event.target.value })} /></Label>
       <datalist id="testing-analyzer-rule-ids">{ruleIds.map((ruleId) => <option value={ruleId} key={ruleId} />)}</datalist>
       {textInput("path", "Affected path", { required: true })}
       {textInput("maintainer", "Maintainer", { required: true })}
       {textInput("issue", "Tracking issue", { required: true })}
-      {textInput("expiresAt", "Expires at (ISO date-time)", { required: true })}
+      {expiry}
       {textarea("reason", "Reason for deviation")}
     </div>;
   }
@@ -245,6 +274,7 @@ function rowDescription(area: PolicyKey, item: Policy): string {
 
 export function TestingPolicies({ config, onEdit }: { config: RepositoryModelConfig; onEdit: EditRepository }): ReactElement {
   const [active, setActive] = useState<PolicyKey | null>(null);
+  const [removing, setRemoving] = useState<Policy | null>(null);
   const [dialog, setDialog] = useState<{ area: PolicyKey; value: Policy } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const system = config.testingSystem;
@@ -268,19 +298,34 @@ export function TestingPolicies({ config, onEdit }: { config: RepositoryModelCon
     return null;
   };
   const canAdd = !["gates", "quarantine"].includes(active ?? "") || system.suites.length > 0;
-  return <div className={styles.policy}>
-    {active === null ? <nav className={styles.policyOverview} aria-label="Testing policy groups">{areas.map((entry) => <button key={entry.key} className={styles.policyTile} type="button" onClick={() => { setActive(entry.key); setActionError(null); }}>
-      <span className={styles.policyTileTitle}>{entry.title}</span><span className={styles.policyCount}>{counts[entry.key]}</span><p>{entry.description}</p>
-    </button>)}</nav> : <>
-      <header className={styles.policyHeader}><button type="button" className={styles.policyBack} onClick={() => { setActive(null); setActionError(null); }}>← Policies</button><div><h3>{area?.title}</h3><p>{area?.description}</p></div><button type="button" className={styles.policyAdd} disabled={!canAdd} onClick={() => setDialog({ area: active, value: createDraft(active, config) })}><PlusIcon />Add</button></header>
+  return <div className={styles.policy} onKeyDown={(event) => {
+    if (event.key === "Escape" && active && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
+      event.stopPropagation();
+      setActive(null);
+    }
+  }}>
+    {active === null ? <nav className={styles.policyOverview} aria-label="Testing policy groups">{areas.map((entry) => { const Icon = icons[entry.key]; return <button key={entry.key} className={styles.policyTile} type="button" onClick={() => { setActive(entry.key); setActionError(null); }}>
+      <span className={styles.policyTileTitle}><Icon size={17} />{entry.title}</span><span className={styles.policyCount}>{counts[entry.key]}</span><p>{entry.description}</p>
+    </button>; })}</nav> : <>
+      <header className={styles.policyHeader}><button type="button" className={styles.policyBack} onClick={() => { setActive(null); setActionError(null); }}><ArrowLeft size={14} />Policies</button><div><h3>{area?.title}</h3><p>{area?.description}</p></div><button type="button" className={styles.policyAdd} disabled={!canAdd} onClick={() => setDialog({ area: active, value: createDraft(active, config) })}><Plus size={15} />Add</button></header>
       {actionError && <p className={styles.policyError} role="alert">{actionError}</p>}
       {list.length ? <div className={styles.policyList}>{list.map((item, index) => <article className={styles.policyRow} key={`${rowTitle(active, item)}-${index}`}>
         <div className={styles.policyRowMain}><strong className={styles.policyRowTitle} title={rowTitle(active, item)}>{rowTitle(active, item)}</strong><span className={styles.policyRowSummary} title={rowSummary(active, item)}>{rowSummary(active, item)}</span>{rowDescription(active, item) && <span className={styles.policyRowDescription} title={rowDescription(active, item)}>{rowDescription(active, item)}</span>}</div>
-        <div className={styles.policyRowActions}><button type="button" className={styles.policyIconButton} aria-label={`Edit ${rowTitle(active, item)}`} onClick={() => setDialog({ area: active, value: item })}><Pencil1Icon /></button><button type="button" className={styles.policyIconButton} data-danger="true" aria-label={`Remove ${rowTitle(active, item)}`} onClick={() => remove(active, item)}><TrashIcon /></button></div>
+        <div className={styles.policyRowActions}><button type="button" className={styles.policyIconButton} aria-label={`Edit ${rowTitle(active, item)}`} onClick={() => setDialog({ area: active, value: item })}><Pencil size={15} /></button><button type="button" className={styles.policyIconButton} data-danger="true" aria-label={`Remove ${rowTitle(active, item)}`} onClick={() => setRemoving(item)}><Trash2 size={15} /></button></div>
       </article>)}</div> : <div className={styles.policyEmpty}><h4>No {area?.title.toLowerCase()} yet</h4><p>{["gates", "quarantine"].includes(active) && system.suites.length === 0 ? `Create at least one test suite before defining ${active === "gates" ? "a gate" : "a quarantine entry"}.` : `Add a ${area?.title.toLowerCase().replace(/s$/, "")} to make the policy explicit.`}</p></div>}
     </>}
+    <AlertDialog.Root open={Boolean(removing)} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
+      <AlertDialog.Content maxWidth="430px">
+        <AlertDialog.Title>Remove this policy?</AlertDialog.Title>
+        <AlertDialog.Description size="2">Remove {active && removing && <strong>{rowTitle(active, removing)}</strong>} from the project. Its test suites will remain in place.</AlertDialog.Description>
+        <div className={styles.confirm}>
+          <AlertDialog.Cancel><Button color="gray" variant="soft">Cancel</Button></AlertDialog.Cancel>
+          <AlertDialog.Action><Button color="red" onClick={() => { if (active && removing) remove(active, removing); }}>Remove policy</Button></AlertDialog.Action>
+        </div>
+      </AlertDialog.Content>
+    </AlertDialog.Root>
     <Dialog.Root open={Boolean(dialog)} onOpenChange={(open) => { if (!open) setDialog(null); }}><Dialog.Content maxWidth="660px" className={styles.policyDialog}>
-      {dialog && <><header className={styles.policyDialogHeader}><div><Dialog.Title>{(system[dialog.area] as readonly Policy[]).includes(dialog.value) ? "Edit" : "Add"} {areas.find(({ key }) => key === dialog.area)?.title.toLowerCase().replace(/s$/, "")}</Dialog.Title><Dialog.Description>Configure this policy using the declared owners, suites and analyzer options.</Dialog.Description></div><button type="button" className={styles.policyIconButton} aria-label="Close policy editor" onClick={() => setDialog(null)}><Cross2Icon /></button></header><PolicyForm key={`${dialog.area}-${rowTitle(dialog.area, dialog.value)}`} area={dialog.area} config={config} initial={dialog.value} onSave={save} onCancel={() => setDialog(null)} /></>}
+      {dialog && <><header className={styles.policyDialogHeader}><div><Dialog.Title>{(system[dialog.area] as readonly Policy[]).includes(dialog.value) ? "Edit" : "Add"} {areas.find(({ key }) => key === dialog.area)?.title.toLowerCase().replace(/s$/, "")}</Dialog.Title><Dialog.Description>{explanations[dialog.area]}</Dialog.Description></div><button type="button" className={styles.policyIconButton} aria-label="Close policy editor" onClick={() => setDialog(null)}><X size={16} /></button></header><PolicyForm key={`${dialog.area}-${rowTitle(dialog.area, dialog.value)}`} area={dialog.area} config={config} initial={dialog.value} onSave={save} onCancel={() => setDialog(null)} /></>}
     </Dialog.Content></Dialog.Root>
   </div>;
 }
