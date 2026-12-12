@@ -1,5 +1,6 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/application/analysis/command-selection.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/domain/architecture/codegraph-source-index.js";
+import { operationRequirements } from "#src/domain/architecture/operation-contracts/requirements.js";
 import { serverRuleIds } from "#src/domain/architecture/server-boundary-contract.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
 
@@ -16,7 +17,11 @@ export const analysisStages = Object.freeze([
     executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("monoatlas", "repository-check", "type-locality", ruleId)) },
   { id: "workspace-graph", commands: ["check", "lint", "repo"],
     executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
-      "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
+      "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016"].map((ruleId) => native("workspace-graph", ruleId)) },
+  { id: "operation-contracts", commands: ["check", "lint", "repo"],
+    executors: Object.keys(operationRequirements).map((ruleId) => native("operation-contracts", ruleId)) },
+  { id: "configuration-anchors", commands: ["check", "lint", "repo"],
+    executors: [native("configuration-anchors", "TOOLING-013")] },
   { id: "server-architecture", commands: ["check", "lint", "repo"],
     when: ({ config }) => (config.model?.applications ?? []).some((app) => app.profile?.id === "node-server"),
     executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },
@@ -37,7 +42,7 @@ export const analysisStages = Object.freeze([
     ] },
   { id: "testing-system", commands: ["check", "repo", "lint"],
     when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem),
-    executors: ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)]
+    executors: ["TEST-001", "TEST-005", "TEST-037", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)]
       .map((ruleId) => native("testing-system", ruleId)).concat(
         ...["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019"].map((ruleId) => [
           native("testing-quality/node-test", ruleId), native("testing-quality/playwright", ruleId),

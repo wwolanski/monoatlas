@@ -142,6 +142,9 @@ describe("R2 analysis orchestration", () => {
     const result = await analyzeWorkspace(operations, context);
     const apiScope = result.execution.records.find(({ owner: recordOwner, ruleId }) => recordOwner?.packageId === "contracts" && ruleId === "API-007").scope.paths;
     const depsScope = result.execution.records.find(({ owner: recordOwner, ruleId }) => recordOwner?.packageId === "contracts" && ruleId === "DEPS-016").scope.paths;
+    expect(result.execution.records.find(({ ruleId }) => ruleId === "API-015")).toMatchObject({
+      status: "unknown", scope: { coverage: "unknown", paths: [] },
+    });
     expect(apiScope).toContain(declaration);
     expect(depsScope).toContain(declaration);
   });

@@ -67,6 +67,7 @@ import { uiToInfrastructure } from "#src/domain/rules/registry/architecture/ui-t
 import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/domain/rules/registry/architecture/workspace-graph-boundaries.js";
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { architectureOperations, packageExportCatalog } from "#src/domain/rules/registry/operation-contracts.js";
 
 const architectureInputs = [
   {
@@ -131,6 +132,8 @@ const externalPackageInputs = [
 ];
 
 export const architectureMessages = {
+  ...architectureOperations,
+  packageExportCatalog,
   ...serverBoundaryMessages,
   ...systemMessages,
   domainToApplication: configured(domainToApplication),

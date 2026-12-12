@@ -7,6 +7,7 @@ describe("qualityMessages", () => {
     expect(Object.keys(qualityMessages).sort()).toEqual([
       "fileLines",
       "noControlRegex",
+      "suppressionJustification",
     ]);
   });
 });

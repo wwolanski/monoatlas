@@ -8,7 +8,7 @@ const architectureGroups = [
     "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010",
   ] },
   { id: "workspaces-and-packages", label: "Workspaces and packages", rules: [
-    "API-007", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046",
+    "API-007", "API-015", "BOUNDARY-069", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046",
   ] },
   { id: "state-and-workflows", label: "State and workflows", families: ["STATE", "PURITY"], rules: [
     "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029",

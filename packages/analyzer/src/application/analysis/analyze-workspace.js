@@ -1,4 +1,5 @@
 import { checkCodeGraphSourceIndex } from "#src/application/analysis/check-codegraph-source-index.js";
+import { checkOperationContracts } from "#src/application/analysis/check-operation-contracts.js";
 import { isRepositoryNativeCheckSelected } from "#src/application/analysis/command-selection.js";
 import { analysisStages } from "#src/application/analysis/stages.js";
 import { analysisEvidenceData } from "#src/domain/architecture/analysis-evidence.js";
@@ -12,7 +13,7 @@ import { deduplicateDiagnostics } from "#src/domain/diagnostics/deduplicate.js";
 import { diagnosticsSummary } from "#src/domain/diagnostics/diagnostic.js";
 import { mergeRuleRegistries, validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
 
 const nativeRules = analysisStages.find((stage) => stage.id === "workspace-graph").executors.map((executor) => executor.ruleId);
 const codeGraphStage = analysisStages.find((stage) => stage.id === "codegraph-source-index");
@@ -50,7 +51,7 @@ const ownerRules = (node, graph) => nativeRules.filter((id) => {
   if (id === "BOUNDARY-017") return true;
   if (id === "BOUNDARY-018") return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.allowedDependencies !== null;
   if (id === "BOUNDARY-043") return node.owner?.kind === "application";
-  if (["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(id)) {
+  if (["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016"].includes(id)) {
     if (id === "BOUNDARY-045" && node.owner?.kind !== "package") {
       return graph.packageContractFacts?.browserRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
     }
@@ -65,11 +66,26 @@ const ownerRules = (node, graph) => nativeRules.filter((id) => {
 function nativeRecords(inventory, graph, rulesForPath, commandSelected, scope, configModel) {
   return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph).map((ruleId) => {
     const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
+    if (ruleId === "API-015") {
+      const manifestPath = node.manifestPath ?? configModel.workspaces?.[node.id]?.manifest;
+      const rules = rulesForPath(manifestPath ?? node.root, node.owner);
+      const failed = graph.errors.some((error) => error.field === manifestPath);
+      const status = !selected ? "not-selected" : !getRuleControl(rules, ruleId).enabled ? "disabled"
+        : !manifestPath ? "unknown" : isRuleExcepted(rules, ruleId, manifestPath) ? "excepted" : failed ? "failed" : "completed";
+      const incomplete = graph.unknown.some((item) => item.rule === ruleId && item.workspaceId === node.id);
+      return {
+        executor: { provider: "monoatlas", integration: "native", rule: "workspace-graph" }, ruleId, owner: node.owner, status,
+        scope: { kind: "paths", paths: status === "completed" ? [manifestPath] : [],
+          coverage: status === "completed" && !incomplete ? "observed" : "unknown",
+          description: !manifestPath ? "The workspace inventory did not identify a package manifest."
+            : "Coverage follows the public keys of this package manifest, including statically enumerable wildcard targets." },
+      };
+    }
     const enabled = getRuleControl(rulesForPath(node.root, node.owner), ruleId).enabled;
     const contractRule = ["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "DEPS-016"].includes(ruleId);
     const failed = graph.errors.some((error) => errorBelongsToWorkspace(error, node, configModel, inventory, contractRule));
     const unknown = contractRule
-      ? graph.unknown.some((item) => item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId)
+      ? graph.unknown.some((item) => item.rule !== "API-015" && (item.workspaceId === node.id || item.fromWorkspaceId === node.id || item.rule === ruleId))
       : graph.unknown.some((edge) => edge.fromWorkspaceId === node.id);
     const unresolvedEntry = contractRule && graph.prerequisites.some((item) => item.stage?.startsWith("package-contract-") && item.workspaceId === node.id);
     const declarationPaths = [
@@ -344,7 +360,11 @@ export async function analyzeWorkspace(operations, context) {
     if (selected) result.diagnostics.push(...measure("evaluate", () => operations.evaluate({ graph, root, rulesForPath }))
       .filter((diagnostic) => diagnosticSelected(diagnostic, result.scope, result.workspace)));
   } catch (error) { result.errors.push({ stage: "workspace-graph", code: "evaluation-error", message: error.message }); }
-  const scopedUnknown = scopedGraphUnknown(result.scope, result.workspace, graph);
+  const scopedUnknown = scopedGraphUnknown(result.scope, result.workspace, graph).filter((item) => {
+    if (item.rule !== "API-015") return true;
+    const rules = rulesForPath(item.field, item.owner);
+    return selected && getRuleControl(rules, item.rule).enabled && !isRuleExcepted(rules, item.rule, item.field);
+  });
   result.unknown.push(...scopedUnknown);
   result.execution.records.push(...nativeRecords(result.workspace, { ...graph, unknown: scopedUnknown }, rulesForPath, selected, result.scope, config.model));
   if (operations.readCodeGraphGitignore) {
@@ -353,6 +373,18 @@ export async function analyzeWorkspace(operations, context) {
     result.diagnostics.push(...codeGraph.diagnostics);
     result.errors.push(...codeGraph.errors);
     result.execution.records.push(...codeGraph.execution);
+  }
+  if (operations.createOperationCollector) {
+    try {
+      const contracts = measure("operation-contracts", () => checkOperationContracts(operations.createOperationCollector,
+        { root, config, projects: discovered.projects, selected, scope: result.scope, inventory: result.workspace }));
+      result.diagnostics.push(...contracts.diagnostics);
+      result.errors.push(...contracts.errors);
+      result.unknown.push(...contracts.unknown);
+      result.execution.records.push(...contracts.execution);
+    } catch (error) {
+      result.errors.push({ stage: "operation-contracts", code: "input-error", message: error.message });
+    }
   }
   const { extension, ...providerContext } = context;
   if (typeof operations.runExtensionChecks === "function") {

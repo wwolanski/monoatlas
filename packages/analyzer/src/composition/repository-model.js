@@ -3,12 +3,14 @@ import { resolveArchitecturePolicyModel } from "#src/composition/policy-effects.
 import { resolveRuleApplications } from "#src/composition/rule-applications.js";
 import { composeServerRuleApplications } from "#src/composition/server-rule-applications.js";
 import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
+import { projectWorkspaceRuleInspection } from "#src/composition/workspace-rule-inspection.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/domain/architecture/architecture-choice-ids.js";
 import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
 import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
 import { httpRuntimeOptionRuleIds, previewHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
 import { importRuleScopesForPath } from "#src/domain/architecture/import-model.js";
 import { resolveArchitecturePath, getNodeInspection } from "#src/domain/architecture/node-inspection.js";
+import { operationSource, operationTargets } from "#src/domain/architecture/operation-contracts/applications.js";
 import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
 import { packageContractRuleIds } from "#src/domain/architecture/package-contract-graph.js";
 import { inspectPackageContract, resolvePackageRoleSelection } from "#src/domain/architecture/package-contract.js";
@@ -21,6 +23,8 @@ import { resolveServerLocation, serverGuideRole } from "#src/domain/architecture
 import { serverRuleApplications } from "#src/domain/architecture/server-boundary-contract.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/domain/architecture/server-runtime-config.js";
 import { systemRuleIds } from "#src/domain/architecture/system-rule-applications.js";
+import { resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { CONFIG_FILE_NAME, isConfigFragmentPath } from "#src/domain/configuration/repository-config.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { compareRuleApplications, composeRuleApplications } from "#src/domain/rules/rule-applications.js";
 import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
@@ -242,7 +246,8 @@ function serverOptions(app, location, ruleApplications, model) {
 function packageApplications(model, pkg) {
   const sources = (pkg.policy.enabled ? packageContractRuleIds(pkg) : []).map((ruleId) => ({
     ruleId, scope: "repository", owner: "repository", applicability: "applicable",
-    target: { id: `package:${pkg.id}:contract`, owner: pkg.name, paths: [pkg.root] },
+    target: { id: `package:${pkg.id}:contract`, owner: pkg.name,
+      paths: [ruleId === "API-015" ? model.workspaces[pkg.workspaceId].manifest : pkg.root] },
     origins: [{ kind: "package-contract", packageId: pkg.id }],
   }));
   return composeRuleApplications({ definitions: Object.values(lintMessageRegistry).flatMap(Object.values),
@@ -275,11 +280,22 @@ export function projectModelReference(config, model, ownerConfigurationVersion, 
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));
   const choicesByPackage = new Map(model.packages.map((pkg, index) => [pkg.id, choices.packages[index]]));
   const systemRuleApplications = composeSystemRuleApplications(model);
+  const operationApplications = operationTargets(model).map((target) => {
+    const { entry, location, ruleId, controls } = target;
+    const source = operationSource(target);
+    const [application] = composeRuleApplications({
+      definitions: definitions(), sources: [source], rules: { [ruleId]: getRuleControl(controls, ruleId) },
+    }).applications;
+    return { ...application, repositoryOwner: target.owner, repositoryScope: location.scope, entry };
+  });
   const withSystemApplications = (entry, ownerId) => ({ ...entry,
-    ruleApplications: [...(entry.ruleApplications ?? []), ...systemRuleApplications.filter((application) =>
+    ruleApplications: [...(entry.ruleApplications ?? []),
+      ...operationApplications.filter(({ repositoryOwner }) => repositoryOwner.workspaceId === entry.workspaceId),
+      ...systemRuleApplications.filter((application) =>
       application.repositoryScope.kind === "application" ? application.repositoryScope.applicationId === ownerId
         : application.repositoryScope.packageId === ownerId)] });
-  return { ...model, ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
+  const rootOperations = operationApplications.filter(({ repositoryOwner }) => !repositoryOwner.applicationId && !repositoryOwner.packageId);
+  return { ...model, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
     packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
       ruleApplications: packageApplications(model, pkg) }, pkg.id)),
     applications: model.applications.map((app) => {
@@ -334,6 +350,35 @@ function ownerChoicesFor(projection, unitId = null) {
     choice.owner.kind !== "business-unit" || choice.owner.unitId === unitId) };
 }
 
+// These declarations concern a single configuration document or source root.
+// They do not apply recursively to files beneath a matching directory.
+function inputApplications(reference, path, app) {
+  const sources = [];
+  if (path === CONFIG_FILE_NAME || isConfigFragmentPath(path)) {
+    const fragment = path !== CONFIG_FILE_NAME;
+    sources.push({
+      ruleId: "TOOLING-013", scope: "repository", owner: "repository",
+      applicability: fragment ? "unknown" : "applicable",
+      target: { id: `configuration:${path}`, owner: "repository", paths: [path] },
+      origins: [{ kind: "configuration-document", path }],
+      unresolvedInputs: fragment ? [{ source: "configuration-document", status: "unknown",
+        reason: "Only documents reached by a configuration include are analyzed. The model alone does not retain include locations." }] : [],
+    });
+  }
+  if (reference.testingSystem) {
+    const { owners, suites } = resolveTestingSystem(reference, reference.testingSystem);
+    for (const owner of owners) {
+      if (owner.management !== "managed" || !owner.sourceRoots.includes(path) || !suites.some((suite) => suite.owner === owner.owner)) continue;
+      sources.push({ ruleId: "TEST-037", scope: "repository", owner: "repository", applicability: "applicable",
+        target: { id: `testing:${owner.owner}:${path}`, owner: owner.owner, paths: [path] },
+        origins: [{ kind: "testing-system", owner: owner.owner, path: "testingSystem.owners[].sourceRoots" }] });
+    }
+  }
+  if (!sources.length) return [];
+  return composeRuleApplications({ definitions: definitions(), sources,
+    rules: { ...reference.tooling.rules, ...(app?.rules ?? {}) } }).applications;
+}
+
 /** Inspect one path using an already resolved repository reference. */
 export function inspectRepositoryModelReference(reference, path, { directories = null, resolveCoverage = null } = {}) {
   const inspectionReference = { ...reference,
@@ -345,8 +390,9 @@ export function inspectRepositoryModelReference(reference, path, { directories =
   const pkg = inspectionReference.packages.find(({ id }) => id === location.packageId);
   const packageRoles = pkg?.roleResolution.roles ?? null;
   const app = inspectionReference.applications.find(({ id }) => id === location.applicationId);
+  const inputs = inputApplications(inspectionReference, path, app);
   if (app?.profile.id === "node-server") {
-    const ruleApplications = app.ruleApplications.filter((application) => application.target.paths.some((target) =>
+    const ruleApplications = [...app.ruleApplications, ...inputs].filter((application) => application.target.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
     const serverLocation = resolveServerLocation(app, path);
     const role = serverLocation.entryRole ?? serverLocation.role;
@@ -359,12 +405,13 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     } : null;
     const effects = app.server.effects.filter((effect) => effect.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
-    return { apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
+    return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
       ...location, path, role, guideRole: serverGuideRole(app, path, serverLocation), boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection(node, [], [], [], []) : null,
       options: serverOptions(app, { ...serverLocation, role, path: boundary }, ruleApplications, inspectionReference),
       ownerChoices: ownerChoicesFor(app.ownerChoices, location.unitId),
-      ruleApplications, server: { ...app.server, effects }, analysis: { status: "not-run" }, coverage: null };
+      ruleApplications, server: { ...app.server, effects }, analysis: { status: "not-run" }, coverage: null },
+    { reference: inspectionReference, app, pkg, resolveCoverage, relatedRules: rules });
   }
   const unitReference = app?.references.find((item) => item.nodes.some((node) => node.owner === location.unitId)) ?? app?.references[0];
   const match = unitReference ? resolveArchitecturePath(unitReference, path, "unknown") : null;
@@ -390,7 +437,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     .filter((boundary) => path === boundary.path || path.startsWith(`${boundary.path}/`))
     .flatMap((boundary) => boundary.rules ?? [])])];
   const importScopes = importRuleScopesForPath(unitReference, node, path);
-  const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? [])].filter((application) =>
+  const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? []), ...(reference.operationApplications ?? []), ...inputs].filter((application) =>
     (application.ruleId === "API-001" || application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
     // Registry fallbacks describe unresolved catalogue activation. They are
@@ -414,7 +461,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     if (applicationNode) options = getArchitectureOptions(unitReference, applicationNode);
   }
   const policy = app?.policy ? getArchitecturePolicyInspection(app.policy, { path, coverage }) : null;
-  return { apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
+  return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
     context, options, policy,
     ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices) : ownerChoicesFor(app?.ownerChoices, location.unitId),
@@ -422,7 +469,8 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
       roles: packageRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed",
       roleResolution: pkg.roleResolution } } : {}),
-    analysis: { status: "not-run" }, coverage };
+    analysis: { status: "not-run" }, coverage },
+  { reference: inspectionReference, app, pkg, resolveCoverage, relatedRules });
 }
 
 /** Resolve design-time controls for a selected repository path without execution evidence. */

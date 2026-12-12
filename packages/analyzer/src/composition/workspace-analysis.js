@@ -21,6 +21,7 @@ import { checkResources } from "#src/infrastructure/repository/check-resources.j
 import { readCodeGraphGitignore } from "#src/infrastructure/repository/checks/codegraph-source-index.js";
 import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
 import { defaultImportFactsCacheDirectory } from "#src/infrastructure/repository/file-facts-cache.js";
+import { createOperationCollector } from "#src/infrastructure/repository/operation-contracts/collect.js";
 import { admittedWorkerCount, runWorkspaceProviderPool, workspaceProviderCapacity } from "#src/infrastructure/repository/provider-pool.js";
 import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { workspaceInputFingerprint } from "#src/infrastructure/repository/workspace-inventory.js";
@@ -231,7 +232,7 @@ export function analyzeRepositoryWorkspace(context, onCheckResources) {
     planProviders: Boolean(cache),
     fingerprint: (root, observedPaths = []) => workspaceInputFingerprint(root, observedPaths, context.config),
     discoverProjects: discoverWorkspaceProjects, observe, evaluate: checkWorkspaceGraph,
-    readCodeGraphGitignore,
+    readCodeGraphGitignore, createOperationCollector,
     runTools: runWorkspaceTools, runClients: runWorkspaceClientAnalysis, runServers: runWorkspaceServerAnalysis,
     runSystem: runWorkspaceSystemAnalysis, runProviders: (request) => runPlannedProviders(request, cache, context, plan?.resources),
     runTesting: runWorkspaceTestingProvider,

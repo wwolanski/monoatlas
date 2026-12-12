@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+
+import { entrySchemas, evaluate } from "#src/domain/architecture/operation-contracts/roles.js";
+
+describe("operation-contract role evaluators", () => {
+  it("publishes closed entry schemas with the scanned file required", () => {
+    for (const schema of Object.values(entrySchemas)) {
+      expect(schema.type).toBe("object");
+      expect(schema.additionalProperties).toBe(false);
+      expect(schema.required).toContain("file");
+    }
+  });
+
+  it("reports direct host operations only for UI roles", () => {
+    const entry = {};
+    const facts = { role: "ui", calls: [{ line: 8, column: 3, view: "UpdateSettings", operation: "installUpdate" }] };
+    expect(evaluate("BOUNDARY-064", entry, facts)).toEqual([{
+      line: 8, column: 3, values: { view: "UpdateSettings", operation: "installUpdate" },
+    }]);
+    expect(evaluate("BOUNDARY-064", entry, { ...facts, role: "application" })).toEqual([]);
+  });
+
+  it("checks the resolved internal layer before reporting transport errors", () => {
+    const entry = { layer: "domain" };
+    const call = { line: 6, column: 9, symbol: "makeProfile", errorType: "HttpError" };
+    expect(evaluate("BOUNDARY-065", entry, { role: "domain", calls: [call] })).toEqual([{
+      line: 6, column: 9, values: { symbol: "makeProfile", errorType: "HttpError", layer: "domain" },
+    }]);
+    expect(evaluate("BOUNDARY-065", entry, { role: "infrastructure", calls: [call] })).toEqual([]);
+    expect(evaluate("BOUNDARY-065", entry, { role: null, calls: [call] })).toEqual([
+      { unknown: "The current domain or application layer could not be resolved." },
+    ]);
+  });
+
+  it("keeps configured bootstrap storage operations out of composition violations", () => {
+    const business = { file: "src/database.ts", type: "BusinessDatabase", methods: ["execute"] };
+    const readiness = { file: "src/database.ts", type: "BusinessDatabase", methods: ["ping"] };
+    const entry = { role: "composition", businessStorage: [business], allowedStorage: [readiness] };
+    const facts = { role: "composition", calls: [
+      { line: 9, column: 5, entry: "startSnapshotWorker", operation: "execute", resource: "BusinessDatabase", operationKey: "type:src/database.ts#BusinessDatabase.execute" },
+      { line: 10, column: 5, entry: "startSnapshotWorker", operation: "ping", resource: "BusinessDatabase", operationKey: "type:src/database.ts#BusinessDatabase.ping" },
+    ] };
+    expect(evaluate("BOUNDARY-066", entry, facts)).toEqual([{
+      line: 9, column: 5, values: { entry: "startSnapshotWorker", operation: "execute", resource: "BusinessDatabase" },
+    }]);
+    expect(evaluate("BOUNDARY-066", entry, { ...facts, role: "infrastructure" })).toEqual([]);
+    expect(evaluate("BOUNDARY-066", entry, { ...facts, role: null })).toEqual([
+      { unknown: "The current composition role could not be resolved." },
+    ]);
+  });
+
+  it("matches only declared policy mappings and does not report a declaration in its assigned layer", () => {
+    const entry = { expectedLayer: "domain", policies: [
+      { name: "requiredRoleByOperation", operations: ["team:create"], decisions: ["admin"] },
+    ] };
+    const declaration = { line: 12, column: 7, name: "requiredRoleByOperation", pairs: [
+      { operation: "team:create", decision: "admin" }, { operation: "team:list", decision: "member" },
+    ] };
+    expect(evaluate("PLACEMENT-004", entry, { role: "infrastructure", declarations: [declaration] })).toEqual([{
+      line: 12, column: 7, values: { policy: "requiredRoleByOperation", location: "infrastructure", layer: "domain" },
+    }]);
+    expect(evaluate("PLACEMENT-004", entry, { role: "domain", declarations: [declaration] })).toEqual([]);
+    expect(evaluate("PLACEMENT-004", entry, { role: null, declarations: [declaration] })).toEqual([
+      { unknown: "The current layer role could not be resolved from the repository model or configured layer paths." },
+    ]);
+    expect(evaluate("PLACEMENT-004", entry, { role: "infrastructure", declarations: [
+      { ...declaration, pairs: [{ operation: "unregistered", decision: "admin" }] },
+    ] })).toEqual([]);
+  });
+});

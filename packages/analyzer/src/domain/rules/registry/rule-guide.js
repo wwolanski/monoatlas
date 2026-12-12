@@ -15,7 +15,29 @@ function withoutFacts(template) {
     .replaceAll(" ({{entrypoint}})", "")
     .replaceAll('"{{name}}"', "the declaration")
     .replaceAll('"{{symbol}}"', "the symbol")
-    .replaceAll('"{{localName}}"', "the local name");
+    .replaceAll('"{{localName}}"', "the local name")
+    .replaceAll("{{operation}}", "the declared operation")
+    .replaceAll("{{resultType}}", "the expected result type")
+    .replaceAll("{{port}}", "the target port")
+    .replaceAll("{{dispatcher}}", "the dispatcher")
+    .replaceAll("{{variant}}", "the selected variant")
+    .replaceAll("{{expectedDecoder}}", "the designated decoder")
+    .replaceAll("{{method}}", "the exposed method")
+    .replaceAll("{{channel}}", "IPC channel")
+    .replaceAll("{{view}}", "the view")
+    .replaceAll("{{layer}} layer", "assigned layer")
+    .replaceAll("{{layer}}", "the business layer")
+    .replaceAll("{{errorType}}", "the transport error")
+    .replaceAll("{{entry}}", "the entrypoint")
+    .replaceAll("{{key}}", "the managed key")
+    .replaceAll("{{writer}}", "the designated writer")
+    .replaceAll("{{target}}", "the application module")
+    .replaceAll("{{policy}}", "the policy")
+    .replaceAll("{{mutation}}", "the mutation")
+    .replaceAll("{{nextOperation}}", "the follow-up operation")
+    .replaceAll("{{check}}", "the check")
+    .replaceAll("{{exportKey}}", "the public export")
+    .replaceAll("{{path}}", "the source path");
 }
 
 const entries = new Map(Object.entries(lintMessageRegistry).flatMap(([category, definitions]) =>

@@ -1,5 +1,6 @@
 import { withProjectionLimitation } from "#src/domain/rules/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/domain/rules/registry/define-message.js";
+import { yamlAnchorNames } from "#src/domain/rules/registry/operation-contracts.js";
 import { circularDependencies } from "#src/domain/rules/registry/project/circular-dependencies.js";
 import { codeGraphSourceIndexRules } from "#src/domain/rules/registry/project/codegraph-source-index.js";
 import { duplicateExports } from "#src/domain/rules/registry/project/duplicate-exports.js";
@@ -111,6 +112,7 @@ const attachInputs = (definitions, inputs) => Object.fromEntries(Object.entries(
 ]));
 
 export const projectMessages = {
+  "TOOLING-013": yamlAnchorNames,
   ...codeGraphSourceIndexRules,
   ...attachInputs(referenceStructureRules, referenceInputs),
   typeCheck: withProjectionLimitation(withConfigurationInputs(typeCheck, typecheckInputs),
