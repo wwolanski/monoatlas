@@ -39,7 +39,8 @@ export function eligible(plan, contentFingerprint) {
   if (plan.change.kind === "organize-api" && !plan.operations?.some((op) => op.kind === "move-file")) {
     return [issue("unsupported-application", "This API organization plan has no explicit file moves. Review and resolve its manual tasks before applying it.")];
   }
-  if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview || Object.keys(plan.change.policy ?? {}).length) {
+  const separatePolicyReview = plan.change.kind !== "add-package" && Object.keys(plan.change.policy ?? {}).length > 0;
+  if (plan.policies?.controls?.length || plan.policies?.requiresSeparateReview || separatePolicyReview) {
     return [issue("policy-review-required", "Apply does not change rule or provider controls. Review policy changes separately with the repository owner.")];
   }
   const requiresWork = plan.status === "requires-work" && (
@@ -208,33 +209,4 @@ export function eligible(plan, contentFingerprint) {
     return [issue("unsupported-operation", "Package creation must include exactly one reviewed package/workspace configuration update.")];
   }
   return [];
-}
-
-export function expandOperations(plan) {
-  const directories = [];
-  const writes = [];
-  const removals = [];
-  const configurations = [];
-  for (const op of plan.operations) {
-    if (op.kind === "create-directory") directories.push({ kind: op.kind, path: op.path, before: null, after: null });
-    else if (op.kind === "create-file") writes.push({ kind: op.kind, path: op.path, before: null, after: op.contents });
-    else if (op.kind === "update-file") writes.push({ kind: op.kind, path: op.path, beforePath: op.path, after: op.contents, sourceFingerprint: op.sourceFingerprint });
-    else if (op.kind === "move-file") {
-      writes.push({ kind: "create-file", path: op.to, before: null, after: op.contents, beforePath: op.path,
-        sourceFingerprint: op.sourceFingerprint, moveSource: op.path });
-      removals.push({ kind: "remove-file", path: op.path, beforePath: op.path, after: null, sourceFingerprint: op.sourceFingerprint });
-    } else if (op.kind === "update-config") {
-      const files = op.configurationFiles;
-      if (Array.isArray(files) && files.length) {
-        configurations.push(...files.map(({ path, sourceFingerprint }) => ({
-          kind: op.kind,
-          path,
-          logicalPath: op.path,
-          sourceFingerprint,
-        })));
-      } else configurations.push({ kind: op.kind, path: op.path });
-    }
-  }
-  directories.sort((a, b) => a.path.split("/").length - b.path.split("/").length || a.path.localeCompare(b.path));
-  return [...directories, ...writes, ...removals, ...configurations];
 }

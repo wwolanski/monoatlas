@@ -88,14 +88,32 @@ const packageLayerSchema = {
   type: "object", additionalProperties: false, required: Object.keys(repositoryCatalog.packageLayers),
   properties: Object.fromEntries(Object.keys(repositoryCatalog.packageLayers).map((role) => [role, { type: "string", minLength: 1 }])),
 };
-const packageEntrySchema = {
+const portLayout = { anyOf: [{ enum: ["flat", "directional"] }, { type: "null" }] };
+const packageFeatureSchema = {
+  type: "object", additionalProperties: false, required: ["portsAndAdapters", "portsAndAdaptersLayout"],
+  properties: { portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout },
+  if: { properties: { portsAndAdapters: { const: true } } },
+  then: { properties: { portsAndAdaptersLayout: { enum: ["flat", "directional"] } } },
+  else: { properties: { portsAndAdaptersLayout: { type: "null" } } },
+};
+export const packageFeaturesSchema = {
+  type: "object", propertyNames: { pattern: "^[a-zA-Z0-9][a-zA-Z0-9_-]*$" },
+  additionalProperties: packageFeatureSchema,
+};
+export const packageEntrySchema = {
   type: "object", additionalProperties: false,
   required: ["enabled", "layout", "layers", "sourceEntrypoints", "allowedDependencies", "enforcePublicImports", "typeLocality"],
   properties: {
     enabled: { type: "boolean" }, layout: { enum: ["auto", "flat", "layered"] }, layers: packageLayerSchema,
     sourceEntrypoints: stringArray, allowedDependencies: { anyOf: [{ type: "null" }, stringArray] },
     enforcePublicImports: { type: "boolean" }, typeLocality: { type: "boolean" },
+    portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout,
+    features: packageFeaturesSchema,
   },
+  if: { properties: { portsAndAdapters: { const: true } }, required: ["portsAndAdapters"] },
+  then: { properties: { enabled: { const: true }, layout: { const: "layered" }, portsAndAdaptersLayout: { enum: ["flat", "directional"] } },
+    required: ["portsAndAdaptersLayout"] },
+  else: { properties: { portsAndAdaptersLayout: { type: "null" } } },
 };
 const packagePolicySchema = objectSchema(repositoryCatalog.defaults.packagePolicy, {
   enabled: { type: "boolean" }, defaultLayout: { enum: ["auto", "flat", "layered"] }, typeLocality: { type: "boolean" },

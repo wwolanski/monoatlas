@@ -25,7 +25,7 @@ export function StructureSidebar({ children }: { children: ReactNode }): ReactEl
 }
 
 const titles = {
-  project: "Workspace settings", seed: "Seed settings", tests: "Testing", decisions: "Client decisions",
+  project: "Workspace settings", seed: "Seed settings", tests: "Testing", decisions: "Client decisions", packageArchitecture: "Package architecture",
   ...packageTitles, operations: serverSettings.operations,
 };
 type Page = keyof typeof titles;
@@ -96,7 +96,7 @@ export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, 
       <div className={layout.detailContent} data-settings-scroll="">
         {packageSettings && (page === "contract" || page === "dependencies")
           ? <RepositoryPackageEditor key={JSON.stringify(packageSettings.value)} section={page === "contract" ? "project" : page} {...packageSettings} />
-          : children(page === "operations" ? "api-operations" : page)}
+          : children(page === "operations" ? "api-operations" : page === "packageArchitecture" ? "decisions" : page)}
       </div>
     </ConfigurationDetail>;
   };
@@ -143,6 +143,9 @@ export function OwnerConfiguration({ initialCategory, scopeControl, saveStatus, 
         summary={packageSettings.value.policy.allowedDependencies === null ? "Any dependency" :
           packageSettings.value.policy.allowedDependencies.length + (packageSettings.value.policy.allowedDependencies.length === 1 ? " dependency allowed" : " dependencies allowed")}
         open={active?.page === "dependencies"} onConfigure={(button) => select("dependencies", button)} />
+      {hasChoices && <ConfigurationItem id="packageArchitecture" label={titles.packageArchitecture} hint="Configure package architecture choices and preview their available options."
+        summary={packageSettings.value.policy.features ? "Feature-first" : packageSettings.value.policy.portsAndAdapters ? `Ports and adapters · ${packageSettings.value.policy.portsAndAdaptersLayout ?? "flat"}` : packageSettings.value.policy.layout}
+        open={active?.page === "packageArchitecture"} onConfigure={(button) => select("packageArchitecture", button)} />}
       <PackageOverview value={packageSettings.value} />
     </>}
   </ConfigurationShell>;

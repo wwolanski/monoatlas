@@ -210,6 +210,9 @@ describe("CLI help", () => {
     })));
     const before = snapshot(root);
 
+    const invalidCheck = await runMonoAtlas({ root, argv: ["check", "--cache"], write() {} });
+    expect(invalidCheck.errors).toContainEqual(expect.objectContaining({ code: "unsupported-arguments" }));
+    expect(fs.existsSync(path.join(root, ".monoatlas/.cache"))).toBe(false);
     const lint = await runMonoAtlas({ root, argv: ["lint", "--checks-only", "--fix"], write() {} });
     expect(lint.ok).toBe(false);
     expect(lint.errors).toContainEqual(expect.objectContaining({

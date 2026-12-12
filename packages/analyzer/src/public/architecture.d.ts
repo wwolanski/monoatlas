@@ -118,7 +118,7 @@ export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, Te
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/domain/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/features/architecture/domain/testing-system.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/features/architecture/domain/repository-model.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, PackageArchitectureOptions, ServerInspectionNode } from "#src/features/architecture/domain/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
@@ -243,6 +243,7 @@ export function inspectRepositoryModelPath(config: unknown, path: string, observ
 export function inspectRepositoryModelReference(reference: RepositoryModelReference, path: string, observation?: { readonly directories?: readonly string[] | null }): RepositoryModelInspection;
 export interface AddPackageChangeRequest {
   readonly kind: "add-package";
+  readonly policy?: Partial<RepositoryPackage["policy"]>;
   readonly packageId: string;
   readonly workspaceId: string;
   readonly name: string;
@@ -252,7 +253,11 @@ export interface AddPackageChangeRequest {
   readonly examples: boolean;
   readonly consumers: readonly string[];
 }
-export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples">): {
+export function packageArchitecturePaths(policy: RepositoryPackage["policy"]): readonly {
+  readonly feature?: string; readonly role: string; readonly path: string;
+}[];
+export function packageLayerDefaults(featureFirst?: boolean): RepositoryPackage["policy"]["layers"];
+export function renderPackageBlueprint(input: Pick<AddPackageChangeRequest, "name" | "blueprint" | "distribution" | "examples" | "policy">): {
   readonly capabilities: readonly PackageCapability[];
   readonly contract: PackageContract;
   readonly policy: RepositoryPackage["policy"];
@@ -406,6 +411,7 @@ export type {
   AddFeatureApplicationScope,
   ArchitectureChangeRequest,
   ConfigurePortsAndAdaptersChangeRequest,
+  ConfigurePackagePortsChangeRequest,
   ArchitectureChangeObservation,
   ArchitectureValueChange,
   ArchitectureBoundaryShape,
@@ -722,6 +728,7 @@ export interface RepositoryDesignGraphs {
   readonly ports: {
     readonly status: "not-run";
     readonly unitGraphs: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly graph: PortAdapterGraph; readonly provenance: string }[];
+    readonly packageGraphs: readonly { readonly owner: RepositoryOwner; readonly packageId: string; readonly feature?: string; readonly graph: PortAdapterGraph; readonly provenance: string }[];
     readonly serverDeclarations: readonly { readonly owner: RepositoryOwner; readonly applicationId: string; readonly unitId: string; readonly enabled: boolean; readonly provenance: string }[];
   };
   readonly api: {

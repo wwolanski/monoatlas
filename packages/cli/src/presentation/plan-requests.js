@@ -34,7 +34,9 @@ export const planRequestTopics = {
     summary: "Add an internal workspace package from a blueprint.",
     examples: [money],
     notes: ["List the workspace IDs that consume the new package. Use an empty consumers array when there are none.",
-      "Choose pure, contracts, browser, node or tooling for blueprint and publishable or source for distribution."],
+      "Choose pure, contracts, browser, node or tooling for blueprint and publishable or source for distribution.",
+      "For ports and adapters supply an enabled package policy with layout layered, portsAndAdapters true and portsAndAdaptersLayout flat or directional.",
+      "For feature-first packages use policy.features with portsAndAdapters and portsAndAdaptersLayout for each named feature. The generator suggests src/features/{feature}/<layer>."],
   },
   "add-subpath": {
     summary: "Declare a public export subpath for an existing package.",
@@ -119,13 +121,18 @@ export const planRequestTopics = {
     notes: ["Specify one transition per request. Ports changes target a feature. Global styles target the application."],
   },
   "configure-ports-and-adapters": {
-    summary: "Change the ports and adapters boundary or layout for a React feature.",
+    summary: "Change ports and adapters for a React feature or a layered package.",
     examples: [
       { ...orders, extensions: { "ports-and-adapters": true } },
       { ...orders, decisions: { "ports-and-adapters-layout": "directional" } },
       { ...orders, extensions: { "ports-and-adapters": true }, decisions: { "ports-and-adapters-layout": "directional" } },
+      { scope: { kind: "package", packageId: "commerce", feature: "orders" }, extensions: { "ports-and-adapters": true },
+        decisions: { "ports-and-adapters-layout": "directional" } },
+      { scope: { kind: "package", packageId: "money" }, extensions: { "ports-and-adapters": true },
+        decisions: { "ports-and-adapters-layout": "directional" } },
     ],
-    notes: ["The layout choice changes both application/ports and infrastructure/adapters together. Existing configurations without the choice use flat layout.",
+    notes: ["The layout choice changes both application/ports and infrastructure/adapters together.",
+      "For packages, enable package policy and use the layered layout. Supply both fields, with a null layout when disabling the extension.",
       "Set ports-and-adapters to false to plan a transition away from explicit ports. Review the manual source-location and import tasks."],
   },
   "configure-tests": {

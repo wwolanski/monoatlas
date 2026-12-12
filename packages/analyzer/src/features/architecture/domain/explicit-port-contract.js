@@ -25,7 +25,7 @@ export function evaluateExplicitPortDependencyEffect(effect, {
   if (effect.applicability === "unknown") {
     return result("unknown", "The explicit-port selection could not be resolved.");
   }
-  if (reference?.profile !== "feature-layered" || reference.version !== 2) {
+  if (!["feature-layered", "package"].includes(reference?.profile) || reference.version !== 2) {
     return result("out-of-scope", "This boundary applies only to the resolved feature-layered profile.");
   }
   if (!node || !reference.nodes) {

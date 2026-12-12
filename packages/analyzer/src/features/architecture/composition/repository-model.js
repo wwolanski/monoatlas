@@ -1,4 +1,5 @@
 import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
+import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
@@ -9,7 +10,8 @@ import { operationSource, operationTargets } from "#src/features/architecture/do
 import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { packageContractRuleIds } from "#src/features/architecture/domain/package-contract-graph.js";
 import { inspectPackageContract, resolvePackageRoleSelection } from "#src/features/architecture/domain/package-contract.js";
-import { matchPackageLayer } from "#src/features/architecture/domain/package-layers.js";
+import { matchPackageLayer, packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
+import { declaredPackagePorts, packagePortReference } from "#src/features/architecture/domain/package-ports.js";
 import { getArchitecturePolicyInspection } from "#src/features/architecture/domain/policy-projection.js";
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
@@ -298,7 +300,7 @@ export function projectModelReference(config, model, ownerConfigurationVersion, 
   const rootOperations = operationApplications.filter(({ repositoryOwner }) => !repositoryOwner.applicationId && !repositoryOwner.packageId);
   return { ...model, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
     packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
-      ruleApplications: packageApplications(model, pkg) }, pkg.id)),
+      ruleApplications: [...packageApplications(model, pkg), ...packagePortApplications(pkg, model.tooling.rules)] }, pkg.id)),
     applications: model.applications.map((app) => {
     const selected = !target || target.applicationId === app.id;
     // Packages inherit review bindings from client blueprints. Keep those
@@ -345,10 +347,10 @@ export function inspectRepositoryModelPath(config, path, { directories = null, r
   return inspectRepositoryModelReference(reference, path, { directories, resolveCoverage });
 }
 
-function ownerChoicesFor(projection, unitId = null) {
+function ownerChoicesFor(projection, unitId = null, feature = null) {
   if (!projection) return null;
   return { ...projection, choices: projection.choices.filter((choice) =>
-    choice.owner.kind !== "business-unit" || choice.owner.unitId === unitId) };
+    (choice.owner.kind !== "business-unit" || choice.owner.unitId === unitId) && (!choice.owner.feature || choice.owner.feature === feature)) };
 }
 
 // These declarations concern a single configuration document or source root.
@@ -389,7 +391,9 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     }) };
   const location = resolveRepositoryOwner(inspectionReference, path);
   const pkg = inspectionReference.packages.find(({ id }) => id === location.packageId);
-  const packageRoles = pkg?.roleResolution.roles ?? null;
+  const selectedPolicy = pkg && packageFeaturePolicy(pkg.policy, location.scope.feature);
+  const packageRoles = pkg && location.scope.feature ? selectedPolicy.layers : pkg?.roleResolution.roles ?? null;
+  const packagePorts = packagePortReference(pkg, location.scope?.feature);
   const app = inspectionReference.applications.find(({ id }) => id === location.applicationId);
   const inputs = inputApplications(inspectionReference, path, app);
   if (app?.profile.id === "node-server") {
@@ -423,8 +427,8 @@ export function inspectRepositoryModelReference(reference, path, { directories =
       policy.origins.length > 0 && policy.origins.every((origin) => origin.kind === "blueprint") &&
       (policy.modules.includes(location.role) || policy.nodeIds?.includes(`feature.${location.role}`)));
   const layer = pkg && matchPackageLayer(Object.entries(packageRoles), pkg.root === "." ? path : path.slice(pkg.root.length + 1));
-  const packageInspection = pkg ? inspectPackageContext({ name: pkg.name, path: pkg.root, role: location.role,
-    boundary: layer ? (pkg.root === "." ? layer.directory : `${pkg.root}/${layer.directory}`) : pkg.root,
+  const packageInspection = pkg ? inspectPackageContext({ name: pkg.name, path: pkg.root, role: location.role, feature: location.scope.feature,
+    boundary: layer ? (pkg.root === "." ? layer.directory : `${pkg.root}/${layer.directory}`) : location.path,
     enabled: pkg.policy.enabled, enforcePublicImports: pkg.policy.enforcePublicImports,
     allowedDependencies: pkg.policy.allowedDependencies, roleResolution: pkg.roleResolution }, packagePolicies) : null;
   const repositoryOrigin = (origin) => origin.kind === "blueprint" || origin.scope === "repository";
@@ -457,7 +461,7 @@ export function inspectRepositoryModelReference(reference, path, { directories =
     .filter((ruleId) => !packageInspection.context.rules.includes(ruleId)));
   const rules = { ...inspectionReference.tooling.rules, ...(app?.rules ?? {}) };
   const coverage = resolveCoverage?.({ path, ruleApplications, rules, relatedRules, tooling: inspectionReference.tooling, architecture: app?.architecture ?? null }) ?? null;
-  let options = node ? getArchitectureOptions(unitReference, node, location.unitId ? { featureName: location.unitId } : {}) : null;
+  let options = pkg ? packagePortOptions(pkg, location, ruleApplications, rules) : node ? getArchitectureOptions(unitReference, node, location.unitId ? { featureName: location.unitId } : {}) : null;
   if (!options && app && !location.unitId && (path === `${app.paths.source}/app/state` || path.startsWith(`${app.paths.source}/app/state/`))) {
     const applicationNode = unitReference.nodes.find((entry) => entry.nodeId === "repository.app");
     if (applicationNode) options = getArchitectureOptions(unitReference, applicationNode);
@@ -466,11 +470,12 @@ export function inspectRepositoryModelReference(reference, path, { directories =
   return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
     context, options, policy,
-    ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices) : ownerChoicesFor(app?.ownerChoices, location.unitId),
-    portsAndAdapters: location.unitId ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
+    ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices, null, location.scope.feature) : ownerChoicesFor(app?.ownerChoices, location.unitId),
+    portsAndAdapters: packagePorts ? declaredPackagePorts(packagePorts) : location.unitId ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
+      portsAndAdapters: Boolean(packagePorts), portsAndAdaptersLayout: selectedPolicy.portsAndAdaptersLayout ?? null,
       roles: packageRoles, roleActivation: pkg.policy.layout === "auto" && directories === null ? "unobserved" : "observed",
-      roleResolution: pkg.roleResolution } } : {}),
+      roleResolution: { ...pkg.roleResolution, roles: packageRoles } } } : {}),
     analysis: { status: "not-run" }, coverage },
   { reference: inspectionReference, app, pkg, resolveCoverage, relatedRules });
 }

@@ -4,7 +4,7 @@ import { previewArchitectureDecision } from "#src/features/changes/composition/d
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import { inspectRepositoryPath as inspect } from "#src/features/inspection/application/inspect-repository-path.js";
 import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
-import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection.js";
+import { observeInspectionPath, observeInspectionTarget, observePackageRoleDirectories } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 
 function resolveCoverage({ path, ruleApplications, rules, relatedRules, tooling, architecture, root }) {
   return repositoryControlCoverage({

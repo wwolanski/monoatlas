@@ -1,4 +1,9 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
+import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
+import { layerPathForValidation, packageFeatureIssue, packageFeaturePolicy, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import repositoryCatalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
+import { packageEntrySchema } from "#src/features/architecture/domain/repository-config-schema.js";
+
 const blueprintCapabilities = Object.freeze({
   pure: ["browser", "node"],
   contracts: ["browser", "node"],
@@ -25,6 +30,28 @@ function sourceFor(name, blueprint, examples) {
     default:
       throw new TypeError(`Unsupported package blueprint: ${blueprint}`);
   }
+}
+
+function portAdapterExamples({ layers, portsAndAdaptersLayout }) {
+  const directional = portsAndAdaptersLayout === "directional";
+  const portPath = `${layers.application}/ports/${directional ? "out/" : ""}greeting-port.types.ts`;
+  const adapterPath = `${layers.infrastructure}/adapters/${directional ? "out/" : ""}greeting-adapter.ts`;
+  const useCasePath = `${layers.application}/use-cases/greeting-service.ts`;
+  const compositionPath = `${layers.composition}/greeting-service.ts`;
+  const interfaceSource = `export interface GreetingPort {\n  greet(name: string): string;\n}\n`;
+  return [{ path: portPath, contents: interfaceSource, contentKind: "example" }, {
+    path: useCasePath,
+    contents: `import type { GreetingPort } from "${relativeImport(useCasePath, portPath)}";\n\nexport function createGreetingService(port: GreetingPort): (name: string) => string {\n  return (name) => port.greet(name);\n}\n`,
+    contentKind: "example",
+  }, {
+    path: adapterPath,
+    contents: `import type { GreetingPort } from "${relativeImport(adapterPath, portPath)}";\n\nexport function createGreetingAdapter(): GreetingPort {\n  return {\n    greet(name: string): string {\n      return \`Hello, \${name}!\`;\n    },\n  };\n}\n`,
+    contentKind: "example",
+  }, {
+    path: compositionPath,
+    contents: `import { createGreetingService as createService } from "${relativeImport(compositionPath, useCasePath)}";\nimport { createGreetingAdapter } from "${relativeImport(compositionPath, adapterPath)}";\n\nexport function createGreetingService(): (name: string) => string {\n  return createService(createGreetingAdapter());\n}\n`,
+    contentKind: "example",
+  }];
 }
 
 function exampleFiles(blueprint, name) {
@@ -139,6 +166,13 @@ export const StockReservationResultSchema = {
   }
 }
 
+function relativeImport(from, to) {
+  const fromParts = from.split("/").slice(0, -1);
+  const toParts = to.split("/");
+  while (fromParts.length && toParts.length && fromParts[0] === toParts[0]) { fromParts.shift(); toParts.shift(); }
+  return `${"../".repeat(fromParts.length)}${toParts.join("/").replace(/\.ts$/, ".js")}`;
+}
+
 function testFor(name, blueprint, distribution, examples) {
   const packageName = JSON.stringify(name);
   const ownerId = name.split("/").at(-1);
@@ -171,13 +205,78 @@ function testFor(name, blueprint, distribution, examples) {
   return `${scenario}import assert from "node:assert/strict";\nimport { test } from "node:test";\n\nasync function loadPublicEntry() {\n${moduleLoad}\n}\n\ntest("${name} exposes its declared public entry", async () => {\n  const entry = await loadPublicEntry();\n${exportAssertion}});\n`;
 }
 
+/** Suggested paths for new designs. Authored layer paths always take precedence. */
+export function packageLayerDefaults(featureFirst = false) {
+  return Object.fromEntries(Object.entries(repositoryCatalog.packageLayers)
+    .map(([role, path]) => [role, featureFirst ? path.replace("src/", "src/features/{feature}/") : path]));
+}
+
+function blueprintPolicy(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Package policy must be an object.");
+  const policy = {
+    enabled: true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
+    sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
+    portsAndAdapters: false, portsAndAdaptersLayout: null, ...input,
+  };
+  const [issue] = validateDeclarations(packageEntrySchema, policy, "policy");
+  if (issue) throw new TypeError(`${issue.field}: ${issue.message}`);
+  if (policy.layout === "auto") throw new TypeError("Package blueprints require an explicit flat or layered layout.");
+  const featureIssue = packageFeatureIssue(policy);
+  if (featureIssue) throw new TypeError(featureIssue);
+  if ((policy.portsAndAdapters || policy.features) && input.enabled !== true) throw new TypeError("Enable package policy explicitly for ports-and-adapters.");
+  if (policy.sourceEntrypoints.length !== 1 || policy.sourceEntrypoints[0] !== "src/index.ts") {
+    throw new TypeError("Package policy sourceEntrypoints must contain only src/index.ts.");
+  }
+  const dependencies = policy.allowedDependencies ?? [];
+  if (dependencies.some((name) => !packageNamePattern.test(name)) || new Set(dependencies).size !== dependencies.length) {
+    throw new TypeError("Package policy allowedDependencies must be an array of unique package names or null.");
+  }
+  const roots = Object.values(policy.layers);
+  if (roots.some((root) => !root.startsWith("src/") || layerPathForValidation(root, policy.layout).split("/").some((part) =>
+    !part || part.startsWith(".") || [...part].some((char) => char.charCodeAt(0) < 32 || '\\:*?{}[]"'.includes(char))))) {
+    throw new TypeError("Package policy layers must use visible roots beneath src/.");
+  }
+  if (roots.some((root, index) => roots.some((other, i) => index !== i && packageLayersOverlap(root, other)))) {
+    throw new TypeError("Package policy layer roots must not overlap.");
+  }
+  return policy;
+}
+
+function blueprintSources(policy, name, blueprint, examples) {
+  const features = Object.keys(policy.features ?? {}).sort();
+  const files = examples ? exampleFiles(blueprint, name) : [];
+  let entrypoint = sourceFor(name, blueprint, examples);
+  if (!examples) return { entrypoint, files };
+  if (features.length) {
+    const { domain } = packageFeaturePolicy(policy, features[0]).layers;
+    if (files.length) {
+      for (const file of files) file.path = domain + file.path.slice(3);
+      entrypoint = entrypoint.replaceAll('from "./', () => `from "./${domain.slice(4)}/`);
+    } else {
+      files.push({ path: `${domain}/example.ts`, contents: entrypoint, contentKind: "example" });
+      entrypoint = `export * from "./${domain.slice(4)}/example.js";\n`;
+    }
+  }
+  for (const feature of features.length ? features : [null]) {
+    const resolved = packageFeaturePolicy(policy, feature);
+    if (!resolved.portsAndAdapters) continue;
+    const composition = `${resolved.layers.composition}/greeting-service.ts`;
+    const alias = feature ? ` as createGreetingService_${feature.replaceAll("_", "__").replaceAll("-", "_h")}` : "";
+    entrypoint += `export { createGreetingService${alias} } from ${JSON.stringify("./" + relativeImport("src/index.ts", composition))};\n`;
+    files.push(...portAdapterExamples(resolved));
+  }
+  return { entrypoint, files };
+}
+
 /** Render an explicit package contract and portable starter files without filesystem access. */
-export function renderPackageBlueprint({ name, blueprint, distribution, examples }) {
+export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy }) {
   if (typeof name !== "string" || !packageNamePattern.test(name)) throw new TypeError("Package name must be a valid npm package name.");
   if (!Object.hasOwn(blueprintCapabilities, blueprint)) throw new TypeError(`Unsupported package blueprint: ${blueprint}`);
   if (!new Set(["publishable", "source"]).has(distribution)) throw new TypeError(`Unsupported package distribution: ${distribution}`);
   if (typeof examples !== "boolean") throw new TypeError("Package examples must be a boolean.");
 
+  const generatedPolicy = blueprintPolicy(policy);
+  const sources = blueprintSources(generatedPolicy, name, blueprint, examples);
   const capabilities = [...blueprintCapabilities[blueprint]];
   const runtimeKind = blueprint === "tooling" ? "tooling" : "runtime";
   const importTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.js";
@@ -217,12 +316,11 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
   };
   const testCommand = distribution === "source" ? "vitest run" : "npm run build && node --test";
   const readme = `# ${name}\n\nThis package is a ${blueprint} workspace package. Its public API starts at \`src/index.ts\`.\n\nRun \`npm run build\` to emit the TypeScript project and \`npm test\` to check the public entry with \`${testCommand}\`.\n`;
-  const examplesEnabled = examples === true;
   const files = [
     { path: "package.json", contents: `${JSON.stringify(packageManifest, null, 2)}\n`, contentKind: "structural" },
     { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n`, contentKind: "structural" },
-    { path: "src/index.ts", contents: sourceFor(name, blueprint, examples), contentKind: "base" },
-    ...(examplesEnabled ? exampleFiles(blueprint, name) : []),
+    { path: "src/index.ts", contents: sources.entrypoint, contentKind: "base" },
+    ...sources.files,
     { path: "tests/src/public-entry.unit.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
     { path: "README.md", contents: readme, contentKind: "starter" },
   ];
@@ -233,15 +331,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
       distribution,
       entries: { ".": { source: "src/index.ts", capabilities: [...capabilities], kind: runtimeKind } },
     },
-    policy: {
-      enabled: true,
-      layout: "flat",
-      layers: { domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure", ui: "src/ui", composition: "src/composition" },
-      sourceEntrypoints: ["src/index.ts"],
-      allowedDependencies: null,
-      enforcePublicImports: true,
-      typeLocality: false,
-    },
+    policy: generatedPolicy,
     files,
   };
 }

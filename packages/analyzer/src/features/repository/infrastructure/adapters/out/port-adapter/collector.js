@@ -128,6 +128,12 @@ function portDeclaration(declaration, indexedAccessOperation) {
   const operationBearingType = (type) => ts.isFunctionTypeNode(type) ||
     ts.isTypeLiteralNode(type) && type.members.some(operation) ||
     ts.isIntersectionTypeNode(type) && type.types.some(operationBearingType);
+  if (declaration.kind === ts.SyntaxKind.JSDocTypeLiteral) {
+    return !declaration.isArrayType && (declaration.jsDocPropertyTags ?? []).some((property) => {
+      const type = property.typeExpression?.type;
+      return type && (type.kind === ts.SyntaxKind.JSDocFunctionType || operationBearingType(type));
+    });
+  }
   if (ts.isInterfaceDeclaration(declaration)) return declaration.members.some(operation) || (unresolved ? null : false);
   if (ts.isTypeLiteralNode(declaration)) return declaration.members.some(operation) || (unresolved ? null : false);
   if (ts.isFunctionTypeNode(declaration)) return true;

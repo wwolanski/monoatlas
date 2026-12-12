@@ -5,7 +5,7 @@ import { isMap, parseDocument, stringify } from "yaml";
 
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import { authoredConfigurationPath, authorRepositoryConfiguration, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import { expandOperations } from "#src/features/changes/application/change-execution-policy.js";
+import { expandOperations } from "#src/features/changes/domain/change-plan-operations.js";
 import { contentFingerprint, observeChangePath } from "#src/features/changes/infrastructure/adapters/out/repository/change-observation.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME as configPath, isConfigFragmentPath } from "#src/features/configuration/domain/repository-config.js";
 import { patchConfigurationFiles, readConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";

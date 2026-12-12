@@ -81,12 +81,12 @@ export type RepositoryOwner =
   | { readonly kind: "repository" }
   | { readonly kind: "application"; readonly applicationId: string; readonly workspaceId: string }
   | { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string; readonly workspaceId: string }
-  | { readonly kind: "package"; readonly packageId: string; readonly workspaceId: string }
+  | { readonly kind: "package"; readonly packageId: string; readonly workspaceId: string; readonly feature?: string }
   | { readonly kind: "technical"; readonly technicalId: string; readonly workspaceId: string };
 export type RepositoryScope = { readonly kind: "repository" }
   | { readonly kind: "application"; readonly applicationId: string }
   | { readonly kind: "business-unit"; readonly applicationId: string; readonly unitId: string }
-  | { readonly kind: "package"; readonly packageId: string }
+  | { readonly kind: "package"; readonly packageId: string; readonly feature?: string }
   | { readonly kind: "technical"; readonly technicalId: string };
 export interface RepositoryWorkspace {
   readonly root: string;
@@ -124,6 +124,10 @@ export interface RepositoryPackage {
     readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>>;
     readonly sourceEntrypoints: readonly string[]; readonly allowedDependencies: readonly string[] | null;
     readonly enforcePublicImports: boolean; readonly typeLocality: boolean;
+    readonly portsAndAdapters?: boolean; readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
+    readonly features?: Readonly<Record<string, {
+      readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
+    }>>;
   };
 }
 export interface ExternalPackageContract {
@@ -295,6 +299,20 @@ export interface ServerArchitectureOptions {
   readonly context: { readonly path: string; readonly role: string | null; readonly module: string | null };
   readonly controls: readonly RepositoryRuleApplication[];
 }
+export interface PackageArchitectureOptions {
+  readonly apiVersion: "monoatlas.package-architecture-options/v1";
+  readonly decisions: readonly (Omit<ServerArchitectureOptions["decisions"][number], "scope" | "id"> & {
+    readonly scope: "package"; readonly id: "ports-and-adapters" | "ports-and-adapters-layout";
+  })[];
+  readonly options: {
+    readonly scope: Extract<RepositoryScope, { readonly kind: "package" }>;
+    readonly choices: readonly (Omit<ServerArchitectureOptions["options"]["choices"][number], "id"> & {
+      readonly id: "ports-and-adapters" | "ports-and-adapters-layout";
+    })[];
+  };
+  readonly context: ServerArchitectureOptions["context"];
+  readonly controls: readonly RepositoryRuleApplication[];
+}
 export interface RepositoryLocation {
   readonly status: "declared" | "contract-only" | "repository" | "unmanaged";
   readonly owner: RepositoryOwner | null; readonly scope: RepositoryScope;
@@ -308,13 +326,14 @@ export interface RepositoryModelInspection extends RepositoryLocation {
   readonly fingerprint: string; readonly boundaryPath: string;
   readonly profile: RepositoryApplication["profile"] | null;
   readonly node: ArchitectureReferenceNode | ServerInspectionNode | null; readonly module: string | null;
-  readonly context: ArchitectureNodeInspection | null; readonly options: ArchitectureOptions | ServerArchitectureOptions | null;
+  readonly context: ArchitectureNodeInspection | null; readonly options: ArchitectureOptions | ServerArchitectureOptions | PackageArchitectureOptions | null;
   readonly ruleApplications: readonly RepositoryRuleApplication[];
   readonly ownerChoices: OwnerArchitectureChoiceProjection | null;
   readonly policy?: ArchitecturePolicyInspection | null;
   readonly portsAndAdapters?: PortAdapterGraph;
   readonly server?: RepositoryServerArchitectureReference;
   readonly package?: { readonly status: "declared" | "undeclared"; readonly enabled: boolean;
+    readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
     readonly capabilities: readonly PackageCapability[]; readonly contract: PackageContract | null;
     readonly layout: RepositoryPackage["policy"]["layout"]; readonly roles: Readonly<Record<string, string>>;
     readonly roleActivation: "unobserved" | "observed";

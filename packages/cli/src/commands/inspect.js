@@ -38,7 +38,7 @@ function inspectionText(inspection) {
   for (const review of inspection.context?.reviews ?? []) lines.push(`Review: ${review.label} — ${review.description}`);
   for (const decision of inspection.options?.decisions ?? []) {
     lines.push(`Options: ${decision.id} (module: ${decision.module}; scope: ${decision.scope}; affects: ${(decision.affects ?? []).join(", ")})`);
-    if (inspection.server) lines.push(`  Current: ${decision.current.value} (${decision.current.source})`);
+    if (inspection.server || inspection.package) lines.push(`  Current: ${decision.current.value} (${decision.current.source})`);
     for (const option of decision.options) lines.push(`  ${option.value}: ${option.available ? "available" : "unavailable"}${option.reasons?.length ? ` — ${option.reasons.map((reason) => `${reason.code}: ${reason.message}`).join("; ")}` : ""}`);
   }
   for (const preset of inspection.options?.presets ?? []) {

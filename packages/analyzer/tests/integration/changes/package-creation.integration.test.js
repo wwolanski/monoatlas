@@ -115,6 +115,92 @@ function addToolingComments(root) {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("package blueprint matrix", () => {
+  it.each(["flat", "directional"])("renders a layered ports-and-adapters package with the %s layout", (portsAndAdaptersLayout) => {
+    const policy = { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout };
+    const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: true, policy });
+    const files = new Map(rendered.files.map(({ path, contents }) => [path, contents]));
+    const direction = portsAndAdaptersLayout === "directional" ? "out/" : "";
+    expect(rendered.policy).toMatchObject({ enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout });
+    expect(files.get(`src/application/ports/${direction}greeting-port.types.ts`)).toContain("interface GreetingPort");
+    expect(files.get(`src/infrastructure/adapters/${direction}greeting-adapter.ts`)).toContain(": GreetingPort");
+    expect(files.get("src/index.ts")).toContain("composition/greeting-service.js");
+    expect(files.get(`src/application/use-cases/greeting-service.ts`)).toContain("GreetingPort");
+    expect(files.get("src/composition/greeting-service.ts")).toContain("createGreetingAdapter");
+    expect(files.get("src/index.ts")).not.toContain("infrastructure/adapters");
+
+    const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-ports-"));
+    roots.push(packageRoot);
+    for (const file of rendered.files) write(packageRoot, file.path, file.contents);
+    fs.symlinkSync(path.resolve("node_modules"), path.join(packageRoot, "node_modules"), "dir");
+    const compile = spawnSync(path.resolve("node_modules/.bin/tsc"), ["-p", "tsconfig.json"], { cwd: packageRoot, encoding: "utf8" });
+    expect(compile.status, compile.stderr || compile.stdout).toBe(0);
+  });
+
+  it("creates a package with its declared ports-and-adapters policy", () => {
+    const root = fixture();
+    const policy = { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "directional" };
+    const planned = plan(root, { policy });
+    expect(planned.targetContract.packages.money.policy).toMatchObject(policy);
+    expect(planned.packageCreation.generatedFiles.map(({ path }) => path)).toContain("packages/money/src/application/ports/out/greeting-port.types.ts");
+    expect(planned.packageCreation.generatedFiles.map(({ path }) => path)).toContain("packages/money/src/infrastructure/adapters/out/greeting-adapter.ts");
+  });
+
+  it.each(["pure", "contracts"])("keeps existing %s example exports alongside ports-and-adapters", (blueprint) => {
+    const policy = { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "flat" };
+    const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint, distribution: "publishable", examples: true, policy });
+    const files = new Map(rendered.files.map(({ path, contents }) => [path, contents]));
+    expect(files.get("src/index.ts")).toContain(blueprint === "pure" ? "formatMoney" : "moneyContractVersion");
+    expect(files.get("src/index.ts")).toContain("createGreetingService");
+    expect(files.has("src/application/use-cases/greeting-service.ts")).toBe(true);
+    expect(files.has("src/money/format-money.ts")).toBe(blueprint === "pure");
+    expect(files.has("src/contracts/money.ts")).toBe(blueprint === "contracts");
+    const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-ports-legacy-"));
+    roots.push(packageRoot);
+    for (const file of rendered.files) write(packageRoot, file.path, file.contents);
+    fs.symlinkSync(path.resolve("node_modules"), path.join(packageRoot, "node_modules"), "dir");
+    const compile = spawnSync(path.resolve("node_modules/.bin/tsc"), ["-p", "tsconfig.json"], { cwd: packageRoot, encoding: "utf8" });
+    expect(compile.status, compile.stderr || compile.stdout).toBe(0);
+  });
+
+  it.each(["node", "pure"])("applies and compiles a %s package with ports-and-adapters enabled", async (blueprint) => {
+    const root = fixture();
+    const policy = { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "directional" };
+    const planned = plan(root, { blueprint, policy, consumers: [] });
+    expect(planned.status).not.toBe("blocked");
+    expect(await applyRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true });
+    const packageRoot = path.join(root, "packages/money");
+    fs.symlinkSync(path.resolve("node_modules"), path.join(packageRoot, "node_modules"), "dir");
+    const compile = spawnSync(path.resolve("node_modules/.bin/tsc"), ["-p", "tsconfig.json"], { cwd: packageRoot, encoding: "utf8" });
+    expect(compile.status, compile.stderr || compile.stdout).toBe(0);
+    expect(parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8")).packages.money.policy)
+      .toMatchObject(policy);
+  }, 60000);
+
+  it("keeps ports-and-adapters example files optional", () => {
+    const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: false,
+      policy: { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "flat" } });
+    expect(rendered.files.map(({ path }) => path).some((path) => path.includes("/ports/") || path.includes("/adapters/"))).toBe(false);
+    expect(rendered.files.find(({ path }) => path === "src/index.ts").contents).toBe("export {};\n");
+  });
+
+  it("preserves supported policy controls and rejects unsafe layer roots", () => {
+    const policy = { enabled: true, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "flat",
+      allowedDependencies: ["@shop/contracts"], enforcePublicImports: false, typeLocality: true };
+    const rendered = renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: true, policy });
+    expect(rendered.policy).toMatchObject(policy);
+    expect(() => renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: true,
+      policy: { ...policy, layers: { ...rendered.policy.layers, application: "src/../outside" } } })).toThrow(/visible roots beneath src/);
+  });
+
+  it.each([
+    { enabled: false, layout: "layered", portsAndAdapters: true, portsAndAdaptersLayout: "flat" },
+    { enabled: true, layout: "flat", portsAndAdapters: true, portsAndAdaptersLayout: "flat" },
+    { enabled: true, layout: "layered", portsAndAdapters: false, portsAndAdaptersLayout: "flat" },
+  ])("rejects an invalid package ports-and-adapters policy", (policy) => {
+    expect(() => renderPackageBlueprint({ name: "@shop/money", blueprint: "node", distribution: "publishable", examples: false, policy }))
+      .toThrow();
+  });
+
   it.each(["bad name", "@shop", "Uppercase", "money\nexport const injected = true;"])(
     "rejects invalid package name %s before rendering source", (name) => {
       expect(() => renderPackageBlueprint({ name, blueprint: "pure", distribution: "source", examples: true }))
@@ -153,6 +239,56 @@ describe("package blueprint matrix", () => {
 });
 
 describe("add-package change planning", () => {
+  it("generates feature paths, compiles the consumer and edits only the chosen package feature", async () => {
+    const root = fixture({ canonical: true });
+    const policy = { enabled: true, layout: "layered", features: {
+      orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+      payments: { portsAndAdapters: true, portsAndAdaptersLayout: "flat" },
+      pricing: { portsAndAdapters: false, portsAndAdaptersLayout: null },
+    } };
+    const creation = plan(root, { consumers: [], examples: true, policy });
+    expect(creation.blockers).toEqual([]);
+    expect(await applyRepositoryChangePlan({ root, plan: creation })).toMatchObject({ ok: true });
+    const pkg = path.join(root, "packages/money");
+    expect(fs.existsSync(path.join(pkg, "src/features/orders/application/ports/out/greeting-port.types.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(pkg, "src/features/payments/application/ports/greeting-port.types.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(pkg, "src/features/{feature}"))).toBe(false);
+    const build = spawnSync(process.execPath, [path.resolve("node_modules/typescript/bin/tsc"), "--pretty", "false", "-p", "tsconfig.json"],
+      { cwd: pkg, encoding: "utf8" });
+    expect(build.status, build.stdout || build.stderr).toBe(0);
+    const scope = { kind: "package", packageId: "money", feature: "orders" };
+    const change = { kind: "configure-ports-and-adapters", scope, extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "flat" } };
+    const planned = planRepositoryChange({ root, change });
+    expect(planned.scope).toMatchObject({ ...scope, path: "packages/money/src/features/orders" });
+    expect(await applyRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true });
+    const config = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+    const { features } = config.packages.money.architecture;
+    expect(features.orders.decisions["ports-and-adapters-layout"]).toBe("flat");
+    expect(features.payments).toEqual(creation.targetContract.packages.money.architecture.features.payments);
+    expect(features.pricing).toEqual(creation.targetContract.packages.money.architecture.features.pricing);
+    const missing = planRepositoryChange({ root, change: { ...change, scope: { ...scope, feature: "missing" } } });
+    expect(missing.blockers.map(({ code }) => code)).toContain("package-feature-not-found");
+  }, 60000);
+
+  it("applies package port layout changes and disables checks without rewriting source", async () => {
+    const root = fixture({ canonical: true });
+    const creation = plan(root, { examples: false, consumers: [], policy: { enabled: true, layout: "layered" } });
+    expect(await applyRepositoryChangePlan({ root, plan: creation })).toMatchObject({ ok: true });
+    const entry = path.join(root, "packages/money/src/index.ts");
+    const original = fs.readFileSync(entry, "utf8");
+    for (const layout of ["flat", "directional", null]) {
+      const change = { kind: "configure-ports-and-adapters", scope: { kind: "package", packageId: "money" },
+        extensions: { "ports-and-adapters": layout !== null }, decisions: { "ports-and-adapters-layout": layout } };
+      const planned = planRepositoryChange({ root, change });
+      expect(planned.impact.publicEntrypoints).toEqual(["packages/money/src/index.ts"]);
+      expect(await applyRepositoryChangePlan({ root, plan: planned })).toMatchObject({ ok: true });
+      const target = parse(fs.readFileSync(path.join(root, ".monoatlas/config.yaml"), "utf8"));
+      expect(target.packages.money.architecture).toMatchObject({ extensions: change.extensions, decisions: change.decisions });
+      expect(fs.readFileSync(entry, "utf8")).toBe(original);
+    }
+  }, 60000);
+
   it("returns and applies an owner-shaped target for canonical repository configuration", () => {
     const root = fixture({ canonical: true });
     const planned = plan(root, { examples: false, consumers: [] });

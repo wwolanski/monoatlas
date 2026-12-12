@@ -1,3 +1,4 @@
+import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
 import { providerIdentity } from "#src/features/analysis/composition/provider-cache.js";
 import { discoverCachedInventory } from "#src/features/repository/composition/cached-inventory.js";
 import { openAnalysisCache } from "#src/features/repository/infrastructure/adapters/out/analysis-cache.js";
@@ -19,7 +20,8 @@ function cachedGraph(input, cache) {
 
 /** A run owns one immutable cache generation. Publication follows the freshness checks. */
 export function workspaceCache(context) {
-  const enabled = context.cacheDirectory !== null && ["check", "typecheck"].includes(context.command) && !context.eslintArgs?.includes("--fix");
+  const enabled = context.cacheDirectory !== null && ["check", "typecheck"].includes(context.command) &&
+    !workspaceEslintArgumentError(context.command, context.eslintArgs ?? []);
   const cache = enabled ? openAnalysisCache({ ...context, providers: true }) : null;
   return {
     cache,

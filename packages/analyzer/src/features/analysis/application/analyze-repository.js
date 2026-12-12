@@ -1,5 +1,5 @@
 import { workspaceEslintArgumentError } from "#src/features/analysis/application/analyze-workspace.js";
-import { createExecutionEvidence } from "#src/features/analysis/application/execution-evidence.js";
+import { createExecutionEvidence } from "#src/features/analysis/domain/execution-evidence.js";
 import { createPortAdapterGraph } from "#src/features/architecture/domain/port-adapter-relations.js";
 import { diagnosticsSummary } from "#src/features/diagnostics/domain/diagnostic.js";
 
@@ -29,7 +29,19 @@ function configurationFailure({ command, root, format = "text", issues }) {
   };
 }
 
-/** Analyze the canonical repository model through one owner-aware execution flow. */
+/**
+ * @param {{
+ *   createResolverContext: () => object,
+ *   resolveRepositoryRoot: (root: string) => string,
+ *   loadConfig: (root: string) => object,
+ *   validateTypeScript: import("#src/features/analysis/application/ports/out/typescript-validation-port.js").TypeScriptValidationPort,
+ *   loadWorkspaceCustomization: (root: string) => Promise<object>,
+ *   analyzeWorkspace: (context: object) => Promise<object>
+ * }} operations
+ *
+ * @param {object} [options]
+ * Analyze the canonical repository model through one owner-aware execution flow.
+ */
 export async function analyzeRepository(operations, {
   root,
   command = "check",
@@ -59,7 +71,7 @@ export async function analyzeRepository(operations, {
   }
 
   try {
-    if (!workspaceEslintArgumentError(command, eslintArgs)) validateTypeScript?.({ root: repositoryRoot, config, command });
+    if (!workspaceEslintArgumentError(command, eslintArgs)) validateTypeScript?.validate({ root: repositoryRoot, config, command });
   } catch (error) {
     return configurationFailure({ command, root: repositoryRoot, format: config.tooling?.tools?.output?.format,
       issues: [{ stage: "typecheck", code: error.code, field: error.field,

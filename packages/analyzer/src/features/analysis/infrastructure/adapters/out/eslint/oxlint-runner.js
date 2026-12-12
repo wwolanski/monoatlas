@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 
 import { ESLint } from "eslint";
 
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { applyLintFixes } from "#src/features/analysis/infrastructure/adapters/out/eslint/apply-lint-fixes.js";
 import { oxlintFilePattern, oxlintInputBatches } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-input-batches.js";
 import { planOwnerLint } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-plan.js";

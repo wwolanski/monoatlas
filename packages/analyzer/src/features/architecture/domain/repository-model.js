@@ -3,7 +3,7 @@ import { validateExplicitArchitecture } from "#src/features/architecture/domain/
 import { validateExternalPackageContracts } from "#src/features/architecture/domain/external-package-contract.js";
 import { authoredConfigurationPath, hasAuthoredArchitecture, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
-import { layerPathForValidation, matchPackageLayer, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { layerPathForValidation, matchPackageLayer, packageFeatureAt, packageFeatureIssue, packageFeatureRoot, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
 import catalog from "#src/features/architecture/domain/repository-model-catalog.json" with { type: "json" };
 import { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
 import { validateRepositoryToolingValues } from "#src/features/architecture/domain/repository-tooling-validation.js";
@@ -145,6 +145,8 @@ function validateProfileConfig(config) {
     const field = `packages.${id}`;
     if (names.has(pkg.name)) issue(`${field}.name`, "duplicate-package-name", `Package name ${pkg.name} is already declared.`, [names.get(pkg.name)]);
     names.set(pkg.name, `${field}.name`);
+    const featureIssue = packageFeatureIssue(pkg.policy);
+    if (featureIssue) issue(`${field}.policy.features`, "invalid-package-features", featureIssue);
     const layers = Object.entries(pkg.policy.layers);
     for (const [role, path] of layers) if (!normalizedPath(layerPathForValidation(path, pkg.policy.layout))) issue(`${field}.policy.layers.${role}`, "invalid-path", "Layer paths must remain inside their package workspace.");
     for (let index = 0; index < layers.length; index += 1) for (const [otherRole, otherPath] of layers.slice(index + 1)) {
@@ -249,7 +251,10 @@ export function resolveRepositoryOwner(model, path) {
     // auto requires observed directories in R2/R3; a file's name cannot establish a role.
     const relative = pkg.root === "." ? path : path.slice(pkg.root.length + 1);
     const role = matchPackageLayer(Object.entries(pkg.observedRoles ?? resolvePackageRoles(pkg)), relative)?.role ?? null;
-    return { status: "declared", owner: pkg.owner, scope: { kind: "package", packageId: pkg.id }, applicationId: null, packageId: pkg.id, unitId: null, role, path: pkg.root };
+    const feature = packageFeatureAt(pkg.policy, relative);
+    const scope = { kind: "package", packageId: pkg.id, ...(feature ? { feature } : {}) };
+    return { status: "declared", owner: pkg.owner, scope, applicationId: null, packageId: pkg.id, unitId: null, role,
+      path: feature ? workspacePath(pkg.root, `${packageFeatureRoot(pkg.policy.layers)}/${feature}`) : pkg.root };
   }
   for (const entry of model.technical ?? []) if (entry.workspaceId === owningWorkspaceId) {
     return { status: "declared", owner: entry.owner, scope: { kind: "technical", technicalId: entry.id },

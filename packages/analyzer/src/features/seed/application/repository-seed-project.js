@@ -117,9 +117,14 @@ function validatePackage(owner, operations) {
   const { id, pkg, root } = owner;
   if (!pkg.contract) unsupported("packages." + id + ".architecture.decisions.contract", "a package without an explicit contract has no safe generator selection.",
     "Choose a package blueprint and persist its contract before seeding.");
+  if (!same(pkg.policy.sourceEntrypoints, ["src/index.ts"])) {
+    unsupported(authoredConfigurationPath(["packages", id, "policy", "sourceEntrypoints"]).join("."),
+      "the declared source layout conflicts with the package renderer's emitted files.",
+      "Use src/index.ts or add a renderer for the declared source layout.");
+  }
   const generated = operations.renderPackageBlueprint({
     name: pkg.name, blueprint: pkg.contract.kind, distribution: pkg.contract.distribution,
-    examples: pkg.scaffolding?.examples ?? false,
+    examples: pkg.scaffolding?.examples ?? false, policy: pkg.policy,
   });
   if (!same(generated.contract, pkg.contract)) {
     unsupported("packages." + id + ".architecture.decisions.contract", "the declared entries do not exactly match a supported single-entry package blueprint.",
@@ -129,7 +134,8 @@ function validatePackage(owner, operations) {
     unsupported("packages." + id + ".capabilities", "capabilities differ from the selected package blueprint.",
       "Use the capabilities returned by renderPackageBlueprint for the declared kind.");
   }
-  for (const field of ["layout", "layers", "sourceEntrypoints"]) {
+  for (const field of ["layout", "layers", "sourceEntrypoints", "portsAndAdapters", "portsAndAdaptersLayout", "features"]) {
+    if (!Object.hasOwn(pkg.policy, field)) continue;
     if (!same(generated.policy[field], pkg.policy[field])) {
       unsupported(authoredConfigurationPath(["packages", id, "policy", field]).join("."), "the declared source layout conflicts with the package renderer's emitted files.",
         "Use the rendered " + field + " declaration or add a renderer for the declared source layout.");

@@ -5,12 +5,15 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
+import { authorRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import {
   planRepositoryChange,
   saveRepositoryChangePlan,
   seedWorkspace,
   validateRepositoryChangePlan,
 } from "@monoatlas/analyzer/workspace";
+
+import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
 const roots = [];
 const appScope = { kind: "application", applicationId: "client" };
@@ -36,6 +39,22 @@ function rootWithOrders() {
   return root;
 }
 
+function rootWithPackage() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-architecture-plan-"));
+  roots.push(root);
+  fs.mkdirSync(path.join(root, ".monoatlas"), { recursive: true });
+  const config = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [
+    { id: "domain", workspaceId: "domain", root: "packages/domain", name: "@example/domain", capabilities: ["node"] },
+  ] });
+  config.packages.domain.policy.layout = "layered";
+  const authored = authorRepositoryConfiguration(config);
+  fs.writeFileSync(path.join(root, ".monoatlas/config.yaml"), stringify(authored));
+  write(root, "package.json", JSON.stringify({ name: "fixture", private: true, workspaces: ["packages/*"] }, null, 2));
+  write(root, "packages/domain/package.json", JSON.stringify({ name: "@example/domain", version: "1.0.0", type: "module" }, null, 2));
+  write(root, "packages/domain/src/index.ts", "export const value = true;\n");
+  return root;
+}
+
 function write(root, relative, contents) {
   const absolute = path.join(root, relative);
   fs.mkdirSync(path.dirname(absolute), { recursive: true });
@@ -56,6 +75,50 @@ afterEach(() => {
 });
 
 describe("repository change planning public API", () => {
+  it("plans package ports-and-adapters as a reviewed config change with explicit manual migration", () => {
+    const root = rootWithPackage();
+    const sourcePath = path.join(root, "packages/domain/src/index.ts");
+    const before = fs.readFileSync(sourcePath, "utf8");
+    const plan = planRepositoryChange({ root, change: {
+      kind: "configure-ports-and-adapters",
+      scope: { kind: "package", packageId: "domain" },
+      extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "directional" },
+    } });
+    expect(plan.status).toBe("requires-work");
+    expect(plan.scope).toMatchObject({ kind: "package", packageId: "domain", path: "packages/domain" });
+    expect(plan.targetContract.packages.domain.architecture).toMatchObject({
+      extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "directional" },
+    });
+    expect(plan.operations.map(({ kind }) => kind)).toEqual(["update-config"]);
+    expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
+    expect(plan.tasks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "classify-package-architecture", automatic: false }),
+      expect.objectContaining({ code: "verify-package-architecture", automatic: false }),
+    ]));
+    expect(fs.readFileSync(sourcePath, "utf8")).toBe(before);
+    expect(plan.preconditions.map(({ path }) => path)).toContain(sourcePath.replace(`${root}/`, ""));
+  });
+
+  it("blocks package opt-in when package policy or layered layout is inactive", () => {
+    const root = rootWithPackage();
+    editConfig(root, (config) => {
+      config.packages.domain.architecture.extensions["package-policy"] = false;
+      config.packages.domain.architecture.decisions.layout = "auto";
+    });
+    const plan = planRepositoryChange({ root, change: {
+      kind: "configure-ports-and-adapters",
+      scope: { kind: "package", packageId: "domain" },
+      extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "flat" },
+    } });
+    expect(plan.status).toBe("blocked");
+    expect(plan.blockers.map(({ code }) => code)).toEqual(expect.arrayContaining([
+      "package-policy-disabled", "package-layered-layout-required",
+    ]));
+  });
+
   it("plans without writes or extension execution and is independent of request key order", () => {
     const root = rootWithOrders();
     write(root, ".monoatlas/index.js", 'throw new Error("Planning must never execute this extension");\n');

@@ -7,9 +7,10 @@ import {
   selectWorkspaceTools,
   workspaceCommandFlags,
 } from "#src/features/analysis/application/command-selection.js";
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { createWorkspaceClientLintSession } from "#src/features/analysis/infrastructure/adapters/out/eslint/workspace-client-lint.js";
+import { packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
 import { providerCompatibilityIssue } from "#src/features/architecture/domain/provider-compatibility.js";
 import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
 import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
@@ -146,7 +147,8 @@ function packageTypeLocality({ root, config, pkg, owner, files, inventory, proje
     try {
       result = runWorkspaceTypeLocality({ root, repositoryRoot: root, config: packageConfig,
         projects: ownerProjects, eligibleFiles, requiredFiles: typed, sourceRoots: [pkg.root],
-        packagePolicy: { enabled: true, typeLocality: true, packages: {} }, publicApiFiles });
+        packagePolicy: { enabled: true, typeLocality: true, packages: {} },
+        portReferences: packagePortReferences(pkg), publicApiFiles });
       diagnostics.push(...result.diagnostics);
     } catch (error) {
       executionError = error instanceof Error ? error.message : String(error);

@@ -19,11 +19,13 @@ export function inspectPackageContext(packageContext, policies = []) {
   const rules = enabled ? ["API-005", ...(enforcePublicImports ? ["BOUNDARY-017"] : []),
     ...(allowedDependencies === null ? [] : ["BOUNDARY-018"]),
     ...(layerRules[role] ?? []), ...packageCoreBoundaryRuleIds(role)] : [];
-  const ownerPath = roleResolution?.roles[role]?.includes("{feature}") ? boundary : path;
+  const feature = packageContext.feature;
+  const ownerPath = feature || roleResolution?.roles[role]?.includes("{feature}") ? boundary : path;
   const node = {
     nodeId: `package:${ownerPath}:${role ?? "root"}`, owner: name, path: boundary ?? path,
     role: role ?? "package", kind: "directory", presence: "optional", open: true, allowFiles: true,
-    description: role ? `Package-owned ${role} boundary. Package policy defines its location; feature decisions do not apply.`
+    description: feature ? `Package feature "${feature}" owns this ${role ?? "feature"} boundary. Inspect its declared port layout and active rules here.`
+      : role ? `Package-owned ${role} boundary. Package policy defines its location; feature decisions do not apply.`
       : "Package exports and dependency policy define this boundary. No layer role is inferred for this location.",
     rules, policyIds: relevant.map((policy) => policy.id), provenance: [],
   };

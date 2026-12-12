@@ -54,8 +54,9 @@ export function queryAgentContext({ inspection, target, symbol = null, declarati
   } : null;
   const node = inspection?.node ?? null;
   const graph = portsAndAdapters ?? inspection?.portsAndAdapters;
-  const names = new Set(declaration ? [declaration.name] : declarations.map((entry) => entry.name));
-  const portIds = new Set((graph?.symbols ?? []).filter((entry) => entry.file === path && names.has(entry.name)).map((entry) => entry.id));
+  // The graph also recognizes JSDoc typedefs that the general symbol index can omit.
+  const portIds = new Set((graph?.symbols ?? []).filter((entry) =>
+    entry.file === path && (!declaration || entry.name === declaration.name)).map((entry) => entry.id));
   const relatedRelations = (graph?.relations ?? []).filter((relation) => portIds.has(relation.source) || portIds.has(relation.target));
   const directIds = new Set(relatedRelations.flatMap(({ source, target: relatedTarget }) => [source, relatedTarget]));
   const queriedIds = new Set([...portIds, ...directIds]);

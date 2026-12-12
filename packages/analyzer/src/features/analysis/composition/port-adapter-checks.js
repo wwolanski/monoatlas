@@ -26,3 +26,23 @@ export function evaluateCompositionEntries(graph, owner, entries) {
   }
   return { ...result, findings };
 }
+
+export function mergePortGraphs(graphs) {
+  const all = graphs.filter(Boolean);
+  const unknown = all.flatMap((graph) => graph.unknown ?? []);
+  const status = all.some((graph) => graph.status === "error") ? "error"
+    : all.some((graph) => graph.status === "unknown") ? "unknown"
+      : all.some((graph) => graph.status === "observed") ? "observed" : "not-run";
+  const unique = (key) => [...new Map(all.flatMap((graph) => graph[key] ?? []).map((item) => [
+    key === "symbols" ? item.id : key === "relations" ? `${item.kind}:${item.source}:${item.target}:${item.location?.file}:${item.location?.line}`
+      : key === "adapterPoints" ? item.symbolId : key === "bindings"
+        ? `${item.owner}:${item.composition}:${item.operation}:${item.parameter}:${item.dependency ?? ""}:${item.location?.file}:${item.location?.line}:${item.location?.column}`
+        : key === "compositionEntries" ? `${item.owner}:${item.name}:${item.location?.file}:${item.location?.line}`
+          : `${item.owner}:${item.nodeId}:${item.path}`,
+    item,
+  ])).values()];
+  return { apiVersion: "monoatlas.ports-and-adapters/v1", status,
+    boundaries: unique("boundaries"), symbols: unique("symbols"), relations: unique("relations"),
+    bindings: unique("bindings"), compositionEntries: unique("compositionEntries"),
+    adapterPoints: unique("adapterPoints"), unknown };
+}

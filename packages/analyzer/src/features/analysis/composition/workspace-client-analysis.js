@@ -7,10 +7,10 @@ import {
   isRepositoryNativeCheckSelected,
   selectWorkspaceTools,
 } from "#src/features/analysis/application/command-selection.js";
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
 import { analysisStages } from "#src/features/analysis/application/stages.js";
 import { compositionBindingEntries, evaluateCompositionEntries, portBindingRuleId } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { checkClientTesting } from "#src/features/analysis/infrastructure/adapters/out/checks/client-testing.js";
 import { checkFileLines } from "#src/features/analysis/infrastructure/adapters/out/checks/file-lines.js";
 import { checkLibraryDependencies } from "#src/features/analysis/infrastructure/adapters/out/checks/library-dependencies.js";

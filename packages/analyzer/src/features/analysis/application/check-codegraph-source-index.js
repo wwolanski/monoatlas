@@ -1,4 +1,4 @@
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { CODEGRAPH_GITIGNORE_PATH, missingCodeGraphPatterns } from "#src/features/architecture/domain/codegraph-source-index.js";
 import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
 import { codeGraphSourceIndexRules } from "#src/features/rules/domain/registry/project/codegraph-source-index.js";

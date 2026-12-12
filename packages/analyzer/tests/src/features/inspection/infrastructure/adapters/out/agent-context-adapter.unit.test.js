@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-observation.js";
+import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-adapter.js";
 
 const roots = [];
 
@@ -67,6 +67,13 @@ function analysisCache(snapshot = "snapshot-1") {
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("observeAgentContextSources", () => {
+  it("finds a package port declared by a module-level JSDoc typedef by its exact name", () => {
+    const file = "packages/core/src/application/ports/out/storage-port.js";
+    const root = repository({ [file]: "/** @typedef {{ save: () => void }} StoragePort */\nexport {};\n" });
+    const result = observe(root, null, "StoragePort");
+    expect(result.declarations).toMatchObject([{ name: "StoragePort", kind: "type", exported: true, path: file, line: 1 }]);
+  });
+
   it("resolves JavaScript extension imports to TypeScript declarations and tracks the imported name", () => {
     const root = repository({
       "server/src/modules/library/application/ports/catalog-sync.types.ts": "export interface CatalogSyncStore { page(): void }\n",

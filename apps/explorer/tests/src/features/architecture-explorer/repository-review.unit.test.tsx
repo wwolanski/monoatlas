@@ -37,7 +37,7 @@ function setup() {
   getRepositoryDesignGraphs.mockReturnValue({
     imports: { status: "not-run", edges: [], unknown: [], provenance: null },
     allowedDependencies: { status: "declared", declarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, packageName: "shared-core", status: "declared", allowedDependencies: ["zod"], provenance: "config.packages.shared-core.policy.allowedDependencies" }] },
-    ports: { status: "not-run", unitGraphs: [], serverDeclarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, applicationId: "store", unitId: "orders", enabled: true, provenance: "config.applications.store.architecture.modules.orders.portsAndAdapters" }] },
+    ports: { status: "not-run", unitGraphs: [], packageGraphs: [], serverDeclarations: [{ owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, applicationId: "store", unitId: "orders", enabled: true, provenance: "config.applications.store.architecture.modules.orders.portsAndAdapters" }] },
     api: { status: "declared", nodes: [{ kind: "contract", id: "contract:orders", owner: { kind: "business-unit", applicationId: "store", unitId: "orders" }, provenance: "config.system.contracts.orders" }], edges: [], provenance: "config.system" }, execution: { status: "not-run" },
   });
   compareRepositoryDesigns.mockReturnValue({ status: "changed", changes: [], affectedOwners: [], consumers: { after: { status: "unknown" } }, manualTasks: [], execution: { status: "not-run" } });
@@ -271,7 +271,7 @@ describe("RepositoryReview", () => {
     getRepositoryDesignGraphs.mockReturnValue({
       imports: { status: "not-run", edges: [], unknown: [], provenance: null },
       allowedDependencies: { status: "declared", declarations: Array.from({ length: 205 }, (_, index) => ({ owner: "orders", packageName: `package-${index}`, status: "declared", provenance: "config.packages" })) },
-      ports: { status: "not-run", unitGraphs: [], serverDeclarations: [] },
+      ports: { status: "not-run", unitGraphs: [], packageGraphs: [], serverDeclarations: [] },
       api: { status: "declared", nodes: [], edges: [], provenance: "config.system" }, execution: { status: "not-run" },
     });
     const large = { ...report, diagnostics: Array.from({ length: 205 }, (_, index) => ({ ruleId: `RULE-${index}`, message: `finding ${index}` })) };

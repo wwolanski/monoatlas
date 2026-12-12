@@ -10,9 +10,9 @@ const architectureVersion = 2;
 
 // The same IDs identify authored choices, their schema and public inspection results.
 export const serverExtensionKeys = Object.freeze({ http: "fastify", logging: "logging", schedule: "schedule", workers: "workers" });
-export const packageExtensionKeys = Object.freeze({ "package-policy": "enabled", "public-imports": "enforcePublicImports", "type-locality": "typeLocality" });
+export const packageExtensionKeys = Object.freeze({ "package-policy": "enabled", "public-imports": "enforcePublicImports", "type-locality": "typeLocality", "ports-and-adapters": "portsAndAdapters" });
 export const packageDecisionKeys = Object.freeze({ layout: "layout", layers: "layers", "source-entrypoints": "sourceEntrypoints",
-  "allowed-dependencies": "allowedDependencies" });
+  "allowed-dependencies": "allowedDependencies", "ports-and-adapters-layout": "portsAndAdaptersLayout" });
 
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, properties, required });
 const nullable = (schema) => ({ anyOf: [schema, { type: "null" }] });
@@ -70,8 +70,25 @@ const serverOwner = object({ ...select(serverProperties, ["profile", "version", 
   decisions: object({}), modules: { ...serverProperties.modules, additionalProperties: serverUnit },
 });
 
-const packageOwner = object({ extensions: object(keyed(packagePolicy, packageExtensionKeys)),
-  decisions: object({ ...keyed(packagePolicy, packageDecisionKeys), contract: nullable(packageProperties.contract) }) });
+const packageFeature = object({
+  extensions: object({ "ports-and-adapters": packagePolicy.portsAndAdapters }),
+  decisions: object({ [layoutDecisionId]: packagePolicy.portsAndAdaptersLayout }),
+});
+const packageOwner = object({
+  features: { ...packagePolicy.features, additionalProperties: packageFeature },
+  extensions: object(keyed(packagePolicy, packageExtensionKeys),
+  Object.keys(packageExtensionKeys).filter((id) => id !== "ports-and-adapters")),
+  decisions: object({ ...keyed(packagePolicy, packageDecisionKeys), contract: nullable(packageProperties.contract) },
+    [...Object.keys(packageDecisionKeys).filter((id) => id !== "ports-and-adapters-layout"), "contract"]) }, ["extensions", "decisions"]);
+packageOwner.if = { properties: {
+  extensions: { properties: { "ports-and-adapters": { const: true } }, required: ["ports-and-adapters"] },
+}, required: ["extensions"] };
+packageOwner.then = { properties: {
+  extensions: { properties: { "package-policy": { const: true } } },
+  decisions: { properties: { layout: { const: "layered" }, [layoutDecisionId]: { enum: ["flat", "directional"] } },
+    required: [layoutDecisionId] },
+} };
+packageOwner.else = { properties: { decisions: { properties: { [layoutDecisionId]: { type: "null" } } } } };
 
 export const ownerArchitectureSchemas = Object.freeze({ "react-client": clientOwner, "node-server": serverOwner, package: packageOwner });
 
@@ -168,8 +185,16 @@ export function projectOwnerArchitecture(profile, architecture) {
 }
 
 function authoredPackage({ contract, policy, ...owner }) {
-  return { ...owner, architecture: { extensions: keyed(policy, packageExtensionKeys),
-    decisions: { ...keyed(policy, packageDecisionKeys), contract: contract ?? null } } };
+  const extensions = keyed(policy, packageExtensionKeys);
+  const decisions = keyed(policy, packageDecisionKeys);
+  if (policy.portsAndAdapters === undefined) delete extensions["ports-and-adapters"];
+  if (policy.portsAndAdaptersLayout === undefined) delete decisions["ports-and-adapters-layout"];
+  const features = policy.features && mapOwners(policy.features, (item) => ({
+    extensions: { "ports-and-adapters": item.portsAndAdapters },
+    decisions: { [layoutDecisionId]: item.portsAndAdaptersLayout },
+  }));
+  return { ...owner, architecture: { extensions, ...(features ? { features } : {}),
+    decisions: { ...decisions, contract: contract ?? null } } };
 }
 
 function projectPackage({ architecture, ...owner }) {
@@ -178,7 +203,13 @@ function projectPackage({ architecture, ...owner }) {
 
 export function projectPackageArchitecture(architecture) {
   const { extensions, decisions } = architecture;
-  return { policy: { ...project(extensions, packageExtensionKeys), ...project(decisions, packageDecisionKeys) },
+  const policy = { ...project(extensions, packageExtensionKeys), ...project(decisions, packageDecisionKeys) };
+  if (!Object.hasOwn(extensions, "ports-and-adapters")) delete policy.portsAndAdapters;
+  if (!Object.hasOwn(decisions, "ports-and-adapters-layout")) delete policy.portsAndAdaptersLayout;
+  if (architecture.features) policy.features = mapOwners(architecture.features, (item) => ({
+    portsAndAdapters: item.extensions["ports-and-adapters"], portsAndAdaptersLayout: item.decisions[layoutDecisionId],
+  }));
+  return { policy,
     ...(decisions.contract === null ? {} : { contract: decisions.contract }) };
 }
 
@@ -250,6 +281,12 @@ export function authoredConfigurationPath(keys) {
     if (container === "contract") return [...root, "decisions", "contract", ...keys.slice(3)];
     if (container !== "policy") return keys;
     if (field === undefined) return root;
+    if (field === "features") {
+      const prefix = [...root, "features"];
+      if (choice === "portsAndAdapters") return [...prefix, entry, "extensions", "ports-and-adapters", ...rest];
+      if (choice === "portsAndAdaptersLayout") return [...prefix, entry, "decisions", layoutDecisionId, ...rest];
+      return [...prefix, ...keys.slice(4)];
+    }
     const extension = idFor(packageExtensionKeys, field);
     return [...root, extension ? "extensions" : "decisions", extension ?? idFor(packageDecisionKeys, field) ?? field, ...keys.slice(4)];
   }

@@ -1,6 +1,8 @@
 import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
 import { ownerArchitectureSchemas, projectOwnerArchitecture, projectPackageArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { packageFeaturePolicy, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import { packagePortEntrypoints } from "#src/features/architecture/domain/package-ports.js";
 import {
   assertChangeFields,
   assertRepositoryPath,
@@ -123,7 +125,25 @@ export function planMonorepoContract(input, operations) {
   if (!object(request)) throw new TypeError("A change must be an object.");
   const change = projectChangeRequest(request);
   const authoredPackage = request.kind === "configure-package" && Object.hasOwn(request, "architecture");
-  if (change.kind === "add-subpath") {
+  if (change.kind === "configure-ports-and-adapters") {
+    assertChangeFields(change, ["kind", "scope", "extensions", "decisions"], ["kind", "scope", "extensions", "decisions"]);
+    if (!object(change.scope) || change.scope.kind !== "package" ||
+        Object.keys(change.scope).some((key) => !["kind", "packageId", "feature"].includes(key)) ||
+        (Object.hasOwn(change.scope, "feature") && (typeof change.scope.feature !== "string" || !change.scope.feature)) ||
+        typeof change.scope.packageId !== "string" || !packageIdPattern.test(change.scope.packageId)) {
+      throw new TypeError('Package ports-and-adapters changes require scope: { kind: "package", packageId: "<id>" }.');
+    }
+    if (!object(change.extensions) || Object.keys(change.extensions).length !== 1 ||
+        typeof change.extensions["ports-and-adapters"] !== "boolean") {
+      throw new TypeError('extensions must contain only "ports-and-adapters" with a boolean value.');
+    }
+    const enabled = change.extensions["ports-and-adapters"];
+    if (!object(change.decisions) || Object.keys(change.decisions).length !== 1 ||
+        (enabled ? !["flat", "directional"].includes(change.decisions["ports-and-adapters-layout"])
+          : change.decisions["ports-and-adapters-layout"] !== null)) {
+      throw new TypeError(`decisions must set "ports-and-adapters-layout" to ${enabled ? '"flat" or "directional"' : "null"}.`);
+    }
+  } else if (change.kind === "add-subpath") {
     assertChangeFields(change, ["kind", "packageId", "subpath", "entry"]);
     if (typeof change.subpath !== "string" || !subpathPattern.test(change.subpath) ||
         change.subpath.slice(2).split("/").some((part) => !part || part === "." || part === "..")) {
@@ -156,7 +176,54 @@ export function planMonorepoContract(input, operations) {
   let scope;
   let summary;
   let impact;
-  if (change.kind === "add-subpath" || change.kind === "configure-package") {
+  if (change.kind === "configure-ports-and-adapters") {
+    const packageId = change.scope.packageId;
+    const packageInfo = packageFor(context, packageId);
+    if (packageInfo) {
+      const { pkg } = packageInfo;
+      const { policy } = pkg;
+      const { feature } = change.scope;
+      const declared = feature && Object.hasOwn(policy.features ?? {}, feature);
+      if (feature && !declared) context.block("package-feature-not-found", ".monoatlas/config.yaml",
+        `Declare feature "${feature}" in package "${packageId}" first.`);
+      if (!feature && Object.values(policy.layers).some((path) => path.includes("{feature}"))) {
+        context.block("package-feature-required", ".monoatlas/config.yaml", "Choose a declared package feature in scope.feature.");
+      }
+      const prefix = packageInfo.root === "." ? "" : packageInfo.root + "/";
+      const path = declared ? `${prefix}${packageFeatureRoot(policy.layers)}/${feature}` : packageInfo.root;
+      scope = { ...change.scope, path };
+      impact = { owners: [packageId], publicEntrypoints: packagePortEntrypoints({ ...pkg, root: packageInfo.root }) };
+      const enabled = change.extensions["ports-and-adapters"];
+      const layout = change.decisions["ports-and-adapters-layout"];
+      if (enabled && !policy.enabled) {
+        context.block("package-policy-disabled", ".monoatlas/config.yaml",
+          `Enable package policy for "${packageId}" before enabling ports-and-adapters.`);
+      }
+      if (enabled && policy.layout !== "layered") {
+        context.block("package-layered-layout-required", ".monoatlas/config.yaml",
+          `Set packages.${packageId}.policy.layout to "layered" before enabling ports-and-adapters.`);
+      }
+      // The planner target is always the private projected config. The shared
+      // finish step authors it back into the original canonical or legacy form.
+      const selected = feature ? declared && policy.features[feature] : policy;
+      if (selected) {
+        selected.portsAndAdapters = enabled;
+        selected.portsAndAdaptersLayout = layout;
+      }
+      const { layers } = declared ? packageFeaturePolicy(policy, feature) : policy;
+      context.task("classify-package-architecture", path, enabled
+        ? `Place ports in ${layers.application}/ports and adapters in ${layers.infrastructure}/adapters${layout === "directional" ? ", each split into in/ and out/" : ""}. Review wiring in ${layers.composition}. The plan preserves files and imports.`
+        : `Review existing ports, adapters and wiring in "${packageId}" after disabling checks. The plan preserves files and imports.`);
+      context.task("verify-package-architecture", packageInfo.root,
+        `Add passing and failing architecture cases for package "${packageId}" and verify its public entrypoints and consumers after the manual migration.`);
+      summary = { requested: { packageId, ...(feature ? { feature } : {}), extensions: structuredClone(change.extensions), decisions: structuredClone(change.decisions) },
+        migration: "manual-review-required" };
+    } else {
+      scope = { kind: "package", packageId };
+      impact = { owners: [packageId], publicEntrypoints: [] };
+      summary = { requested: { packageId } };
+    }
+  } else if (change.kind === "add-subpath" || change.kind === "configure-package") {
     const packageInfo = packageFor(context, change.packageId);
     if (packageInfo) {
       const { pkg } = packageInfo;
@@ -192,6 +259,9 @@ export function planMonorepoContract(input, operations) {
             }
           }
           pkg.policy = mergeRecord(pkg.policy, change.policy);
+          // The feature map is a complete declaration. A removed feature must stay removed.
+          if (change.policy.features) pkg.policy.features = structuredClone(change.policy.features);
+          else if (authoredPackage) delete pkg.policy.features;
         }
         context.task("verify-package-implementation", packageInfo.root,
           "Align package source, public imports, and consumer behavior with the requested roles, capabilities, and contract; add positive and negative contract tests.");

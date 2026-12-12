@@ -25,11 +25,18 @@ export function repositoryControlCoverage({ config, rules, reviews = [], path = 
   // React owner contexts cannot select the server executor. Keep its not-run
   // state from masking the applicable client executors.
   const clientContext = config.architecture?.profile === "feature-layered";
+  const packagePortRules = new Set((ruleApplications?.applications ?? []).filter((application) =>
+    application.repositoryOwner?.kind === "package" && application.target.module === "ports-and-adapters").map(({ ruleId }) => ruleId));
   const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition)
     .filter((definition) => !clientContext || !definition.executors.length ||
       definition.executors.some((executor) => executor.rule !== "server-architecture"))
-    .map((definition) => clientContext ? { ...definition,
-      executors: definition.executors.filter((executor) => executor.rule !== "server-architecture") } : definition);
+    .map((definition) => {
+      if (packagePortRules.has(definition.code)) return { ...definition,
+        executors: definition.executors.filter((executor) => executor.rule === "package-ports-and-adapters") };
+      if (!clientContext && !ruleApplications) return definition;
+      return { ...definition, executors: definition.executors.filter((executor) =>
+        executor.rule !== "package-ports-and-adapters" && (!clientContext || executor.rule !== "server-architecture")) };
+    });
   const controls = {};
   const exceptedRules = [];
   const availableExecutors = [];

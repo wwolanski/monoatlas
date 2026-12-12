@@ -1,5 +1,6 @@
 import { getRepositoryModelReference } from "#src/features/architecture/composition/repository-model.js";
 import { authoredConfigurationPath, hasAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { declaredPackagePorts, packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
 import { getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
 
 /** Project declared graph facts through the same repository resolver used by inspection. */
@@ -14,6 +15,11 @@ export function getRepositoryDesignGraphs(config) {
     status: Array.isArray(pkg.policy?.allowedDependencies) ? "declared"
       : Object.hasOwn(pkg.policy ?? {}, "allowedDependencies") ? "unrestricted" : "unknown",
     provenance: declaredPath("packages", pkg.id, "policy", "allowedDependencies"),
+  }));
+  const packageGraphs = model.packages.flatMap((pkg) => packagePortReferences(pkg).map((reference) => {
+    const { feature } = reference.repositoryScope;
+    return { owner: pkg.owner, packageId: pkg.id, ...(feature ? { feature } : {}), graph: declaredPackagePorts(reference),
+      provenance: declaredPath("packages", pkg.id, "policy", ...(feature ? ["features", feature] : []), "portsAndAdapters") };
   }));
   const unitGraphs = [];
   const serverDeclarations = [];
@@ -72,7 +78,7 @@ export function getRepositoryDesignGraphs(config) {
     apiVersion: "monoatlas.repository-design-graphs/v1",
     imports: { status: "not-run", edges: [], unknown: [], provenance: null },
     allowedDependencies: { status: packages.length ? "declared" : "unknown", declarations: packages },
-    ports: { status: "not-run", unitGraphs, serverDeclarations },
+    ports: { status: "not-run", unitGraphs, serverDeclarations, packageGraphs },
     api: { status: system ? "declared" : "not-applicable", nodes: apiNodes, edges: apiEdges,
       provenance: system ? "config.system" : null },
     execution: { status: "not-run" },

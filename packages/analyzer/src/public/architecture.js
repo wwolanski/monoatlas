@@ -57,7 +57,8 @@ export { readAnalysisReviewReport, compareRepositoryDesigns } from "#src/feature
 export { compareAnalysisReports } from "#src/features/analysis/domain/analysis-comparison.js";
 export { getRepositoryDesignGraphs } from "#src/features/inspection/composition/repository-review.js";
 export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions } from "#src/features/architecture/composition/repository-model.js";
-export { renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
+export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
+export { packageArchitecturePaths } from "#src/features/architecture/domain/package-layers.js";
 export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/features/architecture/domain/testing-system.js";
 export { generatedTestSuite as createGeneratedTestingSuite } from "#src/features/seed/infrastructure/adapters/out/generation/testing-system-seed.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";

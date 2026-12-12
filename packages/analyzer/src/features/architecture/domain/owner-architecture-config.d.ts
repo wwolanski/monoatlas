@@ -31,14 +31,20 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
 }
 
 export interface AuthoredPackageArchitecture {
+  readonly features?: Readonly<Record<string, {
+    readonly extensions: { readonly "ports-and-adapters": boolean };
+    readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" | null };
+  }>>;
   readonly extensions: {
     readonly "package-policy": boolean;
     readonly "public-imports": boolean;
     readonly "type-locality": boolean;
+    readonly "ports-and-adapters"?: boolean;
   };
   readonly decisions: Pick<RepositoryPackage["policy"], "layout" | "layers"> & {
     readonly "source-entrypoints": readonly string[];
     readonly "allowed-dependencies": readonly string[] | null;
+    readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
     readonly contract: PackageContract | null;
   };
 }

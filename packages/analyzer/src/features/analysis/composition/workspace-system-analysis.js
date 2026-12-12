@@ -1,5 +1,5 @@
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
 import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
 import { isRuleEnabled, isRuleExcepted } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";

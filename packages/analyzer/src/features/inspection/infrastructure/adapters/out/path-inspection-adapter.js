@@ -5,6 +5,7 @@ import { readRepositoryConfig } from "#src/features/configuration/infrastructure
 import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/features/repository/infrastructure/adapters/out/inspect-path.js";
 import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/adapters/out/repository-root.js";
 
+/** @type {import("#src/features/inspection/application/ports/out/inspection-port.js").InspectPathPort} */
 export function observeInspectionPath({ root, target }) {
   if (typeof target !== "string" || target.trim() === "") {
     throw Object.assign(new TypeError("inspectRepositoryPath requires a non-empty target path."), { stage: "inspection", code: "INVALID_PATH" });
@@ -16,6 +17,7 @@ export function observeInspectionPath({ root, target }) {
     relativePath: path.relative(repositoryRoot, absoluteTarget).split(path.sep).join("/") || "." };
 }
 
+/** @type {import("#src/features/inspection/application/ports/out/inspection-port.js").InspectTargetPort} */
 export function observeInspectionTarget(input) {
   const observed = observeInspectionPath(input);
   const { repositoryRoot } = observed;
@@ -29,9 +31,13 @@ export function observeInspectionTarget(input) {
     ...(hasAuthoredArchitecture(authored) ? { ownerConfigurationVersion: authored.architectureVersion } : {}) };
 }
 
-/** Inspect declared role directories only; a file with a role's name is insufficient. */
+/**
+ * Only directory observations can establish auto layout.
+ * @type {import("#src/features/inspection/application/ports/out/inspection-port.js").PackageDirectoriesPort}
+ */
 export function observePackageRoleDirectories(repositoryRoot, config) {
   return Object.values(config.packages).flatMap((pkg) => {
+    if (pkg.policy.layout !== "auto") return [];
     const root = config.workspaces[pkg.workspaceId].root;
     return Object.values(pkg.policy.layers).map((directory) => `${root}/${directory}`)
       .filter((directory) => observeRepositoryPath(repositoryRoot, path.resolve(repositoryRoot, directory)).kind === "directory");

@@ -14,10 +14,10 @@ const digest = (value, operations) => operations.contentFingerprint(canonicalJso
 const hasInvalidRootCharacter = (part) => part.split("").some((character) => "\\:*?{}[]".includes(character));
 
 function validateRequest(change) {
-  const fields = ["kind", "packageId", "workspaceId", "name", "root", "blueprint", "distribution", "examples", "consumers"];
+  const fields = ["kind", "packageId", "workspaceId", "name", "root", "blueprint", "distribution", "examples", "consumers", "policy"];
   if (!change || typeof change !== "object" || Array.isArray(change)) throw new TypeError("add-package requires an object request.");
   for (const key of Object.keys(change)) if (!fields.includes(key)) throw new TypeError(`Unknown add-package field: ${key}.`);
-  for (const key of fields) if (!Object.hasOwn(change, key)) throw new TypeError(`add-package requires ${key}.`);
+  for (const key of fields) if (key !== "policy" && !Object.hasOwn(change, key)) throw new TypeError(`add-package requires ${key}.`);
   if (change.kind !== "add-package") throw new TypeError('Expected change kind "add-package".');
   if (typeof change.packageId !== "string" || !idPattern.test(change.packageId) || ["__proto__", "constructor", "prototype", "repository"].includes(change.packageId)) {
     throw new TypeError("packageId must be a supported lower-case architecture ID.");

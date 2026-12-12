@@ -7,6 +7,21 @@ analyzer:
       package-policy: true
       public-imports: true
       type-locality: false
+    features:
+      analysis: &package-feature-without-ports
+        extensions: { ports-and-adapters: false }
+        decisions: { ports-and-adapters-layout: null }
+      architecture: *package-feature-without-ports
+      changes: *package-feature-without-ports
+      configuration: *package-feature-without-ports
+      diagnostics: *package-feature-without-ports
+      inspection:
+        extensions: { ports-and-adapters: true }
+        decisions: { ports-and-adapters-layout: directional }
+      repository: *package-feature-without-ports
+      rules: *package-feature-without-ports
+      seed: *package-feature-without-ports
+      testing: *package-feature-without-ports
     decisions:
       layout: layered
       layers:

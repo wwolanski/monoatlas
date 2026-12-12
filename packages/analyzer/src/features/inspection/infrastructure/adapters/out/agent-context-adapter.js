@@ -4,6 +4,8 @@ import path from "node:path";
 
 import ts from "typescript";
 
+import { collectModuleTypedefs } from "#src/features/repository/infrastructure/adapters/out/port-adapter/modules.js";
+
 const declarationKinds = [
   [ts.isClassDeclaration, "class"],
   [ts.isFunctionDeclaration, "function"],
@@ -53,6 +55,14 @@ function declarationsIn(root, filename, ast) {
     ts.forEachChild(node, (child) => visit(child, nestedContainers, nestedExport));
   };
   visit(ast);
+  if (/\.(?:[cm]?js|jsx)$/i.test(filename) && ts.isExternalModule(ast)) {
+    for (const [name, type] of collectModuleTypedefs(ast)) {
+      if (declarations.some((entry) => entry.qualifiedName === name)) continue;
+      const location = ast.getLineAndCharacterOfPosition(type.getStart(ast));
+      declarations.push({ name, qualifiedName: name, containers: [], path: relativePath(root, filename),
+        line: location.line + 1, column: location.character + 1, kind: "type", exported: true, defaultExport: false });
+    }
+  }
   return declarations;
 }
 
@@ -189,8 +199,8 @@ function namespaceUse(edge, declaration, exportedNames) {
     : exportedNames.has(member));
 }
 
-const CONTEXT_INDEX_SCHEMA = "agent-context-source-index/v1";
-const CONTEXT_FILE_SCHEMA = "agent-context-file-facts/v1";
+const CONTEXT_INDEX_SCHEMA = "agent-context-source-index/v2";
+const CONTEXT_FILE_SCHEMA = "agent-context-file-facts/v2";
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 function validFileFacts(value) {
@@ -395,6 +405,7 @@ function projectContextIndex({ root, target, symbol, tests, index }) {
 /**
  * Observe named declarations and static import relationships over the managed file inventory.
  * The graph reports import and re-export evidence. It does not establish execution or calls.
+ * @type {import("#src/features/inspection/application/ports/out/inspection-port.js").ContextSourcesPort}
  */
 export function observeAgentContextSources({
   root,

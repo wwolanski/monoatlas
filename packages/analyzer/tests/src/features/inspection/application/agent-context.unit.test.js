@@ -139,6 +139,8 @@ describe("queryAgentContext", () => {
     ], inspection: { status: "declared", path, boundaryPath: "server/src/modules/library", applicationId: "api", unitId: "library",
       context: { rules: [], decisions: [], reviews: [], flows: [], policies: [] }, ruleApplications: [], coverage: { rules: [] } }, portsAndAdapters: graph });
 
+    const fileContext = queryAgentContext({ target: portPath, declarations: [], portsAndAdapters: graph });
+    expect(fileContext.portsAndAdapters.symbols.map(({ id }) => id)).toContain(ids.port);
     for (const path of [portPath, applicationPath, adapterPath, compositionPath]) {
       const report = resolve(path);
       expect(report.portsAndAdapters.bindings).toEqual([expect.objectContaining({

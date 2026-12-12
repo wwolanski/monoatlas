@@ -28,6 +28,49 @@ const invalid = (config, code, field) => {
 };
 
 describe("explicit repository ownership model", () => {
+  it("round-trips package ports-and-adapters declarations and rejects incomplete opt-ins", () => {
+    const config = repositoryModelConfig();
+    const policy = config.packages.domain.policy;
+    policy.layout = "layered";
+    policy.portsAndAdapters = true;
+    policy.portsAndAdaptersLayout = "directional";
+    expect(validateRepositoryModelConfig(config)).toEqual([]);
+    const authored = authorRepositoryConfiguration(config);
+    expect(authored.packages.domain.architecture).toMatchObject({
+      extensions: { "ports-and-adapters": true },
+      decisions: { "ports-and-adapters-layout": "directional" },
+    });
+    expect(readRepositoryConfiguration(authored)).toEqual(config);
+    expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
+
+    const missingLayout = structuredClone(authored);
+    delete missingLayout.packages.domain.architecture.decisions["ports-and-adapters-layout"];
+    invalid(missingLayout, "required", "packages.domain.architecture.decisions.ports-and-adapters-layout");
+
+    const disabledWithLayout = structuredClone(authored);
+    disabledWithLayout.packages.domain.architecture.extensions["ports-and-adapters"] = false;
+    invalid(disabledWithLayout, "type", "packages.domain.architecture.decisions.ports-and-adapters-layout");
+
+    const unlayered = structuredClone(authored);
+    unlayered.packages.domain.architecture.decisions.layout = "flat";
+    invalid(unlayered, "const", "packages.domain.architecture.decisions.layout");
+
+    const invalidRuntime = structuredClone(config);
+    delete invalidRuntime.packages.domain.policy.portsAndAdaptersLayout;
+    expect(validateRepositoryModelConfig(invalidRuntime)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "required", field: "packages.domain.policy.portsAndAdaptersLayout" }),
+    ]));
+  });
+
+  it("treats a legacy package config without the pair as disabled and preserves it", () => {
+    const config = repositoryModelConfig();
+    const legacy = authorRepositoryConfiguration(config);
+    expect(legacy.packages.domain.architecture.extensions).not.toHaveProperty("ports-and-adapters");
+    expect(legacy.packages.domain.architecture.decisions).not.toHaveProperty("ports-and-adapters-layout");
+    expect(readRepositoryConfiguration(legacy)).toEqual(config);
+    expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(legacy)).toBe(true);
+  });
+
   it("round-trips the same authored owner convention across React, Node and packages", () => {
     const config = repositoryModelConfig();
     const api = config.applications.api.architecture;
@@ -99,6 +142,12 @@ describe("explicit repository ownership model", () => {
     expect(pkg.ownerChoices.choices).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: "extension", id: "package-policy", value: true }),
       expect.objectContaining({ kind: "decision", id: "layout" }),
+      expect.objectContaining({ kind: "extension", id: "ports-and-adapters", value: false,
+        path: "packages.api.architecture.extensions.ports-and-adapters",
+        source: { kind: "repository-configuration", path: "packages.api.architecture.extensions.ports-and-adapters", declared: false } }),
+      expect.objectContaining({ kind: "decision", id: "ports-and-adapters-layout", value: null,
+        path: "packages.api.architecture.decisions.ports-and-adapters-layout",
+        source: { kind: "repository-configuration", path: "packages.api.architecture.decisions.ports-and-adapters-layout", declared: false } }),
       expect.objectContaining({ kind: "decision", id: "contract", value: null,
         path: "packages.api.architecture.decisions.contract", source: expect.objectContaining({ declared: true }) }),
     ]));

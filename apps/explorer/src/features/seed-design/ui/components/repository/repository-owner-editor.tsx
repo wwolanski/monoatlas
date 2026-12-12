@@ -89,6 +89,7 @@ export function RepositoryOwnerEditor({ config, application: app, owner, section
   if (app?.profile.id === "react-client" && section === "decisions") {
     return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
   }
+  if (pkg && section === "decisions") return <RepositoryChoices inspection={inspection} onEdit={onEdit} />;
   return <div className={styles.editor} data-owner-kind={owner.kind}>
     <header className={styles.ownerHeader}><span className={styles.ownerIcon}><Icon size={20} aria-hidden="true" /></span><div>
       <h2>{workspaceKindLabels[owner.kind]}</h2>

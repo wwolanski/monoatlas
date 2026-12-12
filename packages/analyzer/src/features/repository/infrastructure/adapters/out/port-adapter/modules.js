@@ -98,6 +98,12 @@ function collectTopLevel(module) {
   return module;
 }
 
+function typedefType(tag) {
+  // @typedef {object} with @property tags stores the literal directly.
+  return tag.typeExpression?.kind === ts.SyntaxKind.JSDocTypeLiteral
+    ? tag.typeExpression : tag.typeExpression?.type ?? tag.fullName?.typeArguments?.[0] ?? null;
+}
+
 function collectTypedefs(sourceFile) {
   const typedefs = new Map();
   function visit(node) {
@@ -105,7 +111,7 @@ function collectTypedefs(sourceFile) {
     for (const tag of tags) {
       if (tag.kind !== ts.SyntaxKind.JSDocTypedefTag) continue;
       const name = tag.name && staticName(tag.name);
-      if (name) typedefs.set(name, tag.typeExpression?.type ?? tag.fullName?.typeArguments?.[0] ?? null);
+      if (name) typedefs.set(name, typedefType(tag));
     }
     ts.forEachChild(node, visit);
   }
@@ -113,14 +119,14 @@ function collectTypedefs(sourceFile) {
   return typedefs;
 }
 
-function collectModuleTypedefs(sourceFile) {
+export function collectModuleTypedefs(sourceFile) {
   const typedefs = new Map();
   for (const statement of sourceFile.statements) {
     const tags = [...(statement.jsDoc ?? []).flatMap((doc) => doc.tags ?? []), ...ts.getJSDocTags(statement)];
     for (const tag of tags) {
       if (tag.kind !== ts.SyntaxKind.JSDocTypedefTag) continue;
       const name = tag.name && staticName(tag.name);
-      const type = tag.typeExpression?.type ?? tag.fullName?.typeArguments?.[0] ?? null;
+      const type = typedefType(tag);
       if (name && type) typedefs.set(name, type);
     }
   }

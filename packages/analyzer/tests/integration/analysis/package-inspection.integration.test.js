@@ -96,7 +96,9 @@ describe("package repository path inspection", () => {
         roles: { domain: "src/model", application: "src/use-cases" }, roleActivation: "observed",
         contract: { kind: "pure", distribution: "source", entries: { ".": { source: "src/index.js", capabilities: ["browser", "node"], kind: "runtime" } } } },
       node: { owner: "@acme/domain-kit", role: "domain", path: `${packagePath}/src/model` },
-      options: null,
+      options: { apiVersion: "monoatlas.package-architecture-options/v1",
+        decisions: [{ id: "ports-and-adapters", scope: "package", current: { value: false } },
+          { id: "ports-and-adapters-layout", scope: "package", current: { value: null } }] },
       analysis: { status: "not-run" },
       ruleApplications: expect.arrayContaining([
         expect.objectContaining({ ruleId: "BOUNDARY-010", controls: expect.objectContaining({ enabled: false }) }),

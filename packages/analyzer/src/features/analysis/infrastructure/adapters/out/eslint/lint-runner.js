@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   createExecutionRecord,
   repositoryScope,
-} from "#src/features/analysis/application/execution-evidence.js";
-import { analysisStages } from "#src/features/analysis/application/stages.js";
+} from "#src/features/analysis/domain/execution-evidence.js";
 import { ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE } from "#src/features/analysis/infrastructure/adapters/out/eslint/execution-observation.js";
 import { lintDiagnostics } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-diagnostics.js";
 import { eslintSuppressionErrors, excludeSuppressedEslintEvidence } from "#src/features/analysis/infrastructure/adapters/out/eslint/result-integrity.js";
@@ -19,6 +18,8 @@ import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/a
 import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
 import { validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+
+const ESLINT_COMMAND_EXECUTOR = Object.freeze({ provider: "eslint", integration: "command", rule: "eslint" });
 
 export function resolveEslintBin() {
   const require = createRequire(import.meta.url);
@@ -85,7 +86,7 @@ export function runLint({
   environment = process.env,
   registry = lintMessageRegistry,
   includeOutput = false,
-  executors = analysisStages.find((stage) => stage.id === "lint").executors,
+  executors = [ESLINT_COMMAND_EXECUTOR],
 } = {}) {
   validateRuleConfiguration(registry, ruleControls);
   const repositoryRoot = resolveRepositoryRoot(root);

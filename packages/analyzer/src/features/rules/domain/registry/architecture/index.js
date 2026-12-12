@@ -1,3 +1,4 @@
+import { portAdapterRuleIds } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { applicationToInfrastructure } from "#src/features/rules/domain/registry/architecture/application-to-infrastructure.js";
 import { applicationToUi } from "#src/features/rules/domain/registry/architecture/application-to-ui.js";
 import {
@@ -294,6 +295,26 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
     { provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/features/analysis/composition/workspace-server-analysis.js" }] },
   [...definition.configuration.inputs, { path: "applications.<id>.architecture", role: "server-activation",
     description: "The explicit module-layered server catalog activates the same requirement for qualified module owners; client UI requirements are not renamed." }]);
+}
+
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (!portAdapterRuleIds.includes(definition.code)) continue;
+  const inputs = [
+    { path: "packages.<id>.architecture.extensions.package-policy", role: "requirement-activation", description: "Package boundary checks require an active package policy." },
+    { path: "packages.<id>.architecture.decisions.layout", role: "layout-selection", description: "Package ports and adapters require an explicit layered layout." },
+    { path: "packages.<id>.architecture.decisions.layers", role: "resolved-role", description: "Resolve package ports, adapters and composition relative to the owning package's declared layers." },
+    { path: "packages.<id>.architecture.extensions.ports-and-adapters", role: "requirement-activation", description: "Enable ports and adapters independently for this package." },
+    { path: "packages.<id>.architecture.decisions.ports-and-adapters-layout", role: "requirement-activation", description: "Select flat or directional ports and adapters for the package owner." },
+    { path: "packages.<id>.architecture.features.<feature>.extensions.ports-and-adapters", role: "requirement-activation", description: "Activate the requirement within the named package feature." },
+    { path: "packages.<id>.architecture.features.<feature>.decisions.ports-and-adapters-layout", role: "layout-selection", description: "Resolve flat or directional boundaries under this feature's layer paths." },
+    ...(definition.code === "API-012" ? [
+      { path: "packages.<id>.architecture.decisions.source-entrypoints", role: "public-entry-contract", description: "Inspect public operations at declared package source entrypoints." },
+      { path: "packages.<id>.architecture.decisions.contract.entries", role: "public-entry-contract", description: "Include runtime and type entry sources of the package contract." },
+    ] : []),
+  ];
+  architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,
+    { provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters", file: "src/features/analysis/composition/workspace-package-ports.js" }] },
+  [...definition.configuration.inputs, ...inputs]);
 }
 
 const rulesWithoutSpatialProjection = new Set([

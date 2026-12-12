@@ -5,6 +5,7 @@ import { runCachedProviders } from "#src/features/analysis/composition/provider-
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceClientAnalysis } from "#src/features/analysis/composition/workspace-client-analysis.js";
 import { runWorkspaceExtensionChecks } from "#src/features/analysis/composition/workspace-extension-checks.js";
+import { runWorkspacePackagePorts } from "#src/features/analysis/composition/workspace-package-ports.js";
 import { runWorkspaceServerAnalysis } from "#src/features/analysis/composition/workspace-server-analysis.js";
 import { runWorkspaceSystemAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
 import {
@@ -240,6 +241,7 @@ export function analyzeRepositoryWorkspace(context, onCheckResources) {
     ...providerOperations,
     runProviders: (request) => runPlannedProviders(request, cache, context, plan?.resources),
     runExtensionChecks: runWorkspaceExtensionChecks,
+    runPackagePorts: runWorkspacePackagePorts,
     measure: measureAnalysisStage, describeToolchain: describeAnalysisToolchain,
     validateExtensionRegistry: (registry) => validatePolicyEffectRegistry(undefined, registry),
     evidenceFingerprint: fingerprintAnalysisEvidence }, context).then((report) => {

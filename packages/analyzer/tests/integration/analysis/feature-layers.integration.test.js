@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { normalizePackagePolicy } from "#src/features/configuration/domain/package-policy.js";
 import { packageRoleContext, packageRoleContexts } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
-import { inspectRepositoryModelPath, resolveRuleApplications, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+import { authorRepositoryConfiguration, inspectRepositoryModelPath, packageArchitecturePaths, packageLayerDefaults, resolveRuleApplications, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 
@@ -30,6 +30,33 @@ function featurePackage() {
 }
 
 describe("feature-first package layers", () => {
+  it("keeps feature choices explicit and checks templates in both configuration readers", () => {
+    const config = featurePackage();
+    const policy = config.packages.domain.policy;
+    policy.layers = packageLayerDefaults(true);
+    policy.features = { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } };
+    const authored = authorRepositoryConfiguration(config);
+    expect(validateRepositoryModelConfig(authored)).toEqual([]);
+    const inspect = inspectRepositoryModelPath(authored, "packages/domain/src/features/orders");
+    expect(inspect.node.path).toBe("packages/domain/src/features/orders");
+    expect(inspect.package.roles.application).toBe("src/features/orders/application");
+    expect(packageArchitecturePaths(policy).map(({ path }) => path)).toContain("src/features/orders/infrastructure/adapters/in");
+    expect(inspect.ownerChoices.choices.map(({ path }) => path)).toContain(
+      "packages.domain.architecture.features.orders.decisions.ports-and-adapters-layout");
+    delete authored.packages.domain.architecture.features.orders.decisions["ports-and-adapters-layout"];
+    expect(validateRepositoryModelConfig(authored)).toContainEqual(expect.objectContaining({ code: "required" }));
+    const normalize = () => normalizePackagePolicy({ packages: { "packages/domain": policy } }, "packages");
+    expect(normalize().packages["packages/domain"].features).toEqual(policy.features);
+    policy.layers.infrastructure = "src/modules/{feature}/infra";
+    expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ code: "invalid-package-features" }));
+    expect(normalize).toThrow(/same .* directory/);
+    policy.layers = packageLayerDefaults(true);
+    policy.portsAndAdapters = true;
+    policy.portsAndAdaptersLayout = "flat";
+    expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ code: "invalid-package-features" }));
+    expect(normalize).toThrow(/each package feature/);
+  });
+
   it("uses a single feature segment and reports concrete node identities", () => {
     const config = featurePackage();
     const inspect = (file) => inspectRepositoryModelPath(config, `packages/domain/src/${file}`);

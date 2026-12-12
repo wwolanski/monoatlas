@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 
 export const ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE = "MONOATLAS_RECORD_ESLINT_EVIDENCE";
 

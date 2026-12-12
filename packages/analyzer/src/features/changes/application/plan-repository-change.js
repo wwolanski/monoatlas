@@ -160,6 +160,9 @@ export function planRepositoryChange({ root, change } = {}, operations) {
   if (change?.kind === "configure-fastify-routes") return planFastifyRoutes({ root, change }, operations);
   if (change?.kind === "configure-testing-system") return planTestingSystemChange({ root, change }, operations);
   if (change?.kind === "add-feature") return planApplicationFeature({ root, change }, operations);
+  if (change?.kind === "configure-ports-and-adapters" && change.scope?.kind === "package") {
+    return planMonorepoContract({ root, change }, operations);
+  }
   if (["configure-state", "configure-architecture", "configure-library", "organize-api", "configure-ports-and-adapters"].includes(change?.kind)) {
     return planApplicationArchitectureChange({ root, change }, operations, planOperations);
   }

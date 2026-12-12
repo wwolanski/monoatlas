@@ -7,6 +7,7 @@ import { analysisEvidenceData } from "#src/features/analysis/domain/analysis-evi
 import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/features/analysis/domain/analysis-scope.js";
 import { CODEGRAPH_GITIGNORE_PATH } from "#src/features/architecture/domain/codegraph-source-index.js";
 import { packageContractRuleIds } from "#src/features/architecture/domain/package-contract-graph.js";
+import { packagePortsEnabled } from "#src/features/architecture/domain/package-layers.js";
 import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
 import { seedDataFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 import { repositorySystemInputPaths } from "#src/features/architecture/domain/system-model.js";
@@ -374,6 +375,21 @@ export async function analyzeWorkspace(operations, context) {
     result.diagnostics.push(...codeGraph.diagnostics);
     result.errors.push(...codeGraph.errors);
     result.execution.records.push(...codeGraph.execution);
+  }
+  if (operations.runPackagePorts && config.model.packages.some(({ policy }) => packagePortsEnabled(policy))) {
+    try {
+      const ports = measure("package-ports-and-adapters", () => operations.runPackagePorts({
+        root, config, projects: discovered.projects, graph, selected, scope: result.scope, inventory: result.workspace,
+        resolverContext: context.resolverContext,
+      }));
+      result.portsAndAdapters = ports.graph;
+      result.diagnostics.push(...ports.diagnostics);
+      result.unknown.push(...ports.unknown);
+      result.errors.push(...ports.errors);
+      result.execution.records.push(...ports.execution);
+    } catch (error) {
+      result.errors.push({ stage: "package-ports-and-adapters", code: "input-error", message: error.message });
+    }
   }
   if (operations.createOperationCollector) {
     try {

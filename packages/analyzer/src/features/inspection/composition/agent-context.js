@@ -1,4 +1,5 @@
 import { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
+import { packagePortReference } from "#src/features/architecture/domain/package-ports.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
 import { resolveRepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
 import { serverPortBoundaryContexts } from "#src/features/architecture/domain/server-architecture.js";
@@ -6,12 +7,13 @@ import { resolveTestingSystem } from "#src/features/architecture/domain/testing-
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 import { queryAgentContext } from "#src/features/inspection/application/query-agent-context.js";
 import { inspectResolvedPath } from "#src/features/inspection/composition/inspection.js";
-import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-observation.js";
-import { observeInspectionTarget } from "#src/features/inspection/infrastructure/adapters/out/path-inspection.js";
+import { observeAgentContextSources } from "#src/features/inspection/infrastructure/adapters/out/agent-context-adapter.js";
+import { observeInspectionTarget } from "#src/features/inspection/infrastructure/adapters/out/path-inspection-adapter.js";
 import { discoverCachedInventory } from "#src/features/repository/composition/cached-inventory.js";
 import { openAnalysisCache } from "#src/features/repository/infrastructure/adapters/out/analysis-cache.js";
 import { cachedWorkspaceResolver } from "#src/features/repository/infrastructure/adapters/out/cached-workspace-resolver.js";
 import { defaultImportFactsCacheDirectory } from "#src/features/repository/infrastructure/adapters/out/file-facts-cache.js";
+import { collectPackagePortFacts, packagePortFiles } from "#src/features/repository/infrastructure/adapters/out/package-port-facts.js";
 import { collectServerPortAdapterFacts } from "#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js";
 import { observePortAdapterRelations } from "#src/features/repository/infrastructure/adapters/out/port-adapter-observation.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
@@ -19,6 +21,12 @@ import { createResolverContext } from "#src/features/repository/infrastructure/a
 const inside = (parent, child) => child === parent || child.startsWith(`${parent}/`);
 
 function portGraphFor({ repositoryRoot, config, inspection, inventory, sources, resolver }) {
+  if (inspection.packageId) {
+    const pkg = config.model.packages.find(({ id }) => id === inspection.packageId);
+    const reference = packagePortReference(pkg, inspection.scope?.feature);
+    if (reference) return collectPackagePortFacts({ root: repositoryRoot, settings: config.tooling, reference,
+      files: packagePortFiles(inventory, pkg, config.tooling), resolveTypeSpecifier: resolver });
+  }
   if (!inspection.unitId) {
     return { apiVersion: "monoatlas.ports-and-adapters/v1", status: "not-run", boundaries: [], symbols: [], relations: [], bindings: [], adapterPoints: [], unknown: [] };
   }
@@ -109,7 +117,7 @@ function consumerImpact(importers, config, inspection) {
   });
   const sameScope = (scope) => scope?.kind === inspection.scope?.kind &&
     scope?.applicationId === inspection.scope?.applicationId && scope?.unitId === inspection.scope?.unitId &&
-    scope?.packageId === inspection.scope?.packageId;
+    scope?.packageId === inspection.scope?.packageId && scope?.feature === inspection.scope?.feature;
   return {
     status: "static-import-observation",
     scope: inspection.scope ?? null,

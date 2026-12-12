@@ -1,9 +1,9 @@
 import path from "node:path";
 
 import { isRepositoryNativeCheckSelected } from "#src/features/analysis/application/command-selection.js";
-import { createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
-import { evaluateCompositionEntries } from "#src/features/analysis/composition/port-adapter-checks.js";
+import { evaluateCompositionEntries, mergePortGraphs } from "#src/features/analysis/composition/port-adapter-checks.js";
 import { TYPE_LOCALITY_EXECUTOR, TYPE_LOCALITY_RULE_IDS, runWorkspaceTypeLocality } from "#src/features/analysis/composition/workspace-type-locality.js";
+import { createExecutionRecord } from "#src/features/analysis/domain/execution-evidence.js";
 import { collectServerEffectFacts } from "#src/features/analysis/infrastructure/adapters/out/eslint/server-effect-facts.js";
 import { evaluateFastifyArchitecture, fastifyRuleIds } from "#src/features/architecture/domain/fastify-contract.js";
 import { compositionEntriesAt } from "#src/features/architecture/domain/port-adapter-bindings.js";
@@ -48,26 +48,6 @@ function record({ ruleId, ruleApplicationId, owner, status, paths, description, 
     scope: { kind: "paths", paths, coverage: status === "completed" ? "observed" : "unknown", description },
     ...(error ? { error: { message: error } } : {}),
   }), owner, ...(ruleApplicationId ? { ruleApplicationId } : {}) };
-}
-
-function mergePortGraphs(graphs) {
-  const all = graphs.filter(Boolean);
-  const unknown = all.flatMap((graph) => graph.unknown ?? []);
-  const status = all.some((graph) => graph.status === "error") ? "error"
-    : all.some((graph) => graph.status === "unknown") ? "unknown"
-      : all.some((graph) => graph.status === "observed") ? "observed" : "not-run";
-  const unique = (key) => [...new Map(all.flatMap((graph) => graph[key] ?? []).map((item) => [
-    key === "symbols" ? item.id : key === "relations" ? `${item.kind}:${item.source}:${item.target}:${item.location?.file}:${item.location?.line}`
-      : key === "adapterPoints" ? item.symbolId : key === "bindings"
-        ? `${item.owner}:${item.composition}:${item.operation}:${item.parameter}:${item.dependency ?? ""}:${item.location?.file}:${item.location?.line}:${item.location?.column}`
-        : key === "compositionEntries" ? `${item.owner}:${item.name}:${item.location?.file}:${item.location?.line}`
-          : `${item.owner}:${item.nodeId}:${item.path}`,
-    item,
-  ])).values()];
-  return { apiVersion: "monoatlas.ports-and-adapters/v1", status,
-    boundaries: unique("boundaries"), symbols: unique("symbols"), relations: unique("relations"),
-    bindings: unique("bindings"), compositionEntries: unique("compositionEntries"),
-    adapterPoints: unique("adapterPoints"), unknown };
 }
 
 function relevantGraphUnknown(graph, app, eligibleFiles) {

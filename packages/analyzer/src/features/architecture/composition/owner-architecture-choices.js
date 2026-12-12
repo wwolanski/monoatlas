@@ -98,14 +98,24 @@ function packageChoices(pkg, authored, sourceConfig) {
   const owner = pkg.owner;
   const base = ["packages", pkg.id];
   for (const [id, legacyId] of Object.entries(packageExtensionKeys)) {
-    const value = pkg.policy[legacyId];
+    // Older authored package policies predate this optional capability. Keep
+    // their effective choice explicit in inspection without claiming it was
+    // authored in the configuration.
+    const value = id === "ports-and-adapters" ? pkg.policy[legacyId] ?? false : pkg.policy[legacyId];
     addChoice(choices, { kind: "extension", id, value, owner, keys: [...base, "policy", legacyId], authored, sourceConfig,
       declared: Object.hasOwn(pkg.policy, legacyId) });
   }
   for (const [id, legacyId] of Object.entries(packageDecisionKeys)) {
-    const value = pkg.policy[legacyId];
+    const value = id === "ports-and-adapters-layout" ? pkg.policy[legacyId] ?? null : pkg.policy[legacyId];
     addChoice(choices, { kind: "decision", id, value, owner, keys: [...base, "policy", legacyId], authored, sourceConfig,
       declared: Object.hasOwn(pkg.policy, legacyId) });
+  }
+  for (const [feature, item] of Object.entries(pkg.policy.features ?? {})) {
+    const keys = [...base, "policy", "features", feature];
+    addChoice(choices, { kind: "extension", id: "ports-and-adapters", value: item.portsAndAdapters,
+      owner: { ...owner, feature }, keys: [...keys, "portsAndAdapters"], authored, sourceConfig });
+    addChoice(choices, { kind: "decision", id: "ports-and-adapters-layout", value: item.portsAndAdaptersLayout,
+      owner: { ...owner, feature }, keys: [...keys, "portsAndAdaptersLayout"], authored, sourceConfig });
   }
   addChoice(choices, { kind: "decision", id: "contract", value: pkg.contract ?? null, owner,
     keys: [...base, "contract"], authored, sourceConfig, declared: authored || pkg.contract !== undefined });

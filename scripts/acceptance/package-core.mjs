@@ -48,6 +48,12 @@ function lint(status = 1) {
   return result;
 }
 
+function portsLint(status = 1) {
+  const result = command(["lint", "--checks-only", "--owner", "layered"], status);
+  assert.deepEqual(result.errors, [], "package ports-and-adapters checks must not fail because an analyzer or provider failed");
+  return result;
+}
+
 function diagnosticsFor(result, relativePath) {
   return result.diagnostics.filter(({ location }) => location?.file === relativePath);
 }
@@ -113,10 +119,12 @@ function configurePackage(config, relativePath, entry) {
         "package-policy": entry.enabled,
         "public-imports": entry.enforcePublicImports,
         "type-locality": entry.typeLocality,
+        "ports-and-adapters": entry.portsAndAdapters,
       },
       decisions: {
         layout: entry.layout,
         layers: entry.layers,
+        "ports-and-adapters-layout": entry.portsAndAdaptersLayout,
         "source-entrypoints": entry.sourceEntrypoints,
         "allowed-dependencies": entry.allowedDependencies,
         contract: null,
@@ -165,6 +173,8 @@ const packageEntry = (layout, overrides = {}) => ({
   allowedDependencies: null,
   enforcePublicImports: true,
   typeLocality: false,
+  portsAndAdapters: false,
+  portsAndAdaptersLayout: null,
   ...overrides,
 });
 
@@ -213,6 +223,9 @@ try {
       [packagePaths.beta, packageEntry("flat")],
       [packagePaths.mapped, packageEntry("flat")],
     ]) configurePackage(config, packagePath, entry);
+    config.tooling.typescript.manifest.push(`${packagePaths.layered}/src/**/*.ts`);
+    config.tooling.typescript.projects.push(`${packagePaths.layered}/tsconfig.json`);
+    config.tooling.tools.typecheck.projects.push(`${packagePaths.layered}/tsconfig.json`);
   });
 
   for (const [packagePath, layerPaths] of [
@@ -229,6 +242,10 @@ try {
   // Every package is a real workspace source package, but the consumer installs
   // only MonoAtlas. Package names and exports are discovered from local manifests.
   write(`${packagePaths.layered}/package.json`, packageManifest("@example/layered", undefined, { xstate: xstateVersion }));
+  write(`${packagePaths.layered}/tsconfig.json`, JSON.stringify({
+    compilerOptions: { strict: true, noEmit: true, module: "NodeNext", moduleResolution: "NodeNext", types: [] },
+    include: ["src/**/*.ts"],
+  }, null, 2));
   write(`${packagePaths.layered}/src/index.mjs`, 'export const api = "layered";\n');
   write(`${packagePaths.layered}/src/adapters/runtime.mjs`, 'export const load = async () => ({ id: "one" });\n');
   write(`${packagePaths.layered}/src/wire/orders.mjs`, `import { load } from "../adapters/runtime.mjs";\nimport { execute } from "../use/orders.mjs";\nexport const createOrders = () => execute(load);\n`);
@@ -307,6 +324,118 @@ export function nextAction(event) {
   assertOneRule(flatResult, autoLayerViolation, "BOUNDARY-011");
   assert.deepEqual(diagnosticsFor(flatResult, publicConsumer).filter(({ ruleId }) => ruleId === "BOUNDARY-017"), [],
     "manifest root and declared subpath exports are valid cross-package imports");
+
+  // Package ports-and-adapters settings are package scoped. They stay inactive
+  // unless the feature is enabled on a layered package, and both requested
+  // ports-and-adapters layouts use the same public rule identifiers.
+  const packagePort = `${packagePaths.layered}/src/use/ports/order-port.ts`;
+  const packageUseCase = `${packagePaths.layered}/src/use/use-cases/order.ts`;
+  const packageDomainContract = `${packagePaths.layered}/src/core/order-contract.ts`;
+  write(packageUseCase, "export interface PlaceOrder { id: string }\n");
+  write(packageDomainContract, "export interface Order { id: string }\n");
+  const portToUseCase = 'import type { PlaceOrder } from "../use-cases/order.js"; export interface OrderPort { load(input: PlaceOrder): void }\n';
+  const directionalPortToUseCase = 'import type { PlaceOrder } from "../../use-cases/order.js"; export interface OrderPort { load(input: PlaceOrder): void }\n';
+  const portToDomain = 'import type { Order } from "../../core/order-contract.js"; export interface OrderPort { load(input: Order): void }\n';
+  write(packagePort, portToUseCase);
+  saveConfig((config) => {
+    delete config.packages.layered.architecture.extensions["ports-and-adapters"];
+    delete config.packages.layered.architecture.decisions["ports-and-adapters-layout"];
+  });
+  const portsDisabled = portsLint(1);
+  assert.deepEqual(diagnosticsFor(portsDisabled, packagePort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],
+    "legacy package configurations without ports-and-adapters fields default to disabled");
+  saveConfig((config) => configurePackage(config, packagePaths.layered,
+    packageEntry("layered", {
+      portsAndAdapters: true,
+      portsAndAdaptersLayout: "flat",
+      layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
+    })));
+  const flatPackagePortViolation = portsLint(1);
+  assertOneRule(flatPackagePortViolation, packagePort, "BOUNDARY-040");
+  assert.deepEqual(executionFor(flatPackagePortViolation, packagePort, "BOUNDARY-040").scope.coverage, "observed");
+  write(packagePort, portToDomain);
+  assert.deepEqual(diagnosticsFor(portsLint(1), packagePort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],
+    "a package port may depend on its domain contract");
+
+  const directionalPort = `${packagePaths.layered}/src/use/ports/out/nested/order.ts`;
+  write(directionalPort, "export type Order = string;\n");
+  saveConfig((config) => configurePackage(config, packagePaths.layered,
+    packageEntry("layered", {
+      portsAndAdapters: true,
+      portsAndAdaptersLayout: "directional",
+      layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
+    })));
+  const directionalViolationPort = `${packagePaths.layered}/src/use/ports/out/order-port.ts`;
+  write(directionalViolationPort, directionalPortToUseCase);
+  const directionalPortViolation = portsLint(1);
+  assertOneRule(directionalPortViolation, directionalViolationPort, "BOUNDARY-040");
+  assertOneRule(directionalPortViolation, directionalPort, "STRUCTURE-009");
+  const directionalPortName = `${packagePaths.layered}/src/use/ports/out/nested/order-port.ts`;
+  fs.renameSync(path.join(consumer, directionalPort), path.join(consumer, directionalPortName));
+  assert.deepEqual(diagnosticsFor(portsLint(1), directionalPortName).filter(({ ruleId }) => ruleId === "STRUCTURE-009"), [],
+    "directional package ports accept the port suffix recursively");
+
+  const packageAdapter = `${packagePaths.layered}/src/adapters/adapters/out/memory.ts`;
+  write(packageAdapter, "export function createAdapter() { return {}; }\n");
+  const adapterViolation = portsLint(1);
+  assertHasRule(adapterViolation, packageAdapter, "API-006");
+  const inspectedPackagePort = command(["inspect", directionalViolationPort]);
+  assert.equal(inspectedPackagePort.analysis.status, "not-run");
+  assert.equal(inspectedPackagePort.package.portsAndAdapters, true);
+  assert.equal(inspectedPackagePort.package.portsAndAdaptersLayout, "directional");
+  assert.ok(inspectedPackagePort.context.rules.includes("BOUNDARY-040"),
+    "package inspection must expose active ports-and-adapters rules");
+  const inspectedPackageAdapter = command(["inspect", packageAdapter]);
+  assert.equal(inspectedPackageAdapter.analysis.status, "not-run");
+  assert.ok(inspectedPackageAdapter.context.rules.includes("API-006"),
+    "package adapter inspection must expose the adapter declaration requirement");
+  const inspectionTextPorts = textCommand(["inspect", directionalViolationPort]);
+  assert.match(inspectionTextPorts, /BOUNDARY-040/);
+
+  // Controls and exceptions apply to the independently testable package rule.
+  write(directionalViolationPort, directionalPortToUseCase);
+  assertHasRule(portsLint(1), directionalViolationPort, "BOUNDARY-040");
+  saveConfig((config) => ruleControl(config, "BOUNDARY-040", { enabled: false }));
+  assert.deepEqual(diagnosticsFor(portsLint(1), directionalViolationPort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],
+    "package rule controls can disable a ports-and-adapters requirement");
+  saveConfig((config) => ruleControl(config, "BOUNDARY-040", { enabled: true, exceptions: [directionalViolationPort] }));
+  assert.deepEqual(diagnosticsFor(portsLint(1), directionalViolationPort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],
+    "package rule exceptions can exempt a matching package source path");
+  saveConfig((config) => configurePackage(config, packagePaths.layered, packageEntry("layered", {
+    layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
+  })));
+  for (const relativePath of [packagePort, packageUseCase, packageDomainContract, directionalPort, directionalPortName,
+    directionalViolationPort, packageAdapter]) {
+    fs.rmSync(path.join(consumer, relativePath), { force: true });
+  }
+
+  // The installed consumer uses different port layouts in a single package.
+  const featurePort = `${packagePaths.layered}/src/features/orders/application/ports/out/store.ts`;
+  const offPort = featurePort.replace("/orders/", "/pricing/");
+  const flatPort = featurePort.replace("/orders/", "/payments/").replace("/out/", "/");
+  for (const file of [featurePort, offPort, flatPort]) write(file, "export type Store = string;\n");
+  saveConfig((config) => {
+    const owner = config.packages.layered.architecture;
+    owner.decisions.layers = Object.fromEntries(Object.keys(owner.decisions.layers).map((role) => [role, `src/features/{feature}/${role}`]));
+    const choice = (layout) => ({ extensions: { "ports-and-adapters": Boolean(layout) },
+      decisions: { "ports-and-adapters-layout": layout } });
+    owner.features = { orders: choice("directional"), payments: choice("flat"), pricing: choice(null) };
+  });
+  const featureResult = portsLint(1);
+  assertOneRule(featureResult, featurePort, "STRUCTURE-009");
+  assertOneRule(featureResult, flatPort, "STRUCTURE-009");
+  assert.deepEqual(diagnosticsFor(featureResult, offPort), []);
+  const featureInspection = command(["inspect", featurePort]);
+  assert.equal(featureInspection.scope.feature, "orders");
+  assert.equal(featureInspection.package.portsAndAdaptersLayout, "directional");
+  const orderRecord = executionFor(featureResult, featurePort, "STRUCTURE-009");
+  assert.equal(orderRecord.ruleApplicationId, featureInspection.ruleApplications.find(({ ruleId }) => ruleId === "STRUCTURE-009").id);
+  assert.notEqual(orderRecord.ruleApplicationId, executionFor(featureResult, flatPort, "STRUCTURE-009").ruleApplicationId);
+  for (const file of [featurePort, offPort, flatPort]) fs.rmSync(path.join(consumer, file));
+  saveConfig((config) => configurePackage(config, packagePaths.layered, packageEntry("layered", {
+    layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
+  })));
+
   assertHasRule(flatResult, privateConsumer, "BOUNDARY-017");
   assertHasRule(flatResult, mappedFacade, "API-005");
   fs.rmSync(path.join(consumer, privateConsumer), { force: true });

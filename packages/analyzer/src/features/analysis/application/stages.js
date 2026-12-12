@@ -1,6 +1,8 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/features/architecture/domain/codegraph-source-index.js";
 import { operationRequirements } from "#src/features/architecture/domain/operation-contracts/requirements.js";
+import { packagePortsEnabled } from "#src/features/architecture/domain/package-layers.js";
+import { portAdapterRuleIds } from "#src/features/architecture/domain/port-adapter-contract.js";
 import { serverRuleIds } from "#src/features/architecture/domain/server-boundary-contract.js";
 import { systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
 
@@ -29,6 +31,9 @@ export const analysisStages = Object.freeze([
     executors: [native("port-adapter-bindings", "BOUNDARY-063"),
       native("inbound-port-application-implementation", "API-011"),
       native("provider-public-operation-signature", "API-012")] },
+  { id: "package-ports-and-adapters", commands: ["check", "lint", "repo"],
+    when: ({ config }) => (config.model?.packages ?? []).some(({ policy }) => packagePortsEnabled(policy)),
+    executors: portAdapterRuleIds.map((ruleId) => native("package-ports-and-adapters", ruleId)) },
   { id: "system-contract", commands: ["check", "lint", "repo"],
     when: ({ config }) => Boolean(config.model?.system),
     executors: systemRuleIds.map((ruleId) => native("system-contract", ruleId)) },

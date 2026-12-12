@@ -72,6 +72,37 @@ layout, `{feature}` matches exactly one directory between fixed path segments.
 Inspection returns the concrete boundary. Package rule applications group
 all matching roots for one role and exclude nested packages.
 
+The package declares its features in `architecture.features`. Inspection
+also opts into the shared directional contract. Its
+[observation ports](src/features/inspection/application/ports/out/inspection-port.js)
+describe the capabilities provided by the outbound adapters. The local
+owner matrix continues to enforce feature placement and direction across
+the whole analyzer. Enable the shared checks per feature as its exported
+adapter contracts and recursive filenames satisfy the public rules.
+
+For a new package use the **Feature-first** choice or generate
+`packageLayerDefaults(true)` and set `layout` to `layered`. The package
+owns public entrypoints and dependencies. A package feature configures its
+own ports within the layer templates. For example, the following section
+belongs under `packages.<id>.architecture` alongside the complete
+`extensions` and `decisions` declarations.
+
+```yaml
+features:
+  orders:
+    extensions: { ports-and-adapters: true }
+    decisions: { ports-and-adapters-layout: directional }
+  pricing:
+    extensions: { ports-and-adapters: false }
+    decisions: { ports-and-adapters-layout: null }
+```
+
+The equivalent `add-package` policy uses `features.orders.portsAndAdapters`
+and `features.orders.portsAndAdaptersLayout`. Use a package scope with
+`packageId` and `feature` for a `configure-ports-and-adapters` change.
+A package with one set of concrete layer paths configures the extension at
+package level and omits `feature` from the request.
+
 Mirror local tests under `tests/src/features/<feature>/<layer>/`. Put
 cross-feature and public behavior in `tests/integration/`. Run
 `npm run check:monoatlas` and `npm run check` from the repository root.

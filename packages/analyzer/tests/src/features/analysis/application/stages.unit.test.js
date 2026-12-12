@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-
 import { analyzeWorkspace } from "#src/features/analysis/application/analyze-workspace.js";
+import {
+  availableStageExecutors,
+  stageExecutorState,
+} from "#src/features/analysis/application/stages.js";
 import {
   createExecutionRecord,
   repositoryScope,
-} from "#src/features/analysis/application/execution-evidence.js";
-import {
-  stageExecutorState,
-} from "#src/features/analysis/application/stages.js";
+} from "#src/features/analysis/domain/execution-evidence.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../../../tests/support/explicit-fixture-config.js";
@@ -68,6 +68,28 @@ describe("analysis stages", () => {
       .toEqual({ enabled: true, selected: false });
     expect(stageExecutorState(customCheck, { config, command: "lint", eslintArgs: ["--checks-only"] }))
       .toEqual({ enabled: true, selected: true });
+  });
+
+  it("discovers package ports-and-adapters executors and selects only enabled layered packages", () => {
+    const executor = { provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters" };
+    const features = { orders: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" } };
+    const configWithFeatures = { model: { packages: [{ policy: { enabled: true, layout: "layered", features } }] } };
+    expect(stageExecutorState(executor, { config: configWithFeatures, command: "lint", eslintArgs: ["--checks-only"] }))
+      .toMatchObject({ enabled: true, selected: true });
+    expect(stageExecutorState(executor, { config: configWithFeatures, command: "lint", eslintArgs: ["--eslint-only"] }))
+      .toMatchObject({ enabled: true, selected: false });
+    expect(availableStageExecutors()).toContainEqual(executor);
+
+    const baseConfig = configFor();
+    expect(stageExecutorState(executor, { config: {
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: false, layout: "layered", portsAndAdapters: true } }] },
+    }, command: "check" })).toEqual({ enabled: true, selected: false });
+    expect(stageExecutorState(executor, { config: {
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "layered", portsAndAdapters: true } }] },
+    }, command: "check" })).toEqual({ enabled: true, selected: true });
+    expect(stageExecutorState(executor, { config: {
+      ...baseConfig, model: { ...baseConfig.model, packages: [{ policy: { enabled: true, layout: "flat", portsAndAdapters: true } }] },
+    }, command: "check" })).toEqual({ enabled: true, selected: false });
   });
 
   it("aggregates provider outcomes in the canonical analysis and execution envelopes", async () => {

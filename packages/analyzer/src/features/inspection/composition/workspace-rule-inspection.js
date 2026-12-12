@@ -128,7 +128,7 @@ export function projectWorkspaceRuleInspection(inspection, { reference, app = nu
   const rules = { ...reference.tooling.rules, ...(app?.rules ?? {}) };
   const coverage = resolveCoverage?.({ path: inspection.path, ruleApplications, rules, relatedRules,
     tooling: reference.tooling, architecture: app?.architecture ?? null }) ?? inspection.coverage;
-  const options = inspection.server && inspection.options
+  const options = (inspection.server || inspection.package) && inspection.options
     ? { ...inspection.options, controls: ruleApplications }
     : inspection.options;
   const node = inspection.server && inspection.node

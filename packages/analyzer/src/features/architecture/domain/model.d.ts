@@ -1,5 +1,5 @@
 import type { AuthoredClientArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
-import type { OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId } from "#src/features/architecture/domain/repository-model.js";
+import type { OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, RepositoryOwner } from "#src/features/architecture/domain/repository-model.js";
 
 export type ArchitectureRequirement = string | readonly string[];
 export type ArchitectureLayer = "domain" | "application" | "infrastructure" | "ui" | "composition";
@@ -726,6 +726,7 @@ export interface PortAdapterLocation {
 }
 
 export interface PortAdapterSymbol {
+  readonly repositoryOwner?: RepositoryOwner;
   readonly id: string;
   readonly owner: string;
   readonly file: string;
@@ -764,6 +765,7 @@ export interface PortAdapterBinding {
   readonly repositoryOwner?: {
     readonly kind: string;
     readonly applicationId?: string;
+    readonly packageId?: string;
     readonly unitId?: string;
     readonly workspaceId?: string;
   };
@@ -772,7 +774,7 @@ export interface PortAdapterBinding {
 export interface PortAdapterGraph {
   readonly apiVersion: "monoatlas.ports-and-adapters/v1";
   readonly status: "not-run" | "observed" | "unknown" | "error";
-  readonly boundaries: readonly { readonly owner: string; readonly nodeId: string; readonly path: string;
+  readonly boundaries: readonly { readonly owner: string; readonly repositoryOwner?: RepositoryOwner; readonly nodeId: string; readonly path: string;
     readonly role: string; readonly responsibility: string; readonly direction?: "in" | "out";
     readonly provenance: readonly ArchitectureOrigin[] }[];
   readonly symbols: readonly PortAdapterSymbol[];
@@ -998,8 +1000,9 @@ export type ArchitectureContractChangeRequest = ArchitectureChangeRequestFields 
   readonly scope?: { readonly kind: "repository" };
 };
 
-/** Filesystem planning always names its application, even in a one-app repository. */
+/** Filesystem planning always identifies the owner of the change. */
 export type ArchitectureChangeRequest =
+  | ConfigurePackagePortsChangeRequest
   | (ArchitectureChangeRequestFields & {
       readonly kind: "add-feature" | "organize-api" | "configure-library" | "configure-ports-and-adapters";
       readonly feature: string;
@@ -1025,7 +1028,18 @@ export interface ConfigureFastifyRoutesChangeRequest {
 }
 
 /** Strict public shape for configure-ports-and-adapters JSON requests. */
-export interface ConfigurePortsAndAdaptersChangeRequest {
+export type ConfigurePackagePortsChangeRequest = {
+  readonly kind: "configure-ports-and-adapters";
+  readonly scope: { readonly kind: "package"; readonly packageId: string; readonly feature?: string };
+  readonly feature?: never;
+} & (
+  | { readonly extensions: { readonly "ports-and-adapters": true };
+      readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" } }
+  | { readonly extensions: { readonly "ports-and-adapters": false };
+      readonly decisions: { readonly "ports-and-adapters-layout": null } }
+);
+
+export type ConfigurePortsAndAdaptersChangeRequest = ConfigurePackagePortsChangeRequest | {
   readonly kind: "configure-ports-and-adapters";
   readonly feature: string;
   readonly extensions?: Readonly<{ "ports-and-adapters": boolean }>;

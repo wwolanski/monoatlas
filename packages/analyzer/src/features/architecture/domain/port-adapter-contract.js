@@ -21,6 +21,8 @@ const RULES = Object.freeze({
   ...Object.fromEntries(Object.entries(portAdapterFilenameRules).map(([id, rule]) => [id, rule.ruleId])),
 });
 
+export const portAdapterRuleIds = Object.freeze(["BOUNDARY-039", ...Object.values(RULES), "BOUNDARY-063", "API-011", "API-012"]);
+
 const within = (candidate, boundary) => typeof candidate === "string" && Boolean(boundary) &&
   (candidate === boundary.path || candidate.startsWith(`${boundary.path}/`));
 
@@ -99,7 +101,7 @@ function active(effect, reference, node) {
   if (effect.applicability === "out-of-scope") return result("out-of-scope", "The ports-and-adapters requirement is not active for this feature.");
   if (effect.applicability === "unknown") return result("unknown", "The ports-and-adapters selection could not be resolved.");
   if (effect.applicability !== "applicable") return result("unknown", "The ports-and-adapters requirement has no resolved activation status.");
-  if (reference?.profile !== "feature-layered" || reference.version !== 2 || !Array.isArray(reference.nodes)) {
+  if (!["feature-layered", "package"].includes(reference?.profile) || reference.version !== 2 || !Array.isArray(reference.nodes)) {
     return result("unknown", "A resolved feature-layered architecture reference is required.");
   }
   if (!node || typeof node.owner !== "string" || node.owner !== effect.owner) {
@@ -190,10 +192,10 @@ export function evaluateAdapterDeclaration(effectId, point, side) {
       return result("allowed", "The exported adapter point declares at least one resolved port of the required direction.");
     }
     if (!point.portBindings) return result("unknown", "The adapter port directions could not be resolved.");
-    return result("forbidden", `Declare a port from application/ports/${side} owned by this adapter's feature.`, RULES[effectId]);
+    return result("forbidden", `Declare a port from application/ports/${side} owned by this adapter's package, module or feature.`, RULES[effectId]);
   }
   if (point.status === "missing") return result("forbidden", "Declare at least one own application port on this exported adapter point using a supported type or JSDoc annotation.", RULES[effectId]);
-  if (point.status === "invalid") return result("forbidden", point.reason || "The adapter declaration must identify at least one port owned by this feature.", RULES[effectId]);
+  if (point.status === "invalid") return result("forbidden", point.reason || "The adapter declaration must identify at least one port owned by the same package, module or feature.", RULES[effectId]);
   return result("unknown", point.reason || "The adapter declaration could not be resolved in a supported form.");
 }
 

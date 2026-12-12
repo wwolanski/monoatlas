@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { architectureMessages } from "#src/features/rules/domain/registry/architecture/index.js";
+import { inspectRule } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 describe("architectureMessages", () => {
   it("exports unique active successors for architecture requirements", () => {
@@ -23,4 +25,40 @@ describe("architectureMessages", () => {
     expect(architectureMessages.productionToolingPackageBoundary.code).toBe("BOUNDARY-046");
     expect(architectureMessages.publicContractTypeBoundary).toMatchObject({ code: "API-007", subject: "export-declaration" });
   });
+
+  it("declares the package ports-and-adapters executor and its owner activation inputs", () => {
+    const ids = ["BOUNDARY-039", "BOUNDARY-040", "BOUNDARY-041", "BOUNDARY-042",
+      "BOUNDARY-059", "BOUNDARY-060", "BOUNDARY-061", "BOUNDARY-062", "BOUNDARY-063",
+      "API-006", "API-010", "API-011", "API-012", "STRUCTURE-008", "STRUCTURE-009", "STRUCTURE-010"];
+    const definitions = valuesById(ids);
+    expect(definitions.map(({ code }) => code)).toEqual(expect.arrayContaining(ids));
+    for (const definition of definitions) {
+      expect(definition.executors).toContainEqual({
+        provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters",
+        file: "src/features/analysis/composition/workspace-package-ports.js",
+      });
+      expect(definition.configuration.inputs.map(({ path }) => path)).toEqual(expect.arrayContaining([
+        "packages.<id>.architecture.extensions.package-policy",
+        "packages.<id>.architecture.decisions.layers",
+        "packages.<id>.architecture.decisions.layout",
+        "packages.<id>.architecture.extensions.ports-and-adapters",
+        "packages.<id>.architecture.decisions.ports-and-adapters-layout",
+        "packages.<id>.architecture.features.<feature>.extensions.ports-and-adapters",
+        "packages.<id>.architecture.features.<feature>.decisions.ports-and-adapters-layout",
+      ]));
+    }
+    expect(inspectRule(lintMessageRegistry, "BOUNDARY-039")).toMatchObject({
+      rule: { executors: expect.arrayContaining([expect.objectContaining({
+        provider: "monoatlas", integration: "native", rule: "package-ports-and-adapters",
+        file: "src/features/analysis/composition/workspace-package-ports.js",
+      })]) },
+      configuration: { inputs: expect.arrayContaining([expect.objectContaining({
+        path: "packages.<id>.architecture.extensions.ports-and-adapters",
+      })]) },
+    });
+  });
 });
+
+function valuesById(ids) {
+  return Object.values(architectureMessages).filter(({ code }) => ids.includes(code));
+}

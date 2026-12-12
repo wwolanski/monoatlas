@@ -1,4 +1,6 @@
-import { layerPathForValidation, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
+import { layerPathForValidation, packageFeatureIssue, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { packageFeaturesSchema } from "#src/features/architecture/domain/repository-config-schema.js";
 import { normalizePath } from "#src/features/configuration/domain/paths.js";
 
 export const DEFAULT_PACKAGE_POLICY = Object.freeze({
@@ -29,6 +31,9 @@ const ENTRY_KEYS = new Set([
   "allowedDependencies",
   "enforcePublicImports",
   "typeLocality",
+  "portsAndAdapters",
+  "portsAndAdaptersLayout",
+  "features",
 ]);
 
 function mapping(value, field) {
@@ -122,6 +127,20 @@ export function normalizePackagePolicy(value = {}, packagesRoot = null) {
       throw new TypeError(`${prefix}.enabled, enforcePublicImports and typeLocality must be boolean`);
     }
     if (!LAYOUTS.has(item.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, or layered`);
+    if (entry.portsAndAdapters !== undefined && typeof entry.portsAndAdapters !== "boolean") {
+      throw new TypeError(`${prefix}.portsAndAdapters must be boolean`);
+    }
+    if (entry.portsAndAdapters === true && (item.enabled !== true || item.layout !== "layered")) {
+      throw new TypeError(`${prefix}.portsAndAdapters requires enabled package policy with layout layered`);
+    }
+    if (entry.portsAndAdapters === true && !["flat", "directional"].includes(entry.portsAndAdaptersLayout)) {
+      throw new TypeError(`${prefix}.portsAndAdaptersLayout must be flat or directional when portsAndAdapters is enabled`);
+    }
+    if (entry.portsAndAdapters !== true && entry.portsAndAdaptersLayout !== undefined && entry.portsAndAdaptersLayout !== null) {
+      throw new TypeError(`${prefix}.portsAndAdaptersLayout must be null when portsAndAdapters is disabled`);
+    }
+    if (entry.portsAndAdapters !== undefined) item.portsAndAdapters = entry.portsAndAdapters;
+    if (entry.portsAndAdaptersLayout !== undefined) item.portsAndAdaptersLayout = entry.portsAndAdaptersLayout;
     if (entry.layers !== undefined) {
       mapping(entry.layers, `${prefix}.layers`);
       for (const [layer, layerPath] of Object.entries(entry.layers)) {
@@ -129,7 +148,15 @@ export function normalizePackagePolicy(value = {}, packagesRoot = null) {
         item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`, item.layout);
       }
     }
-    const layerPaths = Object.values(resolvePackageLayers(item.layers));
+    if (entry.features !== undefined) {
+      const [issue] = validateDeclarations(packageFeaturesSchema, entry.features, `${prefix}.features`);
+      if (issue) throw new TypeError(`${issue.field}: ${issue.message}`);
+      item.features = structuredClone(entry.features);
+    }
+    const layers = resolvePackageLayers(item.layers);
+    const featureIssue = packageFeatureIssue({ ...item, layers });
+    if (featureIssue) throw new TypeError(`${prefix}.features: ${featureIssue}`);
+    const layerPaths = Object.values(layers);
     for (const [index, left] of layerPaths.entries()) {
       if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
           packageLayersOverlap(left, right))) {
