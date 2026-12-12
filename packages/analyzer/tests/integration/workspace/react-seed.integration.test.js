@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { renderSeedImportBlock, renderSeedModuleImports } from "#src/infrastructure/generation/seed-import-order.js";
+import { renderSeedImportBlock, renderSeedModuleImports } from "#src/features/seed/infrastructure/adapters/out/generation/seed-import-order.js";
 import { createReferenceArchitecture, createSeedDesign as createSeedDesignForPaths, createSeedProject,
   projectOwnerArchitecture, readRepositoryConfiguration, seedRuntimeCatalog, clientTestingCatalog } from "@monoatlas/analyzer/architecture";
 import { loadConfig } from "@monoatlas/analyzer/config";

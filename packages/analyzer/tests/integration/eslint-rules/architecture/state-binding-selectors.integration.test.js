@@ -14,7 +14,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
+import { accessRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-access.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-binding-selectors-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

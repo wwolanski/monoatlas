@@ -16,8 +16,8 @@ import { materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { observePortAdapterRelations } from "../../../src/infrastructure/repository/port-adapter-observation.js";
-import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
+import { observePortAdapterRelations } from "../../../src/features/repository/infrastructure/adapters/out/port-adapter-observation.js";
+import { createResolverContext } from "../../../src/features/repository/infrastructure/adapters/out/resolver-context.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { runWorkspaceExtensionChecks } from "#src/composition/workspace-extension-checks.js";
+import { runWorkspaceExtensionChecks } from "#src/features/analysis/composition/workspace-extension-checks.js";
 import { defineMessage } from "@monoatlas/analyzer/extension";
 
 const definition = defineMessage({

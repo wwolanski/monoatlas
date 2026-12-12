@@ -51,15 +51,15 @@ describe("repository structure", () => {
 
   it("enforces analyzer layer boundaries through package aliases", async () => {
     const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-layout-"));
-    const validFile = "packages/analyzer/src/domain/valid.js";
-    const boundaryFile = "packages/analyzer/src/domain/invalid.js";
+    const validFile = "packages/analyzer/src/features/architecture/domain/valid.js";
+    const boundaryFile = "packages/analyzer/src/features/architecture/domain/invalid.js";
     try {
       for (const [file, contents] of Object.entries({
         "packages/analyzer/package.json": JSON.stringify({ name: "@monoatlas/analyzer", type: "module", imports: { "#src/*": "./src/*" } }),
-        "packages/analyzer/src/domain/model.js": "export const model = 42;",
-        "packages/analyzer/src/infrastructure/internal.js": "export const internal = 42;",
-        [validFile]: 'import "#src/domain/model.js";\nexport function load(require) { return require("#src/infrastructure/internal.js"); }',
-        [boundaryFile]: 'import "#src/infrastructure/internal.js";',
+        "packages/analyzer/src/features/architecture/domain/model.js": "export const model = 42;",
+        "packages/analyzer/src/features/architecture/infrastructure/adapters/out/internal.js": "export const internal = 42;",
+        [validFile]: 'import "#src/features/architecture/domain/model.js";\nexport function load(require) { return require("#src/features/architecture/infrastructure/adapters/out/internal.js"); }',
+        [boundaryFile]: 'import "#src/features/architecture/infrastructure/adapters/out/internal.js";',
       })) {
         const filename = path.join(fixtureRoot, file);
         fs.mkdirSync(path.dirname(filename), { recursive: true });
@@ -81,7 +81,7 @@ describe("repository structure", () => {
 
   it("enforces the repository JavaScript baseline through the analyzer profile", async () => {
     const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-lint-baseline-"));
-    const filename = "packages/analyzer/src/domain/legacy.cjs";
+    const filename = "packages/analyzer/src/features/architecture/domain/legacy.cjs";
     const repositoryFilename = "scripts/unused-argument.js";
     try {
       const absolute = path.join(fixtureRoot, filename);

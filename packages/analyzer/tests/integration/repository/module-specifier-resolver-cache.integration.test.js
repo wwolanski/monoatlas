@@ -18,8 +18,8 @@ import {
   getModuleSpecifierResolverCacheStats,
   hasExistingFeatureEntrypoint,
   resolveModuleSpecifier,
-} from "#src/infrastructure/repository/module-specifier-resolver.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+} from "#src/features/repository/infrastructure/adapters/out/module-specifier-resolver.js";
+import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 
 const temporaryRoots = [];
 

@@ -41,10 +41,10 @@ export default defineConfig({
           if (id.includes("/node_modules/framer-motion/") || id.includes("/node_modules/motion")) return "motion";
           if (id.includes("/node_modules/react-dom/") || id.includes("/node_modules/react/") || id.includes("/node_modules/scheduler/")) return "react-runtime";
           if (id.includes("/node_modules/")) return "ui-runtime";
-          if (id.includes("/packages/analyzer/src/infrastructure/generation/")) return "seed-generation";
-          if (id.endsWith("/domain/architecture/decision-catalog.json")) return "decision-catalog";
-          if (id.includes("/packages/analyzer/src/domain/architecture/")) return "architecture";
-          if (id.includes("/packages/analyzer/src/domain/rules/registry/")) return "rule-registry";
+          if (id.includes("/packages/analyzer/src/features/seed/infrastructure/adapters/out/generation/")) return "seed-generation";
+          if (id.endsWith("/features/architecture/domain/decision-catalog.json")) return "decision-catalog";
+          if (id.includes("/packages/analyzer/src/features/architecture/domain/")) return "architecture";
+          if (id.includes("/packages/analyzer/src/features/rules/domain/registry/")) return "rule-registry";
         },
       },
       onwarn(warning, warn) {

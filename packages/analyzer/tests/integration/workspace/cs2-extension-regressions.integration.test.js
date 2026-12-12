@@ -19,10 +19,10 @@ vi.mock("node:child_process", () => ({ spawn }));
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
-import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";
-import { GENERATED_NOOP_EXTENSION_SOURCE } from "../../../src/domain/rules/extensions.js";
-import { hasGeneratedNoopExtension } from "../../../src/infrastructure/extensions/generated-noop-extension.js";
+import { runWorkspaceClientAnalysis } from "../../../src/features/analysis/composition/workspace-client-analysis.js";
+import { runWorkspacePackageAnalysis } from "../../../src/features/analysis/composition/workspace-package-analysis.js";
+import { hasGeneratedNoopExtension } from "../../../src/features/analysis/infrastructure/adapters/out/extensions/generated-noop-extension.js";
+import { GENERATED_NOOP_EXTENSION_SOURCE } from "../../../src/features/rules/domain/extensions.js";
 
 const roots = [];
 

@@ -19,8 +19,8 @@ vi.mock("node:child_process", () => ({ spawn }));
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { projectWorkspaceClientConfig, runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
-import { createConfig } from "../../../src/infrastructure/eslint/create-config.js";
+import { projectWorkspaceClientConfig, runWorkspaceClientAnalysis } from "../../../src/features/analysis/composition/workspace-client-analysis.js";
+import { createConfig } from "../../../src/features/analysis/infrastructure/adapters/out/eslint/create-config.js";
 
 const roots = [];
 

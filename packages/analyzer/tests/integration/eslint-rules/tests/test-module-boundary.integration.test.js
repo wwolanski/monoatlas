@@ -10,7 +10,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import testModuleBoundary from "#src/infrastructure/eslint/rules/tests/test-module-boundary.js";
+import testModuleBoundary from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/tests/test-module-boundary.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

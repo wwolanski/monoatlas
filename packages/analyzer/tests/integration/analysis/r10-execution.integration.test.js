@@ -17,7 +17,7 @@ import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { analyzeWorkspace } from "../../../src/application/analysis/analyze-workspace.js";
+import { analyzeWorkspace } from "../../../src/features/analysis/application/analyze-workspace.js";
 
 function setup({ scope, command = "check", apps, servers, packages, graphChanges = {} } = {}) {
   const declaredApps = apps ?? [{ id: "storefront", workspaceId: "storefront", root: "apps/storefront", units: ["orders"] },

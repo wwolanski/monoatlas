@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+
+import { projectSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
+import { createSystemSeedDesign, createSystemSeedProject, createSystemIntegrationPlan,
+  validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+
+describe("full system seed", () => {
+  it("keeps full-system outbound port and adapter generation under out/ when directional mode is selected", () => {
+    const design = createSystemSeedDesign();
+    design.applications.client.architecture.features.notes.extensions["ports-and-adapters"] = true;
+    design.applications.client.architecture.features.notes.decisions["ports-and-adapters-layout"] = "directional";
+
+    const project = createSystemSeedProject(design);
+    const paths = project.entries.map(({ path }) => path);
+    const adapterPath = "apps/client/src/features/notes/infrastructure/adapters/out/notes-http-adapter.ts";
+    const testPath = "apps/client/tests/src/features/notes/infrastructure/adapters/out/notes-http-adapter.unit.test.ts";
+
+    expect(paths).toContain("apps/client/src/features/notes/application/ports/out/notes-api-port.types.ts");
+    expect(paths).toContain(adapterPath);
+    expect(paths).toContain(testPath);
+    expect(paths).not.toContain("apps/client/src/features/notes/application/ports/notes-api-port.types.ts");
+    expect(paths).not.toContain("apps/client/src/features/notes/infrastructure/adapters/notes-http-adapter.ts");
+    expect(project.entries.find(({ path }) => path === adapterPath).content).toContain('from "../../api/notes-request.ts"');
+    expect(project.entries.find(({ path }) => path === adapterPath).content)
+      .toContain('from "../../../application/ports/out/notes-api-port.types.ts"');
+    expect(project.entries.find(({ path }) => path === testPath).content)
+      .toContain('from "../../../../../../src/features/notes/infrastructure/adapters/out/notes-http-adapter.ts"');
+  });
+
+  it("projects a complete repository contract with public emitted package boundaries", () => {
+    const project = createSystemSeedProject(createSystemSeedDesign());
+    expect(project.config).not.toHaveProperty("configVersion");
+    expect(project.config.catalogVersion).toBe(1);
+    const files = new Map(project.entries.filter(({ kind }) => kind === "file").map(({ path, content }) => [path, content]));
+    expect(files.get(".monoatlas/AGENTS.md")).toContain("npm exec --no -- matlas check");
+    expect(validateRepositoryModelConfig(project.config)).toEqual([]);
+    expect(project.config.testingSystem).toMatchObject({ convention: "owner-mirror/v1",
+      owners: expect.arrayContaining([
+        expect.objectContaining({ owner: "application:client", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "application:api", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "package:contracts", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+        expect.objectContaining({ owner: "package:core", sourceRoots: ["src"], testRoot: "tests", management: "managed" }),
+      ]),
+      suites: expect.arrayContaining([
+        expect.objectContaining({ id: "api-integration", owner: "application:api", kind: "integration", runner: "node-test" }),
+        expect.objectContaining({ id: "client-unit", owner: "application:client", kind: "unit", runner: "node-test" }),
+        expect.objectContaining({ id: "contracts-unit", owner: "package:contracts", kind: "unit", runner: "node-test" }),
+        expect.objectContaining({ id: "core-unit", owner: "package:core", kind: "unit", runner: "node-test" }),
+      ]),
+      gates: [expect.objectContaining({ id: "generated-primary", requiredSuites: expect.arrayContaining([
+        { suite: "api-integration", variants: ["default"] }, { suite: "client-unit", variants: ["default"] },
+        { suite: "contracts-unit", variants: ["default"] }, { suite: "core-unit", variants: ["default"] },
+      ]) })],
+    });
+    expect(project.config.workspaces).toEqual({
+      client: { root: "apps/client", manifest: "apps/client/package.json" }, api: { root: "apps/api", manifest: "apps/api/package.json" },
+      contracts: { root: "packages/contracts", manifest: "packages/contracts/package.json" }, core: { root: "packages/core", manifest: "packages/core/package.json" },
+    });
+    const manifest = JSON.parse(files.get("packages/contracts/package.json"));
+    expect(manifest.exports["./v1"]).toEqual({ types: "./dist/v1.d.ts", import: "./dist/v1.js" });
+    expect(JSON.parse(files.get("apps/api/package.json")).dependencies.pg).toBeUndefined();
+    expect(JSON.parse(files.get("apps/api/package.json")).dependencies["@fastify/jwt"]).toBeUndefined();
+    expect(project.design.apiVersion).toBe("monoatlas.system-seed-design/v3");
+    expect(project.design.applications.api.architecture.modules.notes).toEqual({
+      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory", "ports-and-adapters-layout": "flat" },
+    });
+    expect(project.design.applications.client.architecture.features).toHaveProperty("notes");
+    expect(project.design.applications.api).not.toHaveProperty("units");
+    expect(project.config.applications.api).not.toHaveProperty("units");
+    expect(project.config.applications.client).not.toHaveProperty("units");
+    expect(project.design.applications.api.architecture.extensions.http.decisions["openapi-export"]).toEqual({ artifact: "openapi.json" });
+    expect(project.config.system).not.toHaveProperty("scaffolding");
+    expect(JSON.parse(files.get("apps/api/package.json")).scripts.postbuild).toBe("npm run openapi:export");
+    expect(files.get(".gitignore")).toContain("/apps/api/openapi.json");
+    expect(files.get(".gitignore")).toContain("# Keep source ports and adapters in the CodeGraph index.");
+    expect(files.get(".gitignore")).toContain("!**/application/ports/out/");
+    expect(files.get(".gitignore")).toContain("!**/infrastructure/adapters/out/");
+    expect(project.config.system.authentication.applications.api.active).toBe(false);
+    expect(project.config.applications.api.architecture.extensions.http.routes.some(({ url }) => url === "/openapi.json")).toBe(false);
+    const defaultOptions = projectSystemSeedDesign(project.design).applications.api.architecture.fastify.options;
+    const documentedDesign = createSystemSeedDesign({
+      applications: {
+        api: { architecture: { fastify: { options: { ...defaultOptions, openapiPublication: { route: "/openapi.json" } } } } },
+      },
+    });
+    const documented = createSystemSeedProject(documentedDesign);
+    expect(validateRepositoryModelConfig(documented.config)).toEqual([]);
+    expect(documented.config.applications.api.architecture.extensions.http.routes).toContainEqual({
+      file: "src/app/assembly/build-app.ts", kind: "technical", method: "GET", url: "/openapi.json",
+      body: false, query: false, success: [], errors: [],
+    });
+    expect(project.entries.map(({ path }) => path).length).toBe(new Set(project.entries.map(({ path }) => path)).size);
+    expect(createSystemSeedProject(JSON.parse(JSON.stringify(project.design)))).toEqual(project);
+  });
+
+  it("can omit the exporter and dependency and requires an export before serving OpenAPI", () => {
+    const defaults = createSystemSeedDesign();
+    const options = { applications: { api: { architecture: { fastify: { options: {
+      ...projectSystemSeedDesign(defaults).applications.api.architecture.fastify.options, openapiExport: null,
+    } } } } } };
+    const project = createSystemSeedProject(createSystemSeedDesign(options));
+    const files = new Map(project.entries.map(({ path, content }) => [path, content]));
+    const manifest = JSON.parse(files.get("apps/api/package.json"));
+    expect(manifest.scripts).not.toHaveProperty("postbuild");
+    expect(manifest.dependencies).not.toHaveProperty("@fastify/swagger");
+    expect(files.has("apps/api/src/scripts/export-openapi.ts")).toBe(false);
+    expect(() => createSystemSeedDesign({
+      applications: {
+        api: { architecture: { fastify: { options: {
+          ...options.applications.api.architecture.fastify.options, openapiPublication: { route: "/openapi.json" },
+        } } } },
+      },
+    })).toThrow(/Enable OpenAPI export/);
+  });
+
+  it("rejects incomplete or executable imported designs instead of inferring selections", () => {
+    const design = createSystemSeedDesign();
+    const incomplete = { ...design, applications: { ...design.applications,
+      api: { architecture: { fastify: { options: null } } } } };
+    expect(() => createSystemSeedProject(incomplete)).toThrow();
+    expect(() => createSystemSeedProject({ ...design, apiVersion: "monoatlas.system-seed-design/v1" })).toThrow(/Expected/);
+    expect(() => createSystemSeedDesign({ applications: null })).toThrow(/plain object/);
+    expect(() => createSystemSeedDesign({ command: "install" })).toThrow(/Unknown/);
+    expect(() => createSystemSeedDesign({ http: "cors" })).toThrow(/Unknown/);
+    const executable = { ...design };
+    Object.defineProperty(executable, "persistence", { enumerable: true, get() { throw new Error("must not execute"); } });
+    expect(() => createSystemSeedProject(executable)).toThrow(/non-data/);
+  });
+
+  it("proposes integration changes with fingerprints and explicit environment work", () => {
+    const before = createSystemSeedDesign();
+    const beforeOptions = projectSystemSeedDesign(before).applications.api.architecture.fastify.options;
+    const after = createSystemSeedDesign({
+      modules: { notes: { portsAndAdapters: true, storage: "postgres" } },
+      applications: {
+        api: { architecture: { fastify: { options: {
+          ...beforeOptions,
+          cors: { origin: { value: "http://localhost:3000" }, credentials: false, rejectInvalidOrigin: false },
+          jwt: { secretEnv: "JWT_SECRET" },
+        } } } },
+        client: { transport: { api: "api", mode: "cors" } },
+      },
+    });
+    const plan = createSystemIntegrationPlan(before, after);
+    expect(plan.status).toBe("requires-work");
+    expect(plan.execution).toBe("not-run");
+    expect(plan.operations).toContainEqual(expect.objectContaining({ path: "apps/api/package.json", kind: "update", beforeFingerprint: expect.any(String) }));
+    expect(plan.tasks.join(" ")).toContain("JWT_SECRET");
+    expect(plan.tasks.join(" ")).toContain("deployment task");
+    expect(createSystemIntegrationPlan(before, before)).toMatchObject({ status: "unchanged", operations: [], tasks: [] });
+  });
+});

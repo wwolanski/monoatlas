@@ -17,9 +17,9 @@ import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
-import { openAnalysisCache } from "../../../src/infrastructure/repository/analysis-cache.js";
-import { collectTestingInventory } from "../../../src/infrastructure/repository/testing-system-inventory.js";
-import { workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
+import { openAnalysisCache } from "../../../src/features/repository/infrastructure/adapters/out/analysis-cache.js";
+import { collectTestingInventory } from "../../../src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
+import { workspaceInputFingerprint } from "../../../src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
 
 const roots = [];
 const sessions = [];

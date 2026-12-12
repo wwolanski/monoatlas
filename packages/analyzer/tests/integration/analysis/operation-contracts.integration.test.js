@@ -12,14 +12,14 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { checkOperationContracts } from "#src/application/analysis/check-operation-contracts.js";
-import { inspectRepositoryModelPath } from "#src/composition/repository-model.js";
-import { getControlCoverage } from "#src/domain/architecture/control-coverage.js";
-import { resolveRepositoryConfig } from "#src/domain/configuration/resolve-config.js";
-import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
-import { createOperationCollector } from "#src/infrastructure/repository/operation-contracts/collect.js";
+import { checkOperationContracts } from "#src/features/analysis/application/check-operation-contracts.js";
+import { createOperationCollector } from "#src/features/analysis/infrastructure/adapters/out/operation-contracts/collect.js";
+import { inspectRepositoryModelPath } from "#src/features/architecture/composition/repository-model.js";
+import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
+import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
+import { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
+import { validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 

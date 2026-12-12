@@ -177,9 +177,9 @@ export function buildContractSnapshot({ root = repositoryRoot, registry = lintMe
     packages,
     catalogs: {
       testingSystem: testingSystemCatalog,
-      seedRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/seed-runtime-catalog.json")),
-      serverRuntime: readJson(path.join(root, "packages/analyzer/src/domain/architecture/server-runtime-catalog.json")),
-      systemIntegration: readJson(path.join(root, "packages/analyzer/src/domain/architecture/system-integration-catalog.json")),
+      seedRuntime: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/seed-runtime-catalog.json")),
+      serverRuntime: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/server-runtime-catalog.json")),
+      systemIntegration: readJson(path.join(root, "packages/analyzer/src/features/architecture/domain/system-integration-catalog.json")),
       httpRuntime: getHttpRuntimeOptionsDefinition(),
     },
     schemas: {

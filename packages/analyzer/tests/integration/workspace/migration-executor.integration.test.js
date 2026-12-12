@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { planRepositoryChange, recoverRepositoryChangePlan, seedWorkspace } from "@monoatlas/analyzer/workspace";

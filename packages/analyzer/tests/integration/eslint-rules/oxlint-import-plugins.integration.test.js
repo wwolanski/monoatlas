@@ -14,10 +14,10 @@ import boundaries from "eslint-plugin-boundaries";
 import { importX } from "eslint-plugin-import-x";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
-import { createMonoAtlasImportResolver } from "#src/infrastructure/eslint/oxlint-import-resolver.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { applyRuleControls } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-controls.js";
+import { createMonoAtlasImportResolver } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-import-resolver.js";
+import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-oxlint-imports-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

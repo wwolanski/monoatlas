@@ -14,7 +14,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
+import hookPlacement from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-hook-placement.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-hook-placement-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

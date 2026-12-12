@@ -14,7 +14,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
-import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+import { runWorkspaceTypecheck } from "../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js";
 
 const { compilerInputs } = vi.hoisted(() => ({ compilerInputs: [] }));
 vi.mock("node:child_process", async (original) => {
@@ -181,7 +181,7 @@ it("does not replace state or report completion when a warm compiler times out",
 it("isolates concurrent compiler writes and leaves reusable state for another process", async () => {
   const { root, cache, inventory, config, run } = fixture();
   const expected = run();
-  const moduleUrl = new URL("../../../src/infrastructure/typescript/workspace-typecheck.js", import.meta.url).href;
+  const moduleUrl = new URL("../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js", import.meta.url).href;
   const source = `import { runWorkspaceTypecheck } from ${JSON.stringify(moduleUrl)};
     const { root, config, inventory } = JSON.parse(process.argv[1]);
     process.stdout.write(JSON.stringify(runWorkspaceTypecheck(root, config, inventory, 30000)));`;

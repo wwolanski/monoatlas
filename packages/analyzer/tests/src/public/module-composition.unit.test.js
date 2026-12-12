@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import {
   architectureDecisionCatalog,
   createReferenceArchitecture,

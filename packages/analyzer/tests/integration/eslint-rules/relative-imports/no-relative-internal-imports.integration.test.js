@@ -10,8 +10,8 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { createConfig } from "#src/infrastructure/eslint/create-config.js";
-import noRelativeInternalImports from "#src/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import { createConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/create-config.js";
+import noRelativeInternalImports from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/no-relative-internal-imports.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 import { explicitFixtureConfig } from "../../../../../../tests/support/explicit-fixture-config.js";

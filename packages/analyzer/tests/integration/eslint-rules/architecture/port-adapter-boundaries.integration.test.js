@@ -14,9 +14,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
-import { portAdapterBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/port-adapter-boundaries.js";
+import { applyRuleControls } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-controls.js";
+import { portAdapterBoundaryRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/port-adapter-boundaries.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ports-adapters-rules-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

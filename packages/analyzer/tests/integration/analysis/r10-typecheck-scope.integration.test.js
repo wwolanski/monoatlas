@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
-import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+import { runWorkspaceTypecheck } from "../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { canonicalJson } from "#src/domain/architecture/canonical-json.js";
+import { canonicalJson } from "#src/features/architecture/domain/canonical-json.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan, inspectRepositoryPath } from "@monoatlas/analyzer";
 import { createSeedDesign, createSeedProject } from "@monoatlas/analyzer/architecture";
@@ -324,7 +324,7 @@ describe("applying a reviewed repository change plan", () => {
     const root = fixture();
     const plan = planFor(root);
     const marker = path.join(os.tmpdir(), `monoatlas-lock-${process.pid}-${Date.now()}-${Math.random()}.ready`);
-    const entry = fileURLToPath(new URL("../../../src/composition/change-execution.js", import.meta.url));
+    const entry = fileURLToPath(new URL("../../../src/features/changes/composition/change-execution.js", import.meta.url));
     const script = `import fs from 'node:fs'; const { executeRepositoryChangePlan } = await import(${JSON.stringify(pathToFileURL(entry).href)}); const result = await executeRepositoryChangePlan({ root: ${JSON.stringify(root)}, plan: ${JSON.stringify(plan)}, verify: async () => { fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); await new Promise(resolve => process.stdin.once('data', resolve)); return { ok: true, diagnostics: [], errors: [], unknown: [{ code: 'fixture-unknown', message: 'Unresolved fixture fact' }], summary: {}, providerSummary: {}, execution: {}, coverage: {} }; } }); process.stdout.write(JSON.stringify(result));`;
     // Keep stdin available for the verification signal; plan JSON may exceed argv limits.
     const child = spawn(globalThis.process.execPath, ["--input-type=module", "-e",

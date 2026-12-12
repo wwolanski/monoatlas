@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { observeMonorepoChange } from "../../../src/composition/monorepo-change-observation.js";
+import { observeMonorepoChange } from "../../../src/features/changes/composition/monorepo-change-observation.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

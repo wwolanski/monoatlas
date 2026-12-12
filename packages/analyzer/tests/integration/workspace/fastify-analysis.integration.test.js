@@ -15,8 +15,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createServerArchitecture, getDisabledHttpRuntimeOptions, getRepositoryModelReference, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
-import { TYPE_LOCALITY_RULE_IDS } from "../../../src/composition/workspace-type-locality.js";
+import { runWorkspaceServerAnalysis } from "../../../src/features/analysis/composition/workspace-server-analysis.js";
+import { TYPE_LOCALITY_RULE_IDS } from "../../../src/features/analysis/composition/workspace-type-locality.js";
 
 const activeRoots = new Set();
 

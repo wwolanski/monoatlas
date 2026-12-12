@@ -14,9 +14,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import atomic from "#src/infrastructure/eslint/rules/architecture/zustand-atomic-selector.js";
-import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import stable from "#src/infrastructure/eslint/rules/architecture/zustand-stable-selector.js";
+import atomic from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/zustand-atomic-selector.js";
+import selected from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/zustand-selected.js";
+import stable from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/zustand-stable-selector.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-zustand-subscriptions-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

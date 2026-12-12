@@ -1,0 +1,82 @@
+import path from "node:path";
+
+import ts from "typescript";
+
+import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/adapters/out/typescript-project-membership.js";
+
+const noProjects = Object.freeze([]);
+
+const inside = (root, file) => {
+  const relative = path.relative(root, file);
+  return relative === "" || relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+const remember = (cache, key, value) => {
+  if (cache.size >= 10_000) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+};
+
+/** Expand the most specific declared paths key, retaining all possible targets. */
+export function typeScriptPathTargets(specifier, options, configPath) {
+  const mappings = options?.paths ?? {};
+  const matches = Object.keys(mappings).filter((key) => {
+    if (key === specifier) return true;
+    if (!key.includes("*") || key.indexOf("*") !== key.lastIndexOf("*")) return false;
+    const [before, after] = key.split("*");
+    return specifier.length >= before.length + after.length && specifier.startsWith(before) && specifier.endsWith(after);
+  });
+  const key = matches.includes(specifier) ? specifier
+    : matches.sort((a, b) => b.indexOf("*") - a.indexOf("*") || b.length - a.length)[0];
+  if (!key) return [];
+  const [before, after = ""] = key.split("*");
+  const capture = key.includes("*") ? specifier.slice(before.length, specifier.length - after.length) : "";
+  const base = options.baseUrl ?? options.pathsBasePath ?? path.dirname(configPath);
+  return [...new Set(mappings[key].map((target) => path.resolve(base, target.replaceAll("*", capture))))];
+}
+
+/** Read alias facts only; this does not establish TypeScript project membership. */
+export function typeScriptPathsForFile(importer, root, resolverContext, projects = noProjects) {
+  const cache = resolverContext.cache("typescript-paths", () => ({ directories: new Map(), configs: new Map() }));
+  const membership = typeScriptProjectMembership(projects, resolverContext);
+  const applicable = membership.applicableProjects(importer);
+  const selected = applicable.length ? applicable : /\.[cm]?[jt]sx?$/.test(importer) ? [] : projects;
+  const explicit = selected.map((project) => path.resolve(root, typeof project === "string" ? project : project.path))
+    .filter((file) => inside(path.dirname(file), importer) && ts.sys.fileExists(file))
+    .sort((a, b) => path.dirname(b).length - path.dirname(a).length);
+  if (explicit.length) {
+    const directory = path.dirname(explicit[0]);
+    return explicit.filter((file) => path.dirname(file) === directory).map((file) => readPathConfig(file, cache));
+  }
+  const visited = [];
+  let directory = path.dirname(importer);
+  let configPath = null;
+  while (inside(root, directory)) {
+    const key = JSON.stringify([root, directory]);
+    if (cache.directories.has(key)) {
+      configPath = cache.directories.get(key);
+      break;
+    }
+    visited.push(key);
+    for (const name of ["tsconfig.json", "jsconfig.json"]) {
+      const candidate = path.join(directory, name);
+      if (ts.sys.fileExists(candidate)) { configPath = candidate; break; }
+    }
+    if (configPath || directory === root) break;
+    directory = path.dirname(directory);
+  }
+  for (const key of visited) remember(cache.directories, key, configPath);
+  return configPath ? [readPathConfig(configPath, cache)] : [];
+}
+
+function readPathConfig(configPath, cache) {
+  if (!cache.configs.has(configPath)) {
+    const read = ts.readConfigFile(configPath, ts.sys.readFile);
+    if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));
+    // File coverage is owned by project discovery; avoid traversing sources here.
+    const parsed = ts.parseJsonConfigFileContent(read.config, { ...ts.sys, readDirectory: () => [] },
+      path.dirname(configPath), undefined, configPath);
+    const errors = parsed.errors.filter(({ code }) => code !== 18002 && code !== 18003);
+    if (errors.length) throw new Error(errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
+    remember(cache.configs, configPath, { options: parsed.options, configPath });
+  }
+  return cache.configs.get(configPath);
+}

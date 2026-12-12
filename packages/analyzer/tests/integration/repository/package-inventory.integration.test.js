@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, expect, it } from "vitest";
 
-import { scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
+import { scanPackageInventory } from "#src/features/repository/infrastructure/adapters/out/package-inventory.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

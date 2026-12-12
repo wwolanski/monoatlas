@@ -12,9 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateRuleConfiguration } from "#src/domain/rules/registry/inspect-rule.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
+import { validateRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/validate-layout.js";
+import { validateRuleConfiguration } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import { loadConfig, resolveRepositoryConfig, validateExplicitRepositoryConfig } from "@monoatlas/analyzer/config";
 import { createConfig } from "@monoatlas/analyzer/eslint";
 

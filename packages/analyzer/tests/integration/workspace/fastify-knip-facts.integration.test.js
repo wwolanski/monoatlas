@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectFastifyKnipEntries } from "../../../src/infrastructure/repository/fastify-knip-facts.js";
+import { collectFastifyKnipEntries } from "../../../src/features/repository/infrastructure/adapters/out/fastify-knip-facts.js";
 
 const roots = new Set();
 

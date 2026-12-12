@@ -17,9 +17,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   drainRuleObservations,
   ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
-} from "#src/infrastructure/eslint/execution-observation.js";
-import { coreBoundaryRules } from "#src/infrastructure/eslint/rules/architecture/core-boundaries.js";
-import { packageRoleContext, packageRoleContexts } from "#src/infrastructure/repository/package-context.js";
+} from "#src/features/analysis/infrastructure/adapters/out/eslint/execution-observation.js";
+import { coreBoundaryRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/core-boundaries.js";
+import { packageRoleContext, packageRoleContexts } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-core-boundaries-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -276,7 +276,7 @@ describe("core boundaries use resolved roles and shared dependency facts", () =>
           provider: "monoatlas",
           integration: "custom-eslint-rule",
           rule: executorRule,
-          file: "src/infrastructure/eslint/rules/architecture/core-boundaries.js",
+          file: "src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/core-boundaries.js",
         },
         status: "completed",
         scope: { kind: "paths", coverage: "observed" },

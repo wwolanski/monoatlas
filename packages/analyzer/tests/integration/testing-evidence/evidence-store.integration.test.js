@@ -12,11 +12,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { projectTestingEvidenceFindings } from "#src/application/testing/finding-controls.js";
-import { createTestingUseCases } from "#src/application/testing/use-cases.js";
-import { parseScenarioHeader } from "#src/infrastructure/repository/testing-system-inventory.js";
-import { fingerprintTestInputs } from "#src/infrastructure/testing-evidence/fingerprint.js";
-import { createFileTestEvidenceStore } from "#src/infrastructure/testing-evidence/store.js";
+import { parseScenarioHeader } from "#src/features/repository/infrastructure/adapters/out/testing-system-inventory.js";
+import { projectTestingEvidenceFindings } from "#src/features/testing/application/finding-controls.js";
+import { createTestingUseCases } from "#src/features/testing/application/use-cases.js";
+import { fingerprintTestInputs } from "#src/features/testing/infrastructure/adapters/out/evidence/fingerprint.js";
+import { createFileTestEvidenceStore } from "#src/features/testing/infrastructure/adapters/out/evidence/store.js";
 
 const temporaryDirectories = [];
 async function temporaryDirectory() {

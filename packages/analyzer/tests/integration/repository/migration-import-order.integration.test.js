@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { preserveMigrationImportOrder } from "#src/infrastructure/repository/migration-import-order.js";
+import { preserveMigrationImportOrder } from "#src/features/changes/infrastructure/adapters/out/repository/migration-import-order.js";
 
 const change = 'import { change } from "@/features/orders/infrastructure/api/change.js";';
 const list = 'import { list } from "@/features/orders/infrastructure/api/list.js";';

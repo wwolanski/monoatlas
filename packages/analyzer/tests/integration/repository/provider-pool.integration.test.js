@@ -15,10 +15,10 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, it } from "vitest";
 
-import { checkResources } from "../../../src/infrastructure/repository/check-resources.js";
-import { runWorkspaceProviderPool, workspaceProviderCapacity } from "../../../src/infrastructure/repository/provider-pool.js";
+import { checkResources } from "../../../src/features/analysis/infrastructure/adapters/out/repository/check-resources.js";
+import { runWorkspaceProviderPool, workspaceProviderCapacity } from "../../../src/features/analysis/infrastructure/adapters/out/repository/provider-pool.js";
 
-const compositionWorker = new URL("../../../src/composition/workspace-provider-worker.js", import.meta.url);
+const compositionWorker = new URL("../../../src/features/analysis/composition/workspace-provider-worker.js", import.meta.url);
 const fixtureURL = fileURLToPath(new URL("../../fixtures/provider-pool-worker.js", import.meta.url));
 const temporaryRoots = [];
 

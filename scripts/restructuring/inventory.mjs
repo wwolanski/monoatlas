@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { seedWorkspace } from "@monoatlas/analyzer/workspace";
-import { analyzerLayerOwners } from "../../.monoatlas/rules/architecture/analyzer-layers.js";
+import { analyzerLocation } from "../../.monoatlas/rules/architecture/analyzer-layers.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const source = path.join(repository, "packages/analyzer/src");
@@ -78,12 +78,9 @@ export async function capturePublicExports() {
 
 /** Resolve the current layer and responsibility owner for a production file. */
 export function ownerFor(file) {
-  const [layer, owner, ...rest] = file.split("/");
-  if (!Object.hasOwn(analyzerLayerOwners, layer) || !owner ||
-      (!["composition", "public"].includes(layer) && (!analyzerLayerOwners[layer].includes(owner) || rest.length === 0))) {
-    throw new Error(`Unassigned analyzer source file: ${file}`);
-  }
-  return { layer, owner: ["composition", "public"].includes(layer) ? layer : owner };
+  const { layer, owner, error } = analyzerLocation(file);
+  if (error) throw new Error(`Unassigned analyzer source file: ${file}. ${error}`);
+  return { layer, owner };
 }
 
 export function captureSourceInventory() {
@@ -133,8 +130,8 @@ export async function createInventory() {
     imports: captureDependencies(sources),
     publicExports: await capturePublicExports(),
     workers: [
-      { source: "infrastructure/extensions/run-extension-check.mjs", target: "infrastructure/extensions/run-extension-check.mjs", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
-      { source: "infrastructure/eslint/config.js", target: "infrastructure/eslint/config.js", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
+      { source: "features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs", target: "features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs", protocol: "Node subprocess; check name + --format=json; cwd=consumer repository; loads consumer extension" },
+      { source: "features/analysis/infrastructure/adapters/out/eslint/config.js", target: "features/analysis/infrastructure/adapters/out/eslint/config.js", protocol: "CWD-sensitive flat config passed to ESLint subprocess; may load consumer extension" },
     ],
     externalRuntimes: [
       { provider: "eslint", protocol: "Node subprocess; package-resolved ESLint bin, owned flat config and JSON formatter" },

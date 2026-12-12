@@ -15,7 +15,7 @@ import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
 
-import passThroughRule from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
+import passThroughRule from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-pass-through-public-api.js";
 import { createServerArchitecture, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 import { createConfig as createPublicConfig } from "@monoatlas/analyzer/eslint";

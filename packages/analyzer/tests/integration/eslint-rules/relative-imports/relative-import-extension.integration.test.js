@@ -12,7 +12,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import relativeImportExtension from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import relativeImportExtension from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/relative-import-extension.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;
@@ -58,7 +58,7 @@ const tsExtensionRuleTester = (project) => new RuleTester({
     sourceType: "module",
   },
 });
-const packageImportFile = path.resolve("packages/analyzer/src/domain/architecture/consumer-typescript.js");
+const packageImportFile = path.resolve("packages/analyzer/src/features/architecture/domain/consumer-typescript.js");
 const packageImportSettings = { monoatlas: {
   root: process.cwd(),
   paths: { source: "packages/analyzer/src", features: null, packages: "packages/analyzer", tests: null },
@@ -95,7 +95,7 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
     },
     {
       name: "accepts a Node package import with the emitted runtime suffix",
-      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/domain/architecture/consumer-typescript.js"',
+      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/features/architecture/domain/consumer-typescript.js"',
       filename: packageImportFile,
       settings: packageImportSettings,
       options: [extensionOptions],
@@ -169,7 +169,7 @@ ruleTester.run("relative-import-extension", relativeImportExtension, {
     },
     {
       name: "rejects a Node package import without a suffix",
-      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/domain/architecture/consumer-typescript"',
+      code: 'import { CONSUMER_TYPESCRIPT_PACKAGE } from "#src/features/architecture/domain/consumer-typescript"',
       filename: packageImportFile,
       settings: packageImportSettings,
       options: [extensionOptions],

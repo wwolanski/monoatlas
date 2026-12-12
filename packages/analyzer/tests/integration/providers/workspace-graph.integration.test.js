@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
+import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js";
 
 const nodes = [
   { id: "$root", root: ".", manifestPath: "package.json", manifest: { name: "repo" }, owner: { kind: "repository" }, managed: true },

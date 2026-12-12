@@ -27,7 +27,7 @@ export default {
         "!tests/fixtures/**"
       ],
       "entry": [
-        "src/infrastructure/extensions/run-extension-check.mjs",
+        "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs",
         "tests/**/*.test.js"
       ]
     },

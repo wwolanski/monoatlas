@@ -1,0 +1,78 @@
+import path from "node:path";
+
+import { prepareTypecheckBuildInfo } from "#src/features/analysis/infrastructure/adapters/out/typescript/typecheck-cache.js";
+import { CONSUMER_TYPESCRIPT_VERSION } from "#src/features/architecture/domain/consumer-typescript.js";
+import { createDiagnostic } from "#src/features/diagnostics/domain/diagnostic.js";
+import { isRuleEnabled } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
+import { invokeWorkspaceTool, relativeWorkspacePath, workspaceToolErrorMessage, workspaceToolStatusRecord } from "#src/features/repository/infrastructure/adapters/out/workspace-tool-support.js";
+
+function parseTypeScriptOutput(output, root, projectPath, version) {
+  const diagnostics = [];
+  let pending = null;
+  const pattern = /^(?:(.+)\((\d+),(\d+)\): )?error TS(\d+): (.*)$/;
+  for (const line of output.split(/\r?\n/)) {
+    const match = line.match(pattern);
+    if (match) {
+      if (pending) diagnostics.push(pending);
+      pending = { fileName: match[1], line: match[2], column: match[3], code: match[4], message: match[5] };
+    } else if (pending && line.trim()) pending.message += `\n${line}`;
+  }
+  if (pending) diagnostics.push(pending);
+  return diagnostics.filter((entry) => Number(entry.code) !== 18003).map((entry) => createDiagnostic({
+    ruleId: "TYPECHECK-001", capability: "code.types.valid", provider: { id: "typescript", rule: `TS${entry.code}`, version },
+    severity: "error", certainty: "deterministic", message: entry.message,
+    ...(entry.fileName ? { location: { file: relativeWorkspacePath(root, path.resolve(root, entry.fileName)), line: Number(entry.line), column: Number(entry.column) } } : {}),
+    evidence: { code: Number(entry.code), project: projectPath }, fix: { available: false, automatic: false },
+  }));
+}
+
+/** Run one serializable project plan in a provider worker. */
+export function runWorkspaceTypecheckProject({ root, job, timeoutMs, compiler } = {}) {
+  root = path.resolve(root);
+  const projectId = job?.projectId;
+  if (!projectId) throw new TypeError("TypeScript project worker requires a project plan.");
+  compiler ??= job.compiler;
+  const project = { id: projectId, configPath: job.configPath, parsed: { options: job.options }, references: job.references };
+  let buildInfo;
+  try {
+    if (!compiler?.binary || compiler.version !== CONSUMER_TYPESCRIPT_VERSION) throw new Error(`A verified TypeScript ${CONSUMER_TYPESCRIPT_VERSION} compiler binary was not provided.`);
+    buildInfo = prepareTypecheckBuildInfo({ root, project, runtime: compiler, identity: job.identity });
+    const args = ["--pretty", "false", "--noEmit",
+      ...(buildInfo.incremental ? ["--incremental", "--assumeChangesOnlyAffectDirectDependencies", "false"] : []),
+      ...(buildInfo.incremental || project.parsed.options.incremental || project.parsed.options.composite ? ["--tsBuildInfoFile", buildInfo.filename] : []), "-p", project.id];
+    const invoke = () => invokeWorkspaceTool(compiler.binary, args, { root, timeoutMs, maxBuffer: 32 * 1024 * 1024 });
+    let result = invoke();
+    if (buildInfo.restored && !result.timedOut && !result.signal && result.status !== 0 &&
+        parseTypeScriptOutput(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, root, project.id, compiler.version).length === 0) {
+      buildInfo.discard();
+      result = invoke();
+    }
+    if (result.timedOut) {
+      const message = (result.stderr || result.stdout || `TypeScript timed out for ${project.id}.`).trim();
+      return { projectId, diagnostics: [], errors: [{ stage: "typecheck", message, owner: job.owner, project: project.id }],
+        record: workspaceToolStatusRecord({ executor: { provider: "typescript", integration: "cli", rule: "tsc", project: project.id }, owner: job.owner,
+          status: "timed-out", kind: "projects", projects: [project.id], paths: job.paths,
+          description: "TypeScript project invocation timed out; coverage is incomplete.", error: { kind: "timeout", message, stdout: result.stdout ?? "", stderr: result.stderr ?? "" } }) };
+    }
+    const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
+    if (result.signal || ![0, 1, 2].includes(result.status)) throw new Error(output || `TypeScript terminated (${result.signal ?? result.status}).`);
+    const parsed = parseTypeScriptOutput(output, root, project.id, compiler.version);
+    if (result.status !== 0 && parsed.length === 0) throw new Error(output || `TypeScript exited ${result.status} without diagnostics.`);
+    buildInfo.commit();
+    const diagnostics = parsed.filter((diagnostic) => {
+      const file = diagnostic.location?.file;
+      return !file || isRuleEnabled(job.controls, "TYPECHECK-001", file, { root });
+    }).map((diagnostic) => ({ ...diagnostic, severity: job.severity ?? diagnostic.severity }));
+    return { projectId, diagnostics, errors: [], record: workspaceToolStatusRecord({
+      executor: { provider: "typescript", integration: "cli", rule: "tsc", project: project.id }, owner: job.owner,
+      status: "completed", kind: "projects", projects: [project.id], paths: job.paths,
+      description: "Explicit TypeScript project checked with no emit.",
+    }) };
+  } catch (error) {
+    const message = workspaceToolErrorMessage(error);
+    return { projectId, diagnostics: [], errors: [{ stage: "typecheck", message, owner: job.owner, project: project.id }],
+      record: workspaceToolStatusRecord({ executor: { provider: "typescript", integration: "cli", rule: "tsc", project: project.id }, owner: job.owner,
+        status: "failed", kind: "projects", projects: [project.id], paths: job.paths,
+        description: "TypeScript project did not produce a complete result.", error: { kind: "execution", message } }) };
+  } finally { buildInfo?.close(); }
+}

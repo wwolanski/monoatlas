@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { analyzeTypeLocality } from "#src/infrastructure/repository/type-locality.mjs";
+import { analyzeTypeLocality } from "#src/features/repository/infrastructure/adapters/out/type-locality.mjs";
 
 const roots = [];
 const ports = "src/features/library/application/ports";

@@ -13,14 +13,14 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { createImportBoundaryPolicies } from "#src/features/analysis/infrastructure/adapters/out/eslint/import-boundary-policies.js";
 import {
   createImportBoundaryEvaluator,
   evaluateImportBoundaryPolicies,
   importBoundaryPolicyCatalog,
   validateImportBoundaryCatalog,
-} from "#src/domain/architecture/import-boundary-policies.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { createImportBoundaryPolicies } from "#src/infrastructure/eslint/import-boundary-policies.js";
+} from "#src/features/architecture/domain/import-boundary-policies.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { createConfig } from "../../support/create-config.js";
 

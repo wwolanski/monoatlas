@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { createWorkspaceClientLintSession, runWorkspaceClientLint } from "../../../src/infrastructure/eslint/workspace-client-lint.js";
+import { createWorkspaceClientLintSession, runWorkspaceClientLint } from "../../../src/features/analysis/infrastructure/adapters/out/eslint/workspace-client-lint.js";
 
 const children = vi.hoisted(() => []);
 vi.mock("node:child_process", async (importOriginal) => {

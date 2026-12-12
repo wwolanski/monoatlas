@@ -12,10 +12,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { architectureDecisionCatalog } from "#src/domain/architecture/decisions.js";
-import { resolvePolicyEffectMetadata } from "#src/domain/architecture/policy-effect-metadata.js";
-import { resolveStateFile } from "#src/infrastructure/eslint/state-contract-settings.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { resolveStateFile } from "#src/features/analysis/infrastructure/adapters/out/eslint/state-contract-settings.js";
+import { architectureDecisionCatalog } from "#src/features/architecture/domain/decisions.js";
+import { resolvePolicyEffectMetadata } from "#src/features/architecture/domain/policy-effect-metadata.js";
+import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

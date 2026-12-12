@@ -9,7 +9,7 @@
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { createVitestEslintConfigs } from "#src/infrastructure/eslint/vitest-eslint-config.js";
+import { createVitestEslintConfigs } from "#src/features/analysis/infrastructure/adapters/out/eslint/vitest-eslint-config.js";
 
 const root = process.cwd();
 const file = "packages/analyzer/tests/integration/config/verified-assertion.unit.test.js";

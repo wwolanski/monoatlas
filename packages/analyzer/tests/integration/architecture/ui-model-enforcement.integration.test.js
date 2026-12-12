@@ -14,10 +14,10 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
-import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import modelPlacement from "#src/infrastructure/eslint/rules/architecture/ui-model-placement.js";
-import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import hookPlacement from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-hook-placement.js";
+import modelPlacement from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-placement.js";
+import { uiModelPurityRules as modelPurityRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js";
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
 import { createReferenceArchitecture, resolveArchitecturePath, resolveArchitectureImportModel, getArchitectureImportProjection,
   resolveArchitecturePolicyModel, getArchitecturePolicyInspection } from "@monoatlas/analyzer/architecture";
 

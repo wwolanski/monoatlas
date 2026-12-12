@@ -15,10 +15,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { createImportFactsCache, importFactsCacheSchema } from "../../../src/infrastructure/repository/import-facts-cache.js";
-import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
-import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
-import { discoverWorkspaceInventory } from "../../../src/infrastructure/repository/workspace-inventory.js";
+import { createImportFactsCache, importFactsCacheSchema } from "../../../src/features/repository/infrastructure/adapters/out/import-facts-cache.js";
+import { createResolverContext } from "../../../src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/features/repository/infrastructure/adapters/out/workspace-imports.js";
+import { discoverWorkspaceInventory } from "../../../src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
 
 const roots = [];
 function makeDirectory(prefix) {

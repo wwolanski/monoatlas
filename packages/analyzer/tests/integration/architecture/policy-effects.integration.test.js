@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
 
-import { combinePolicyEffectConstraints } from "#src/domain/architecture/policy-effect-overlap.js";
+import { combinePolicyEffectConstraints } from "#src/features/architecture/domain/policy-effect-overlap.js";
 import {
   architectureDecisionCatalog as catalog, createReferenceArchitecture,
   getPolicyEffectMetadata, getRuleArchitectureMetadata, validateArchitectureCatalog,

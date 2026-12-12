@@ -1,2 +1,2 @@
-export { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-export { getRuleCatalogGroup } from "#src/domain/rules/registry/catalog-groups.js";
+export { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+export { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";

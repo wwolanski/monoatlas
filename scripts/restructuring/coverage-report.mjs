@@ -9,12 +9,12 @@ const summary = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-summary
 const details = JSON.parse(fs.readFileSync(path.join(coverage, "coverage-final.json"), "utf8"));
 const relative = (file) => path.relative(repository, file).split(path.sep).join("/");
 const transactionFiles = new Set([
-  "application/changes/execute-change-plan.js",
-  "application/changes/change-execution-policy.js",
-  "infrastructure/workspace/change-execution.js",
-  "infrastructure/workspace/change-execution-lock.js",
-  "infrastructure/workspace/change-journal.js",
-  "infrastructure/workspace/safe-write.js",
+  "features/changes/application/execute-change-plan.js",
+  "features/changes/application/change-execution-policy.js",
+  "features/changes/infrastructure/adapters/out/workspace/change-execution.js",
+  "features/changes/infrastructure/adapters/out/workspace/change-execution-lock.js",
+  "features/changes/infrastructure/adapters/out/workspace/change-journal.js",
+  "features/repository/infrastructure/adapters/out/safe-write.js",
 ]);
 const files = Object.fromEntries(Object.entries(summary).filter(([file]) => file !== "total")
   .map(([file, metrics]) => [relative(file), metrics]).sort(([left], [right]) => left.localeCompare(right)));

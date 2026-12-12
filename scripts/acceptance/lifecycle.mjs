@@ -368,11 +368,11 @@ function checkSelfArchitectureExtension() {
   fs.mkdirSync(path.join(toolsRoot, "node_modules/@typescript"), { recursive: true });
   fs.symlinkSync(path.join(repositoryRoot, "node_modules/@typescript/native"), path.join(toolsRoot, "node_modules/@typescript/native"), "junction");
 
-  const model = "packages/analyzer/src/domain/architecture/model.js";
+  const model = "packages/analyzer/src/features/architecture/domain/model.js";
   write(model, "export const model = {};");
-  write("packages/analyzer/src/domain/diagnostics/report.js", "export const report = {};");
-  write("packages/analyzer/src/public/architecture.js", 'export { model } from "#src/domain/architecture/model.js";');
-  write("packages/analyzer/src/public/registry.js", 'export { model } from "#src/domain/architecture/model.js";');
+  write("packages/analyzer/src/features/diagnostics/domain/report.js", "export const report = {};");
+  write("packages/analyzer/src/public/architecture.js", 'export { model } from "#src/features/architecture/domain/model.js";');
+  write("packages/analyzer/src/public/registry.js", 'export { model } from "#src/features/architecture/domain/model.js";');
   const result = command(["check"]);
   const rules = result.execution.records.filter(({ ruleId }) => ruleId?.startsWith("SELF-"));
   assert.ok(rules.length > 1 && rules.every(({ status }) => status === "completed"));
@@ -380,7 +380,7 @@ function checkSelfArchitectureExtension() {
   const inspection = command(["inspect-rule", "--workspace", "SELF-001"]);
   assert.equal(inspection.rule.id, "SELF-001");
 
-  write(model, 'import "#src/domain/diagnostics/report.js"; export const model = {};');
+  write(model, 'import "#src/features/diagnostics/domain/report.js"; export const model = {};');
   const violation = command(["check"], 1);
   assert.deepEqual(violation.errors, []);
   assert.deepEqual(violation.diagnostics.map(({ ruleId }) => ruleId), ["SELF-001"]);

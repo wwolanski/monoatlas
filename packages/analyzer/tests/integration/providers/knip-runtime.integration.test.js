@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { expect, it } from "vitest";
 
-import { resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
+import { resolveKnipRuntime } from "#src/features/analysis/infrastructure/adapters/out/knip/knip.js";
 
 it("locates the CLI when Knip exports its public entry and hides package.json", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-knip-exports-"));

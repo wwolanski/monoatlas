@@ -9,7 +9,7 @@
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { presentationPurityVisitors } from "#src/infrastructure/eslint/rules/architecture/presentation-purity-visitors.js";
+import { presentationPurityVisitors } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/presentation-purity-visitors.js";
 
 const rule = {
   meta: { messages: { mutation: "input mutation", effect: "browser effect" } },

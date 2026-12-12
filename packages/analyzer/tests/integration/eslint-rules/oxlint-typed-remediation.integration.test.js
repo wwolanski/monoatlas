@@ -13,9 +13,9 @@ import path from "node:path";
 import tseslint from "typescript-eslint";
 import { expect, it } from "vitest";
 
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
-import { oxlintTypeAwareRule } from "#src/infrastructure/eslint/oxlint-type-aware.js";
+import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
+import { oxlintTypeAwareRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-type-aware.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 it("preserves typed lint fixes and suggestions after native Oxlint detection", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-typed-remediation-"));

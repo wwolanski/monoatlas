@@ -1,0 +1,87 @@
+/*
+ * @scenario-id monoatlas-analyzer-feature-layers
+ * @targets package:analyzer
+ * @scenario Repeated package layers use the same boundaries in inspection and lint.
+ * @flow Declare two features and a nested package, then resolve roles and rule applications.
+ * @expect Each concrete role is owned by the nearest package and covered once.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { normalizePackagePolicy } from "#src/features/configuration/domain/package-policy.js";
+import { packageRoleContext, packageRoleContexts } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
+import { inspectRepositoryModelPath, resolveRuleApplications, validateRepositoryModelConfig } from "@monoatlas/analyzer/architecture";
+
+import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+
+const roots = [];
+afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
+
+function featurePackage() {
+  const config = repositoryModelConfig({ apps: [], servers: [], unmanaged: [] });
+  const policy = config.packages.domain.policy;
+  policy.layout = "layered";
+  policy.layers.domain = "src/features/{feature}/domain";
+  policy.layers.application = "src/features/{feature}/application";
+  return config;
+}
+
+describe("feature-first package layers", () => {
+  it("uses a single feature segment and reports concrete node identities", () => {
+    const config = featurePackage();
+    const inspect = (file) => inspectRepositoryModelPath(config, `packages/domain/src/${file}`);
+    const orders = inspect("features/orders/domain/model.js");
+    const payments = inspect("features/payments/domain");
+    expect(orders.node).toMatchObject({ role: "domain", path: "packages/domain/src/features/orders/domain" });
+    expect(payments.node.nodeId).not.toBe(orders.node.nodeId);
+    expect(inspect("features/orders/application/ports/out/store.js").role).toBe("application");
+    expect(inspect("features/deep/orders/domain/model.js").role).toBeNull();
+    expect(inspect("features/domain/model.js").role).toBeNull();
+    expect(inspect("public/index.js").role).toBeNull();
+  });
+
+  it("collects each feature root once and preserves exclusions without claiming nested packages", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-layers-"));
+    roots.push(root);
+    const pkg = "packages/domain";
+    const features = `${pkg}/src/features`;
+    const nested = `${features}/orders/domain/nested`;
+    for (const name of ["orders", "payments", "foreign", ".cache", "node_modules"]) {
+      fs.mkdirSync(path.join(root, features, name, "domain"), { recursive: true });
+    }
+    fs.mkdirSync(path.join(root, nested));
+    for (const [directory, name] of [[pkg, "domain"], [nested, "nested"], [`${features}/foreign`, "foreign"]]) {
+      fs.writeFileSync(path.join(root, directory, "package.json"), JSON.stringify({ name }));
+    }
+    const settings = { paths: { packages: "packages" }, packagePolicy: { packages: { [pkg]: featurePackage().packages.domain.policy } } };
+    const roles = packageRoleContexts(settings, root);
+    const paths = [`${features}/orders/domain`, `${features}/payments/domain`];
+    expect(roles.map((entry) => entry.path)).toEqual(paths);
+    expect(packageRoleContext(`${paths[0]}/model.js`, settings, root)).toMatchObject({ role: "domain", excludedPaths: [nested] });
+    expect(packageRoleContext(`${features}/foreign/domain/model.js`, settings, root)).toBeNull();
+    const { applications } = resolveRuleApplications({ packageRoles: roles });
+    expect(applications.filter(({ ruleId }) => ruleId === "BOUNDARY-011")).toMatchObject([
+      { target: { paths, excludedPaths: [nested] } },
+    ]);
+  });
+
+  it.each([
+    ["layered", "src/features/{feature}/", "invalid-path"],
+    ["layered", "src/features/{feature}/.", "invalid-path"],
+    ["layered", "./{feature}/domain", "invalid-path"],
+    ["layered", "src/{feature}/{feature}/domain", "invalid-path"],
+    ["layered", "src/features/*/domain", "invalid-path"],
+    ["auto", "src/features/{feature}/domain", "invalid-path"],
+    ["layered", "src/features/orders/application/internal", "overlapping-roles"],
+  ])("rejects invalid %s declarations for %s in both readers", (layout, directory, code) => {
+    const config = featurePackage();
+    const policy = config.packages.domain.policy;
+    policy.layout = layout;
+    policy.layers.domain = directory;
+    expect(validateRepositoryModelConfig(config)).toContainEqual(expect.objectContaining({ code }));
+    expect(() => normalizePackagePolicy({ packages: { "packages/domain": policy } }, "packages")).toThrow();
+  });
+});

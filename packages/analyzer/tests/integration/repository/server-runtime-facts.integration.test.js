@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectServerRuntimeFacts } from "#src/infrastructure/repository/server-runtime-facts.js";
+import { collectServerRuntimeFacts } from "#src/features/repository/infrastructure/adapters/out/server-runtime-facts.js";
 
 const roots = [];
 

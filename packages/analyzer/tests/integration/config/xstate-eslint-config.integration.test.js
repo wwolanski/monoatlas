@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createXstateEslintConfigs } from "#src/infrastructure/eslint/xstate-eslint-config.js";
+import { createXstateEslintConfigs } from "#src/features/analysis/infrastructure/adapters/out/eslint/xstate-eslint-config.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

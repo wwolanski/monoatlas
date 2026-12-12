@@ -12,11 +12,11 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateWorkspaceGraph } from "#src/domain/architecture/workspace-graph.js";
-import { checkWorkspaceGraph } from "#src/infrastructure/repository/checks/workspace-graph.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
-import { observeWorkspaceImports } from "#src/infrastructure/repository/workspace-imports.js";
-import { discoverWorkspaceInventory } from "#src/infrastructure/repository/workspace-inventory.js";
+import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/adapters/out/checks/workspace-graph.js";
+import { evaluateWorkspaceGraph } from "#src/features/architecture/domain/workspace-graph.js";
+import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { observeWorkspaceImports } from "#src/features/repository/infrastructure/adapters/out/workspace-imports.js";
+import { discoverWorkspaceInventory } from "#src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";

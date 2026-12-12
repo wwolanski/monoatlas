@@ -9,12 +9,12 @@ analyzer:
       type-locality: false
     decisions:
       layout: layered
-      layers: &package-layers
-        domain: src/domain
-        application: src/application
-        infrastructure: src/infrastructure
-        ui: src/ui
-        composition: src/composition
+      layers:
+        domain: src/features/{feature}/domain
+        application: src/features/{feature}/application
+        infrastructure: src/features/{feature}/infrastructure
+        ui: src/features/{feature}/ui
+        composition: src/features/{feature}/composition
       source-entrypoints: [ src/public/index.js, src/public/architecture.d.ts, src/public/testing.d.ts ]
       allowed-dependencies: []
       contract: null
@@ -29,7 +29,12 @@ cli:
       type-locality: false
     decisions:
       layout: layered
-      layers: *package-layers
+      layers: &package-layers
+        domain: src/domain
+        application: src/application
+        infrastructure: src/infrastructure
+        ui: src/ui
+        composition: src/composition
       source-entrypoints: [ src/run-cli.js, src/browser-operations.js, src/browser-operations.d.ts ]
       allowed-dependencies: [ "@monoatlas/analyzer" ]
       contract: null

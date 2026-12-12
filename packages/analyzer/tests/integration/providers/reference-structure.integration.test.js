@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { checkReferenceStructure } from "#src/infrastructure/repository/checks/reference-structure.js";
+import { checkReferenceStructure } from "#src/features/analysis/infrastructure/adapters/out/checks/reference-structure.js";
 
 const roots = [];
 const architecture = {
@@ -51,7 +51,7 @@ function check(root, config = {}) {
 
 async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOverrides = {}, contributionFeature = "orders") {
   vi.resetModules();
-  vi.doMock("#src/domain/architecture/reference.js", async (importOriginal) => {
+  vi.doMock("#src/features/architecture/domain/reference.js", async (importOriginal) => {
     const original = await importOriginal();
     return {
       ...original,
@@ -83,7 +83,7 @@ async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOve
   });
 
   try {
-    const { checkReferenceStructure: run } = await import("#src/infrastructure/repository/checks/reference-structure.js");
+    const { checkReferenceStructure: run } = await import("#src/features/analysis/infrastructure/adapters/out/checks/reference-structure.js");
     let evidence;
     const diagnostics = run({
       root,
@@ -93,7 +93,7 @@ async function checkWithFeatureFileNode(root, requiredPath, config = {}, nodeOve
     }, { onEvidence: (value) => { evidence = value; } });
     return { diagnostics, evidence };
   } finally {
-    vi.doUnmock("#src/domain/architecture/reference.js");
+    vi.doUnmock("#src/features/architecture/domain/reference.js");
     vi.resetModules();
   }
 }

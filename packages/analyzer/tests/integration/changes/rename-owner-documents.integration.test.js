@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { test } from "vitest";
 
-import { planOwnerDocumentChanges } from "../../../src/application/changes/rename-owner-documents.js";
+import { planOwnerDocumentChanges } from "../../../src/features/changes/application/rename-owner-documents.js";
 
 function contextFor(files, workspaces) {
   const updates = new Map();

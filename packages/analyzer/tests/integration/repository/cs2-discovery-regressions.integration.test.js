@@ -15,10 +15,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { resolvePackageTarget } from "../../../src/infrastructure/repository/package-target.js";
-import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
-import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/infrastructure/repository/workspace-inventory.js";
-import { createWorkspaceResolver } from "../../../src/infrastructure/repository/workspace-resolver.js";
+import { resolvePackageTarget } from "../../../src/features/repository/infrastructure/adapters/out/package-target.js";
+import { createResolverContext } from "../../../src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
+import { createWorkspaceResolver } from "../../../src/features/repository/infrastructure/adapters/out/workspace-resolver.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

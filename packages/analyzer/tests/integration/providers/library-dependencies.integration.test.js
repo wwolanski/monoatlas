@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkLibraryDependencies } from "#src/infrastructure/repository/checks/library-dependencies.js";
+import { checkLibraryDependencies } from "#src/features/analysis/infrastructure/adapters/out/checks/library-dependencies.js";
 
 const roots = [];
 const packageNames = ["@tanstack/query-core", "@tanstack/react-query"];

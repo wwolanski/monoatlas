@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { stringify } from "yaml";
 
-import { normalizeKnipReport, runKnip } from "#src/infrastructure/knip/knip.js";
+import { normalizeKnipReport, runKnip } from "#src/features/analysis/infrastructure/adapters/out/knip/knip.js";
 import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

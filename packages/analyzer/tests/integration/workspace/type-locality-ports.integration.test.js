@@ -15,8 +15,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
-import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
+import { runWorkspaceClientAnalysis } from "../../../src/features/analysis/composition/workspace-client-analysis.js";
+import { runWorkspaceServerAnalysis } from "../../../src/features/analysis/composition/workspace-server-analysis.js";
 
 const roots = [];
 const typeRules = Object.fromEntries(["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => [ruleId,

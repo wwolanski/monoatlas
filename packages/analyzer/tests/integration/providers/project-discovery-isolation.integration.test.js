@@ -15,11 +15,11 @@ import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
-import { createResolverContext } from "../../../src/infrastructure/repository/resolver-context.js";
-import { observeWorkspaceImports } from "../../../src/infrastructure/repository/workspace-imports.js";
-import { discoverWorkspaceInventory } from "../../../src/infrastructure/repository/workspace-inventory.js";
-import { buildWorkspaceProjectGraph, discoverWorkspaceProjects } from "../../../src/infrastructure/typescript/workspace-projects.js";
-import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+import { buildWorkspaceProjectGraph, discoverWorkspaceProjects } from "../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
+import { runWorkspaceTypecheck } from "../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js";
+import { createResolverContext } from "../../../src/features/repository/infrastructure/adapters/out/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/features/repository/infrastructure/adapters/out/workspace-imports.js";
+import { discoverWorkspaceInventory } from "../../../src/features/repository/infrastructure/adapters/out/workspace-inventory.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

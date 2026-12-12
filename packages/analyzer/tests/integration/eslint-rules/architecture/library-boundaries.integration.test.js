@@ -14,9 +14,9 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, it } from "vitest";
 
-import libraryIntegrationCatalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
-import { createReferenceArchitecture } from "#src/domain/architecture/reference.js";
-import rule from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
+import rule from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/library-boundaries.js";
+import libraryIntegrationCatalog from "#src/features/architecture/domain/library-integration-catalog.json" with { type: "json" };
+import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;

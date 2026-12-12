@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runWorkspaceServerAnalysis } from "#src/composition/workspace-server-analysis.js";
+import { runWorkspaceServerAnalysis } from "#src/features/analysis/composition/workspace-server-analysis.js";
 import { createServerArchitecture, createServerSchedule, createServerWorkers, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";

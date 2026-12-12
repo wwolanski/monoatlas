@@ -18,7 +18,7 @@ import { stringify } from "yaml";
 import {
   runExtensionCheck,
   validateExtensionChecks,
-} from "#src/infrastructure/extensions/extension-check.js";
+} from "#src/features/analysis/infrastructure/adapters/out/extensions/extension-check.js";
 import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 
@@ -35,7 +35,7 @@ function createDirectRunnerFixture({ ruleControl, runBody, defaultSeverity = "er
     JSON.stringify({ name: "extension-check-fixture", private: true }),
   );
   const defineMessageUrl = pathToFileURL(
-    path.join(analyzerRoot, "src/domain/rules/registry/define-message.js"),
+    path.join(analyzerRoot, "src/features/rules/domain/registry/define-message.js"),
   ).href;
   fs.writeFileSync(
     path.join(extensionDirectory, "index.js"),
@@ -71,7 +71,7 @@ export default {
 function runDirectCheck(root, analyzerRoot) {
   return spawnSync(
     process.execPath,
-    [path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs"), "stale-generated"],
+    [path.join(analyzerRoot, "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs"), "stale-generated"],
     { cwd: root, encoding: "utf8" },
   );
 }

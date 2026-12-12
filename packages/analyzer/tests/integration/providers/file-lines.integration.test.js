@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checkFileLines } from "#src/infrastructure/repository/checks/file-lines.js";
+import { checkFileLines } from "#src/features/analysis/infrastructure/adapters/out/checks/file-lines.js";
 
 const temporaryRoots = [];
 

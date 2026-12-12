@@ -14,14 +14,14 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/domain/architecture/ui-policy-contract.js";
-import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
-import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import { selectorRuntimeDependencies } from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
-import hookPlacement from "#src/infrastructure/eslint/rules/architecture/ui-hook-placement.js";
-import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
-import { uiModelExternalEffects, uiModelInputMutation } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { accessRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-engine.js";
+import { selectorRuntimeDependencies } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-selectors.js";
+import hookPlacement from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-hook-placement.js";
+import { localStateRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-local-state.js";
+import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js";
+import { uiModelExternalEffects, uiModelInputMutation } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js";
+import { evaluateUiPolicyEffect, resolveUiPolicyEffect } from "#src/features/architecture/domain/ui-policy-contract.js";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
 const roots = [];

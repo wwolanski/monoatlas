@@ -14,8 +14,8 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { explicitPortDependencyRules } from "#src/infrastructure/eslint/rules/architecture/explicit-port-dependencies.js";
-import relativeImportExtension from "#src/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
+import { explicitPortDependencyRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/explicit-port-dependencies.js";
+import relativeImportExtension from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/relative-imports/relative-import-extension.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

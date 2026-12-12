@@ -14,9 +14,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
-import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
+import { accessRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-engine.js";
+import * as selectors from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-selectors.js";
 import { createReferenceArchitecture, resolveArchitecturePath } from "@monoatlas/analyzer/architecture";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-state-contracts-"));

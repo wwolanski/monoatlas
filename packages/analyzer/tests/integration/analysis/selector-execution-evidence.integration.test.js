@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { createExecutionEvidence, createExecutionRecord } from "#src/application/analysis/execution-evidence.js";
-import { repositoryControlCoverage } from "#src/composition/control-coverage.js";
+import { createExecutionEvidence, createExecutionRecord } from "#src/features/analysis/application/execution-evidence.js";
+import { repositoryControlCoverage } from "#src/features/inspection/composition/control-coverage.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 import { getControlCoverage } from "@monoatlas/analyzer/architecture";
 

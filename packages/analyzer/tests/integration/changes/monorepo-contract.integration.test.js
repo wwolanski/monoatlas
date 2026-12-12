@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
+import { makeSteps } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 import {
   authorRepositoryConfiguration,
   createServerArchitecture,
@@ -25,7 +25,7 @@ import {
 import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { projectFastifyOptions } from "../../../src/infrastructure/generation/fastify-option-projection.js";
+import { projectFastifyOptions } from "../../../src/features/seed/infrastructure/adapters/out/generation/fastify-option-projection.js";
 
 const roots = [];
 const contract = {

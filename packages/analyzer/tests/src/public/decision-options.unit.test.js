@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { getArchitectureOptions } from "#src/domain/architecture/decision-options.js";
-import { resolveArchitectureSelections } from "#src/domain/architecture/decisions.js";
+import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
+import { resolveArchitectureSelections } from "#src/features/architecture/domain/decisions.js";
 import { architectureDecisionCatalog, createReferenceArchitecture, normalizeArchitecture } from "#src/public/architecture.js";
 import { compareArchitectureChange } from "@monoatlas/analyzer/architecture";
 

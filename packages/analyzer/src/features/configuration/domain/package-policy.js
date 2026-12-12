@@ -1,0 +1,142 @@
+import { layerPathForValidation, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { normalizePath } from "#src/features/configuration/domain/paths.js";
+
+export const DEFAULT_PACKAGE_POLICY = Object.freeze({
+  enabled: true,
+  defaultLayout: "flat",
+  typeLocality: false,
+  packages: {},
+});
+
+const LAYOUTS = new Set(["auto", "flat", "layered"]);
+const LAYERS = new Set(["domain", "application", "infrastructure", "ui", "composition"]);
+const DEFAULT_PACKAGE_LAYERS = Object.freeze({
+  domain: "src/domain",
+  application: "src/application",
+  infrastructure: "src/infrastructure",
+  ui: "src/ui",
+  composition: "src/composition",
+});
+
+export function resolvePackageLayers(overrides = {}) {
+  return { ...DEFAULT_PACKAGE_LAYERS, ...overrides };
+}
+const ENTRY_KEYS = new Set([
+  "enabled",
+  "layout",
+  "layers",
+  "sourceEntrypoints",
+  "allowedDependencies",
+  "enforcePublicImports",
+  "typeLocality",
+]);
+
+function mapping(value, field) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${field} must be a mapping`);
+  }
+}
+
+function relativePath(value, field, layout) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new TypeError(`${field} must be a non-empty relative path`);
+  }
+  const source = value.trim().replaceAll("\\", "/");
+  const normalized = normalizePath(source).replace(/^\.\//, "").replace(/\/+$/, "");
+  if (
+    source.startsWith("/") ||
+    /^[A-Za-z]:\//.test(source) ||
+    /(?:^|\/)\.\.(?:\/|$)/.test(source) ||
+    /[?*\u005B\u005D{}]/.test(layerPathForValidation(normalized, layout))
+  ) {
+    throw new TypeError(`${field} must be a repository-relative path without globs or parent segments`);
+  }
+  if (normalized === "." || normalized.startsWith("../")) {
+    throw new TypeError(`${field} must name a directory or file`);
+  }
+  return normalized;
+}
+
+function strings(value, field, validate) {
+  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array`);
+  const result = value.map((entry, index) => validate(entry, `${field}[${index}]`));
+  if (new Set(result).size !== result.length) {
+    throw new TypeError(`${field} must not contain duplicates`);
+  }
+  return result;
+}
+
+function dependencyName(value, field) {
+  if (typeof value !== "string" || !/^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+$/i.test(value)) {
+    throw new TypeError(`${field} must be a package name`);
+  }
+  return value;
+}
+
+/** Validate and normalize the optional policy for package workspaces. */
+export function normalizePackagePolicy(value = {}, packagesRoot = null) {
+  mapping(value, "packagePolicy");
+  for (const key of Object.keys(value)) {
+    if (!["enabled", "defaultLayout", "typeLocality", "packages"].includes(key)) {
+      throw new TypeError(`packagePolicy has unknown key "${key}"`);
+    }
+  }
+  const enabled = value.enabled ?? true;
+  const defaultLayout = value.defaultLayout ?? "flat";
+  const typeLocality = value.typeLocality ?? false;
+  if (typeof enabled !== "boolean") throw new TypeError("packagePolicy.enabled must be boolean");
+  if (typeof typeLocality !== "boolean") throw new TypeError("packagePolicy.typeLocality must be boolean");
+  if (!LAYOUTS.has(defaultLayout)) {
+    throw new TypeError("packagePolicy.defaultLayout must be auto, flat, or layered");
+  }
+  const configured = value.packages ?? {};
+  mapping(configured, "packagePolicy.packages");
+  if (packagesRoot === null && Object.keys(configured).length > 0) {
+    throw new TypeError("packagePolicy.packages requires paths.packages to name a package directory");
+  }
+  const packages = {};
+  for (const [rawPath, entry] of Object.entries(configured)) {
+    const packagePath = relativePath(rawPath, `packagePolicy.packages[${JSON.stringify(rawPath)}]`);
+    if (packagesRoot && packagePath !== packagesRoot && !packagePath.startsWith(`${packagesRoot}/`)) {
+      throw new TypeError(`packagePolicy.packages.${packagePath} must be inside paths.packages (${packagesRoot})`);
+    }
+    mapping(entry, `packagePolicy.packages.${packagePath}`);
+    for (const key of Object.keys(entry)) {
+      if (!ENTRY_KEYS.has(key)) {
+        throw new TypeError(`packagePolicy.packages.${packagePath} has unknown key "${key}"`);
+      }
+    }
+    const prefix = `packagePolicy.packages.${packagePath}`;
+    const item = {
+      enabled: entry.enabled ?? true,
+      layout: entry.layout ?? defaultLayout,
+      enforcePublicImports: entry.enforcePublicImports ?? true,
+      typeLocality: entry.typeLocality ?? typeLocality,
+      sourceEntrypoints: strings(entry.sourceEntrypoints ?? [], `${prefix}.sourceEntrypoints`, relativePath),
+      allowedDependencies: entry.allowedDependencies === undefined || entry.allowedDependencies === null
+        ? null
+        : strings(entry.allowedDependencies, `${prefix}.allowedDependencies`, dependencyName),
+      layers: {},
+    };
+    if (typeof item.enabled !== "boolean" || typeof item.enforcePublicImports !== "boolean" || typeof item.typeLocality !== "boolean") {
+      throw new TypeError(`${prefix}.enabled, enforcePublicImports and typeLocality must be boolean`);
+    }
+    if (!LAYOUTS.has(item.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, or layered`);
+    if (entry.layers !== undefined) {
+      mapping(entry.layers, `${prefix}.layers`);
+      for (const [layer, layerPath] of Object.entries(entry.layers)) {
+        if (!LAYERS.has(layer)) throw new TypeError(`${prefix}.layers has unknown layer "${layer}"`);
+        item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`, item.layout);
+      }
+    }
+    const layerPaths = Object.values(resolvePackageLayers(item.layers));
+    for (const [index, left] of layerPaths.entries()) {
+      if (layerPaths.some((right, otherIndex) => otherIndex !== index &&
+          packageLayersOverlap(left, right))) {
+        throw new TypeError(`${prefix}.layers paths must not overlap`);
+      }
+    }
+    packages[packagePath] = item;
+  }
+  return { enabled, defaultLayout, typeLocality, packages };
+}

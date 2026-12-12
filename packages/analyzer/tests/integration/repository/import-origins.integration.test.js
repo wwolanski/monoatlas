@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createImportOrigins } from "#src/infrastructure/repository/import-origins.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import { createImportOrigins } from "#src/features/repository/infrastructure/adapters/out/import-origins.js";
+import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 
 const roots = [];
 afterEach(() => {

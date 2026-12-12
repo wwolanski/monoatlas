@@ -16,8 +16,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";
-import { runWorkspaceTools } from "../../../src/composition/workspace-tools.js";
+import { runWorkspacePackageAnalysis } from "../../../src/features/analysis/composition/workspace-package-analysis.js";
+import { runWorkspaceTools } from "../../../src/features/analysis/composition/workspace-tools.js";
 
 const roots = [];
 const defaultPolicy = repositoryModelConfig({ apps: [], servers: [], unmanaged: [], packages: [

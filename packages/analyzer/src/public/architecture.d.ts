@@ -43,7 +43,6 @@ export function getRuleInspection(code: string): {
 };
 export function getRuleGuide(): { code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[];
 
-import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/composition/decision-preview.js";
 import type {
   ArchitectureRequirement,
   ArchitectureChoiceOption,
@@ -106,26 +105,27 @@ import type {
   PackageTestingOptions,
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
-} from "#src/domain/architecture/model.js";
-import type { AuthoredClientArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
-import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/domain/architecture/repository-model.js";
-import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
-import type { RuleArchitectureMapping, RuleInspectionRule } from "#src/domain/rules/registry/model.js";
-import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
-export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
-export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/domain/architecture/testing-system.js";
-export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingSourceRootFact, TestingFinding, TestingSystemIssue } from "#src/domain/architecture/testing-system.js";
-export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
-export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/domain/architecture/test-evidence.js";
-export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";
-export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/domain/architecture/repository-model.js";
+} from "#src/features/architecture/domain/model.js";
+import type { AuthoredClientArchitecture, AuthoredRepositoryConfig, AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, PackageCapability, PackageContract, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, RepositoryOwner, RepositoryPackage, ServerArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { TestingSystemDeclaration } from "#src/features/architecture/domain/testing-system.js";
+import type { ArchitectureContractComparison, DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview } from "#src/features/changes/composition/decision-preview.js";
+import type { RuleArchitectureMapping, RuleInspectionRule } from "#src/features/rules/domain/registry/model.js";
+import type { RuleApplicationComparison, RuleApplicationModel } from "#src/features/rules/domain/rule-applications.js";
+export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/features/architecture/domain/testing-system.js";
+export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/features/architecture/domain/testing-system.js";
+export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingSourceRootFact, TestingFinding, TestingSystemIssue } from "#src/features/architecture/domain/testing-system.js";
+export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/features/testing/domain/test-evidence.js";
+export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/domain/test-evidence.js";
+export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/features/architecture/domain/testing-system.js";
+export type { RepositoryOwner, RepositoryScope, RepositoryWorkspace, RepositoryApplication, RepositoryPackage, PackageCapability, PackageContract, ExternalPackageContract, RepositoryBusinessUnit, ResolvedRepositoryApplication, RepositoryModel, RepositoryLocation, RepositoryModelConfig, RepositoryModelReference, RepositoryModelInspection, RepositoryDesign, RepositoryModelIssue, OwnerArchitectureChoice, OwnerArchitectureChoiceProjection, OwnerHttpRuntimeOptionDefinition, OwnerHttpRuntimeOptionId, OwnerHttpRuntimeOptionsDefinition, ServerArchitectureConfig, RepositoryServerArchitectureReference, ServerArchitectureEffect, ServerArchitectureOptions, ServerInspectionNode } from "#src/features/architecture/domain/repository-model.js";
 export const repositoryModelCatalog: { readonly version: 1; readonly profiles: Readonly<Record<string, { readonly version: 1; readonly label: string; readonly support: "architecture" | "contract-only"; readonly unitKind: "feature" | "module"; readonly directories: Readonly<Record<string, string>>; readonly roles: Readonly<Record<string, string>> }>> };
 export const repositoryModelConfigSchema: Readonly<Record<string, unknown>>;
 export const architectureConfigSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
 export const ownerArchitectureSchemas: Readonly<Record<"react-client" | "node-server" | "package", ArchitectureJsonSchema>>;
 export const authoredRepositoryConfigSchema: ArchitectureJsonSchema;
-export { authorOwnerArchitecture, authorRepositoryConfiguration, projectOwnerArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
-export type { AuthoredRepositoryConfig, AuthoredClientArchitecture, AuthoredServerArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture } from "#src/domain/architecture/owner-architecture-config.js";
+export { authorOwnerArchitecture, authorRepositoryConfiguration, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+export type { AuthoredRepositoryConfig, AuthoredClientArchitecture, AuthoredServerArchitecture, AuthoredHttpArchitecture, AuthoredPackageArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 export function readRepositoryConfiguration(input: unknown): RepositoryModelConfig;
 export function isRepositoryDesign(input: unknown): boolean;
 export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig, id: string, modulePath: string): {
@@ -133,9 +133,9 @@ export function serverModuleBoundaryPaths(architecture: ServerArchitectureConfig
   portsIn: string | null; portsOut: string | null; adaptersIn: string | null; adaptersOut: string | null;
 };
 export function createServerArchitecture(input?: { readonly units?: readonly string[]; readonly portsAndAdapters?: boolean; readonly modules?: ServerArchitectureConfig["modules"]; readonly entries?: Partial<ServerArchitectureConfig["entries"]> }): ServerArchitectureConfig;
-export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/domain/architecture/repository-model.js";
-export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/domain/architecture/http-runtime-options.js";
-export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/domain/architecture/http-runtime-options.js";
+export type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerScheduleConfig, ServerWorkersConfig, ServerRuntimeEntry, ServerRuntimeBootstrap, ServerRuntimeHandler, ServerJobSchedule, ServerTestingConfig, RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.js";
+export type { HttpRuntimeOptionId, HttpRuntimeOptionDefinition, HttpRuntimeOptionPreview, HttpRuntimeOptionsDefinition } from "#src/features/architecture/domain/http-runtime-options.js";
+export { getHttpRuntimeOptionsDefinition, getDisabledHttpRuntimeOptions, previewHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 export interface OwnerHttpRuntimeOptionPreview {
   readonly apiVersion: "monoatlas.owner-http-runtime-preview/v1";
   readonly version: 1;
@@ -275,16 +275,16 @@ export interface RepositorySeedProject {
   readonly fingerprint: string;
 }
 export function createRepositorySeedProject(design: RepositoryDesign): RepositorySeedProject;
-export type { PortAdapterBinding, PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/domain/architecture/model.js";
-export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/domain/architecture/model.js";
-export type { ConfigureFastifyRoutesChangeRequest } from "#src/domain/architecture/model.js";
+export type { PortAdapterBinding, PortAdapterGraph, PortAdapterSymbol, PortAdapterRelation, PortAdapterLocation } from "#src/features/architecture/domain/model.js";
+export type { ArchitectureContractTransition, ArchitectureTransitionLocation } from "#src/features/architecture/domain/model.js";
+export type { ConfigureFastifyRoutesChangeRequest } from "#src/features/architecture/domain/model.js";
 /** Declared relations of selected examples; never reads or analyzes consumer code. */
 export function getDeclaredPortAdapterRelations(reference: ReferenceArchitecture,
   options?: { readonly examples?: readonly { readonly id: string; readonly owner: string }[] }): PortAdapterGraph;
-export type { ArchitectureContractComparison } from "#src/composition/decision-preview.js";
+export type { ArchitectureContractComparison } from "#src/features/changes/composition/decision-preview.js";
 type ArchitectureChangeComparison = ArchitectureChangeModelComparison<ArchitectureContractComparison>;
-export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/composition/decision-preview.js";
-export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/domain/rules/rule-applications.js";
+export type { DecisionPreviewInput, ArchitectureDecisionCandidate, ArchitectureDecisionPreview, DecisionPreviewConflict, DecisionConfigurationChange } from "#src/features/changes/composition/decision-preview.js";
+export type { RuleApplication, RuleApplicationModel, RuleApplicationComparison } from "#src/features/rules/domain/rule-applications.js";
 export function previewArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionPreview;
 export function reconcileArchitectureDecision(input: DecisionPreviewInput): ArchitectureDecisionCandidate;
 export function resolveRuleApplications(input?: {
@@ -424,7 +424,7 @@ export type {
   LibraryIntegrationDefinition,
   LibraryIntegrationCatalog,
   ResolvedLibraryIntegration,
-} from "#src/domain/architecture/model.js";
+} from "#src/features/architecture/domain/model.js";
 
 export function materializeArchitecture(
   input: ArchitectureInput | ExplicitArchitecture | null,

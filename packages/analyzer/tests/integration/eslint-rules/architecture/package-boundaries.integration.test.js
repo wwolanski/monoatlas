@@ -19,10 +19,10 @@ import {
   allowedPackageDependencies,
   noPrivatePackageImports,
   packageLayerBoundaryRules,
-} from "#src/infrastructure/eslint/rules/architecture/package-boundaries.js";
-import { resolveEslintModule } from "#src/infrastructure/repository/eslint-module-resolver.js";
-import { packageForSpecifier } from "#src/infrastructure/repository/package-context.js";
-import { scanPackageInventory } from "#src/infrastructure/repository/package-inventory.js";
+} from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/package-boundaries.js";
+import { resolveEslintModule } from "#src/features/repository/infrastructure/adapters/out/eslint-module-resolver.js";
+import { packageForSpecifier } from "#src/features/repository/infrastructure/adapters/out/package-context.js";
+import { scanPackageInventory } from "#src/features/repository/infrastructure/adapters/out/package-inventory.js";
 
 RuleTester.describe = describe;
 RuleTester.it = it;

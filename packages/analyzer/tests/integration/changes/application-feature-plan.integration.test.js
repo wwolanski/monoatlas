@@ -15,8 +15,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { generatedBrowserPackageContracts } from "#src/domain/architecture/generated-external-packages.js";
-import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
+import { generatedBrowserPackageContracts } from "#src/features/architecture/domain/generated-external-packages.js";
+import { makeSteps } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository, applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { authorRepositoryConfiguration, createRepositoryDesign, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";

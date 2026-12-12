@@ -12,9 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { evaluateFastifyArchitecture } from "#src/domain/architecture/fastify-contract.js";
-import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
-import { collectFastifyFacts } from "#src/infrastructure/repository/fastify-facts.js";
+import { evaluateFastifyArchitecture } from "#src/features/architecture/domain/fastify-contract.js";
+import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
+import { collectFastifyFacts } from "#src/features/repository/infrastructure/adapters/out/fastify-facts.js";
 
 const roots = [];
 

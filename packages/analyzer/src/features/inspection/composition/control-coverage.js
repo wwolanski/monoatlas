@@ -1,0 +1,60 @@
+import { analysisStages, availableStageExecutors, stageExecutorState } from "#src/features/analysis/application/stages.js";
+import { builtinEslintExecutorAvailability } from "#src/features/analysis/infrastructure/adapters/out/eslint/integration-descriptors.js";
+import { lintToolForRuleExecutor } from "#src/features/architecture/domain/lint-executor.js";
+import { isIgnoredPath } from "#src/features/configuration/domain/ignored-path.js";
+import { ignoredPathRuleIds } from "#src/features/configuration/domain/ignored-path.js";
+import { getControlCoverage } from "#src/features/inspection/domain/control-coverage.js";
+import { isRuleExcepted } from "#src/features/repository/infrastructure/adapters/out/rule-controls.js";
+import { collectRuleDefinitions } from "#src/features/rules/domain/registry/inspect-rule.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
+import { getRuleControl } from "#src/features/rules/domain/rule-controls.js";
+import { testingOperationExecutors } from "#src/features/testing/application/ports/in/operations.js";
+
+const executorKey = (executor) => `${executor.provider}:${executor.integration}:${executor.rule}`;
+
+function builtinAvailable(executor, builtinExecutors) {
+  if (lintToolForRuleExecutor(executor) !== null) return builtinEslintExecutorAvailability(executor) === "available";
+  return builtinExecutors.has(executorKey(executor));
+}
+
+/** Runtime facts for the pure coverage projection; never execute repository code. */
+export function repositoryControlCoverage({ config, rules, reviews = [], path = null,
+  registry = lintMessageRegistry, execution = null, diagnostics = [], command = null,
+  extension = null, stages = analysisStages, ruleApplications = null, eslintArgs = [] } = {}) {
+  const builtinExecutors = new Set([...availableStageExecutors(stages), ...testingOperationExecutors].map(executorKey));
+  // React owner contexts cannot select the server executor. Keep its not-run
+  // state from masking the applicable client executors.
+  const clientContext = config.architecture?.profile === "feature-layered";
+  const definitions = collectRuleDefinitions(registry).map(({ definition }) => definition)
+    .filter((definition) => !clientContext || !definition.executors.length ||
+      definition.executors.some((executor) => executor.rule !== "server-architecture"))
+    .map((definition) => clientContext ? { ...definition,
+      executors: definition.executors.filter((executor) => executor.rule !== "server-architecture") } : definition);
+  const controls = {};
+  const exceptedRules = [];
+  const availableExecutors = [];
+  const unknownExecutors = [];
+  const providerStates = {};
+  for (const definition of definitions) {
+    const control = getRuleControl(config.rules, definition.code);
+    controls[definition.code] = control;
+    if (path !== null && isRuleExcepted(config.rules, definition.code, path, { root: config.root })) exceptedRules.push(definition.code);
+    for (const executor of definition.executors) {
+      const extensionAvailable = executor.integration === "repository-check" && extension?.checks?.some((check) => check.name === executor.rule && check.ruleId === definition.code) ||
+        executor.integration === "custom-eslint-rule" && Object.entries(extension?.rules ?? {}).some(([name, rule]) =>
+          rule.ruleId === definition.code && executor.rule === `monoatlas-custom/${name}` && typeof rule.rule?.create === "function");
+      if (builtinAvailable(executor, builtinExecutors) || extensionAvailable) availableExecutors.push(executor);
+      else unknownExecutors.push(executor);
+      const operation = testingOperationExecutors.find((entry) => entry.provider === executor.provider &&
+        entry.integration === executor.integration && entry.rule === executor.rule);
+      providerStates[executorKey(executor)] = operation
+        ? { enabled: true, ...(command === null ? {} : { selected: false }), operations: operation.operations }
+        : stageExecutorState(executor, { config, command, eslintArgs }, stages);
+    }
+  }
+  // An excluded parent excludes this target too. Glob matching stays in Node.
+  const ignored = path !== null && isIgnoredPath(path, config.ignores);
+  const ignoredRules = ignored ? ignoredPathRuleIds(definitions) : [];
+  return getControlCoverage({ rules: rules ?? definitions.map((definition) => definition.code), reviews,
+    path, definitions, controls, exceptedRules, ignoredRules, availableExecutors, unknownExecutors, providerStates, execution, diagnostics, ruleApplications });
+}

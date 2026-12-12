@@ -10,7 +10,7 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import { coreIoVisitors, processEnvironmentVisitors } from "#src/infrastructure/eslint/rules/architecture/core-io-visitors.js";
+import { coreIoVisitors, processEnvironmentVisitors } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/core-io-visitors.js";
 
 const rule = {
   meta: { messages: { fact: "{{kind}}:{{api}}", uncertain: "uncertain:{{reason}}" } },

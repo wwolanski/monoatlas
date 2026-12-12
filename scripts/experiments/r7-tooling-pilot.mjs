@@ -9,7 +9,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const RULE_SOURCE = path.join(ROOT, "packages/analyzer/src/infrastructure/eslint/rules/types/type-file-requires-export.js");
+const RULE_SOURCE = path.join(ROOT, "packages/analyzer/src/features/analysis/infrastructure/adapters/out/eslint/rules/types/type-file-requires-export.js");
 const PINNED = Object.freeze({
   oxlint: "1.90.0",
   "oxlint-tsgolint": "7.0.2005",

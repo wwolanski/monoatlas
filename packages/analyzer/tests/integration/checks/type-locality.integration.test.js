@@ -18,7 +18,7 @@ import {
   formatTypeLocalityDiagnostic,
   formatTypeLocalityReport,
   shouldUseColor,
-} from "#src/infrastructure/repository/type-locality.mjs";
+} from "#src/features/repository/infrastructure/adapters/out/type-locality.mjs";
 
 const temporaryRoots = [];
 

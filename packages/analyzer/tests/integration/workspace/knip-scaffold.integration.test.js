@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
+import { ensureCustomRulesScaffold } from "#src/features/seed/infrastructure/adapters/out/workspace/scaffold.js";
 
 const temporaryRoots = [];
 

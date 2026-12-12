@@ -13,13 +13,13 @@ import path from "node:path";
 import Ajv from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { composeSystemRuleApplications } from "#src/composition/system-rule-applications.js";
-import { runWorkspaceSystemAnalysis } from "#src/composition/workspace-system-analysis.js";
-import { seedContentFingerprint } from "#src/domain/architecture/seed-fingerprint.js";
-import { evaluateSystemContracts } from "#src/domain/architecture/system-contract-evaluator.js";
-import { repositorySystemSchema } from "#src/domain/architecture/system-model-schema.js";
-import { validateRepositorySystemConfig } from "#src/domain/architecture/system-model.js";
-import { collectRepositorySystemFacts } from "#src/infrastructure/repository/system-facts.js";
+import { runWorkspaceSystemAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
+import { seedContentFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
+import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
+import { repositorySystemSchema } from "#src/features/architecture/domain/system-model-schema.js";
+import { validateRepositorySystemConfig } from "#src/features/architecture/domain/system-model.js";
+import { collectRepositorySystemFacts } from "#src/features/repository/infrastructure/adapters/out/system-facts.js";
+import { composeSystemRuleApplications } from "#src/features/rules/composition/system-rule-applications.js";
 
 const roots = [];
 const schemaPath = "packages/contracts/src/v1.ts";

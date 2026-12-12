@@ -13,12 +13,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { planFastifyRoutes } from "#src/application/changes/plan-fastify-routes.js";
-import { executeRepositoryChangePlan } from "#src/composition/change-execution.js";
-import { seedWorkspace } from "#src/composition/seed-workspace.js";
-import { createServerSeedDesign } from "#src/composition/server-seed.js";
-import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
-import { createChangePlanningOperations } from "#src/infrastructure/workspace/change-planning-operations.js";
+import { planFastifyRoutes } from "#src/features/changes/application/plan-fastify-routes.js";
+import { executeRepositoryChangePlan } from "#src/features/changes/composition/change-execution.js";
+import { makeSteps } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
+import { createChangePlanningOperations } from "#src/features/changes/infrastructure/adapters/out/workspace/change-planning-operations.js";
+import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
+import { createServerSeedDesign } from "#src/features/seed/composition/server-seed.js";
 import { inspectFastifyRoutes } from "@monoatlas/analyzer/http";
 import { planRepositoryChange } from "@monoatlas/analyzer/workspace";
 

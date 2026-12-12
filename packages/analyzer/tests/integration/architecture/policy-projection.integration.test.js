@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
 
-import { resolvePolicyModel } from "#src/domain/architecture/policy-model.js";
+import { resolvePolicyModel } from "#src/features/architecture/domain/policy-model.js";
 import {
   createReferenceArchitecture, getArchitectureSeedPlan, resolveArchitecturePolicyModel,
   getArchitecturePolicyProjection, getArchitecturePolicyInspection, explainArchitectureControl,

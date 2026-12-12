@@ -10,7 +10,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, it } from "vitest";
 
-import publicEntrypointOnly from "#src/infrastructure/eslint/rules/architecture/public-entrypoint-only.js";
+import publicEntrypointOnly from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/public-entrypoint-only.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

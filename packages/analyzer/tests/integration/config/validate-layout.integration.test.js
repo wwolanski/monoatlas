@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateRepositoryLayout } from "#src/infrastructure/configuration/validate-layout.js";
+import { validateRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/validate-layout.js";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 

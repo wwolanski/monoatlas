@@ -15,13 +15,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, parseDocument, stringify } from "yaml";
 
-import { resolvePackageRoles } from "#src/domain/architecture/package-contract.js";
+import { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { authorRepositoryConfiguration, renderPackageBlueprint } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { makeSteps } from "../../../src/infrastructure/workspace/change-execution.js";
+import { makeSteps } from "../../../src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 
 const roots = [];
 const blueprintMatrix = ["pure", "contracts", "browser", "node", "tooling"]

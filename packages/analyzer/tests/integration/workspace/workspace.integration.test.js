@@ -15,13 +15,13 @@ import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
-import { detectRepositoryLayout } from "#src/infrastructure/configuration/repository-layout.js";
-import { loadWorkspaceCustomization } from "#src/infrastructure/extensions/load-extension.js";
+import { loadWorkspaceCustomization } from "#src/features/analysis/infrastructure/adapters/out/extensions/load-extension.js";
+import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
+import { detectRepositoryLayout } from "#src/features/configuration/infrastructure/adapters/out/repository-layout.js";
 import {
   CUSTOM_RULES_DIR,
   ensureCustomRulesScaffold,
-} from "#src/infrastructure/workspace/scaffold.js";
+} from "#src/features/seed/infrastructure/adapters/out/workspace/scaffold.js";
 
 import { createConfig } from "../../support/create-config.js";
 

@@ -13,8 +13,8 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { readConfigurationFiles, patchConfigurationFiles } from "#src/infrastructure/configuration/configuration-files.js";
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { readConfigurationFiles, patchConfigurationFiles } from "#src/features/configuration/infrastructure/adapters/out/configuration-files.js";
+import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
 import { authorRepositoryConfiguration, repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

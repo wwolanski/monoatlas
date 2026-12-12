@@ -1,36 +1,85 @@
-export const analyzerLayerOwners = Object.freeze({
-  domain: Object.freeze(["architecture", "configuration", "rules", "diagnostics"]),
-  application: Object.freeze(["analysis", "inspection", "seed", "changes", "testing"]),
-  infrastructure: Object.freeze(["repository", "configuration", "eslint", "typescript", "knip", "generation", "workspace", "extensions", "testing", "testing-evidence"]),
-  composition: Object.freeze([]),
-  public: Object.freeze([]),
-});
-
-// Same-layer module dependencies are explicit; cross-layer direction is checked below.
-export const analyzerOwnerDependencies = {
+// Peer dependencies double as the inventory of declared layer owners.
+// Outbound adapters can have their own narrower dependency list within a feature.
+const analyzerOwnerDependencies = {
   domain: {
-    architecture: [],
-    configuration: ["architecture", "rules"],
-    rules: ["architecture", "configuration"],
-    diagnostics: [],
+    analysis: ["inspection"], architecture: [], changes: ["architecture"],
+    configuration: ["architecture", "rules"], diagnostics: [], inspection: ["architecture"],
+    rules: ["architecture", "configuration"], testing: ["architecture"],
   },
-  application: {
-    analysis: [],
-    inspection: [],
-    seed: [],
-    changes: [],
-    testing: [],
-  },
+  application: { analysis: [], changes: [], inspection: [], seed: [], testing: [] },
   infrastructure: {
-    repository: ["configuration"],
     configuration: ["repository"],
-    eslint: ["repository", "configuration", "extensions"],
-    typescript: ["repository"],
-    knip: ["repository"],
-    generation: [],
-    workspace: ["configuration", "generation", "repository"],
-    extensions: ["repository", "configuration"],
-    testing: [],
-    "testing-evidence": ["testing"],
+    "analysis/checks": ["repository"],
+    "analysis/eslint": ["analysis/extensions", "configuration", "repository"],
+    "analysis/extensions": ["configuration", "repository"],
+    "analysis/knip": ["repository"],
+    "analysis/operation-contracts": ["repository"],
+    "analysis/repository": [],
+    "analysis/typescript": ["repository"],
+    "changes/repository": ["configuration", "repository"],
+    "changes/workspace": ["changes/repository", "configuration", "repository", "seed/generation"],
+    inspection: ["configuration", "repository"],
+    repository: [],
+    "seed/generation": [],
+    "seed/workspace": ["configuration", "repository", "seed/generation"],
+    "testing/evidence": ["testing/runner"],
+    "testing/repository": ["repository"],
+    "testing/runner": [],
   },
 };
+
+const layers = {
+  domain: Object.keys(analyzerOwnerDependencies.domain),
+  application: Object.keys(analyzerOwnerDependencies.application),
+  infrastructure: Object.keys(analyzerOwnerDependencies.infrastructure).map((group) => group.split("/")[0]),
+  composition: ["analysis", "architecture", "changes", "inspection", "repository", "rules", "seed", "testing"],
+};
+const features = new Set(Object.values(layers).flat());
+
+/** One parser for source inventory, placement checks and dependency edges. */
+export function analyzerLocation(relative, isDirectory = false) {
+  const [root, feature, layer, ...tail] = relative.split("/");
+  if (root === "public" && (feature || isDirectory)) return { layer: "public", owner: "public" };
+  if (relative === "features" && isDirectory) return {};
+  if (root !== "features" || !features.has(feature) || (!layer && !isDirectory)) {
+    return { error: `Analyzer source path ${relative} has no declared feature owner. Place it under features/<declared-feature>/<layer> or public.` };
+  }
+  if (!layer) return { owner: feature };
+  if (!Object.hasOwn(layers, layer) || !layers[layer].includes(feature) || (!tail.length && !isDirectory)) {
+    return { error: `Analyzer path ${relative} has no declared feature and layer. Use a declared feature's domain, application, infrastructure or composition layer.` };
+  }
+  const location = { layer, owner: feature };
+  if (!tail.length) return location;
+  const [area, direction, group] = tail;
+  if (layer === "application" && area === "ports") {
+    if (!direction && isDirectory) return location;
+    if (!["in", "out"].includes(direction) || (!group && !isDirectory)) {
+      return { error: `Application ports in ${relative} need a ports/in or ports/out direction and a module path.` };
+    }
+    return { ...location, portDirection: direction };
+  }
+  if (layer !== "infrastructure") return location;
+  if (area === "adapters" && !direction && isDirectory) return location;
+  if (area !== "adapters" || !["in", "out"].includes(direction) || (!group && !isDirectory)) {
+    return { error: `Infrastructure path ${relative} must be under adapters/in or adapters/out with a module path.` };
+  }
+  if (direction === "in" || !group) return { ...location, adapterDirection: direction };
+  const groups = analyzerOwnerDependencies.infrastructure;
+  const direct = Object.hasOwn(groups, feature);
+  const adapterGroup = direct ? feature : `${feature}/${group}`;
+  if (!Object.hasOwn(groups, adapterGroup) || (!direct && !isDirectory && tail.length === 3)) {
+    return { error: `Infrastructure adapter group ${adapterGroup} is not declared for feature ${feature}.` };
+  }
+  return { ...location, adapterDirection: direction, adapterGroup };
+}
+
+export function allowsAnalyzerPeer(from, to) {
+  if (from.layer !== to.layer || !Object.hasOwn(analyzerOwnerDependencies, from.layer)) return true;
+  if (from.adapterDirection !== to.adapterDirection) return true; // Direction is checked by SELF-008.
+  const source = from.adapterGroup ?? from.owner;
+  const target = to.adapterGroup ?? to.owner;
+  if (source === target) return true;
+  if (from.adapterDirection === "in") return false;
+  const peers = analyzerOwnerDependencies[from.layer];
+  return Object.hasOwn(peers, source) && peers[source].includes(target);
+}

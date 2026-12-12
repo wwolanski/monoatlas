@@ -19,9 +19,9 @@ vi.mock("node:child_process", () => ({ spawnSync }));
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
-import { runWorkspaceClientAnalysis } from "../../../src/composition/workspace-client-analysis.js";
-import { runWorkspacePackageAnalysis } from "../../../src/composition/workspace-package-analysis.js";
-import { runWorkspaceTypecheck } from "../../../src/infrastructure/typescript/workspace-typecheck.js";
+import { runWorkspaceClientAnalysis } from "../../../src/features/analysis/composition/workspace-client-analysis.js";
+import { runWorkspacePackageAnalysis } from "../../../src/features/analysis/composition/workspace-package-analysis.js";
+import { runWorkspaceTypecheck } from "../../../src/features/analysis/infrastructure/adapters/out/typescript/workspace-typecheck.js";
 
 const roots = [];
 function makeRoot() {

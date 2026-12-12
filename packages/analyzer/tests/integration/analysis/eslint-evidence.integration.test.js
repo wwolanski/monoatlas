@@ -12,13 +12,13 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import evidenceFormatter from "#src/infrastructure/eslint/evidence-formatter.js";
+import evidenceFormatter from "#src/features/analysis/infrastructure/adapters/out/eslint/evidence-formatter.js";
 import {
   beginRuleObservation,
   drainRuleObservations,
   ESLINT_EVIDENCE_ENVIRONMENT_VARIABLE,
-} from "#src/infrastructure/eslint/execution-observation.js";
-import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
+} from "#src/features/analysis/infrastructure/adapters/out/eslint/execution-observation.js";
+import { runLint } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-runner.js";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 

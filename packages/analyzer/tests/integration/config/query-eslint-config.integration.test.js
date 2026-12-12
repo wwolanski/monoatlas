@@ -15,11 +15,11 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { lintDiagnostics } from "#src/infrastructure/eslint/lint-diagnostics.js";
+import { lintDiagnostics } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-diagnostics.js";
 import {
   createQueryEslintConfigs,
-} from "#src/infrastructure/eslint/query-eslint-config.js";
+} from "#src/features/analysis/infrastructure/adapters/out/eslint/query-eslint-config.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 const roots = [];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveArchitecturePath } from "#src/domain/architecture/node-inspection.js";
+import { resolveArchitecturePath } from "#src/features/architecture/domain/node-inspection.js";
 import { createReferenceArchitecture, createSeedDesign, createSeedProject } from "#src/public/architecture.js";
 
 const architecture = {

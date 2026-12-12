@@ -63,7 +63,7 @@ try {
   const consumerRequire = createRequire(path.join(consumer, "package.json"));
   const analyzerEntry = consumerRequire.resolve("@monoatlas/analyzer/extension");
   const analyzerRoot = path.resolve(path.dirname(analyzerEntry), "../..");
-  const extensionWorker = path.join(analyzerRoot, "src/infrastructure/extensions/run-extension-check.mjs");
+  const extensionWorker = path.join(analyzerRoot, "src/features/analysis/infrastructure/adapters/out/extensions/run-extension-check.mjs");
   const architectureApi = await import(pathToFileURL(consumerRequire.resolve("@monoatlas/analyzer/architecture")).href);
   const authoredSeedConfig = JSON.parse(fs.readFileSync(path.join(consumer, ".monoatlas/config.yaml"), "utf8"));
   assert.equal(authoredSeedConfig.applications.client.architecture.version, 2);

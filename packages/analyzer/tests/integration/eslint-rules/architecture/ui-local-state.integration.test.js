@@ -14,9 +14,9 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import { localStateRules } from "#src/infrastructure/eslint/rules/architecture/ui-local-state.js";
-import { uiModelPurityRules as modelPurityRules } from "#src/infrastructure/eslint/rules/architecture/ui-model-purity.js";
+import { engineRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-engine.js";
+import { localStateRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-local-state.js";
+import { uiModelPurityRules as modelPurityRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/ui-model-purity.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-ui-local-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

@@ -14,14 +14,14 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { seedWorkspace } from "#src/composition/seed-workspace.js";
-import { authorRepositoryConfiguration } from "#src/domain/architecture/owner-architecture-config.js";
-import { repositoryConfigurationCatalog } from "#src/domain/architecture/repository-configuration.js";
-import { readRepositoryConfiguration } from "#src/domain/architecture/repository-model.js";
-import { createServerArchitecture } from "#src/domain/architecture/server-architecture.js";
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
-import { ensureCustomRulesScaffold } from "#src/infrastructure/workspace/scaffold.js";
-import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
+import { authorRepositoryConfiguration } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { repositoryConfigurationCatalog } from "#src/features/architecture/domain/repository-configuration.js";
+import { readRepositoryConfiguration } from "#src/features/architecture/domain/repository-model.js";
+import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
+import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
+import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
+import { ensureCustomRulesScaffold } from "#src/features/seed/infrastructure/adapters/out/workspace/scaffold.js";
+import { syncWorkspace } from "#src/features/seed/infrastructure/adapters/out/workspace/sync-workspace.js";
 
 const roots = [];
 afterEach(() => {

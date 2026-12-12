@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import {
   getRuleControl,
   normalizeRuleControls,
-} from "#src/domain/rules/rule-controls.js";
+} from "#src/features/rules/domain/rule-controls.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 

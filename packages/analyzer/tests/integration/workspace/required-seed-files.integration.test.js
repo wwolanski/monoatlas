@@ -12,19 +12,19 @@ import path from "node:path";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { loadConfig } from "#src/infrastructure/configuration/load-config.js";
+import { loadConfig } from "#src/features/configuration/infrastructure/adapters/out/load-config.js";
 
 const roots = [];
 
 afterEach(() => {
-  vi.doUnmock("#src/domain/architecture/reference.js");
+  vi.doUnmock("#src/features/architecture/domain/reference.js");
   vi.resetModules();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 it("generates exact required files only within selected parents and the checker enforces the same contract", async () => {
   vi.resetModules();
-  vi.doMock("#src/domain/architecture/reference.js", async (importOriginal) => {
+  vi.doMock("#src/features/architecture/domain/reference.js", async (importOriginal) => {
     const original = await importOriginal();
     return { ...original, createReferenceArchitecture(options) {
       const reference = original.createReferenceArchitecture(options);
@@ -39,8 +39,8 @@ it("generates exact required files only within selected parents and the checker 
       return { ...reference, nodes: [...reference.nodes, requiredFile(app), requiredFile(domain)] };
     } };
   });
-  const { seedWorkspace } = await import("#src/composition/seed-workspace.js");
-  const { checkReferenceStructure } = await import("#src/infrastructure/repository/checks/reference-structure.js");
+  const { seedWorkspace } = await import("#src/features/seed/composition/seed-workspace.js");
+  const { checkReferenceStructure } = await import("#src/features/analysis/infrastructure/adapters/out/checks/reference-structure.js");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-required-seed-"));
   roots.push(root);
   const applications = { client: { kind: "react-client", root: "client" } };

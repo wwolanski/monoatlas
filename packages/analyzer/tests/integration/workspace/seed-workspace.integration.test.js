@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { seedWorkspace } from "#src/composition/seed-workspace.js";
-import { syncWorkspace } from "#src/infrastructure/workspace/sync-workspace.js";
+import { seedWorkspace } from "#src/features/seed/composition/seed-workspace.js";
+import { syncWorkspace } from "#src/features/seed/infrastructure/adapters/out/workspace/sync-workspace.js";
 import { readRepositoryConfiguration } from "@monoatlas/analyzer/architecture";
 import { loadConfig } from "@monoatlas/analyzer/config";
 import { planRepositoryChange } from "@monoatlas/analyzer/workspace";

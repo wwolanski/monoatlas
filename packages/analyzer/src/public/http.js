@@ -1,1 +1,1 @@
-export { inspectFastifyRoutes } from "#src/composition/fastify-routes.js";
+export { inspectFastifyRoutes } from "#src/features/changes/composition/fastify-routes.js";

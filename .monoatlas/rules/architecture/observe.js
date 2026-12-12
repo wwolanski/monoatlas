@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire, isBuiltin } from "node:module";
 import ts from "typescript";
-import { analyzerLayerOwners, analyzerOwnerDependencies } from "./analyzer-layers.js";
+import { allowsAnalyzerPeer, analyzerLocation } from "./analyzer-layers.js";
 
 export const browserApps = ["web", "explorer"];
 export const sourceRoots = ["packages/analyzer/src", "packages/cli/src", "packages/cli/bin", ...browserApps.map((name) => `apps/${name}/src`)];
@@ -27,35 +27,6 @@ function sourceFiles(directory) {
   return fs.readdirSync(directory, { recursive: true })
     .filter((file) => codePattern.test(file))
     .map((file) => path.join(directory, file));
-}
-
-function sourceDirectories(directory) {
-  if (!fs.existsSync(directory)) return [];
-  const directories = [];
-  const visit = (current) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const child = path.join(current, entry.name);
-      directories.push(child);
-      visit(child);
-    }
-  };
-  visit(directory);
-  return directories;
-}
-
-function regularFiles(directory) {
-  if (!fs.existsSync(directory)) return [];
-  const files = [];
-  const visit = (current) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const child = path.join(current, entry.name);
-      if (entry.isDirectory()) visit(child);
-      else if (entry.isFile()) files.push(child);
-    }
-  };
-  visit(directory);
-  return files;
 }
 
 function parseSource(file) {
@@ -108,11 +79,8 @@ function analyzerSourcePath(file) {
 function layeredLocation(file) {
   const relative = analyzerSourcePath(file);
   if (!relative) return null;
-  const [layer, ownerName] = relative.split("/");
-  if (!Object.hasOwn(analyzerLayerOwners, layer)) return null;
-  if (layer === "composition") return { layer, owner: layer };
-  if (layer === "public") return { layer, owner: ownerName ?? layer };
-  return { layer, owner: ownerName ?? null };
+  const location = analyzerLocation(relative);
+  return location.error ? null : location;
 }
 
 function packageName(specifier) {
@@ -190,43 +158,20 @@ function packageExportAllows(manifest, specifier) {
 function validateLayeredLayout(root, manifests, report) {
   const analyzerSrc = path.join(root, "packages/analyzer/src");
   const declaredPublicTargets = publicExportTargets(manifests.analyzer, report);
-  const declaredPublicDirectories = new Set([...declaredPublicTargets].map((target) => path.posix.dirname(target.slice("public/".length))).filter((directory) => directory !== "."));
-  for (const directory of sourceDirectories(analyzerSrc)) {
-    const relative = path.relative(analyzerSrc, directory).split(path.sep).join("/");
-    const [layer, ownerName] = relative.split("/");
-    if (!Object.hasOwn(analyzerLayerOwners, layer)) {
-      report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Analyzer source directory ${layer} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
-      continue;
-    }
-    if (layer === "composition") {
-      if (ownerName) report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Composition has no undeclared sub-owners. Declare the owner in the layered architecture inventory before adding this directory.`);
-      continue;
-    }
-    if (layer === "public") {
-      const ownerPath = relative.split("/").slice(1).join("/");
-      if (ownerPath && !declaredPublicDirectories.has(ownerPath)) report("exported-public-placement", `packages/analyzer/src/${relative}/`, `Public owner ${ownerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
-      continue;
-    }
-    if (ownerName && !analyzerLayerOwners[layer].includes(ownerName)) {
-      report("analyzer-owner-placement", `packages/analyzer/src/${relative}/`, `Analyzer ${layer} owner ${ownerName ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
-    }
-  }
-
-  for (const absoluteFile of regularFiles(analyzerSrc)) {
-    const file = path.relative(root, absoluteFile).split(path.sep).join("/");
-    const sourcePath = analyzerSourcePath(file);
-    if (sourcePath && !sourcePath.includes("/")) {
-      report("analyzer-owner-placement", file, `Analyzer source file ${sourcePath} has no declared layer and owner. Place it under a declared layer and owner before adding code.`);
-    }
-    const location = layeredLocation(file);
-    if (!location) continue;
-    if (location.layer === "public") {
-      const relativeOwnerPath = analyzerSourcePath(file).split("/").slice(1, -1).join("/");
-      if (relativeOwnerPath && !declaredPublicDirectories.has(relativeOwnerPath)) report("exported-public-placement", file, `Public owner ${relativeOwnerPath} is not declared by a package export. Add the public entrypoint to package.json exports.`);
-      const publicTarget = analyzerSourcePath(file);
-      if (!declaredPublicTargets.has(publicTarget)) report("exported-public-placement", file, `Public module ${publicTarget} is not a declared package export target. Add it to package.json exports.`);
-    } else if (location.layer !== "composition" && (!location.owner || !analyzerLayerOwners[location.layer].includes(location.owner))) {
-      report("analyzer-owner-placement", file, `Analyzer ${location.layer} owner ${location.owner ?? "(missing)"} is not declared. Add it to the layered architecture inventory before adding code.`);
+  if (!fs.existsSync(analyzerSrc)) return;
+  for (const entry of fs.readdirSync(analyzerSrc, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() && !entry.isDirectory()) continue;
+    const relative = path.relative(analyzerSrc, path.join(entry.parentPath, entry.name)).split(path.sep).join("/");
+    const file = `packages/analyzer/src/${relative}${entry.isDirectory() ? "/" : ""}`;
+    const location = analyzerLocation(relative, entry.isDirectory());
+    if (location.error) {
+      report("analyzer-owner-placement", file, location.error);
+    } else if (location.layer === "public" && entry.isDirectory() && relative !== "public") {
+      if (![...declaredPublicTargets].some((target) => target.startsWith(`${relative}/`))) {
+        report("exported-public-placement", file, `Public directory ${relative.slice("public/".length)} is not declared by a package export. Add the public entrypoint to package.json exports.`);
+      }
+    } else if (location.layer === "public" && entry.isFile() && !declaredPublicTargets.has(relative)) {
+      report("exported-public-placement", file, `Public module ${relative} is not a declared package export target. Add it to package.json exports.`);
     }
   }
 }
@@ -350,7 +295,9 @@ export function collectArchitectureFindings(root) {
           const boundary = fromLayered.layer === "domain" ? "Domain" : "Application";
           report("inner-runtime-dependencies", file, `${boundary} modules cannot depend on Node runtime modules or concrete tool executors such as ${dependency}. Keep execution in infrastructure and pass a small operation inward.`);
         }
-        if (fromLayered?.layer === "infrastructure" && fromLayered.owner === "repository" && isLintExecutor(dependency)) {
+        if (fromLayered?.layer === "infrastructure" && fromLayered.adapterGroup &&
+            (fromLayered.adapterGroup === "repository" || fromLayered.adapterGroup === "inspection" ||
+             /(?:\/repository|\/checks|\/operation-contracts)$/.test(fromLayered.adapterGroup)) && isLintExecutor(dependency)) {
           report("repository-lint-dependencies", file, `Repository observation modules cannot depend directly on lint executors such as ${dependency}. Keep tool execution in its adapter and pass observed facts inward.`);
         }
         if (dependency.startsWith("@monoatlas/")) {
@@ -384,6 +331,11 @@ export function collectArchitectureFindings(root) {
           if (from && to?.feature === from.feature && webLayers[from.layer] && !webLayers[from.layer].includes(to.layer)) report("web-layer-directions", file, `Layer ${from.layer} cannot depend on ${to.layer}. Put composition in app and pass dependencies inward.`);
         }
         if (fromLayered && toLayered) {
+          if (fromLayered.adapterDirection && toLayered.adapterDirection && fromLayered.adapterDirection !== toLayered.adapterDirection) {
+            report("analyzer-layer-directions", file, "Infrastructure adapters cannot depend across inbound and outbound directions. Keep adapter execution separate and wire it in composition.");
+          } else if (fromLayered.layer === "application" && fromLayered.portDirection === "out" && toLayered.portDirection === "in") {
+            report("analyzer-layer-directions", file, "Outbound application ports cannot depend on inbound ports. Keep port contracts separate and wire them in composition.");
+          }
           if (fromLayered.layer === "public" && toLayered.layer === "public") {
             report("facade-to-facade", file, "Public facades cannot depend on other public facades. Re-export the underlying layer module directly.");
           } else if (fromLayered.layer !== "public" && toLayered.layer === "public") {
@@ -391,10 +343,10 @@ export function collectArchitectureFindings(root) {
           } else if (!allowedLayers[fromLayered.layer]?.includes(toLayered.layer)) {
             report("analyzer-layer-directions", file, `Analyzer ${fromLayered.layer} may import only ${allowedLayers[fromLayered.layer].join(" and ")}. Move adapter wiring to composition and inject the required operation into application.`);
           }
-          if (fromLayered.layer === toLayered.layer && fromLayered.owner !== toLayered.owner &&
-              analyzerOwnerDependencies[fromLayered.layer] &&
-              !analyzerOwnerDependencies[fromLayered.layer][fromLayered.owner]?.includes(toLayered.owner)) {
-            report("analyzer-owner-dependencies", file, `Analyzer ${fromLayered.layer} owner ${fromLayered.owner} cannot depend on ${fromLayered.layer} owner ${toLayered.owner}. Keep module responsibilities within the declared owner dependency matrix.`);
+          if (!allowsAnalyzerPeer(fromLayered, toLayered)) {
+            const fromOwner = fromLayered.adapterGroup ?? fromLayered.owner;
+            const toOwner = toLayered.adapterGroup ?? toLayered.owner;
+            report("analyzer-owner-dependencies", file, `Analyzer ${fromLayered.layer} owner ${fromOwner} cannot depend on ${fromLayered.layer} owner ${toOwner}. Keep module responsibilities within the declared owner dependency matrix.`);
           }
         }
       }

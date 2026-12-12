@@ -12,7 +12,7 @@ import { RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import rule from "#src/infrastructure/eslint/rules/architecture/no-public-api-export-alias.js";
+import rule from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-public-api-export-alias.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

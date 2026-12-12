@@ -14,12 +14,12 @@ import { Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterAll, describe, expect, it } from "vitest";
 
-import library from "#src/infrastructure/eslint/rules/architecture/library-boundaries.js";
-import { accessRules } from "#src/infrastructure/eslint/rules/architecture/state-access.js";
-import { engineRules } from "#src/infrastructure/eslint/rules/architecture/state-engine.js";
-import * as selectors from "#src/infrastructure/eslint/rules/architecture/state-selectors.js";
-import selected from "#src/infrastructure/eslint/rules/architecture/zustand-selected.js";
-import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
+import library from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/library-boundaries.js";
+import { accessRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-access.js";
+import { engineRules } from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-engine.js";
+import * as selectors from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/state-selectors.js";
+import selected from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/zustand-selected.js";
+import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/adapters/out/library-integration-observation.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-global-state-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

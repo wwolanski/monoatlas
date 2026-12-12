@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { describeAnalysisToolchain } from "../../../src/composition/analysis-toolchain.js";
-import { computeAnalyzerSourceFingerprint } from "../../../src/infrastructure/repository/analyzer-runtime.js";
+import { describeAnalysisToolchain } from "../../../src/features/analysis/composition/analysis-toolchain.js";
+import { computeAnalyzerSourceFingerprint } from "../../../src/features/repository/infrastructure/adapters/out/analyzer-runtime.js";
 
 const platformPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
 const executableName = process.platform === "win32" ? "tsc.exe" : "tsc";
@@ -67,7 +67,7 @@ describe("analysis toolchain identity", () => {
     ]) {
       const provider = result.providers.find((entry) => entry.name === name);
       expect(provider).toMatchObject({ workspaceId: "$analyzer", status: "available", compatible: true });
-      expect(provider.resolvedFrom.split(path.sep).join("/")).toMatch(`/infrastructure/${adapter}`);
+      expect(provider.resolvedFrom.split(path.sep).join("/")).toMatch(`/features/analysis/infrastructure/adapters/out/${adapter}`);
       expect(provider.runtimeDependencies.packages).toContainEqual(expect.objectContaining({ name: dependency }));
     }
     expect(result.errors).toEqual([]);

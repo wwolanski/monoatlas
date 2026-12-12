@@ -13,9 +13,9 @@ import path from "node:path";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { oxlintConsistentTypeImportsRoute, oxlintConsistentTypeImportsRule } from "#src/infrastructure/eslint/oxlint-consistent-type-imports.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
-import { createOxlintProjectLookup } from "#src/infrastructure/eslint/oxlint-tsconfig.js";
+import { oxlintConsistentTypeImportsRoute, oxlintConsistentTypeImportsRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-consistent-type-imports.js";
+import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
+import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-tsconfig.js";
 
 const roots = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

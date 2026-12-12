@@ -13,9 +13,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipReport, runKnip, resolveKnipRuntime } from "#src/infrastructure/knip/knip.js";
-import { runWorkspaceKnip } from "#src/infrastructure/knip/workspace-knip.js";
-import { collectFastifyKnipEntries } from "#src/infrastructure/repository/fastify-knip-facts.js";
+import { KNIP_NO_TSCONFIG, KNIP_UNMAPPED_ISSUE_TYPES, normalizeKnipReport, runKnip, resolveKnipRuntime } from "#src/features/analysis/infrastructure/adapters/out/knip/knip.js";
+import { runWorkspaceKnip } from "#src/features/analysis/infrastructure/adapters/out/knip/workspace-knip.js";
+import { collectFastifyKnipEntries } from "#src/features/repository/infrastructure/adapters/out/fastify-knip-facts.js";
 
 const roots = [];
 

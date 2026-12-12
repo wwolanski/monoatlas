@@ -13,7 +13,7 @@ import path from "node:path";
 import { ESLint } from "eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import libraryIntegrationCatalog from "#src/domain/architecture/library-integration-catalog.json" with { type: "json" };
+import libraryIntegrationCatalog from "#src/features/architecture/domain/library-integration-catalog.json" with { type: "json" };
 import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

@@ -13,7 +13,7 @@ import path from "node:path";
 
 import { afterEach, expect, it } from "vitest";
 
-import { proposeWorkspaceAdoption } from "#src/composition/workspace-adoption.js";
+import { proposeWorkspaceAdoption } from "#src/features/changes/composition/workspace-adoption.js";
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => fs.rmSync(root, { recursive: true, force: true })));

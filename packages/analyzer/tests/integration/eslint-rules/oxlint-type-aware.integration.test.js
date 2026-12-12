@@ -14,13 +14,13 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { noFloatingPromises } from "#src/domain/rules/registry/typescript/no-floating-promises.js";
-import { misusedPromiseMessages } from "#src/domain/rules/registry/typescript/no-misused-promises.js";
-import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
-import { createOxlintProjectLookup } from "#src/infrastructure/eslint/oxlint-tsconfig.js";
-import { oxlintTypeAwareRoute, oxlintTypeAwareRule } from "#src/infrastructure/eslint/oxlint-type-aware.js";
-import { adaptTypeScriptRuleConfig } from "#src/infrastructure/eslint/typescript-rule-adapter.js";
+import { applyRuleControls } from "#src/features/analysis/infrastructure/adapters/out/eslint/eslint-rule-controls.js";
+import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
+import { createOxlintProjectLookup } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-tsconfig.js";
+import { oxlintTypeAwareRoute, oxlintTypeAwareRule } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-type-aware.js";
+import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/adapters/out/eslint/typescript-rule-adapter.js";
+import { noFloatingPromises } from "#src/features/rules/domain/registry/typescript/no-floating-promises.js";
+import { misusedPromiseMessages } from "#src/features/rules/domain/registry/typescript/no-misused-promises.js";
 
 const roots = [];
 afterEach(() => {

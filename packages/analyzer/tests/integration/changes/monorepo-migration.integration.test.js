@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
-import { makeSteps } from "#src/infrastructure/workspace/change-execution.js";
+import { makeSteps } from "#src/features/changes/infrastructure/adapters/out/workspace/change-execution.js";
 import { applyRepositoryChangePlan } from "@monoatlas/analyzer";
 import { authorRepositoryConfiguration, createServerHttp, createServerSchedule, createServerWorkers } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, recoverRepositoryChangePlan, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";

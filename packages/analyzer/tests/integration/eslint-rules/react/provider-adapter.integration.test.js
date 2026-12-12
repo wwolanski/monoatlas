@@ -9,8 +9,8 @@
 import { Linter } from "eslint";
 import { describe, expect, it } from "vitest";
 
-import { reactMessages } from "#src/domain/rules/registry/react/index.js";
-import { createReactProviderAdapter, reactProviderMappings } from "#src/infrastructure/eslint/react-provider-adapter.js";
+import { createReactProviderAdapter, reactProviderMappings } from "#src/features/analysis/infrastructure/adapters/out/eslint/react-provider-adapter.js";
+import { reactMessages } from "#src/features/rules/domain/registry/react/index.js";
 
 function lint(code, {
   ruleControls = {},

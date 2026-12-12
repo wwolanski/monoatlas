@@ -12,12 +12,12 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
-import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
-import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
-import { excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
-import { runWorkspaceClientLint } from "#src/infrastructure/eslint/workspace-client-lint.js";
-import { runWorkspaceEslint } from "#src/infrastructure/eslint/workspace-lint.js";
+import { runWorkspaceTools } from "#src/features/analysis/composition/workspace-tools.js";
+import { runLint } from "#src/features/analysis/infrastructure/adapters/out/eslint/lint-runner.js";
+import { lintOwnerFiles } from "#src/features/analysis/infrastructure/adapters/out/eslint/oxlint-runner.js";
+import { excludeSuppressedEslintEvidence } from "#src/features/analysis/infrastructure/adapters/out/eslint/result-integrity.js";
+import { runWorkspaceClientLint } from "#src/features/analysis/infrastructure/adapters/out/eslint/workspace-client-lint.js";
+import { runWorkspaceEslint } from "#src/features/analysis/infrastructure/adapters/out/eslint/workspace-lint.js";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

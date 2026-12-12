@@ -13,8 +13,8 @@ import { Linter, RuleTester } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
 
-import rule from "#src/infrastructure/eslint/rules/architecture/no-pass-through-public-api.js";
-import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
+import rule from "#src/features/analysis/infrastructure/adapters/out/eslint/rules/architecture/no-pass-through-public-api.js";
+import { createResolverContext } from "#src/features/repository/infrastructure/adapters/out/resolver-context.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 RuleTester.describe = describe;

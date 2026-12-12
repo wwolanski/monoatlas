@@ -16,7 +16,7 @@ import { parse, stringify } from "yaml";
 import { libraryIntegrationCatalog, materializeArchitecture, materializeRepositoryConfig } from "@monoatlas/analyzer/architecture";
 import { planRepositoryChange, validateRepositoryChangePlan } from "@monoatlas/analyzer/workspace";
 
-import { generatedBrowserPackageContracts } from "../../../src/domain/architecture/generated-external-packages.js";
+import { generatedBrowserPackageContracts } from "../../../src/features/architecture/domain/generated-external-packages.js";
 
 const roots = [];
 

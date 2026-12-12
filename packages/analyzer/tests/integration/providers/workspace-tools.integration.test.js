@@ -13,10 +13,10 @@ import path from "node:path";
 
 import { afterEach, describe, it } from "vitest";
 
-import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
-import { defineMessage } from "#src/domain/rules/registry/define-message.js";
-import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { discoverWorkspaceProjects } from "#src/infrastructure/typescript/workspace-projects.js";
+import { runWorkspaceTools } from "#src/features/analysis/composition/workspace-tools.js";
+import { discoverWorkspaceProjects } from "#src/features/analysis/infrastructure/adapters/out/typescript/workspace-projects.js";
+import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
+import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 
 import { linkConsumerTypeScript } from "../../../../../scripts/acceptance/fixtures/typescript.mjs";
 

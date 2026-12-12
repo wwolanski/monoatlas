@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/infrastructure/eslint/zustand-eslint-config.js";
+import { createZustandEslintConfigs, granularSelectorsPlugin } from "#src/features/analysis/infrastructure/adapters/out/eslint/zustand-eslint-config.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 
 import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";

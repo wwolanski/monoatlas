@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ effectFacts: null, evaluation: null, portGraph: null }));
 
-vi.mock("#src/domain/architecture/server-boundary-contract.js", () => ({
+vi.mock("#src/features/architecture/domain/server-boundary-contract.js", () => ({
   serverRuleIds: ["BOUNDARY-001"],
   serverRuleApplications: vi.fn(() => [{ ruleId: "BOUNDARY-001", paths: ["api/src/modules/orders/domain"],
     activation: "domain", repositoryOwner: { kind: "business-unit", applicationId: "api", unitId: "orders", workspaceId: "api" },
@@ -33,20 +33,20 @@ vi.mock("#src/domain/architecture/server-boundary-contract.js", () => ({
     repositoryScope: { kind: "business-unit", applicationId: "api", unitId: "orders" } }]),
   evaluateServerArchitecture: vi.fn(() => state.evaluation),
 }));
-vi.mock("#src/domain/architecture/server-architecture.js", async (importOriginal) => ({
+vi.mock("#src/features/architecture/domain/server-architecture.js", async (importOriginal) => ({
   ...await importOriginal(),
   serverPortBoundaryContexts: vi.fn(() => [
     { applicationId: "api", unitId: "orders", workspaceId: "api", boundaries: [] },
   ]),
 }));
-vi.mock("#src/infrastructure/eslint/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
-vi.mock("#src/infrastructure/repository/port-adapter-facts.js", async (importOriginal) => ({
+vi.mock("#src/features/analysis/infrastructure/adapters/out/eslint/server-effect-facts.js", () => ({ collectServerEffectFacts: vi.fn(() => state.effectFacts) }));
+vi.mock("#src/features/repository/infrastructure/adapters/out/port-adapter-facts.js", async (importOriginal) => ({
   ...await importOriginal(), collectServerPortAdapterFacts: vi.fn(() => state.portGraph),
 }));
 
-import { runWorkspaceServerAnalysis } from "../../../src/composition/workspace-server-analysis.js";
-import { evaluateServerArchitecture } from "../../../src/domain/architecture/server-boundary-contract.js";
-import { collectServerEffectFacts } from "../../../src/infrastructure/eslint/server-effect-facts.js";
+import { runWorkspaceServerAnalysis } from "../../../src/features/analysis/composition/workspace-server-analysis.js";
+import { collectServerEffectFacts } from "../../../src/features/analysis/infrastructure/adapters/out/eslint/server-effect-facts.js";
+import { evaluateServerArchitecture } from "../../../src/features/architecture/domain/server-boundary-contract.js";
 
 function input({ root = "/repo", rules = {}, command = "repo", eslintArgs = [], files, ignores = [], edges = [], unknown = [] } = {}) {
   const application = { id: "api", workspaceId: "api", root: "api", profile: { id: "node-server" },
