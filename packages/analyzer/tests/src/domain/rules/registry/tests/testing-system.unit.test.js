@@ -7,7 +7,7 @@ import { testingSystemMessages } from "#src/domain/rules/registry/tests/testing-
 const system = {
   apiVersion: "monoatlas.testing-system/v1",
   convention: "owner-mirror/v1",
-  owners: [{ owner: "application:client", root: "apps/client", sourceRoots: ["apps/client/src"],
+  owners: [{ owner: "application:client", root: "apps/client", sourceRoots: ["apps/client/src"], management: "managed",
     testRoot: "apps/client/tests", ownerKind: "application", units: ["orders"] }],
   suites: [], gates: [], requirements: [], quarantine: [], deviations: [],
 };
@@ -38,6 +38,25 @@ describe("testing system registry requirements", () => {
     expect(() => assertRuleContext(schema, { owner: "application:client" })).toThrow();
     expect(() => assertRuleContext(schema, { owner: "application:client", sourceRoots: ["apps/client/src"],
       testRoot: "apps/client/tests", suiteIds: ["orders"], requirementIds: [] })).not.toThrow();
+
+    const sourceRootSchema = testingSystemMessages.testingSourceRootExists.parametersSchema;
+    expect(() => assertRuleContext(sourceRootSchema, {})).not.toThrow();
+    expect(() => assertRuleContext(sourceRootSchema, { owner: "application:client", path: "apps/client/src" })).toThrow();
+    expect(() => assertRuleContext(sourceRootSchema, { owner: "application:client", path: "apps/client/src",
+      expectedKind: "directory", variant: "linux", actualKind: "missing" })).not.toThrow();
+    expect(testingSystemMessages.testingSourceRootExists).toMatchObject({
+      code: "TEST-037", capability: "tests.structure", certainty: "deterministic", defaultSeverity: "error",
+      executors: [{ provider: "monoatlas", integration: "native", rule: "testing-system",
+        file: "src/infrastructure/repository/checks/testing-system.js" }],
+    });
+  });
+
+  it("evaluates declared source roots independently from file test findings", () => {
+    const report = evaluateTestingFacts(system, { sourceRoots: [{ owner: "application:client", path: "apps/client/src",
+      variant: "linux", expectedKind: "directory", actualKind: "missing", status: "absent", generated: false }] });
+    expect(report.findings.find(({ ruleId }) => ruleId === "TEST-037")).toMatchObject({
+      ruleId: "TEST-037", status: "violation", file: "apps/client/src", expected: "directory in variant linux", observed: "missing",
+    });
   });
   it("requires an observed existing production responsibility for a scoped target", () => {
     const file = testFile({}, [{ owner: "application:client", responsibility: "src/orders", resolution: "present" }]);

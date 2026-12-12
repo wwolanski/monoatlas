@@ -58,7 +58,7 @@ export { compareAnalysisReports } from "#src/domain/architecture/analysis-compar
 export { getRepositoryDesignGraphs } from "#src/composition/repository-review.js";
 export { getRepositoryDesignCoverage, getRepositoryModelReference, inspectRepositoryModelPath, inspectRepositoryModelReference, previewRepositoryHttpRuntimeOptions } from "#src/composition/repository-model.js";
 export { renderPackageBlueprint } from "#src/domain/architecture/package-blueprints.js";
-export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
+export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export { generatedTestSuite as createGeneratedTestingSuite } from "#src/infrastructure/generation/testing-system-seed.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";

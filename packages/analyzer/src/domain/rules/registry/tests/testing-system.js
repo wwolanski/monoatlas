@@ -17,6 +17,25 @@ export const testingContextSchema = {
   ],
 };
 
+const testingSourceRootContextSchema = {
+  type: "object",
+  properties: {
+    owner: { type: "string", minLength: 1 },
+    path: { type: "string", minLength: 1 },
+    expectedKind: { enum: ["file", "directory", "file-or-directory"] },
+    variant: { type: "string", minLength: 1 },
+    actualKind: { enum: ["file", "directory", "missing", "other", "unknown", "blocked-by-file"] },
+  },
+  anyOf: [
+    { type: "object", properties: {}, additionalProperties: false },
+    { type: "object", properties: {
+      owner: { type: "string", minLength: 1 }, path: { type: "string", minLength: 1 },
+      expectedKind: { enum: ["file", "directory", "file-or-directory"] }, variant: { type: "string", minLength: 1 },
+      actualKind: { enum: ["file", "directory", "missing", "other", "unknown", "blocked-by-file"] },
+    }, required: ["owner", "path", "expectedKind", "variant", "actualKind"], additionalProperties: false },
+  ],
+};
+
 // Each entry is one independently controlled obligation. Runtime evidence never
 // changes file ownership, rule activation, or the meaning of a static requirement.
 const requirements = [
@@ -47,23 +66,31 @@ const requirements = [
   ["TEST-032", "coverageDenominatorComplete", "source-code", "Coverage must account for the declared production inventory.", "Omitting unimported production code distorts the coverage denominator.", "Include the reported production files in instrumentation or declare a justified technical exclusion."],
   ["TEST-033", "coverageThresholdMet", "source-code", "Every enforced coverage metric must meet its declared threshold.", "Each owner controls its required coverage independently for each metric.", "Add behavior tests for the reported uncovered scope until the declared metric threshold is met."],
   ["TEST-034", "behaviorRequirementLinked", "source-code", "Every declared behavior requirement must have an active test link.", "A declared requirement without an active test lacks an executable verification path.", "Link an active scenario to the requirement and provide current required-variant evidence and review."],
+  ["TEST-037", "testingSourceRootExists", "file-presence", "Each active source root declared by a test owner must resolve to an entry of the expected kind.", "A stale source root leaves the test model without a reliable production subject for ownership and coverage.", "Correct {{path}} in the owner’s sourceRoots, restore the required source entry or remove the obsolete declaration for {{variant}}."],
 ];
+
+const usesRunnerEvidence = (code) => code !== "TEST-037" && Number(code.slice(-3)) >= 28;
 
 export const testingSystemMessages = Object.fromEntries(requirements.map(([code, name, subject, summary, reason, fix]) => [name,
   defineMessage({ code, family: "TEST", subject, summary, reason, fix,
-    parametersSchema: testingContextSchema,
-    capability: Number(code.slice(-3)) >= 28 ? "tests.evidence" : "tests.structure",
+    ...(code === "TEST-037" ? {
+      diagnosticSummary: "{{owner}} expects {{path}} to resolve to {{expectedKind}} in {{variant}}. Found {{actualKind}}.",
+    } : {}),
+    parametersSchema: code === "TEST-037" ? testingSourceRootContextSchema : testingContextSchema,
+    capability: usesRunnerEvidence(code) ? "tests.evidence" : "tests.structure",
     certainty: "deterministic", tags: ["tests", "testing-system"],
     configuration: {
       inputs: [
-        { path: "testingSystem", role: "test-contract", description: "Explicit owner scopes, language profiles, suites, requirements, and required evidence." },
+        { path: "testingSystem", role: "test-contract", description: code === "TEST-037"
+          ? "Managed owners can specify sourceRootKinds, generatedSourceRoots and sourceRootVariants for declared paths. Missing generated sources need build evidence."
+          : "Explicit owner scopes, language profiles, suites, requirements, and required evidence." },
         { path: "workspaces", role: "ownership-scope", description: "Declared repository boundaries; test declarations never create new owner identities." },
         { path: "test-inventory", role: "checker-facts", description: "Observed file roles, metadata, source responsibilities, actual discovery, and current run evidence where applicable." },
       ],
       architecture: { status: "unmapped", effects: [], reason: "Applications use the shared testing-system ownership, target, and evidence projection. The spatial client architecture catalog does not render testing-system contracts." },
     },
     executors: [{ provider: "monoatlas", integration: "native",
-      rule: Number(code.slice(-3)) >= 28 ? "test-evidence" : "testing-system",
-      file: Number(code.slice(-3)) >= 28 ? "src/composition/testing-system.js" : "src/infrastructure/repository/checks/testing-system.js" },
+      rule: usesRunnerEvidence(code) ? "test-evidence" : "testing-system",
+      file: usesRunnerEvidence(code) ? "src/composition/testing-system.js" : "src/infrastructure/repository/checks/testing-system.js" },
       ...(code === "TEST-008" ? [{ provider: "monoatlas", integration: "native", rule: "client-test-layout", file: "src/infrastructure/repository/checks/client-testing.js" }] : [])],
   })]));

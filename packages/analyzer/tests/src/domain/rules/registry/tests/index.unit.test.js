@@ -38,6 +38,7 @@ describe("testsMessages", () => {
       "testParticipantsConsistent",
       "testSkipsJustified",
       "testSubjectLocation",
+      "testingSourceRootExists",
       "testsOutsideSource",
     ]);
   });

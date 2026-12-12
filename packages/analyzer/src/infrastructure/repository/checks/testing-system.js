@@ -4,7 +4,7 @@ import path from "node:path";
 import { Minimatch } from "minimatch";
 
 import { evaluateTestingParticipants } from "#src/domain/architecture/testing-participants.js";
-import { evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
+import { evaluateTestingSourceRoots, evaluateTestingSystemFile, resolveTestingSystem } from "#src/domain/architecture/testing-system.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { collectRuleDefinitions } from "#src/domain/rules/registry/inspect-rule.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
@@ -14,7 +14,7 @@ import { inspectTestingParticipants } from "#src/infrastructure/repository/testi
 import { analyzeTestQuality } from "#src/infrastructure/repository/testing-quality.js";
 import { collectTestingInventory, testingSuiteRunner } from "#src/infrastructure/repository/testing-system-inventory.js";
 
-const STATIC_RULES = ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)];
+const STATIC_RULES = ["TEST-001", "TEST-005", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`), "TEST-037"];
 const QUALITY_RULES = ["VITEST-001", "VITEST-003", "VITEST-005", "VITEST-018", "VITEST-019", "TEST-035", "TEST-036"];
 const testingRuleDefinitions = new Map(collectRuleDefinitions(lintMessageRegistry).map(({ definition }) => [definition.code, definition]));
 const RESERVED = new Set(["integration", "e2e", "fixtures", "support"]);
@@ -28,6 +28,11 @@ const PATH_RULE_DESCRIPTIONS = {
     completed: "Compared declarations with the recognized test participant facts.",
     unknown: "Available facts do not establish the participant comparison for these tests.",
     "not-applicable": "No workspace participant comparison applies to these tests.",
+  },
+  "TEST-037": {
+    completed: "Checked declared production source roots against the owner workspace and active test variants.",
+    unknown: "A source-root path or generated source phase could not be established from the current inventory.",
+    "not-applicable": "This owner has no active declared source root.",
   },
 };
 const slash = (value) => value.split(path.sep).join("/");
@@ -317,21 +322,29 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
     return controlsByOwner.get(ownerId);
   };
 
-  const emitFinding = (finding, controls) => {
+  const emitFinding = (finding, controls, sourceRoot) => {
     const relative = slash(path.relative(root, path.resolve(root, finding.file ?? "")));
     const control = getRuleControl(controls, finding.ruleId);
     findings.push({ ...finding, enabled: control.enabled, excepted: isRuleExcepted(controls, finding.ruleId, relative), severity: control.severity ?? "error" });
+    if (sourceRoot && (!control.enabled || isRuleExcepted(controls, finding.ruleId, relative))) return;
     if (finding.status === "unknown") {
       unknown.push({ ruleIds: [finding.ruleId], path: finding.file ?? null,
         reason: finding.reason ?? `Required facts for ${finding.ruleId} are unavailable.`, observed: finding.observed });
       return;
     }
     if (finding.status !== "violation") return;
+    const rendered = sourceRoot && testingRuleDefinitions.get(finding.ruleId).message
+      .replace(/\{\{(\w+)\}\}/g, (_, key) => sourceRoot[key]);
     const result = diagnostic(finding.ruleId, finding.file, root, controls,
-      `${finding.expected ? `Expected ${typeof finding.expected === "string" ? finding.expected : JSON.stringify(finding.expected)}; ` : ""}observed ${typeof finding.observed === "string" ? finding.observed : JSON.stringify(finding.observed)}.${finding.reason ? ` ${finding.reason}` : ""}`,
-      { observed: finding.observed, expected: finding.expected, reason: finding.reason ?? null });
+      rendered ?? `${finding.expected ? `Expected ${typeof finding.expected === "string" ? finding.expected : JSON.stringify(finding.expected)}; ` : ""}observed ${typeof finding.observed === "string" ? finding.observed : JSON.stringify(finding.observed)}.${finding.reason ? ` ${finding.reason}` : ""}`,
+      { ...sourceRoot, observed: finding.observed, expected: finding.expected, reason: finding.reason ?? null });
     if (result) diagnostics.push(result);
   };
+
+  for (const [index, finding] of evaluateTestingSourceRoots(system, inventory.sourceRoots).entries()) {
+    const sourceRoot = inventory.sourceRoots[index];
+    emitFinding(finding, controlsForFile(sourceRoot.owner), sourceRoot);
+  }
 
   for (const file of allFiles) {
     if (PAYLOAD_ROLES.has(file.role)) continue;
@@ -437,7 +450,8 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
   findings.push(...importFindings.findings);
 
   const records = [];
-  const checksByRule = { "TEST-001": importFindings.checks, "TEST-025": participantEvaluation.checks };
+  const checksByRule = { "TEST-001": importFindings.checks, "TEST-025": participantEvaluation.checks,
+    "TEST-037": inventory.sourceRoots.map(({ owner, path: file, status }) => ({ file, owner, status: status === "unknown" ? "unknown" : "completed" })) };
   const inventoryKnown = !inventory.issues.length && inventory.capabilities.javascriptAst.status === "observed";
   for (const owner of system.owners) {
     const ownerFiles = allFiles.filter((file) => file.owner === owner.owner && (file.executable || file.candidate));
@@ -451,16 +465,17 @@ export function checkTestingSystem({ root, config, inventory: workspaceInventory
       const control = getRuleControl(ownerRules, ruleId);
       const scopedFiles = ruleId === "TEST-005"
         ? [...sourceTestPaths].filter((filename) => ownerForPath(system, filename)?.owner === owner.owner)
+        : ruleId === "TEST-037" ? inventory.sourceRoots.filter((fact) => fact.owner === owner.owner).map(({ path: filename }) => filename)
         : ownerFiles.map((file) => file.path);
       const count = diagnostics.filter((entry) => entry.ruleId === ruleId &&
         (scopedFiles.includes(entry.location?.file) || ownerFiles.some((file) => file.path === entry.evidence?.test))).length;
       const exceptionPaths = scopedFiles.filter((filename) => isRuleExcepted(ownerRules, ruleId, filename));
       const headerApplicable = ownerFiles.some((file) => file.level === "integration" || file.level === "e2e");
-      const applicable = ruleId === "TEST-005" ? scopedFiles.length > 0
+      const applicable = ruleId === "TEST-005" || ruleId === "TEST-037" ? scopedFiles.length > 0
         : /^TEST-01[3-9]$|^TEST-02[0-4]$/.test(ruleId) ? headerApplicable
         : scopedFiles.length > 0;
       const hasUnknown = unknown.some((item) => item.ruleIds?.includes(ruleId) &&
-        (!item.path || ownerFiles.some((file) => file.path === item.path) || inside(owner.testRoot, item.path)));
+        (!item.path || ownerFiles.some((file) => file.path === item.path) || scopedFiles.includes(item.path) || inside(owner.testRoot, item.path)));
       const coverage = !inventoryKnown || hasUnknown ? "unknown" : "observed";
       const status = !control.enabled ? "disabled"
         : !applicable ? "not-applicable"

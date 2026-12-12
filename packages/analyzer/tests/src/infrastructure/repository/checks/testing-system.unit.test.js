@@ -90,6 +90,71 @@ describe("checkTestingSystem", () => {
     expect(unresolved.unknown.filter(({ ruleIds }) => ruleIds.includes("TEST-001"))).toHaveLength(2);
   });
 
+  it("keeps ignored declared test-root candidates visible before suite selector assignment", () => {
+    const root = repository();
+    const unassigned = "apps/client/tests/src/protocol/capture-unit.test.mjs";
+    const fixture = "apps/client/tests/fixtures/capture.unit.test.mjs";
+    write(root, unassigned, `import test from "node:test";\n${Array.from({ length: 7 }, (_, index) => `test("capture ${index + 1}", () => {});`).join("\n")}\n`);
+    write(root, fixture, "export const captured = true;\n");
+    const input = config({ include: ["apps/client/tests/src/features/orders/**/*.unit.test.ts"] });
+    input.tooling.ignores = ["apps/client/tests/src/protocol/**", "apps/client/tests/fixtures/**"];
+
+    const result = checkTestingSystem({ root, config: input });
+    const observed = result.inventory.files.find(({ path: filename }) => filename === unassigned);
+
+    expect(observed).toMatchObject({ path: unassigned, inventorySource: "declared-test-root", role: "test",
+      executable: true, candidate: true, language: "javascript", runner: "node-test", recognition: "recognized-api",
+      ignoredByConfiguration: true, suiteSelectionReason: "no-declared-suite-selector-matches" });
+    expect(result.diagnostics.filter(({ location }) => location?.file === unassigned).map(({ ruleId }) => ruleId))
+      .toEqual(expect.arrayContaining(["TEST-009", "TEST-026"]));
+    expect(result.diagnostics.some(({ ruleId, location }) => ruleId === "TEST-026" && location?.file === fixture)).toBe(false);
+  });
+
+  it("checks source-root presence and expected kind at the resolved owner path for its active variant", () => {
+    const root = repository();
+    const input = config();
+    input.testingSystem.owners.find(({ owner }) => owner === "application:client").sourceRootKinds = { src: "directory" };
+    input.model.applications[0].rules = { "TEST-037": { severity: "warning" } };
+
+    const missing = checkTestingSystem({ root, config: input });
+    const violation = missing.diagnostics.find(({ ruleId }) => ruleId === "TEST-037");
+
+    expect(violation).toMatchObject({ severity: "warning", capability: "tests.structure", certainty: "deterministic",
+      location: { file: "apps/client/src" }, evidence: { observed: "missing", expected: "directory in variant linux" } });
+    expect(violation.message).toContain("application:client expects apps/client/src to resolve to directory in linux. Found missing.");
+    expect(violation.message).not.toContain("{{");
+    expect(missing.records.find(({ ruleId, owner }) => ruleId === "TEST-037" && owner === "application:client"))
+      .toMatchObject({ status: "completed", scope: { paths: ["apps/client/src"], coverage: "observed" } });
+
+    const exceptedConfig = structuredClone(input);
+    exceptedConfig.model.applications[0].rules["TEST-037"].exceptions = ["apps/client/src"];
+    const excepted = checkTestingSystem({ root, config: exceptedConfig });
+    expect(excepted.diagnostics.some(({ ruleId }) => ruleId === "TEST-037")).toBe(false);
+    expect(excepted.records.find(({ ruleId, owner }) => ruleId === "TEST-037" && owner === "application:client").scope.exceptions)
+      .toContain("apps/client/src");
+  });
+
+  it("accepts file source roots and leaves declared generated roots unknown before their build phase", () => {
+    const root = repository();
+    const input = config();
+    const owner = input.testingSystem.owners.find(({ owner: ownerId }) => ownerId === "application:client");
+    owner.sourceRoots = ["src/entry.js"];
+    write(root, "apps/client/src/entry.js", "export const entry = true;\n");
+    const present = checkTestingSystem({ root, config: input });
+    expect(present.diagnostics.some(({ ruleId }) => ruleId === "TEST-037")).toBe(false);
+    expect(present.records.find(({ ruleId, owner: ownerId }) => ruleId === "TEST-037" && ownerId === owner.owner))
+      .toMatchObject({ status: "completed", scope: { paths: ["apps/client/src/entry.js"] } });
+
+    const generatedOwner = structuredClone(owner);
+    generatedOwner.sourceRoots = ["generated-entry.js"];
+    generatedOwner.generatedSourceRoots = ["generated-entry.js"];
+    input.testingSystem.owners = input.testingSystem.owners.map((entry) => entry.owner === owner.owner ? generatedOwner : entry);
+    const generated = checkTestingSystem({ root, config: input });
+    expect(generated.diagnostics.some(({ ruleId }) => ruleId === "TEST-037")).toBe(false);
+    expect(generated.unknown.some(({ ruleIds, path: file, reason }) => ruleIds.includes("TEST-037") &&
+      file === "apps/client/generated-entry.js" && reason.includes("build prerequisite"))).toBe(true);
+  });
+
   it("limits unknown private-access coverage to tests reaching an unresolved helper import", () => {
     const root = repository();
     const testRoot = "apps/client/tests/src/features/orders/domain";

@@ -14,6 +14,12 @@ export interface TestingOwnerDeclaration {
   readonly owner: TestingOwnerReference;
   /** Owner-relative production roots mirrored beneath testRoot. */
   readonly sourceRoots: readonly string[];
+  /** Optional exact kind for roots whose file/directory meaning is ambiguous; keys are owner-relative sourceRoots paths. */
+  readonly sourceRootKinds?: Readonly<Record<string, "file" | "directory">>;
+  /** Owner-relative roots materialized by a declared build prerequisite are unknown until that build has run. */
+  readonly generatedSourceRoots?: readonly string[];
+  /** Optional owner-relative source root to active suite variant IDs; omitted roots apply to every owner variant. */
+  readonly sourceRootVariants?: Readonly<Record<string, readonly string[]>>;
   readonly testRoot: string;
   readonly management: "managed" | "unmanaged" | "no-executable";
   readonly reason: string | null;
@@ -152,6 +158,15 @@ export interface TestingFileFacts {
   readonly scenario?: { readonly facts: TestingHeaderFacts };
   readonly scenarioFacts?: TestingHeaderFacts;
 }
+export interface TestingSourceRootFact {
+  readonly owner: TestingOwnerReference;
+  readonly path: string;
+  readonly variant: string;
+  readonly expectedKind: "file" | "directory" | "file-or-directory";
+  readonly actualKind: "file" | "directory" | "missing" | "other" | "unknown" | "blocked-by-file";
+  readonly status: "present" | "absent" | "wrong-kind" | "unknown";
+  readonly generated: boolean;
+}
 export interface TestingFinding {
   readonly ruleId: string;
   readonly status: "violation" | "passed" | "unknown" | "not-applicable";
@@ -170,7 +185,16 @@ export interface TestingRuleApplicationProjection {
   readonly affects: readonly string[];
   readonly activation: { readonly status: "active" | "not-applicable"; readonly reason: string };
   readonly controls: { readonly status: "declared" | "unresolved"; readonly enabled: boolean | null; readonly severity: string | null; readonly exceptions: readonly string[] };
-  readonly parameters: { readonly owner: TestingOwnerReference; readonly sourceRoots: readonly string[]; readonly testRoot: string; readonly suiteIds: readonly string[]; readonly requirementIds: readonly string[] };
+  readonly parameters: {
+    readonly owner: TestingOwnerReference;
+    readonly sourceRoots: readonly string[];
+    readonly sourceRootKinds: Readonly<Record<string, "file" | "directory">>;
+    readonly generatedSourceRoots: readonly string[];
+    readonly sourceRootVariants: Readonly<Record<string, readonly string[]>>;
+    readonly testRoot: string;
+    readonly suiteIds: readonly string[];
+    readonly requirementIds: readonly string[];
+  };
   readonly execution: { readonly status: "not-run" };
 }
 export interface TestingSuiteInspection {
@@ -253,8 +277,10 @@ export function inspectTestFile(system: TestingSystemModel, input: {
 }): { readonly owner: TestingOwnerReference | null; readonly role: string; readonly level: TestingLevel | null;
   readonly targets: readonly TestingScenarioTarget[]; readonly expectedPath: string | null; readonly location: Readonly<Record<string, unknown>>; readonly suiteId: string | null };
 export function evaluateTestingSystemFile(system: TestingSystemModel, file: TestingFileFacts, options?: { readonly allFiles?: readonly TestingFileFacts[] }): TestingFinding[];
+export function evaluateTestingSourceRoots(system: TestingSystemModel, sourceRoots?: readonly TestingSourceRootFact[]): TestingFinding[];
 export function evaluateTestingFacts(system: TestingSystemModel, input?: {
   readonly files?: readonly TestingFileFacts[];
+  readonly sourceRoots?: readonly TestingSourceRootFact[];
   readonly controls?: Readonly<Record<string, { readonly enabled?: boolean; readonly severity?: string | null }>>;
 }): { readonly findings: readonly TestingFinding[]; readonly capabilities: Readonly<Record<string, string>> };
 export function getTestingSystemProjection(system: TestingSystemModel,

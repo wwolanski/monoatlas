@@ -11,6 +11,11 @@ const nullableText = { anyOf: [text, { type: "null" }] };
 const ownerSchema = object({ owner: ownerRef, sourceRoots: { type: "array", uniqueItems: true, items: relativePath },
   testRoot: relativePath, management: { enum: ["managed", "unmanaged", "no-executable"] },
   reason: nullableText });
+ownerSchema.properties.sourceRootKinds = { type: "object", propertyNames: relativePath,
+  additionalProperties: { enum: ["file", "directory"] } };
+ownerSchema.properties.generatedSourceRoots = { type: "array", uniqueItems: true, items: relativePath };
+ownerSchema.properties.sourceRootVariants = { type: "object", propertyNames: relativePath,
+  additionalProperties: { type: "array", minItems: 1, uniqueItems: true, items: text } };
 const commandSchema = object({ executable: text, args: { type: "array", items: text } });
 const environmentVariableSchema = object({ classification: { enum: ["public", "private", "secret"] }, required: { type: "boolean" } });
 const readinessSchema = object({ kind: { enum: ["command", "http", "tcp"] }, target: nullableText,
@@ -86,7 +91,7 @@ const VITEST_RULE_IDS = Object.freeze(["VITEST-001", "VITEST-002", "VITEST-003",
   "VITEST-008", "VITEST-009", "VITEST-010", "VITEST-011", "VITEST-012", "VITEST-013", "VITEST-016", "VITEST-018", "VITEST-019",
   "VITEST-020", "VITEST-021", "VITEST-022", "VITEST-023", "VITEST-024", "VITEST-025", "VITEST-026", "VITEST-027", "VITEST-028",
   "VITEST-029", "VITEST-030", "VITEST-031"]);
-const TEST_RULE_IDS = Object.freeze(Array.from({ length: 29 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`));
+const TEST_RULE_IDS = Object.freeze(Array.from({ length: 30 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`));
 const RUNNER_MATRIX = Object.freeze(Object.fromEntries([...VITEST_RULE_IDS, ...TEST_RULE_IDS].map((ruleId) => {
   let supported;
   if (SHARED_JS_QUALITY_RULES.includes(ruleId)) supported = ["vitest", "node-test", "playwright"];
@@ -117,7 +122,7 @@ export const testingSystemCatalog = Object.freeze({
     participantConsistency: "TEST-025", suiteAssigned: "TEST-026", suitesOverlap: "TEST-027",
     declaredDiscovered: "TEST-028", discoveredModeled: "TEST-029", activeCases: "TEST-030", skips: "TEST-031",
     coverageDenominator: "TEST-032", coverageThreshold: "TEST-033", requirementLinked: "TEST-034",
-    nodePlaywrightAsyncAssertions: "TEST-035", playwrightBrowserOperations: "TEST-036" }),
+    nodePlaywrightAsyncAssertions: "TEST-035", playwrightBrowserOperations: "TEST-036", sourceRootExists: "TEST-037" }),
 });
 
 export class TestingSystemError extends TypeError {
@@ -180,6 +185,16 @@ export function validateTestingSystemConfig(value, model) {
     for (const [rootIndex, root] of (entry.sourceRoots ?? []).entries()) {
       if (!normalizedPath(root)) issue(issues, `${field}.sourceRoots.${rootIndex}`, "invalid-path", "Source roots must be normalized owner-relative paths.");
       if (["integration", "e2e", "fixtures", "support"].includes(root)) issue(issues, `${field}.sourceRoots.${rootIndex}`, "reserved-root", `${root} is reserved beneath the test root; place production code beneath an explicit source root such as src/${root}.`);
+    }
+    const declaredSourceRoots = new Set(entry.sourceRoots ?? []);
+    for (const sourceRoot of Object.keys(entry.sourceRootKinds ?? {})) if (!declaredSourceRoots.has(sourceRoot)) {
+      issue(issues, `${field}.sourceRootKinds.${sourceRoot}`, "undeclared-source-root", `Declare ${sourceRoot} in sourceRoots before assigning its expected kind.`);
+    }
+    for (const [rootIndex, sourceRoot] of (entry.generatedSourceRoots ?? []).entries()) if (!declaredSourceRoots.has(sourceRoot)) {
+      issue(issues, `${field}.generatedSourceRoots.${rootIndex}`, "undeclared-source-root", `Declare ${sourceRoot} in sourceRoots before marking it generated.`);
+    }
+    for (const sourceRoot of Object.keys(entry.sourceRootVariants ?? {})) if (!declaredSourceRoots.has(sourceRoot)) {
+      issue(issues, `${field}.sourceRootVariants.${sourceRoot}`, "undeclared-source-root", `Declare ${sourceRoot} in sourceRoots before assigning variants.`);
     }
     if (!normalizedPath(entry.testRoot)) issue(issues, `${field}.testRoot`, "invalid-path", "Test root must be a normalized owner-relative path.");
     for (let rootIndex = 0; rootIndex < (entry.sourceRoots ?? []).length; rootIndex += 1) {
@@ -247,6 +262,12 @@ export function validateTestingSystemConfig(value, model) {
   for (const [index, entry] of value.owners.entries()) {
     if (entry.management === "managed" && entry.sourceRoots.length && !value.suites.some(({ owner }) => owner === entry.owner)) {
       issue(issues, `testingSystem.owners.${index}`, "suite-not-declared", `Managed owner ${entry.owner} has production source roots but no primary test suite.`);
+    }
+    const availableVariants = new Set(value.suites.filter(({ owner }) => owner === entry.owner)
+      .flatMap(({ variants }) => variants.map(({ id }) => id)));
+    for (const [sourceRoot, variants] of Object.entries(entry.sourceRootVariants ?? {})) for (const variant of variants) {
+      if (!availableVariants.has(variant)) issue(issues, `testingSystem.owners.${index}.sourceRootVariants.${sourceRoot}`,
+        "unknown-variant", `Source root ${sourceRoot} references undeclared owner variant ${variant}.`);
     }
     if (entry.management === "no-executable" && value.suites.some(({ owner }) => owner === entry.owner)) {
       issue(issues, `testingSystem.owners.${index}`, "suite-not-applicable", `Owner ${entry.owner} declares no executable tests and cannot own a runner suite.`);
@@ -543,9 +564,39 @@ export function evaluateTestingSystemFile(system, file, { allFiles = [file] } = 
   return findings;
 }
 
+/** Evaluate owner source-root presence from repository inventory facts. */
+export function evaluateTestingSourceRoots(system, sourceRoots = []) {
+  if (!system || system.apiVersion !== "monoatlas.testing-system/v1") throw new TestingSystemError([{ field: "apiVersion", code: "unsupported-version", message: "Expected a resolved monoatlas.testing-system/v1." }]);
+  return sourceRoots.map((fact) => {
+    const owner = system.owners.find((entry) => entry.owner === fact?.owner);
+    const declared = owner?.sourceRoots.includes(fact?.path) === true;
+    const factComplete = fact && typeof fact.owner === "string" && typeof fact.path === "string" && typeof fact.variant === "string" &&
+      ["file", "directory", "file-or-directory"].includes(fact.expectedKind) &&
+      ["file", "directory", "missing", "other", "unknown", "blocked-by-file"].includes(fact.actualKind) &&
+      ["present", "absent", "wrong-kind", "unknown"].includes(fact.status) && typeof fact.generated === "boolean";
+    const expectedKind = fact?.expectedKind === "file-or-directory" ? "file or directory" : fact?.expectedKind ?? "declared entry";
+    const expectedMatch = fact?.expectedKind === "file-or-directory"
+      ? ["file", "directory"].includes(fact?.actualKind) : fact?.actualKind === fact?.expectedKind;
+    const status = !factComplete || !owner ? "unknown"
+      : owner.management !== "managed" || !declared ? "not-applicable"
+        : fact.status === "unknown" ? "unknown"
+          : fact.status === "present" && expectedMatch ? "passed" : "violation";
+    const variant = fact?.variant ?? "selected variant";
+    const expected = `${expectedKind} in variant ${variant}`;
+    const observed = fact?.actualKind ?? "unknown";
+    const reason = status === "violation"
+      ? `Owner ${fact.owner} declares source root ${fact.path}, but it does not resolve to the expected ${expectedKind} in variant ${fact.variant}.`
+      : status === "unknown" && fact.generated && fact.actualKind === "missing"
+        ? `Source root ${fact.path} is declared as generated; its presence remains unknown until the build prerequisite for variant ${variant} has run.`
+        : status === "unknown" ? `The source root ${fact?.path ?? "<unknown>"} could not be established from complete inventory facts.` : undefined;
+    return finding("TEST-037", status, { path: fact?.path }, observed, expected, reason);
+  });
+}
+
 /** Aggregate file observations without promoting missing parser facts to passed. */
-export function evaluateTestingFacts(system, { files = [], controls = {} } = {}) {
-  const findings = files.flatMap((file) => evaluateTestingSystemFile(system, file, { allFiles: files }));
+export function evaluateTestingFacts(system, { files = [], sourceRoots = [], controls = {} } = {}) {
+  const findings = [...files.flatMap((file) => evaluateTestingSystemFile(system, file, { allFiles: files })),
+    ...evaluateTestingSourceRoots(system, sourceRoots)];
   return { findings: findings.map((entry) => ({ ...entry,
     enabled: controls[entry.ruleId] !== false && controls[entry.ruleId]?.enabled !== false,
     severity: controls[entry.ruleId] && typeof controls[entry.ruleId] === "object" ? controls[entry.ruleId].severity ?? null : null })),
@@ -559,7 +610,7 @@ export const TESTING_SYSTEM_RULE_IDS = Object.freeze([
   projectedRuleIds.suitesOverlap, projectedRuleIds.declaredDiscovered, projectedRuleIds.discoveredModeled,
   projectedRuleIds.activeCases, projectedRuleIds.skips, projectedRuleIds.coverageDenominator,
   projectedRuleIds.coverageThreshold, projectedRuleIds.requirementLinked, projectedRuleIds.nodePlaywrightAsyncAssertions,
-  projectedRuleIds.playwrightBrowserOperations,
+  projectedRuleIds.playwrightBrowserOperations, projectedRuleIds.sourceRootExists,
 ]);
 const ownerScope = (reference) => {
   if (reference === "repository") return { kind: "repository" };
@@ -572,7 +623,7 @@ const ownerAffects = (reference) => {
   const kind = reference === "repository" ? "repository" : reference.split(":", 1)[0];
   return [kind, "test-files"];
 };
-function activationFor(ruleId, suites) {
+function activationFor(ruleId, suites, owner) {
   if (projectedRuleIds.scenarioHeader.includes(ruleId)) return suites.some(({ kind }) => ["integration", "e2e"].includes(kind))
     ? { status: "active", reason: "The owner declares integration or end-to-end scenarios." }
     : { status: "not-applicable", reason: "No integration or end-to-end suite is declared for this owner." };
@@ -580,6 +631,9 @@ function activationFor(ruleId, suites) {
     ? { status: "active", reason: "A supported Node test runner is declared." } : { status: "not-applicable", reason: "No Node test runner is declared." };
   if (ruleId === projectedRuleIds.playwrightBrowserOperations) return suites.some(({ runner }) => runner === "playwright")
     ? { status: "active", reason: "Playwright is declared." } : { status: "not-applicable", reason: "Playwright is not declared." };
+  if (ruleId === projectedRuleIds.sourceRootExists) return owner?.management === "managed" && owner.sourceRoots.length
+    ? { status: "active", reason: "The managed testing owner declares active source roots." }
+    : { status: "not-applicable", reason: "No managed source root is declared for this testing owner." };
   return { status: "active", reason: "The testing-system contract declares this requirement." };
 }
 
@@ -596,11 +650,14 @@ export function getTestingSystemProjection(system, controls = {}) {
           : value && typeof value === "object" ? { status: "declared", enabled: value.enabled !== false,
             severity: value.severity ?? null, exceptions: [...(value.exceptions ?? [])] }
             : { status: "unresolved", enabled: null, severity: null, exceptions: [] };
-        const activation = activationFor(ruleId, suites);
+        const activation = activationFor(ruleId, suites, owner);
         const affects = [...new Set(suites.flatMap((suite) => suite.participants.map(({ owner: participant }) => participant).filter(Boolean)))];
         return { id: `${owner.owner}:${ruleId}`, ruleId, module: "tests", scope: ownerScope(owner.owner),
           affects: affects.length ? affects : [owner.owner], activation, controls: control,
-          parameters: { owner: owner.owner, sourceRoots: [...owner.sourceRoots], testRoot: owner.testRoot,
+          parameters: { owner: owner.owner, sourceRoots: [...owner.sourceRoots],
+            sourceRootKinds: structuredClone(owner.sourceRootKinds ?? {}),
+            generatedSourceRoots: [...(owner.generatedSourceRoots ?? [])],
+            sourceRootVariants: structuredClone(owner.sourceRootVariants ?? {}), testRoot: owner.testRoot,
             suiteIds: suites.map(({ id }) => id), requirementIds: requirements.map(({ id }) => id) },
           execution: { status: "not-run" } };
       });

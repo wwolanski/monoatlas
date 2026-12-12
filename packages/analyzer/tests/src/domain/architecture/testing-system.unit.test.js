@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { validateDeclarations } from "#src/domain/architecture/declaration-validation.js";
 import {
   evaluateTestingSystemFile,
+  evaluateTestingSourceRoots,
   getTestingCapabilities,
   getTestingSystemProjection,
   inspectTestFile,
@@ -48,19 +49,65 @@ describe("testing system model", () => {
   });
 
   it("publishes the complete closed rule-by-runner matrix including not-applicable cells", () => {
-    expect(TESTING_SYSTEM_RULE_IDS).toHaveLength(29);
+    expect(TESTING_SYSTEM_RULE_IDS).toHaveLength(30);
     for (const id of [...TESTING_SYSTEM_RULE_IDS, ...Object.keys(testingSystemCatalog.ruleRunners).filter((value) => value.startsWith("VITEST-"))]) {
       expect(Object.keys(testingSystemCatalog.ruleRunners[id])).toEqual(["vitest", "node-test", "playwright", "external"]);
     }
     expect(testingSystemCatalog.ruleRunners["VITEST-001"]["node-test"]).toBe("supported");
     expect(testingSystemCatalog.ruleRunners["VITEST-016"]["node-test"]).toBe("not-applicable");
     expect(testingSystemCatalog.ruleRunners["TEST-036"].playwright).toBe("supported");
+    expect(testingSystemCatalog.ruleIds.sourceRootExists).toBe("TEST-037");
   });
 
   it("accepts the frozen full declaration and rejects a hidden layout selector", () => {
     expect(validateDeclarations(testingSystemConfigSchema, declaration)).toEqual([]);
     expect(validateDeclarations(testingSystemConfigSchema, { ...declaration, layout: "colocated" })
       .map(({ code }) => code)).toContain("additionalProperties");
+  });
+
+  it("validates explicit source-root kinds, generated phases, and active variants", () => {
+    const configured = structuredClone(declaration);
+    configured.owners[0].sourceRootKinds = { src: "directory", "extension/background": "directory" };
+    configured.owners[0].generatedSourceRoots = ["extension/background"];
+    configured.owners[0].sourceRootVariants = { src: ["default"] };
+    expect(validateDeclarations(testingSystemConfigSchema, configured)).toEqual([]);
+    expect(validateTestingSystemConfig(configured, model)).toEqual([]);
+
+    configured.owners[0].sourceRootKinds.missing = "file";
+    configured.owners[0].generatedSourceRoots.push("missing");
+    configured.owners[0].sourceRootVariants.src = ["unknown"];
+    const codes = validateTestingSystemConfig(configured, model).map(({ code }) => code);
+    expect(codes).toEqual(expect.arrayContaining(["undeclared-source-root", "unknown-variant"]));
+  });
+
+  it("checks source-root presence, explicit kinds, and generated roots as unknown before build", () => {
+    const system = resolveTestingSystem(model, declaration);
+    const findings = evaluateTestingSourceRoots(system, [
+      { owner: "application:client", path: "apps/client/src", variant: "default", expectedKind: "directory",
+        actualKind: "missing", status: "absent", generated: false },
+      { owner: "application:client", path: "apps/client/extension/background", variant: "default", expectedKind: "file-or-directory",
+        actualKind: "file", status: "present", generated: false },
+      { owner: "application:client", path: "apps/client/extension/background", variant: "default", expectedKind: "directory",
+        actualKind: "missing", status: "unknown", generated: true },
+    ]);
+    expect(findings.map(({ status }) => status)).toEqual(["violation", "passed", "unknown"]);
+    expect(findings[0]).toMatchObject({ ruleId: "TEST-037", file: "apps/client/src", expected: "directory in variant default", observed: "missing" });
+    expect(findings[2].reason).toContain("build prerequisite");
+  });
+
+  it("projects the TEST-037 declaration, kind, generated phase, and selected variant for inspection", () => {
+    const config = structuredClone(declaration);
+    config.owners[0].sourceRootKinds = { src: "directory" };
+    config.owners[0].generatedSourceRoots = ["src"];
+    config.owners[0].sourceRootVariants = { src: ["default"] };
+    const system = resolveTestingSystem(model, config);
+    const projected = getTestingSystemProjection(system).owners.find(({ owner }) => owner === "application:client");
+    const rule = projected.ruleApplications.find(({ ruleId }) => ruleId === "TEST-037");
+
+    expect(rule).toMatchObject({ activation: { status: "active" }, parameters: {
+      sourceRoots: ["apps/client/src", "apps/client/extension/background"], sourceRootKinds: { src: "directory" },
+      generatedSourceRoots: ["src"], sourceRootVariants: { src: ["default"] },
+    } });
   });
 
   it.each(["24.22.1", "24.22.2", "24.23.0", "26.12.1", "26.12.2", "26.13.0"])("accepts exact Node runner version %s within a supported line", (runnerVersion) => {

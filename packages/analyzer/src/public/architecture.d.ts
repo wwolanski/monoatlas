@@ -112,9 +112,9 @@ import type { FastifyArchitectureConfig, FastifyRuntimeOptions, OwnerHttpRuntime
 import type { TestingSystemDeclaration } from "#src/domain/architecture/testing-system.js";
 import type { RuleArchitectureMapping, RuleInspectionRule } from "#src/domain/rules/registry/model.js";
 import type { RuleApplicationComparison, RuleApplicationModel } from "#src/domain/rules/rule-applications.js";
-export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
+export { testingSystemCatalog, testingSystemConfigSchema, resolveTestingSystem, validateTestingSystemConfig, resolveTestingFileOwner, proposeTestingSystem, inspectTestFile, getTestingCapabilities, evaluateTestingSystemFile, evaluateTestingSourceRoots, evaluateTestingFacts } from "#src/domain/architecture/testing-system.js";
 export type { TestingOwnerReference, TestingLevel, TestingRunner, TestingCapability, TestingScenarioTarget, TestingOwnerDeclaration, TestingCommand, TestingParticipant, TestingVariant, TestingCoverage, TestingSuiteDeclaration, TestingSystemGate, TestingRequirement, TestingQuarantine, TestingDeviation } from "#src/domain/architecture/testing-system.js";
-export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingFinding, TestingSystemIssue } from "#src/domain/architecture/testing-system.js";
+export type { TestingSystemDeclaration, TestingSystemModel, TestingFileFacts, TestingSourceRootFact, TestingFinding, TestingSystemIssue } from "#src/domain/architecture/testing-system.js";
 export { evaluateTestExecution, evaluateTestDiscovery, evaluateTestCoverage, evaluateBehaviorRequirements, evaluateTestingGate, aggregateTestRuns, mergeTestCoverageReports } from "#src/domain/architecture/test-evidence.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/domain/architecture/test-evidence.js";
 export { TestingSystemError, TESTING_SYSTEM_RULE_IDS, getTestingSystemProjection } from "#src/domain/architecture/testing-system.js";

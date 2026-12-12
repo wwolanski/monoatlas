@@ -804,7 +804,9 @@ function walk(root, relative, records, issues, options = {}) {
     } else if (entry.isFile()) {
       const ignored = configuredIgnoreApplies(child, options);
       const selected = options.requiredPaths?.includes(child) || pathIsInSelector(child, options.compiledSuites);
-      if (!ignored || selected) records.push({ path: child, stat: { size: entry.size }, ...(ignored ? { ignoredByConfiguration: true } : {}) });
+      const insideDeclaredTestRoot = Boolean(ownerTestRootFor(child, options.owners ?? [], options.ownerRoots));
+      if (!ignored || selected || insideDeclaredTestRoot) records.push({ path: child, stat: { size: entry.size },
+        ...(insideDeclaredTestRoot ? { inventorySource: "declared-test-root" } : {}), ...(ignored ? { ignoredByConfiguration: true } : {}) });
     }
   }
 }
@@ -894,6 +896,65 @@ function inspectRepositoryFile(root, relative, source, issues) {
     }
   }
   return { state: "not-file" };
+}
+
+function inspectDeclaredSourceRoot(root, relative, owner, variant, expectedKind, generated, issues) {
+  if (typeof relative !== "string" || !relative || path.posix.isAbsolute(relative) || relative === ".." ||
+      relative.startsWith("../") || /^[A-Za-z]:\//.test(relative)) {
+    issues.push({ code: "source-root-path-invalid", path: relative, owner, variant });
+    return { owner, path: relative, variant, expectedKind: expectedKind ?? "file-or-directory", actualKind: "unknown", status: "unknown", generated };
+  }
+  const expected = expectedKind ?? "file-or-directory";
+  if (relative === ".") return { owner, path: relative, variant, expectedKind: expected, actualKind: "directory",
+    status: expected === "file" ? "wrong-kind" : "present", generated };
+  let current = root;
+  const segments = relative.split("/");
+  for (const [index, segment] of segments.entries()) {
+    current = path.join(current, segment);
+    let stat;
+    try { stat = fs.lstatSync(current); }
+    catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+        return { owner, path: relative, variant, expectedKind: expected, actualKind: "missing", status: generated ? "unknown" : "absent", generated };
+      }
+      issues.push({ code: "source-root-read-error", path: relative, owner, variant, message: error.message });
+      return { owner, path: relative, variant, expectedKind: expected, actualKind: "unknown", status: "unknown", generated };
+    }
+    if (stat.isSymbolicLink()) {
+      issues.push({ code: "source-root-symbolic-link", path: relative, owner, variant });
+      return { owner, path: relative, variant, expectedKind: expected, actualKind: "unknown", status: "unknown", generated };
+    }
+    const final = index === segments.length - 1;
+    if (!final && !stat.isDirectory()) {
+      return { owner, path: relative, variant, expectedKind: expected, actualKind: "blocked-by-file", status: "wrong-kind", generated };
+    }
+    if (final) {
+      const actualKind = stat.isDirectory() ? "directory" : stat.isFile() ? "file" : "other";
+      const expectedMatch = expected === "file-or-directory" ? ["file", "directory"].includes(actualKind) : actualKind === expected;
+      return { owner, path: relative, variant, expectedKind: expected, actualKind,
+        status: expectedMatch ? "present" : "wrong-kind", generated };
+    }
+  }
+  return { owner, path: relative, variant, expectedKind: expected, actualKind: "unknown", status: "unknown", generated };
+}
+
+function collectSourceRootFacts(root, owners, suites, issues) {
+  const facts = [];
+  for (const owner of owners) {
+    if (owner.management !== "managed" || !suites.some((suite) => suite.owner === owner.owner)) continue;
+    const variants = [...new Set(suites.filter((suite) => suite.owner === owner.owner)
+      .flatMap((suite) => (suite.variants ?? []).map(({ id }) => id)))];
+    for (const sourceRoot of owner.sourceRoots ?? []) {
+      const sourceRootKey = path.posix.relative(owner.root, sourceRoot) || ".";
+      const selectedVariants = owner.sourceRootVariants?.[sourceRootKey] ?? variants;
+      const generated = owner.generatedSourceRoots?.includes(sourceRootKey) === true;
+      for (const variant of selectedVariants.length ? selectedVariants : ["default"]) {
+        facts.push(inspectDeclaredSourceRoot(root, sourceRoot, owner.owner, variant,
+          owner.sourceRootKinds?.[sourceRootKey], generated, issues));
+      }
+    }
+  }
+  return facts;
 }
 
 function validTestSyntaxFacts(facts) {
@@ -1021,7 +1082,8 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
   const explicit = new Set([...discovered, ...assigned]);
   const ignoreOptions = { owners, suites, compiledSuites, ownerRoots, ignorePatterns, requiredPaths: [...explicit] };
   const selectedRecords = records.filter((record) => !record.stat || !configuredIgnoreApplies(record.path, ignoreOptions) ||
-    explicit.has(record.path) || suiteAssignments.has(record.path));
+    explicit.has(record.path) || suiteAssignments.has(record.path) || record.inventorySource === "declared-test-root" ||
+    ownerTestRootFor(record.path, owners, ownerRoots));
   const files = [];
   for (const record of selectedRecords) {
     if (!record.stat) { files.push(record); continue; }
@@ -1059,6 +1121,8 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
       language, level: level ?? null, executable: Boolean(active), candidate: Boolean(candidate),
       recognition: discoveredTest ? "runner-discovery" : astTest ? "recognized-api" : runnerFacts ? "deferred-registration" : namedCandidate ? "legacy-name" : assignedTest ? "suite-selector" : "none",
       ...(suiteAssignments.has(file) ? { assignedSuites: [...suiteAssignments.get(file)].sort() } : {}),
+      ...(testRoot ? { inventorySource: "declared-test-root" } : {}),
+      ...(candidate && !suiteAssignments.has(file) ? { suiteSelectionReason: "no-declared-suite-selector-matches" } : {}),
       ...(inferredRunner ? { runner: inferredRunner } : {}),
       ...(discoveredTest ? { discovered: true } : {}),
       ...(ignoredByConfiguration ? { ignoredByConfiguration: true, ...(role !== baseRole ? { ignoredRole: baseRole } : {}) } : {}),
@@ -1086,7 +1150,7 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
       if (index > 0) issues.push({ code: "duplicate-scenario-id", path: file.path, id, first });
     }
   }
-  const inventory = { files: orderedFiles, issues, capabilities: {
+  const inventory = { files: orderedFiles, issues, sourceRoots: collectSourceRootFacts(absoluteRoot, owners, suites, issues), capabilities: {
     javascriptAst: { status: "observed", parser: `typescript@${ts.version}` },
     pythonAst: { status: "unavailable" }, csharpAst: { status: "unavailable" },
     runnerDiscovery: discoveredFiles.length ? "observed" : "not-provided",
