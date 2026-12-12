@@ -1,0 +1,2 @@
+.mark { display: inline-grid; place-items: center; flex: none; border-radius: 27%; background: var(--soft); color: var(--accent); vertical-align: middle; }
+.mark svg { stroke-width: 1.9; }

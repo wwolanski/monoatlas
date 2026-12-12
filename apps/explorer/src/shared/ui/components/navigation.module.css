@@ -1,0 +1,51 @@
+.bar {
+  height: 66px; padding: 0 24px; display: flex; align-items: center; gap: clamp(18px, 2.2vw, 44px);
+  background: white; border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 8px; font: 730 21px/1.2 var(--font-sans); color: #191922; letter-spacing: -.055em; }
+.brand svg { width: 31px; height: 30px; }
+.project { display: flex; align-items: center; gap: 14px; min-width: 0; margin-left: -10px; }
+.project::before { content: ""; height: 24px; width: 1px; background: #d7d7e2; transform: rotate(18deg); }
+.project button:first-child { background: white; color: var(--ink); font-weight: 580; gap: 8px; padding: 0 6px; }
+.project button:first-child svg:first-child { color: var(--primary); }
+.project button:last-of-type { background: white; border: 1px solid var(--border); color: var(--muted); box-shadow: var(--shadow); font-size: 12px; }
+.project button:hover { color: var(--primary); background: var(--tint); }
+.bar nav { display: flex; gap: 4px; }
+.bar nav a {
+  display: inline-flex; gap: 8px; align-items: center; padding: 9px 13px; font: 520 13px/1.4 var(--font-sans);
+  color: #585964; border-radius: 9px; letter-spacing: -.015em; white-space: nowrap; transition: background .16s;
+}
+.bar a { text-decoration: none; }
+.bar nav a:hover { background: var(--hover); }
+.bar nav a[aria-current] { color: var(--primary-text); background: var(--tint); font-weight: 620; }
+.actions { margin-left: auto; display: flex; gap: 12px; min-width: 0; align-items: center; }
+.actions > button { white-space: nowrap; color: #626271; font-size: 12px; background: transparent; padding: 6px; margin: 0; }
+.actions > button:hover { background: var(--hover); color: var(--primary); }
+.actions > button[aria-expanded]:last-child:not(:has(span)) { padding: 0; height: 32px; width: 32px; }
+@media (max-width: 1510px) {
+  .bar { padding: 0 18px; gap: 20px; }
+  .bar nav a { padding: 9px; gap: 6px; }
+  .actions { gap: 5px; }
+  .project button:first-child { max-width: 158px; }
+}
+@media (max-height: 820px) { .bar { height: 59px; } }
+@media (max-width: 1365px) {
+  .bar { padding: 0 12px; gap: 13px; }
+  .bar nav a { padding-inline: 7px; }
+  .project { gap: 8px; margin-left: -2px; }
+}
+.actions > a { display: inline-flex; align-items: center; gap: 7px; color: var(--primary-text); font-size: 13px; font-weight: 530; padding: 8px 11px; border-radius: 8px; }
+.actions > a:hover { background: var(--tint); }
+
+@media (max-width: 1279px) {
+  .bar { gap: 12px; }
+  .bar nav a { padding-inline: 7px; }
+  .project button:first-child { max-width: 124px; }
+  .actions { gap: 3px; }
+}
+@media (max-width: 1159px) {
+  .brand { font-size: 0; gap: 0; }
+  .bar { gap: 8px; }
+  .project button:first-child { max-width: 108px; }
+  .bar nav a { padding-inline: 6px; }
+}
