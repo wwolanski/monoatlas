@@ -7,8 +7,8 @@ import { Entity } from "@explorer/shared/ui/components/entity.js";
 import { PathCode } from "@explorer/shared/ui/components/fields.js";
 
 import { ConfigurationDetail } from "@explorer/features/seed-design/ui/components/configuration/configuration-detail.js";
-import { RequestLogging } from "@explorer/features/seed-design/ui/components/repository/request-logging.js";
 import layout from "@explorer/features/seed-design/ui/components/configuration/configuration-layout.module.css";
+import { RequestLogging } from "@explorer/features/seed-design/ui/components/repository/request-logging.js";
 import { ServerHttpSettings } from "@explorer/features/seed-design/ui/components/repository/server-http-settings.js";
 import { RuntimeError } from "@explorer/features/seed-design/ui/components/repository/server-runtime-dialog.js";
 import { workspaceFile } from "@explorer/features/seed-design/ui/components/repository/server-runtime-fields.js";
@@ -76,7 +76,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
   const architecture = props.application.server?.architecture;
   const [disabling, setDisabling] = useState<RuntimeKind | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [failedKind, setFailedKind] = useState<RuntimeKind | null>(null);
+  const [attempt, setAttempt] = useState<{ kind: RuntimeKind; architecture: ServerArchitectureConfig } | null>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
   if (!architecture) return null;
   return <div className={layout.itemList}>
@@ -90,7 +90,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
           <Tooltip content={`Configure ${label}`}><IconButton variant="ghost" size="2" color="gray" aria-label={`Configure ${label}`}
             aria-expanded={target?.kind === kind} onClick={(event) => { setError(null); onOpen({ kind, trigger: event.currentTarget }); }}><Settings size={16} /></IconButton></Tooltip>
           <Switch size="1" type="button" checked={enabled} aria-label={kind === "fastify" ? "HTTP (Fastify)" : label} onClick={(event) => { switchRef.current = event.currentTarget; }} onCheckedChange={(checked) => {
-            setFailedKind(kind);
+            setAttempt({ kind, architecture });
             setError(null);
             if (checked) setError(editArchitecture(props, (current) => enableMechanism(current, kind)));
             else {
@@ -105,7 +105,7 @@ export function ServerRuntimeOptions({ target, onOpen, onClose, ...props }: Serv
         </div>
         <p className={styles.hint}>{summary}</p>
         <span className={styles.summary} data-active={enabled}>{runtimeSummary(kind, architecture)}</span>
-        {disabling === null && failedKind === kind && <RuntimeError message={error} />}
+        {disabling === null && attempt?.kind === kind && attempt.architecture === architecture && <RuntimeError message={error} />}
       </section>;
     })}
     <AlertDialog.Root open={disabling !== null} onOpenChange={(open) => {
