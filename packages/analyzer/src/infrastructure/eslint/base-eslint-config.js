@@ -18,6 +18,7 @@ import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/domain/architecture/feature-pub
 import { normalizeArchitecture, createReferenceArchitecture } from "#src/domain/architecture/reference.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
+import { doubleAssertionRule } from "#src/infrastructure/eslint/double-assertion-config.js";
 import {
   explicitExtensionOptions,
   noRelativeInternalImportsConfig,
@@ -44,7 +45,7 @@ import { createVitestEslintConfigs } from "#src/infrastructure/eslint/vitest-esl
 import { repositoryLibraryIntegrations } from "#src/infrastructure/repository/library-integration-observation.js";
 import { testFilePatterns } from "#src/infrastructure/repository/test-policy.js";
 
-const { architecture: architectureMessages, typescript: typescriptMessages } = lintMessageRegistry;
+const { architecture: architectureMessages } = lintMessageRegistry;
 
 const coreJavaScriptRules = {
   ...js.configs.recommended.rules,
@@ -633,13 +634,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
       local: localArchitectureRules,
     },
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "TSAsExpression > TSAsExpression",
-          message: typescriptMessages.doubleAssertion.message,
-        },
-      ],
+      "no-restricted-syntax": doubleAssertionRule,
       "@typescript-eslint/explicit-module-boundary-types": "error",
       "local/no-types-types-file": "error",
       "local/type-file-requires-export": "error",

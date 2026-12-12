@@ -528,4 +528,36 @@ describe("explicit repository ownership model", () => {
     expect(rule("BOUNDARY-023").importSource.policies.map(({ id }) => id)).toEqual(["profile-ui-depends-on-shared-transport"]);
     expect(rule("STRUCTURE-003")).toMatchObject({ applicability: "unknown" });
   });
+
+  it("projects owner-specific alias and double-assertion scope into path inspection", () => {
+    const config = repositoryModelConfig();
+    config.tooling.paths.source = "apps/storefront/src";
+    config.tooling.alias = "@client/src";
+    config.tooling.rules["IMPORT-002"] = { enabled: true, severity: null,
+      options: { canonicalAlias: "@client/src", files: ["apps/storefront/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"] }, exceptions: [] };
+
+    const storefront = inspectRepositoryModelPath(config,
+      "apps/storefront/src/features/orders/domain/order.ts");
+    const storefrontImport = storefront.ruleApplications.find(({ ruleId }) => ruleId === "IMPORT-002");
+    expect(storefrontImport).toMatchObject({ applicability: "applicable", parameters: {
+      canonicalAlias: "@client/src", relativePolicy: "forbid-all" },
+      target: { paths: ["apps/storefront/src"] }, controls: { enabled: true } });
+    expect(storefront.ruleApplications.find(({ ruleId }) => ruleId === "TYPESCRIPT-003")).toMatchObject({
+      applicability: "applicable", target: { paths: ["apps/storefront/src"] },
+    });
+
+    const server = inspectRepositoryModelPath(config,
+      "services/api/src/modules/orders/application/service.ts");
+    expect(server.ruleApplications.find(({ ruleId }) => ruleId === "IMPORT-002")).toMatchObject({
+      applicability: "unknown", target: { paths: ["services/api/src"] },
+      unresolvedInputs: expect.arrayContaining([expect.objectContaining({ source: "owner-alias", status: "unknown" })]),
+    });
+    expect(server.context.rules).toEqual(expect.arrayContaining(["IMPORT-002", "TYPESCRIPT-003"]));
+
+    const pkg = inspectRepositoryModelPath(config, "packages/domain/src/index.ts");
+    expect(pkg.ruleApplications.find(({ ruleId }) => ruleId === "TYPESCRIPT-003")).toMatchObject({
+      applicability: "applicable", target: { paths: ["packages/domain"] },
+      repositoryScope: { kind: "package", packageId: "domain" },
+    });
+  });
 });

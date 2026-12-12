@@ -6,10 +6,12 @@ import { escape, minimatch } from "minimatch";
 import { isIgnoredPath } from "#src/domain/configuration/ignored-path.js";
 import { createDiagnostic } from "#src/domain/diagnostics/diagnostic.js";
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
-import { getRuleControl } from "#src/domain/rules/rule-controls.js";
+import { getRuleControl, isRuleExcepted } from "#src/domain/rules/rule-controls.js";
 import { eslintProviderIdentity, isInstalledEslintRule, isMonoAtlasEslintRule } from "#src/infrastructure/eslint/provider-rule-inspection.js";
 import { eslintSuppressionErrors } from "#src/infrastructure/eslint/result-integrity.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 import { isRuleEnabled } from "#src/infrastructure/repository/rule-controls.js";
+import { typeScriptPathTargets, typeScriptPathsForFile } from "#src/infrastructure/repository/typescript-paths.js";
 import {
   absoluteWorkspaceNodeRoot, invokeWorkspaceTool, normalizeWorkspaceOwner, relativeWorkspacePath,
   workspaceOwnerForPath, workspaceToolStatusRecord, walkWorkspaceSourceFiles,
@@ -19,16 +21,163 @@ const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx",
 const TS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const SKIP_DIRECTORIES = new Set([".git", ".monoatlas", "node_modules", "dist", "coverage", ".next", ".turbo"]);
 const WORKER = fileURLToPath(new URL("./workspace-lint-worker.js", import.meta.url));
+const IMPORT_ALIAS_RULE_ID = "IMPORT-002";
+const IMPORT_ALIAS_EXECUTOR = { provider: "monoatlas", integration: "custom-eslint-rule", rule: "internal-import-alias/no-relative-imports" };
 
-function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs, ruleControls, fix, eslintOnly }) {
+function inside(parent, child) {
+  const relative = path.relative(parent, child);
+  return relative === "" || relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+function repositoryPath(root, value) {
+  return path.relative(root, value).split(path.sep).join("/") || ".";
+}
+
+function ownerSourcePaths(root, node, application, tooling) {
+  const appRoot = path.resolve(root, application?.root ?? node.root ?? ".");
+  const configuredSource = application?.paths?.source ?? application?.architecture?.directories?.source ?? node.sourceRoot ??
+    (tooling.paths?.source && inside(appRoot, path.resolve(root, tooling.paths.source)) ? tooling.paths.source : null);
+  if (typeof configuredSource !== "string" || configuredSource.trim() === "") return null;
+  const repositoryCandidate = path.resolve(root, configuredSource);
+  const sourceRoot = inside(appRoot, repositoryCandidate) ? repositoryCandidate : path.resolve(appRoot, configuredSource);
+  if (!inside(root, sourceRoot) || !inside(appRoot, sourceRoot)) return null;
+  const moduleRoot = application?.architecture?.directories?.modules
+    ? path.resolve(appRoot, application.architecture.directories.modules)
+    : application?.paths?.units
+      ? path.resolve(root, application.paths.units)
+      : null;
+  return { appRoot, sourceRoot, sourceRelative: repositoryPath(root, sourceRoot),
+    moduleRoot: moduleRoot && inside(root, moduleRoot) ? repositoryPath(root, moduleRoot) : null };
+}
+
+function globCoversOwnerSource(sourceRelative, patterns) {
+  const probe = sourceRelative === "." ? "__monoatlas_alias_probe__.ts" : `${sourceRelative}/__monoatlas_alias_probe__.ts`;
+  return patterns.some((pattern) => typeof pattern === "string" && minimatch(probe, pattern, { dot: true }));
+}
+
+function settingsSourceMatches(root, sourceRoot, tooling) {
+  const configured = tooling.paths?.source;
+  return typeof configured === "string" && path.resolve(root, configured) === sourceRoot;
+}
+
+function inferOwnerAlias({ root, sourceRoot, files, tooling }) {
+  const context = createResolverContext();
+  const projects = [...new Set([
+    ...(Array.isArray(tooling.typescript?.projects) ? tooling.typescript.projects : []),
+    tooling.typescript?.lintProject,
+    tooling.paths?.tsconfig,
+  ].filter((entry) => typeof entry === "string" && entry.trim() !== ""))];
+  const pathConfigs = new Map();
+  try {
+    for (const file of files) {
+      if (!TS_EXTENSIONS.has(path.extname(file).toLowerCase())) continue;
+      for (const project of typeScriptPathsForFile(file, root, context, projects)) {
+        pathConfigs.set(project.configPath, project);
+      }
+    }
+  } catch (error) {
+    return { alias: null, reason: `Owner TypeScript path settings could not be resolved: ${error.message}` };
+  }
+  const aliasesByProject = [...pathConfigs.values()].map(({ options, configPath }) => {
+    const aliases = new Set();
+    for (const pattern of Object.keys(options.paths ?? {})) {
+      if (!pattern.endsWith("/*") || pattern.indexOf("*") !== pattern.length - 1) continue;
+      const alias = pattern.slice(0, -2);
+      if (!alias || alias === "*" || /^(?:\.{1,2}|\/)/.test(alias)) continue;
+      const targets = typeScriptPathTargets(`${alias}/__monoatlas_alias_probe__`, options, configPath);
+      if (targets.length && targets.every((target) => path.resolve(target) === path.join(sourceRoot, "__monoatlas_alias_probe__"))) {
+        aliases.add(alias);
+      }
+    }
+    return aliases;
+  });
+  if (!aliasesByProject.length || aliasesByProject.every((aliases) => !aliases.size)) {
+    return { alias: null, inactive: true, reason: "No TypeScript path alias targets this owner’s source root." };
+  }
+  if (aliasesByProject.some((aliases) => aliases.size !== 1)) {
+    return { alias: null, reason: "The owner TypeScript path configuration does not identify one canonical source alias." };
+  }
+  const aliases = new Set(aliasesByProject.map((entries) => [...entries][0]));
+  if (aliases.size !== 1) return { alias: null, reason: "Owner TypeScript projects use different canonical source aliases." };
+  return { alias: [...aliases][0], reason: "Inferred from the owner's TypeScript path configuration." };
+}
+
+function ownerImportAliasPolicy({ root, sourcePaths, files, application, tooling, ruleControls }) {
+  if (!sourcePaths) return { alias: null, inactive: true, reason: "The owner has no declared source root." };
+  const ownerControl = application?.rules && Object.hasOwn(application.rules, IMPORT_ALIAS_RULE_ID)
+    ? getRuleControl(application.rules, IMPORT_ALIAS_RULE_ID)
+    : null;
+  const ownerOptions = ownerControl?.options ?? {};
+  const control = getRuleControl(ruleControls, IMPORT_ALIAS_RULE_ID);
+  const configuredFiles = ownerControl ? ownerOptions.files : control.options.files;
+  const filesMatch = Array.isArray(configuredFiles) && (globCoversOwnerSource(sourcePaths.sourceRelative, configuredFiles) ||
+    files.some((file) => inside(sourcePaths.sourceRoot, file) && configuredFiles.some((pattern) =>
+      minimatch(relativeWorkspacePath(root, file), pattern, { dot: true }))));
+  if (ownerControl && Array.isArray(ownerOptions.files) && !filesMatch) {
+    return { alias: null, inactive: true, reason: "The owner-level IMPORT-002 file scope excludes this source root." };
+  }
+  if (ownerControl && typeof ownerOptions.canonicalAlias === "string" && ownerOptions.canonicalAlias.trim()) {
+    return { alias: ownerOptions.canonicalAlias.trim().replace(/\/+$/, ""), files: ownerOptions.files,
+      reason: "Configured by the owner-level IMPORT-002 override." };
+  }
+  if (filesMatch && typeof control.options.canonicalAlias === "string" && control.options.canonicalAlias.trim()) {
+    return { alias: control.options.canonicalAlias.trim().replace(/\/+$/, ""), files: control.options.files,
+      reason: "Configured by IMPORT-002 for this owner's file scope." };
+  }
+  if ((!Array.isArray(configuredFiles) || filesMatch) && settingsSourceMatches(root, sourcePaths.sourceRoot, tooling)) {
+    const alias = ownerOptions.canonicalAlias ?? control.options.canonicalAlias ?? tooling.alias;
+    if (typeof alias === "string" && alias.trim()) {
+      return { alias: alias.trim().replace(/\/+$/, ""), files: filesMatch ? configuredFiles : undefined,
+        reason: "Configured with the owner's source root." };
+    }
+  }
+  const inferred = inferOwnerAlias({ root, sourceRoot: sourcePaths.sourceRoot, files, tooling });
+  return inferred.alias
+    ? { ...inferred, files: filesMatch ? configuredFiles : undefined }
+    : { alias: null, inactive: inferred.inactive && !ownerControl, reason: `${inferred.reason} No owner-specific canonical alias was declared.` };
+}
+
+function sourceFilesPattern(sourceRelative) {
+  return `${sourceRelative === "." ? "" : `${sourceRelative}/`}**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}`;
+}
+
+function importSettingsForOwner(root, application, sourcePaths) {
+  return {
+    paths: { source: sourcePaths.sourceRelative, features: sourcePaths.moduleRoot, packages: null },
+    architecture: application?.architecture ?? null,
+  };
+}
+
+function controlsForOwner(ruleControls, importPolicy, sourcePaths) {
+  const controls = { ...ruleControls };
+  if (!importPolicy.alias || !sourcePaths) {
+    delete controls[IMPORT_ALIAS_RULE_ID];
+    return controls;
+  }
+  const previous = getRuleControl(controls, IMPORT_ALIAS_RULE_ID);
+  controls[IMPORT_ALIAS_RULE_ID] = {
+    ...previous,
+    options: {
+      ...previous.options,
+      canonicalAlias: importPolicy.alias,
+      files: importPolicy.files ?? [sourceFilesPattern(sourcePaths.sourceRelative)],
+    },
+  };
+  return controls;
+}
+
+function executeEslintScope({ root, owner, node, files, projectFiles, ignored, environment, timeoutMs,
+  ruleControls, ownerRuleControls, importPolicy, fix, eslintOnly }) {
   const executor = { provider: "eslint", integration: "command", rule: "eslint" };
   try {
+    const effectiveRuleControls = ownerRuleControls ?? ruleControls;
     const definitions = Object.values(lintMessageRegistry).flatMap((section) => Object.values(section)).filter((entry) => entry && typeof entry.code === "string");
-    const builtinRuleControls = Object.fromEntries(Object.entries(ruleControls).filter(([id]) => definitions.some((definition) => definition.code === id)));
+    const builtinRuleControls = Object.fromEntries(Object.entries(effectiveRuleControls).filter(([id]) => definitions.some((definition) => definition.code === id)));
     const asPattern = (file) => escape(relativeWorkspacePath(root, file));
     const typedPatterns = files.filter((file) => projectFiles.has(file)).map(asPattern);
     const input = JSON.stringify({ files, patterns: files.map(asPattern), typedPatterns, ignored, environment, fix, eslintOnly,
-      timeoutMs, ruleControls: builtinRuleControls });
+      timeoutMs, ruleControls: builtinRuleControls, importAlias: importPolicy?.alias ?? null,
+      importSourceFiles: importPolicy?.sourceFiles ?? null, importSettings: importPolicy?.settings ?? null });
     const result = invokeWorkspaceTool(process.execPath, [WORKER], { root, timeoutMs, input });
     if (result.timedOut) {
       const message = (result.stderr || result.stdout || `ESLint timed out for owner ${node.id}.`).trim();
@@ -98,9 +247,9 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
         continue;
       }
       const definition = candidates[0];
-      if (!isRuleEnabled(ruleControls, definition.code, filePath, { root })) continue;
+      if (!isRuleEnabled(effectiveRuleControls, definition.code, filePath, { root })) continue;
       diagnostics.push(createDiagnostic({ ruleId: definition.code, capability: definition.capability ?? `eslint.${executorRule}`,
-        provider: { id: definition.provider ?? "eslint", rule: message.ruleId }, severity: getRuleControl(ruleControls, definition.code).severity ?? (message.severity === 2 ? "error" : "warning"), certainty: definition.certainty ?? "deterministic",
+        provider: { id: definition.provider ?? "eslint", rule: message.ruleId }, severity: getRuleControl(effectiveRuleControls, definition.code).severity ?? (message.severity === 2 ? "error" : "warning"), certainty: definition.certainty ?? "deterministic",
         message: message.message, location: { file: filePath, ...(message.line ? { line: message.line } : {}), ...(message.column ? { column: message.column } : {}) },
         evidence: { messageId: message.messageId ?? null, ...(message.engine ? { engine: message.engine } : {}) },
         fix: { available: false, automatic: false } }));
@@ -122,36 +271,50 @@ function executeEslintScope({ root, owner, node, files, projectFiles, ignored, e
 
 function executeEslintScopes({ root, scopes, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly }) {
   const options = { root, projectFiles, ignored, timeoutMs, ruleControls, fix, eslintOnly };
-  if (fix || scopes.length < 2) {
-    return scopes.map((scope) => executeEslintScope({ ...options, ...scope }));
+  const resultByScope = new Map();
+  const controlGroups = new Map();
+  for (const scope of scopes) {
+    const controls = scope.ownerRuleControls ?? ruleControls;
+    const key = JSON.stringify([controls, scope.importPolicy?.alias, scope.sourceRoot]);
+    if (!controlGroups.has(key)) controlGroups.set(key, { controls, scopes: [] });
+    controlGroups.get(key).scopes.push(scope);
   }
+  for (const { controls, scopes: group } of controlGroups.values()) {
+    const executeOne = (scope) => executeEslintScope({ ...options, ...scope, ruleControls: controls });
+    if (fix || group.length < 2) {
+      for (const scope of group) resultByScope.set(scope, executeOne(scope));
+      continue;
+    }
 
-  const environment = scopes[0].environment;
-  const files = scopes.flatMap((scope) => scope.files);
-  const batch = executeEslintScope({ ...options, ...scopes[0], files });
-  // A batch-level integrity or execution failure is retried per scope so each
-  // owner keeps independent coverage and error attribution.
-  if (batch.errors.length) {
-    return scopes.map((scope) => executeEslintScope({ ...options, ...scope }));
-  }
+    const environment = group[0].environment;
+    const files = group.flatMap((scope) => scope.files);
+    const batch = executeEslintScope({ ...options, ...group[0], ruleControls: controls, files });
+    // A batch-level integrity or execution failure is retried per scope so each
+    // owner keeps independent coverage and error attribution.
+    if (batch.errors.length) {
+      for (const scope of group) resultByScope.set(scope, executeOne(scope));
+      continue;
+    }
 
-  const scopeByFile = new Map();
-  for (const scope of scopes) for (const file of scope.files) scopeByFile.set(relativeWorkspacePath(root, file), scope);
-  const diagnosticsByScope = new Map(scopes.map((scope) => [scope, []]));
-  for (const diagnostic of batch.diagnostics) {
-    const scope = scopeByFile.get(diagnostic.location.file);
-    if (scope) diagnosticsByScope.get(scope).push(diagnostic);
+    const scopeByFile = new Map();
+    for (const scope of group) for (const file of scope.files) scopeByFile.set(relativeWorkspacePath(root, file), scope);
+    const diagnosticsByScope = new Map(group.map((scope) => [scope, []]));
+    for (const diagnostic of batch.diagnostics) {
+      const scope = scopeByFile.get(diagnostic.location.file);
+      if (scope) diagnosticsByScope.get(scope).push(diagnostic);
+    }
+    for (const scope of group) resultByScope.set(scope, {
+      diagnostics: diagnosticsByScope.get(scope),
+      errors: [],
+      execution: batch.execution.flatMap((record) => {
+        const paths = record.scope.paths.filter((file) => scopeByFile.get(file) === scope);
+        return paths.length ? [{ ...record, owner: scope.owner, scope: { ...record.scope, paths } }] : [];
+      }),
+      record: workspaceToolStatusRecord({ executor: { provider: "eslint", integration: "command", rule: "eslint" }, owner: scope.owner, status: "completed", kind: "paths",
+        paths: scope.files.map((file) => relativeWorkspacePath(root, file)), description: `Lint completed for the explicit ${environment} owner file list.` }),
+    });
   }
-  return scopes.map((scope) => ({
-    diagnostics: diagnosticsByScope.get(scope),
-    errors: [],
-    execution: batch.execution.flatMap((record) => {
-      const paths = record.scope.paths.filter((file) => scopeByFile.get(file) === scope);
-      return paths.length ? [{ ...record, owner: scope.owner, scope: { ...record.scope, paths } }] : [];
-    }),
-    record: workspaceToolStatusRecord({ executor: { provider: "eslint", integration: "command", rule: "eslint" }, owner: scope.owner, status: "completed", kind: "paths",
-      paths: scope.files.map((file) => relativeWorkspacePath(root, file)), description: `Lint completed for the explicit ${environment} owner file list.` }),
-  }));
+  return scopes.map((scope) => resultByScope.get(scope));
 }
 
 export function runWorkspaceEslint({ root, inventory, tooling, projects = [], timeoutMs, fix = false, eslintOnly = false }) {
@@ -187,6 +350,19 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
       continue;
     }
     const app = inventory.applications?.find?.((entry) => entry.workspaceId === node.workspaceId);
+    const sourcePaths = ownerSourcePaths(root, node, app, tooling);
+    const ownerRuleControls = { ...(tooling.rules ?? {}), ...(app?.rules ?? {}) };
+    const importAlias = ownerImportAliasPolicy({ root, sourcePaths, files: candidates, application: app,
+      tooling, ruleControls: ownerRuleControls });
+    const effectiveRuleControls = controlsForOwner(ownerRuleControls, importAlias, sourcePaths);
+    const importPolicy = {
+      alias: importAlias.alias,
+      inactive: importAlias.inactive,
+      enabled: getRuleControl(ownerRuleControls, IMPORT_ALIAS_RULE_ID).enabled,
+      sourceFiles: sourcePaths ? sourceFilesPattern(sourcePaths.sourceRelative) : null,
+      settings: sourcePaths ? importSettingsForOwner(root, app, sourcePaths) : null,
+      reason: importAlias.reason,
+    };
     const groups = new Map();
     for (const file of candidates) {
       const fileRow = fileRowsByPath.get(file);
@@ -198,7 +374,16 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
       groups.get(groupKey).files.push(file);
     }
     for (const { environment, owner: effectiveOwner, files: scopedFiles } of groups.values()) {
-      const scope = { owner: effectiveOwner, node, files: scopedFiles, environment };
+      const ownerScopedFiles = sourcePaths
+        ? scopedFiles.filter((file) => inside(sourcePaths.sourceRoot, file))
+        : [];
+      const scope = { owner: effectiveOwner, node, files: scopedFiles, environment,
+        sourceRoot: sourcePaths?.sourceRoot ?? null,
+        ownerRuleControls: effectiveRuleControls,
+        importPolicy: { ...importPolicy, alias: ownerScopedFiles.length ? importPolicy.alias : null,
+          sourceFiles: ownerScopedFiles.length ? importPolicy.sourceFiles : null,
+          settings: ownerScopedFiles.length ? importPolicy.settings : null,
+          reason: ownerScopedFiles.length ? importPolicy.reason : "This owner file group is outside the configured source root." } };
       if (!scopesByEnvironment.has(environment)) scopesByEnvironment.set(environment, []);
       scopesByEnvironment.get(environment).push(scope);
       orderedScopes.push(scope);
@@ -216,6 +401,26 @@ export function runWorkspaceEslint({ root, inventory, tooling, projects = [], ti
     diagnostics.push(...result.diagnostics);
     errors.push(...result.errors);
     records.push(result.record, ...(result.execution ?? []));
+    const ruleControl = getRuleControl(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID);
+    const candidates = scope.files.filter((file) => scope.sourceRoot && inside(scope.sourceRoot, file))
+      .map((file) => relativeWorkspacePath(root, file))
+      .filter((file) => !ruleControl.options.files || ruleControl.options.files.some((pattern) => minimatch(file, pattern, { dot: true })));
+    const policyPaths = candidates.filter((file) => !isRuleExcepted(scope.ownerRuleControls, IMPORT_ALIAS_RULE_ID, file));
+    const policyStatus = !scope.importPolicy.enabled ? "disabled"
+      : !candidates.length || scope.importPolicy.inactive ? "not-applicable"
+        : !policyPaths.length ? "excepted" : !scope.importPolicy.alias ? "unknown"
+          : result.errors.length ? "failed" : "completed";
+    const policyError = result.errors.map(({ message }) => message).filter(Boolean).join("\n");
+    records.push({
+      ...workspaceToolStatusRecord({ executor: IMPORT_ALIAS_EXECUTOR, owner: scope.owner, status: policyStatus,
+        kind: "paths", paths: policyStatus === "completed" ? policyPaths : [], coverage: policyStatus === "completed" ? "observed" : "unknown",
+        description: scope.importPolicy.alias
+          ? `IMPORT-002 uses the owner’s source alias ${scope.importPolicy.alias}: ${scope.importPolicy.reason}`
+          : `IMPORT-002 has no resolved owner alias: ${scope.importPolicy.reason}`,
+        ...(policyStatus === "unknown" ? { error: { kind: "scope", message: scope.importPolicy.reason } }
+          : policyStatus === "failed" ? { error: { kind: "execution", message: policyError || "Owner lint did not complete." } } : {}) }),
+      ruleId: IMPORT_ALIAS_RULE_ID,
+    });
   }
   for (const { file, node } of unownedTs) {
     const owner = normalizeWorkspaceOwner(node);

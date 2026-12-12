@@ -6,6 +6,8 @@
  * @expect The analyzer reports the verified result: normalizes severity aliases and options mappings
  */
 
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { ESLint } from "eslint";
@@ -16,7 +18,9 @@ import {
   normalizeRuleControls,
 } from "#src/domain/rules/rule-controls.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
+import { repositoryConfigurationCatalog } from "@monoatlas/analyzer/architecture";
 
+import { explicitFixtureConfig } from "../../../../../tests/support/explicit-fixture-config.js";
 import { createConfig } from "../../support/create-config.js";
 
 const root = fixturePath("shared", "eslint-project");
@@ -178,6 +182,32 @@ describe("MonoAtlas rule controls", () => {
         "TYPESCRIPT-003",
       ),
     ).toBe(false);
+  });
+
+  it("keeps TYPESCRIPT-003 active in package owners and excludes a single assertion", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-typescript-003-package-"));
+    try {
+      const config = explicitFixtureConfig({ applications: {}, paths: { packages: "modules" },
+        typescript: { manifest: ["modules/alpha/src/**/*.ts"], projects: [], lintProject: null, defaultProjectFiles: [] },
+        tools: { typecheck: { enabled: false }, knip: { enabled: false } } });
+      config.workspaces.alpha = { root: "modules/alpha", manifest: "modules/alpha/package.json" };
+      config.packages.alpha = { workspaceId: "alpha", name: "@fixture/alpha", capabilities: ["node"], policy: {
+        enabled: true, layout: "layered", layers: structuredClone(repositoryConfigurationCatalog.packageLayers),
+        sourceEntrypoints: [], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
+      } };
+      const file = path.join(root, "modules/alpha/src/unsafe.ts");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const source = 'const input: unknown = "value";\nexport const unsafe = input as unknown as string;\nexport const safe = input as unknown;\n';
+      fs.writeFileSync(file, source);
+      const eslint = new ESLint({ cwd: root, overrideConfigFile: true,
+        overrideConfig: createConfig({ config, packageId: "alpha", root }) });
+      const [result] = await eslint.lintText(source, { filePath: file });
+
+      expect(result.messages.filter(({ message }) => message.startsWith("TYPESCRIPT-003:"))).toHaveLength(1);
+      expect(result.messages.find(({ message }) => message.startsWith("TYPESCRIPT-003:"))).toMatchObject({ line: 2 });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("controls IMPORT-002 by public ID, severity, scope, and exceptions", async () => {

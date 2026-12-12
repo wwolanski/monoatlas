@@ -6,10 +6,14 @@ import tseslint from "typescript-eslint";
 
 import { lintMessageRegistry } from "#src/domain/rules/registry/message-registry.js";
 import { normalizeRuleControls } from "#src/domain/rules/rule-controls.js";
+import { doubleAssertionRule } from "#src/infrastructure/eslint/double-assertion-config.js";
 import { applyRuleControls } from "#src/infrastructure/eslint/eslint-rule-controls.js";
+import { noRelativeInternalImportsConfig } from "#src/infrastructure/eslint/eslint-rule-options.js";
 import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
+import { createResolverContext } from "#src/infrastructure/repository/resolver-context.js";
 
-function createConfig({ root, patterns, typedPatterns, ignored, environment, ruleControls }) {
+function createConfig({ root, patterns, typedPatterns, ignored, environment, ruleControls,
+  importAlias = null, importSourceFiles = null, importSettings = null }) {
   const tsCompatibilityRules = Object.fromEntries(Object.entries(tseslint.configs.eslintRecommended.rules)
     .filter(([, value]) => value === "off"));
   const overrideConfig = [
@@ -17,11 +21,24 @@ function createConfig({ root, patterns, typedPatterns, ignored, environment, rul
     ...(typedPatterns.length ? [{
       files: typedPatterns,
       languageOptions: { parser: tseslint.parser, parserOptions: { ecmaVersion: "latest", sourceType: "module" } },
-      rules: { ...tsCompatibilityRules, "no-unused-vars": "off", "no-debugger": "error", "no-constant-condition": "error" },
+      rules: { ...tsCompatibilityRules, "no-unused-vars": "off", "no-debugger": "error", "no-constant-condition": "error",
+        "no-restricted-syntax": doubleAssertionRule },
     }] : []),
     ...(patterns.length ? [{ files: patterns, languageOptions: { globals: environment === "client" ? globals.browser : globals.node } }] : []),
     ...(ignored.length ? [{ ignores: ignored }] : []),
   ];
+  if (typeof importAlias === "string" && typeof importSourceFiles === "string") {
+    const aliasConfig = noRelativeInternalImportsConfig({
+      alias: importAlias,
+      sourceFiles: importSourceFiles,
+      ruleControls,
+    });
+    overrideConfig.push({
+      ...aliasConfig,
+      settings: { monoatlas: { ...(importSettings ?? {}), root, repositoryRoot: root,
+        alias: importAlias, resolverContext: createResolverContext() } },
+    });
+  }
   return applyRuleControls(overrideConfig, normalizeRuleControls(ruleControls), lintMessageRegistry, root);
 }
 

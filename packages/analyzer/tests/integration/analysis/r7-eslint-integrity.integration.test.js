@@ -12,6 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { runWorkspaceTools } from "#src/composition/workspace-tools.js";
 import { runLint } from "#src/infrastructure/eslint/lint-runner.js";
 import { lintOwnerFiles } from "#src/infrastructure/eslint/oxlint-runner.js";
 import { excludeSuppressedEslintEvidence } from "#src/infrastructure/eslint/result-integrity.js";
@@ -158,7 +159,91 @@ describe("canonical ESLint suppression evidence", () => {
     };
     const result = runWorkspaceEslint({ root, inventory, tooling: { ignores: [], typescript: { manifest: [] }, rules: {} }, timeoutMs: 30_000 });
     expect(result.errors).toEqual([expect.objectContaining({ message: expect.stringContaining("'return' outside of function") })]);
-    expect(result.records).toEqual([expect.objectContaining({ status: "failed" })]);
+    expect(result.records).toContainEqual(expect.objectContaining({ status: "failed" }));
+  });
+
+  it("checks nested assertions and owner-specific aliases in directional Node ports", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-r13-p8-"));
+    roots.push(root);
+    const appRows = [
+      { id: "api", root: "apps/api", source: "src", modules: "src/modules", alias: "@api/src", relativePolicy: "allow-within-module" },
+      { id: "desktop", root: "apps/desktop", source: "main", modules: "main/modules", alias: "@desktop/main", relativePolicy: "forbid-all" },
+    ];
+    const fileRows = [];
+    const nodes = [];
+    const applications = [];
+    const projectFiles = [];
+    for (const app of appRows) {
+      const owner = { kind: "application", applicationId: app.id, workspaceId: app.id };
+      const sourceFile = app.id === "api"
+        ? `${app.root}/src/modules/auth/application/ports/out/account-store-port.ts`
+        : `${app.root}/main/modules/auth/application/ports/out/account-email-store-port.ts`;
+      const siblingFile = app.id === "api"
+        ? `${app.root}/src/modules/auth/application/ports/out/account-store-port.types.ts`
+        : `${app.root}/main/modules/auth/application/ports/out/account-email-store-port.types.ts`;
+      const billingFile = app.id === "api"
+        ? `${app.root}/src/modules/billing/infrastructure/adapters/out/billing-store.ts`
+        : `${app.root}/main/modules/billing/infrastructure/adapters/out/billing-store.ts`;
+      const importPath = app.id === "api"
+        ? "../../../../billing/infrastructure/adapters/out/billing-store.js"
+        : "./account-email-store-port.types.js";
+      const localImport = app.id === "api" ? "./account-store-port.types.js" : null;
+      const aliasImport = app.id === "api"
+        ? "@api/src/modules/billing/infrastructure/adapters/out/billing-store.js"
+        : "@desktop/main/modules/billing/infrastructure/adapters/out/billing-store.js";
+      const source = [
+        ...(localImport ? [`import type { LocalPort } from "${localImport}";`] : []),
+        `import { store } from "${importPath}";`,
+        `import { store as aliasedStore } from "${aliasImport}";`,
+        'const value: unknown = "value";',
+        "export const result = value as unknown as string;",
+        "export const narrowed = value as unknown;",
+      ].join("\n") + "\n";
+      fs.mkdirSync(path.dirname(path.join(root, sourceFile)), { recursive: true });
+      fs.writeFileSync(path.join(root, sourceFile), source);
+      fs.mkdirSync(path.dirname(path.join(root, siblingFile)), { recursive: true });
+      fs.writeFileSync(path.join(root, siblingFile), "export type LocalPort = { id: string };\n");
+      fs.mkdirSync(path.dirname(path.join(root, billingFile)), { recursive: true });
+      fs.writeFileSync(path.join(root, billingFile), "export const store = {};\n");
+      const configFile = `${app.root}/tsconfig.json`;
+      fs.mkdirSync(path.dirname(path.join(root, configFile)), { recursive: true });
+      fs.writeFileSync(path.join(root, configFile), JSON.stringify({
+        compilerOptions: { baseUrl: ".", paths: { [`${app.alias}/*`]: [`${app.source}/*`] } },
+        include: [`${app.source}/**/*.ts`],
+      }));
+      nodes.push({ id: app.id, root: app.root, workspaceId: app.id, managed: true, profile: { id: "node-server" }, owner });
+      applications.push({ id: app.id, root: app.root, workspaceId: app.id, profile: { id: "node-server" }, owner,
+        architecture: { directories: { source: app.source, modules: app.modules } },
+        rules: app.id === "desktop" ? { "IMPORT-002": { enabled: true, severity: null,
+          options: { canonicalAlias: app.alias, relativePolicy: app.relativePolicy }, exceptions: [] } } : {} });
+      fileRows.push({ path: sourceFile, workspaceId: app.id, owner, host: "node" });
+      projectFiles.push(sourceFile);
+    }
+    const inventory = { nodes, files: fileRows };
+    const config = { model: { applications, packages: [] },
+      tooling: { alias: "@client/src", paths: { source: "apps/client/src" }, ignores: [],
+        typescript: { manifest: ["apps/api/src/**/*.ts", "apps/desktop/main/**/*.ts"],
+          projects: ["apps/api/tsconfig.json", "apps/desktop/tsconfig.json"], lintProject: null },
+        rules: {
+          "IMPORT-002": { enabled: true, severity: null, options: { canonicalAlias: "@client/src",
+            relativePolicy: "allow-within-module", files: ["apps/client/src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}"] }, exceptions: [] },
+          "TYPESCRIPT-003": { enabled: true, severity: null, options: {}, exceptions: [] },
+        } } };
+    const result = await runWorkspaceTools({ root, inventory, config, toolPart: "lint", command: "lint",
+      projects: projectFiles.map((file) => ({ path: `${file}.project`, fileNames: [path.resolve(root, file)] })), timeoutMs: 30_000 });
+
+    expect(result.errors).toEqual([]);
+    expect(result.diagnostics.filter(({ ruleId }) => ruleId === "TYPESCRIPT-003")).toHaveLength(2);
+    const imports = result.diagnostics.filter(({ ruleId }) => ruleId === "IMPORT-002");
+    expect(imports).toHaveLength(2);
+    expect(imports.map(({ location }) => location.file).sort()).toEqual([
+      "apps/api/src/modules/auth/application/ports/out/account-store-port.ts",
+      "apps/desktop/main/modules/auth/application/ports/out/account-email-store-port.ts",
+    ]);
+    expect(imports.find(({ location }) => location.file.includes("apps/api/"))?.message).toContain("@api/src");
+    expect(result.execution).toContainEqual(expect.objectContaining({ ruleId: "IMPORT-002", status: "completed",
+      owner: expect.objectContaining({ applicationId: "api" }),
+      scope: expect.objectContaining({ coverage: "observed", description: expect.stringContaining("Inferred from the owner's TypeScript path configuration") }) }));
   });
 
   it("shares JSX variable usage with Oxlint's JavaScript unused-variable rule", () => {
