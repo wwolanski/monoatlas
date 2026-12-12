@@ -28,7 +28,7 @@ export function LocationInspector({ title, subtitle, icon, color, path, checkCou
       <HelpButton label="About the inspector" heading="Selected location">Choose a file or folder in the tree. Overview explains its job, Rules lists what can be checked, and Relationships shows which choices shape it.</HelpButton></header>
     <div key={path + activeTab} className={styles.scroll}>
       {activeTab === "overview" && <div className={styles.diagram} data-layer={color}><LayersDiagram /></div>}
-      <div className={styles.name}>{icon}<h2>{title}</h2><span>{subtitle}</span></div>
+      <div className={styles.name} data-layer={color}>{icon}<h2>{title}</h2><span>{subtitle}</span></div>
       <div className={cx("location-path")}><code data-testid="node-path">{path}</code><CopyButton value={path} hint="Copy path" label="Copy path" /></div>
       <Tabs.Root value={activeTab} onValueChange={onTabChange} className={cx("node-inspector-tabs")}>
         <Tabs.List aria-label="Location details">

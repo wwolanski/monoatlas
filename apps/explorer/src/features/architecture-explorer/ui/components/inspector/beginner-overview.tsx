@@ -37,13 +37,14 @@ const workspaceGuides = {
 export function BeginnerOverview({ role, kind, description, example: choiceGuide, workspaceKind }: BeginnerOverviewProps): ReactElement {
   const guide = getRoleGuide(role);
   const workspaceGuide = workspaceKind ? workspaceGuides[workspaceKind] : undefined;
-  const purpose = workspaceGuide?.purpose ?? (guide.label === "Other" && description ? description : guide.purpose);
+  const custom = guide.label === "Other" && !workspaceGuide;
+  const purpose = custom ? description || (kind === "file" ? "This file belongs to the project’s own setup." : guide.purpose) : workspaceGuide?.purpose ?? guide.purpose;
   const example = choiceGuide ?? workspaceGuide?.example ?? guide.example;
   const avoid = workspaceGuide?.avoid ?? guide.avoid;
   return <section className={styles.overview} aria-label="Plain language guide">
     <h3 className={styles.heading}>What does this {kind === "directory" ? "folder" : "file"} do?</h3>
     <p>{purpose}</p>
-    <div className={styles.note}><Lightbulb aria-hidden="true" /><p><strong>{choiceGuide ? "In practice" : "For example"}</strong>{example}</p></div>
-    <div className={styles.avoid}><ShieldAlert aria-hidden="true" /><p><strong>Avoid</strong> {avoid.charAt(0).toLowerCase() + avoid.slice(1)}</p></div>
+    {(!custom || choiceGuide) && <div className={styles.note}><Lightbulb aria-hidden="true" /><p><strong>{choiceGuide ? "In practice" : "For example"}</strong>{example}</p></div>}
+    {!custom && <div className={styles.avoid}><ShieldAlert aria-hidden="true" /><p><strong>Avoid</strong> {avoid.charAt(0).toLowerCase() + avoid.slice(1)}</p></div>}
   </section>;
 }
