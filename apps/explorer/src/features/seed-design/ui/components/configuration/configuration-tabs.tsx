@@ -1,6 +1,7 @@
 import { Tabs, Tooltip } from "@radix-ui/themes";
 
 import { SemanticMark } from "@explorer/shared/ui/components/architecture/architecture-visuals.js";
+import { Entity } from "@explorer/shared/ui/components/entity.js";
 import { SectionHeading } from "@explorer/shared/ui/components/section-heading.js";
 
 import styles from "@explorer/features/seed-design/ui/components/configuration/configuration-layout.module.css";
@@ -15,7 +16,7 @@ interface ConfigurationPage {
   identity: SemanticIdentity;
 }
 
-const testsPage: ConfigurationPage = { id: "tests", label: "Tests", description: "Test ownership, placement and suites for the selected scope.", identity: { icon: "check-circle", color: "violet" } };
+const testsPage: ConfigurationPage = { id: "tests", label: "Tests", description: "Choose which files run together and how to check them.", identity: { icon: "check-circle", color: "violet" } };
 
 export function ConfigurationTabs({ pages, includeTests = false, value, onChange, children }: {
   pages: ConfigurationPage[];
@@ -29,13 +30,13 @@ export function ConfigurationTabs({ pages, includeTests = false, value, onChange
     <Tabs.List className={styles["configuration-rail"]} data-testid="configuration-rail" aria-label="Configuration categories">
       {categories.map(({ id, label, identity, description }) => <Tooltip content={description} side="bottom" key={id}>
         <Tabs.Trigger value={id} aria-label={label}>
-          <SemanticMark className={`${styles["configuration-semantic-mark"]} ${styles["configuration-rail-semantic-mark"]}`} identity={identity} />
+          {id === "tests" ? <Entity kind="tests" size={27} /> : <SemanticMark className={`${styles["configuration-semantic-mark"]} ${styles["configuration-rail-semantic-mark"]}`} identity={identity} />}
           <span className={styles["configuration-tab-label"]}>{label}</span>
         </Tabs.Trigger>
       </Tooltip>)}
     </Tabs.List>
     {categories.map(({ id, label, description }) => <Tabs.Content className={styles["configuration-content"]} value={id} key={id}>
-      {id !== "project" && <SectionHeading className={styles["configuration-category-heading"]} title={label} description={description} />}
+      {id !== "project" && id !== "tests" && <SectionHeading className={styles["configuration-category-heading"]} title={label} description={description} />}
       {id === value && children(id)}
     </Tabs.Content>)}
   </Tabs.Root>;

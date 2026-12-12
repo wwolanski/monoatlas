@@ -65,12 +65,11 @@ describe("testing suite editor", () => {
     render(<TestingSuites config={config} owner={owner} onEdit={editing(config)} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "New test suite" }));
-    const level = screen.getByRole("combobox", { name: "Test level" });
-    await user.selectOptions(level, "integration");
+    await user.click(screen.getByRole("radio", { name: "Integration" }));
     const id = screen.getByRole("textbox", { name: "Suite ID" });
     expect(id).toHaveValue("application-client-integration-vitest");
     fireEvent.change(id, { target: { value: "checkout" } });
-    await user.selectOptions(level, "e2e");
+    await user.click(screen.getByRole("radio", { name: "End to end" }));
     expect(id).toHaveValue("checkout");
     await user.click(screen.getByRole("tab", { name: "File patterns" }));
     expect(screen.getByRole("textbox", { name: "Included file patterns 1" })).toHaveValue("client/tests/**/*.e2e.test.*");
@@ -114,11 +113,10 @@ describe("testing suite editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove suite client-unit" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove suite" }));
 
-    expect(screen.getByRole("alert").textContent).toContain("Remove this suite from its gate and quarantine entries before deleting it.");
-    expect(edit).toHaveBeenCalledOnce();
-    const candidate = edit.mock.calls[0]?.[0](config);
-    expect(candidate.testingSystem?.gates[0]?.requiredSuites).toEqual([{ suite: suite.id, variants: ["default"] }]);
-    expect(candidate.testingSystem?.quarantine).toEqual(config.testingSystem?.quarantine);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("client-gate");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("quarantine");
+    expect(screen.getByRole("button", { name: "Remove suite" })).toBeDisabled();
+    expect(edit).not.toHaveBeenCalled();
   });
 
   it("handles null in the advanced editor as a validation message", () => {

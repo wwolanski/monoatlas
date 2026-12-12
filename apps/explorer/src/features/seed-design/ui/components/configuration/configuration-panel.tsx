@@ -59,7 +59,7 @@ function SettingsPanel({ props, panel, open, back, close }: {
     onClose={close} back={back && { label: "Back to previous settings", onClick: back }}>
     {isPolicy ? <ConfigurationPolicyEffects decisionId={id} owner={owner} effects={effects} project={project}
       previousProject={previousProject} onPolicySelectionChange={onPolicySelectionChange} renderRuleReference={renderRuleReference} /> :
-      <div className={layout.detailContent}>
+      <div className={layout.detailContent} data-settings-scroll="">
         {panel.kind === "project" && <div className={layout["configuration-content"]}><ConfigurationProject {...props} /></div>}
         {panel.kind === "tests" && (props.repositoryTests ?? <ConfigurationTests {...props} />)}
         {panel.kind === "group" && <>

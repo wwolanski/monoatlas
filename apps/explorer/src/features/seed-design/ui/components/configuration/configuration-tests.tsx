@@ -1,4 +1,5 @@
 import { clientTestingCatalog, resolveClientApplication, resolveClientTesting } from "@monoatlas/analyzer/architecture";
+import { Switch } from "@radix-ui/themes";
 
 import { ArchitectureChoiceSelect } from "@explorer/shared/ui/components/architecture/architecture-choice-select.js";
 import { SemanticMark } from "@explorer/shared/ui/components/architecture/architecture-visuals.js";
@@ -29,21 +30,19 @@ export function ConfigurationTests({ project, setClientTesting, setClientTesting
     <section className={styles.card} aria-label="React seed tests" data-muted={!enabled || undefined}>
       <header className={styles.cardHeading}>
         <div className={styles.title}>
-          <h3><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} />React seed tests</h3>
-          <p>Generate Vitest configuration and test files for <code>{application.id}</code>.</p>
+          <h3><SemanticMark identity={{ icon: clientTestingCatalog.identity.icon, color: clientTestingCatalog.identity.accent }} />React tests</h3>
+          <p>Generate Vitest settings and examples for <code>{application.id}</code>.</p>
         </div>
-        <button className={styles.switch} type="button" role="switch" aria-label="Manage Vitest tests" aria-checked={enabled} onClick={() => setClientTestingEnabled(!enabled)}>
-          <span>{enabled ? "On" : "Off"}</span>
-        </button>
+        <Switch size="1" aria-label="Manage Vitest tests" checked={enabled} onCheckedChange={() => setClientTestingEnabled(!enabled)} />
       </header>
       {enabled ? <>
         <dl className={styles.fixedOptions}>
           <div className={styles.fixedOption}><dt>Runner</dt><dd>Vitest</dd></div>
-          <div className={styles.fixedOption}><dt>Layout</dt><dd>Mirrored</dd></div>
-          <div className={styles.fixedOption}><dt>Environment</dt><dd>jsdom</dd></div>
+          <div className={styles.fixedOption}><dt>Layout</dt><dd>Matches source folders</dd></div>
+          <div className={styles.fixedOption}><dt>Environment</dt><dd>jsdom · simulated browser</dd></div>
         </dl>
         <div className={styles.coverage}>
-          <div className={styles.coverageLabel}>Coverage
+          <div className={styles.coverageLabel}>Code coverage
             <small>{clientTestingCatalog.decisions.coverage.options[application.testing?.coverage ?? clientTestingCatalog.defaults.coverage]?.description}</small>
           </div>
           <ArchitectureChoiceSelect label="Coverage" value={application.testing?.coverage ?? clientTestingCatalog.defaults.coverage}

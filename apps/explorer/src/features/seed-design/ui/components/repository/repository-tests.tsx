@@ -1,5 +1,7 @@
-import { AppWindow, ArrowLeft, ChevronRight, CircleDot, CodeXml, Folder, FolderTree, GitFork, Package, ScanSearch, Settings2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ChevronRight, CircleDot, Folder, FolderTree, ScanSearch, Settings2, ShieldCheck } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+
+import { Entity } from "@explorer/shared/ui/components/entity.js";
 
 import type { RepositoryEditorActions } from "@explorer/features/seed-design/application/state/store/seed-design-store.types.js";
 import { declareTestingScope } from "@explorer/features/seed-design/domain/repository-testing-system.js";
@@ -13,9 +15,9 @@ import { PackageTestingSettings, TestingTooling } from "@explorer/features/seed-
 import type { RepositoryModelConfig, RepositoryModelReference, TestingOwnerReference } from "@monoatlas/analyzer/architecture";
 
 const pages = {
-  placement: { title: "File placement", description: "Source mirrors, integration and E2E", icon: FolderTree },
-  discovery: { title: "Discovery settings", description: "File patterns, fixtures and mocks", icon: ScanSearch },
-  policies: { title: "Test policies", description: "Gates, requirements and exceptions", icon: ShieldCheck },
+  placement: { title: "File placement", description: "See where each test file belongs", icon: FolderTree },
+  discovery: { title: "Discovery settings", description: "Find tests, fixtures and mocks", icon: ScanSearch },
+  policies: { title: "Test policies", description: "Decide which checks must pass", icon: ShieldCheck },
   application: { title: "Application settings", description: "Application test configuration", icon: Settings2 },
   package: { title: "Package settings", description: "Vitest environment and coverage", icon: Settings2 },
 };
@@ -37,8 +39,9 @@ export function RepositoryTests({ config, reference, owner, onEdit, children }: 
   const workspaceId = pkg?.workspaceId ?? app?.workspaceId ?? config.technical?.[id]?.workspaceId;
   const root = workspaceId ? config.workspaces[workspaceId].root : ".";
   const testPath = [root, scope?.testRoot].filter((part) => part && part !== ".").join("/") || ".";
-  const Icon = pkg ? Package : app ? AppWindow : kind === "technical" ? CodeXml : GitFork;
-  const ownerKind = pkg ? "Package" : app ? (app.profile.id === "node-server" ? "Server application" : "React application") : kind === "technical" ? "Technical workspace" : "Repository";
+  const suites = system?.suites.filter((suite) => suite.owner === owner) ?? [];
+  const [problem, setProblem] = useState<string | null>(null);
+  const ownerKind = pkg ? "Package" : app ? (app.profile.id === "node-server" ? "Node server" : "React client") : kind === "technical" ? "Technical workspace" : "Repository";
   const available: TestPage[] = [];
   if (scope) available.push("placement");
   if (owner === "repository") {
@@ -51,7 +54,7 @@ export function RepositoryTests({ config, reference, owner, onEdit, children }: 
   useLayoutEffect(() => {
     if (active) {
       previous.current = active;
-      back.current?.closest('[role="tabpanel"]')?.scrollTo(0, 0);
+      back.current?.closest('[data-settings-scroll], [role="tabpanel"]')?.scrollTo?.(0, 0);
       back.current?.focus({ preventScroll: true });
     } else if (previous.current) {
       navigation.current?.querySelector<HTMLButtonElement>(`[data-page="${previous.current}"]`)?.focus();
@@ -59,9 +62,15 @@ export function RepositoryTests({ config, reference, owner, onEdit, children }: 
     }
   }, [active]);
 
-  if (active) return <div className={styles.page}>
+  const PageIcon = active && pages[active].icon;
+  if (active && PageIcon) return <div className={styles.page} onKeyDown={(event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
+      event.stopPropagation();
+      setPage(null);
+    }
+  }}>
     <button ref={back} type="button" className={styles.back} onClick={() => setPage(null)}><ArrowLeft size={14} />Back to tests</button>
-    <h3 className={styles.pageTitle}>{pages[active].title}</h3>
+    <h3 className={styles.pageTitle}><PageIcon size={19} />{pages[active].title}</h3>
     {active === "placement" && system && <TestingPlacement reference={reference} system={system} owner={owner} />}
     {active === "discovery" && <TestingTooling config={config} onEdit={onEdit} />}
     {active === "policies" && <TestingPolicies config={config} onEdit={onEdit} />}
@@ -72,25 +81,30 @@ export function RepositoryTests({ config, reference, owner, onEdit, children }: 
   return <div className={styles.overview}>
     <section aria-label="Test scope" className={styles.scope}>
       <div className={styles.identity}>
-        <span className={styles.scopeIcon}><Icon size={20} strokeWidth={1.7} /></span>
+        <Entity kind={app?.profile.id ?? (pkg ? "package" : kind)} size={35} />
         <div className={styles.owner}><span>{ownerKind}</span><h3>{id ?? "Repository tests"}</h3></div>
-        {scope && <TestingScopeDialog scope={scope} onEdit={onEdit} />}
+        {scope && <TestingScopeDialog scope={scope} root={root} suiteCount={suites.length} onEdit={onEdit} />}
       </div>
-      {scope ? <dl className={styles.facts}>
-        <div><dt>Management</dt><dd data-state={scope.management}><CircleDot size={13} />{scopeStates[scope.management]}</dd></div>
-        <div><dt>Test root</dt><dd><Folder size={13} /><code>{testPath}</code></dd></div>
-      </dl> : <div className={styles.unconfigured}>
-        <p>{system ? "Declare this scope to add repository-wide suites." : "Create a testing system to manage suites and their files."}</p>
-        <button type="button" onClick={() => onEdit((current) => declareTestingScope(current, owner))}>{system ? "Declare repository test scope" : "Configure testing system"}</button>
+      {scope ? <div className={styles.facts}>
+        <strong data-state={scope.management}><CircleDot size={13} />{scopeStates[scope.management]}</strong>
+        <p>{scope.management === "managed" ? "MonoAtlas checks test placement here. Configure suites below to define which files run together."
+          : scope.management === "no-executable" ? "This workspace has no runnable tests. Change its scope to Unmanaged before adding a suite."
+          : suites.length ? "Suites are defined. Edit the scope and select Managed to check file placement."
+          : "Start by adding a suite. Then select Managed in the scope settings to check file placement."}</p>
+        <span><Folder size={14} />Test folder <code>{testPath}</code></span>
+      </div> : <div className={styles.unconfigured}>
+        <p>{system ? "Add a shared test folder for scenarios that involve multiple workspaces." : "Set up folders and groups of tests for each workspace. You can then choose how they run."}</p>
+        <button type="button" onClick={() => setProblem(onEdit((current) => declareTestingScope(current, owner)))}>{system ? "Declare repository test scope" : "Configure testing system"}</button>
       </div>}
     </section>
-    {scope && <TestingSuites config={config} owner={owner} onEdit={onEdit} />}
+    {problem && <p role="alert" className={styles.error}>{problem}</p>}
+    {scope && scope.management !== "no-executable" && <TestingSuites config={config} owner={owner} onEdit={onEdit} />}
     {available.length > 0 && <section aria-label="Test settings" className={styles.settings}>
-      <h3>Settings</h3>
+      <h3>Test settings</h3>
       <div ref={navigation} className={styles.nav}>{available.map((key) => {
         const { title, description, icon: PageIcon } = pages[key];
         return <button data-page={key} key={key} type="button" aria-label={title} onClick={() => setPage(key)}>
-          <PageIcon size={17} strokeWidth={1.7} /><span><strong>{title}</strong><small>{key === "application" && app ? (app.profile.id === "node-server" ? "Node.js test file selection" : "Vitest and React test settings") : description}</small></span><ChevronRight size={15} />
+          <PageIcon size={17} strokeWidth={1.7} /><span><strong>{title}</strong><small>{key === "application" && app ? (app.profile.id === "node-server" ? "Choose files for Node.js tests" : "Set up Vitest for this React app") : description}</small></span><ChevronRight size={15} />
         </button>;
       })}</div>
     </section>}

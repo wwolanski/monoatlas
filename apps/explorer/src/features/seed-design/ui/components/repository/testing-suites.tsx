@@ -1,6 +1,6 @@
 import { getTestingCapabilities, testingSystemCatalog, testingSystemConfigSchema, type RepositoryModelConfig, type TestingOwnerReference, type TestingSuiteDeclaration } from "@monoatlas/analyzer/architecture";
 import { AlertDialog, Button, Dialog, IconButton, Tabs } from "@radix-ui/themes";
-import { Beaker, Code2, GitBranch, MonitorPlay, Plus, Server, Trash2, X } from "lucide-react";
+import { Beaker, Check, FlaskConical, GitBranch, MonitorPlay, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRef, useState, type FormEvent, type ReactElement } from "react";
 
 import type { RepositoryEditorActions } from "@explorer/features/seed-design/application/state/store/seed-design-store.types.js";
@@ -25,6 +25,17 @@ const suiteProperties = (testingSystemConfigSchema.properties as {
 
 const kindLabels: Record<SuiteKind, string> = { unit: "Unit", integration: "Integration", e2e: "End to end" };
 const runnerLabels: Record<SuiteRunner, string> = { vitest: "Vitest", "node-test": "Node test", playwright: "Playwright", external: "External runner" };
+const purpose: Record<SuiteKind, string> = {
+  unit: "Check one function, like a price calculation.",
+  integration: "Check parts working together, like an API and its database.",
+  e2e: "Follow a complete flow, like placing an order.",
+};
+const runnerUse: Record<SuiteRunner, string> = {
+  vitest: "Run fast checks on functions and components.",
+  playwright: "Control a real browser for user journeys.",
+  "node-test": "Use the test runner built into Node.js.",
+  external: "Use a command supplied by your own test tool.",
+};
 const kindIcons: Record<SuiteKind, typeof Beaker> = { unit: Beaker, integration: GitBranch, e2e: MonitorPlay };
 
 function ownerRoot(config: RepositoryModelConfig, owner: TestingOwnerReference): string {
@@ -115,8 +126,10 @@ function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, i
   const root = ownerRoot(config, suite.owner);
   const canUseSuiteOwner = root !== "." && (kind === "integration" || kind === "e2e") && (cwd === root || cwd.startsWith(`${root}/`));
   const placement = canUseSuiteOwner ? draft.crossOwnerPlacement : "repository";
+  const [pickedRunner, setPickedRunner] = useState(!isNew || runner === "external");
+  const levelRunner = (level: SuiteKind): SuiteRunner => pickedRunner ? runner : level === "e2e" ? "playwright" : "vitest";
   const changeProfile = (kind: SuiteKind, runner: SuiteRunner): void => {
-    const next = runner === draft.runner ? { ...draft, kind } : updateRunner(config, draft, runner);
+    const next = runner === draft.runner ? { ...draft, kind } : { ...updateRunner(config, draft, runner), kind };
     if (!isNew) { setDraft(next); return; }
     const previous = defaultSuite(config, suite.owner, draft.kind, draft.runner);
     const proposed = defaultSuite(config, suite.owner, kind, runner);
@@ -135,17 +148,17 @@ function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, i
   };
 
   return <Dialog.Root open onOpenChange={(open) => { if (!open) onCancel(); }}>
-    <Dialog.Content className={styles.dialog} maxWidth="900px" onCloseAutoFocus={(event) => {
+    <Dialog.Content className={styles.dialog} maxWidth="760px" onCloseAutoFocus={(event) => {
       event.preventDefault();
       (returnFocus.current?.isConnected ? returnFocus.current : addButtonRef.current)?.focus();
     }}>
       <header className={styles.dialogHeader}>
-        <div className={styles.dialogHeadingIcon} aria-hidden="true"><Code2 size={19} /></div>
-        <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>Set the runner, runtime, and file patterns for this test suite.</Dialog.Description></div>
+        <div className={styles.dialogHeadingIcon} aria-hidden="true"><FlaskConical size={20} /></div>
+        <div><Dialog.Title>{title}</Dialog.Title><Dialog.Description>Group files to run together in <strong>{root === "." ? "the repository" : root}</strong>. Saving updates your design.</Dialog.Description></div>
         <Dialog.Close><IconButton type="button" variant="ghost" color="gray" aria-label="Close suite editor" className={styles.closeButton} onClick={onCancel}><X size={17} /></IconButton></Dialog.Close>
       </header>
       <div className={styles.dialogForm}>
-      <form id="suite-guided-form" onSubmit={save}>
+      <form id="suite-guided-form" onSubmit={save} onChange={() => setError(null)}>
         <Tabs.Root value={tab} onValueChange={setTab} className={styles.tabs}>
           <Tabs.List aria-label="Suite settings" className={styles.tabList}>
             <Tabs.Trigger value="overview" aria-label="Overview">Overview</Tabs.Trigger>
@@ -153,36 +166,53 @@ function SuiteEditor({ suite, config, onSave, onAdvancedSave, onCancel, title, i
           </Tabs.List>
           <Tabs.Content value="overview" className={styles.tabContent}>
             <section className={styles.formSection} aria-label="Suite definition">
+              <fieldset className={styles.levels}><legend>What should this suite check?</legend>
+                {suiteProperties.kind.enum.map((level) => {
+                  const Icon = kindIcons[level];
+                  return <label key={level} data-level={level} className={styles.level}>
+                    <input type="radio" name="level" aria-label={kindLabels[level]} aria-describedby={"suite-" + level}
+                      checked={kind === level} onChange={() => changeProfile(level, levelRunner(level))} />
+                    <span className={styles.suiteIcon}><Icon size={17} /></span>
+                    <strong>{kindLabels[level]}</strong>
+                    <small id={"suite-" + level}>{purpose[level]}</small>
+                    {kind === level && <Check size={16} className={styles.selected} />}
+                  </label>;
+                })}
+              </fieldset>
               <div className={styles.fieldGrid}>
-                <label className={styles.field}>Suite ID<input aria-label="Suite ID" value={id} onChange={(event) => setDraft({ ...draft, id: event.target.value })} /></label>
-                <label className={styles.field}>Test level<select aria-label="Test level" value={kind} onChange={(event) => changeProfile(event.target.value as SuiteKind, runner)}>
-                  {suiteProperties.kind.enum.map((value) => <option key={value} value={value}>{kindLabels[value]}</option>)}
-                </select></label>
-                <label className={styles.field}>Runner<select aria-label="Runner" value={runner} onChange={(event) => changeProfile(kind, event.target.value as SuiteRunner)}>
+                <label className={styles.field}>Suite ID<input aria-label="Suite ID" value={id} onChange={(event) => setDraft({ ...draft, id: event.target.value })} />
+                  <small>A unique name used in reports and test policies.</small></label>
+                <label className={styles.field}>Runner<select aria-label="Runner" value={runner} onChange={(event) => { setPickedRunner(true); changeProfile(kind, event.target.value as SuiteRunner); }}>
                   {suiteProperties.runner.enum.map((value) => <option key={value} value={value}>{runnerLabels[value]}</option>)}
-                </select></label>
+                </select><small>{runnerUse[runner]}</small></label>
                 <label className={styles.field}>Runner version<input aria-label="Runner version" value={runnerVersion} onChange={(event) => setDraft({ ...draft, runnerVersion: event.target.value })} />
-                  <small>{runner === "external" ? "Enter the external tool version, for example 9.0.2." : `Supported versions: ${testingSystemCatalog.runnerVersions[runner]?.join(", ") ?? "none"}.`}</small>
+                  <small>{runner === "external" ? "Use the tool and exact version, like pytest/9.0.2." : `${runner === "node-test" ? "Supported lines start at" : "Supported versions"} · ${testingSystemCatalog.runnerVersions[runner]?.join(", ")}`}</small>
                 </label>
-                {runner === "external" && <label className={styles.field}>External executable<input aria-label="External executable" value={draft.command?.executable ?? ""} onChange={(event) => setDraft({ ...draft, command: { executable: event.target.value, args: draft.command?.args ?? [] } })} /></label>}
+                {runner === "external" && <label className={styles.field}>External executable<input aria-label="External executable" value={draft.command?.executable ?? ""} onChange={(event) => setDraft({ ...draft, command: { executable: event.target.value, args: draft.command?.args ?? [] } })} /><small>The program name, for example pytest. Add arguments below.</small></label>}
                 <label className={styles.field}>Environment<select aria-label="Environment" value={environment} disabled={runner === "playwright"} onChange={(event) => setDraft({ ...draft, environment: event.target.value as SuiteEnvironment })}>
                   {suiteProperties.environment.enum.map((value) => <option key={value} value={value}>{value === "node" ? "Node.js" : value === "jsdom" ? "jsdom" : "Browser"}</option>)}
-                </select></label>
-                <label className={styles.field}>Working directory<input aria-label="Working directory" value={cwd} onChange={(event) => setDraft({ ...draft, cwd: event.target.value })} /></label>
+                </select><small>{environment === "browser" ? "Run in a browser. Playwright selects this automatically." : environment === "node"
+                  ? "Run without a browser, ideal for server code." : "Simulate a browser page in Node.js for UI checks."}</small></label>
+                <label className={styles.field}>Working directory<input aria-label="Working directory" value={cwd} onChange={(event) => setDraft({ ...draft, cwd: event.target.value })} /><small>The runner starts here. Use a dot for the repository root.</small></label>
                 {runner === "external" && <div className={styles.fieldWide}><TestingListField label="External command arguments" value={draft.command?.args ?? []} onChange={(args) => setDraft({ ...draft, command: { executable: draft.command?.executable ?? "", args } })} placeholder="--verbose" /></div>}
-                <label className={styles.field}>Cross-owner placement<select aria-label="Cross-owner placement" value={placement ?? "repository"} onChange={(event) => setDraft({ ...draft, crossOwnerPlacement: event.target.value as CrossOwnerPlacement })}>
+                {(canUseSuiteOwner || draft.crossOwnerPlacement === "suite-owner") && <label className={styles.field}>Tests spanning workspaces<select aria-label="Cross-owner placement" value={placement ?? "repository"} onChange={(event) => setDraft({ ...draft, crossOwnerPlacement: event.target.value as CrossOwnerPlacement })}>
                   {suiteProperties.crossOwnerPlacement?.enum.filter((value) => value === "repository" || canUseSuiteOwner).map((value) => <option key={value} value={value}>{value === "repository" ? "Repository tests" : "Suite owner workspace"}</option>)}
                 </select>
+                  <small>Where to keep tests that involve several workspaces.</small>
                   {draft.crossOwnerPlacement === "suite-owner" && !canUseSuiteOwner && <small>Current workspace placement does not match this level and working directory. Saving moves it to repository tests.</small>}
-                </label>
+                </label>}
+              </div>
+              <div className={styles.match}><span>Selected files</span>
+                <code>{draft.files.include.join(", ") || "No patterns selected"}</code>
+                <button type="button" onClick={() => setTab("files")}>Edit patterns</button>
               </div>
             </section>
           </Tabs.Content>
           <Tabs.Content value="files" className={styles.tabContent}>
             <section className={styles.formSection} aria-labelledby="suite-files-heading">
-              <div className={styles.sectionHeading}><div><h3 id="suite-files-heading">Files included in this suite</h3><p>Use repository-relative glob patterns. Add one pattern per row.</p></div></div>
+              <div className={styles.sectionHeading}><div><h3 id="suite-files-heading">Files included in this suite</h3><p>Start at the repository root. A single * matches part of a name, while ** searches nested folders. Exclusions remove matches from this suite.</p></div></div>
               <div className={styles.patternGrid}>
-                <TestingListField label="Included file patterns" value={draft.files.include} onChange={(include) => setDraft({ ...draft, files: { ...draft.files, include } })} placeholder="apps/client/tests/**/*.unit.test.ts" />
+                <TestingListField label="Included file patterns" value={draft.files.include} onChange={(include) => setDraft({ ...draft, files: { ...draft.files, include } })} placeholder={defaultSuite(config, suite.owner, kind, runner).files.include[0]} />
                 <TestingListField label="Excluded file patterns" value={draft.files.exclude} onChange={(exclude) => setDraft({ ...draft, files: { ...draft.files, exclude } })} placeholder="**/fixtures/**" />
               </div>
             </section>
@@ -222,6 +252,7 @@ export function TestingSuites({ config, owner, onEdit }: {
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const ownerDeclared = Boolean(system?.owners.some((entry) => entry.owner === owner));
 
+  const managed = system?.owners.find((scope) => scope.owner === owner && scope.management === "managed");
   const openSuite = editing?.isNew ? editing.suite : suites.find((suite) => suite.id === editing?.previousId);
 
   const commitSuite = (suite: Suite, previousId?: string): string | null => onEdit((current) => {
@@ -246,24 +277,25 @@ export function TestingSuites({ config, owner, onEdit }: {
     return issue;
   };
 
+  const gates = system?.gates.filter((gate) => gate.requiredSuites.some(({ suite }) => suite === removing?.id)).map(({ id }) => id) ?? [];
+  const quarantined = system?.quarantine.some(({ suite }) => suite === removing?.id);
+  const blockers = [
+    gates.length ? "Remove this suite from the following gates first · " + gates.join(", ") : null,
+    quarantined ? "Remove its quarantine entries in Test policies." : null,
+    suites.length === 1 && managed?.sourceRoots.length ? "This is the last suite. Add another or switch to Unmanaged in the test scope." : null,
+  ].filter(Boolean);
   const removeSuite = (): void => {
-    if (!removing) return;
-    let linked = false;
-    const result = onEdit((current) => {
-      if (!current.testingSystem) return current;
-      linked = current.testingSystem.gates.some((gate) => gate.requiredSuites.some(({ suite: id }) => id === removing.id)) ||
-        current.testingSystem.quarantine.some(({ suite: id }) => id === removing.id);
-      return { ...current, testingSystem: { ...current.testingSystem,
-        suites: current.testingSystem.suites.filter((entry) => entry.id !== removing.id) } };
-    });
-    setRemoveError(result ? `${result}${linked ? " Remove this suite from its gate and quarantine entries before deleting it." : ""}` : null);
+    if (!removing || blockers.length) return;
+    setRemoveError(onEdit((current) => !current.testingSystem ? current : { ...current, testingSystem: { ...current.testingSystem,
+      suites: current.testingSystem.suites.filter((entry) => entry.id !== removing.id) } }));
     setRemoving(null);
   };
 
   const addSuite = (trigger: HTMLButtonElement): void => {
     returnFocus.current = trigger;
     const preferredRunner: SuiteRunner = ["javascript", "typescript"].includes(ownerLanguage(config, owner)) ? suiteProperties.runner.enum[0] : "external";
-    const suite = defaultSuite(config, owner, suiteProperties.kind.enum[0], preferredRunner);
+    const level = suiteProperties.kind.enum.find((kind) => !suites.some((entry) => entry.kind === kind)) ?? "unit";
+    const suite = defaultSuite(config, owner, level, level === "e2e" && preferredRunner !== "external" ? "playwright" : preferredRunner);
     setRemoveError(null);
     setEditing({ suite, isNew: true });
   };
@@ -280,22 +312,24 @@ export function TestingSuites({ config, owner, onEdit }: {
         {suites.map((suite) => {
           const Icon = kindIcons[suite.kind];
           const runner = suite.command?.executable || runnerLabels[suite.runner];
-          return <article className={styles.suiteRow} key={suite.id}>
-            <button type="button" className={styles.suiteOpen} aria-label={`Edit suite ${suite.id}`} onClick={(event) => {
+          return <article className={styles.suiteRow} key={suite.id} data-level={suite.kind}>
+            <button type="button" className={styles.suiteOpen} title={`Edit suite ${suite.id}`} aria-label={`Edit suite ${suite.id}`} onClick={(event) => {
               returnFocus.current = event.currentTarget;
               setRemoveError(null);
               setEditing({ suite, isNew: false, previousId: suite.id });
             }}>
               <span className={styles.suiteIcon} aria-hidden="true"><Icon size={18} /></span>
-              <span className={styles.suiteInfo}><span className={styles.suiteTitle}>{suite.id}</span><span className={styles.suiteMeta}>{kindLabels[suite.kind]} · {runner} {suite.runnerVersion}</span></span>
+              <span className={styles.suiteInfo}><span className={styles.suiteTitle}>{kindLabels[suite.kind]} · {runner}</span>
+                <span className={styles.suiteMeta}>{suite.id}</span>
+                <span className={styles.purpose}>{purpose[suite.kind]}</span></span><Pencil size={14} aria-hidden="true" />
             </button>
-            <Button type="button" variant="ghost" color="gray" className={styles.removeButton} aria-label={`Remove suite ${suite.id}`} onClick={(event) => {
+            <Button type="button" variant="ghost" color="gray" className={styles.removeButton} title={`Remove suite ${suite.id}`} aria-label={`Remove suite ${suite.id}`} onClick={(event) => {
               returnFocus.current = event.currentTarget;
               setRemoving(suite);
             }}><Trash2 size={16} aria-hidden="true" /></Button>
           </article>;
         })}
-      </div> : <div className={styles.emptyState}><span className={styles.emptyIcon} aria-hidden="true"><Server size={20} /></span><div><strong>No test suites yet</strong><p>Add a suite to configure its runner, test files, and execution environment.</p></div></div>}
+      </div> : <div className={styles.emptyState}><span className={styles.emptyIcon} aria-hidden="true"><FlaskConical size={20} /></span><div><strong>No test suites yet</strong><p>Choose Add to group related tests and pick the tool that runs them.</p></div></div>}
       {removeError && <p className={styles.error} role="alert">{removeError}</p>}
     </section>
     {editing && openSuite && <SuiteEditor key={JSON.stringify(openSuite)} suite={openSuite} config={config} isNew={editing.isNew} title={editing.isNew ? "New test suite" : `Edit test suite · ${editing.suite.id}`} returnFocus={returnFocus} addButtonRef={addButtonRef}
@@ -305,9 +339,10 @@ export function TestingSuites({ config, owner, onEdit }: {
         event.preventDefault();
         (returnFocus.current?.isConnected ? returnFocus.current : addButtonRef.current)?.focus();
       }}>
-        <AlertDialog.Title>Remove test suite?</AlertDialog.Title>
-        <AlertDialog.Description>Remove <strong>{removing?.id}</strong> from this testing system? A suite referenced by a gate or quarantine entry must be unlinked first.</AlertDialog.Description>
-        <div className={styles.confirmActions}><AlertDialog.Cancel><Button type="button" variant="soft" color="gray">Cancel</Button></AlertDialog.Cancel><AlertDialog.Action><Button type="button" color="red" onClick={removeSuite}>Remove suite</Button></AlertDialog.Action></div>
+        <AlertDialog.Title>{blockers.length ? "This suite is still required" : "Remove test suite?"}</AlertDialog.Title>
+        <AlertDialog.Description>{blockers.length ? blockers.join(" ") : <>Remove <strong>{removing?.id}</strong> from the design? Test files stay in place.</>}</AlertDialog.Description>
+        <div className={styles.confirmActions}><AlertDialog.Cancel><Button type="button" variant="soft" color="gray">{blockers.length ? "Got it" : "Cancel"}</Button></AlertDialog.Cancel>
+          <AlertDialog.Action><Button type="button" color="red" disabled={Boolean(blockers.length)} onClick={removeSuite}>Remove suite</Button></AlertDialog.Action></div>
       </AlertDialog.Content>
     </AlertDialog.Root>
   </div>;
