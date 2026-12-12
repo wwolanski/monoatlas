@@ -1,0 +1,16 @@
+.map h3 { margin: 0 0 9px; font-size: 13px; font-weight: 620; color: var(--ink); letter-spacing: -.015em; }
+.map h3 span { border-radius: 6px; background: var(--surface-subtle); padding: 2px 6px; color: var(--muted); font-size: 11px; margin-left: 4px; }
+.map button, .up { display: flex; align-items: center; width: 100%; gap: 9px; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; color: var(--text); }
+.map button { --layer: #6356d4; position: relative; }
+.map button[data-layer=domain] { --layer: #148872; }
+.map button[data-layer=application] { --layer: #4671d9; }
+.map button[data-layer=infrastructure] { --layer: #cc791d; }
+.map button[data-layer=ui] { --layer: #c94d88; }
+.map button:hover { background: color-mix(in srgb, var(--layer) 7%, white); }
+.map button + button::before { content: ""; position: absolute; top: -9px; height: 18px; left: 21px; border-left: 1px dashed #c3c4d2; }
+.map button svg:first-child { color: var(--layer); width: 27px; height: 27px; flex: none; }
+.map button strong { flex: 1; font-weight: 550; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.map button code { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.map button svg:last-child { color: #a4a4b2; flex: none; }
+.up { color: var(--primary-text); background: var(--tint); font-size: 12px; font-weight: 540; padding: 9px 12px; overflow-wrap: anywhere; }
+.up:hover { background: #e9e6ff; }

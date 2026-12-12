@@ -1,0 +1,52 @@
+import { Tabs } from "@radix-ui/themes";
+import { ArrowLeft, PanelRight, ShieldCheck } from "lucide-react";
+
+import { CopyButton } from "@explorer/shared/ui/components/fields.js";
+import { HelpButton } from "@explorer/shared/ui/components/help-button.js";
+import { LayersDiagram } from "@explorer/shared/ui/components/illustration.js";
+
+import styles from "@explorer/features/architecture-explorer/ui/components/inspector/inspector.module.css";
+import { cx } from "@explorer/features/architecture-explorer/ui/components/styles.js";
+
+import type { ReactElement, ReactNode } from "react";
+
+interface LocationInspectorProps {
+  title: string;
+  subtitle: string;
+  icon: ReactNode;
+  color: string;
+  path: string;
+  checkCount: number;
+  activeTab: string;
+  onTabChange: (tab: string) => void;
+  children: ReactNode;
+}
+
+export function LocationInspector({ title, subtitle, icon, color, path, checkCount, activeTab, onTabChange, children }: LocationInspectorProps): ReactElement {
+  return <div className={styles.inspector}>
+    <header><PanelRight size={18} /><h1>Inspector</h1>
+      <HelpButton label="About the inspector" heading="Selected location">Choose a file or folder in the tree. Overview explains its job, Rules lists what can be checked, and Relationships shows which choices shape it.</HelpButton></header>
+    <div key={path + activeTab} className={styles.scroll}>
+      {activeTab === "overview" && <div className={styles.diagram} data-layer={color}><LayersDiagram /></div>}
+      <div className={styles.name}>{icon}<h2>{title}</h2><span>{subtitle}</span></div>
+      <div className={cx("location-path")}><code data-testid="node-path">{path}</code><CopyButton value={path} hint="Copy path" label="Copy path" /></div>
+      <Tabs.Root value={activeTab} onValueChange={onTabChange} className={cx("node-inspector-tabs")}>
+        <Tabs.List aria-label="Location details">
+          <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
+          <Tabs.Trigger value="checks">Rules <span className={cx("inspector-tab-count")}>{checkCount}</span></Tabs.Trigger>
+          <Tabs.Trigger value="decisions">Relationships</Tabs.Trigger>
+          {activeTab === "rule" && <Tabs.Trigger value="rule"><ShieldCheck size={15} />Why</Tabs.Trigger>}
+        </Tabs.List>
+        {activeTab === "rule" && <button className={styles.back} onClick={() => onTabChange("checks")}><ArrowLeft size={14} />All rules here</button>}
+        {children}
+      </Tabs.Root>
+    </div>
+  </div>;
+}
+
+export function RuleInspectorPrompt({ onBrowse }: { onBrowse: () => void }): ReactElement {
+  return <div className={cx("node-tab-content rule-inspector-empty")}><ShieldCheck size={22} /><h3>Select a rule to inspect</h3>
+    <p>Choose the magnifying glass beside a rule to see why it applies here.</p>
+    <button type="button" onClick={onBrowse}>Browse rules</button>
+  </div>;
+}
