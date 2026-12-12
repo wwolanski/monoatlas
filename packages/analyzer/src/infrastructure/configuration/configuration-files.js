@@ -142,6 +142,31 @@ function sequenceKey(item) {
   return JSON.stringify(item);
 }
 
+// YAML permits shadowing. Keep the first name, and retarget only the aliases
+// bound to each later definition before serializing a changed document.
+function makeAnchorNamesUnique(document) {
+  const anchors = [];
+  const aliases = [];
+  visit(document, (_key, node) => {
+    if (typeof node?.anchor === "string") anchors.push(node);
+    if (isAlias(node)) aliases.push([node, node.resolve(document)]);
+  });
+  const reserved = new Set(anchors.map(({ anchor }) => anchor));
+  if (reserved.size === anchors.length) return;
+  const seen = new Set();
+  for (const node of anchors) {
+    const name = node.anchor;
+    if (seen.has(name)) {
+      let suffix = 2;
+      while (reserved.has(`${name}-${suffix}`)) suffix++;
+      node.anchor = `${name}-${suffix}`;
+      reserved.add(node.anchor);
+    }
+    seen.add(name);
+  }
+  for (const [alias, target] of aliases) if (typeof target?.anchor === "string") alias.source = target.anchor;
+}
+
 function patchDocument(entry, target) {
   const document = entry.document.clone();
   const { aliases } = inspectNodes(document, entry.value, { trackAliases: true });
@@ -187,6 +212,7 @@ function patchDocument(entry, target) {
       }
     },
   });
+  makeAnchorNamesUnique(document);
   return document.toString();
 }
 

@@ -4,18 +4,27 @@ import { loadConfigurationFiles, stripOpenApiProjection } from "#src/infrastruct
 import { resolveRepositoryRoot } from "#src/infrastructure/repository/repository-root.js";
 
 /** Read the configured contract without interpreting an unsupported architecture. */
-export function readRepositoryConfig(cwd = process.cwd()) {
+function readConfiguration(cwd) {
   const directory = resolveRepositoryRoot(cwd);
-  const { parsed, authored: canonicalAuthored } = loadConfigurationFiles(directory);
+  const { files, parsed, authored: canonicalAuthored } = loadConfigurationFiles(directory);
   const projected = Object.values(parsed?.applications ?? {}).some((application) =>
     Boolean(application?.architecture?.fastify?.openapiEvidence));
-  return { directory, parsed, ...(canonicalAuthored ? { authored: canonicalAuthored }
-    : projected ? { authored: stripOpenApiProjection(parsed) } : {}) };
+  return { files, state: { directory, parsed, ...(canonicalAuthored ? { authored: canonicalAuthored }
+    : projected ? { authored: stripOpenApiProjection(parsed) } : {}) } };
+}
+
+export function readRepositoryConfig(cwd = process.cwd()) {
+  return readConfiguration(cwd).state;
 }
 
 export function loadConfig(cwd = process.cwd()) {
-  const { directory, parsed, authored } = readRepositoryConfig(cwd);
-  return resolveRepositoryConfig(parsed, directory, {
+  const { files, state: { directory, parsed, authored } } = readConfiguration(cwd);
+  const config = resolveRepositoryConfig(parsed, directory, {
     ownerConfigurationVersion: hasAuthoredArchitecture(authored) ? authored.architectureVersion : undefined,
   });
+  // Keep the original documents out of serialized configuration and provider jobs.
+  Object.defineProperty(config, "configurationSources", { value: new Map(
+    [...files].map(([file, { source }]) => [file, source]),
+  ) });
+  return config;
 }
