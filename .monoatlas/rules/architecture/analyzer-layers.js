@@ -6,9 +6,9 @@ const analyzerOwnerDependencies = {
   domain: {
     analysis: ["architecture", "diagnostics", "inspection", "rules"], architecture: [], changes: ["architecture"],
     configuration: ["architecture", "rules"], diagnostics: [], inspection: ["architecture"],
-    rules: ["architecture", "configuration"], testing: ["architecture"],
+    repository: [], rules: ["architecture", "configuration"], testing: ["architecture"],
   },
-  application: { analysis: [], changes: [], inspection: [], seed: [], testing: [] },
+  application: { analysis: [], changes: [], inspection: [], repository: [], seed: [], testing: [] },
   infrastructure: {
     configuration: ["repository"],
     "analysis/checks": ["analysis/json", "repository"],

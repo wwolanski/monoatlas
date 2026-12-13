@@ -7,57 +7,198 @@ analyzer:
       package-policy: true
       public-imports: true
       type-locality: false
+      source-lint: true
     features:
       analysis:
         extensions: { ports-and-adapters: true }
         decisions:
+          portable: { extensions: { ui: false, react: false, client-state: false, server-cache: false, ui-state: false, workflow-state: true, backend-integration: false }, decisions: { workflow-engine: xstate }, sourceRoots: [] }
           ports-and-adapters-layout: directional
           public-entries: [ comparison.ts, eslint.ts, eslint-config.ts, executors.ts, extensions.ts, projects.ts, providers.ts, run-events.ts, stages.ts, vitest.ts ]
       architecture:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
           public-entries: [ catalogs.ts, contracts.ts, inspection.ts, policies.ts, primitives.ts ]
       changes:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
           public-entries: [ comparison.ts, http.ts, preview.ts, workspace.ts ]
       configuration:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
           public-entries: [ node.ts, paths.ts, workspace.ts ]
       diagnostics:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
       inspection:
         extensions: { ports-and-adapters: true }
         decisions:
+          portable: null
           ports-and-adapters-layout: directional
           public-entries: [ node.ts, review.ts, rules.ts ]
       repository:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
           public-entries: [ cache.ts, inventory.ts, observations.ts, resolver.ts, styles.ts, typescript.ts, workspace.ts ]
       rules:
         extensions: { ports-and-adapters: false }
         decisions:
+          portable: null
           ports-and-adapters-layout: null
           public-entries: [ applications.ts, controls.ts, validation.ts ]
       seed:
         extensions: { ports-and-adapters: true }
         decisions:
+          portable: null
           ports-and-adapters-layout: directional
           public-entries: [ generation.ts, node.ts, presets.ts, workspace.ts ]
       testing:
         extensions: { ports-and-adapters: true }
         decisions:
+          portable: null
           ports-and-adapters-layout: directional
           public-entries: [ node.ts, operations.ts, workspace.ts ]
     decisions:
+      facade: { explicitExports: true, stableNames: false, directEntries: true }
+      public-products:
+        - { path: src/features/analysis/infrastructure/checks/client-testing.ts, symbol: checkClientTesting }
+        - { path: src/features/analysis/infrastructure/checks/file-lines.ts, symbol: checkFileLines }
+        - { path: src/features/analysis/infrastructure/checks/library-dependencies.ts, symbol: checkLibraryDependencies }
+        - { path: src/features/analysis/infrastructure/checks/react-platform.ts, symbol: checkReactPlatform }
+        - { path: src/features/analysis/infrastructure/checks/react-platform.ts, symbol: reactPlatformScope }
+        - { path: src/features/analysis/infrastructure/checks/reference-structure.ts, symbol: checkReferenceStructure }
+        - { path: src/features/analysis/infrastructure/checks/source-directory.ts, symbol: checkSourceDirectory }
+        - { path: src/features/analysis/infrastructure/checks/test-only-public-exports.ts, symbol: checkTestOnlyPublicExports }
+        - { path: src/features/analysis/infrastructure/eslint/classes.ts, symbol: ESLint }
+        - { path: src/features/analysis/infrastructure/eslint/classes.ts, symbol: Linter }
+        - { path: src/features/analysis/infrastructure/eslint/classes.ts, symbol: RuleTester }
+        - { path: src/features/analysis/infrastructure/eslint/config.ts, symbol: eslintConfig }
+        - { path: src/features/analysis/infrastructure/eslint/create-config.ts, symbol: createConfig }
+        - { path: src/features/analysis/infrastructure/eslint/extension-config.ts, symbol: createExtensionRuleConfig }
+        - { path: src/features/analysis/infrastructure/eslint/integration-descriptors.ts, symbol: builtinEslintExecutorAvailability }
+        - { path: src/features/analysis/infrastructure/eslint/plugin.ts, symbol: eslintPlugin }
+        - { path: src/features/analysis/infrastructure/eslint/provider-rule-inspection.ts, symbol: inspectEslintRule }
+        - { path: src/features/analysis/infrastructure/eslint/testing-system-vitest.ts, symbol: runTestingSystemVitestQuality }
+        - { path: src/features/analysis/infrastructure/extensions/load-extension.ts, symbol: loadWorkspaceCustomization }
+        - { path: src/features/analysis/infrastructure/knip/knip.ts, symbol: normalizeKnipReport }
+        - { path: src/features/analysis/infrastructure/knip/knip.ts, symbol: runKnip }
+        - { path: src/features/analysis/infrastructure/typescript/typecheck.ts, symbol: resolveTypeScriptBin }
+        - { path: src/features/analysis/infrastructure/typescript/typecheck.ts, symbol: runTypecheck }
+        - { path: src/features/analysis/infrastructure/typescript/workspace-projects.ts, symbol: discoverWorkspaceProjects }
+        - { path: src/features/configuration/infrastructure/files/configuration-files.ts, symbol: configurationFileForPath }
+        - { path: src/features/configuration/infrastructure/files/configuration-files.ts, symbol: loadConfigurationFiles }
+        - { path: src/features/configuration/infrastructure/files/configuration-files.ts, symbol: patchConfigurationFiles }
+        - { path: src/features/configuration/infrastructure/files/configuration-files.ts, symbol: readConfigurationFiles }
+        - { path: src/features/configuration/infrastructure/files/load-config.ts, symbol: loadConfig }
+        - { path: src/features/configuration/infrastructure/files/load-config.ts, symbol: readRepositoryConfig }
+        - { path: src/features/configuration/infrastructure/files/repository-layout.ts, symbol: detectRepositoryLayout }
+        - { path: src/features/configuration/infrastructure/files/validate-layout.ts, symbol: validateRepositoryLayout }
+        - { path: src/features/repository/infrastructure/observation/analysis-cache.ts, symbol: openAnalysisCache }
+        - { path: src/features/repository/infrastructure/observation/analysis-snapshot.ts, symbol: cacheDigest }
+        - { path: src/features/repository/infrastructure/observation/analyzer-runtime.ts, symbol: describeAnalyzerRuntime }
+        - { path: src/features/repository/infrastructure/observation/cached-workspace-resolver.ts, symbol: cachedWorkspaceResolver }
+        - { path: src/features/repository/infrastructure/observation/checks/codegraph-source-index.ts, symbol: readCodeGraphGitignore }
+        - { path: src/features/repository/infrastructure/observation/eslint-module-resolver.ts, symbol: resolveEslintModule }
+        - { path: src/features/repository/infrastructure/observation/fastify-facts.ts, symbol: collectFastifyFacts }
+        - { path: src/features/repository/infrastructure/observation/fastify-knip-facts.ts, symbol: collectFastifyKnipEntries }
+        - { path: src/features/repository/infrastructure/observation/file-facts-cache.ts, symbol: defaultImportFactsCacheDirectory }
+        - { path: src/features/repository/infrastructure/observation/import-origins.ts, symbol: createImportOrigins }
+        - { path: src/features/repository/infrastructure/observation/inspect-path.ts, symbol: normalizeRepositoryTarget }
+        - { path: src/features/repository/infrastructure/observation/inspect-path.ts, symbol: observeRepositoryPath }
+        - { path: src/features/repository/infrastructure/observation/library-integration-manifests.ts, symbol: libraryIntegrationManifestScopes }
+        - { path: src/features/repository/infrastructure/observation/library-integration-manifests.ts, symbol: requiredIntegrationDependencies }
+        - { path: src/features/repository/infrastructure/observation/library-integration-observation.ts, symbol: repositoryLibraryIntegrations }
+        - { path: src/features/repository/infrastructure/observation/module-public-api.ts, symbol: discoverPackageSourceEntrypoints }
+        - { path: src/features/repository/infrastructure/observation/module-public-api.ts, symbol: isDesignatedPublicApi }
+        - { path: src/features/repository/infrastructure/observation/module-public-api.ts, symbol: moduleRootForPublicApi }
+        - { path: src/features/repository/infrastructure/observation/module-public-api.ts, symbol: packageFacadeForPublicApi }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: featureForFile }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: featuresRootForSettings }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: firstExistingFeatureEntrypoint }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: isConfiguredAliasSpecifier }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: isConfiguredProjectFile }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: isFeatureEntrypoint }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: isRelativeSpecifier }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: moduleSpecifierCandidates }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: publicEntrypointsForSettings }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: resolveModuleSpecifier }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: staticModuleSpecifier }
+        - { path: src/features/repository/infrastructure/observation/module-specifier-resolver.ts, symbol: stripSpecifierQueryAndHash }
+        - { path: src/features/repository/infrastructure/observation/package-context.ts, symbol: packageExportAllows }
+        - { path: src/features/repository/infrastructure/observation/package-context.ts, symbol: packageForFile }
+        - { path: src/features/repository/infrastructure/observation/package-context.ts, symbol: packageForSpecifier }
+        - { path: src/features/repository/infrastructure/observation/package-context.ts, symbol: packageLayerForFile }
+        - { path: src/features/repository/infrastructure/observation/package-context.ts, symbol: packageRoleContext }
+        - { path: src/features/repository/infrastructure/observation/package-inventory.ts, symbol: readPackageManifest }
+        - { path: src/features/repository/infrastructure/observation/package-inventory.ts, symbol: scanPackageInventory }
+        - { path: src/features/repository/infrastructure/observation/package-port-facts.ts, symbol: collectPackagePortFacts }
+        - { path: src/features/repository/infrastructure/observation/package-port-facts.ts, symbol: packagePortFiles }
+        - { path: src/features/repository/infrastructure/observation/package-toolchain.ts, symbol: describePackageTool }
+        - { path: src/features/repository/infrastructure/observation/package-toolchain.ts, symbol: runtimeFiles }
+        - { path: src/features/repository/infrastructure/observation/package-toolchain.ts, symbol: toolchainPath }
+        - { path: src/features/repository/infrastructure/observation/package-toolchain.ts, symbol: unresolvedProvider }
+        - { path: src/features/repository/infrastructure/observation/port-adapter-facts.ts, symbol: collectPortAdapterFacts }
+        - { path: src/features/repository/infrastructure/observation/port-adapter-facts.ts, symbol: collectServerPortAdapterFacts }
+        - { path: src/features/repository/infrastructure/observation/port-adapter-facts.ts, symbol: serverPortAdapterReferences }
+        - { path: src/features/repository/infrastructure/observation/port-adapter-observation.ts, symbol: observePortAdapterRelations }
+        - { path: src/features/repository/infrastructure/observation/port-adapter/modules.ts, symbol: collectModuleTypedefs }
+        - { path: src/features/repository/infrastructure/observation/repository-root.ts, symbol: resolveRepositoryRoot }
+        - { path: src/features/repository/infrastructure/observation/resolver-context.ts, symbol: createResolverContext }
+        - { path: src/features/repository/infrastructure/observation/rule-application-context.ts, symbol: ruleApplicationReferences }
+        - { path: src/features/repository/infrastructure/observation/rule-controls.ts, symbol: isRuleEnabled }
+        - { path: src/features/repository/infrastructure/observation/rule-controls.ts, symbol: isRuleExcepted }
+        - { path: src/features/repository/infrastructure/observation/rule-controls.ts, symbol: repositoryRelativeRulePath }
+        - { path: src/features/repository/infrastructure/observation/safe-write.ts, symbol: assertSafeWriteTargets }
+        - { path: src/features/repository/infrastructure/observation/safe-write.ts, symbol: writeFilesAtomically }
+        - { path: src/features/repository/infrastructure/observation/scaffold-observation.ts, symbol: declaredScaffoldNode }
+        - { path: src/features/repository/infrastructure/observation/server-runtime-facts.ts, symbol: collectServerRuntimeFacts }
+        - { path: src/features/repository/infrastructure/observation/server-source-files.ts, symbol: selectServerSourceFiles }
+        - { path: src/features/repository/infrastructure/observation/server-storage-facts.ts, symbol: collectServerStorageFacts }
+        - { path: src/features/repository/infrastructure/observation/style-facts.ts, symbol: parseStyleFacts }
+        - { path: src/features/repository/infrastructure/observation/style-facts.ts, symbol: parseStyleHtmlImports }
+        - { path: src/features/repository/infrastructure/observation/style-facts.ts, symbol: parseStyleScriptImports }
+        - { path: src/features/repository/infrastructure/observation/style-inventory.ts, symbol: isStylesheet }
+        - { path: src/features/repository/infrastructure/observation/style-inventory.ts, symbol: observeStyleInventory }
+        - { path: src/features/repository/infrastructure/observation/style-inventory.ts, symbol: resolveStyleImport }
+        - { path: src/features/repository/infrastructure/observation/system-facts.ts, symbol: collectRepositorySystemFacts }
+        - { path: src/features/repository/infrastructure/observation/test-policy.ts, symbol: classifyTestFile }
+        - { path: src/features/repository/infrastructure/observation/test-policy.ts, symbol: testFilePatterns }
+        - { path: src/features/repository/infrastructure/observation/testing-system-inventory.ts, symbol: collectTestingInventory }
+        - { path: src/features/repository/infrastructure/observation/testing-system-inventory.ts, symbol: resolveLocalRunnerBindings }
+        - { path: src/features/repository/infrastructure/observation/testing-system-inventory.ts, symbol: testingSuiteRunner }
+        - { path: src/features/repository/infrastructure/observation/type-locality.mts, symbol: analyzeTypeLocality }
+        - { path: src/features/repository/infrastructure/observation/typescript-paths.ts, symbol: typeScriptPathsForFile }
+        - { path: src/features/repository/infrastructure/observation/typescript-paths.ts, symbol: typeScriptPathTargets }
+        - { path: src/features/repository/infrastructure/observation/workspace-imports.ts, symbol: observeWorkspaceImports }
+        - { path: src/features/repository/infrastructure/observation/workspace-inventory.ts, symbol: discoverWorkspaceInventory }
+        - { path: src/features/repository/infrastructure/observation/workspace-inventory.ts, symbol: workspaceInputFingerprint }
+        - { path: src/features/repository/infrastructure/observation/workspace-patterns.ts, symbol: matchesWorkspace }
+        - { path: src/features/repository/infrastructure/observation/workspace-patterns.ts, symbol: resolveWorkspacePatterns }
+        - { path: src/features/repository/infrastructure/observation/workspace-resolver.ts, symbol: createWorkspaceResolver }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: absoluteWorkspaceNodeRoot }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: invokeWorkspaceTool }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: relativeWorkspacePath }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: walkWorkspaceSourceFiles }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: workspaceOwnerForPath }
+        - { path: src/features/repository/infrastructure/observation/workspace-tool-support.ts, symbol: workspaceToolRequireFrom }
+        - { path: src/features/seed/infrastructure/generation/client-testing-seed.ts, symbol: createClientTestingSeed }
+        - { path: src/features/seed/infrastructure/generation/fastify-option-projection.ts, symbol: projectFastifyOptions }
+        - { path: src/features/seed/infrastructure/generation/server-runtime.ts, symbol: projectServerRuntimeRegistration }
+        - { path: src/features/seed/infrastructure/generation/testing-system-seed.ts, symbol: generatedTestSuite }
+        - { path: src/features/seed/infrastructure/workspace/scaffold.ts, symbol: ensureCustomRulesScaffold }
+        - { path: src/features/seed/infrastructure/workspace/scaffold.ts, symbol: getScaffoldFiles }
+        - { path: src/features/seed/infrastructure/workspace/sync-workspace.ts, symbol: syncWorkspace }
+      portable: null
       layout: feature-layered
       layers:
         domain: src/features/{feature}/domain
@@ -91,7 +232,11 @@ cli:
       package-policy: true
       public-imports: true
       type-locality: false
+      source-lint: true
     decisions:
+      facade: { explicitExports: true, stableNames: false, directEntries: true }
+      public-products: []
+      portable: null
       layout: layered
       layers: &package-layers
         domain: src/domain
@@ -111,7 +256,11 @@ workspace-routes:
       package-policy: true
       public-imports: true
       type-locality: false
+      source-lint: true
     decisions:
+      facade: { explicitExports: true, stableNames: false, directEntries: true }
+      public-products: []
+      portable: null
       layout: flat
       layers: *package-layers
       source-entrypoints: [ src/index.ts ]

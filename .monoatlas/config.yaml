@@ -1,5 +1,5 @@
 catalogVersion: 1
-architectureVersion: 2
+architectureVersion: 3
 workspaces:
   web: { root: apps/web, manifest: apps/web/package.json }
   server: { root: apps/server, manifest: apps/server/package.json }

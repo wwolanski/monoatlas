@@ -295,7 +295,7 @@ export function collectArchitectureFindings(root) {
       for (const dependency of dependencies) {
         if (fromLayered && (packageName(dependency) === "xstate" || dependency.startsWith("@xstate/")) &&
             !(dependency === "xstate" && fromLayered.owner === "analysis" &&
-              (fromLayered.layer === "composition" || /\/application\/((run|work)-machine|work-scheduler)\.[jt]s$/.test(file)))) {
+              (fromLayered.layer === "composition" || /\/application\/state\/workflows\/(run|work)-machine\.[jt]s$/.test(file)))) {
           report("inner-runtime-dependencies", file, "Use XState only in analysis application machines and composition. Keep graph helpers in tests.");
         }
         if (fromLayered?.layer === "public" || fromLayered?.entry) {

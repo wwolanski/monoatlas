@@ -683,10 +683,10 @@ describe("feature contracts", () => {
 
   it("limits XState to analysis machines and composition and keeps graph helpers in tests", () => {
     const issues = repository({
-      [features + "analysis/application/work-machine.ts"]: 'import { setup } from "xstate";',
+      [features + "analysis/application/state/workflows/work-machine.ts"]: 'import { setup } from "xstate";',
       [features + "analysis/composition/actors.ts"]: 'import { createActor } from "xstate";',
       [features + "analysis/domain/report.ts"]: 'import type { Actor } from "xstate";',
-      [features + "analysis/application/run-machine.ts"]: 'import "xstate/graph";',
+      [features + "analysis/application/state/workflows/run-machine.ts"]: 'import "xstate/graph";',
       [features + "changes/application/worker.ts"]: 'import "xstate";',
       "packages/analyzer/tests/machine.ts": 'import "xstate/graph";',
     });

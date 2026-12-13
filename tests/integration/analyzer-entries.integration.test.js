@@ -78,6 +78,35 @@ describe("analyzer entry graphs", () => {
   const source = graph("src", audiences);
   const browser = entries.filter((entry) => featureEntries[entry].environment === "browser");
 
+  it("binds every infrastructure export to an explicit tooling product at its defining path", () => {
+    const { policy } = loadConfig().model.packages.find(({ id }) => id === "analyzer");
+    const declared = policy.publicProducts.map(({ path, symbol }) => path + "#" + symbol);
+    const exposed = new Set();
+    for (const entry of entries) {
+      const file = path.join(analyzer, "src/features", entry + ".ts");
+      for (const { specifier, names } of parseSource(file).imports) {
+        if (!specifier.includes("/infrastructure/")) continue;
+        const source = specifier.replace("#src/", "src/").replace(/js$/, "ts");
+        for (const { name } of names) exposed.add(source + "#" + name);
+      }
+    }
+    expect(declared.sort()).toEqual([...exposed].sort());
+  });
+
+  it("preserves the CLI's public type alias while keeping the explicit export list mandatory", async () => {
+    const config = loadConfig();
+    const eslint = new ESLint({
+      overrideConfigFile: true,
+      overrideConfig: createConfig({ config, packageId: "cli", typescriptProject: null }),
+      ruleFilter: ({ ruleId }) => ["local/no-public-api-export-alias", "local/no-public-api-wildcard-export"].includes(ruleId),
+    });
+    const filePath = path.resolve(analyzer, "../cli/src/browser-operations.ts");
+    const [alias] = await eslint.lintFiles([filePath]);
+    expect(alias.messages).toEqual([]);
+    const [wildcard] = await eslint.lintText('export * from "./command-catalog.js";', { filePath });
+    expect(wildcard.messages.map(({ ruleId }) => ruleId)).toEqual(["local/no-public-api-wildcard-export"]);
+  });
+
   it("uses each declared permission for a runtime or type import", () => {
     for (const entry of entries) {
       const callers = audiences.get(`#src/features/${entry}.js`);
