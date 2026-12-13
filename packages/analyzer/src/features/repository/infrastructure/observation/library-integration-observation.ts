@@ -26,7 +26,7 @@ interface IntegrationObservation {
 }
 
 /** Observe repository feature directories and project their active integrations. */
-export function repositoryLibraryIntegrations({ root, architecture, paths = {}, portableScopes, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
+export function repositoryLibraryIntegrationsWith(filesystem: typeof fs, { root, architecture, paths = {}, portableScopes, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
   if (portableScopes) {
     return Object.entries(catalog.integrations).filter(([, definition]) => definition.scope === "feature").map(([id, definition]) => {
       const features = Object.fromEntries(portableScopes.map(({ root: key, reference, portable }) => {
@@ -43,7 +43,7 @@ export function repositoryLibraryIntegrations({ root, architecture, paths = {}, 
   if (!architecture || typeof paths.features !== "string") return [];
   const names = new Set(Object.keys(architecture.features ?? {}));
   try {
-    for (const entry of fs.readdirSync(path.resolve(root, paths.features), { withFileTypes: true })) {
+    for (const entry of filesystem.readdirSync(path.resolve(root, paths.features), { withFileTypes: true })) {
       if (entry.isDirectory() && !entry.name.startsWith(".")) names.add(entry.name);
     }
   } catch (error) {
@@ -78,3 +78,5 @@ export function repositoryLibraryIntegrations({ root, architecture, paths = {}, 
     };
   });
 }
+
+export const repositoryLibraryIntegrations = repositoryLibraryIntegrationsWith.bind(undefined, fs);

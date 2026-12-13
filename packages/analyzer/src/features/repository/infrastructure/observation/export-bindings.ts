@@ -1,6 +1,6 @@
 import ts from "typescript";
 
-import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
+import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.types.js";
 
 type Binding = NonNullable<ImportFact["forwarded"]>[number];
 

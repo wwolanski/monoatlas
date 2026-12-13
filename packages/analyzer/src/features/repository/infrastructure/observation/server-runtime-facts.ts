@@ -4,7 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import type { ServerArchitectureConfig } from "#src/features/architecture/index.js";
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 const slash = (value: string) => value.split(path.sep).join("/");
 interface Application { root: string; architecture: ServerArchitectureConfig }
@@ -130,7 +130,7 @@ function hasLifecycleStop(owner: ts.Node & { body?: ts.Node }, handle: string | 
 }
 
 /** Collect bounded schedule and worker registration facts without executing application code. */
-export function collectServerRuntimeFacts({ root, files, application: input, graph, settings = {} }: Inputs = {}): { schedule: Output; workers: Output; errors: { path: string; message: string; }[]; } {
+export function collectServerRuntimeFactsWith(useResolveModuleSpecifier: typeof resolveModuleSpecifier, { root, files, application: input, graph, settings = {} }: Inputs = {}): { schedule: Output; workers: Output; errors: { path: string; message: string; }[]; } {
   const result: { schedule: Output; workers: Output; errors: { path: string; message: string }[] } = {
     schedule: { entry: "unknown", entryConditional: false, startup: "missing", startupCalls: 0, registrations: [], incomplete: [] },
     workers: { entry: "unknown", entryConditional: false, startup: "missing", startupCalls: 0, registrations: [], incomplete: [], adapterBindings: [] },
@@ -178,7 +178,7 @@ export function collectServerRuntimeFacts({ root, files, application: input, gra
   function importTarget(importer: string, specifier: string) {
     const observed = graphImports.get(JSON.stringify([relative(importer), specifier]));
     if (observed && observed.size > 1) return null;
-    const resolved = observed ? null : resolveModuleSpecifier({ importerPath: importer, specifier,
+    const resolved = observed ? null : useResolveModuleSpecifier({ importerPath: importer, specifier,
       settings: { ...settings, root: repositoryRoot }, cwd: repositoryRoot });
     const target = observed?.values().next().value ?? (resolved?.kind !== "package" ? resolved?.target : null);
     if (typeof target !== "string") return null;

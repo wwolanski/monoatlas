@@ -1,13 +1,15 @@
-import { parse as parseHtml, type DefaultTreeAdapterMap } from "parse5";
+import { type DefaultTreeAdapterMap } from "parse5";
 import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
 import valueParser from "postcss-value-parser";
 import ts from "typescript";
 
+import type { parse as parseHtml } from "parse5";
+
 interface Position { line: number; column: number }
-export interface StyleImport extends Position { kind: string; specifier: string }
-export interface StyleEffect extends Position { kind: string; name?: string }
-export interface StyleSelector extends Position { selector: string; localAnchor: boolean; globalEscape: boolean }
+interface StyleImport extends Position { kind: string; specifier: string }
+interface StyleEffect extends Position { kind: string; name?: string }
+interface StyleSelector extends Position { selector: string; localAnchor: boolean; globalEscape: boolean }
 
 const stylesheetSpecifier = (value: string) => /(?:\.css|\.scss|\.sass|\.less|\.styl)(?:[?#].*)?$/i.test(value);
 
@@ -122,7 +124,7 @@ function importLayerEffect(params: string, node: postcss.AtRule, effects: StyleE
 }
 
 /** Parse CSS into syntax facts. Policy decisions belong to the domain evaluator. */
-export function parseStyleFacts(contents: string, filename = "style.css"): { imports: StyleImport[]; selectors: StyleSelector[]; globalEffects: StyleEffect[]; } {
+export function parseStyleFactsWith(parseSelector: typeof selectorParser, contents: string, filename = "style.css"): { imports: StyleImport[]; selectors: StyleSelector[]; globalEffects: StyleEffect[]; } {
   const root = postcss.parse(contents, { from: filename });
   const imports: StyleImport[] = [];
   const selectors: StyleSelector[] = [];
@@ -164,7 +166,7 @@ export function parseStyleFacts(contents: string, filename = "style.css"): { imp
       if (!isKeyframeStep) {
         selectorFacts(node.selector, inheritedAnchor, node, contents, selectors);
       }
-      const parsed = selectorParser().astSync(node.selector);
+      const parsed = parseSelector().astSync(node.selector);
       const hasLocalClass = parsed.nodes.length > 0 && parsed.nodes.every((branch) => branchHasLocalAnchor(branch));
       visit(node, inheritedAnchor || hasLocalClass, inKeyframes);
     });
@@ -179,29 +181,29 @@ function sourceText(node: ts.Node) {
 }
 
 /** Recognize JavaScript/TypeScript references to stylesheets without resolving paths. */
-export function parseStyleScriptImports(contents: string, filename = "source.ts"): { imports: StyleImport[]; unrecognized: StyleEffect[]; } {
-  const source = ts.createSourceFile(filename, contents, ts.ScriptTarget.Latest, true, filename.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+export function parseStyleScriptImportsWith(compiler: typeof ts, contents: string, filename = "source.ts"): { imports: StyleImport[]; unrecognized: StyleEffect[]; } {
+  const source = compiler.createSourceFile(filename, contents, compiler.ScriptTarget.Latest, true, filename.endsWith("x") ? compiler.ScriptKind.TSX : compiler.ScriptKind.TS);
   const diagnostic = (source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics?.[0];
   if (diagnostic) {
     const point = source.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
-    throw new SyntaxError(`${filename}:${point.line + 1}:${point.character + 1}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`);
+    throw new SyntaxError(`${filename}:${point.line + 1}:${point.character + 1}: ${compiler.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`);
   }
   const imports: StyleImport[] = [];
   const unrecognized: StyleEffect[] = [];
   let hasRequireBinding = false;
-  const bindingHasRequireName = (name: ts.BindingName): boolean => ts.isIdentifier(name) ? name.text === "require"
-    : ts.isObjectBindingPattern(name) || ts.isArrayBindingPattern(name)
-      ? name.elements.some((element) => !ts.isOmittedExpression(element) && bindingHasRequireName(element.name))
+  const bindingHasRequireName = (name: ts.BindingName): boolean => compiler.isIdentifier(name) ? name.text === "require"
+    : compiler.isObjectBindingPattern(name) || compiler.isArrayBindingPattern(name)
+      ? name.elements.some((element) => !compiler.isOmittedExpression(element) && bindingHasRequireName(element.name))
       : false;
   function findRequireBinding(node: ts.Node) {
-    if (ts.isParameter(node) && bindingHasRequireName(node.name) ||
-        ts.isVariableDeclaration(node) && bindingHasRequireName(node.name) ||
-        (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name?.text === "require" ||
-        ts.isImportEqualsDeclaration(node) && node.name.text === "require" ||
-        ts.isImportClause(node) && node.name?.text === "require" ||
-        ts.isImportSpecifier(node) && node.name.text === "require" ||
-        ts.isNamespaceImport(node) && node.name.text === "require") hasRequireBinding = true;
-    ts.forEachChild(node, findRequireBinding);
+    if (compiler.isParameter(node) && bindingHasRequireName(node.name) ||
+        compiler.isVariableDeclaration(node) && bindingHasRequireName(node.name) ||
+        (compiler.isFunctionDeclaration(node) || compiler.isFunctionExpression(node) || compiler.isClassDeclaration(node) || compiler.isClassExpression(node)) && node.name?.text === "require" ||
+        compiler.isImportEqualsDeclaration(node) && node.name.text === "require" ||
+        compiler.isImportClause(node) && node.name?.text === "require" ||
+        compiler.isImportSpecifier(node) && node.name.text === "require" ||
+        compiler.isNamespaceImport(node) && node.name.text === "require") hasRequireBinding = true;
+    compiler.forEachChild(node, findRequireBinding);
   }
   findRequireBinding(source);
   const record = (specifierNode: ts.Node | undefined, kind: string, owner: ts.Node) => {
@@ -214,20 +216,20 @@ export function parseStyleScriptImports(contents: string, filename = "source.ts"
     if (owner) unrecognized.push({ kind, ...location(owner, source) });
   };
   function visit(node: ts.Node) {
-    if (ts.isImportDeclaration(node) && !isTypeOnlyImport(node)) {
+    if (compiler.isImportDeclaration(node) && !isTypeOnlyImport(node)) {
       record(node.moduleSpecifier, "static-import", node);
-    } else if (ts.isExportDeclaration(node) && !isTypeOnlyExport(node)) {
+    } else if (compiler.isExportDeclaration(node) && !isTypeOnlyExport(node)) {
       record(node.moduleSpecifier, "reexport", node);
-    } else if (ts.isCallExpression(node)) {
-      const dynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const require = ts.isIdentifier(node.expression) && node.expression.text === "require";
+    } else if (compiler.isCallExpression(node)) {
+      const dynamic = node.expression.kind === compiler.SyntaxKind.ImportKeyword;
+      const require = compiler.isIdentifier(node.expression) && node.expression.text === "require";
       if (dynamic) record(node.arguments[0], "dynamic-import", node);
       else if (require) {
         if (hasRequireBinding) unrecognized.push({ kind: "require-shadowing-possible", ...location(node, source) });
         else record(node.arguments[0], "require", node);
       }
     }
-    ts.forEachChild(node, visit);
+    compiler.forEachChild(node, visit);
   }
   visit(source);
   return { imports, unrecognized };
@@ -249,9 +251,9 @@ function isTypeOnlyExport(node: ts.ExportDeclaration) {
 }
 
 /** Recognize stylesheet links in HTML entry documents and flag inline style blocks. */
-export function parseStyleHtmlImports(contents: string, filename = "index.html"): { imports: StyleImport[]; unrecognized: StyleEffect[]; } {
+export function parseStyleHtmlImportsWith(parseMarkup: typeof parseHtml, contents: string, filename = "index.html"): { imports: StyleImport[]; unrecognized: StyleEffect[]; } {
   void filename;
-  const document = parseHtml(contents, { sourceCodeLocationInfo: true });
+  const document = parseMarkup(contents, { sourceCodeLocationInfo: true });
   const imports: StyleImport[] = [];
   const unrecognized: StyleEffect[] = [];
   const visit = (node: DefaultTreeAdapterMap["node"]) => {

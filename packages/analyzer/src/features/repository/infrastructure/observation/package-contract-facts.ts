@@ -2,7 +2,7 @@ import path from "node:path";
 
 import type { PackageCapability } from "#src/features/architecture/index.js";
 import { collectPublicDeclarationFacts } from "#src/features/repository/infrastructure/observation/package-declaration-facts.js";
-import type { WorkspaceNode as Workspace, WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import type { WorkspaceNode as Workspace, WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
 
 type ContractInventory = Pick<WorkspaceInventory, "nodes" | "files" | "assetFiles">;
 

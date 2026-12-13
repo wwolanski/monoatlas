@@ -12,12 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { isDesignatedPublicApi } from "#src/features/repository/infrastructure/observation/module-public-api.js";
-import {
-  packageForFile,
-  packageForSpecifier,
-} from "#src/features/repository/infrastructure/observation/package-context.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { packageForFile, packageForSpecifier } from "#src/features/repository/composition/operations/observations.js";
+import { isDesignatedPublicApi } from "#src/features/repository/composition/operations/typescript.js";
 
 const temporaryRoots: string[] = [];
 

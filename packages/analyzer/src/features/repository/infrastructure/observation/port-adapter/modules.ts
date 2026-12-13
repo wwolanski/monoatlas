@@ -1,30 +1,8 @@
 import ts from "typescript";
 
-import { type SourceModule, bindingNames, isExported, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
-
-interface DeclarationRecord { name: string; declaration: ts.Node; kind: "type" | "value" }
-interface Reexport { from: string; typeOnly: boolean }
-export interface ImportedName extends Reexport { name: string; namespace?: boolean }
-type ExportEntry = { exportName: string; typeOnly: boolean } & (
-  (DeclarationRecord & { node?: never }) |
-  ({ localName: string; node: ts.ExportSpecifier; declaration?: never } &
-    ({ kind: "alias" } | { kind: "reexport"; from: string }))
-);
-
-export interface ModuleRecords extends SourceModule {
-  declarations: Map<string, DeclarationRecord>;
-  imports: Map<string, ImportedName>;
-  exportEntries: Map<string, ExportEntry>;
-  stars: Reexport[];
-  unsupportedExports: ts.Node[];
-  typedefs: Map<string, ts.TypeNode | null>;
-  moduleTypedefs: Map<string, ts.TypeNode>;
-}
-
-export interface ResolvedExport extends DeclarationRecord {
-  status: "resolved"; file: string; exportName?: string; typeOnly?: boolean; jsdocTypedef?: boolean;
-}
-export type ExportResolution = ResolvedExport | { status: "missing"; reason?: never } | { status: "unknown"; reason: string };
+import { bindingNames, isExported, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
+import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
+import type { DeclarationRecord, ExportEntry, ExportResolution, ImportedName, ModuleRecords, Reexport, ResolvedExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 type Load = (file: string) => SourceModule | null;
 type Resolve = (file: string, from: string, kind?: "type") => { file: string | null; reason?: string };
 
@@ -124,7 +102,7 @@ function collectTopLevel(module: SourceModule): ModuleRecords {
   return records;
 }
 
-function docTags(node: ts.Node & { jsDoc?: readonly ts.JSDoc[] }) {
+export function docTags(node: ts.Node & { jsDoc?: readonly ts.JSDoc[] }): ts.JSDocTag[] {
   return [...(node.jsDoc ?? []).flatMap((doc) => doc.tags ?? []), ...ts.getJSDocTags(node)];
 }
 
@@ -149,10 +127,10 @@ function collectTypedefs(sourceFile: ts.SourceFile) {
   return typedefs;
 }
 
-export function collectModuleTypedefs(sourceFile: ts.SourceFile): Map<string, ts.TypeNode> {
+export function collectModuleTypedefsWith(useDocTags: typeof docTags, sourceFile: ts.SourceFile): Map<string, ts.TypeNode> {
   const typedefs = new Map<string, ts.TypeNode>();
   for (const statement of sourceFile.statements) {
-    const tags = docTags(statement);
+    const tags = useDocTags(statement);
     for (const tag of tags) {
       if (!ts.isJSDocTypedefTag(tag)) continue;
       const name = tag.name && staticName(tag.name);
@@ -162,6 +140,8 @@ export function collectModuleTypedefs(sourceFile: ts.SourceFile): Map<string, ts
   }
   return typedefs;
 }
+
+const collectModuleTypedefs = collectModuleTypedefsWith.bind(undefined, docTags);
 
 export function moduleRecords(module: SourceModule): ModuleRecords {
   return collectTopLevel(module);

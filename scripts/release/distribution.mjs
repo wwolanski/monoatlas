@@ -161,7 +161,8 @@ function checkRuntimeIsolation() {
   const runtime = run(["--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import fs from "node:fs";
-    import { describeAnalyzerRuntime, computeAnalyzerSourceFingerprint } from
+    import { describeAnalyzerRuntime } from "./node_modules/@monoatlas/analyzer/dist/features/repository/composition/operations/cache.js";
+    import { computeAnalyzerSourceFingerprint } from
       "./node_modules/@monoatlas/analyzer/dist/features/repository/infrastructure/observation/analyzer-runtime.js";
     import { planningCatalogFingerprint } from
       "./node_modules/@monoatlas/analyzer/dist/features/changes/composition/planning-catalog.js";

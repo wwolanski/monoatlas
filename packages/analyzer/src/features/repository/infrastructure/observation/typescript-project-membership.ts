@@ -1,14 +1,7 @@
 import path from "node:path";
 
-import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-
-export interface Membership<T> {
-  applicableProjects(filename: string): T[];
-  projectsForFile(this: void, filename: string): T[];
-  projectsForOutput(filename: string, workspaceId: string): T[];
-  hasFile(project: T, filename: string): boolean;
-}
-
+import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { Membership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.types.js";
 
 /** Index project membership once for every project collection in a resolver run. */
 export function typeScriptProjectMembership<T extends Project | string>(projects: readonly T[], resolverContext: ResolverContext): Membership<T> {

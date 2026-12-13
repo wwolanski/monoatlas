@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createImportOrigins } from "#src/features/repository/infrastructure/observation/import-origins.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { createImportOrigins } from "#src/features/repository/composition/operations/typescript.js";
 
 const roots: string[] = [];
 afterEach(() => {

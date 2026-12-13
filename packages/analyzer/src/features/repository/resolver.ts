@@ -1,3 +1,7 @@
-export { defaultImportFactsCacheDirectory } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
-export { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
-export type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+export {
+  defaultImportFactsCacheDirectory,
+} from "#src/features/repository/composition/operations/resolver.js";
+export {
+  createResolverContext,
+} from "#src/features/repository/application/resolver-context.js";
+export type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";

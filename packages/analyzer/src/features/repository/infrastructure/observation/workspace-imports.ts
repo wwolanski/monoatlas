@@ -8,12 +8,12 @@ import ts from "typescript";
 import type { RepositoryOwner } from "#src/features/architecture/index.js";
 import { featurePublicEntryPaths, packageFeatureEntries, resolveRepositoryOwner } from "#src/features/architecture/index.js";
 import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
-import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
-import { createImportFactsCache } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
+import type { createImportFactsCache } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
+import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.types.js";
 import { collectPackageContractFacts } from "#src/features/repository/infrastructure/observation/package-contract-facts.js";
 import { hasNamedFeatureExport } from "#src/features/repository/infrastructure/observation/package-feature-entry.js";
-import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
 import { createWorkspaceResolver } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
+import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.types.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 interface Options extends ResolverOptions {
@@ -246,14 +246,14 @@ interface WorkspaceGraph {
 }
 
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
-export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver }: Options): WorkspaceGraph {
+export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof createImportFactsCache, { root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver }: Options): WorkspaceGraph {
   const resolver = suppliedResolver ?? createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
   const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
   const clientWorkspaces = new Set((config?.model?.applications ?? [])
     .filter(app => app.profile?.id === "react-client" && app.support === "architecture").map(app => app.workspaceId));
   const serverWorkspaces = new Set((config?.model?.applications ?? [])
     .filter((application) => application.profile?.id === "node-server").map((application) => application.workspaceId));
-  const cache = createImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
+  const cache = useCreateImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
     recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version });
   const featureWorkspaceIds = new Set<string>();
   const moduleEntries = new Set<string>();

@@ -1,27 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-interface PackageDirectory { root: string; relative: string; manifestPath: string }
-export interface Manifest extends Record<string, unknown> {
-  name?: string;
-  version?: string;
-  packageManager?: string;
-  workspaces?: string[] | { packages?: string[] };
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  optionalDependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
-  scripts?: Record<string, string>;
-  type?: string;
-  main?: string;
-  types?: string;
-  typings?: string;
-  module?: string;
-  exports?: string | Record<string, unknown> | unknown[] | null;
-  imports?: Record<string, unknown>;
-  bin?: Record<string, string> | string;
-}
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
+interface PackageDirectory { root: string; relative: string; manifestPath: string }
 
 const SKIP_DIRECTORIES = new Set([
   "node_modules",
@@ -39,7 +21,7 @@ const comparePaths = (left: string, right: string) => left < right ? -1 : left >
  * this inventory; discovering a manifest alone does not make it a workspace.
 
  */
-export function scanPackageInventory(repositoryRoot: string, { scope = ".", visiblePath }: { scope?: string; visiblePath?: (path: string) => boolean } = {}): { directories: string[]; packages: PackageDirectory[]; } {
+export function scanPackageInventoryWith(filesystem: typeof fs, repositoryRoot: string, { scope = ".", visiblePath }: { scope?: string; visiblePath?: (path: string) => boolean } = {}): { directories: string[]; packages: PackageDirectory[]; } {
   const root = path.resolve(repositoryRoot);
   const scopeRoot = path.resolve(root, scope);
   const scopeRelative = path.relative(root, scopeRoot);
@@ -57,7 +39,7 @@ export function scanPackageInventory(repositoryRoot: string, { scope = ".", visi
     let current = root;
     for (const part of ["", ...scopeRelative.split(path.sep).filter(Boolean)]) {
       current = path.join(current, part);
-      const stat = fs.lstatSync(current);
+      const stat = filesystem.lstatSync(current);
       if (stat.isSymbolicLink()) throw new TypeError(`Package inventory scope contains a symbolic link: ${current}`);
       if (!stat.isDirectory()) throw new TypeError(`Package inventory scope is not a directory: ${current}`);
     }
@@ -77,7 +59,7 @@ export function scanPackageInventory(repositoryRoot: string, { scope = ".", visi
     const relativeManifest = path.posix.join(relative, "package.json");
     if (!visiblePath || visiblePath(relativeManifest)) {
       try {
-        const stat = fs.lstatSync(manifestPath);
+        const stat = filesystem.lstatSync(manifestPath);
         if (stat.isSymbolicLink()) throw new TypeError(`Package manifest is a symbolic link: ${manifestPath}`);
         if (!stat.isFile()) {
           throw new TypeError(`Package manifest is not a file: ${manifestPath}`);
@@ -88,7 +70,7 @@ export function scanPackageInventory(repositoryRoot: string, { scope = ".", visi
       }
     }
 
-    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    const entries = filesystem.readdirSync(directory, { withFileTypes: true });
     entries.sort((left, right) => comparePaths(left.name, right.name));
     for (const entry of entries) {
       if (entry.isDirectory() && !entry.name.startsWith(".") && !SKIP_DIRECTORIES.has(entry.name)) {
@@ -105,12 +87,14 @@ export function scanPackageInventory(repositoryRoot: string, { scope = ".", visi
   return { directories, packages };
 }
 
+export const scanPackageInventory = scanPackageInventoryWith.bind(undefined, fs);
+
 /** Read and validate a manifest discovered by scanPackageInventory. */
-export function readPackageManifest(packageEntry: Pick<PackageDirectory, "relative" | "manifestPath">, { requireName = false } = {}): Manifest {
+export function readPackageManifestWith(filesystem: typeof fs, packageEntry: Pick<PackageDirectory, "relative" | "manifestPath">, { requireName = false } = {}): Manifest {
   const label = `${packageEntry.relative}/package.json`;
   let manifest;
   try {
-    manifest = JSON.parse(fs.readFileSync(packageEntry.manifestPath, "utf8")) as Manifest;
+    manifest = JSON.parse(filesystem.readFileSync(packageEntry.manifestPath, "utf8")) as Manifest;
   } catch (error) {
     throw new Error(`Invalid package manifest at "${label}": ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
@@ -128,3 +112,5 @@ export function readPackageManifest(packageEntry: Pick<PackageDirectory, "relati
   }
   return manifest;
 }
+
+export const readPackageManifest = readPackageManifestWith.bind(undefined, fs);

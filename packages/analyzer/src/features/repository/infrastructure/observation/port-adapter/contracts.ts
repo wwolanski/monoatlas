@@ -3,8 +3,9 @@ import path from "node:path";
 import ts from "typescript";
 
 import { returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
-import { type PortAdapterFactCollector as Collector, type CollectedSymbol, declarationTypeNodes } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
-import type { ModuleRecords, ResolvedExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
+import { type PortAdapterFactCollector as Collector, declarationTypeNodes } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
+import type { CollectedSymbol } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import type { ModuleRecords, ResolvedExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 
 type Contract = ResolvedExport & { operation?: string };
 interface Port {

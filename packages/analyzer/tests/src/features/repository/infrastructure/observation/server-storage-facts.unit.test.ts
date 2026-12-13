@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { getDisabledHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import { createServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import { evaluateServerStorage } from "#src/features/architecture/domain/server-storage-contract.js";
-import { collectServerStorageFacts } from "#src/features/repository/infrastructure/observation/server-storage-facts.js";
+import { collectServerStorageFacts } from "#src/features/repository/composition/operations/typescript.js";
 
 const temporaryRoots: string[] = [];
 

@@ -13,7 +13,11 @@ interface SnapshotConfig {
   workspaces?: Record<string, {manifest: string | null}>;
 }
 
-export const cacheDigest = (value: string | Uint8Array): string => createHash("sha256").update(value).digest("hex");
+export function cacheDigestWith(hash: typeof createHash, value: string | Uint8Array): string {
+  return hash("sha256").update(value).digest("hex");
+}
+
+export const cacheDigest = cacheDigestWith.bind(undefined, createHash);
 const volatileInstallDirectories = new Set([".cache", ".vite", ".vite-temp"]);
 const inside = (root: string, file: string) => file === root || file.startsWith(root + path.sep);
 

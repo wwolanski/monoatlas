@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ruleApplicationReferences } from "#src/features/repository/infrastructure/observation/rule-application-context.js";
+import { ruleApplicationReferences } from "#src/features/repository/composition/operations/observations.js";
 import { linkWorkspaceNodeModules } from "#tests/support/link-workspace-node-modules.js";
 import { analyzeRepository } from "@monoatlas/analyzer";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";

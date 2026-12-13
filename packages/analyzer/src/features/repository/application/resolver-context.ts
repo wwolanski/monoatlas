@@ -1,4 +1,4 @@
-import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import type { ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 
 /**
  * Mutable repository observations belong to one run, never to the process.

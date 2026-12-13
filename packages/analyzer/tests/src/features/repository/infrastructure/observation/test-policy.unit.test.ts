@@ -2,11 +2,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  classifyTestFile,
-  effectiveTestRoots,
-  testFilePatterns,
-} from "#src/features/repository/infrastructure/observation/test-policy.js";
+import { classifyTestFile, testFilePatterns } from "#src/features/repository/composition/operations/observations.js";
+import { effectiveTestRoots } from "#src/features/repository/infrastructure/observation/test-policy.js";
 import { fixturePath } from "#tests/support/fixture-path.js";
 
 const root = fixturePath("eslint-rules", "reference-policies");

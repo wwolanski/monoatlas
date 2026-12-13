@@ -13,8 +13,7 @@ import { evaluateTypeLocality, sharedTypeSignatureMembers, typesMessages } from 
 
 interface Policy {
   enabled?: boolean;
-  typeLocality?: boolean;
-  packages?: Record<string, {enabled?: boolean; typeLocality?: boolean; sourceEntrypoints?: readonly string[]}>;
+  packages?: Record<string, {enabled?: boolean; sourceEntrypoints?: readonly string[]}>;
 }
 interface PublicOptions {
   featuresRoot?: string | null;
@@ -45,6 +44,14 @@ interface Contract {
   portContract: boolean;
   signatureMembers: Set<string>;
 }
+// Do not retain compiler nodes (and their entire project) across programs.
+type LocalityFact = Omit<Contract, "declaration" | "sourceFile"> & {
+  key: string;
+  file: string;
+  name: string;
+  line: number;
+  column: number;
+};
 type Diagnostic = ReturnType<typeof createDiagnostic> & {severity?: string};
 
 const DEFAULT_SOURCE_ROOTS = ["src", "packages"];
@@ -67,33 +74,6 @@ function isInsideSourceRoots(relativeFile: string, sourceRoots: readonly string[
       relativeFile === root ||
       relativeFile.startsWith(`${root}/`),
   );
-}
-
-function packageTypeLocalityEnabled(root: string, fileName: string, packagesRoot?: string | null, packagePolicy?: Policy) {
-  // Calls that predate package policy keep their original analysis behavior.
-  if (packagePolicy === undefined || !packagesRoot) return true;
-
-  const absolutePackagesRoot = path.resolve(root, packagesRoot);
-  const absoluteFile = path.resolve(root, fileName);
-  const relativeToPackages = path.relative(absolutePackagesRoot, absoluteFile);
-  if (
-    relativeToPackages.startsWith("..") ||
-    path.isAbsolute(relativeToPackages)
-  ) {
-    return true;
-  }
-  if (packagePolicy.enabled === false) return false;
-
-  const relativeFile = relativePath(root, absoluteFile);
-  const matchingPackages = Object.entries(packagePolicy.packages ?? {})
-    .filter(([configuredPath]) =>
-      relativeFile === configuredPath ||
-      relativeFile.startsWith(`${configuredPath}/`),
-    )
-    .sort(([left], [right]) => right.length - left.length);
-  const configuredPackage = matchingPackages[0]?.[1];
-  if (configuredPackage?.enabled === false) return false;
-  return configuredPackage?.typeLocality ?? packagePolicy.typeLocality ?? false;
 }
 
 function isProductionSourceFile(
@@ -225,7 +205,7 @@ export function discoverPublicApiFiles(
   return [...publicApiFiles];
 }
 
-function loadProgram(root: string, tsconfigPath: string) {
+export function readLocalityProject(root: string, tsconfigPath: string): ts.ParsedCommandLine {
   const configPath = path.resolve(root, tsconfigPath);
   const config = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
   if (config.error) {
@@ -245,6 +225,10 @@ function loadProgram(root: string, tsconfigPath: string) {
   if (configErrors.length > 0) {
     throw new Error(ts.formatDiagnostics(configErrors, diagnosticHost(root)));
   }
+  return parsed;
+}
+
+function createProgram(parsed: ts.ParsedCommandLine) {
   return ts.createProgram({
     rootNames: parsed.fileNames,
     options: parsed.options,
@@ -268,18 +252,14 @@ function lineAndColumn(sourceFile: ts.SourceFile, node: ts.Node) {
 
 function createDiagnostic(
   code: string,
-  declaration: Contract["declaration"],
-  sourceFile: ts.SourceFile,
+  { name, file, line, column }: LocalityFact,
   root: string,
   consumers: Iterable<string>,
   publicContract: boolean,
 ) {
-  const location = lineAndColumn(sourceFile, declaration.name);
   return {
     code,
-    name: declaration.name.text,
-    file: relativePath(root, sourceFile.fileName),
-    ...location,
+    name, file: relativePath(root, file), line, column,
     consumers: [...consumers]
       .map((fileName) => relativePath(root, fileName))
       .sort(),
@@ -287,15 +267,13 @@ function createDiagnostic(
   };
 }
 
-function typeLocalityDiagnostics(contracts: Iterable<Contract>, {
+function typeLocalityDiagnostics(contracts: Iterable<LocalityFact>, {
   absoluteRoot,
-  packagesRoot,
-  packagePolicy,
   ruleControls,
-}: PublicOptions & { absoluteRoot: string; ruleControls: unknown }) {
+}: { absoluteRoot: string; ruleControls: unknown }) {
   const facts = [...contracts].map((contract) => {
     const consumers = new Set(contract.consumers);
-    const definingFile = path.resolve(contract.sourceFile.fileName);
+    const definingFile = contract.file;
     const externalConsumers = new Set(consumers);
     externalConsumers.delete(definingFile);
     const soleConsumer = externalConsumers.size === 1 ? [...externalConsumers][0] : null;
@@ -305,18 +283,17 @@ function typeLocalityDiagnostics(contracts: Iterable<Contract>, {
   const signatureMembers = sharedTypeSignatureMembers(facts);
   const diagnostics = [];
   for (const contract of facts) {
-    const { declaration, sourceFile, dedicated, publicContract, consumers, externalConsumers } = contract;
+    const { dedicated, publicContract, consumers, externalConsumers } = contract;
     const code = evaluateTypeLocality({
       dedicated, publicContract, portContract: contract.portContract,
-      consumerCompanion: contract.consumerCompanion, sharedSignature: signatureMembers.has(typeDeclarationKey(declaration)),
+      consumerCompanion: contract.consumerCompanion, sharedSignature: signatureMembers.has(contract.key),
       consumerCount: consumers.size, externalConsumerCount: externalConsumers.size,
     });
     if (code) {
       diagnostics.push(
         createDiagnostic(
           code,
-          declaration,
-          sourceFile,
+          contract,
           absoluteRoot,
           dedicated && code === "TYPE-004" ? externalConsumers : consumers,
           publicContract,
@@ -326,14 +303,6 @@ function typeLocalityDiagnostics(contracts: Iterable<Contract>, {
   }
 
   return diagnostics
-    .filter((diagnostic) =>
-      packageTypeLocalityEnabled(
-        absoluteRoot,
-        diagnostic.file,
-        packagesRoot,
-        packagePolicy,
-      ),
-    )
     .filter((diagnostic) =>
       isRuleEnabled(ruleControls, diagnostic.code, diagnostic.file, {
         root: absoluteRoot,
@@ -356,7 +325,7 @@ function typeLocalityDiagnostics(contracts: Iterable<Contract>, {
 }
 
 function collectConsumers(sourceFiles: readonly ts.SourceFile[], checker: ts.TypeChecker,
-  lookup: (symbol: ts.Symbol) => Contract | undefined): void {
+  lookup: (symbol: ts.Symbol, node: ts.Node) => Set<string> | undefined): void {
   for (const sourceFile of sourceFiles) {
     const consumer = path.resolve(sourceFile.fileName);
     function visit(node: ts.Node) {
@@ -366,10 +335,7 @@ function collectConsumers(sourceFiles: readonly ts.SourceFile[], checker: ts.Typ
           checker,
           checker.getSymbolAtLocation(node),
         );
-        const contract = symbol ? lookup(symbol) : undefined;
-        if (contract && !contract.consumers.has(consumer) && !isWithinNode(node, contract.declaration)) {
-          contract.consumers.add(consumer);
-        }
+        if (symbol) lookup(symbol, node)?.add(consumer);
       }
       ts.forEachChild(node, visit);
     }
@@ -377,7 +343,7 @@ function collectConsumers(sourceFiles: readonly ts.SourceFile[], checker: ts.Typ
   }
 }
 
-function analyzeTypeLocalityProject({
+function analyzeTypeLocalityProject(readProject: typeof readLocalityProject, {
   root = process.cwd(),
   tsconfigPath = "tsconfig.json",
   sourceRoots = DEFAULT_SOURCE_ROOTS,
@@ -391,27 +357,41 @@ function analyzeTypeLocalityProject({
   eligibleFiles,
   portReferences = [],
   portRoot = root,
- }: Options & {tsconfigPath: string}): Contract[] {
+ }: Options & {tsconfigPath: string}): LocalityFact[] {
   const absoluteRoot = path.resolve(root);
-  const program = loadProgram(absoluteRoot, tsconfigPath);
+  const project = readProject(absoluteRoot, tsconfigPath);
   const normalizedSourceRoots = sourceRoots
     .filter(Boolean)
     .map((sourceRoot) => normalizePath(sourceRoot));
   const eligibleFileSet = eligibleFiles === undefined
     ? null
     : new Set([...eligibleFiles].map((file) => path.resolve(absoluteRoot, file)));
+  const isEligible = (source: ts.SourceFile) =>
+    (!eligibleFileSet || eligibleFileSet.has(path.resolve(source.fileName))) &&
+    isProductionSourceFile(absoluteRoot, source, normalizedSourceRoots, ignoredPrefixes);
+
+  // With explicit project membership, syntax alone can prove there are no
+  // candidate declarations. Imported files require the full compiler graph.
+  if (eligibleFileSet) {
+    const roots = new Set(project.fileNames.map((file) => path.resolve(file)));
+    const observed: string[] = [];
+    for (const file of eligibleFileSet) {
+      if (!roots.has(file)) break;
+      const text = ts.sys.readFile(file);
+      if (text === undefined) break;
+      const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+      if (!isEligible(source) || source.statements.some(isTypeDeclaration)) break;
+      observed.push(file);
+    }
+    if (observed.length === eligibleFileSet.size) {
+      for (const file of observed) onObservedPath?.(file);
+      return [];
+    }
+  }
+
+  const program = createProgram(project);
   const checker = program.getTypeChecker();
-  const sourceFiles = program
-    .getSourceFiles()
-    .filter((sourceFile) =>
-      isProductionSourceFile(
-        absoluteRoot,
-        sourceFile,
-        normalizedSourceRoots,
-        ignoredPrefixes,
-      ),
-    )
-    .filter((sourceFile) => !eligibleFileSet || eligibleFileSet.has(path.resolve(sourceFile.fileName)));
+  const sourceFiles = program.getSourceFiles().filter(isEligible);
   for (const sourceFile of sourceFiles) onObservedPath?.(sourceFile.fileName);
   const sourceFileSet = new Set(
     sourceFiles.map((sourceFile) => path.resolve(sourceFile.fileName)),
@@ -441,13 +421,8 @@ function analyzeTypeLocalityProject({
   for (const sourceFile of sourceFiles) {
     const exportedSymbols = exportedTargetSymbols(checker, sourceFile);
     for (const statement of sourceFile.statements) {
-      const declaration = ts.isExportAssignment(statement)
-        ? null
-        : ts.isInterfaceDeclaration(statement) ||
-            ts.isTypeAliasDeclaration(statement)
-          ? statement
-          : null;
-      if (!declaration?.name) continue;
+      if (!isTypeDeclaration(statement)) continue;
+      const declaration = statement;
       const symbol = canonicalSymbol(
         checker,
         checker.getSymbolAtLocation(declaration.name),
@@ -467,26 +442,35 @@ function analyzeTypeLocalityProject({
 
   if (!contracts.size) return [];
 
-  collectConsumers(sourceFiles, checker, (symbol) => contracts.get(symbol));
+  collectConsumers(sourceFiles, checker, (symbol, node) => {
+    const contract = contracts.get(symbol);
+    return contract && !isWithinNode(node, contract.declaration) ? contract.consumers : undefined;
+  });
 
   const ports = portContractSymbols({ root: portRoot, references: portReferences, contracts, checker, eligibleFiles: sourceFileSet });
   for (const [symbol, contract] of contracts) contract.portContract = ports.has(symbol);
 
-  return [...contracts.values()];
+  return [...contracts.values()].map(({ declaration, sourceFile, ...fact }) => ({
+    ...fact,
+    key: typeDeclarationKey(declaration),
+    file: path.resolve(sourceFile.fileName),
+    name: declaration.name.text,
+    ...lineAndColumn(sourceFile, declaration.name),
+  }));
 }
 
-export function analyzeTypeLocality(options: Options = {}): { severity: "error" | "info" | "warning"; consumers: string[]; publicContract: boolean; line: number; column: number; code: string; name: string; file: string; }[] {
+export function analyzeTypeLocalityWith(readProject: typeof readLocalityProject, options: Options = {}): { severity: "error" | "info" | "warning"; consumers: string[]; publicContract: boolean; line: number; column: number; code: string; name: string; file: string; }[] {
   const projects = [...new Set([
     ...(options.tsconfigPaths ?? []),
     ...(options.tsconfigPath === null ? [] : [options.tsconfigPath ?? "tsconfig.json"]),
   ].filter(Boolean))];
-  const combined = new Map<string, Contract>();
+  const combined = new Map<string, LocalityFact>();
   for (const tsconfigPath of projects) {
-    for (const contract of analyzeTypeLocalityProject({
+    for (const contract of analyzeTypeLocalityProject(readProject, {
       ...options,
       tsconfigPath,
     })) {
-      const key = typeDeclarationKey(contract.declaration);
+      const { key } = contract;
       const previous = combined.get(key);
       if (!previous) {
         combined.set(key, contract);
@@ -503,22 +487,22 @@ export function analyzeTypeLocality(options: Options = {}): { severity: "error" 
   }
   // External programs can supply consumers of already observed declarations.
   // Never infer owner project membership from another program's import graph.
+  const declarationFiles = new Set([...combined.values()].map(({ file }) => file));
   if (combined.size) for (const project of options.consumerProjects ?? []) {
     const root = path.resolve(options.root ?? process.cwd());
-    const program = loadProgram(root, project.path);
+    const program = createProgram(readProject(root, project.path));
+    if (!program.getSourceFiles().some((source) => declarationFiles.has(path.resolve(source.fileName)))) continue;
     const files = project.files.flatMap((file) => {
       const source = program.getSourceFile(path.resolve(root, file));
       return source && isProductionSourceFile(root, source, ["."], options.ignoredPrefixes ?? []) ? [source] : [];
     });
     collectConsumers(files, program.getTypeChecker(), (symbol) => {
-      const declaration = symbol.declarations?.find((item) => ts.isInterfaceDeclaration(item) || ts.isTypeAliasDeclaration(item));
-      return declaration ? combined.get(typeDeclarationKey(declaration)) : undefined;
+      const declaration = symbol.declarations?.find(isTypeDeclaration);
+      return declaration ? combined.get(typeDeclarationKey(declaration))?.consumers : undefined;
     });
   }
   return typeLocalityDiagnostics(combined.values(), {
     absoluteRoot: path.resolve(options.root ?? process.cwd()),
-    packagesRoot: options.packagesRoot ?? "packages",
-    packagePolicy: options.packagePolicy,
     ruleControls: options.ruleControls ?? {},
   });
 }

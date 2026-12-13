@@ -14,12 +14,12 @@ import { Ajv } from "ajv";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { runWorkspaceSystemAnalysis as runAnalysis } from "#src/features/analysis/composition/workspace-system-analysis.js";
-import type { RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.js";
+import type { RepositorySystemConfig } from "#src/features/architecture/domain/repository-model.types.js";
 import { seedContentFingerprint } from "#src/features/architecture/domain/seed-fingerprint.js";
 import { evaluateSystemContracts } from "#src/features/architecture/domain/system-contract-evaluator.js";
 import { repositorySystemSchema } from "#src/features/architecture/domain/system-model-schema.js";
 import { validateRepositorySystemConfig as validateConfig } from "#src/features/architecture/domain/system-model.js";
-import { collectRepositorySystemFacts } from "#src/features/repository/infrastructure/observation/system-facts.js";
+import { collectRepositorySystemFacts } from "#src/features/repository/composition/operations/typescript.js";
 import { composeSystemRuleApplications as composeApplications } from "#src/features/rules/composition/system-rule-applications.js";
 
 type Mutable<T> = { -readonly [Key in keyof T]: Mutable<T[Key]> };

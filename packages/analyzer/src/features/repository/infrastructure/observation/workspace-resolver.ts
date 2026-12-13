@@ -5,53 +5,23 @@ import path from "node:path";
 import semver from "semver";
 import ts from "typescript";
 
-import type { RepositoryModel, RepositoryOwner, PackageTestingOptions } from "#src/features/architecture/index.js";
+import type { RepositoryOwner } from "#src/features/architecture/index.js";
 import { resolveClientTesting, resolvePackageTesting, typeDeclarationPackageName } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
-import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/observation/package-target.js";
 import { typeScriptPathTargets } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
-import type { Membership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
-import type { WorkspaceInventory, WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import type { Membership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.types.js";
 import { repositoryPath, workspaceNodeForPath } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import type { WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
+import type { Project, Resolution, ResolverConfig, ResolverOptions } from "#src/features/repository/infrastructure/observation/workspace-resolver.types.js";
 
 type FileExists = (filename: string) => boolean;
 type Installation = { root: string; manifestPath: string; manifest: Manifest } | { error: string } | null;
 type Lookup = (importer: string, name: string) => Installation;
-interface Project {
-  path: string; workspaceId: string; owner?: { kind: string }; options: ts.CompilerOptions;
-  fileNames: readonly string[]; references?: readonly string[];
-}
-interface ResolverConfig {
-  model: RepositoryModel;
-  testingSystem?: RepositoryModel["testingSystem"];
-  tooling: {
-    alias: string;
-    paths: Record<string, string | null>;
-    testing?: {packages?: readonly PackageTestingOptions[] | null};
-    reviewedDynamicLoads?: RepositoryModel["tooling"]["reviewedDynamicLoads"];
-  };
-}
-export interface ResolverOptions {
-  root: string;
-  inventory: WorkspaceInventory;
-  projects?: readonly Project[];
-  resolverContext: ResolverContext;
-  config?: ResolverConfig;
-  observeFile?: (filename: string, exists: boolean) => void;
-}
 interface ResolutionRequest {
   path: string; specifier: string | null; kind?: string; form?: string; host?: string; testOnly?: boolean;
-}
-export interface Resolution {
-  status: string; conditions: string[]; reason?: string | null;
-  target?: string; sourceTarget?: string | null; toWorkspaceId?: string | null; toOwner?: RepositoryOwner | null;
-  packageName?: string | null; via?: string; public?: boolean | null; candidates?: string[];
-  sourceMode?: string; asset?: boolean; assetQuery?: string;
-  installedManifest?: string; installedVersion?: string;
-  declarationProvider?: { kind: string; packageName: string; dependencySection: string; installedManifest: string; installedVersion?: string };
 }
 
 const sourceExtensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"];
@@ -282,7 +252,7 @@ function aliasTarget(specifier: string, importer: string, membership: Membership
 }
 
 /** One per-run resolver for all workspace graph observations. No install or emit. */
-export function createWorkspaceResolver({ root, inventory, projects = [], resolverContext, config, observeFile }: ResolverOptions): { resolve(this: void, request: ResolutionRequest, depth?: number): Resolution; projectsForFile(filename: string): Project[] } {
+export function createWorkspaceResolverWith(useTypeScriptProjectMembership: typeof typeScriptProjectMembership, { root, inventory, projects = [], resolverContext, config, observeFile }: ResolverOptions): { resolve(this: void, request: ResolutionRequest, depth?: number): Resolution; projectsForFile(filename: string): Project[] } {
   const cache = resolverContext.cache("workspace-resolution", () => new Map<string, Resolution>());
   const fileCache = new Map<string, boolean>();
   const fileExists = (filename: string) => {
@@ -297,7 +267,7 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
     return exists;
   };
   const installedNode = createInstalledNodeLookup(root, fileExists);
-  const projectMembership = typeScriptProjectMembership(projects, resolverContext);
+  const projectMembership = useTypeScriptProjectMembership(projects, resolverContext);
   const typeScriptTests = new Set(inventory.files?.filter(({ executesTypeScript }) => executesTypeScript).map(({ path }) => path));
   const resolve = ({ path: importer, specifier, kind = "value", form = "import", host = "node", testOnly = false }: ResolutionRequest, depth = 0): Resolution => {
     const key = JSON.stringify([importer, specifier, kind, form, host, testOnly]);
@@ -492,3 +462,5 @@ export function createWorkspaceResolver({ root, inventory, projects = [], resolv
   };
   return { resolve, projectsForFile: projectMembership.projectsForFile };
 }
+
+export const createWorkspaceResolver = createWorkspaceResolverWith.bind(undefined, typeScriptProjectMembership);

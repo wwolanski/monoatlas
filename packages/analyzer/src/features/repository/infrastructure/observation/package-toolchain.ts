@@ -6,7 +6,9 @@ import { fileURLToPath } from "node:url";
 
 import semver from "semver";
 
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import { unresolvedProvider } from "#src/features/repository/domain/workspace-tool-contract.js";
+import type { UnavailableProvider } from "#src/features/repository/domain/workspace-tool-contract.types.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 type ManifestResult = {manifest: string; value: Manifest; error?: undefined} | {manifest: string | null; error: string; value?: undefined};
 interface Identity { name: string; version: string | null; contentFingerprint: string; files: string[] }
@@ -52,12 +54,14 @@ function packageBinary(manifest: Manifest & {__filename: string}, name?: string)
   return typeof relative === "string" ? path.resolve(path.dirname(manifest.__filename), relative) : null;
 }
 
-export function toolchainPath(root: string, filename: string): string {
-  const relative = path.relative(root, filename);
-  return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
-    ? path.resolve(filename)
-    : relative.split(path.sep).join("/");
+export function toolchainPathWith(paths: typeof path, root: string, filename: string): string {
+  const relative = paths.relative(root, filename);
+  return relative === ".." || relative.startsWith(`..${paths.sep}`) || paths.isAbsolute(relative)
+    ? paths.resolve(filename)
+    : relative.split(paths.sep).join("/");
 }
+
+const toolchainPath = toolchainPathWith.bind(undefined, path);
 
 function providerContentFingerprint(manifestPath: string, entryPath: string, binaryPath: string | null) {
   const packageRoot = path.dirname(manifestPath);
@@ -69,16 +73,21 @@ function providerContentFingerprint(manifestPath: string, entryPath: string, bin
   return hash.digest("hex");
 }
 
-export function runtimeFiles(directory: string, output: string[] = []): string[] {
-  for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
-    if (entry.name === "node_modules" || entry.name === ".git") continue;
-    const filename = path.join(directory, entry.name);
-    if (entry.isSymbolicLink()) continue;
-    if (entry.isDirectory()) runtimeFiles(filename, output);
-    else if (entry.isFile() && runtimeExtensions.has(path.extname(entry.name).toLowerCase())) output.push(filename);
+export function createRuntimeFiles(filesystem: typeof fs): (directory: string, output?: string[]) => string[] {
+  function runtimeFiles(directory: string, output: string[] = []): string[] {
+    for (const entry of filesystem.readdirSync(directory, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const filename = path.join(directory, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) runtimeFiles(filename, output);
+      else if (entry.isFile() && runtimeExtensions.has(path.extname(entry.name).toLowerCase())) output.push(filename);
+    }
+    return output;
   }
-  return output;
+  return runtimeFiles;
 }
+
+const runtimeFiles = createRuntimeFiles(fs);
 
 function runtimeDependencyIdentity({ root, require, names, packageCache }: {root: string; require: NodeJS.Require; names: readonly string[]; packageCache: Map<string, Identity>}) {
   const pending: {name: string; optional: boolean; require?: NodeJS.Require}[] = names.map((name) => ({ name, optional: false }));
@@ -140,12 +149,6 @@ function runtimeDependencyIdentity({ root, require, names, packageCache }: {root
     limitations: ["Undeclared dynamic package loads are not discovered; nested node_modules and non-runtime file formats are excluded."] };
 }
 
-interface UnavailableProvider {
-  workspaceId: string; name: string; project?: string; resolvedFrom?: string;
-  version: null; status: "unavailable"; manifest: null; contentFingerprint: null;
-  requiredRange: string | null; compatible: null; error: string;
-}
-
 interface PackageTool {
   workspaceId: string; name: string; version: string | null; status: "unavailable" | "available";
   manifest: string; contentFingerprint: string | null; requiredRange: string | null;
@@ -153,17 +156,11 @@ interface PackageTool {
   runtimeDependencies?: ReturnType<typeof runtimeDependencyIdentity>; error?: string;
 }
 
-export function unresolvedProvider({ workspaceId, name, requiredRange, project, resolvedFrom, message }: { workspaceId: string; name: string; requiredRange?: string | null; project?: string; resolvedFrom?: string; message: string }): UnavailableProvider {
-  return { workspaceId, name, ...(project ? { project } : {}), version: null, status: "unavailable", manifest: null,
-    contentFingerprint: null, requiredRange: requiredRange ?? null, compatible: null,
-    ...(resolvedFrom ? { resolvedFrom } : {}), error: message };
-}
-
-export function describePackageTool({ root, name, binaryName, runtimePackages = [name], adapter, analyzerManifest, packageCache }: { root: string; name: string; binaryName?: string; runtimePackages?: readonly string[]; adapter: URL; analyzerManifest: Manifest | null; packageCache: Map<string, Identity> }): PackageTool | UnavailableProvider {
+export function describePackageToolWith(requireFrom: typeof createRequire, { root, name, binaryName, runtimePackages = [name], adapter, analyzerManifest, packageCache }: { root: string; name: string; binaryName?: string; runtimePackages?: readonly string[]; adapter: URL; analyzerManifest: Manifest | null; packageCache: Map<string, Identity> }): PackageTool | UnavailableProvider {
   const workspaceId = "$analyzer";
   const requiredRange = rangeFor(analyzerManifest, name);
   const resolvedFrom = fileURLToPath(adapter);
-  const require = createRequire(adapter);
+  const require = requireFrom(adapter);
   let entry;
   try { entry = require.resolve(name); }
   catch (error) {

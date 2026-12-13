@@ -5,7 +5,6 @@ import path from "node:path";
 interface Write { path: string; contents: string | Buffer; expected?: string | Buffer | null }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-
 function missing(error: unknown) {
   return (error as NodeJS.ErrnoException)?.code === "ENOENT";
 }
@@ -48,7 +47,7 @@ function assertRealDirectory(root: string) {
   }
 }
 
-function inspectTarget(root: string, relativePath: string, { allowMissingParents = false } = {}) {
+export function inspectTarget(root: string, relativePath: string, { allowMissingParents = false } = {}): { target: string; stat: fs.Stats | null } {
   const parts = targetParts(relativePath);
   const absoluteRoot = path.resolve(root);
   assertRealDirectory(absoluteRoot);
@@ -77,7 +76,7 @@ function inspectTarget(root: string, relativePath: string, { allowMissingParents
   throw new TypeError("Empty sync target.");
 }
 
-export function assertSafeWriteTargets(root: string, relativePaths: readonly string[], options: {allowMissingParents?: boolean} = {}): void {
+export function assertSafeWriteTargetsWith(useInspectTarget: typeof inspectTarget, root: string, relativePaths: readonly string[], options: {allowMissingParents?: boolean} = {}): void {
   if (!Array.isArray(relativePaths)) {
     throw new TypeError("Sync targets must be an array of repository-relative paths.");
   }
@@ -86,9 +85,11 @@ export function assertSafeWriteTargets(root: string, relativePaths: readonly str
     const normalized = targetParts(relativePath).join("/");
     if (seen.has(normalized)) throw new TypeError(`Duplicate sync target: ${normalized}`);
     seen.add(normalized);
-    inspectTarget(root, relativePath, options);
+    useInspectTarget(root, relativePath, options);
   }
 }
+
+const assertSafeWriteTargets = assertSafeWriteTargetsWith.bind(undefined, inspectTarget);
 
 function temporarySibling(target: string, role: string) {
   return path.join(
@@ -97,7 +98,7 @@ function temporarySibling(target: string, role: string) {
   );
 }
 
-function writeExclusiveFile(target: string, contents: string | Buffer, mode: number | null, timestamps: {atime: number; mtime: number} | null = null) {
+export function writeExclusiveFile(target: string, contents: string | Buffer, mode: number | null, timestamps: {atime: number; mtime: number} | null = null): void {
   const creationMode = mode === null ? 0o666 : (mode | 0o200);
   let descriptor = null;
   let created = false;
@@ -163,7 +164,7 @@ function cleanup(paths: string[], { preserve = new Set<string | null>() } = {}) 
 }
 
 /** Apply a preflighted group of file replacements with rollback on commit errors. */
-export function writeFilesAtomically(root: string, writes: readonly Write[]): void {
+export function writeFilesAtomicallyWith(useWriteExclusiveFile: typeof writeExclusiveFile, root: string, writes: readonly Write[]): void {
   if (!Array.isArray(writes)) throw new TypeError("Sync writes must be an array.");
   if (writes.length === 0) return;
 
@@ -198,11 +199,11 @@ export function writeFilesAtomically(root: string, writes: readonly Write[]): vo
   try {
     for (const record of records) {
       record.stage = temporarySibling(record.target, "stage");
-      writeExclusiveFile(record.stage, record.contents, record.mode);
+      useWriteExclusiveFile(record.stage, record.contents, record.mode);
       temporaryPaths.push(record.stage);
       if (record.existed) {
         record.backup = temporarySibling(record.target, "backup");
-        writeExclusiveFile(
+        useWriteExclusiveFile(
           record.backup,
           record.originalContents!,
           record.mode,

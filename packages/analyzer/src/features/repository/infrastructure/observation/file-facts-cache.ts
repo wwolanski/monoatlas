@@ -1,12 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
-export interface FactsOptions { root: string; cacheDirectory?: string; recognizerDigest: string; typescriptVersion: string }
+import type { FactsOptions } from "#src/features/repository/infrastructure/observation/file-facts-cache.types.js";
+
+import type os from "node:os";
 interface KeyInput { relativePath: string; scriptKind: string | number; source: string | Buffer }
 type Validator = (facts: unknown) => boolean;
-
 
 const CACHE_SCHEMA = 2;
 const MEMORY_CACHE_MAX_ENTRIES = 4096;
@@ -45,11 +45,11 @@ export function validateCacheDirectory(root: string, cacheDirectory: string): st
   return requested;
 }
 
-export function defaultImportFactsCacheDirectory(root: string): string | undefined {
+export function defaultImportFactsCacheDirectoryWith(system: typeof os, root: string): string | undefined {
   if (process.env.MONOATLAS_ANALYSIS_CACHE === "off") return undefined;
-  const base = process.platform === "win32" ? process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local")
-    : process.platform === "darwin" ? path.join(os.homedir(), "Library", "Caches")
-      : process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  const base = process.platform === "win32" ? process.env.LOCALAPPDATA || path.join(system.homedir(), "AppData", "Local")
+    : process.platform === "darwin" ? path.join(system.homedir(), "Library", "Caches")
+      : process.env.XDG_CACHE_HOME || path.join(system.homedir(), ".cache");
   try {
     return validateCacheDirectory(root, process.env.MONOATLAS_ANALYSIS_CACHE || path.join(base, "monoatlas", "import-facts"));
   } catch {

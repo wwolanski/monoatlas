@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
-import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import type { ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 import { observeRepositoryPath } from "#src/features/repository/infrastructure/observation/inspect-path.js";
-import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
+import type { collectPortAdapterFacts } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
 import { ruleApplicationReferences } from "#src/features/repository/infrastructure/observation/rule-application-context.js";
 
 interface Options {
@@ -21,7 +21,7 @@ const sourceFile = /\.[cm]?[jt]sx?$/i;
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas", "build"]);
 
 /** Observe supported source forms only; this does not execute user code or type checking. */
-export function observePortAdapterRelations({ root, config, resolverContext, files, sources, scopePath }: Options): ReturnType<typeof createPortAdapterGraph> {
+export function observePortAdapterRelationsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, config, resolverContext, files, sources, scopePath }: Options): ReturnType<typeof createPortAdapterGraph> {
   const references = ruleApplicationReferences({ ...config, root });
   const scoped = scopePath ? references.filter((reference) => reference.nodes.some((node) =>
     node.role === "feature" && node.path === scopePath)) : references;
@@ -57,7 +57,7 @@ export function observePortAdapterRelations({ root, config, resolverContext, fil
       if (feature) walk(feature.path);
     }
   }
-  const facts = collectPortAdapterFacts({ root, settings: { ...config, resolverContext }, references,
+  const facts = useCollectPortAdapterFacts({ root, settings: { ...config, resolverContext }, references,
     files: [...collected].sort(), sources });
   if (!collected.size) unknown.push({ code: "no-source-files", reason: "No source files were observed in the active feature boundaries." });
   return createPortAdapterGraph({ ...facts, boundaries, unknown: [...facts.unknown, ...unknown],

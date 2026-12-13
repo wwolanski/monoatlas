@@ -11,32 +11,34 @@ function isWithinRoot(root: string, target: string) {
 }
 
 /** Map a canonical root address to its opened alias without following target links. */
-export function normalizeRepositoryTarget(root: string, target: string): string {
+export function normalizeRepositoryTargetWith(filesystem: typeof fs, root: string, target: string): string {
   if (isWithinRoot(root, target)) return target;
-  const realRoot = fs.realpathSync(root);
+  const realRoot = filesystem.realpathSync(root);
   if (!isWithinRoot(realRoot, target)) return target;
   // Preserve every target component so observation still refuses interior symlinks.
   return path.resolve(root, path.relative(realRoot, target));
 }
 
+export const normalizeRepositoryTarget = normalizeRepositoryTargetWith.bind(undefined, fs);
+
 /** Observe one path without following symlinks or enumerating repository contents. */
-export function observeRepositoryPath(root: string, target: string): { exists: boolean; kind: string; } {
+export function observeRepositoryPathWith(filesystem: typeof fs, root: string, target: string): { exists: boolean; kind: string; } {
   const relative = path.relative(root, target);
   if (!isWithinRoot(root, target)) {
     throw refusal("OUTSIDE_REPOSITORY", `Cannot inspect "${target}" outside repository "${root}".`);
   }
   const parts = relative.split(path.sep).filter(Boolean);
   let current = root;
-  let stat = fs.lstatSync(root);
+  let stat = filesystem.lstatSync(root);
   // A repository may itself be opened through a symlink; its real root is the boundary.
-  if (stat.isSymbolicLink()) stat = fs.statSync(root);
+  if (stat.isSymbolicLink()) stat = filesystem.statSync(root);
   for (const [index, part] of parts.entries()) {
     if (!stat.isDirectory()) {
       throw refusal("NOT_A_DIRECTORY", `Cannot inspect "${target}": ancestor "${current}" is not a directory.`);
     }
     current = path.join(current, part);
     try {
-      stat = fs.lstatSync(current);
+      stat = filesystem.lstatSync(current);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return { exists: false, kind: "missing" };
       throw refusal((error as NodeJS.ErrnoException).code, `Cannot inspect "${current}": ${error instanceof Error ? error.message : String(error)}`);
@@ -47,3 +49,5 @@ export function observeRepositoryPath(root: string, target: string): { exists: b
   }
   return { exists: true, kind: stat.isDirectory() ? "directory" : stat.isFile() ? "file" : "other" };
 }
+
+export const observeRepositoryPath = observeRepositoryPathWith.bind(undefined, fs);

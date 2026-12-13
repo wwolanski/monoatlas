@@ -4,15 +4,15 @@ import path from "node:path";
 import type { RepositoryPackage } from "#src/features/architecture/index.js";
 import { isPackageFeatureName, matchPackageLayer } from "#src/features/architecture/index.js";
 import { normalizePackagePolicy, resolvePackageLayers } from "#src/features/configuration/index.js";
-import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/infrastructure/observation/package-inventory.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 interface PackageSettings {
   root?: string;
   paths?: {packages?: string | null};
-  packagePolicy?: { enabled?: boolean; defaultLayout?: string; typeLocality?: boolean; packages?: Record<string, object> };
+  packagePolicy?: { enabled?: boolean; defaultLayout?: string; packages?: Record<string, object> };
   resolverContext?: ResolverContext;
   declaredPackageInventory?: readonly {root: string; policy: RepositoryPackage["policy"]}[];
 }
@@ -38,7 +38,7 @@ export function activePackageLayers(packageEntry: PackageEntry): [string, string
   return layers;
 }
 
-function packageInventory(settings: PackageSettings = {}, cwd = process.cwd()) {
+export function packageInventory(settings: PackageSettings = {}, cwd = process.cwd()): PackageEntry[] {
   const resolverContext = settings.resolverContext ?? createResolverContext();
   const inventoryCache = resolverContext.cache("package-inventory", () => new Map<string, PackageEntry[]>());
   const repositoryRoot = path.resolve(settings.root ?? cwd);
@@ -69,13 +69,12 @@ function packageInventory(settings: PackageSettings = {}, cwd = process.cwd()) {
     const declaredPolicy = declarationsByRoot.get(entry.relative);
     const scopedPolicy = declaredPolicy
       ? normalizePackagePolicy({ enabled: true,
-        typeLocality: declaredPolicy.typeLocality, packages: { [entry.relative]: declaredPolicy } }, entry.relative).packages[entry.relative]
+        packages: { [entry.relative]: declaredPolicy } }, entry.relative).packages[entry.relative]
       : null;
     const packagePolicy = scopedPolicy ?? policy.packages[entry.relative] ?? {
       enabled: true,
       layout: policy.defaultLayout,
       enforcePublicImports: true,
-      typeLocality: policy.typeLocality,
       sourceEntrypoints: [],
       allowedDependencies: null,
       layers: {},
@@ -97,11 +96,13 @@ function packageInventory(settings: PackageSettings = {}, cwd = process.cwd()) {
   return result;
 }
 
-export function packageForFile(filename: string, settings: PackageSettings, cwd = process.cwd()): PackageEntry | null {
+export function packageForFileWith(usePackageInventory: typeof packageInventory, filename: string, settings: PackageSettings, cwd = process.cwd()): PackageEntry | null {
   if (!filename || filename === "<input>" || filename === "<text>") return null;
   const absolute = path.resolve(cwd, filename);
-  return owningPackage(packageInventory(settings, cwd), absolute);
+  return owningPackage(usePackageInventory(settings, cwd), absolute);
 }
+
+export const packageForFile = packageForFileWith.bind(undefined, packageInventory);
 
 function owningPackage(inventory: PackageEntry[], absolute: string) {
   return inventory.filter((entry) => inside(entry.root, absolute))
@@ -130,8 +131,8 @@ function roleContext(packageEntry: PackageEntry, role: string, layerRoot: string
 }
 
 /** Resolve a configured layer role for one file in an enabled layered package. */
-export function packageRoleContext(filename: string, settings: PackageSettings = {}, cwd = process.cwd()): ReturnType<typeof roleContext> | null {
-  const packageEntry = packageForFile(filename, settings, cwd);
+export function packageRoleContextWith(usePackageForFile: typeof packageForFile, filename: string, settings: PackageSettings = {}, cwd = process.cwd()): ReturnType<typeof roleContext> | null {
+  const packageEntry = usePackageForFile(filename, settings, cwd);
   if (!packageEntry?.policy.enabled) return null;
   const absolute = path.resolve(cwd, filename);
   const layer = layerForFile(absolute, packageEntry);
@@ -166,42 +167,20 @@ export function packageRoleContexts(settings: PackageSettings = {}, cwd = proces
   return contexts;
 }
 
-export function packageForSpecifier(specifier: string, settings: PackageSettings, cwd = process.cwd()): PackageEntry | null {
+export function packageForSpecifierWith(usePackageInventory: typeof packageInventory, specifier: string, settings: PackageSettings, cwd = process.cwd()): PackageEntry | null {
   if (typeof specifier !== "string") return null;
-  return packageInventory(settings, cwd).find(
+  return usePackageInventory(settings, cwd).find(
     (entry) => specifier === entry.name || specifier.startsWith(`${entry.name}/`),
   ) ?? null;
 }
 
-export function packageExportAllows(packageEntry: Pick<PackageEntry, "name" | "manifest">, specifier: string): boolean {
-  const subpath = specifier === packageEntry.name
-    ? "."
-    : `./${specifier.slice(packageEntry.name.length + 1)}`;
-  const exports = packageEntry.manifest.exports;
-  if (exports === undefined) {
-    return subpath === "." && ["main", "module", "types", "typings"].some(
-      (key) => typeof packageEntry.manifest[key] === "string",
-    );
-  }
-  if (subpath === "." && (typeof exports === "string" || Array.isArray(exports))) return true;
-  if (!exports || typeof exports !== "object" || Array.isArray(exports)) return false;
-  const keys = Object.keys(exports);
-  if (!keys.some((key) => key.startsWith("."))) return subpath === ".";
-  if (Object.hasOwn(exports, subpath)) return exports[subpath] !== null;
-  return keys.some((key) => {
-    if (!key.includes("*") || exports[key] === null) return false;
-    const expression = new RegExp(`^${key.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`);
-    return expression.test(subpath);
-  });
-}
-
-function layerForFile(filename: string, packageEntry: PackageEntry) {
+export function layerForFile(filename: string, packageEntry: PackageEntry): { role: string; directory: string } | null {
   const layers = activePackageLayers(packageEntry);
   if (!layers.length) return null;
   const relative = path.relative(packageEntry.root, filename).split(path.sep).join("/");
   return matchPackageLayer(layers, relative, (directory) => inside(path.resolve(packageEntry.root, directory), filename));
 }
 
-export function packageLayerForFile(filename: string, packageEntry: PackageEntry): string | null {
-  return layerForFile(filename, packageEntry)?.role ?? null;
+export function packageLayerForFileWith(useLayerForFile: typeof layerForFile, filename: string, packageEntry: PackageEntry): string | null {
+  return useLayerForFile(filename, packageEntry)?.role ?? null;
 }

@@ -14,9 +14,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { evaluateWorkspaceGraph } from "#src/features/architecture/domain/workspace-graph.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
-import { observeWorkspaceImports } from "#src/features/repository/infrastructure/observation/workspace-imports.js";
-import { discoverWorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { observeWorkspaceImports } from "#src/features/repository/composition/operations/workspace.js";
+import { discoverWorkspaceInventory } from "#src/features/repository/composition/operations/workspace.js";
 import { objectAt, parseFixtureJson } from "#tests/support/fixture-json.js";
 import { resolveRepositoryConfig } from "@monoatlas/analyzer/config";
 

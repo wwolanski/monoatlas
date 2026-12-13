@@ -1,16 +1,16 @@
-import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.js";
+import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
 import { cacheDigest } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
-import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
-import { createWorkspaceResolver } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
+import type { createWorkspaceResolver } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
+import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.types.js";
 
 /**
  * Import resolution depends on candidate paths, manifests, project membership
  * and host policy. Editing a function body preserves those inputs. A query
  * that hits its entire index never needs to load this second-level map.
  */
-export function cachedWorkspaceResolver(input: ResolverOptions, cache?: AnalysisCache | null): ReturnType<typeof createWorkspaceResolver> & { persist?(): void } {
+export function cachedWorkspaceResolverWith(useCreateWorkspaceResolver: typeof createWorkspaceResolver, input: ResolverOptions, cache?: AnalysisCache | null): ReturnType<typeof createWorkspaceResolver> & { persist?(): void } {
   const { inventory, projects, resolverContext } = input;
-  const resolver = createWorkspaceResolver({ ...input, observeFile: cache?.observeFile });
+  const resolver = useCreateWorkspaceResolver({ ...input, observeFile: cache?.observeFile });
   if (!cache) return resolver;
   let key: string | undefined;
   let initialSize = 0;

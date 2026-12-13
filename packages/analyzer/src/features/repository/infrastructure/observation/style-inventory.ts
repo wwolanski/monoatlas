@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
@@ -6,16 +5,18 @@ import { createReferenceArchitecture } from "#src/features/architecture/index.js
 import type { ArchitectureInput, PortableScope } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
-import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { isStylesheet } from "#src/features/repository/domain/style-source.js";
+import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { classifyTestFile } from "#src/features/repository/infrastructure/observation/test-policy.js";
+
+import type fs from "node:fs";
 
 type StyleConfig = NonNullable<Parameters<typeof classifyTestFile>[1]> &
   { architecture?: ArchitectureInput;
     portableScopes?: readonly PortableScope[]; applications?: Record<string, { root?: string }>; ignores?: readonly string[] };
 
-export const isStylesheet = (file: string): boolean => /\.(?:css|scss|sass|less|styl)$/i.test(file);
 const isScript = (file: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && !file.endsWith(".d.ts");
 const relative = (root: string, file: string) => path.relative(root, file).split(path.sep).join("/");
 const within = (file: string, parent: string) => file === parent || file.startsWith(`${parent}/`);
@@ -32,7 +33,7 @@ interface StyleInventory {
 }
 
 /** Observe real entries once per run. Output/dependency directories and links are never traversed. */
-export function observeStyleInventory(config: StyleConfig): StyleInventory {
+export function observeStyleInventoryWith(filesystem: typeof fs, config: StyleConfig): StyleInventory {
   const root = path.resolve(config.root ?? process.cwd());
   const reference = config.architecture
     ? createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName: "reference" }) : null;
@@ -54,12 +55,12 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
   const walk = (file: string) => {
     const name = relative(root, file);
     if (omitted.has(path.basename(file)) || isIgnoredPath(name, config.ignores ?? [])) return;
-    const stats = fs.lstatSync(file);
+    const stats = filesystem.lstatSync(file);
     if (stats.isSymbolicLink()) { unknown.push(name); return; }
     if (stats.isDirectory()) {
       if (config.paths?.tests && within(name, config.paths.tests)) return;
       if (path.posix.dirname(name) === featureRoot) featureNames.add(path.posix.basename(name));
-      for (const entry of fs.readdirSync(file)) walk(path.join(file, entry));
+      for (const entry of filesystem.readdirSync(file)) walk(path.join(file, entry));
     } else if (stats.isFile() && (isStylesheet(name) || name.endsWith(".html") ||
       (within(name, source) || portableRoots.some((portableRoot) => within(name, portableRoot))) && isScript(name))) {
       if (!classifyTestFile(file, config, root)) files.set(name, file);
@@ -70,8 +71,8 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
   let exists = true;
   for (const segment of applicationRoot.split("/").filter((part) => part && part !== ".")) {
     current = path.join(current, segment);
-    if (!fs.existsSync(current)) { exists = false; break; }
-    if (fs.lstatSync(current).isSymbolicLink()) { unknown.push(relative(root, current)); exists = false; break; }
+    if (!filesystem.existsSync(current)) { exists = false; break; }
+    if (filesystem.lstatSync(current).isSymbolicLink()) { unknown.push(relative(root, current)); exists = false; break; }
   }
   if (exists && reference) walk(path.resolve(root, applicationRoot));
   for (const portableRoot of portableRoots) {
@@ -79,8 +80,8 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
     let ancestor = root;
     for (const segment of portableRoot.split("/").filter((part) => part && part !== ".")) {
       ancestor = path.join(ancestor, segment);
-      if (!fs.existsSync(ancestor)) { trusted = false; break; }
-      if (fs.lstatSync(ancestor).isSymbolicLink()) { unknown.push(relative(root, ancestor)); trusted = false; break; }
+      if (!filesystem.existsSync(ancestor)) { trusted = false; break; }
+      if (filesystem.lstatSync(ancestor).isSymbolicLink()) { unknown.push(relative(root, ancestor)); trusted = false; break; }
     }
     if (trusted) walk(path.resolve(root, portableRoot));
   }
@@ -96,23 +97,30 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
   return { root, source, applicationRoot, references, files, unknown, bootstraps, resolverContext: createResolverContext() };
 }
 
+type ResolveStyleImport = <T extends { specifier: string; kind: string }>(
+  config: Settings, inventory: StyleInventory, file: string, imported: T,
+) => T & { file: string; target: string | null; external: boolean; resourceQuery: boolean; resolved: boolean };
+
 /** CSS uses the shared module resolver, with URL roots and local CSS @import syntax normalized first. */
-export function resolveStyleImport<T extends {specifier: string; kind: string}>(config: Settings, inventory: ReturnType<typeof observeStyleInventory>, file: string, imported: T): T & { file: string; target: string | null; external: boolean; resourceQuery: boolean; resolved: boolean } {
-  const specifier = imported.specifier;
-  const clean = specifier.replace(/[?#].*$/, "");
-  const resourceQuery = /\?/.test(specifier);
-  const importerPath = inventory.files.get(file);
-  if (specifier.startsWith("/") && !specifier.startsWith("//")) {
-    const target = path.posix.join(inventory.applicationRoot, clean.slice(1));
-    return { ...imported, file, target, external: false, resourceQuery, resolved: inventory.files.has(target) };
-  }
-  const settings = { ...config, root: inventory.root, paths: { ...config.paths, source: inventory.source } };
-  let resolution = resolveModuleSpecifier({ importerPath, specifier, settings, cwd: inventory.root, resolverContext: inventory.resolverContext });
-  if (!resolution && ["css-import", "css-composes", "html-link"].includes(imported.kind) && !/^(?:[a-z]+:|\/\/)/i.test(specifier)) {
-    const local = resolveModuleSpecifier({ importerPath, specifier: `./${specifier}`, settings, cwd: inventory.root, resolverContext: inventory.resolverContext });
-    if (local?.target || imported.kind === "html-link") resolution = local;
-  }
-  const target = resolution?.target ?? resolution?.unresolved;
-  return { ...imported, file, target: target ? relative(inventory.root, target) : null,
-    external: !resolution, resourceQuery, resolved: Boolean(resolution?.target) || !resolution };
+export function createResolveStyleImport(useResolveModuleSpecifier: typeof resolveModuleSpecifier): ResolveStyleImport {
+  const resolveStyleImport: ResolveStyleImport = (config, inventory, file, imported) => {
+    const specifier = imported.specifier;
+    const clean = specifier.replace(/[?#].*$/, "");
+    const resourceQuery = /\?/.test(specifier);
+    const importerPath = inventory.files.get(file);
+    if (specifier.startsWith("/") && !specifier.startsWith("//")) {
+      const target = path.posix.join(inventory.applicationRoot, clean.slice(1));
+      return { ...imported, file, target, external: false, resourceQuery, resolved: inventory.files.has(target) };
+    }
+    const settings = { ...config, root: inventory.root, paths: { ...config.paths, source: inventory.source } };
+    let resolution = useResolveModuleSpecifier({ importerPath, specifier, settings, cwd: inventory.root, resolverContext: inventory.resolverContext });
+    if (!resolution && ["css-import", "css-composes", "html-link"].includes(imported.kind) && !/^(?:[a-z]+:|\/\/)/i.test(specifier)) {
+      const local = useResolveModuleSpecifier({ importerPath, specifier: `./${specifier}`, settings, cwd: inventory.root, resolverContext: inventory.resolverContext });
+      if (local?.target || imported.kind === "html-link") resolution = local;
+    }
+    const target = resolution?.target ?? resolution?.unresolved;
+    return { ...imported, file, target: target ? relative(inventory.root, target) : null,
+      external: !resolution, resourceQuery, resolved: Boolean(resolution?.target) || !resolution };
+  };
+  return resolveStyleImport;
 }

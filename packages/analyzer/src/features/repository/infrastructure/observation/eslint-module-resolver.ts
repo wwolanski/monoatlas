@@ -1,5 +1,5 @@
-import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 interface ResolverHost { physicalFilename?: string; filename: string; cwd?: string; settings?: Readonly<Record<string, unknown>> }
 
@@ -12,9 +12,9 @@ function isResolver(value: unknown): value is ModuleResolver {
 }
 
 /** Follow both MonoAtlas's canonical paths and the configured ESLint resolvers. */
-export function resolveEslintModule(context: ResolverHost, specifier: string, settings: Settings = (context.settings?.monoatlas ?? {})): string | null {
+export function resolveEslintModuleWith(useResolveModuleSpecifier: typeof resolveModuleSpecifier, context: ResolverHost, specifier: string, settings: Settings = (context.settings?.monoatlas ?? {})): string | null {
   const filename = context.physicalFilename ?? context.filename;
-  const resolution = resolveModuleSpecifier({
+  const resolution = useResolveModuleSpecifier({
     importerPath: filename,
     specifier,
     settings,

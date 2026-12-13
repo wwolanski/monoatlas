@@ -6,7 +6,8 @@ import ts from "typescript";
 
 import type { RepositoryOwner } from "#src/features/architecture/index.js";
 import { joinFastifyUrl as joinUrl, resolveServerLocation } from "#src/features/architecture/index.js";
-import { isConfiguredAliasSpecifier, resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import { isConfiguredAliasSpecifier } from "#src/features/repository/domain/module-specifier-contract.js";
+import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 interface Entry { file: string; export: string }
 interface Unit { id: string; path: string; owner?: RepositoryOwner }
@@ -141,7 +142,7 @@ class Environment {
 }
 
 /** Collect bounded Fastify syntax facts without executing application code. */
-export function collectFastifyFacts({ root, files, application: input, graph, settings = {}, includeInputs = false,
+export function collectFastifyFactsWith(useResolveModuleSpecifier: typeof resolveModuleSpecifier, { root, files, application: input, graph, settings = {}, includeInputs = false,
   entry = input?.architecture?.fastify?.entry, entryOnly = false, bootstrap }: Options = {}): Facts {
   const routes: Route[] = [];
   const registrations: Registration[] = [];
@@ -235,7 +236,7 @@ export function collectFastifyFacts({ root, files, application: input, graph, se
     const observed = workspaceImports.get(JSON.stringify([relative(importer), specifier]));
     if (observed && observed.size > 1) return null;
     const result = observed ? null
-      : resolveModuleSpecifier({ importerPath: importer, specifier, settings: { ...settings, root: repositoryRoot } as NonNullable<Parameters<typeof resolveModuleSpecifier>[0]>["settings"], cwd: repositoryRoot });
+      : useResolveModuleSpecifier({ importerPath: importer, specifier, settings: { ...settings, root: repositoryRoot } as NonNullable<Parameters<typeof resolveModuleSpecifier>[0]>["settings"], cwd: repositoryRoot });
     const source = observed?.values().next().value ?? (result?.kind !== "package" ? result?.target : null);
     if (!source) return null;
     const target = path.resolve(repositoryRoot, source);

@@ -4,11 +4,11 @@ import path from "node:path";
 import ts from "typescript";
 
 import { packageFeatureAt, packageFeatureEntries } from "#src/features/architecture/index.js";
-import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
 import { publicEntrypointsForSettings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { activePackageLayers, packageForFile } from "#src/features/repository/infrastructure/observation/package-context.js";
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 type PackageFacadePolicy = {explicitExports?: boolean; stableNames?: boolean; directEntries?: boolean};
 type PackageApiPolicy = {
@@ -31,7 +31,11 @@ type OptionalPolicy = Policy | undefined;
 
 const MAX_CACHE_ENTRIES = 100_000;
 
-function packagePolicyForFile(filename: string, options: Options) {
+export function packagePolicyForFile(filename: string, options: Options): {
+  root: string;
+  policy: PackageApiPolicy | NonNullable<ReturnType<typeof packageForFile>>["policy"];
+  owner?: NonNullable<ReturnType<typeof packageForFile>>;
+} | null {
   const repositoryRoot = path.resolve(options.root ?? process.cwd());
   if (typeof options.packageRoot === "string" && options.packageRoot.trim()) {
     const packageRoot = path.resolve(repositoryRoot, options.packageRoot);
@@ -106,10 +110,10 @@ function publicApiCaches(options: Cached) {
   }));
 }
 
-export function moduleRootForPublicApi(filename: string, options?: Options): string | null {
+export function moduleRootForPublicApiWith(usePackagePolicyForFile: typeof packagePolicyForFile, filename: string, options?: Options): string | null {
   const normalized = path.resolve(filename);
   if (options?.paths?.packages && options.packagePolicy?.enabled !== false) {
-    const selected = packagePolicyForFile(normalized, options);
+    const selected = usePackagePolicyForFile(normalized, options);
     if (selected) {
       const { root: packageRoot, policy } = selected;
       if (!policy.enabled) return null;
@@ -172,6 +176,8 @@ export function moduleRootForPublicApi(filename: string, options?: Options): str
   return moduleRoot;
 }
 
+const moduleRootForPublicApi = moduleRootForPublicApiWith.bind(undefined, packagePolicyForFile);
+
 function packageFacadeRequirements(filename: string, options?: Options) {
   if (!options?.paths?.packages || options.packagePolicy?.enabled === false) return null;
   const selected = packagePolicyForFile(path.resolve(filename), options);
@@ -182,9 +188,9 @@ function packageFacadeRequirements(filename: string, options?: Options) {
 }
 
 /** Whether a file is a declared distribution facade with the selected API requirements. */
-export function packageFacadeForPublicApi(filename: string, cwd = process.cwd(), options: Options = {}): PackageFacadePolicy | null {
+export function packageFacadeForPublicApiWith(useIsPackageEntrypoint: typeof isPackageEntrypoint, filename: string, cwd = process.cwd(), options: Options = {}): PackageFacadePolicy | null {
   if (!isDeclaredPackageApiEntry(filename, options) &&
-      !isPackageEntrypoint(filename, options.root ?? cwd, { ...options, resolverContext: options.resolverContext ?? createResolverContext() })) return null;
+      !useIsPackageEntrypoint(filename, options.root ?? cwd, { ...options, resolverContext: options.resolverContext ?? createResolverContext() })) return null;
   return packageFacadeRequirements(filename, options);
 }
 
@@ -417,7 +423,7 @@ function sourceEntrypointsForWildcard(packageRoot: string, target: string, compi
 }
 
 /** Discover source files that implement a package's manifest public entrypoints. */
-export function discoverPackageSourceEntrypoints(
+export function discoverPackageSourceEntrypointsWith(filesystem: typeof fs,
   packageRoot: string,
   { repositoryRoot = packageRoot, packagePolicy }: { repositoryRoot?: string; packagePolicy?: Policy } = {},
 ): string[] {
@@ -444,7 +450,7 @@ export function discoverPackageSourceEntrypoints(
       .map((entrypoint) => path.resolve(absolutePackageRoot, entrypoint))
       .filter((entrypoint) => {
         const relative = path.relative(absolutePackageRoot, entrypoint);
-        return !relative.startsWith("..") && !path.isAbsolute(relative) && fs.existsSync(entrypoint);
+        return !relative.startsWith("..") && !path.isAbsolute(relative) && filesystem.existsSync(entrypoint);
       })
     : [];
 
@@ -464,6 +470,8 @@ export function discoverPackageSourceEntrypoints(
   }
   return [...new Set([...directEntrypoints, ...configuredEntrypoints])];
 }
+
+export const discoverPackageSourceEntrypoints = discoverPackageSourceEntrypointsWith.bind(undefined, fs);
 
 function packageManifestFor(filename: string, cwd: string, options: Cached) {
   const { packageManifestCache } = publicApiCaches(options);
@@ -511,7 +519,7 @@ function packageDataFor(manifestPath: string, cwd: string, options: Cached) {
   return data;
 }
 
-function isPackageEntrypoint(filename: string, cwd: string, options: Cached) {
+export function isPackageEntrypoint(filename: string, cwd: string, options: Cached): boolean {
   const { packageEntrypointCache } = publicApiCaches(options);
   const cacheKey = filenameCwdCacheKey(filename, cwd, options);
   if (packageEntrypointCache.has(cacheKey)) {
@@ -540,7 +548,7 @@ function isPackageEntrypoint(filename: string, cwd: string, options: Cached) {
   return result;
 }
 
-export function isDesignatedPublicApi(
+export function isDesignatedPublicApiWith(useIsPackageEntrypoint: typeof isPackageEntrypoint,
   filename: string,
   cwd = process.cwd(),
   options: Options = {},
@@ -550,5 +558,5 @@ export function isDesignatedPublicApi(
     return false;
   }
   return Boolean(moduleRootForPublicApi(filename, options)) || isDeclaredPackageApiEntry(filename, options) ||
-    isPackageEntrypoint(filename, options.root ?? cwd, resolved);
+    useIsPackageEntrypoint(filename, options.root ?? cwd, resolved);
 }

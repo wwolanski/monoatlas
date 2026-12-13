@@ -1,7 +1,7 @@
 import ts from "typescript";
 
 import { type PortAdapterFactCollector, declarationTypeNodes } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
-import type { ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
+import type { ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 
 const PORT_NODE = "feature.ports-dir";
 const ADAPTER_NODE = "feature.adapters-dir";

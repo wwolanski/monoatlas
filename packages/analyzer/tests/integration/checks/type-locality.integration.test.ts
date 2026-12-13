@@ -12,13 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  analyzeTypeLocality,
-  discoverPublicApiFiles,
-  formatTypeLocalityDiagnostic,
-  formatTypeLocalityReport,
-  shouldUseColor,
-} from "#src/features/repository/infrastructure/observation/type-locality.mjs";
+import { analyzeTypeLocality } from "#src/features/repository/composition/operations/typescript.js";
+import { discoverPublicApiFiles, formatTypeLocalityDiagnostic, formatTypeLocalityReport, shouldUseColor } from "#src/features/repository/infrastructure/observation/type-locality.mjs";
 
 const temporaryRoots: string[] = [];
 type LocalityOptions = Omit<Parameters<typeof analyzeTypeLocality>[0], "root">;
@@ -509,7 +504,7 @@ describe("type locality project checker", () => {
     ]);
   });
 
-  it("keeps package TYPE-001 opt-in through packagePolicy.typeLocality", () => {
+  it("applies TYPE-001 independently of package policy and respects ordinary rule controls", () => {
     const files = {
       "packages/demo/package.json": JSON.stringify({
         exports: { ".": "./src/index.ts" },
@@ -524,39 +519,18 @@ describe("type locality project checker", () => {
       sourceRoots: ["packages"],
     };
 
-    expect(
-      project(files, {
-        ...baseOptions,
-        packagePolicy: { enabled: true, typeLocality: false, packages: {} },
-      }),
-    ).toEqual([]);
-    expect(
-      project(files, {
-        ...baseOptions,
-        packagePolicy: {
-          enabled: true,
-          typeLocality: false,
-          packages: {
-            "packages/demo": { enabled: true, typeLocality: true },
-          },
-        },
-      }),
-    ).toEqual([
-      expect.objectContaining({
-        code: "TYPE-001",
-        name: "PublicContract",
-        file: "packages/demo/src/index.ts",
-        publicContract: true,
-      }),
-    ]);
-
-    // Direct analysis calls without package policy retain the legacy behavior.
-    expect(project(files, baseOptions)).toEqual([
-      expect.objectContaining({ code: "TYPE-001", publicContract: true }),
-    ]);
+    for (const enabled of [true, false]) {
+      const options = { ...baseOptions, packagePolicy: { enabled, packages: {} } };
+      expect(project(files, options)).toEqual([
+        expect.objectContaining({ code: "TYPE-001", name: "PublicContract",
+          file: "packages/demo/src/index.ts", publicContract: true }),
+      ]);
+      expect(project(files, { ...options, ruleControls: { "TYPE-001": { enabled: false } } })).toEqual([]);
+      expect(project(files, { ...options, ruleControls: { "TYPE-001": { exceptions: ["packages/demo/src/index.ts"] } } })).toEqual([]);
+    }
   });
 
-  it("includes .mts package source files when package type locality is enabled", () => {
+  it("includes .mts package sources with package policy disabled", () => {
     const diagnostics = project(
       {
         "tsconfig.json": JSON.stringify({
@@ -579,13 +553,7 @@ describe("type locality project checker", () => {
         featuresRoot: null,
         packagesRoot: "packages",
         sourceRoots: ["packages"],
-        packagePolicy: {
-          enabled: true,
-          typeLocality: false,
-          packages: {
-            "packages/demo": { enabled: true, typeLocality: true },
-          },
-        },
+        packagePolicy: { enabled: false, packages: {} },
       },
     );
 
@@ -599,7 +567,7 @@ describe("type locality project checker", () => {
     ]);
   });
 
-  it("keeps non-package type locality active when package policy is disabled", () => {
+  it("checks both application and package declarations with package policy disabled", () => {
     const diagnostics = project(
       {
         "src/types.ts": "export interface Shared { id: string }",
@@ -614,17 +582,16 @@ describe("type locality project checker", () => {
           "export interface PackageContract { id: string }",
       },
       {
-        packagePolicy: { enabled: false, typeLocality: false, packages: {} },
+        publicApiFiles: undefined,
+        packagePolicy: { enabled: false, packages: {} },
       },
     );
 
-    expect(diagnostics).toEqual([
-      expect.objectContaining({
-        code: "TYPE-001",
-        name: "Shared",
-        file: "src/types.ts",
-      }),
-    ]);
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "TYPE-001", name: "Shared", file: "src/types.ts" }),
+      expect.objectContaining({ code: "TYPE-001", name: "PackageContract", file: "packages/demo/src/index.ts" }),
+    ]));
   });
 
   it("formats diagnostics from the central lint message registry", () => {

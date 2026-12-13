@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ServerArchitectureConfig } from "#src/features/architecture/index.js";
-import { collectServerRuntimeFacts } from "#src/features/repository/infrastructure/observation/server-runtime-facts.js";
+import { collectServerRuntimeFacts } from "#src/features/repository/composition/operations/typescript.js";
 
 const roots: string[] = [];
 

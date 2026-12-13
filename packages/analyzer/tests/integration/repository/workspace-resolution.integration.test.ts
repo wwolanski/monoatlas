@@ -20,11 +20,11 @@ import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
 import { resolveWorkspaceAnalysisScope } from "../../../src/features/analysis/domain/analysis-scope.js";
 import { evaluateWorkspaceGraphResult } from "../../../src/features/architecture/domain/workspace-graph.js";
+import { createResolverContext } from "../../../src/features/repository/application/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/features/repository/composition/operations/workspace.js";
+import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/features/repository/composition/operations/workspace.js";
+import { createWorkspaceResolver } from "../../../src/features/repository/composition/operations/workspace.js";
 import { resolvePackageTarget } from "../../../src/features/repository/infrastructure/observation/package-target.js";
-import { createResolverContext } from "../../../src/features/repository/infrastructure/observation/resolver-context.js";
-import { observeWorkspaceImports } from "../../../src/features/repository/infrastructure/observation/workspace-imports.js";
-import { discoverWorkspaceInventory, workspaceInputFingerprint } from "../../../src/features/repository/infrastructure/observation/workspace-inventory.js";
-import { createWorkspaceResolver } from "../../../src/features/repository/infrastructure/observation/workspace-resolver.js";
 
 const roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });

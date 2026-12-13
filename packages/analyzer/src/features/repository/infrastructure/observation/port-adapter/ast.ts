@@ -4,12 +4,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import { normalizeRepositoryTarget, observeRepositoryPath } from "#src/features/repository/infrastructure/observation/inspect-path.js";
-
-export interface SourceModule {
-  file: string;
-  sourceFile: ts.SourceFile;
-  contents: string;
-}
+import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
 
 export function sourceLocation(sourceFile: ts.SourceFile, node: ts.Node, filename: string): { file: string; line: number; column: number; } {
   const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));

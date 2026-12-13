@@ -16,10 +16,10 @@ import { parseFixtureJson } from "#tests/support/fixture-json.js";
 import { resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 
 import { repositoryModelConfig } from "../../../../../scripts/acceptance/fixtures/repository-model.mjs";
+import { createResolverContext } from "../../../src/features/repository/application/resolver-context.js";
+import { observeWorkspaceImports } from "../../../src/features/repository/composition/operations/workspace.js";
+import { discoverWorkspaceInventory } from "../../../src/features/repository/composition/operations/workspace.js";
 import { createImportFactsCache, importFactsCacheSchema } from "../../../src/features/repository/infrastructure/observation/import-facts-cache.js";
-import { createResolverContext } from "../../../src/features/repository/infrastructure/observation/resolver-context.js";
-import { observeWorkspaceImports } from "../../../src/features/repository/infrastructure/observation/workspace-imports.js";
-import { discoverWorkspaceInventory } from "../../../src/features/repository/infrastructure/observation/workspace-inventory.js";
 
 const roots: string[] = [];
 function makeDirectory(prefix: string) {

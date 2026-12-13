@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
-import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { isConfiguredAliasSpecifier, isRelativeSpecifier, normalizeAlias, stripSpecifierQueryAndHash } from "#src/features/repository/domain/module-specifier-contract.js";
 import { typeScriptPathsForFile, typeScriptPathTargets } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
 
 interface Feature { root: string; name: string; [FEATURE_CONTEXT]?: ResolverContext }
@@ -18,12 +19,12 @@ interface ResolutionOptions {
   resolverContext?: ResolverContext;
 }
 interface Resolution { kind: string; cleanSpecifier: string; target: string | null; unresolved?: string; aliasSource?: string }
-type State = ReturnType<typeof resolverState>;
+type State = ReturnType<typeof createResolverState>;
 type OptionalSettings = Settings | undefined;
 type Namespace = string | undefined;
 type ExtensionMap = ResolutionOptions["extensionMap"];
 
-export function publicEntrypointsForSettings(settings: OptionalSettings): readonly string[] {
+export function publicEntrypointsForSettingsWith(paths: typeof path, settings: OptionalSettings): readonly string[] {
   const configured = settings?.publicEntrypoints;
   if (!Array.isArray(configured) || configured.length === 0) {
     return DEFAULT_PUBLIC_ENTRYPOINTS;
@@ -31,9 +32,11 @@ export function publicEntrypointsForSettings(settings: OptionalSettings): readon
   return configured
     .filter((entrypoint): entrypoint is string => typeof entrypoint === "string" && entrypoint.trim() !== "")
     .map((entrypoint) =>
-      path.posix.normalize(entrypoint.replaceAll("\\", "/").replace(/^\.\//, "")),
+      paths.posix.normalize(entrypoint.replaceAll("\\", "/").replace(/^\.\//, "")),
     );
 }
+
+export const publicEntrypointsForSettings = publicEntrypointsForSettingsWith.bind(undefined, path);
 
 const SOURCE_EXTENSIONS = [
   ".ts",
@@ -58,7 +61,6 @@ const TYPE_EXTENSION_ALIASES = {
   ".cjs": [".d.cts"],
 };
 
-const RELATIVE_SPECIFIER = /^\.{1,2}(?:\/|$)/;
 const URL_SPECIFIER = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
 // These caches are intentionally bounded. ESLint normally lives for one
@@ -167,8 +169,12 @@ function sameSettingsCacheValue(left: Record<string, unknown>, right: Record<str
 
 const FEATURE_CONTEXT = Symbol("monoatlas.resolverContext");
 
-function resolverState(resolverContext: ResolverContext) {
-  return resolverContext.cache("module-specifier-resolver", () => ({
+export function resolverState(resolverContext: ResolverContext): State {
+  return resolverContext.cache("module-specifier-resolver", createResolverState);
+}
+
+function createResolverState() {
+  return {
     settingsKeyCache: new WeakMap<object, Map<string, { key: string; value: Record<string, unknown> }>>(),
     projectSettingsKeys: new WeakMap<object, number>(),
     nextProjectSettingsKey: 0,
@@ -182,7 +188,7 @@ function resolverState(resolverContext: ResolverContext) {
     featureEntrypointCache: createLruCache<boolean>(CACHE_LIMITS.featureEntrypoint),
     cacheStats: { statHits: 0, statMisses: 0, resolveHits: 0, resolveMisses: 0 },
     featureCacheNamespaces: new WeakMap<Feature, string>(),
-  }));
+  };
 }
 
 function settingsCacheKey(settings: OptionalSettings, cwd: string, resolverContext: ResolverContext) {
@@ -212,29 +218,6 @@ function settingsCacheKey(settings: OptionalSettings, cwd: string, resolverConte
 
 function contextForSettings(settings: OptionalSettings) {
   return settings?.resolverContext ?? createResolverContext();
-}
-
-export function isRelativeSpecifier(value: unknown): boolean {
-  return typeof value === "string" && RELATIVE_SPECIFIER.test(value);
-}
-
-export function stripSpecifierQueryAndHash(value: unknown): string {
-  if (typeof value !== "string") return "";
-  const suffixStart = value.search(/[?#]/);
-  return suffixStart === -1 ? value : value.slice(0, suffixStart);
-}
-
-function normalizeAlias(alias: unknown) {
-  if (typeof alias !== "string") return "";
-  return alias.trim().replace(/\/+$/, "");
-}
-
-export function isConfiguredAliasSpecifier(value: unknown, alias?: unknown): boolean {
-  const normalizedAlias = normalizeAlias(alias);
-  if (!normalizedAlias || typeof value !== "string") return false;
-  return (
-    value === normalizedAlias || value.startsWith(`${normalizedAlias}/`)
-  );
 }
 
 function isSchemeSpecifier(value: string) {
@@ -341,7 +324,7 @@ function packageImportsTarget(importerPath: string | undefined, specifier: strin
   }
 }
 
-function sourceRootForSettings(settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)) {
+export function sourceRootForSettings(settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): string {
   const state = resolverState(resolverContext);
   const cacheKey = settingsCacheKey(settings, cwd, resolverContext);
   const cached = state.sourceRootCache.get(cacheKey);
@@ -372,8 +355,8 @@ function sourceRootForSettings(settings: Settings | undefined, cwd = process.cwd
   return root;
 }
 
-export function featuresRootForSettings(settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): string | null {
-  const state = resolverState(resolverContext);
+export function featuresRootForSettingsWith(useResolverState: typeof resolverState, settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): string | null {
+  const state = useResolverState(resolverContext);
   const cacheKey = settingsCacheKey(settings, cwd, resolverContext);
   const cached = state.featuresRootCache.get(cacheKey);
   if (cached !== undefined) return cached;
@@ -393,6 +376,8 @@ export function featuresRootForSettings(settings: Settings | undefined, cwd = pr
   return featuresRoot;
 }
 
+const featuresRootForSettings = featuresRootForSettingsWith.bind(undefined, resolverState);
+
 function isInside(parentPath: string, candidatePath: string) {
   const relative = path.relative(parentPath, candidatePath);
   return (
@@ -401,7 +386,7 @@ function isInside(parentPath: string, candidatePath: string) {
   );
 }
 
-export function isConfiguredProjectFile(filename: string, settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): boolean {
+export function isConfiguredProjectFileWith(useSourceRootForSettings: typeof sourceRootForSettings, filename: string, settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): boolean {
   const state = resolverState(resolverContext);
   const candidate = absolutePath(filename, cwd);
   if (!candidate) return false;
@@ -409,7 +394,7 @@ export function isConfiguredProjectFile(filename: string, settings: Settings | u
   const rootsKey = settingsCacheKey(settings, cwd, resolverContext);
   let roots = state.projectRootsCache.get(rootsKey);
   if (roots === undefined) {
-    roots = [sourceRootForSettings(settings, cwd, resolverContext)];
+    roots = [useSourceRootForSettings(settings, cwd, resolverContext)];
     const configuredPackages = settings?.paths?.packages;
     if (
       typeof configuredPackages === "string" &&
@@ -426,7 +411,7 @@ export function isConfiguredProjectFile(filename: string, settings: Settings | u
   return roots.some((root) => isInside(root, candidate));
 }
 
-function existingFile(candidate: string, namespace: Namespace, state: State) {
+export function existingFile(candidate: string, namespace: Namespace, state: State): boolean {
   const normalizedCandidate = path.normalize(candidate);
   const cacheKey =
     namespace === undefined
@@ -503,7 +488,7 @@ function sourceCandidates(unresolved: string, extension: string, extensionMap: E
 }
 
 /** Return the exact filesystem candidates used by the static module resolver. */
-export function moduleSpecifierCandidates({
+export function moduleSpecifierCandidatesWith(useTypeScriptPathsForFile: typeof typeScriptPathsForFile, {
   importerPath,
   specifier,
   settings,
@@ -526,7 +511,7 @@ export function moduleSpecifierCandidates({
   if (!isRelativeSpecifier(cleanSpecifier) && !isSchemeSpecifier(cleanSpecifier)) {
     const importer = absolutePath(importerPath, cwd);
     const root = path.resolve(cwd, settings?.repositoryRoot ?? settings?.root ?? ".");
-    const projects = importer ? typeScriptPathsForFile(importer, root, resolverContext, settings?.moduleResolutionProjects ?? undefined) : [];
+    const projects = importer ? useTypeScriptPathsForFile(importer, root, resolverContext, settings?.moduleResolutionProjects ?? undefined) : [];
     const targets = [...new Set(projects.flatMap((project) => typeScriptPathTargets(cleanSpecifier, project.options, project.configPath)))];
     if (targets.length) {
       const extension = path.posix.extname(cleanSpecifier);
@@ -556,6 +541,8 @@ export function moduleSpecifierCandidates({
   };
 }
 
+const moduleSpecifierCandidates = moduleSpecifierCandidatesWith.bind(undefined, typeScriptPathsForFile);
+
 /**
  * Resolve a relative or configured-alias module specifier to one source file.
  *
@@ -563,7 +550,7 @@ export function moduleSpecifierCandidates({
  * resolvable" to callers that only need a safe static decision. The result
  * object distinguishes those cases through `kind` before resolution.
  */
-export function resolveModuleSpecifier({
+export function resolveModuleSpecifierWith(useModuleSpecifierCandidates: typeof moduleSpecifierCandidates, {
   importerPath,
   specifier,
   settings,
@@ -594,7 +581,7 @@ export function resolveModuleSpecifier({
     return null;
   }
 
-  const resolution = moduleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, dependencyKind: kind, cwd, resolverContext });
+  const resolution = useModuleSpecifierCandidates({ importerPath, specifier, settings, extensionMap, dependencyKind: kind, cwd, resolverContext });
   if (!resolution) {
     state.resolveCache.set(cacheKey, null);
     return null;
@@ -613,7 +600,9 @@ export function resolveModuleSpecifier({
   return { ...result };
 }
 
-export function featureForFile(filename: string, settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): { name: string; root: string; } | null {
+export const resolveModuleSpecifier = resolveModuleSpecifierWith.bind(undefined, moduleSpecifierCandidates);
+
+export function featureForFileWith(useFeaturesRootForSettings: typeof featuresRootForSettings, filename: string, settings: Settings | undefined, cwd = process.cwd(), resolverContext = contextForSettings(settings)): { name: string; root: string; } | null {
   const state = resolverState(resolverContext);
   const namespace = settingsCacheKey(settings, cwd, resolverContext);
   const cacheKey = stableSerialize({
@@ -630,7 +619,7 @@ export function featureForFile(filename: string, settings: Settings | undefined,
     return result;
   }
 
-  const featuresRoot = featuresRootForSettings(settings, cwd, resolverContext);
+  const featuresRoot = useFeaturesRootForSettings(settings, cwd, resolverContext);
   const absoluteFilename = absolutePath(filename, cwd);
   if (!featuresRoot || !absoluteFilename || !isInside(featuresRoot, absoluteFilename)) {
     state.featureCache.set(cacheKey, null);
@@ -657,7 +646,9 @@ export function featureForFile(filename: string, settings: Settings | undefined,
   return publicResult;
 }
 
-function entrypointPaths(feature: Feature, entrypoints: readonly string[], state: State) {
+export const featureForFile = featureForFileWith.bind(undefined, featuresRootForSettings);
+
+export function entrypointPaths(feature: Feature, entrypoints: readonly string[], state: State): string[] {
   const cacheKey = stableSerialize({
     feature: { name: feature?.name, root: feature?.root },
     entrypoints,
@@ -677,7 +668,7 @@ function entrypointPaths(feature: Feature, entrypoints: readonly string[], state
   return result.slice();
 }
 
-export function isFeatureEntrypoint(
+export function isFeatureEntrypointWith(useEntrypointPaths: typeof entrypointPaths,
   filename: string,
   feature: Feature,
   entrypoints: readonly string[] = DEFAULT_PUBLIC_ENTRYPOINTS,
@@ -685,7 +676,7 @@ export function isFeatureEntrypoint(
 ): boolean {
   const absoluteFilename = absolutePath(filename);
   if (!absoluteFilename) return false;
-  return entrypointPaths(feature, entrypoints, resolverState(resolverContext)).some(
+  return useEntrypointPaths(feature, entrypoints, resolverState(resolverContext)).some(
     (entrypoint) => entrypoint === absoluteFilename,
   );
 }
@@ -713,7 +704,7 @@ export function hasExistingFeatureEntrypoint(
   return result;
 }
 
-export function firstExistingFeatureEntrypoint(
+export function firstExistingFeatureEntrypointWith(useExistingFile: typeof existingFile,
   feature: Feature,
   entrypoints: readonly string[] = DEFAULT_PUBLIC_ENTRYPOINTS,
   namespace?: string,
@@ -723,7 +714,7 @@ export function firstExistingFeatureEntrypoint(
   const state = resolverState(resolverContext);
   if (namespace === undefined) namespace = state.featureCacheNamespaces.get(feature);
   const existing = entrypointPaths(feature, entrypoints, state).find((entrypoint) =>
-    existingFile(entrypoint, namespace, state),
+    useExistingFile(entrypoint, namespace, state),
   );
   return existing
     ? path.relative(feature.root, existing).split(path.sep).join("/")
@@ -733,10 +724,4 @@ export function firstExistingFeatureEntrypoint(
 /** Return a snapshot of resolver cache counters without changing them. */
 export function getModuleSpecifierResolverCacheStats(resolverContext: ResolverContext): { statHits: number; statMisses: number; resolveHits: number; resolveMisses: number; } {
   return { ...resolverState(resolverContext).cacheStats };
-}
-
-export function staticModuleSpecifier(source: { type?: string; value?: unknown } | null | undefined): string | null {
-  return source?.type === "Literal" && typeof source.value === "string"
-    ? source.value
-    : null;
 }

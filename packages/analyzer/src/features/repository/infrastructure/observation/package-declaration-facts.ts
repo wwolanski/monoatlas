@@ -5,7 +5,7 @@ import path from "node:path";
 import ts from "typescript";
 
 import type { PackageCapability } from "#src/features/architecture/index.js";
-import type { WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import type { WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
 
 interface DeclarationNode extends Pick<WorkspaceNode, "id" | "root" | "manifest"> {
   owner?: { kind: string } | null; packageContract?: { distribution: string } | null;

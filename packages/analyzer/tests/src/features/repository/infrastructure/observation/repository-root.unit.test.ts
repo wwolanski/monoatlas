@@ -5,9 +5,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 
-import { loadConfig } from "#src/features/configuration/infrastructure/files/load-config.js";
-import { resolveRepositoryRoot } from "#src/features/repository/infrastructure/observation/repository-root.js";
-import { ensureCustomRulesScaffold } from "#src/features/seed/infrastructure/workspace/scaffold.js";
+import { loadConfig } from "#src/features/configuration/composition/operations/node.js";
+import { resolveRepositoryRoot } from "#src/features/repository/composition/operations/paths.js";
+import { ensureCustomRulesScaffold } from "#src/features/seed/composition/operations/scaffold.js";
 import { materializeRepositoryConfig } from "@monoatlas/analyzer/config";
 
 const roots: string[] = [];

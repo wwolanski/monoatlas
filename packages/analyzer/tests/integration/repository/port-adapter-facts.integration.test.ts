@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
+import { collectPortAdapterFacts, collectServerPortAdapterFacts } from "#src/features/repository/composition/operations/typescript.js";
 
 const roots: string[] = [];
 

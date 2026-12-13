@@ -1,10 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { minimatch } from "minimatch";
 import { parse } from "yaml";
 
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 const lockfileNames = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"];
 const normalizePattern = (pattern: string) => pattern.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
@@ -18,10 +17,10 @@ interface WorkspacePatterns {
 }
 
 /** Read workspace patterns from the configuration selected by the root manager. */
-export function resolveWorkspacePatterns(root: string, manifest: Manifest): WorkspacePatterns {
+export function resolveWorkspacePatternsWith(filesystem: typeof fs, root: string, manifest: Manifest): WorkspacePatterns {
   const pnpmFile = path.join(root, "pnpm-workspace.yaml");
-  const hasPnpmWorkspace = fs.existsSync(pnpmFile);
-  const lockfiles = lockfileNames.filter((file) => fs.existsSync(path.join(root, file)));
+  const hasPnpmWorkspace = filesystem.existsSync(pnpmFile);
+  const lockfiles = lockfileNames.filter((file) => filesystem.existsSync(path.join(root, file)));
   const detected = manifest.packageManager?.split("@")[0] ?? (
     hasPnpmWorkspace || lockfiles.includes("pnpm-lock.yaml") ? "pnpm" :
       lockfiles.includes("yarn.lock") ? "yarn" : "npm"
@@ -33,7 +32,7 @@ export function resolveWorkspacePatterns(root: string, manifest: Manifest): Work
   let patterns: unknown;
   if (detected === "pnpm" && hasPnpmWorkspace) {
     try {
-      const workspace: unknown = parse(fs.readFileSync(pnpmFile, "utf8"));
+      const workspace: unknown = parse(filesystem.readFileSync(pnpmFile, "utf8"));
       if (workspace !== null && (typeof workspace !== "object" || Array.isArray(workspace))) {
         return invalid("Workspace configuration must be a mapping.");
       }
@@ -53,7 +52,4 @@ export function resolveWorkspacePatterns(root: string, manifest: Manifest): Work
     pattern.startsWith("!") ? `!${normalizePattern(pattern.slice(1))}` : normalizePattern(pattern)) };
 }
 
-export function matchesWorkspace(root: string, patterns: readonly string[]): boolean {
-  return patterns.some((pattern) => !pattern.startsWith("!") && minimatch(root, pattern)) &&
-    !patterns.some((pattern) => pattern.startsWith("!") && minimatch(root, pattern.slice(1)));
-}
+export const resolveWorkspacePatterns = resolveWorkspacePatternsWith.bind(undefined, fs);

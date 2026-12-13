@@ -1,7 +1,10 @@
 import path from "node:path";
 
 import type { PortAdapterGraph } from "#src/features/architecture/index.js";
-import { PortAdapterFactCollector, type CollectedSymbol, type CollectorOptions, type UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
+import { serverOwnerIdentity, serverPortAdapterReferences } from "#src/features/repository/domain/server-port-references.js";
+import type { ServerContext } from "#src/features/repository/domain/server-port-references.types.js";
+import { PortAdapterFactCollector } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
+import type { CollectedSymbol, CollectorOptions, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
 import { collectInboundContracts, collectPublicPortSignatures } from "#src/features/repository/infrastructure/observation/port-adapter/contracts.js";
 import {
   collectApplicationUses,
@@ -29,50 +32,14 @@ interface ObservedPortGraph {
   unknown: UnknownFact[];
 }
 
-interface ServerContext {
-  applicationId: string; workspaceId: string; unitId: string;
-  publicEntry?: string | null;
-  boundaries: readonly {
-    nodeId: string; path: string; role: string; direction?: string;
-    responsibility?: string; provenance?: PortAdapterGraph["boundaries"][number]["provenance"];
-  }[];
-}
-
-/** Collect static, versioned ports-and-adapters facts for a repository observation. */
-export function collectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles }: CollectorOptions = {}): ObservedPortGraph {
-  return collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
-}
-
-/** Project qualified server ownership into the common port recognizer's boundaries. */
-export function serverPortAdapterReferences(boundaryContexts: readonly ServerContext[] = []): { nodes: { direction?: string | undefined; nodeId: string; owner: string; path: string; role: string; kind: string; }[]; }[] {
-  const nodes = [];
-  for (const context of boundaryContexts) {
-    const { applicationId, unitId, workspaceId } = context ?? {};
-    if (![applicationId, unitId, workspaceId].every((value) => typeof value === "string" && value.length > 0)) {
-      throw new TypeError("Server port boundary contexts require applicationId, unitId, and workspaceId.");
-    }
-    const owner = serverOwnerIdentity(applicationId, unitId, workspaceId);
-    if (context.publicEntry) {
-      nodes.push({ nodeId: "feature.public-entry", owner, path: context.publicEntry, role: "public", kind: "file" });
-    }
-    for (const boundary of context.boundaries ?? []) {
-      const nodeId = boundary.nodeId === "module.presentation" ? "feature.ui" : boundary.nodeId;
-      const role = boundary.nodeId === "module.presentation" ? "ui" : boundary.role;
-      nodes.push({ nodeId, owner, path: boundary.path, role, kind: "directory",
-        ...(boundary.direction ? { direction: boundary.direction } : {}) });
-    }
-  }
-  return [{ nodes }];
-}
-
 /** Collect port and adapter facts for explicitly owned server module boundaries. */
-export function collectServerPortAdapterFacts({ root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier, contractFiles }: CollectorOptions & { boundaryContexts?: readonly ServerContext[] } = {}): ObservedPortGraph & Pick<PortAdapterGraph, "boundaries"> {
+export function collectServerPortAdapterFactsWith(useCollectPortAdapterFacts: typeof collectPortAdapterFacts, { root, settings, files, sources, boundaryContexts = [], resolveTypeSpecifier, contractFiles }: CollectorOptions & { boundaryContexts?: readonly ServerContext[] } = {}): ObservedPortGraph & Pick<PortAdapterGraph, "boundaries"> {
   const references = serverPortAdapterReferences(boundaryContexts);
   const nodes = references[0].nodes;
   const ownerByIdentity = new Map(boundaryContexts.map(({ applicationId, unitId, workspaceId }) => [
     serverOwnerIdentity(applicationId, unitId, workspaceId), { kind: "business-unit" as const, applicationId, unitId, workspaceId },
   ]));
-  const graph = collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
+  const graph = useCollectPortAdapterFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles });
   const boundaries = boundaryContexts.flatMap((context) => {
     const owner = serverOwnerIdentity(context.applicationId, context.unitId, context.workspaceId);
     const repositoryOwner = ownerByIdentity.get(owner);
@@ -105,8 +72,8 @@ export function collectServerPortAdapterFacts({ root, settings, files, sources, 
   return { ...graph, boundaries, symbols, bindings, unknown };
 }
 
-function collectFacts({ root, settings, references, files, sources, resolveTypeSpecifier, contractFiles }: CollectorOptions = {}): ObservedPortGraph {
-  const collector = new PortAdapterFactCollector({ root, settings, references, files, sources, resolveTypeSpecifier });
+export function collectPortAdapterFactsWith(Collector: typeof PortAdapterFactCollector, { root, settings, references, files, sources, resolveTypeSpecifier, contractFiles }: CollectorOptions = {}): ObservedPortGraph {
+  const collector = new Collector({ root, settings, references, files, sources, resolveTypeSpecifier });
   if (collector.files.length === 0) {
     collector.addUnknown(pathRoot(root, settings), null, "no-source-files-provided");
   } else {
@@ -143,9 +110,7 @@ function collectFacts({ root, settings, references, files, sources, resolveTypeS
   };
 }
 
-function serverOwnerIdentity(applicationId: string, unitId: string, workspaceId: string) {
-  return `server:${encodeURIComponent(JSON.stringify([applicationId, unitId, workspaceId]))}`;
-}
+export const collectPortAdapterFacts = collectPortAdapterFactsWith.bind(undefined, PortAdapterFactCollector);
 
 function pathRoot(root: string | undefined, settings: CollectorOptions["settings"]) {
   return root ?? settings?.root ?? process.cwd();

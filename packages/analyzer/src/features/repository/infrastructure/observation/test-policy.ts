@@ -52,7 +52,7 @@ function isInside(parentPath: string, candidatePath: string) {
   );
 }
 
-function isDirectory(candidate: string) {
+export function isDirectory(candidate: string): boolean {
   try {
     return fs.statSync(candidate).isDirectory();
   } catch {
@@ -118,8 +118,8 @@ export function effectiveTestRoots(paths: TestPaths = {}, testing: TestOptions =
   return roots;
 }
 
-export function testFilePatterns(paths: TestPaths = {}, testing: TestOptions = {}): string[] {
-  const roots = effectiveTestRoots(paths, testing);
+export function testFilePatternsWith(useEffectiveTestRoots: typeof effectiveTestRoots, paths: TestPaths = {}, testing: TestOptions = {}): string[] {
+  const roots = useEffectiveTestRoots(paths, testing);
   return [
     ...new Set([
       ...roots.map(
@@ -131,13 +131,15 @@ export function testFilePatterns(paths: TestPaths = {}, testing: TestOptions = {
   ];
 }
 
+export const testFilePatterns = testFilePatternsWith.bind(undefined, effectiveTestRoots);
+
 /**
  * Classify a source file as a module-owned test, an external test, or regular
  * production code. Explicit external patterns and the longest matching root
  * take precedence. A mirrored root maps its first child directory to a real
  * feature directory; unknown children remain external.
  */
-export function classifyTestFile(filename: string, settings: TestSettings = {}, cwd = process.cwd()): Classification | null {
+export function classifyTestFileWith(useIsDirectory: typeof isDirectory, filename: string, settings: TestSettings = {}, cwd = process.cwd()): Classification | null {
   const absolute = absoluteFilename(filename, cwd);
   if (!absolute) return null;
 
@@ -182,7 +184,7 @@ export function classifyTestFile(filename: string, settings: TestSettings = {}, 
       const remainder = relative.slice(mirroredFeatures.length + 1);
       const [featureName, ...remaining] = remainder.split("/");
       const featureRoot = path.normalize(path.resolve(root, features, featureName));
-      if (remaining.length > 0 && isDirectory(featureRoot)) {
+      if (remaining.length > 0 && useIsDirectory(featureRoot)) {
         return { kind: "module", support: isSupport, relative,
           feature: { name: featureName, root: featureRoot } };
       }
@@ -202,7 +204,7 @@ export function classifyTestFile(filename: string, settings: TestSettings = {}, 
       const featureRoot = path.normalize(
         path.resolve(root, configuredFeatures, featureName),
       );
-      if (isDirectory(featureRoot)) {
+      if (useIsDirectory(featureRoot)) {
         return {
           kind: "module",
           support: isSupport,
@@ -241,3 +243,5 @@ export function classifyTestFile(filename: string, settings: TestSettings = {}, 
 
   return { kind: "external", support: isSupport, relative };
 }
+
+export const classifyTestFile = classifyTestFileWith.bind(undefined, isDirectory);

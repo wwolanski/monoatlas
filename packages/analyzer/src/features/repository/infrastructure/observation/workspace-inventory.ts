@@ -1,21 +1,22 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 import { minimatch } from "minimatch";
 import semver from "semver";
 
-import type { RepositoryModel, RepositoryOwner, RepositoryPackage, TestingSystemModel } from "#src/features/architecture/index.js";
+import type { RepositoryModel, TestingSystemModel } from "#src/features/architecture/index.js";
 import { resolvePackageRoles, resolveRepositoryOwner, resolveTestingSystem } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
+import { matchesWorkspace } from "#src/features/repository/domain/workspace-membership.js";
 import { rootToolingConfigGlob } from "#src/features/repository/domain/workspace-tool-contract.js";
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 import { testFilePatterns } from "#src/features/repository/infrastructure/observation/test-policy.js";
-import { collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
-import { matchesWorkspace, resolveWorkspacePatterns } from "#src/features/repository/infrastructure/observation/workspace-patterns.js";
+import type { collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
+import type { Issue, TestFile, WorkspaceInventory, WorkspaceNode } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
+import { resolveWorkspacePatterns } from "#src/features/repository/infrastructure/observation/workspace-patterns.js";
 
-interface Issue { field: string | null; code: string; message: string }
+import type { createHash } from "node:crypto";
 interface WalkOptions {
   visiblePath?: (relative: string) => boolean;
   requiredAncestors?: Set<string>;
@@ -45,50 +46,6 @@ interface InventoryOptions {
   cacheDirectory?: string;
   observeScript?: (filename: string, fingerprint: string) => void;
 }
-
-export interface WorkspaceNode {
-  id: string;
-  workspaceId: string;
-  root: string;
-  manifestPath: string | null;
-  manifest: Manifest;
-  managed: boolean;
-  owner: RepositoryOwner | null;
-  technical?: boolean;
-  language?: string;
-  profile?: RepositoryModel["applications"][number]["profile"] | null;
-  sourceRoot?: string | null;
-  capabilities?: RepositoryPackage["capabilities"];
-  packagePolicy: RepositoryPackage["policy"] | null;
-  observedRoles?: Readonly<Record<string, string>>;
-  packageContract?: RepositoryPackage["contract"] | null;
-  toolingEntries?: readonly string[];
-}
-type Host = "browser" | "node";
-interface WorkspaceFile {
-  path: string; workspaceId: string; owner: RepositoryOwner | null; role?: string | null;
-  toolingConfig: boolean; testOnly: boolean; executesTypeScript?: boolean; host: Host; hosts?: Host[];
-}
-interface TestFile {
-  path: string; executable?: boolean; assignedSuites?: readonly string[];
-  role: string; roleOrigin?: string; owner?: string | null;
-}
-export interface WorkspaceInventory {
-  apiVersion: "monoatlas.workspace-inventory/v1";
-  root: string;
-  manager: { name: string; declaration: string | null; lockfiles: string[] };
-  nodes: WorkspaceNode[];
-  issues: Issue[];
-  files: WorkspaceFile[];
-  excluded: { path: string; reason: string; workspaceId: string | null }[];
-  assetFiles?: string[];
-  directories?: string[];
-  testingFiles?: Map<string, TestFile>;
-  testSyntaxCache?: object;
-}
-
-
-
 
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
@@ -198,7 +155,7 @@ export function workspaceNodeForPath<T extends {root: string}>(inventory: { node
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDirectory, observeScript }: InventoryOptions): WorkspaceInventory {
+export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeof collectTestingInventory, { root, config, visiblePath, cacheDirectory, observeScript }: InventoryOptions): WorkspaceInventory {
   const issues: Issue[] = [];
   const directories: string[] = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
@@ -310,7 +267,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
       workspaceNodeForPath(inventory, filename)?.managed && !ignoredPath(filename, config.tooling.ignores)),
   });
   const resolvedTesting: TestingSystemModel | null = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
-  const testingInventory = resolvedTesting ? collectTestingInventory({ root,
+  const testingInventory = resolvedTesting ? useCollectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
     ignorePatterns: config.tooling.ignores, cacheDirectory, observeScript,
   }) : null;
@@ -380,12 +337,12 @@ function fingerprintInputs(root: string, observedPaths: readonly string[], confi
 }
 
 /** Re-enumeration includes additions/deletions, not just the files seen at start. */
-export function workspaceInputFingerprint(root: string, observedPaths: readonly string[] = [], config: FingerprintConfig | null = null): string {
+export function workspaceInputFingerprintWith(newHash: typeof createHash, root: string, observedPaths: readonly string[] = [], config: FingerprintConfig | null = null): string {
   const directories: string[] = [];
   const issues: Issue[] = [];
   const options = fingerprintInputs(root, observedPaths, config);
   const files = walk(root, issues, ".", [], directories, options);
-  const hash = createHash("sha256");
+  const hash = newHash("sha256");
   for (const directory of directories) hash.update(`directory:${directory}\0`);
   for (const issue of issues) hash.update(`unobserved:${issue.code}:${issue.field}\0`);
   for (const filename of files) hash.update(filename).update("\0").update(fs.readFileSync(path.join(root, filename))).update("\0");

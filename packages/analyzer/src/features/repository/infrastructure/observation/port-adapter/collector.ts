@@ -2,49 +2,21 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { PortAdapterGraph, PortAdapterLocation, PortAdapterSymbol, PortAdapterRelation, PortAdapterBinding } from "#src/features/architecture/index.js";
-import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import type { PortAdapterLocation, PortAdapterRelation, PortAdapterBinding } from "#src/features/architecture/index.js";
+import { isConfiguredAliasSpecifier } from "#src/features/repository/domain/module-specifier-contract.js";
 import { normalizeRepositoryTarget } from "#src/features/repository/infrastructure/observation/inspect-path.js";
-import {
-  isConfiguredAliasSpecifier,
-  resolveModuleSpecifier,
-} from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { type SourceModule, createSourceLoader, sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
-import { type ExportResolution, type ImportedName, type ModuleRecords, moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
-
-type Direction = "in" | "out";
-export interface BoundaryNode { owner: string; nodeId: string; path: string; role?: string; kind?: string }
-interface Reference {
-  profile?: string; version?: number;
-  nodes: readonly BoundaryNode[];
-  decisionRecord?: readonly { id: string; value: unknown; active: boolean }[];
-  extensionRecord?: readonly { id: string; enabled: boolean }[];
-}
-type References = Reference | readonly Reference[] | undefined;
-export interface CollectorOptions {
-  root?: string;
-  settings?: Settings;
-  references?: References;
-  files?: readonly string[];
-  sources?: ReadonlyMap<string, string>;
-  contractFiles?: readonly string[];
-  resolveTypeSpecifier?: (request: { path: string; specifier: string; kind: "type"; form: "import"; host: "node" }) =>
-    { status: string; reason?: string | null; toWorkspaceId?: string | null; sourceTarget?: string | null; target?: string | null } | null;
-}
+import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import { createSourceLoader, sourceLocation } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
+import type { SourceModule } from "#src/features/repository/infrastructure/observation/port-adapter/ast.types.js";
+import type { AdapterPoint, BoundaryNode, CollectedSymbol, CollectorOptions, CompositionEntry, Direction, Reference, References, UnknownFact } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import { moduleRecords, resolveExport } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
+import type { ExportResolution, ImportedName, ModuleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 
 type Substitutions = Map<ts.TypeParameterDeclaration, { file: string; type: ts.TypeNode }>;
-export type CollectedSymbol = PortAdapterSymbol & { responsibilities: string[]; direction?: Direction };
 interface TypeTarget {
   symbol: CollectedSymbol | null; file: string; name: string; owner: string | null;
   direction?: Direction | null; isPort: boolean; sameOwner: boolean;
 }
-
-export type AdapterPoint = PortAdapterGraph["adapterPoints"][number] & { provenance?: string };
-export interface CompositionEntry { hasApplicationCall?: boolean; owner: string; name: string; location: PortAdapterLocation }
-export type UnknownFact = ReturnType<typeof sourceLocation> & {
-  reason: string; owner?: string; name?: string; reasonDetail?: string; targetId?: string; dependency?: string;
-  repositoryOwner?: PortAdapterSymbol["repositoryOwner"];
-};
 
 const PORT_NODE = "feature.ports-dir";
 const PORT_IN_NODE = "feature.ports-in-dir";

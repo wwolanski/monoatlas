@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 
 const runtimeRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const analyzerPackageRoot = path.dirname(runtimeRoot);
@@ -38,14 +38,14 @@ export function computeAnalyzerSourceFingerprint(sourceDirectory = runtimeRoot, 
   return hash.digest("hex");
 }
 
-export function describeAnalyzerRuntime(errors: { code: string; message: string }[]): { manifest: Manifest | null; analyzer: { version: string | null; sourceFingerprint: string | null; }; } {
+export function describeAnalyzerRuntimeWith(useComputeAnalyzerSourceFingerprint: typeof computeAnalyzerSourceFingerprint, errors: { code: string; message: string }[]): { manifest: Manifest | null; analyzer: { version: string | null; sourceFingerprint: string | null; }; } {
   let manifest: Manifest | null = null;
   let sourceFingerprint = null;
   try { manifest = JSON.parse(fs.readFileSync(analyzerManifestPath, "utf8")) as Manifest; }
   catch (error) {
     errors.push({ code: "analyzer-manifest-unavailable", message: error instanceof Error ? error.message : String(error) });
   }
-  try { sourceFingerprint = computeAnalyzerSourceFingerprint(); }
+  try { sourceFingerprint = useComputeAnalyzerSourceFingerprint(); }
   catch (error) {
     errors.push({ code: "analyzer-source-unavailable", message: error instanceof Error ? error.message : String(error) });
   }

@@ -5,7 +5,8 @@ import path from "node:path";
 import { Minimatch } from "minimatch";
 import ts from "typescript";
 
-import { testingSystemCatalog, type TestingSystemModel, type TestingSuiteDeclaration } from "#src/features/architecture/index.js";
+import type { testingSystemCatalog } from "#src/features/architecture/index.js";
+import { type TestingSystemModel, type TestingSuiteDeclaration } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
 import { createFileFactsCache } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
 
@@ -86,9 +87,9 @@ function sourceLanguage(file: string) {
 }
 
 /** Return a runner identity only when the declaration names a supported native or bridge family. */
-export function testingSuiteRunner(suite: Pick<Suite, "runner" | "runnerVersion" | "bridgeVersion">): string | null {
+export function testingSuiteRunnerWith(catalog: typeof testingSystemCatalog, suite: Pick<Suite, "runner" | "runnerVersion" | "bridgeVersion">): string | null {
   if (suite?.runner && ["vitest", "node-test", "playwright"].includes(suite.runner)) return suite.runner;
-  if (suite?.runner !== "external" || !testingSystemCatalog.bridgeVersions.includes(suite.bridgeVersion ?? "")) return null;
+  if (suite?.runner !== "external" || !catalog.bridgeVersions.includes(suite.bridgeVersion ?? "")) return null;
   if (typeof suite.runnerVersion !== "string") return null;
   const match = suite.runnerVersion.match(/^(vitest|node-test|playwright)\/(.+)$/);
   return match?.[2] ? match[1] : null;
@@ -105,7 +106,7 @@ function testNameFacts(file: string, language: string) {
 
 const SCRIPT_EXTENSIONS = [".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"];
 
-function resolveLocalScript(root: string, importer: string, specifier: string) {
+export function resolveLocalScript(root: string, importer: string, specifier: string): string | null {
   if (!specifier.startsWith(".")) return null;
   const base = path.resolve(path.dirname(importer), specifier);
   const candidates = path.extname(base)
@@ -223,7 +224,7 @@ function localModuleRunnerExports(root: string, filename: string, cache: ModuleC
   return result;
 }
 
-export function resolveLocalRunnerBindings(sourceFile: ts.SourceFile, { root, filename, moduleCache = new Map() }: ModuleOptions = {}): RunnerBindings {
+export function resolveLocalRunnerBindingsWith(useResolveLocalScript: typeof resolveLocalScript, sourceFile: ts.SourceFile, { root, filename, moduleCache = new Map() }: ModuleOptions = {}): RunnerBindings {
   const bindings: RunnerBindings = new Map();
   if (!root || !filename) return bindings;
   const importer = path.resolve(root, filename);
@@ -231,7 +232,7 @@ export function resolveLocalRunnerBindings(sourceFile: ts.SourceFile, { root, fi
     if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
     const named = statement.importClause?.namedBindings;
     if (!named || !ts.isNamedImports(named)) continue;
-    const target = resolveLocalScript(root, importer, statement.moduleSpecifier.text);
+    const target = useResolveLocalScript(root, importer, statement.moduleSpecifier.text);
     if (!target) continue;
     const exports = localModuleRunnerExports(root, target, moduleCache);
     for (const element of named.elements) {
@@ -243,6 +244,8 @@ export function resolveLocalRunnerBindings(sourceFile: ts.SourceFile, { root, fi
   }
   return bindings;
 }
+
+const resolveLocalRunnerBindings = resolveLocalRunnerBindingsWith.bind(undefined, resolveLocalScript);
 
 function recognizedTestRunner(sourceFile: ts.SourceFile, { root, filename, moduleCache }: ModuleOptions = {}): SyntaxFacts["runnerFacts"] {
   const bindings = new Map<string, Runner>();
@@ -1112,12 +1115,12 @@ interface TestingInventory {
 }
 
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
-export function collectTestingInventory({ root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript }: InventoryOptions): TestingInventory {
+export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript }: InventoryOptions): TestingInventory {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records: InventoryRecord[] = [];
   const issues: Issue[] = [];
-  const cache = createFileFactsCache<SyntaxFacts>({ root: absoluteRoot, ...(cacheDirectory ? { cacheDirectory } : {}), kind: "test-syntax",
+  const cache = useCreateFileFactsCache<SyntaxFacts>({ root: absoluteRoot, ...(cacheDirectory ? { cacheDirectory } : {}), kind: "test-syntax",
     recognizerDigest, typescriptVersion: ts.version, validateFacts: validTestSyntaxFacts });
   const moduleCache: ModuleCache = new Map();
   const dependencyCache: DependencyCache = new Map();
@@ -1260,3 +1263,4 @@ export function collectTestingInventory({ root, owners = [], suites = [], discov
   return inventory as typeof inventory & { syntaxCache: typeof cache.stats };
 }
 
+export const collectTestingInventory = collectTestingInventoryWith.bind(undefined, createFileFactsCache);

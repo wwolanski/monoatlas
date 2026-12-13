@@ -1,6 +1,6 @@
-import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.js";
-import type { WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
-import { discoverWorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import { discoverWorkspaceInventory } from "#src/features/repository/composition/operations/workspace.js";
+import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
+import type { WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
 
 /** Keep non-enumerable working data out of reports and provider IPC on hits too. */
 export function discoverCachedInventory(context: Parameters<typeof discoverWorkspaceInventory>[0], cache?: AnalysisCache | null): WorkspaceInventory {

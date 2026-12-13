@@ -12,8 +12,8 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { resolveModuleSpecifier } from "#src/features/repository/composition/operations/typescript.js";
 
 const temporaryRoots: string[] = [];
 

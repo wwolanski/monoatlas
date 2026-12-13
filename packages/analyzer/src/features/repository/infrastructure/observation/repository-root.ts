@@ -25,7 +25,7 @@ function findAncestor(start: string, predicate: (directory: string) => boolean) 
   }
 }
 
-function gitRoot(start: string) {
+export function gitRoot(start: string): string | null {
   return findAncestor(start, (directory) => exists(path.join(directory, ".git")));
 }
 
@@ -56,9 +56,9 @@ function contains(parent: string, child: string) {
  * the caller's directory is treated as the root (which keeps init usable in
  * a newly created or non-JavaScript repository).
  */
-export function resolveRepositoryRoot(start = process.cwd()): string {
+export function resolveRepositoryRootWith(useGitRoot: typeof gitRoot, start = process.cwd()): string {
   const directory = startingDirectory(start);
-  const repositoryGitRoot = gitRoot(directory);
+  const repositoryGitRoot = useGitRoot(directory);
   if (repositoryGitRoot) return repositoryGitRoot;
 
   const atlasRoot = monoAtlasRoot(directory);

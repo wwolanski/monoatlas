@@ -68,7 +68,7 @@ function returnedAdapter(source: ts.SourceFile, exportedName: string, importedNa
   return matched;
 }
 
-function notesRepositoryFact(root: string, compositionFile: string, applicationFile: string, unit: Unit, application: Application) {
+export function notesRepositoryFact(root: string, compositionFile: string, applicationFile: string, unit: Unit, application: Application): { storage: string; path: string; line: number } | null {
   const source = parseFile(root, compositionFile);
   const applicationSource = parseFile(root, applicationFile);
   if (!source || !applicationSource) return null;
@@ -223,7 +223,7 @@ interface StorageFacts {
 }
 
 /** Recognize only the generated Notes repository and Inventory composition bindings. */
-export function collectServerStorageFacts({ root = process.cwd(), files, application }: { root?: string; files?: readonly (string | { path: string })[]; application?: Application } = {}): StorageFacts {
+export function collectServerStorageFactsWith(useNotesRepositoryFact: typeof notesRepositoryFact, { root = process.cwd(), files, application }: { root?: string; files?: readonly (string | { path: string })[]; application?: Application } = {}): StorageFacts {
   const fileSet = new Set((files ?? []).map((file) => typeof file === "string" ? file : file?.path).filter(Boolean));
   const facts = [];
   const unknown = [];
@@ -236,7 +236,7 @@ export function collectServerStorageFacts({ root = process.cwd(), files, applica
       : `${application.root}/${application.architecture.fastify?.entry?.file}`;
     const inventoryComposition = `${unit.path}/${application.architecture.layers.composition}/fastify-plugin.ts`;
     const recognized = [
-      fileSet.has(notesComposition) && appFactory && fileSet.has(appFactory) ? notesRepositoryFact(root, notesComposition, appFactory, unit, application) : null,
+      fileSet.has(notesComposition) && appFactory && fileSet.has(appFactory) ? useNotesRepositoryFact(root, notesComposition, appFactory, unit, application) : null,
       fileSet.has(inventoryComposition) ? inventoryCompositionFact(root, inventoryComposition, unit, application) : null,
     ].filter((fact) => fact != null);
     if (recognized.length === 1) facts.push({ unitId: unit.id, declared, observed: recognized[0].storage,

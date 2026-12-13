@@ -5,26 +5,12 @@ import { DatabaseSync } from "node:sqlite";
 import { deserialize, serialize } from "node:v8";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
-import { analysisSnapshot, cacheDigest, resolutionObservations } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
+import type { AnalysisCache, Stats } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
+import type { analysisSnapshot } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
+import { cacheDigest, resolutionObservations } from "#src/features/repository/infrastructure/observation/analysis-snapshot.js";
 import { validateCacheDirectory } from "#src/features/repository/infrastructure/observation/file-facts-cache.js";
 
 type Pending = Map<string, { kind: string; digest: string; payload: Buffer }>;
-interface Stats {
-  hits: Record<string, number>; misses: Record<string, number>; writes: Record<string, number>;
-  bypassed: Record<string, string>; invalid: number; freshness?: string;
-}
-export type AnalysisCache = ReturnType<typeof analysisSnapshot> & {
-  generation: string;
-  stats: Stats;
-  dynamicInputs: string | null;
-  observeFile(this: void, filename: string, exists: boolean): void;
-  observeScript(this: void, filename: string, fingerprint: string): void;
-  freshness(): "unknown" | "stale-inputs" | "current";
-  get<T = unknown>(kind: string, id: string): T | undefined;
-  put(kind: string, id: string, value: unknown): void;
-  commit(allowWrite?: boolean): boolean;
-  close(): void;
-};
 
 const MAX_ENTRY = 128 * 1024 * 1024;
 const MAX_CACHE = 256 * 1024 * 1024;
@@ -107,7 +93,7 @@ function publish(db: DatabaseSync, pending: Pending) {
 }
 
 /** Short WAL transactions only at publication. No DB lock is held during analysis. */
-export function openAnalysisCache({ root, config, cacheDirectory, providers = false }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
+export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapshot, { root, config, cacheDirectory, providers = false }: Parameters<typeof analysisSnapshot>[0] & { cacheDirectory?: string | null }): AnalysisCache | null {
   const override = cacheDirectory ?? process.env.MONOATLAS_ANALYSIS_CACHE;
   if (override === "off") return null;
   let db: DatabaseSync | undefined;
@@ -130,7 +116,7 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
       } catch { return false; }
     }
     const snapshotOptions = { root, config, providers };
-    const before = analysisSnapshot(snapshotOptions);
+    const before = useAnalysisSnapshot(snapshotOptions);
     const observations = resolutionObservations(root);
     const declaredDynamicInputs = providers ? dynamicInputs(root) : null;
     const generation = cacheDigest(JSON.stringify([before.snapshot, before.installation, process.pid, randomUUID()]));
@@ -144,7 +130,7 @@ export function openAnalysisCache({ root, config, cacheDirectory, providers = fa
       observeScript: observations.observeScript,
       freshness() {
         try {
-          const after = analysisSnapshot(snapshotOptions);
+          const after = useAnalysisSnapshot(snapshotOptions);
           if (before.snapshot !== after.snapshot || before.installation !== after.installation ||
             !observations.current() || providers && declaredDynamicInputs !== dynamicInputs(root)) return "stale-inputs";
           return "current";

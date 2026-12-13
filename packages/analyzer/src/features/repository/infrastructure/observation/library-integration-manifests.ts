@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/observation/library-integration-observation.js";
+import type { repositoryLibraryIntegrations } from "#src/features/repository/infrastructure/observation/library-integration-observation.js";
 
 function inside(parent: string, candidate: string) {
   const relative = path.relative(parent, candidate);
@@ -30,10 +30,10 @@ function packageManifestPath(root: string, directory: string) {
 }
 
 /** Active integration requirements grouped by the package manifest that owns each scope. */
-export function libraryIntegrationManifestScopes({ root, architecture, paths }: Parameters<typeof repositoryLibraryIntegrations>[0]): { manifestPath: string; features: string[]; integration: ReturnType<typeof repositoryLibraryIntegrations>[number]["integration"] }[] {
+export function libraryIntegrationManifestScopesWith(useRepositoryLibraryIntegrations: typeof repositoryLibraryIntegrations, { root, architecture, paths }: Parameters<typeof repositoryLibraryIntegrations>[0]): { manifestPath: string; features: string[]; integration: ReturnType<typeof repositoryLibraryIntegrations>[number]["integration"] }[] {
   const absoluteRoot = path.resolve(root);
   const scopes = [];
-  const integrations = repositoryLibraryIntegrations({ root: absoluteRoot, architecture, paths });
+  const integrations = useRepositoryLibraryIntegrations({ root: absoluteRoot, architecture, paths });
   for (const { integration, activeFeatures, repositoryActive, repositoryNodes } of integrations) {
     if (activeFeatures.length === 0 && !repositoryActive) continue;
     const packageScopes = new Map<string, Set<string>>();
@@ -58,9 +58,9 @@ export function libraryIntegrationManifestScopes({ root, architecture, paths }: 
 }
 
 /** Runtime packages an active integration requires in each owning manifest. */
-export function requiredIntegrationDependencies(options: Parameters<typeof repositoryLibraryIntegrations>[0]): Map<string, Set<string>> {
+export function requiredIntegrationDependenciesWith(useLibraryIntegrationManifestScopes: (options: Parameters<typeof repositoryLibraryIntegrations>[0]) => ReturnType<typeof libraryIntegrationManifestScopesWith>, options: Parameters<typeof repositoryLibraryIntegrations>[0]): Map<string, Set<string>> {
   const dependencies = new Map<string, Set<string>>();
-  for (const { manifestPath, integration } of libraryIntegrationManifestScopes(options)) {
+  for (const { manifestPath, integration } of useLibraryIntegrationManifestScopes(options)) {
     const required = dependencies.get(manifestPath) ?? new Set<string>();
     for (const packageDefinition of integration.packages) {
       if (packageDefinition.manifestFields.includes("dependencies")) required.add(packageDefinition.name);

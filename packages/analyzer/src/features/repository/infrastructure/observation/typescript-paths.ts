@@ -2,7 +2,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
 import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 
 interface PathCache {
@@ -22,7 +22,7 @@ const remember = <T>(cache: Map<string, T>, key: string, value: T) => {
 };
 
 /** Expand the most specific declared paths key, retaining all possible targets. */
-export function typeScriptPathTargets(specifier: string, options: ts.CompilerOptions, configPath: string): string[] {
+export function typeScriptPathTargetsWith(paths: typeof path, specifier: string, options: ts.CompilerOptions, configPath: string): string[] {
   const mappings = options?.paths ?? {};
   const matches = Object.keys(mappings).filter((key) => {
     if (key === specifier) return true;
@@ -35,12 +35,14 @@ export function typeScriptPathTargets(specifier: string, options: ts.CompilerOpt
   if (!key) return [];
   const [before, after = ""] = key.split("*");
   const capture = key.includes("*") ? specifier.slice(before.length, specifier.length - after.length) : "";
-  const base = options.baseUrl ?? (typeof options.pathsBasePath === "string" ? options.pathsBasePath : undefined) ?? path.dirname(configPath);
-  return [...new Set(mappings[key].map((target) => path.resolve(base, target.replaceAll("*", capture))))];
+  const base = options.baseUrl ?? (typeof options.pathsBasePath === "string" ? options.pathsBasePath : undefined) ?? paths.dirname(configPath);
+  return [...new Set(mappings[key].map((target) => paths.resolve(base, target.replaceAll("*", capture))))];
 }
 
+export const typeScriptPathTargets = typeScriptPathTargetsWith.bind(undefined, path);
+
 /** Read alias facts only; this does not establish TypeScript project membership. */
-export function typeScriptPathsForFile(importer: string, root: string, resolverContext: ResolverContext, projects: readonly (string | Project)[] = noProjects): { options: ts.CompilerOptions; configPath: string; }[] {
+export function typeScriptPathsForFileWith(useReadPathConfig: typeof readPathConfig, importer: string, root: string, resolverContext: ResolverContext, projects: readonly (string | Project)[] = noProjects): { options: ts.CompilerOptions; configPath: string; }[] {
   const cache: PathCache = resolverContext.cache("typescript-paths", () => ({ directories: new Map(), configs: new Map() }));
   const membership = typeScriptProjectMembership(projects, resolverContext);
   const applicable = membership.applicableProjects(importer);
@@ -50,7 +52,7 @@ export function typeScriptPathsForFile(importer: string, root: string, resolverC
     .sort((a, b) => path.dirname(b).length - path.dirname(a).length);
   if (explicit.length) {
     const directory = path.dirname(explicit[0]);
-    return explicit.filter((file) => path.dirname(file) === directory).map((file) => readPathConfig(file, cache));
+    return explicit.filter((file) => path.dirname(file) === directory).map((file) => useReadPathConfig(file, cache));
   }
   const visited = [];
   let directory = path.dirname(importer);
@@ -70,10 +72,12 @@ export function typeScriptPathsForFile(importer: string, root: string, resolverC
     directory = path.dirname(directory);
   }
   for (const key of visited) remember(cache.directories, key, configPath);
-  return configPath ? [readPathConfig(configPath, cache)] : [];
+  return configPath ? [useReadPathConfig(configPath, cache)] : [];
 }
 
-function readPathConfig(configPath: string, cache: PathCache) {
+export const typeScriptPathsForFile = typeScriptPathsForFileWith.bind(undefined, readPathConfig);
+
+export function readPathConfig(configPath: string, cache: PathCache): { options: ts.CompilerOptions; configPath: string } {
   if (!cache.configs.has(configPath)) {
     const read = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
     if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, "\n"));

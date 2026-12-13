@@ -5,7 +5,7 @@ import ts from "typescript";
 
 import { browserValueClosure, type RepositorySystemConfig as System } from "#src/features/architecture/index.js";
 import { seedContentFingerprint } from "#src/features/architecture/primitives.js";
-import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
+import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.types.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/observation/package-target.js";
 
 type Operation = System["operations"][string];
@@ -533,7 +533,9 @@ function authenticationFacts({ root, model, inventory, operations, observedPaths
   return result;
 }
 
-function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }: SourceContext & { consumerId: string; consumer: System["consumers"][string] }) {
+export function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }: SourceContext & { consumerId: string; consumer: System["consumers"][string] }): {
+  status: string; reasons: string[]; unknown: string[]; expectedSpecifier: string | null; observedSpecifiers: string[]; consumerId: string;
+} {
   const contract = model.system!.contracts[consumer.contract];
   const pkg = model.packages.find(({ id }) => id === contract?.owner);
   const packageConsumer = consumer.ownerKind === "package";
@@ -713,7 +715,7 @@ interface SystemFacts {
 }
 
 /** Collect bounded static facts only. This adapter never imports or executes repository code. */
-export function collectRepositorySystemFacts({ root, model, inventory, scopes }: { root: string; model: Model; inventory: Inventory; scopes?: Scopes }): SystemFacts {
+export function collectRepositorySystemFactsWith(useConsumerFacts: typeof consumerFacts, { root, model, inventory, scopes }: { root: string; model: Model; inventory: Inventory; scopes?: Scopes }): SystemFacts {
   if (!model?.system) return { apiVersion: "monoatlas.system-facts/v1", operations: {}, authentication: {}, consumers: {}, artifacts: {}, environment: {}, unknown: [], errors: [], observedPaths: [] };
   const observedPaths = new Set<string>();
   const includes = (kind: Scope, id: string) => !scopes || scopes[kind]?.has(id);
@@ -725,7 +727,7 @@ export function collectRepositorySystemFacts({ root, model, inventory, scopes }:
   const authentication = authenticationFacts({ root, model, inventory, operations: authenticationOperations,
     observedPaths, shouldReadPath });
   const consumers = Object.fromEntries(Object.entries(model.system.consumers).filter(([id]) => includes("consumers", id)).map(([id, consumer]) => [id,
-    captureFact(() => consumerFacts({ root, model, inventory, consumerId: id, consumer, observedPaths, shouldReadPath }))]));
+    captureFact(() => useConsumerFacts({ root, model, inventory, consumerId: id, consumer, observedPaths, shouldReadPath }))]));
   const artifacts = Object.fromEntries(Object.entries(model.system.artifacts).filter(([id]) => includes("artifacts", id)).map(([id, artifact]) => [id,
     captureFact(() => artifactFacts({ root, artifact, artifactId: id, observedPaths, shouldReadPath }))]));
   return { apiVersion: "monoatlas.system-facts/v1", operations, authentication, consumers, artifacts,

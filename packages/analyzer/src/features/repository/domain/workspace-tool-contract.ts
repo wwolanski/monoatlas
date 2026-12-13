@@ -1,3 +1,4 @@
+import type { UnavailableProvider } from "#src/features/repository/domain/workspace-tool-contract.types.js";
 /** Repository tool defaults and the observable result passed to analysis. */
 export const DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS = 120_000;
 
@@ -33,4 +34,10 @@ export function workspaceToolStatusRecord<E, O, Failure = { kind: string; messag
     scope: { kind, paths: [...new Set(paths)].sort(), projects: [...new Set(projects)].sort(), coverage, description },
     ...(error ? { error } : {}),
   };
+}
+
+export function unresolvedProvider({ workspaceId, name, requiredRange, project, resolvedFrom, message }: { workspaceId: string; name: string; requiredRange?: string | null; project?: string; resolvedFrom?: string; message: string }): UnavailableProvider {
+  return { workspaceId, name, ...(project ? { project } : {}), version: null, status: "unavailable", manifest: null,
+    contentFingerprint: null, requiredRange: requiredRange ?? null, compatible: null,
+    ...(resolvedFrom ? { resolvedFrom } : {}), error: message };
 }

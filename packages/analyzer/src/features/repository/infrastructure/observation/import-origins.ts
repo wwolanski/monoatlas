@@ -2,8 +2,8 @@ import fs from "node:fs";
 
 import ts from "typescript";
 
-import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
-import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { Settings } from "#src/features/repository/application/ports/in/types/module-resolution-settings-port.js";
+import type { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 interface Origin { file?: string; package?: string; name: string; transparentReexport?: boolean }
 
@@ -16,7 +16,7 @@ function bindingNames(name: ts.BindingName): string[] {
 }
 
 /** Static ESM provenance only. Wrappers and computed exports are not inferred. */
-export function createImportOrigins(settings: Settings, cwd: string, { includeTypes = false, onUnresolved = (): void => {} }: { includeTypes?: boolean; onUnresolved?: (issue: { importerPath: string; specifier: string; reason: string }) => void } = {}): (importerPath: string, specifier: string, name?: string, kind?: string, seen?: Set<string>) => Origin[] {
+export function createImportOriginsWith(useResolveModuleSpecifier: typeof resolveModuleSpecifier, settings: Settings, cwd: string, { includeTypes = false, onUnresolved = (): void => {} }: { includeTypes?: boolean; onUnresolved?: (issue: { importerPath: string; specifier: string; reason: string }) => void } = {}): (importerPath: string, specifier: string, name?: string, kind?: string, seen?: Set<string>) => Origin[] {
   const sources: Map<string, ts.SourceFile | null> = settings?.resolverContext?.cache("import-origin-sources", () => new Map<string, ts.SourceFile | null>()) ?? new Map<string, ts.SourceFile | null>();
   function source(file: string) {
     if (!sources.has(file)) {
@@ -29,7 +29,7 @@ export function createImportOrigins(settings: Settings, cwd: string, { includeTy
     return sources.get(file);
   }
   function resolve(importerPath: string, specifier: string, name = "*", kind = "value", seen = new Set<string>()): Origin[] {
-    const result = resolveModuleSpecifier({ importerPath, specifier, settings, cwd, kind });
+    const result = useResolveModuleSpecifier({ importerPath, specifier, settings, cwd, kind });
     if (!result) return [{ package: specifier, name }];
     const file = result.target;
     if (!file) {

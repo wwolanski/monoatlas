@@ -12,14 +12,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  featureForFile,
-  firstExistingFeatureEntrypoint,
-  getModuleSpecifierResolverCacheStats,
-  hasExistingFeatureEntrypoint,
-  resolveModuleSpecifier,
-} from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import { createResolverContext } from "#src/features/repository/application/resolver-context.js";
+import { featureForFile, firstExistingFeatureEntrypoint, resolveModuleSpecifier } from "#src/features/repository/composition/operations/typescript.js";
+import { getModuleSpecifierResolverCacheStats, hasExistingFeatureEntrypoint } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 const temporaryRoots: string[] = [];
 

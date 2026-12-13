@@ -11,10 +11,10 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { runTestingSystemVitestQuality } from "#src/features/analysis/infrastructure/eslint/testing-system-vitest.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/observation/test-policy.js";
-import { testingSuiteRunner, collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
-import { discoverWorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.js";
+import { runTestingSystemVitestQuality } from "#src/features/analysis/composition/operations/vitest.js";
+import { classifyTestFile } from "#src/features/repository/composition/operations/observations.js";
+import { testingSuiteRunner, collectTestingInventory } from "#src/features/repository/composition/operations/typescript.js";
+import { discoverWorkspaceInventory } from "#src/features/repository/composition/operations/workspace.js";
 
 const roots: string[] = [];
 function makeRoot() {

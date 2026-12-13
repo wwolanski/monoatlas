@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { workspaceInputFingerprint } from "../../../src/features/repository/infrastructure/observation/workspace-inventory.js";
+import { workspaceInputFingerprint } from "../../../src/features/repository/composition/operations/workspace.js";
 
 const roots: string[] = [];
 function makeRoot() {

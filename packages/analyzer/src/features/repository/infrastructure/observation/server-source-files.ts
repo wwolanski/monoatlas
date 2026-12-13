@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { serverPathInside } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
-import { classifyTestFile } from "#src/features/repository/infrastructure/observation/test-policy.js";
+import type { classifyTestFile } from "#src/features/repository/infrastructure/observation/test-policy.js";
 
 type TestSettings = NonNullable<Parameters<typeof classifyTestFile>[1]>;
 interface ServerApp {
@@ -17,7 +17,7 @@ const sourceExtensions = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".mts", 
 const join = (root: string, child: string) => root === "." ? child : `${root}/${child}`;
 
 /** Match route inspection and check on application ownership, ignores and test classification. */
-export function selectServerSourceFiles({ root, app, inventory, tooling, testingSystem }: { root: string; app: ServerApp; inventory: {files: readonly SourceFile[]}; tooling: { ignores?: readonly string[]; testing?: TestSettings["testing"] }; testingSystem?: TestSettings["testingSystem"] | null }): { ownerFiles: SourceFile[]; files: string[]; testPaths: string[]; testOwners: { [k: string]: string | null; }; testFiles: Set<string>; productionFiles: string[]; } {
+export function selectServerSourceFilesWith(useClassifyTestFile: typeof classifyTestFile, { root, app, inventory, tooling, testingSystem }: { root: string; app: ServerApp; inventory: {files: readonly SourceFile[]}; tooling: { ignores?: readonly string[]; testing?: TestSettings["testing"] }; testingSystem?: TestSettings["testingSystem"] | null }): { ownerFiles: SourceFile[]; files: string[]; testPaths: string[]; testOwners: { [k: string]: string | null; }; testFiles: Set<string>; productionFiles: string[]; } {
   const ownerFiles = inventory.files.filter((file) => file.owner?.applicationId === app.id &&
     ["application", "business-unit"].includes(file.owner.kind) && file.workspaceId === app.workspaceId &&
     serverPathInside(app.root, file.path) && sourceExtensions.has(path.extname(file.path).toLowerCase()) &&
@@ -37,7 +37,7 @@ export function selectServerSourceFiles({ root, app, inventory, tooling, testing
     tests: testsRoot, features: app.paths?.units ?? join(app.root, app.architecture?.directories?.units ?? "src/modules"),
   } };
   const classifications = new Map(ownerFiles.map((file) => [file.path,
-    classifyTestFile(path.resolve(root, file.path), settings, root)]));
+    useClassifyTestFile(path.resolve(root, file.path), settings, root)]));
   const testPaths = ownerFiles.filter((file) => file.testOnly || classifications.get(file.path)).map((file) => file.path);
   const testOwners = Object.fromEntries(testPaths.map((file) => {
     const classification = classifications.get(file);

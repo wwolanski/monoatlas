@@ -2,8 +2,10 @@ import ts from "typescript";
 
 import type { PortAdapterBinding } from "#src/features/architecture/index.js";
 import { bindingNames, returnedExpressions, staticName } from "#src/features/repository/infrastructure/observation/port-adapter/ast.js";
-import { normalizeReferences, type PortAdapterFactCollector as Collector, type CompositionEntry, type BoundaryNode, type AdapterPoint } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
-import { type ModuleRecords, type ImportedName, type ExportResolution, moduleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
+import { normalizeReferences, type PortAdapterFactCollector as Collector } from "#src/features/repository/infrastructure/observation/port-adapter/collector.js";
+import type { CompositionEntry, BoundaryNode, AdapterPoint } from "#src/features/repository/infrastructure/observation/port-adapter/collector.types.js";
+import { moduleRecords } from "#src/features/repository/infrastructure/observation/port-adapter/modules.js";
+import type { ModuleRecords, ImportedName, ExportResolution } from "#src/features/repository/infrastructure/observation/port-adapter/modules.types.js";
 
 type Origin = (ExportResolution | { status: "shadowed" | "type-only"; reason?: never }) &
   { imported?: ImportedName; targetFile?: string };

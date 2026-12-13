@@ -1,5 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
+
+import type fs from "node:fs";
 
 interface KnipWorkspace { entry?: unknown }
 interface KnipConfig extends KnipWorkspace { workspaces?: Record<string, KnipWorkspace> }
@@ -11,7 +12,7 @@ interface KnipObservation {
 }
 
 /** Inspect declarative Knip input without evaluating executable consumer configuration. */
-export function collectFastifyKnipEntries({ root, tooling, application }: {
+export function collectFastifyKnipEntriesWith(filesystem: typeof fs, { root, tooling, application }: {
   root: string;
   tooling: { tools: { knip: { config?: string | null; enabled?: boolean } } };
   application: { root: string; paths: { source: string }; architecture: { fastify?: { registration: string } | null } };
@@ -22,7 +23,7 @@ export function collectFastifyKnipEntries({ root, tooling, application }: {
   if (!file || tooling.tools.knip.enabled === false) return unknown("Knip discovery entries are unavailable while its configuration is absent or disabled.");
   if (!file.endsWith(".json")) return unknown("Executable Knip configurations are not evaluated by static discovery inspection.");
   let config: KnipConfig;
-  try { config = JSON.parse(fs.readFileSync(path.resolve(root, file), "utf8")) as KnipConfig; }
+  try { config = JSON.parse(filesystem.readFileSync(path.resolve(root, file), "utf8")) as KnipConfig; }
   catch (error) { return { entries: undefined, unknown: [], errors: [{ stage: "fastify", field: file, ruleIds: ["TOOLING-010"], message: `Could not read Knip JSON inputs: ${error instanceof Error ? error.message : String(error)}` }] }; }
   const workspace = config.workspaces?.[application.root];
   const declared = workspace ? workspace.entry : config.workspaces ? undefined : config.entry;
