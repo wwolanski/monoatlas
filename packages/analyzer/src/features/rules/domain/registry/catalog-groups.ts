@@ -9,7 +9,7 @@ const architectureGroups = [
   ] },
   { id: "workspaces-and-packages", label: "Workspaces and packages", rules: [
     "API-007", "API-015", "BOUNDARY-069", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044", "BOUNDARY-045", "BOUNDARY-046",
-    "API-020", "API-021", "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072", "STRUCTURE-011", "STRUCTURE-012", "STRUCTURE-013",
+    "API-021", "BOUNDARY-073", "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072", "STRUCTURE-011", "STRUCTURE-012", "STRUCTURE-013",
   ] },
   { id: "state-and-workflows", label: "State and workflows", families: ["STATE", "PURITY"], rules: [
     "BOUNDARY-014", "BOUNDARY-015", "BOUNDARY-026", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-029",

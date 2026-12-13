@@ -1,4 +1,5 @@
 import clientTestingCatalog from "#src/features/architecture/domain/client-testing-catalog.json" with { type: "json" };
+import { portableArchitectureSchema } from "#src/features/architecture/domain/portable-architecture.js";
 import repositoryCatalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
 
 const objectSchema = <T extends object>(defaults: object, properties: T): { type: string; additionalProperties: false; required: string[]; properties: T; allOf?: object[] } => ({
@@ -89,13 +90,25 @@ const packageLayerSchema = {
   properties: Object.fromEntries(Object.keys(repositoryCatalog.packageLayers).map((role) => [role, { type: "string", minLength: 1 }])),
 };
 const portLayout = { anyOf: [{ enum: ["flat", "directional"] }, { type: "null" }] };
+const facade = { type: "object", additionalProperties: false, required: ["explicitExports", "stableNames", "directEntries"], properties: {
+  explicitExports: { type: "boolean" }, stableNames: { type: "boolean" }, directEntries: { type: "boolean" },
+} };
+const nullableFacade = { anyOf: [facade, { type: "null" }] };
+const publicProducts = { type: "array", uniqueItems: true, items: { type: "object", additionalProperties: false,
+  required: ["path", "symbol"], properties: { path: { type: "string", minLength: 1 }, symbol: { type: "string", minLength: 1 } } } };
+const nullablePublicProducts = { anyOf: [publicProducts, { type: "null" }] };
+const portable = { anyOf: [portableArchitectureSchema, { type: "null" }] };
+const sharedLayers = { type: "object", additionalProperties: false, required: ["shared", "ui", "transport", "composition"], properties: {
+  shared: pathField, ui: pathField, transport: pathField, composition: pathField,
+} };
+const nullableSharedLayers = { anyOf: [sharedLayers, { type: "null" }] };
 const publicEntries = {
   type: "array", uniqueItems: true,
   items: { type: "string", pattern: "^[a-zA-Z0-9][a-zA-Z0-9._-]*[.]ts$", not: { pattern: "^(?:index|.*[.]d)[.]ts$" } },
 };
 const packageFeatureSchema = {
   type: "object", additionalProperties: false, required: ["portsAndAdapters", "portsAndAdaptersLayout"],
-  properties: { publicEntries, portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout },
+  properties: { publicEntries, portable, portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout },
   if: { properties: { portsAndAdapters: { const: true } } },
   then: { properties: { portsAndAdaptersLayout: { enum: ["flat", "directional"] } } },
   else: { properties: { portsAndAdaptersLayout: { type: "null" } } },
@@ -116,6 +129,8 @@ export const packageEntrySchema = {
     sourceEntrypoints: stringArray, allowedDependencies: { anyOf: [{ type: "null" }, stringArray] },
     enforcePublicImports: { type: "boolean" }, typeLocality: { type: "boolean" },
     portsAndAdapters: { type: "boolean" }, portsAndAdaptersLayout: portLayout,
+    sourceLint: { type: "boolean" }, facade: nullableFacade, publicProducts: nullablePublicProducts, portable,
+    sharedLayers: nullableSharedLayers,
     features: packageFeaturesSchema,
   },
   allOf: [{

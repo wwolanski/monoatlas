@@ -1,20 +1,24 @@
 import { type ArchitectureElement, elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
+import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
 import { contractChecks, evaluatePackageContractGraph, packageContractRuleIds, type ContractEdge, type ContractGraph, type ContractNode } from "#src/features/architecture/domain/package-contract-graph.js";
 import { evaluatePackageFeatureBoundaries, packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
+import { evaluatePackagePrivacy, packagePrivacyRuleIds, packagePrivacyRules } from "#src/features/architecture/domain/package-public-api.js";
+import { evaluatePackageSharedBoundaries, packageSharedRuleIds, packageSharedRules } from "#src/features/architecture/domain/package-shared-boundaries.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
 import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 
 type PackagePolicy = Partial<RepositoryPackage["policy"]>;
-interface Owner { kind?: string; applicationId?: string; packageId?: string }
+interface Owner { unitId?: string; kind?: string; applicationId?: string; packageId?: string }
 interface Node extends ContractNode {
   owner?: Owner | null;
   manifest?: { name?: string; monoatlas?: { packagePolicy?: PackagePolicy } };
   packagePolicy?: RepositoryPackage["policy"] | null;
+  observedRoles?: Readonly<Record<string, string>>;
   packageContract?: RepositoryPackage["contract"] | null;
   policy?: PackagePolicy;
   allowedDependencies?: readonly string[] | null;
 }
-interface Edge extends ContractEdge {
+interface Edge extends ContractEdge, Omit<ExportEdge, keyof ContractEdge> {
   fromWorkspaceId: string;
   fromOwner?: Owner;
   toOwner?: Owner;
@@ -27,7 +31,7 @@ interface Edge extends ContractEdge {
 interface Graph extends ContractGraph {
   nodes: Node[];
   edges: Edge[];
-  featureFiles?: { workspaceId: string; path: string; hasNamedExport?: boolean }[];
+  featureFiles?: { workspaceId: string; path: string; moduleEntry?: boolean; hasNamedExport?: boolean; infrastructureOwner?: string }[];
 }
 interface Finding {
   ruleId: string; path: string; line?: number; column?: number; details: string; chain?: readonly string[] | readonly object[]; steps?: object[];
@@ -44,7 +48,7 @@ const RULE = Object.freeze({
 });
 
 interface GraphOwnerFacts {
-  node: Pick<Node, "id" | "owner" | "packagePolicy" | "packageContract" | "contract">;
+  node: Pick<Node, "id" | "owner" | "packagePolicy" | "packageContract" | "contract" | "observedRoles">;
   browserRoots?: readonly { workspaceId: string }[];
   productionRoots?: readonly { workspaceId: string }[];
 }
@@ -72,6 +76,12 @@ function graphChecks(facts?: GraphOwnerFacts) {
     }));
   }
   if (!facts || (policy?.enabled && policy.layout === "feature-layered")) include("packageFeature", ...packageFeatureRuleIds);
+  include("packageFeature", ...(facts ? packageSharedRules(policy, facts.node.observedRoles) : packageSharedRuleIds));
+  include("packageFeature", ...(facts ? packagePrivacyRules(policy, facts.node.observedRoles) : packagePrivacyRuleIds));
+  if (!facts || facts.node.owner?.kind === "application") {
+    include("moduleEntry", "API-020");
+    include("feature", "API-001", "BOUNDARY-008");
+  }
   return checks;
 }
 
@@ -311,14 +321,59 @@ export function evaluateWorkspaceGraphResult(graph: unknown): { findings: Findin
     }
   }
 
+  const packageContracts = evaluatePackageContractGraph(graph);
   for (const node of nodes.values()) {
-    if (!node.managed || node.owner?.kind !== "package" || !node.root || node.packagePolicy?.layout !== "feature-layered") continue;
+    if (!node.managed || !node.root) continue;
+    if (node.owner?.kind === "application") {
+      const inventory = (graph.featureFiles ?? []).filter(file => file.workspaceId === node.id);
+      for (const file of inventory) {
+        if (file.workspaceId === node.id && file.hasNamedExport === false) {
+          findings.push({ ruleId: "API-020", path: file.path, details: `Module entry "${file.path}" exposes no named export.` });
+        }
+      }
+      const infrastructure = new Map(inventory.filter(file => file.infrastructureOwner).map(file => [file.path, file.infrastructureOwner]));
+      if (infrastructure.size) {
+        const entries = new Set(inventory.filter(file => file.moduleEntry || file.hasNamedExport !== undefined).map(file => file.path));
+        const local = edges.filter(edge => edge.fromWorkspaceId === node.id && edge.toWorkspaceId === node.id &&
+          !edge.testOnly && !edge.toolingConfig && edge.status === "resolved");
+        const origins = exportOrigins(local);
+        for (const edge of local) {
+          const target = edge.sourceTarget ?? edge.target;
+          if (!target) continue;
+          const uncertain = (rule: string) => (reason: string) => packageContracts.unknown.push({
+            rule, reason, workspaceId: node.id, host: edge.host, path: edge.path,
+          });
+          // The client boundary provider already owns direct syntactic dependencies.
+          if (entries.has(edge.path) && (edge.form !== "re-export" || !infrastructure.has(target))) {
+            for (const binding of forwardedBindings(edge)) {
+              for (const origin of origins(edge, binding.imported, uncertain("API-001"))) {
+                if (infrastructure.has(origin.path)) findings.push(finding("API-001",
+                  { ...edge, line: binding.line ?? edge.line, column: binding.column ?? edge.column },
+                  infrastructureExposure(edge.path, binding.exported, origin.path)));
+              }
+            }
+          }
+          if (infrastructure.has(target) || !edge.fromOwner?.unitId) continue;
+          for (const name of edge.importedNames ?? ["*"]) {
+            for (const origin of origins(edge, name, uncertain("BOUNDARY-008"))) {
+              const owner = infrastructure.get(origin.path);
+              if (owner && owner !== edge.fromOwner.unitId) findings.push(finding("BOUNDARY-008", edge,
+                `"${name}" exposes the private infrastructure of "${owner}" through "${target}".`));
+            }
+          }
+        }
+      }
+      continue;
+    }
+    if (node.owner?.kind !== "package" || !node.packagePolicy?.enabled) continue;
     const files = graph.featureFiles?.filter(file => file.workspaceId === node.id);
     const localEdges = edges.filter(edge => edge.fromWorkspaceId === node.id && edge.toWorkspaceId === node.id && !edge.testOnly && !edge.toolingConfig);
-    findings.push(...evaluatePackageFeatureBoundaries({ ...node, root: node.root }, files, localEdges));
+    const pkg = { ...node, root: node.root };
+    findings.push(...evaluatePackageFeatureBoundaries(pkg, files, localEdges));
+    findings.push(...evaluatePackageSharedBoundaries(pkg, localEdges));
+    findings.push(...evaluatePackagePrivacy(pkg, localEdges, fact => packageContracts.unknown.push({ ...fact, workspaceId: node.id })));
   }
   findings.push(...runtimeCycles(nodes, edges), ...runtimeSourceCycles(nodes, edges));
-  const packageContracts = evaluatePackageContractGraph(graph);
   findings.push(...packageContracts.findings);
   return { findings, unknown: packageContracts.unknown };
 }

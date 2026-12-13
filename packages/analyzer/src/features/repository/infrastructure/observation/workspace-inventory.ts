@@ -9,6 +9,7 @@ import type { RepositoryModel, RepositoryOwner, RepositoryPackage, TestingSystem
 import { resolvePackageRoles, resolveRepositoryOwner, resolveTestingSystem } from "#src/features/architecture/index.js";
 import { matchesPathGlob } from "#src/features/architecture/primitives.js";
 import { CONFIG_DIRECTORY, CONFIG_FILE_NAME } from "#src/features/configuration/index.js";
+import { rootToolingConfigGlob } from "#src/features/repository/domain/workspace-tool-contract.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
 import { testFilePatterns } from "#src/features/repository/infrastructure/observation/test-policy.js";
 import { collectTestingInventory } from "#src/features/repository/infrastructure/observation/testing-system-inventory.js";
@@ -59,6 +60,7 @@ export interface WorkspaceNode {
   sourceRoot?: string | null;
   capabilities?: RepositoryPackage["capabilities"];
   packagePolicy: RepositoryPackage["policy"] | null;
+  observedRoles?: Readonly<Record<string, string>>;
   packageContract?: RepositoryPackage["contract"] | null;
   toolingEntries?: readonly string[];
 }
@@ -91,7 +93,6 @@ export interface WorkspaceInventory {
 const omittedDirectories = new Set(["node_modules", ".git", ".codegraph", "dist", "build", "coverage", ".cache", ".vite"]);
 const neverTraverseDirectories = new Set(["node_modules", ".git", ".codegraph"]);
 const sourcePattern = /\.(?:[cm]?[jt]sx?)$/;
-const rootToolingConfigPattern = /^(?:vite|vitest|playwright|electron\.vite)\.config\.[cm]?[jt]sx?$/i;
 const inside = (parent: string, child: string) => parent === "." || parent === child || child.startsWith(`${parent}/`);
 const localTarballPattern = /\.(?:tgz|tar\.gz)$/i;
 const lockfileNames = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]);
@@ -234,6 +235,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
       ...(technical ? { technical: true, language: technical.language } : {}),
       profile: app?.profile ?? null, sourceRoot: app?.paths.source ?? null,
       capabilities: pkg?.capabilities ?? [], packagePolicy: pkg?.policy ?? null,
+      ...(pkg?.policy.layout === "auto" ? { observedRoles: resolvePackageRoles(pkg, directories) } : {}),
       packageContract: pkg?.contract ?? null };
     if (pkg && node.manifest.name !== pkg.name) issues.push({ field: declaration.manifest, code: "package-name-mismatch", message: `Expected declared package name ${pkg.name}; found ${node.manifest.name ?? "no name"}.` });
     if (declaration.root !== "." && !matchesWorkspace(declaration.root, patterns) && !unmanaged && !technical) issues.push({ field: declaration.manifest, code: "unregistered-workspace", message: "Managed workspace must be registered in the selected package manager workspace configuration." });
@@ -334,7 +336,7 @@ export function discoverWorkspaceInventory({ root, config, visiblePath, cacheDir
     const workspaceFile = path.posix.relative(node.root, filename);
     inventory.files.push({ path: filename, workspaceId: node.id, owner: location.owner ?? node.owner, role: location.role,
       toolingConfig: node.toolingEntries?.includes(workspaceFile) === true ||
-        (path.posix.dirname(workspaceFile) === "." && rootToolingConfigPattern.test(path.posix.basename(filename))),
+        (!workspaceFile.includes("/") && matchesPathGlob(workspaceFile.toLowerCase(), rootToolingConfigGlob)),
       testOnly: testingFiles ? !!testFile && testingOnlyRoles.has(testFile.role) &&
         (testFile.role !== "unclassified-candidate" || testFile.roleOrigin === "suite-selector")
         : legacyTestPatterns.some((pattern) => matchesPathGlob(filename, pattern)) ||

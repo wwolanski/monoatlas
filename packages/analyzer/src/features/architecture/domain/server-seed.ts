@@ -3,6 +3,7 @@ import { fastifySeedRoutes } from "#src/features/architecture/domain/fastify-con
 import { getDisabledHttpRuntimeOptions, validateHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import type { AuthoredServerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { authorOwnerArchitecture, ownerArchitectureSchemas, projectOwnerArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { portableArchitectureIssue, type PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
 import { createServerArchitecture, validateServerArchitecture } from "#src/features/architecture/domain/server-architecture.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
@@ -89,7 +90,7 @@ export function normalizeSeedModules(modules: unknown, unitIds: readonly string[
   closedRecord(modules, `${label}.modules`, declared, declared);
   return Object.fromEntries(declared.map((unit): [string, ServerArchitectureConfig["modules"][string]] => {
     const module = modules[unit];
-    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "portsAndAdaptersLayout", "storage"], ["portsAndAdapters"]);
+    closedRecord(module, `${label}.modules.${unit}`, ["portsAndAdapters", "portsAndAdaptersLayout", "storage", "portable"], ["portsAndAdapters"]);
     if (typeof module.portsAndAdapters !== "boolean") throw new TypeError(`${label}.modules.${unit}.portsAndAdapters must be boolean.`);
     const options: Mutable<ServerArchitectureConfig["modules"][string]> = { portsAndAdapters: module.portsAndAdapters };
     if (Object.hasOwn(module, "portsAndAdaptersLayout")) {
@@ -101,6 +102,12 @@ export function normalizeSeedModules(modules: unknown, unitIds: readonly string[
         throw new TypeError(`${label}.modules.${unit}.portsAndAdaptersLayout requires portsAndAdapters to be enabled.`);
       }
       options.portsAndAdaptersLayout = layout;
+    }
+    if (Object.hasOwn(module, "portable") && module.portable !== null) {
+      const portable = module.portable as PortableArchitecture;
+      const issue = portableArchitectureIssue(portable, "node-server", "layered");
+      if (issue) throw new TypeError(`${label}.modules.${unit}.portable: ${issue}`);
+      options.portable = structuredClone(portable);
     }
     if (Object.hasOwn(module, "storage")) {
       if (module.storage !== "memory" && module.storage !== "postgres") {

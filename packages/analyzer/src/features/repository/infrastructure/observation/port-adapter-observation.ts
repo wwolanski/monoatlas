@@ -3,9 +3,9 @@ import path from "node:path";
 
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/index.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
+import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { observeRepositoryPath } from "#src/features/repository/infrastructure/observation/inspect-path.js";
 import { collectPortAdapterFacts } from "#src/features/repository/infrastructure/observation/port-adapter-facts.js";
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 import { ruleApplicationReferences } from "#src/features/repository/infrastructure/observation/rule-application-context.js";
 
 interface Options {
@@ -16,8 +16,6 @@ interface Options {
   sources?: ReadonlyMap<string, string>;
   scopePath?: string;
 }
-
-
 
 const sourceFile = /\.[cm]?[jt]sx?$/i;
 const omittedDirectories = new Set(["node_modules", ".git", "dist", "coverage", ".monoatlas", "build"]);

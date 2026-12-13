@@ -9,7 +9,7 @@ export {
   CHECKER_CERTAINTIES, EXECUTOR_INTEGRATIONS, defineMessage, normalizeRuleArchitectureMapping,
   withConfigurationInputs,
 } from "#src/features/rules/domain/registry/define-message.js";
-export { executorProducer } from "#src/features/rules/domain/registry/executor-routing.js";
+export { executorProducer, inspectedElement } from "#src/features/rules/domain/registry/executor-routing.js";
 export { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 export type { RuleExecutor, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
 export {

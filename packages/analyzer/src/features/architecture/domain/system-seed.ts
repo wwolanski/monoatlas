@@ -138,15 +138,10 @@ function validateV3(input: unknown): SystemSeedDesign {
   if (Object.keys(client.architecture.features ?? {}).join("\0") !== "notes") {
     throw new TypeError("The Notes system renderer supports exactly the notes client unit.");
   }
-  const modules = Object.fromEntries(Object.entries(api.modules).map(([id, module]) => [id, {
-    portsAndAdapters: module.portsAndAdapters,
-    ...(module.portsAndAdaptersLayout === undefined ? {} : { portsAndAdaptersLayout: module.portsAndAdaptersLayout }),
-    ...(module.storage === undefined ? {} : { storage: module.storage }),
-  }]));
   const expectedDesign = canonicalizeLegacy({ applications: {
     api: { architecture: { fastify: { options: api.fastify.options }, ...(api.logging ? { logging: api.logging } : {}) } },
     client: { transport: client.transport },
-  }, modules, exposeHeadRoutes: input.exposeHeadRoutes });
+  }, modules: api.modules, exposeHeadRoutes: input.exposeHeadRoutes });
   const expectedApi = projectOwnerArchitecture("node-server", expectedDesign.applications.api.architecture).architecture;
   Object.assign(expectedApi.fastify!, { modules: api.fastify.modules });
   if (api.schedule) Object.assign(expectedApi, { schedule: api.schedule });

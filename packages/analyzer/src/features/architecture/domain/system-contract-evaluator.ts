@@ -21,7 +21,7 @@ interface SystemFacts {
   artifacts?: Record<string, CheckFact>;
   environment?: Record<string, FactStatus & {
     unknown?: readonly Omit<UnknownFact, "ruleId">[];
-    uses?: readonly { key: string; path: string; builtIn?: boolean }[];
+    uses?: readonly { key: string; path: string; line?: number; builtIn?: boolean }[];
   }>;
   authentication?: Record<string, FactStatus & {
     scopes?: readonly { registersPlugin: boolean; hasPreHandler: boolean; hasJwtVerify?: boolean | null; functionName: string; path: string }[];
@@ -105,11 +105,11 @@ export function evaluateSystemContracts({ model, applications = [], facts }: { m
           const declaration = system.environment.keys[use.key];
           const permitted = declaration?.classification === "public" &&
             declaration.browserExports.includes(appId) && declaration.browserUses.includes(appId);
-          if (!permitted) findings.push(outcome(application.ruleId, use.path,
+          if (!permitted) findings.push({ ...outcome(application.ruleId, use.path,
             declaration
               ? `Browser application ${appId} uses environment key ${use.key}, which is not declared public for both export and use.`
               : `Browser application ${appId} uses undeclared environment key ${use.key}.`,
-            { ...use, applicationId: appId, declaration: declaration ?? null }));
+            { ...use, applicationId: appId, declaration: declaration ?? null }), line: use.line });
         }
         break;
       }

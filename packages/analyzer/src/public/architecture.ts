@@ -10,6 +10,7 @@ export {
   publicClientTestingCatalog as clientTestingCatalog,
   publicCollectLibraryIntegrationDependencies as collectLibraryIntegrationDependencies,
   compareExplorations,
+  createPortableArchitecture, portableArchitectureSchema,
   configureInventoryReservationExample,
   publicCreateReferenceArchitecture as createReferenceArchitecture,
   createRepositoryDesign,
@@ -26,6 +27,7 @@ export {
   extensionRelationships,
   getArchitectureImportProjection,
   getArchitectureOptions,
+  getPortableArchitectureOptions,
   getArchitecturePolicyInspection,
   getArchitecturePolicyProjection,
   getChoiceGuide, getChoiceOptionGuide,
@@ -47,6 +49,7 @@ export {
   publicNormalizeScaffolding as normalizeScaffolding,
   publicNormalizeSeedSelection as normalizeSeedSelection, ownerArchitectureSchemas,
   packageArchitecturePaths,
+  packageFeatureRoot,
   publicPackageLayerDefaults as packageLayerDefaults, previewHttpRuntimeOptions,
   projectOwnerArchitecture, proposeTestingSystem, readRepositoryConfiguration,
   readRepositoryDesign,
@@ -198,6 +201,7 @@ export type {
   TestingScenarioTarget, TestingSourceRootFact, TestingSuiteDeclaration, TestingSystemDeclaration,
   TestingSystemGate, TestingSystemIssue, TestingSystemModel, TestingVariant,
 } from "#src/features/architecture/index.js";
+export type { PortableArchitecture, PortableScope, PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/index.js";
 export type { TestEvidenceTrustStatus, TestEvidenceFingerprint, TestEvidenceAttempt, TestEvidenceCase, TestExecutionEvidence, TestExecutionEvaluation, TestCoverageSource, TestCoverageReport, TestCoverageEvaluation } from "#src/features/testing/index.js";
 export type {
   ArchitectureContractComparison, ArchitectureDecisionCandidate, ArchitectureDecisionPreview,

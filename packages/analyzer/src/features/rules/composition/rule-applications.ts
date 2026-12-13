@@ -130,7 +130,7 @@ export function resolveRuleApplications({ references = [], packageRoles = [], ru
     if (mapped.has(definition.code)) continue;
     // Concrete operation declarations, package manifests and YAML documents have
     // file-specific targets. The registry alone never applies them to a client.
-    if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037"].includes(definition.code) || definition.executors.some(({ rule }) =>
+    if (packageFeatureRuleIds.includes(definition.code) || ["API-015", "TEST-037", "BOUNDARY-073"].includes(definition.code) || definition.executors.some(({ rule }) =>
       rule === "operation-contracts" || rule === "configuration-anchors")) continue;
     if (definition.executors.length && definition.executors.every((executor) => executor.rule === "server-architecture")) continue;
     const inputs = definition.configuration.inputs.filter(({ path }) => path === "architecture" || path.startsWith("architecture."));

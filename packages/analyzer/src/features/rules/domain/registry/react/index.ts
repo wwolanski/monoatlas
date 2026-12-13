@@ -1,4 +1,4 @@
-import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
+import { packageIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import type { RuleDefinitionInput } from "#src/features/rules/domain/registry/model.js";
 
@@ -103,6 +103,6 @@ const definitions = Object.fromEntries([
     defineReactRule(code, upstream, capability, { summary, reason, fix, certainty, defaultSeverity, providerMessageIds: [code] })] as const),
 ].map(([code, definition]) => [code,
   withProjectionLimitation(definition,
-    "React is the supported UI baseline, so this checker is not activated or parameterized by optional architecture decisions. The shared projection does not map React code-quality diagnostics to spatial effects; this rule remains explicitly unmapped.") ]));
+    "React checks apply to the client baseline and declared package React sources. Spatial projection cannot determine React code quality.", packageIntegrationInputs) ]));
 
 export const reactMessages = Object.freeze(definitions);

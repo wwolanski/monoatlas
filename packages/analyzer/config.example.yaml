@@ -1,6 +1,6 @@
 # Complete explicit repository configuration. Paths in tooling are repository-root relative.
 catalogVersion: 1
-architectureVersion: 2
+architectureVersion: 3
 workspaces:
   client:
     root: client

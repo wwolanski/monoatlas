@@ -3,10 +3,10 @@ import { defineMessage } from "#src/features/rules/domain/registry/define-messag
 export const internalReExport = defineMessage({
   code: "API-005",
   subject: "export-declaration",
-  summary: "Internal files must not re-export symbols from other modules.",
-  diagnosticSummary: 'Non-public-API file re-exports "{{symbol}}" from another module.',
+  summary: "Internal files must not forward exports from other source files.",
+  diagnosticSummary: 'Non-public-API file re-exports "{{symbol}}" from another source file.',
   reason:
-    "Re-exports are reserved for designated public API boundaries. Internal code should import symbols directly from their owner.",
+    "Re-exports are reserved for designated module entries and package facades. Internal code should import symbols directly from their owner, including when both files belong to the same feature.",
   details: [
     "Forwarding file: {{forwardingFile}}",
     "Imported from: {{source}}",

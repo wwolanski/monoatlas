@@ -3,6 +3,8 @@ import { validateDeclarations } from "#src/features/architecture/domain/declarat
 import { authoredFastifyDeclaration, fastifyConfigSchema } from "#src/features/architecture/domain/fastify-config.js";
 import { httpRuntimeOptionsSchema } from "#src/features/architecture/domain/http-runtime-options.js";
 import type { ExplicitArchitecture, ExplicitArchitectureIssue } from "#src/features/architecture/domain/model.js";
+import { portableArchitectureSchema } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import { repeatedPackageLayers } from "#src/features/architecture/domain/repository-config-schema.js";
 import { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
 import type { FastifyArchitectureConfig, FastifyRuntimeOptions, PackageContract, RepositoryApplication, RepositoryModelConfig, RepositoryPackage, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
@@ -21,7 +23,7 @@ export interface AuthoredHttpArchitecture extends Omit<FastifyArchitectureConfig
 }
 
 export interface AuthoredClientArchitecture extends Omit<ExplicitArchitecture, "decisions"> {
-  readonly decisions: Readonly<Record<string, string | null | RepositoryApplication["transport"]>> & Pick<RepositoryApplication, "transport">;
+  readonly decisions: Readonly<Record<string, string | boolean | null | RepositoryApplication["transport"]>> & { readonly "named-exports"?: boolean } & Pick<RepositoryApplication, "transport">;
 }
 
 export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers"> {
@@ -32,35 +34,41 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
     readonly schedule: NonNullable<ServerArchitectureConfig["schedule"]> | null;
     readonly workers: NonNullable<ServerArchitectureConfig["workers"]> | null;
   };
-  readonly decisions: Readonly<Record<string, never>>;
+  readonly decisions: { readonly "named-exports"?: boolean };
   readonly modules: Readonly<Record<string, {
     readonly extensions: { readonly "ports-and-adapters": boolean };
-    readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional" };
+    readonly decisions: { readonly storage?: "memory" | "postgres"; readonly "ports-and-adapters-layout"?: "flat" | "directional"; readonly portable: PortableArchitecture | null };
   }>>;
 }
 
 export interface AuthoredPackageArchitecture {
-  readonly features?: Readonly<Record<string, {
-    readonly extensions: { readonly "ports-and-adapters": boolean };
-    readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" | null; readonly "public-entries"?: readonly string[] };
-  }>>;
   readonly extensions: {
     readonly "package-policy": boolean;
     readonly "public-imports": boolean;
     readonly "type-locality": boolean;
     readonly "ports-and-adapters"?: boolean;
+    readonly "source-lint": boolean;
   };
   readonly decisions: Pick<RepositoryPackage["policy"], "layout" | "layers"> & {
     readonly "source-entrypoints": readonly string[];
     readonly "allowed-dependencies": readonly string[] | null;
     readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
+    readonly facade: RepositoryPackage["policy"]["facade"];
+    readonly "public-products": RepositoryPackage["policy"]["publicProducts"];
+    readonly portable: PortableArchitecture | null;
+    readonly "shared-layers"?: NonNullable<RepositoryPackage["policy"]["sharedLayers"]> | null;
     readonly contract: PackageContract | null;
   };
+  readonly features?: Readonly<Record<string, {
+    readonly extensions: { readonly "ports-and-adapters": boolean };
+    readonly decisions: { readonly "ports-and-adapters-layout": "flat" | "directional" | null;
+      readonly "public-entries"?: readonly string[]; readonly portable: PortableArchitecture | null };
+  }>>;
 }
 
 export interface AuthoredRepositoryConfig extends Omit<RepositoryModelConfig, "applications" | "packages"> {
-  readonly architectureVersion: 2;
-  readonly applications: Readonly<Record<string, Omit<RepositoryApplication, "architecture" | "transport" | "units"> & {
+  readonly architectureVersion: 3;
+  readonly applications: Readonly<Record<string, Omit<RepositoryApplication, "architecture" | "transport" | "units" | "namedExports"> & {
     readonly architecture: AuthoredClientArchitecture | AuthoredServerArchitecture;
   }>>;
   readonly packages: Readonly<Record<string, Omit<RepositoryPackage, "policy" | "contract"> & { readonly architecture: AuthoredPackageArchitecture }>>;
@@ -70,13 +78,13 @@ type AuthoredApplication = AuthoredRepositoryConfig["applications"][string];
 type ApplicationInput = Pick<RepositoryApplication, "profile" | "architecture" | "transport"> & Partial<RepositoryApplication>;
 type AuthoredInput = Pick<AuthoredApplication, "profile" | "architecture"> & Partial<AuthoredApplication>;
 type Keys = Readonly<Record<string, string>>;
-const architectureVersion = 2;
+const architectureVersion = 3;
 
 // The same IDs identify authored choices, their schema and public inspection results.
 export const serverExtensionKeys = Object.freeze({ http: "fastify", logging: "logging", schedule: "schedule", workers: "workers" });
-export const packageExtensionKeys = Object.freeze({ "package-policy": "enabled", "public-imports": "enforcePublicImports", "type-locality": "typeLocality", "ports-and-adapters": "portsAndAdapters" });
+export const packageExtensionKeys = Object.freeze({ "package-policy": "enabled", "public-imports": "enforcePublicImports", "type-locality": "typeLocality", "ports-and-adapters": "portsAndAdapters", "source-lint": "sourceLint" });
 export const packageDecisionKeys = Object.freeze({ layout: "layout", layers: "layers", "source-entrypoints": "sourceEntrypoints",
-  "allowed-dependencies": "allowedDependencies", "ports-and-adapters-layout": "portsAndAdaptersLayout" });
+  "allowed-dependencies": "allowedDependencies", "ports-and-adapters-layout": "portsAndAdaptersLayout", "shared-layers": "sharedLayers" });
 
 const object = <T extends object>(properties: T, required: readonly string[] = Object.keys(properties)) =>
   ({ type: "object", additionalProperties: false, properties, required } as {
@@ -125,26 +133,28 @@ const serverHttp = object({ ...httpFields, engine: { const: "fastify" }, decisio
 serverHttp.properties.routeCoverage = fastifyConfigSchema.properties.routeCoverage;
 
 const clientOwner = object({ ...select(clientProperties, ["profile", "version", "blueprint", "layers", "extensions"]),
-  decisions: object({ ...clientProperties.decisions.properties, transport: applicationProperties.transport },
+  decisions: object({ ...clientProperties.decisions.properties, transport: applicationProperties.transport, "named-exports": applicationProperties.namedExports },
     clientProperties.decisions.required.filter((id: string) => id !== layoutDecisionId)),
   features: clientFeatures,
 });
 
 const serverUnit = object({ extensions: object({ "ports-and-adapters": serverProperties.modules.additionalProperties.properties.portsAndAdapters }),
   decisions: object({ storage: serverProperties.modules.additionalProperties.properties.storage,
-    "ports-and-adapters-layout": serverProperties.modules.additionalProperties.properties.portsAndAdaptersLayout }, []) });
+    "ports-and-adapters-layout": serverProperties.modules.additionalProperties.properties.portsAndAdaptersLayout,
+    portable: nullable(portableArchitectureSchema) }, ["portable"]) });
 const { units: moduleDirectorySchema, ...serverDirectorySchemas } = serverProperties.directories.properties;
 const serverOwner = object({ ...select(serverProperties, ["profile", "version", "layers", "entries"]),
   directories: object({ ...serverDirectorySchemas, modules: moduleDirectorySchema }),
   extensions: object({ ...Object.fromEntries(Object.entries(serverExtensionKeys).map(([id, field]) => [id, nullable(serverProperties[field])])),
     http: nullable(serverHttp) }),
-  decisions: object({}), modules: { ...serverProperties.modules, additionalProperties: serverUnit },
+  decisions: object({ "named-exports": applicationProperties.namedExports }, []), modules: { ...serverProperties.modules, additionalProperties: serverUnit },
 });
 
 const packageFeature = object({
   extensions: object({ "ports-and-adapters": packagePolicy.portsAndAdapters }),
   decisions: object({ [layoutDecisionId]: packagePolicy.portsAndAdaptersLayout,
-    "public-entries": packagePolicy.features.additionalProperties.properties.publicEntries }, [layoutDecisionId]),
+    "public-entries": packagePolicy.features.additionalProperties.properties.publicEntries,
+    portable: nullable(portableArchitectureSchema) }, [layoutDecisionId, "portable"]),
 });
 packageFeature.if = { properties: { extensions: { properties: { "ports-and-adapters": { const: true } } } } };
 packageFeature.then = { properties: { decisions: { properties: { [layoutDecisionId]: { enum: ["flat", "directional"] } } } } };
@@ -153,8 +163,11 @@ const packageOwner = object({
   features: { ...packagePolicy.features, additionalProperties: packageFeature },
   extensions: object(keyed(packagePolicy, packageExtensionKeys),
   Object.keys(packageExtensionKeys).filter((id: string) => id !== "ports-and-adapters")),
-  decisions: object({ ...keyed(packagePolicy, packageDecisionKeys), contract: nullable(packageProperties.contract) },
-    [...Object.keys(packageDecisionKeys).filter((id: string) => id !== "ports-and-adapters-layout"), "contract"]) }, ["extensions", "decisions"]);
+  decisions: object({ ...keyed(packagePolicy, packageDecisionKeys), facade: nullable(packagePolicy.facade),
+    "public-products": nullable(packagePolicy.publicProducts), portable: nullable(portableArchitectureSchema),
+    "shared-layers": nullable(packagePolicy.sharedLayers),
+    contract: nullable(packageProperties.contract) },
+    [...Object.keys(packageDecisionKeys).filter((id: string) => !["ports-and-adapters-layout", "shared-layers"].includes(id)), "facade", "public-products", "portable", "contract"]) }, ["extensions", "decisions"]);
 packageOwner.allOf = [{
   if: { properties: { decisions: { properties: { layout: { const: "feature-layered" } }, required: ["layout"] } } },
   then: { required: ["features"], properties: { extensions: { properties: { "package-policy": { const: true } } },
@@ -194,6 +207,48 @@ export const authoredRepositoryConfigSchema = {
 
 export const hasAuthoredArchitecture = (config: unknown): config is AuthoredRepositoryConfig => config !== null && typeof config === "object" && Object.hasOwn(config, "architectureVersion");
 
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+/** Upgrade persisted owner-architecture v2 declarations without changing their prior choices. */
+export function migrateAuthoredRepositoryConfiguration(config: unknown): AuthoredRepositoryConfig {
+  const copy = structuredClone(config);
+  const source = objectRecord(copy);
+  if (source?.architectureVersion !== 2) return copy as AuthoredRepositoryConfig;
+  const packages = objectRecord(source.packages);
+  if (packages) {
+    for (const entry of Object.values(packages)) {
+      const authored = objectRecord(objectRecord(entry)?.architecture);
+      if (!authored) continue;
+      const extensions = objectRecord(authored.extensions) ?? {};
+      const decisions = objectRecord(authored.decisions) ?? {};
+      extensions["source-lint"] ??= extensions["package-policy"] !== false;
+      decisions.facade ??= null;
+      decisions["public-products"] ??= null;
+      decisions.portable ??= null;
+      for (const feature of Object.values(objectRecord(authored.features) ?? {})) {
+        const values = objectRecord(objectRecord(feature)?.decisions);
+        if (values) values.portable ??= null;
+      }
+      authored.extensions = extensions;
+      authored.decisions = decisions;
+    }
+  }
+  for (const application of Object.values(objectRecord(source.applications) ?? {})) {
+    const authored = objectRecord(application);
+    const profile = objectRecord(authored?.profile);
+    if (profile?.id !== "node-server") continue;
+    const architecture = objectRecord(authored?.architecture);
+    for (const module of Object.values(objectRecord(architecture?.modules) ?? {})) {
+      const decisions = objectRecord(objectRecord(module)?.decisions);
+      if (decisions) decisions.portable ??= null;
+    }
+  }
+  source.architectureVersion = architectureVersion;
+  return copy as AuthoredRepositoryConfig;
+}
+
 export function authoredHttpArchitecture(config: FastifyArchitectureConfig): AuthoredHttpArchitecture {
   const { options, openapi, ...declaration } = authoredFastifyDeclaration(config);
   return { ...declaration, engine: "fastify", decisions: { ...keyed(options, httpDecisionKeys), "openapi-import": openapi ?? null } as AuthoredHttpArchitecture["decisions"] };
@@ -214,10 +269,11 @@ function projectHttpArchitecture(input: AuthoredHttpArchitecture): FastifyArchit
 function authoredApplication(input: RepositoryApplication): AuthoredApplication;
 function authoredApplication(input: ApplicationInput): AuthoredInput;
 function authoredApplication(input: ApplicationInput): AuthoredInput {
-  const { architecture, transport, ...application } = omitField(input, "units");
+  const { architecture, transport, namedExports, ...application } = omitField(input, "units");
+  const entryDecision = namedExports === undefined ? {} : { "named-exports": namedExports };
   if (application.profile.id === "react-client") {
     const client = architecture as ExplicitArchitecture;
-    return { ...application, architecture: { ...client, decisions: { ...client.decisions, ...(transport ? { transport } : {}) } } };
+    return { ...application, architecture: { ...client, decisions: { ...client.decisions, ...entryDecision, ...(transport ? { transport } : {}) } } };
   }
   const { fastify, logging, schedule, workers, modules, directories, ...owner } = architecture as ServerArchitectureConfig;
   const { units: moduleDirectory, ...otherDirectories } = directories;
@@ -225,17 +281,21 @@ function authoredApplication(input: ApplicationInput): AuthoredInput {
     { extensions: { "ports-and-adapters": portsAndAdapters }, decisions: {
       ...(storage === undefined ? {} : { storage }),
       ...(portsAndAdaptersLayout === undefined ? {} : { "ports-and-adapters-layout": portsAndAdaptersLayout }),
+      portable: modules[id].portable ?? null,
     } }]));
-  return { ...application, architecture: { ...owner, directories: { ...otherDirectories, modules: moduleDirectory }, modules: authoredModules, decisions: {},
+  return { ...application, architecture: { ...owner, directories: { ...otherDirectories, modules: moduleDirectory }, modules: authoredModules, decisions: entryDecision,
     extensions: { http: fastify ? authoredHttpArchitecture(fastify) : null, logging: logging ?? null, schedule: schedule ?? null, workers: workers ?? null } } };
 }
 
 function projectApplication(input: AuthoredApplication): RepositoryApplication;
 function projectApplication(input: AuthoredInput): ApplicationInput;
 function projectApplication({ architecture: input, ...application }: AuthoredInput): ApplicationInput {
+  const namedExports = input.decisions["named-exports"];
+  const entryDecision = namedExports === undefined ? {} : { namedExports };
   if (application.profile.id === "react-client") {
     const architecture = input as AuthoredClientArchitecture;
-    const { transport, ...values } = architecture.decisions;
+    const { transport, ...clientDecisions } = architecture.decisions;
+    const values = omitField(clientDecisions, "named-exports");
     const decisions = { ...values } as Record<string, string | null>;
     if (!Object.hasOwn(decisions, layoutDecisionId)) {
       decisions[layoutDecisionId] = architecture.extensions["ports-and-adapters"] ? "flat" : null;
@@ -251,7 +311,7 @@ function projectApplication({ architecture: input, ...application }: AuthoredInp
       }
       return [name, { ...definition, extensions, decisions: featureDecisions }];
     }));
-    return { ...application, units: Object.keys(architecture.features).sort(), ...(transport ? { transport } : {}),
+    return { ...application, ...entryDecision, units: Object.keys(architecture.features).sort(), ...(transport ? { transport } : {}),
       architecture: { ...architecture, decisions, features } };
   }
   const { modules: authoredModules, extensions, directories, ...owner } = omitField(input as AuthoredServerArchitecture, "decisions");
@@ -262,8 +322,9 @@ function projectApplication({ architecture: input, ...application }: AuthoredInp
     { portsAndAdapters: module.extensions["ports-and-adapters"],
       ...(module.decisions.storage === undefined ? {} : { storage: module.decisions.storage }),
       ...(module.decisions["ports-and-adapters-layout"] === undefined ? {} : { portsAndAdaptersLayout: module.decisions["ports-and-adapters-layout"] }),
+      ...(module.decisions.portable === null ? {} : { portable: module.decisions.portable }),
     }]));
-  return { ...application, units: Object.keys(modules).sort(),
+  return { ...application, ...entryDecision, units: Object.keys(modules).sort(),
     architecture: { ...owner, directories: { ...otherDirectories, units: moduleDirectory }, modules,
       ...Object.fromEntries(Object.entries(runtime).filter(([, value]) => value !== null)) } };
 }
@@ -278,28 +339,32 @@ export function authorOwnerArchitecture(
 }
 
 export function projectOwnerArchitecture(profile: "react-client", architecture: AuthoredClientArchitecture): {
-  readonly architecture: ExplicitArchitecture; readonly transport?: RepositoryApplication["transport"];
+  readonly architecture: ExplicitArchitecture; readonly namedExports?: boolean; readonly transport?: RepositoryApplication["transport"];
 };
-export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): { readonly architecture: ServerArchitectureConfig };
+export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): { readonly architecture: ServerArchitectureConfig; readonly namedExports?: boolean };
 export function projectOwnerArchitecture(
   profile: RepositoryApplication["profile"]["id"], architecture: AuthoredInput["architecture"],
-): { architecture: RepositoryApplication["architecture"]; transport?: RepositoryApplication["transport"] } {
-  const { architecture: projected, transport } = projectApplication({ profile: { id: profile, version: 1 }, architecture });
-  return { architecture: projected, ...(transport === undefined ? {} : { transport }) };
+): { architecture: RepositoryApplication["architecture"]; namedExports?: boolean; transport?: RepositoryApplication["transport"] } {
+  const { architecture: projected, transport, namedExports } = projectApplication({ profile: { id: profile, version: 1 }, architecture });
+  return { architecture: projected, ...(namedExports === undefined ? {} : { namedExports }), ...(transport === undefined ? {} : { transport }) };
 }
 
 function authoredPackage({ contract, policy, ...owner }: RepositoryPackage): AuthoredRepositoryConfig["packages"][string] {
   const extensions = keyed(policy, packageExtensionKeys);
   const decisions = keyed(policy, packageDecisionKeys);
+  if (policy.sharedLayers === undefined) delete decisions["shared-layers"];
+  extensions["source-lint"] = policy.sourceLint ?? policy.enabled;
   if (policy.portsAndAdapters === undefined) delete extensions["ports-and-adapters"];
   if (policy.portsAndAdaptersLayout === undefined) delete decisions["ports-and-adapters-layout"];
   const features = policy.features && mapOwners(policy.features, (item) => ({
     extensions: { "ports-and-adapters": item.portsAndAdapters },
     decisions: { [layoutDecisionId]: item.portsAndAdaptersLayout,
-      ...(item.publicEntries ? { "public-entries": item.publicEntries } : {}) },
+      ...(item.publicEntries ? { "public-entries": item.publicEntries } : {}), portable: item.portable ?? null },
   }));
   return { ...owner, architecture: { extensions, ...(features ? { features } : {}),
-    decisions: { ...decisions, contract: contract ?? null } } as AuthoredPackageArchitecture };
+    decisions: { ...decisions, facade: policy.facade ?? null, "public-products": policy.publicProducts ?? null,
+      portable: policy.portable ?? null,
+      contract: contract ?? null } } as AuthoredPackageArchitecture };
 }
 
 function projectPackage({ architecture, ...owner }: AuthoredRepositoryConfig["packages"][string]) {
@@ -311,9 +376,14 @@ export function projectPackageArchitecture(architecture: AuthoredPackageArchitec
   const policy: Record<string, unknown> = { ...project(extensions, packageExtensionKeys), ...project(decisions, packageDecisionKeys) };
   if (!Object.hasOwn(extensions, "ports-and-adapters")) delete policy.portsAndAdapters;
   if (!Object.hasOwn(decisions, "ports-and-adapters-layout")) delete policy.portsAndAdaptersLayout;
+  if (!Object.hasOwn(decisions, "shared-layers")) delete policy.sharedLayers;
+  if (decisions.facade !== null) policy.facade = decisions.facade;
+  if (decisions["public-products"] !== null) policy.publicProducts = decisions["public-products"];
+  if (decisions.portable !== null) policy.portable = decisions.portable;
   if (architecture.features) policy.features = mapOwners(architecture.features, (item) => ({
     portsAndAdapters: item.extensions["ports-and-adapters"], portsAndAdaptersLayout: item.decisions[layoutDecisionId],
     ...(item.decisions["public-entries"] ? { publicEntries: item.decisions["public-entries"] } : {}),
+    ...(item.decisions.portable === null ? {} : { portable: item.decisions.portable }),
   }));
   return { policy: policy as RepositoryPackage["policy"],
     ...(decisions.contract === null ? {} : { contract: decisions.contract }) };
@@ -326,7 +396,7 @@ function mapOwners<T, U>(entries: Readonly<Record<string, T>>, convert: (entry: 
 /** Use this at persistence boundaries; analysis consumes profile projections of the same choices. */
 export function authorRepositoryConfiguration(config: RepositoryModelConfig | AuthoredRepositoryConfig): AuthoredRepositoryConfig {
   if (hasAuthoredArchitecture(config)) {
-    const authored = structuredClone(config);
+    const authored = migrateAuthoredRepositoryConfiguration(config);
     for (const application of Object.values(authored.applications ?? {})) {
       if (application.profile?.id !== "react-client" || !application.architecture) continue;
       const architecture = application.architecture as AuthoredClientArchitecture;
@@ -356,7 +426,7 @@ export function projectRepositoryArchitecture(config: AuthoredRepositoryConfig):
 }
 
 export function validateAuthoredArchitecture(config: unknown): ExplicitArchitectureIssue[] {
-  return validateDeclarations(authoredRepositoryConfigSchema, config);
+  return validateDeclarations(authoredRepositoryConfigSchema, migrateAuthoredRepositoryConfiguration(config));
 }
 
 const idFor = (keys: Keys, field: string) => Object.keys(keys).find((id) => keys[id] === field);
@@ -366,12 +436,13 @@ export function authoredConfigurationPath(keys: readonly string[]): readonly str
   const [collection, id, container, field, entry, choice, ...rest] = keys;
   if (collection === "applications" && id !== undefined) {
     const root = [collection, id, "architecture"];
+    if (container === "namedExports") return [...root, "decisions", "named-exports", ...keys.slice(3)];
     if (container === "transport") return [...root, "decisions", "transport", ...keys.slice(3)];
     if (container !== "architecture") return keys;
     if (field === "directories" && entry === "units") return [...root, "directories", "modules", ...keys.slice(5)];
     if (field === "modules") {
       if (choice === "portsAndAdapters") return [...root, "modules", entry, "extensions", "ports-and-adapters", ...rest];
-      if (choice === "storage") return [...root, "modules", entry, "decisions", "storage", ...rest];
+      if (choice === "storage" || choice === "portable") return [...root, "modules", entry, "decisions", choice, ...rest];
       if (choice === "portsAndAdaptersLayout") return [...root, "modules", entry, "decisions", "ports-and-adapters-layout", ...rest];
       return keys;
     }
@@ -389,13 +460,15 @@ export function authoredConfigurationPath(keys: readonly string[]): readonly str
     if (field === undefined) return root;
     if (field === "features") {
       const prefix = [...root, "features"];
+      if (choice === "portable") return [...prefix, entry, "decisions", "portable", ...rest];
       if (choice === "publicEntries") return [...prefix, entry, "decisions", "public-entries", ...rest];
       if (choice === "portsAndAdapters") return [...prefix, entry, "extensions", "ports-and-adapters", ...rest];
       if (choice === "portsAndAdaptersLayout") return [...prefix, entry, "decisions", layoutDecisionId, ...rest];
       return [...prefix, ...keys.slice(4)];
     }
     const extension = idFor(packageExtensionKeys, field);
-    return [...root, extension ? "extensions" : "decisions", extension ?? idFor(packageDecisionKeys, field) ?? field, ...keys.slice(4)];
+    const decision = idFor(packageDecisionKeys, field) ?? idFor({ "public-products": "publicProducts" }, field);
+    return [...root, extension ? "extensions" : "decisions", extension ?? decision ?? field, ...keys.slice(4)];
   }
   return keys;
 }

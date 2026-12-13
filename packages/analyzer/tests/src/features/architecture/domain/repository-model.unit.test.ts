@@ -1,6 +1,8 @@
 import { Ajv } from "ajv";
 import { describe, expect, it } from "vitest";
 
+import { authorRepositoryConfiguration as authorSource, migrateAuthoredRepositoryConfiguration, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { readRepositoryConfiguration as readSource } from "#src/features/architecture/domain/repository-model.js";
 import {
   type ServerArchitectureOptions,
   type AuthoredClientArchitecture,
@@ -32,6 +34,11 @@ const invalid = (config: unknown, code: string, field: string) => {
   expect(issues).toEqual(expect.arrayContaining([expect.objectContaining({ code, field })]));
   expect(() => resolveRepositoryModel(config)).toThrow();
 };
+const withPackageLintChoices = <T extends FixtureConfig<never, never>>(config: T): T => {
+  const result = structuredClone(config);
+  for (const pkg of Object.values(result.packages)) pkg.policy.sourceLint ??= pkg.policy.enabled;
+  return result;
+};
 
 describe("explicit repository ownership model", () => {
   it("round-trips package ports-and-adapters declarations and rejects incomplete opt-ins", () => {
@@ -46,7 +53,7 @@ describe("explicit repository ownership model", () => {
       extensions: { "ports-and-adapters": true },
       decisions: { "ports-and-adapters-layout": "directional" },
     });
-    expect(readRepositoryConfiguration(authored)).toEqual(config);
+    expect(readRepositoryConfiguration(authored)).toEqual(withPackageLintChoices(config));
     expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
 
     const missingLayout = structuredClone(authored);
@@ -73,7 +80,7 @@ describe("explicit repository ownership model", () => {
     const legacy = authorRepositoryConfiguration(config);
     expect(legacy.packages.domain.architecture.extensions).not.toHaveProperty("ports-and-adapters");
     expect(legacy.packages.domain.architecture.decisions).not.toHaveProperty("ports-and-adapters-layout");
-    expect(readRepositoryConfiguration(legacy)).toEqual(config);
+    expect(readRepositoryConfiguration(legacy)).toEqual(withPackageLintChoices(config));
     expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(legacy)).toBe(true);
   });
 
@@ -88,7 +95,7 @@ describe("explicit repository ownership model", () => {
     config.packages.domain.policy.layout = "auto";
 
     const authored = authorRepositoryConfiguration(config);
-    expect(authored.architectureVersion).toBe(2);
+    expect(authored.architectureVersion).toBe(3);
     expect(authored.applications.storefront).not.toHaveProperty("units");
     expect(authored.applications.api).not.toHaveProperty("units");
     expect(authored.applications.storefront.architecture).toMatchObject({
@@ -100,10 +107,55 @@ describe("explicit repository ownership model", () => {
       extensions: { "ports-and-adapters": true }, decisions: { storage: "memory" },
     } }, extensions: { schedule: { jobs: [] }, http: { engine: "fastify", decisions: { "rate-limit": { max: 4, timeWindowMs: 2000 } } } } });
     expect(authored.packages.domain.architecture).toMatchObject({ extensions: { "package-policy": true }, decisions: { layout: "auto", contract: null } });
-    expect(readRepositoryConfiguration(authored)).toEqual(config);
+    expect(readRepositoryConfiguration(authored)).toEqual(withPackageLintChoices(config));
     expect(resolveRepositoryModel(authored)).toEqual(resolveRepositoryModel(config));
     expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
     expect(createRepositoryDesign(config)).toMatchObject({ apiVersion: "monoatlas.repository-design/v2", config: authored });
+  });
+
+  it("migrates authored v2 declarations to complete v3 choices without enabling lint on disabled packages", () => {
+    const config = repositoryModelConfig();
+    config.packages.domain.policy.enabled = false;
+    const current = authorSource(config);
+    const legacy = { ...structuredClone(current), architectureVersion: 2 };
+    const packageArchitecture = legacy.packages.domain.architecture;
+    Reflect.deleteProperty(packageArchitecture.extensions, "source-lint");
+    Reflect.deleteProperty(packageArchitecture.decisions, "facade");
+    Reflect.deleteProperty(packageArchitecture.decisions, "public-products");
+    Reflect.deleteProperty(packageArchitecture.decisions, "portable");
+    for (const application of Object.values(legacy.applications)) {
+      if (!("modules" in application.architecture)) continue;
+      for (const module of Object.values(application.architecture.modules)) Reflect.deleteProperty(module.decisions, "portable");
+    }
+
+    expect(validateAuthoredArchitecture(legacy)).toEqual([]);
+    expect(validateRepositoryModelConfig(legacy)).toEqual([]);
+    const migrated = migrateAuthoredRepositoryConfiguration(legacy);
+    expect(migrated.architectureVersion).toBe(3);
+    expect(migrated.packages.domain.architecture.extensions["source-lint"]).toBe(false);
+    expect(migrated.packages.domain.architecture.decisions).toMatchObject({ facade: null, "public-products": null, portable: null });
+    expect(migrated.packages.domain.architecture.decisions).not.toHaveProperty("shared-layers");
+    expect(readSource(legacy)).toMatchObject({ packages: { domain: { policy: { enabled: false, sourceLint: false } } } });
+
+    const enabledLegacy = authorSource(repositoryModelConfig());
+    const enabledV2 = { ...structuredClone(enabledLegacy), architectureVersion: 2 };
+    Reflect.deleteProperty(enabledV2.packages.domain.architecture.extensions, "source-lint");
+    Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "facade");
+    Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "public-products");
+    Reflect.deleteProperty(enabledV2.packages.domain.architecture.decisions, "portable");
+    const enabledMigration = migrateAuthoredRepositoryConfiguration(enabledV2);
+    expect(enabledMigration.packages.domain.architecture.extensions["source-lint"]).toBe(true);
+
+    const independent = structuredClone(enabledMigration) as Mutable<typeof enabledMigration>;
+    independent.packages.domain.architecture.extensions["source-lint"] = false;
+    independent.packages.domain.architecture.extensions["package-policy"] = false;
+    expect(readSource(independent)).toMatchObject({ packages: { domain: { policy: {
+      enabled: false, sourceLint: false,
+    } } } });
+    independent.packages.domain.architecture.extensions["package-policy"] = true;
+    expect(readSource(independent)).toMatchObject({ packages: { domain: { policy: {
+      enabled: true, sourceLint: false,
+    } } } });
   });
 
   it("keeps design fingerprints stable when feature and module maps are serialized in a different key order", () => {
@@ -534,7 +586,7 @@ describe("explicit repository ownership model", () => {
   it("round-trips explicit repository designs and rejects modified or unsupported design contracts", () => {
     const config = repositoryModelConfig();
     const design = createRepositoryDesign(config);
-    expect(readRepositoryDesign(design)).toEqual(config);
+    expect(readRepositoryDesign(design)).toEqual(withPackageLintChoices(config));
     expect(() => readRepositoryDesign({ ...design, catalogVersion: 99 })).toThrow();
     expect(() => readRepositoryDesign({ ...design, fingerprint: "stale" })).toThrow();
     expect(() => readRepositoryDesign({ ...design, extra: true })).toThrow();

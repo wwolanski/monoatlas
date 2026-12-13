@@ -1,4 +1,4 @@
-export type ResolverContext = ReturnType<typeof createResolverContext>;
+import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 
 /**
  * Mutable repository observations belong to one run, never to the process.
@@ -8,7 +8,7 @@ export type ResolverContext = ReturnType<typeof createResolverContext>;
  * The cache function closes over the data so ESLint can merge settings without
  * cloning Maps or exposing cached observations in its configuration serialization.
  */
-export function createResolverContext(): { cache<T>(name: string, initialize: () => T): T; } {
+export function createResolverContext(): ResolverContext {
   const caches = new Map<string, unknown>();
   return {
     cache<T>(name: string, initialize: () => T): T {

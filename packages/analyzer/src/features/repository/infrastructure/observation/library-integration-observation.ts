@@ -2,13 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  createReferenceArchitecture, libraryIntegrationCatalog, resolveLibraryIntegrations,
+  createReferenceArchitecture, libraryIntegrationCatalog, type PortableScope, resolveLibraryIntegrations,
 } from "#src/features/architecture/index.js";
 
 type ReferenceOptions = NonNullable<Parameters<typeof createReferenceArchitecture>[0]>;
 interface IntegrationOptions {
   root: string;
-  architecture: ReferenceOptions["architecture"];
+  architecture?: ReferenceOptions["architecture"];
+  portableScopes?: readonly PortableScope[];
   paths: NonNullable<ReferenceOptions["paths"]>;
   catalog?: typeof libraryIntegrationCatalog;
 }
@@ -25,7 +26,20 @@ interface IntegrationObservation {
 }
 
 /** Observe repository feature directories and project their active integrations. */
-export function repositoryLibraryIntegrations({ root, architecture, paths, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
+export function repositoryLibraryIntegrations({ root, architecture, paths = {}, portableScopes, catalog = libraryIntegrationCatalog }: IntegrationOptions): IntegrationObservation[] {
+  if (portableScopes) {
+    return Object.entries(catalog.integrations).filter(([, definition]) => definition.scope === "feature").map(([id, definition]) => {
+      const features = Object.fromEntries(portableScopes.map(({ root: key, reference, portable }) => {
+        const value = portable?.decisions[definition.decision] ?? "none";
+        return [key, { active: value === definition.value, value, nodes: nodeSettings(reference?.nodes ?? []) }];
+      }));
+      return {
+        integration: structuredClone({ ...definition, id }), features,
+        activeFeatures: Object.keys(features).filter((key) => features[key].active),
+        repositoryActive: false, repositoryNodes: [],
+      };
+    });
+  }
   if (!architecture || typeof paths.features !== "string") return [];
   const names = new Set(Object.keys(architecture.features ?? {}));
   try {

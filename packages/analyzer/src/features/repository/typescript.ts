@@ -3,13 +3,15 @@ export { collectFastifyFacts } from "#src/features/repository/infrastructure/obs
 export { createImportOrigins } from "#src/features/repository/infrastructure/observation/import-origins.js";
 export {
   discoverPackageSourceEntrypoints, isDesignatedPublicApi, moduleRootForPublicApi,
+  packageFacadeForPublicApi,
 } from "#src/features/repository/infrastructure/observation/module-public-api.js";
 export {
-  DEFAULT_EXTENSION_MAP, featureForFile, featuresRootForSettings, firstExistingFeatureEntrypoint,
+  featureForFile, featuresRootForSettings, firstExistingFeatureEntrypoint,
   isConfiguredAliasSpecifier, isConfiguredProjectFile, isFeatureEntrypoint, isRelativeSpecifier,
   moduleSpecifierCandidates, publicEntrypointsForSettings, resolveModuleSpecifier,
   staticModuleSpecifier, stripSpecifierQueryAndHash,
 } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+export { DEFAULT_EXTENSION_MAP } from "#src/features/repository/domain/module-specifier-contract.js";
 export { collectPackagePortFacts, packagePortFiles } from "#src/features/repository/infrastructure/observation/package-port-facts.js";
 export {
   collectPortAdapterFacts, collectServerPortAdapterFacts, serverPortAdapterReferences,

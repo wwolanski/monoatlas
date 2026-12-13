@@ -24,7 +24,7 @@ interface Fixture {
     extensions: Record<string, boolean>;
     decisions: { layout: string; layers: Record<string, string> };
     features?: Record<string, { extensions: { "ports-and-adapters": boolean }; decisions: {
-      "ports-and-adapters-layout": null | "directional"; "public-entries"?: string[];
+      "ports-and-adapters-layout": null | "directional"; portable: null; "public-entries"?: string[];
     } }>;
   } } };
   tooling: { alias: string };
@@ -126,8 +126,8 @@ describe("repository change planning public API", () => {
       }
       architecture.features = {
         orders: { extensions: { "ports-and-adapters": false },
-          decisions: { "ports-and-adapters-layout": null, "public-entries": ["browser.ts"] } },
-        payments: { extensions: { "ports-and-adapters": false }, decisions: { "ports-and-adapters-layout": null } },
+          decisions: { portable: null, "ports-and-adapters-layout": null, "public-entries": ["browser.ts"] } },
+        payments: { extensions: { "ports-and-adapters": false }, decisions: { portable: null, "ports-and-adapters-layout": null } },
       };
     });
     const change = {
@@ -143,8 +143,8 @@ describe("repository change planning public API", () => {
     const target = plan.targetContract as AuthoredRepositoryConfig;
     expect(target.packages.domain.architecture.features).toEqual({
       orders: { extensions: { "ports-and-adapters": true },
-        decisions: { "ports-and-adapters-layout": "directional", "public-entries": ["browser.ts"] } },
-      payments: { extensions: { "ports-and-adapters": false }, decisions: { "ports-and-adapters-layout": null } },
+        decisions: { portable: null, "ports-and-adapters-layout": "directional", "public-entries": ["browser.ts"] } },
+      payments: { extensions: { "ports-and-adapters": false }, decisions: { portable: null, "ports-and-adapters-layout": null } },
     });
     expect(validateRepositoryChangePlan({ root, plan }).valid).toBe(true);
   });

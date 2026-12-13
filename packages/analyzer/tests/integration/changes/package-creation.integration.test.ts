@@ -318,7 +318,7 @@ describe("add-package change planning", () => {
     const root = fixture({ canonical: true });
     const planned = plan(root, { examples: false, consumers: [] });
 
-    expect((planned.targetContract as AuthoredRepositoryConfig).architectureVersion).toBe(2);
+    expect((planned.targetContract as AuthoredRepositoryConfig).architectureVersion).toBe(3);
     expect((planned.targetContract as AuthoredRepositoryConfig).packages.money.architecture).toMatchObject({
       extensions: { "package-policy": true, "public-imports": true, "type-locality": false },
       decisions: { layout: expect.any(String), contract: expect.objectContaining({ kind: "pure" }) },
@@ -327,7 +327,7 @@ describe("add-package change planning", () => {
     expect(validateRepositoryChangePlan({ root, plan: planned }).valid).toBe(true);
     const configStep = makeSteps(root, planned).find(({ path: target }) => target === ".monoatlas/config.yaml");
     const after = readFixtureYaml<AuthoredRepositoryConfig>(configStep!.after!);
-    expect(after.architectureVersion).toBe(2);
+    expect(after.architectureVersion).toBe(3);
     expect(after.packages.money.architecture.extensions["package-policy"]).toBe(true);
     expect(after.packages.money.architecture.decisions.contract!.kind).toBe("pure");
   });

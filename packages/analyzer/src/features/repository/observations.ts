@@ -13,7 +13,9 @@ export { assertSafeWriteTargets, writeFilesAtomically } from "#src/features/repo
 export { selectServerSourceFiles } from "#src/features/repository/infrastructure/observation/server-source-files.js";
 export { classifyTestFile, testFilePatterns } from "#src/features/repository/infrastructure/observation/test-policy.js";
 export {
-  DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, absoluteWorkspaceNodeRoot, invokeWorkspaceTool,
-  normalizeWorkspaceOwner, relativeWorkspacePath, walkWorkspaceSourceFiles, workspaceOwnerForPath,
-  workspaceToolConfig, workspaceToolErrorMessage, workspaceToolRequireFrom, workspaceToolStatusRecord,
+  DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, rootToolingConfigGlob, normalizeWorkspaceOwner, workspaceToolConfig, workspaceToolErrorMessage, workspaceToolStatusRecord,
+} from "#src/features/repository/domain/workspace-tool-contract.js";
+export {
+  absoluteWorkspaceNodeRoot, invokeWorkspaceTool, relativeWorkspacePath,
+  walkWorkspaceSourceFiles, workspaceOwnerForPath, workspaceToolRequireFrom,
 } from "#src/features/repository/infrastructure/observation/workspace-tool-support.js";

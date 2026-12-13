@@ -38,7 +38,7 @@ const within = (file: string, parent?: string | null) => Boolean(parent && (file
 const finding = (ruleId: string, file: string, detail: string, extra: StyleLocation = {}) => ({ ruleId, file, detail, ...extra });
 
 /** Resolve stylesheet owners from the same reference nodes used by inspection and seed. */
-export function createStylePolicyModel(references: readonly ReferenceArchitecture[], files: readonly string[] = []): Model {
+export function createStylePolicyModel(references: readonly ReferenceArchitecture[], files: readonly string[] = [], publicStyles: readonly string[] = []): Model {
   const nodes = [...new Map(references.flatMap((reference) => reference.nodes).map((node) => [node.path, node])).values()];
   const globalEntry = nodes.find((node) => node.nodeId === "repository.global-styles")?.path ?? null;
   const globalDirectory = nodes.find((node) => node.nodeId === "repository.shared-ui-styles")?.path ?? null;
@@ -53,7 +53,7 @@ export function createStylePolicyModel(references: readonly ReferenceArchitectur
     const node = resolveArchitecturePath(reference, file, "file").node;
     const global = within(file, globalDirectory);
     return { component, node, global, globalEntry: file === globalEntry,
-      allowed: Boolean(component || global && (organization === "split" || file === globalEntry)),
+      allowed: Boolean(component || publicStyles.includes(file) || global && (organization === "split" || file === globalEntry)),
       context: contexts.get(file) ?? null };
   };
   return { globalEntry, globalDirectory, organization, classify, boundary };

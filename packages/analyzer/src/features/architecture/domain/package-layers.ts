@@ -1,3 +1,4 @@
+import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
 
 type Policy = RepositoryPackage["policy"];
@@ -139,13 +140,17 @@ export function packageArchitecturePaths(policy: Policy): ArchitecturePath[] {
   return paths;
 }
 
-export const packageLayerBoundaries: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  domain: {
-    application: "BOUNDARY-001", infrastructure: "BOUNDARY-002", ui: "BOUNDARY-003", composition: "BOUNDARY-013",
-  },
-  application: { infrastructure: "BOUNDARY-004", ui: "BOUNDARY-005", composition: "BOUNDARY-013" },
-  ui: { infrastructure: "BOUNDARY-006", composition: "BOUNDARY-013" },
-  infrastructure: { ui: "BOUNDARY-009", composition: "BOUNDARY-013" },
-};
+const packageLayerRoles = ["domain", "application", "ui", "infrastructure"] as const;
+const packageLayerTargets = [...packageLayerRoles, "composition"] as const;
+const packageBoundaries: Record<string, Record<string, string>> = {};
+for (const source of packageLayerRoles) {
+  const targets: Record<string, string> = {};
+  for (const target of packageLayerTargets) {
+    const ruleId = moduleLayerBoundaryRule(source, target);
+    if (ruleId) targets[target] = ruleId;
+  }
+  packageBoundaries[source] = Object.freeze(targets);
+}
+export const packageLayerBoundaries: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze(packageBoundaries);
 
 export const packageLayerRuleIds = [...new Set(Object.values(packageLayerBoundaries).flatMap((rules) => Object.values(rules)))].sort();

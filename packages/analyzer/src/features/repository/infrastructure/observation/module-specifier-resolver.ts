@@ -2,20 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { DEFAULT_PUBLIC_ENTRYPOINTS } from "#src/features/architecture/index.js";
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 import { typeScriptPathsForFile, typeScriptPathTargets } from "#src/features/repository/infrastructure/observation/typescript-paths.js";
-import type { Project } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 
-export interface Settings {
-  root?: string;
-  repositoryRoot?: string;
-  resolverContext?: ResolverContext;
-  moduleResolutionProjects?: readonly (string | Project)[] | null;
-  publicEntrypoints?: readonly string[];
-  paths?: {source?: string; features?: string | null; packages?: string | null};
-  alias?: unknown;
-}
 interface Feature { root: string; name: string; [FEATURE_CONTEXT]?: ResolverContext }
 interface ResolutionOptions {
   importerPath?: string;
@@ -32,17 +22,6 @@ type State = ReturnType<typeof resolverState>;
 type OptionalSettings = Settings | undefined;
 type Namespace = string | undefined;
 type ExtensionMap = ResolutionOptions["extensionMap"];
-
-export const DEFAULT_EXTENSION_MAP = Object.freeze({
-  ".ts": ".js",
-  ".tsx": ".js",
-  ".mts": ".mjs",
-  ".cts": ".cjs",
-  ".js": ".js",
-  ".jsx": ".jsx",
-  ".mjs": ".mjs",
-  ".cjs": ".cjs",
-});
 
 export function publicEntrypointsForSettings(settings: OptionalSettings): readonly string[] {
   const configured = settings?.publicEntrypoints;

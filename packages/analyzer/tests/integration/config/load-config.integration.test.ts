@@ -52,7 +52,7 @@ function packageFixture() {
   config.packages.phaser = {
     workspaceId: "phaser", name: "@fixture/phaser", capabilities: ["node"],
     policy: {
-      enabled: true, layout: "layered", layers: { ...(repositoryConfigurationCatalog.packageLayers as Record<"domain" | "application" | "infrastructure" | "composition" | "ui", string>), domain: "src/core", infrastructure: "src/browser" },
+      enabled: true, sourceLint: true, layout: "layered", layers: { ...(repositoryConfigurationCatalog.packageLayers as Record<"domain" | "application" | "infrastructure" | "composition" | "ui", string>), domain: "src/core", infrastructure: "src/browser" },
       sourceEntrypoints: ["src/index.ts"], allowedDependencies: ["@kukla2d/contracts"], enforcePublicImports: true, typeLocality: true,
     },
   };
@@ -62,7 +62,7 @@ function packageFixture() {
 describe("physical repository configuration files", () => {
   it("retains the canonical owner architecture version in the resolved runtime configuration", () => {
     const root = writeConfig(authorRepositoryConfiguration(packageFixture()));
-    expect(loadConfig(root).ownerConfigurationVersion).toBe(2);
+    expect(loadConfig(root).ownerConfigurationVersion).toBe(3);
   });
 
   it("loads canonical owner choices and patches their authored paths through included YAML", () => {
@@ -74,7 +74,7 @@ describe("physical repository configuration files", () => {
     };
     const loaded = readConfigurationFiles((file) => sources[file]);
 
-    expect(loaded.authored).toMatchObject({ architectureVersion: 2, packages: { phaser: { architecture: { extensions: { "type-locality": true } } } } });
+    expect(loaded.authored).toMatchObject({ architectureVersion: 3, packages: { phaser: { architecture: { extensions: { "type-locality": true } } } } });
     expect(loaded.parsed).toStrictEqual(packageFixture());
     const target = structuredClone(loaded.parsed) as ReturnType<typeof packageFixture>;
     target.packages.phaser.policy.typeLocality = false;

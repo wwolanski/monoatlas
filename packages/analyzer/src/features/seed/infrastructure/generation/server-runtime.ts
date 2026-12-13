@@ -1,7 +1,7 @@
 import { serverRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import type { ArchitectureContentKind, ServerArchitectureConfig, FastifyArchitectureConfig, ServerScheduleConfig, ServerWorkersConfig } from "#src/features/architecture/index.js";
 import {
-  generatedServerPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling,
+  collectPortableDependencies, generatedServerPackageContracts, materializeRepositoryConfig, materializeRepositoryTooling, portableServerScopes,
   projectRepositoryTooling,
 } from "#src/features/architecture/index.js";
 import {
@@ -37,9 +37,10 @@ function rootManifest(design: ServerDesign, packageName: string, architecture: S
   };
 }
 
-function serverManifest(_design: ServerDesign, packageName: string, architecture: Partial<ServerArchitectureConfig> = {}) {
+function serverManifest(design: ServerDesign, packageName: string, architecture: ServerArchitectureConfig) {
   const dependencies = architecture.fastify ? { ...runtimeCatalog.dependencies } : {};
-  Object.assign(dependencies, projectFastifyOptions(architecture.fastify?.options).dependencies);
+  Object.assign(dependencies, projectFastifyOptions(architecture.fastify?.options).dependencies,
+    collectPortableDependencies(portableServerScopes(architecture, design.root)));
   if (architecture.fastify?.registration === "autoload") Object.assign(dependencies, runtimeCatalog.optionalDependencies);
   const devDependencies: Record<string, string> = { ...runtimeCatalog.devDependencies, [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER };
   if (!architecture.fastify) delete devDependencies["@fastify/type-provider-json-schema-to-ts"];

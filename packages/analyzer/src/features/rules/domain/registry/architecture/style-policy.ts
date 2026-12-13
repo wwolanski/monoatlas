@@ -16,6 +16,11 @@ const organizationInputs = [
   ...sharedInputs,
   { path: "architecture.decisions.global-style-organization", role: "style-organization", description: "Selects whether the global style entry is one file or may import split global styles." },
 ];
+const portableUiInputs = [
+  { path: "packagePolicy.packages.<package>.portable.extensions.ui", role: "portable-ui-activation", description: "Enables component style analysis only for a package that explicitly declares a UI role." },
+  { path: "packagePolicy.packages.<package>.features.<feature>.portable.extensions.ui", role: "portable-feature-ui-activation", description: "Enables component style analysis for this package feature's own UI scope." },
+  { path: "resolved portable UI root and component owner", role: "checker-facts", description: "Restricts portable stylesheet checks to the owning UI scope and its resolved component directories." },
+];
 
 const definitions = [
   {
@@ -29,7 +34,7 @@ const definitions = [
       activation: { type: "string", minLength: 1 },
       organization: { anyOf: [{ type: "string", minLength: 1 }, { type: "null" }] },
     }),
-    inputs: organizationInputs,
+    inputs: [...organizationInputs, ...portableUiInputs],
   },
   {
     code: "STYLE-002",
@@ -39,7 +44,7 @@ const definitions = [
     fix: "Rename the local stylesheet to the `.module.css` convention and import its module from the owning component area.",
     effect: "style-local-module",
     parametersSchema: decisionParameters("activation"),
-    inputs: sharedInputs,
+    inputs: [...sharedInputs, ...portableUiInputs],
   },
   {
     code: "STYLE-003",
@@ -49,7 +54,7 @@ const definitions = [
     fix: "Anchor selectors to a local component class or ID and keep global selectors, font faces and other document-wide definitions in the global style entry.",
     effect: "style-local-scope",
     parametersSchema: decisionParameters("activation"),
-    inputs: sharedInputs,
+    inputs: [...sharedInputs, ...portableUiInputs],
   },
   {
     code: "STYLE-004",
@@ -59,7 +64,7 @@ const definitions = [
     fix: "Import the owning component through its public API and keep the stylesheet import inside its owning feature, shared UI, or app layout.",
     effect: "style-owner-import",
     parametersSchema: decisionParameters("activation"),
-    inputs: sharedInputs,
+    inputs: [...sharedInputs, ...portableUiInputs],
   },
   {
     code: "STYLE-005",

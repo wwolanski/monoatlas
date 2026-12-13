@@ -25,7 +25,7 @@ const descriptions: Record<string, SystemRule> = {
     reason: "A consumer pinned to an unsupported version or private source path can diverge from the canonical API contract.",
     fix: "Update the consumer's declared contract version and public entry to the selected contract declaration, then import that contract through its declared package subpath.",
     certainty: "static-approximation",
-    inputs: [input("system.consumers.<id>", "consumer-contract", "Declares the consumer application, supported contract version, and exact public subpath."),
+    inputs: [input("system.consumers.<id>", "consumer-contract", "Declares the consuming application or package, supported contract version, and exact public subpath."),
       input("package.json and recognized consumer imports", "checker-facts", "Confirms the consumer dependency, contract package export map, and public import subpath without equating wire-contract version to package release version or executing package code.")],
   },
   "ARTIFACT-001": {

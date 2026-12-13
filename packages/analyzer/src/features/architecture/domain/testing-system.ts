@@ -1,3 +1,4 @@
+import { packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
 import { matchesPathGlob } from "#src/features/architecture/domain/path-glob.js";
 import type { RepositoryModel, RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
 
@@ -417,11 +418,17 @@ export function resolveTestingSystem(model: RepositoryModel, declaration: Testin
   if (issues.length) throw new TestingSystemError(issues);
   const resolvedOwners = declaration.owners.map((entry) => {
     const resolved = ownerFor(model, entry.owner)!;
+    const pkg = resolved.kind === "package" ? model.packages.find(({ id }) => entry.owner === `package:${id}`) : undefined;
+    const parent = pkg?.policy.enabled ? packageFeatureRoot(pkg.policy.layers) : null;
+    const packageUnits = parent ? Object.keys(pkg?.policy.features ?? {}).map((id) => ({
+      id, path: join(resolved.root, `${parent}/${id}`),
+    })) : [];
+    const units = resolved.value?.units ?? packageUnits;
     return { ...structuredClone(entry), root: resolved.root,
       sourceRoots: entry.sourceRoots.map((sourceRoot) => join(resolved.root, sourceRoot)),
       testRoot: join(resolved.root, entry.testRoot), ownerKind: resolved.kind,
-      units: (resolved.value?.units ?? []).map((unit) => typeof unit === "string" ? unit : unit.id),
-      unitPaths: Object.fromEntries((resolved.value?.units ?? []).filter((unit) => typeof unit !== "string")
+      units: units.map((unit) => typeof unit === "string" ? unit : unit.id),
+      unitPaths: Object.fromEntries(units.filter((unit) => typeof unit !== "string")
         .map((unit) => [unit.id, unit.path === resolved.root ? "." : unit.path.slice(resolved.root === "." ? 0 : resolved.root.length + 1)])) };
   });
   const ownerMap = new Map(resolvedOwners.map((entry) => [entry.owner, entry]));

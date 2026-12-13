@@ -148,7 +148,7 @@ describe("ports and adapters capability", () => {
     expect(projected.features.orders.decisions["ports-and-adapters-layout"]).toBeNull();
 
     const exported = authorRepositoryConfiguration(authored);
-    expect(exported.applications.client.architecture.decisions["ports-and-adapters-layout"]).toBeNull();
+    expect((exported.applications.client.architecture as AuthoredClient).decisions["ports-and-adapters-layout"]).toBeNull();
     expect((exported.applications.client.architecture as AuthoredClient).features.orders.decisions["ports-and-adapters-layout"]).toBeNull();
     expect(() => reference({ features: { orders: { extensions: { "ports-and-adapters": true },
       decisions: { "ports-and-adapters-layout": null } } } })).toThrow(/cannot be null while the decision is active/);

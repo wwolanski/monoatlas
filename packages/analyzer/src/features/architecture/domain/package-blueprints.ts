@@ -1,10 +1,13 @@
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
 import { validateDeclarations } from "#src/features/architecture/domain/declaration-validation.js";
+import { collectPortableDependencies } from "#src/features/architecture/domain/library-integrations.js";
 import type { ArchitectureContentKind } from "#src/features/architecture/domain/model.js";
 import { layerPathForValidation, packageFeatureEntries, packageFeatureIssue, packageFeaturePolicy, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { portableArchitectureIssue, portableScopes } from "#src/features/architecture/domain/portable-architecture.js";
 import repositoryCatalog from "#src/features/architecture/domain/repository-config-catalog.json" with { type: "json" };
 import { packageEntrySchema } from "#src/features/architecture/domain/repository-config-schema.js";
 import type { PackageCapability, PackageContract, RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+import runtimeCatalog from "#src/features/architecture/domain/seed-runtime-catalog.json" with { type: "json" };
 
 type Blueprint = PackageContract["kind"];
 type Policy = RepositoryPackage["policy"];
@@ -234,7 +237,7 @@ export function packageLayerDefaults(featureFirst = false): Policy["layers"] {
 function blueprintPolicy(input: Partial<Policy> = {}) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Package policy must be an object.");
   const policy: Policy = {
-    enabled: true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
+    enabled: true, sourceLint: input.enabled ?? true, layout: "flat", layers: packageLayerDefaults(Boolean(input.features)),
     sourceEntrypoints: ["src/index.ts"], allowedDependencies: null, enforcePublicImports: true, typeLocality: false,
     portsAndAdapters: false, portsAndAdaptersLayout: null, ...input,
   };
@@ -246,6 +249,10 @@ function blueprintPolicy(input: Partial<Policy> = {}) {
   if ((policy.portsAndAdapters || policy.features) && input.enabled !== true) throw new TypeError("Enable package policy explicitly for ports-and-adapters.");
   if (policy.sourceEntrypoints.length !== 1 || policy.sourceEntrypoints[0] !== "src/index.ts") {
     throw new TypeError("Package policy sourceEntrypoints must contain only src/index.ts.");
+  }
+  if (policy.portable) {
+    const portableIssue = portableArchitectureIssue(policy.portable, "package", policy.layout);
+    if (portableIssue) throw new TypeError(`policy.portable: ${portableIssue}`);
   }
   const dependencies = policy.allowedDependencies ?? [];
   if (dependencies.some((name) => !packageNamePattern.test(name)) || new Set(dependencies).size !== dependencies.length) {
@@ -428,6 +435,9 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
   const runtimeKind = blueprint === "tooling" ? "tooling" : "runtime";
   const importTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.js";
   const typesTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.d.ts";
+  const scopes = portableScopes({ pkg: { id: name, root: ".", policy: generatedPolicy } });
+  const portableRuntimeDependencies = collectPortableDependencies(scopes);
+  const react = scopes.some(({ portable }) => portable?.extensions.react) ? runtimeCatalog["react-vite"] : null;
   const packageManifest = {
     name,
     version: "0.1.0",
@@ -436,7 +446,10 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
     exports: { ".": { types: typesTarget, import: importTarget, default: importTarget } },
     files: [distribution === "source" ? "src" : "dist"],
     scripts: { build: "tsc -p tsconfig.json", test: distribution === "source" ? "vitest run" : "npm run build && node --test" },
+    ...(react ? { peerDependencies: { react: react.dependencies.react } } : {}),
+    ...(Object.keys(portableRuntimeDependencies).length ? { dependencies: portableRuntimeDependencies } : {}),
     devDependencies: {
+      ...(react ? { "@types/react": react.devDependencies["@types/react"] } : {}),
       ...(blueprint === "node" || blueprint === "tooling" ? { "@types/node": "22.20.5" } : {}),
       [CONSUMER_TYPESCRIPT_PACKAGE]: CONSUMER_TYPESCRIPT_SPECIFIER,
       ...(distribution === "source" ? { vitest: "4.1.12" } : {}),

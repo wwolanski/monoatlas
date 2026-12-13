@@ -1,5 +1,5 @@
 import {
-  authorRepositoryConfiguration, normalizeSystemSeedDesign, projectSystemSeedDesign,
+  authorRepositoryConfiguration, normalizeSystemSeedDesign, portableSeedDirectories, portableServerScopes, projectSystemSeedDesign,
   serverModuleBoundaryPaths,
 } from "#src/features/architecture/index.js";
 import { seedContentFingerprint, seedDataFingerprint } from "#src/features/architecture/primitives.js";
@@ -53,6 +53,12 @@ export function createSystemSeedProject(input: SystemInput, { createSystemRuntim
     byPath.set(entry.path, { ...entry, kind: "file", technical: true, contentFingerprint: seedContentFingerprint(entry.content),
       reason: { code: "system-seed", message: `Generated system project file ${entry.path}.` } });
   }
+  const api = runtime.config.applications.api;
+  const root = runtime.config.workspaces[api.workspaceId].root;
+  for (const path of portableSeedDirectories(portableServerScopes(design.apiArchitecture ?? architecture, root))) {
+    if (!byPath.has(path)) byPath.set(path, { kind: "directory", path, technical: true,
+      reason: { code: "system-seed", message: "Required by the selected server module." } });
+  }
   for (const entry of [...byPath.values()]) {
     const segments = entry.path.split("/");
     for (let index = 1; index < segments.length; index += 1) {
@@ -62,8 +68,6 @@ export function createSystemSeedProject(input: SystemInput, { createSystemRuntim
         reason: { code: "system-seed", message: `Parent directory for ${entry.path}.` } });
     }
   }
-  const api = runtime.config.applications.api;
-  const root = runtime.config.workspaces[api.workspaceId].root;
   for (const id of api.units) {
     for (const path of Object.values(serverModuleBoundaryPaths(architecture, id, `${root}/${architecture.directories.units}/${id}`)).filter((part): part is string => !!part)) {
       if (!byPath.has(path)) byPath.set(path, { kind: "directory", path, technical: true,

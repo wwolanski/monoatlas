@@ -5,7 +5,7 @@ export const publicInfrastructureExport = defineMessage({
   subject: "export-declaration",
   summary: "Module public API must not expose Infrastructure.",
   reason: "Infrastructure is a private implementation detail of the module.",
-  fix: "Export an Application/Domain contract or a higher-level module operation instead. Keep the Infrastructure implementation private.",
+  fix: "Export a domain contract or application operation. Assemble the operation in composition and keep the infrastructure implementation private.",
   configuration: { architecture: {
     status: "declared", effects: ["backend-public-api-privacy", "remote-cache-public-api-privacy"],
     reason: "Feature backend and remote-cache policies keep infrastructure implementations private from the module public API.",

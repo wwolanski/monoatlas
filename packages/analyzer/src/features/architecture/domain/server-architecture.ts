@@ -1,4 +1,5 @@
 import { fastifyConfigSchema, validateFastifyConfig } from "#src/features/architecture/domain/fastify-config.js";
+import { portableArchitectureIssue, portableArchitectureSchema, type PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import type { ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
 import type { RepositoryModelIssue } from "#src/features/architecture/domain/repository-model.js";
 import { scheduleConfigSchema, workersConfigSchema, validateRuntimeConfig } from "#src/features/architecture/domain/server-runtime-config.js";
@@ -7,7 +8,7 @@ import { scheduleConfigSchema, workersConfigSchema, validateRuntimeConfig } from
 export function createServerArchitecture({ units = [], portsAndAdapters = true, modules = {}, entries = {} }: {
   units?: readonly string[];
   portsAndAdapters?: boolean;
-  modules?: Readonly<Record<string, { portsAndAdapters?: boolean; portsAndAdaptersLayout?: "flat" | "directional"; storage?: "memory" | "postgres" }>>;
+  modules?: Readonly<Record<string, { portsAndAdapters?: boolean; portsAndAdaptersLayout?: "flat" | "directional"; storage?: "memory" | "postgres"; portable?: PortableArchitecture | null }>>;
   entries?: { public?: string };
 } = {}): ServerArchitectureConfig {
   return { profile: "module-layered", version: 1,
@@ -23,6 +24,7 @@ export function createServerArchitecture({ units = [], portsAndAdapters = true, 
         portsAndAdapters: enabled,
         ...(layout === undefined ? {} : { portsAndAdaptersLayout: layout }),
         ...(module?.storage === undefined ? {} : { storage: module.storage }),
+        ...(module?.portable ? { portable: structuredClone(module.portable) } : {}),
       }];
     })),
     entries: { public: entries.public ?? "index.ts" } };
@@ -37,6 +39,7 @@ const paths = (keys: string[]) => object(Object.fromEntries(keys.map((key) => [k
 const moduleSchema = object({ portsAndAdapters: { type: "boolean" } });
 moduleSchema.properties.portsAndAdaptersLayout = { enum: ["flat", "directional"] };
 moduleSchema.properties.storage = { enum: ["memory", "postgres"] };
+moduleSchema.properties.portable = { anyOf: [portableArchitectureSchema, { type: "null" }] };
 export const serverArchitectureSchema = object({ profile: { const: "module-layered" }, version: { const: 1 },
   directories: paths(["source", "units", "tests", "shared", "bootstrap", "assembly", "plugins"]),
   layers: paths(["domain", "application", "infrastructure", "composition", "presentation"]),
@@ -88,6 +91,10 @@ export function validateServerArchitecture(architecture: ServerArchitectureConfi
       issue(`modules.${id}.portsAndAdaptersLayout`, "Select flat or directional ports and adapters layout.");
     } else if (module.portsAndAdaptersLayout !== undefined && !module.portsAndAdapters) {
       issue(`modules.${id}.portsAndAdaptersLayout`, "Enable ports-and-adapters before selecting its layout.");
+    }
+    if (module.portable) {
+      const problem = portableArchitectureIssue(module.portable, "node-server", "layered");
+      if (problem) issue(`modules.${id}.portable`, problem);
     }
   }
   if (architecture.logging?.requests && !architecture.fastify) issue("logging.requests", "Enable HTTP before configuring request logging.");

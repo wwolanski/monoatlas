@@ -1,5 +1,5 @@
 import { getRuleCatalogGroup } from "#src/features/rules/domain/registry/catalog-groups.js";
-import { ruleWorkspaces } from "#src/features/rules/domain/registry/executor-routing.js";
+import { ruleTargets, ruleWorkspaces } from "#src/features/rules/domain/registry/executor-routing.js";
 import { lintMessageRegistry } from "#src/features/rules/domain/registry/message-registry.js";
 import type { RuleDefinition, RuleRegistration, RuleRegistry } from "#src/features/rules/domain/registry/model.js";
 import { createRuleInspection, type RuleInspection } from "#src/features/rules/domain/registry/static-inspection.js";
@@ -46,8 +46,32 @@ const registry: RuleRegistry = lintMessageRegistry;
 const entries = new Map<string, RuleRegistration>(Object.entries(registry).flatMap(([category, definitions]) =>
   Object.entries(definitions).map(([name, definition]) => [definition.code, { category, name, definition }] as const)));
 
+// These requirements are easy to conflate even though each has its own repair.
+// Keep the relationship independent of which worker currently executes a rule.
+const requirementGroups = [
+  ["API-001", "BOUNDARY-042"],
+  ["API-002", "API-004", "API-005"],
+  ["API-003", "API-020"],
+  ["API-015", "API-021", "BOUNDARY-073"],
+  ["BOUNDARY-007", "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072"],
+  ["BOUNDARY-024", "BOUNDARY-025"],
+  ["TYPESCRIPT-001", "TYPESCRIPT-004", "TYPESCRIPT-005", "TYPESCRIPT-006", "TYPESCRIPT-007"],
+  ["TYPE-001", "TYPE-003", "TYPE-004"],
+  ["TYPE-002", "TYPE-006", "TYPE-007"],
+  ["IMPORT-001", "IMPORT-002"],
+];
+const related = new Map<string, Set<string>>();
+for (const group of requirementGroups) for (const code of group) {
+  if (!entries.has(code)) throw new RangeError("Unknown related rule " + code);
+  const links = related.get(code) ?? new Set<string>();
+  for (const other of group) if (other !== code) links.add(other);
+  related.set(code, links);
+}
+
 interface RuleGuideEntry extends Pick<RuleDefinition, "code" | "family" | "kind" | "summary" | "reason" | "fix"> {
   category: string;
+  relatedRules: string[];
+  targets: ReturnType<typeof ruleTargets>;
   possibleWorkspaces: ReturnType<typeof ruleWorkspaces>;
   categoryLabel: string;
   groupOrder: number;
@@ -61,8 +85,10 @@ export function getRuleGuide(): RuleGuideEntry[] {
   return Array.from(entries.values(), ({ category, definition }) => {
     const { code, kind, family, summary, reason, fix, defaultSeverity } = definition;
     const group = getRuleCatalogGroup(category, { code, family });
+    const targets = ruleTargets(definition);
+    const relatedRules = [...related.get(code) ?? []];
     return {
-      possibleWorkspaces: ruleWorkspaces(definition),
+      targets, relatedRules, possibleWorkspaces: ruleWorkspaces(definition, targets),
       code, category, categoryLabel: categories[category] ?? category, groupOrder: group?.order ?? 0, family, kind, summary, reason: withoutFacts(reason), severity: defaultSeverity,
       group: group?.label ?? categories[category], groupId: group?.id ?? category, fix: withoutFacts(fix),
     };

@@ -1,6 +1,8 @@
 import { classifyCoreDependency } from "#src/features/architecture/domain/core-boundary-contract.js";
+import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
 import { fastifyRuleApplications, fastifyRuleIds } from "#src/features/architecture/domain/fastify-contract.js";
 import type { PortAdapterGraph } from "#src/features/architecture/domain/model.js";
+import { moduleLayerBoundaryRule } from "#src/features/architecture/domain/module-layer-boundaries.js";
 import type { ContractEdge } from "#src/features/architecture/domain/package-contract-graph.js";
 import {
   directionalPortAdapterDependency, directionalPortAdapterDependencyIds, directionalPortAdapterRules,
@@ -28,7 +30,7 @@ type ServerEntry = {
   filePresence?: boolean;
   parameters?: object;
 };
-type ServerObservation = {
+type ServerObservation = ExportEdge & {
   path: string;
   line?: number;
   column?: number;
@@ -157,6 +159,16 @@ function directionalLocation(location: ServerLocation): { application: boolean; 
 }
 const privateLayers = new Set(["domain", "application", "infrastructure", "presentation"]);
 const applicationWiringRoles = new Set(["app-bootstrap", "app-assembly", "app-plugins"]);
+const moduleBoundaryMessages: Readonly<Record<string, string>> = Object.freeze({
+  "BOUNDARY-001": "Domain depends on application implementation.",
+  "BOUNDARY-002": "Domain depends on infrastructure.",
+  "BOUNDARY-004": "Application depends on infrastructure.",
+  "BOUNDARY-047": "Presentation depends on concrete infrastructure; inject an application operation.",
+  "BOUNDARY-048": "Infrastructure depends on the transport presentation layer.",
+  "BOUNDARY-054": "Domain depends on presentation.",
+  "BOUNDARY-055": "Application depends on presentation.",
+  "BOUNDARY-013": "An inner layer depends on module composition.",
+});
 
 function edgeOwnerMatches(edge: ServerObservation, app: ServerApplication, direction: "from" | "to") {
   const from = direction === "from";
@@ -181,6 +193,7 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   const findings: ServerFinding[] = [];
   const unknown: (ServerFact | PortAdapterGraph["unknown"][number])[] = [];
   const edges = (graph?.edges ?? []).filter((edge) => inside(app.root, edge.path) && edgeOwnerMatches(edge, app, "from"));
+  const origins = exportOrigins(edges.filter(edge => edgeOwnerMatches(edge, app, "to")));
   const adapterGraph = portsAndAdapters ?? {};
   const tests = new Set([...testPaths, ...edges.filter((edge) => edge.testOnly).map((edge) => edge.path)]);
   const fileSet = new Set(files ?? []);
@@ -227,18 +240,17 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       add("BOUNDARY-057", edge, "The public module entry must not expose the HTTP registration function.");
     }
     if (target) {
-      if (source.role === "shared" && target.unit) add("BOUNDARY-052", edge, "Server shared code must not depend on a business module.");
-      if (source.role === "shared" && target.role?.startsWith("app-")) add("BOUNDARY-020", edge, "Shared code must not depend on application wiring.");
-      if (source.unit && target.role?.startsWith("app-")) add("BOUNDARY-053", edge, "Keep application wiring outside the business module; supply the required capability at composition.");
+      const sourceLayer = source.unit && target.role?.startsWith("app-") ? "feature" : source.role;
+      const targetLayer = target.role?.startsWith("app-") ? "app-wiring" :
+        source.role === "shared" && target.unit ? "module" : target.role;
+      const ruleId = moduleLayerBoundaryRule(sourceLayer, targetLayer);
+      if (ruleId === "BOUNDARY-020") add(ruleId, edge, "Shared code must not depend on application wiring.");
+      if (ruleId === "BOUNDARY-052") add(ruleId, edge, "Server shared code must not depend on a business module.");
+      if (ruleId === "BOUNDARY-053") add(ruleId, edge, "Keep application wiring outside the business module; supply the required capability at composition.");
       if (own) {
-        if (source.role === "domain" && target.role === "application") add("BOUNDARY-001", edge, "Domain depends on application implementation.");
-        if (source.role === "domain" && target.role === "infrastructure") add("BOUNDARY-002", edge, "Domain depends on infrastructure.");
-        if (source.role === "application" && target.role === "infrastructure") add("BOUNDARY-004", edge, "Application depends on infrastructure.");
-        if (source.role === "presentation" && target.role === "infrastructure") add("BOUNDARY-047", edge, "Presentation depends on concrete infrastructure; inject an application operation.");
-        if (source.role === "infrastructure" && target.role === "presentation") add("BOUNDARY-048", edge, "Infrastructure depends on the transport presentation layer.");
-        if (source.role === "domain" && target.role === "presentation") add("BOUNDARY-054", edge, "Domain depends on presentation.");
-        if (source.role === "application" && target.role === "presentation") add("BOUNDARY-055", edge, "Application depends on presentation.");
-        if (privateLayers.has(source.role ?? "") && target.role === "composition") add("BOUNDARY-013", edge, "An inner layer depends on module composition.");
+        if (privateLayers.has(source.role ?? "") && moduleBoundaryMessages[ruleId ?? ""]) {
+          add(ruleId!, edge, moduleBoundaryMessages[ruleId!]);
+        }
         if (source.portsAndAdapters) {
           const directional = source.portsAndAdaptersLayout === "directional";
           const targetsPort = directional ? target.isPortIn || target.isPortOut : target.isPort;
@@ -259,7 +271,26 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
       }
     }
     dependency(edge, source, edge.specifier ?? edge.packageName ?? "");
-    if (source.entryRole === "public" && edge.form === "re-export" && target?.role === "infrastructure") add("API-001", edge, "The public facade exposes infrastructure; export an operation assembled by composition.");
+    if (source.entryRole === "public" && target) {
+      for (const binding of forwardedBindings(edge)) {
+        const site = { path: edge.path, line: binding.line ?? edge.line, column: binding.column ?? edge.column };
+        for (const origin of origins(edge, binding.imported, reason => unknown.push({ ...site, ruleId: "API-001", reason }))) {
+          if (inside(app.root, origin.path) && resolveServerLocation(app, origin.path).role === "infrastructure") {
+            add("API-001", site, infrastructureExposure(edge.path, binding.exported, origin.path));
+          }
+        }
+      }
+    }
+    if (target?.entryRole === "public" && !own && source.unit) {
+      for (const name of edge.importedNames ?? ["*"]) {
+        for (const origin of origins(edge, name, reason => unknown.push({ ...edge, ruleId: "BOUNDARY-008", reason }))) {
+          const provider = resolveServerLocation(app, origin.path);
+          if (provider.role === "infrastructure" && !sameUnit(source, provider)) {
+            add("BOUNDARY-008", edge, `"${name}" exposes private infrastructure from "${origin.path}". Request an application operation from its owner.`);
+          }
+        }
+      }
+    }
   }
   for (const [unitId, file] of Object.entries(app.architecture.fastify?.modules ?? {})) {
     const unit = app.units.find((candidate) => candidate.id === unitId);
@@ -279,7 +310,13 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
     if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
         inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
         resolveServerLocation(app, effect.dependencyPath).role === "infrastructure") {
-      add("API-001", effect, "The public facade exposes infrastructure through a recognized re-export chain.");
+      // Both observers identify a re-export by its declaration and specifier.
+      // Keep effect-only evidence when a graph declaration was unavailable.
+      const observed = edges.some(edge => edge.path === effect.path && edge.form === "re-export" &&
+        edge.line === effect.line && (effect.dependencySpecifier === undefined || edge.specifier === effect.dependencySpecifier) &&
+        (edge.forwarded || (edge.sourceTarget ?? edge.target) === effect.dependencyPath));
+      if (!observed) add("API-001", effect, infrastructureExposure(effect.path, "*", effect.dependencyPath));
+
     }
     if (source.entryRole === "public" && effect.dependencyForm === "re-export" && typeof effect.dependencyPath === "string" &&
         inside(app.root, effect.dependencyPath) && edgeOwnerMatches(effect, app, "to") &&
@@ -333,5 +370,5 @@ export function evaluateServerArchitecture({ application: app, graph, effects = 
   findings.push(...runtimeCycles(cycleNodes, cycleEdges).map((item) => ({ ...item,
     details: item.details.replace("workspace dependency cycle", "module dependency cycle") })));
   unknown.push(...(adapterGraph.unknown ?? []).filter((item) => inside(app.root, item.file ?? "")));
-  return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}`, item])).values()], unknown };
+  return { findings: [...new Map(findings.map((item) => [`${item.ruleId}:${item.path}:${item.line ?? 0}:${item.column ?? 0}:${item.ruleId === "API-001" ? item.details : ""}`, item])).values()], unknown };
 }

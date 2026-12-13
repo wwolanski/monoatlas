@@ -27,7 +27,7 @@ import { infrastructureToUi } from "#src/features/rules/domain/registry/architec
 import { innerLayerToComposition } from "#src/features/rules/domain/registry/architecture/inner-layer-to-composition.js";
 import { internalReExport } from "#src/features/rules/domain/registry/architecture/internal-re-export.js";
 import { browserPackageBoundary, productionToolingPackageBoundary, publicContractTypeBoundary } from "#src/features/rules/domain/registry/architecture/package-contract-boundaries.js";
-import { packageFeatureMessages } from "#src/features/rules/domain/registry/architecture/package-feature-boundaries.js";
+import { directPackageFacade, packageFeatureMessages } from "#src/features/rules/domain/registry/architecture/package-feature-boundaries.js";
 import { passThrough } from "#src/features/rules/domain/registry/architecture/pass-through.js";
 import {
   portApplicationDependencies,
@@ -67,7 +67,7 @@ import { uiModelPlacement } from "#src/features/rules/domain/registry/architectu
 import { uiModelRuntimeBoundary, uiFormatterMapperBoundary } from "#src/features/rules/domain/registry/architecture/ui-model-purity.js";
 import { uiToInfrastructure } from "#src/features/rules/domain/registry/architecture/ui-to-infrastructure.js";
 import { applicationWorkspaceBoundary, packageApplicationBoundary } from "#src/features/rules/domain/registry/architecture/workspace-graph-boundaries.js";
-import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
+import { workflowIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
 import type { RuleDefinition, RuleInput } from "#src/features/rules/domain/registry/model.js";
 import { architectureOperations, packageExportCatalog } from "#src/features/rules/domain/registry/operation-contracts.js";
@@ -124,6 +124,16 @@ const packageInputs = [
     description: "Enables package-specific checks for an individual workspace package.",
   },
 ];
+const moduleEntryInputs = [
+  { path: "rules.BOUNDARY-007.options.entrypoints", role: "public-api", description: "Client entry filenames are relative to each feature directory." },
+  { path: "applications.<id>.architecture.entries.public", role: "public-api", description: "Server module entry for the business API. HTTP registration and bootstrap have separate roles." },
+  { path: "packages.<id>.architecture.extensions.package-policy", role: "package-toggle", description: "Enables public entry checks for this package." },
+  { path: "packages.<id>.architecture.decisions.layout", role: "layout", description: "Feature-layered packages have per-feature entries. Layered packages and resolved auto layouts use declared module entries." },
+  { path: "packages.<id>.architecture.features.<name>.decisions.public-entries", role: "public-api", description: "Feature-relative public files checked alongside the feature index.ts." },
+  { path: "packages.<id>.architecture.decisions.source-entrypoints", role: "public-api", description: "Source paths of distribution facades relative to their package root." },
+  { path: "packages.<id>.architecture.decisions.contract.entries", role: "public-api", description: "Additional public source paths declared in the package contract." },
+];
+const distributionEntry = { path: "package.json#exports", role: "public-api", description: "Static package exports can identify a distribution facade when the source path or its build mapping is known." };
 const workspaceGraphInputs = [
   { path: "workspaceGraph.nodes[].owner", role: "workspace-owner", description: "Resolved application/package ownership and managed status define checked workspace boundaries." },
   { path: "workspaceGraph.nodes[].packagePolicy.allowedDependencies", role: "package-policy", description: "Explicit package allowlists constrain package-to-package workspace edges; null leaves the package unrestricted." },
@@ -162,7 +172,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   applicationToUi: configured(applicationToUi),
   uiToInfrastructure: configured(uiToInfrastructure),
   crossModuleDeepImport: configured(crossModuleDeepImport),
-  publicInfrastructureExport: configured(publicInfrastructureExport),
+  publicInfrastructureExport: configuredWithInputs(publicInfrastructureExport, moduleEntryInputs),
   privateInfrastructure: configured(privateInfrastructure),
   infrastructureToUi: configured(infrastructureToUi),
   productionToTests: configuredWithInputs({ ...productionToTests, executors: [...productionToTests.executors, {
@@ -175,17 +185,14 @@ export const architectureMessages: Record<string, RuleDefinition> = {
   ]),
   domainToUiFramework: configured(domainToUiFramework),
   domainToInfrastructureFramework: configured(domainToInfrastructureFramework),
-  passThrough: configured(passThrough),
-  publicApiWildcardExport: configured(publicApiWildcardExport),
-  publicApiExportAlias: configured(publicApiExportAlias),
-  internalReExport: withConfigurationInputs(internalReExport, [
-    ...architectureInputs,
-    {
-      path: "packages.<id>.architecture.decisions.source-entrypoints",
-      role: "public-api",
-      description: "Additional source entrypoints when package exports cannot be mapped from build output through rootDir and outDir.",
-    },
+  passThrough: configuredWithInputs(passThrough, moduleEntryInputs),
+  publicApiWildcardExport: configuredWithInputs(publicApiWildcardExport, [...moduleEntryInputs, distributionEntry,
+    { path: "packages.<id>.architecture.decisions.facade.explicitExports", role: "requirement-activation", description: "Require an explicit export list on distribution facades. Feature module entries keep their independent requirement." },
   ]),
+  publicApiExportAlias: configuredWithInputs(publicApiExportAlias, [...moduleEntryInputs, distributionEntry,
+    { path: "packages.<id>.architecture.decisions.facade.stableNames", role: "requirement-activation", description: "Require original export names on distribution facades. Set false for an SDK that publishes different external names." },
+  ]),
+  internalReExport: configuredWithInputs(internalReExport, [...moduleEntryInputs, distributionEntry]),
   privatePackageImport: withProjectionLimitation(privatePackageImport,
     "This fixed package export boundary is enforced from declared exports and resolved workspace import visibility; it does not project feature-layer policy effects.", [
     ...packageInputs,
@@ -212,6 +219,7 @@ export const architectureMessages: Record<string, RuleDefinition> = {
     ...workspaceGraphInputs,
   ]),
   ...packageFeatureMessages,
+  directPackageFacade,
   applicationWorkspaceBoundary: withProjectionLimitation(applicationWorkspaceBoundary,
     "This fixed application ownership boundary is evaluated from resolved workspace import edges; it has no feature-layer architecture effect.", workspaceGraphInputs),
   packageApplicationBoundary: withProjectionLimitation(packageApplicationBoundary,
@@ -267,12 +275,20 @@ const packageLayerSuccessors = new Set([
   "BOUNDARY-001", "BOUNDARY-002", "BOUNDARY-003", "BOUNDARY-004",
   "BOUNDARY-005", "BOUNDARY-006", "BOUNDARY-009", "BOUNDARY-013",
 ]);
+const packageSharedSuccessors = new Set(["BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]);
 for (const [name, definition] of Object.entries(architectureMessages)) {
   const executors = definition.executors.map((executor) => executor.rule === "boundaries/dependencies"
     ? { ...executor, messageIds: [definition.code] }
     : executor);
   if (!packageLayerSuccessors.has(definition.code)) {
-    architectureMessages[name] = { ...definition, executors };
+    architectureMessages[name] = packageSharedSuccessors.has(definition.code)
+      ? withConfigurationInputs({ ...definition, executors: [...executors, {
+        provider: "monoatlas", integration: "native", rule: "workspace-graph",
+        file: "src/features/analysis/infrastructure/checks/workspace-graph.js",
+      }] }, [...definition.configuration.inputs,
+        { path: "packages.<id>.architecture.decisions.shared-layers", role: "package-role-declarations", description: "Explicit package shared, shared UI, transport and composition roots activate the corresponding cross-role requirements." },
+        { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Resolved local production imports between the selected roles." }])
+      : { ...definition, executors };
     continue;
   }
   architectureMessages[name] = {
@@ -328,7 +344,8 @@ const rulesWithoutSpatialProjection = new Set([
 ]);
 for (const [name, definition] of Object.entries(architectureMessages)) {
   if (!rulesWithoutSpatialProjection.has(definition.code)) continue;
-  const inputs = definition.code === "BOUNDARY-024" ? [
+  const inputs = ["BOUNDARY-024", "BOUNDARY-025"].includes(definition.code) ? [
+    ...workflowIntegrationInputs,
     { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow integration whose import contract may be enabled for this feature." },
     { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the server-cache integration whose import contract may be enabled for this feature." },
     { path: "package.json#dependencies", role: "integration-package", description: "Declares the integration package resolved by the import checker." },
@@ -349,4 +366,15 @@ for (const [name, definition] of Object.entries(architectureMessages)) {
       file: "src/features/analysis/infrastructure/checks/styles.js",
     }],
   };
+}
+
+for (const [name, definition] of Object.entries(architectureMessages)) {
+  if (!["API-001", "BOUNDARY-008"].includes(definition.code)) continue;
+  architectureMessages[name] = withConfigurationInputs({ ...definition, executors: [...definition.executors,
+    { provider: "monoatlas", integration: "native", rule: "workspace-graph", file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }] },
+  [...definition.configuration.inputs,
+    { path: "packages.<id>.architecture.decisions.layers", role: "layout", description: "Explicit package layers distinguish private infrastructure from operations assembled in composition." },
+    { path: "packages.<id>.architecture.decisions.public-products", role: "public-api", description: "Only exact defining paths and symbols of declared library products are public." },
+    { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Follow resolved local static re-exports per host. Computed expressions, cycles and ambiguous wildcard chains cannot prove a private origin." },
+  ]);
 }

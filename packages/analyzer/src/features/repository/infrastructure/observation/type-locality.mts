@@ -32,6 +32,7 @@ interface Options extends PublicOptions {
   publicApiFiles?: readonly string[];
   onObservedPath?: (file: string) => void;
   eligibleFiles?: Iterable<string>;
+  consumerProjects?: readonly { path: string; files: readonly string[] }[];
   portReferences?: Parameters<typeof portContractSymbols>[0]["references"];
   portRoot?: string;
 }
@@ -354,6 +355,28 @@ function typeLocalityDiagnostics(contracts: Iterable<Contract>, {
     );
 }
 
+function collectConsumers(sourceFiles: readonly ts.SourceFile[], checker: ts.TypeChecker,
+  lookup: (symbol: ts.Symbol) => Contract | undefined): void {
+  for (const sourceFile of sourceFiles) {
+    const consumer = path.resolve(sourceFile.fileName);
+    function visit(node: ts.Node) {
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
+      if (ts.isIdentifier(node) && !isDeclarationName(node)) {
+        const symbol = canonicalSymbol(
+          checker,
+          checker.getSymbolAtLocation(node),
+        );
+        const contract = symbol ? lookup(symbol) : undefined;
+        if (contract && !contract.consumers.has(consumer) && !isWithinNode(node, contract.declaration)) {
+          contract.consumers.add(consumer);
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(sourceFile);
+  }
+}
+
 function analyzeTypeLocalityProject({
   root = process.cwd(),
   tsconfigPath = "tsconfig.json",
@@ -444,24 +467,7 @@ function analyzeTypeLocalityProject({
 
   if (!contracts.size) return [];
 
-  for (const sourceFile of sourceFiles) {
-    const consumer = path.resolve(sourceFile.fileName);
-    function visit(node: ts.Node) {
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
-      if (ts.isIdentifier(node) && !isDeclarationName(node)) {
-        const symbol = canonicalSymbol(
-          checker,
-          checker.getSymbolAtLocation(node),
-        );
-        const contract = symbol ? contracts.get(symbol) : undefined;
-        if (contract && !contract.consumers.has(consumer) && !isWithinNode(node, contract.declaration)) {
-          contract.consumers.add(consumer);
-        }
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(sourceFile);
-  }
+  collectConsumers(sourceFiles, checker, (symbol) => contracts.get(symbol));
 
   const ports = portContractSymbols({ root: portRoot, references: portReferences, contracts, checker, eligibleFiles: sourceFileSet });
   for (const [symbol, contract] of contracts) contract.portContract = ports.has(symbol);
@@ -494,6 +500,20 @@ export function analyzeTypeLocality(options: Options = {}): { severity: "error" 
         signatureMembers: new Set([...previous.signatureMembers, ...contract.signatureMembers]),
       });
     }
+  }
+  // External programs can supply consumers of already observed declarations.
+  // Never infer owner project membership from another program's import graph.
+  if (combined.size) for (const project of options.consumerProjects ?? []) {
+    const root = path.resolve(options.root ?? process.cwd());
+    const program = loadProgram(root, project.path);
+    const files = project.files.flatMap((file) => {
+      const source = program.getSourceFile(path.resolve(root, file));
+      return source && isProductionSourceFile(root, source, ["."], options.ignoredPrefixes ?? []) ? [source] : [];
+    });
+    collectConsumers(files, program.getTypeChecker(), (symbol) => {
+      const declaration = symbol.declarations?.find((item) => ts.isInterfaceDeclaration(item) || ts.isTypeAliasDeclaration(item));
+      return declaration ? combined.get(typeDeclarationKey(declaration)) : undefined;
+    });
   }
   return typeLocalityDiagnostics(combined.values(), {
     absoluteRoot: path.resolve(options.root ?? process.cwd()),

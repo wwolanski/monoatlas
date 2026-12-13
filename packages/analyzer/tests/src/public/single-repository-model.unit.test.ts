@@ -34,7 +34,7 @@ const addTestingOwner = (config: { testingSystem?: MutableFixture<TestingSystemD
 describe("one explicit repository configuration", () => {
   it("uses the owner model for a single generated application without a format selector", () => {
     const config = seedConfig();
-    expect(config.architectureVersion).toBe(2);
+    expect(config.architectureVersion).toBe(3);
     expect(config).not.toHaveProperty("configVersion");
     expect(validateRepositoryModelConfig(config)).toEqual([]);
     const resolved = resolveRepositoryConfig(config, "/repository");

@@ -45,7 +45,9 @@ export const serverBoundaryMessages = Object.fromEntries<RuleDefinition>(definit
   code, summary, reason, fix,
   subject: code === "BOUNDARY-058" ? "source-code" : ["BOUNDARY-049", "BOUNDARY-050"].includes(code) ? "external-effect" : "dependency-edge",
   certainty: code === "BOUNDARY-058" ? "deterministic" : "static-approximation",
-  parametersSchema: closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
+  parametersSchema: ["BOUNDARY-049", "BOUNDARY-050"].includes(code)
+    ? closedParametersSchema({ activation: { type: "string", minLength: 1 } }, [])
+    : closedParametersSchema({ activation: { type: "string", minLength: 1 } }),
   details: ["Applies only to explicitly declared module-layered Node server roles. Static imports include type-only dependencies and recognized re-exports; effects use a bounded API catalog and lexical alias recognition. Dynamic wrappers and runtime behavior remain outside this evidence."],
   configuration: {
     architecture: { status: "unmapped", effects: [], reason: "The module-layered server activation and effects use the shared server role catalog; the feature-layered client spatial projection does not represent server roles." },
@@ -65,5 +67,10 @@ export const serverBoundaryMessages = Object.fromEntries<RuleDefinition>(definit
       ]),
     ],
   },
-  executors: [{ provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/features/analysis/composition/workspace-server-analysis.js" }],
+  executors: [
+    { provider: "monoatlas", integration: "native", rule: "server-architecture", file: "src/features/analysis/composition/workspace-server-analysis.js" },
+    ...(["BOUNDARY-049", "BOUNDARY-050"].includes(code) ? [{ provider: "monoatlas", integration: "custom-eslint-rule",
+      rule: `local/${code === "BOUNDARY-049" ? "domain-process-environment" : "application-process-environment"}`,
+      messageIds: ["violation"], file: "src/features/analysis/infrastructure/eslint/rules/architecture/core-boundaries.js" }] : []),
+  ],
 })]));

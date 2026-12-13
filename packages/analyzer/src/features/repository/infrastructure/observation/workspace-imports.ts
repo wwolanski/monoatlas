@@ -6,13 +6,15 @@ import { Minimatch } from "minimatch";
 import ts from "typescript";
 
 import type { RepositoryOwner } from "#src/features/architecture/index.js";
-import { packageFeatureEntries, resolveRepositoryOwner } from "#src/features/architecture/index.js";
+import { featurePublicEntryPaths, packageFeatureEntries, resolveRepositoryOwner } from "#src/features/architecture/index.js";
+import { exportBindings } from "#src/features/repository/infrastructure/observation/export-bindings.js";
 import type { ImportFact } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
 import { createImportFactsCache } from "#src/features/repository/infrastructure/observation/import-facts-cache.js";
 import { collectPackageContractFacts } from "#src/features/repository/infrastructure/observation/package-contract-facts.js";
 import { hasNamedFeatureExport } from "#src/features/repository/infrastructure/observation/package-feature-entry.js";
 import type { ResolverOptions, Resolution } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
 import { createWorkspaceResolver } from "#src/features/repository/infrastructure/observation/workspace-resolver.js";
+import { getRuleControl } from "#src/features/rules/controls.js";
 
 interface Options extends ResolverOptions {
   projects: NonNullable<ResolverOptions["projects"]>;
@@ -142,11 +144,13 @@ function importsInFile(source: string, filename: string, scriptKind: ts.ScriptKi
     ts.forEachChild(node, collectBindings);
   };
   collectBindings(sourceFile);
+  const forwards = exportBindings(sourceFile);
   const add = (node: ts.Node, expression: ts.Node | undefined, form: ImportFact["form"], kind: ImportFact["kind"] = "value", reason?: string, inlineTypes = false) => {
     const location = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
     const specifier = expression ? literalText(expression) : null;
     const unknown = reason ?? (specifier === null ? "Computed module specifier is outside static recognition." : null);
-    imports.push({ specifier, form, kind: typeDeclaration.test(filename) ? "type" : kind,
+    const forwarded = forwards(node);
+    imports.push({ specifier, form, ...(forwarded ? { forwarded } : {}), kind: typeDeclaration.test(filename) ? "type" : kind,
       importedNames: importedNames(node),
       line: location.line + 1, column: location.character + 1,
       ...(inlineTypes ? { inlineTypes: true } : {}),
@@ -215,7 +219,7 @@ function expandViteGlobFacts(imports: ImportFact[], importer: string, moduleFile
 }
 
 const importFactsRecognizerDigest = createHash("sha256").update([
-  importsInFile.toString(), importedNames.toString(), viteGlobFact.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
+  importsInFile.toString(), exportBindings.toString(), importedNames.toString(), viteGlobFact.toString(), typeDeclaration.toString(), literalText.toString(), typeOnlyBindings.toString(),
 ].join("\0")).digest("hex");
 
 type ContractFacts = ReturnType<typeof collectPackageContractFacts>;
@@ -224,7 +228,7 @@ interface WorkspaceGraph {
   adapterVersion: 1;
   nodes: Options["inventory"]["nodes"];
   edges: Edge[];
-  featureFiles: { path: string; workspaceId: string; hasNamedExport?: boolean }[];
+  featureFiles: { path: string; workspaceId: string; moduleEntry?: boolean; hasNamedExport?: boolean; infrastructureOwner?: string }[];
   manifests: {
     fromWorkspaceId: string; toWorkspaceId: string | null;
     name: string; range: string; kind: string; manifest: string | null;
@@ -245,16 +249,28 @@ interface WorkspaceGraph {
 export function observeWorkspaceImports({ root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver }: Options): WorkspaceGraph {
   const resolver = suppliedResolver ?? createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
   const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
+  const clientWorkspaces = new Set((config?.model?.applications ?? [])
+    .filter(app => app.profile?.id === "react-client" && app.support === "architecture").map(app => app.workspaceId));
   const serverWorkspaces = new Set((config?.model?.applications ?? [])
     .filter((application) => application.profile?.id === "node-server").map((application) => application.workspaceId));
   const cache = createImportFactsCache({ root, ...(cacheDirectory ? { cacheDirectory } : {}),
     recognizerDigest: importFactsRecognizerDigest, typescriptVersion: ts.version });
   const featureWorkspaceIds = new Set<string>();
+  const moduleEntries = new Set<string>();
   const declaredEntries = new Set<string>();
-  const featureFiles: { path: string; workspaceId: string; hasNamedExport?: boolean }[] = [];
+  for (const app of config?.model?.applications ?? []) {
+    if (app.support !== "architecture") continue;
+    const entries = app.architecture?.profile === "module-layered" ? [app.architecture.entries.public] :
+      getRuleControl({ ...(config?.model.tooling.rules as Record<string, unknown>), ...app.rules }, "BOUNDARY-007").options.entrypoints as string[] | undefined;
+    for (const unit of app.units) for (const entry of featurePublicEntryPaths(unit.path, entries)) {
+      moduleEntries.add(entry);
+      if (app.namedExports) declaredEntries.add(entry);
+    }
+  }
+  const featureFiles: { path: string; workspaceId: string; moduleEntry?: boolean; hasNamedExport?: boolean; infrastructureOwner?: string }[] = [];
   for (const node of inventory.nodes) {
     const policy = node.packagePolicy;
-    if (!policy?.enabled || policy.layout !== "feature-layered") continue;
+    if (!policy?.enabled || !["layered", "feature-layered"].includes(policy.layout)) continue;
     featureWorkspaceIds.add(node.id);
     for (const feature of Object.keys(policy.features ?? {})) {
       for (const entry of packageFeatureEntries(policy, feature)) {
@@ -270,8 +286,11 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
     let parsed;
     try {
       const source = fs.readFileSync(path.resolve(root, file.path), "utf8");
-      if (featureWorkspaceIds.has(file.workspaceId) && !file.testOnly && !file.toolingConfig) {
-        featureFiles.push({ path: file.path, workspaceId: file.workspaceId,
+      const infrastructureOwner = clientWorkspaces.has(file.workspaceId) && file.role === "infrastructure" &&
+        file.owner?.kind === "business-unit" ? file.owner.unitId : undefined;
+      if ((featureWorkspaceIds.has(file.workspaceId) || moduleEntries.has(file.path) || infrastructureOwner) && !file.testOnly && !file.toolingConfig) {
+        featureFiles.push({ path: file.path, workspaceId: file.workspaceId, ...(infrastructureOwner ? { infrastructureOwner } : {}),
+          ...(moduleEntries.has(file.path) ? { moduleEntry: true } : {}),
           ...(declaredEntries.has(file.path) ? { hasNamedExport: hasNamedFeatureExport(file.path, source) } : {}) });
       }
       const scriptKind = (ts as typeof ts & {getScriptKindFromFileName(path: string): ts.ScriptKind}).getScriptKindFromFileName(file.path);
@@ -304,7 +323,7 @@ export function observeWorkspaceImports({ root, config, inventory, projects, pro
       const review = dynamicLoad && !projectFailure ? dynamicLoadReviews.get(JSON.stringify([file.path, fact.line, fact.column])) : undefined;
       const reviewMatchesCall = Boolean(review && review.code === code);
       edges.push({ ...edgeFact, ...resolution, ...(dynamicLoad ? { code } : {}), ...(!reviewMatchesCall ? {} : { dynamicLoadReview: { reason: review!.reason } }),
-        ...(serverWorkspaces.has(file.workspaceId) && importedNames !== undefined ? { importedNames } : {}),
+        ...((serverWorkspaces.has(file.workspaceId) || featureWorkspaceIds.has(file.workspaceId) || resolution.sourceTarget || resolution.toWorkspaceId) && importedNames !== undefined ? { importedNames } : {}),
         runtime, ...(typeResolution ? { typeResolution } : {}), ...(runtime === "unknown" ? { runtimeReason: "Inline type modifiers need an unambiguous compiler emit mode; verbatimModuleSyntax can retain an empty runtime import/re-export." } : {}),
         path: file.path, host, fromWorkspaceId: file.workspaceId, fromOwner: file.owner,
         testOnly: file.testOnly, toolingConfig: file.toolingConfig === true });

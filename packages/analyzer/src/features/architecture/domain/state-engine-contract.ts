@@ -21,6 +21,13 @@ export function stateApiDefinitions(origin: StateDependency, apis: StateApis): S
   return named.length ? named : matches.filter((api) => !api.names);
 }
 
+/** Headless workflow modules cannot consume the UI binding package, even
+ * when a named import also has a more specific lifecycle classification. */
+export function workflowBindingConflict(policy: ArchitectureStatePolicy, dependency: StateDependency, apis: StateApis): boolean {
+  return policy.responsibility === "workflow" && apis.some((api) => api.kind === "binding" && !api.names &&
+    (dependency.package === api.package || dependency.package?.startsWith(api.package + "/")));
+}
+
 export function stateEngineApiConflicts(policy: ArchitectureStatePolicy, api: StateApis[number]): boolean {
   return policy.responsibility === "binding"
     ? ["remote", "lifecycle", "definition"].includes(api.kind) || api.engine !== "react" && policy.engine !== "custom" && api.engine !== policy.engine

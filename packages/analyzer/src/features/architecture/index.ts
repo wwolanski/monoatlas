@@ -28,6 +28,7 @@ export {
   evaluateFastifyArchitecture, fastifyRuleIds, isEmptyResponseSchema, joinFastifyUrl, pathParameterKind,
 } from "#src/features/architecture/domain/fastify-contract.js";
 export { evaluateFeatureImportPolicy } from "#src/features/architecture/domain/feature-import-policy.js";
+export { evaluatePortableDomainBoundary, type PortableDomainBoundary } from "#src/features/architecture/domain/portable-domain-boundary.js";
 export { DEFAULT_PUBLIC_ENTRYPOINTS, featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
 export {
   generatedBrowserPackageContracts, generatedServerPackageContracts,
@@ -47,7 +48,7 @@ export { getArchitectureImportProjection } from "#src/features/architecture/doma
 export { resolveInjectedOperationExamplePaths } from "#src/features/architecture/domain/injected-operation-example.js";
 export { configureInventoryReservationExample } from "#src/features/architecture/domain/inventory-reservation-system.js";
 export {
-  collectLibraryIntegrationDependencies, libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations,
+  collectLibraryIntegrationDependencies, collectPortableDependencies, evaluateLibraryImport, type IntegrationSelection, libraryIntegrationCatalog, resolveLibraryIntegrationNode, resolveLibraryIntegrations, resolvePortableIntegrations,
 } from "#src/features/architecture/domain/library-integrations.js";
 export type {
   AddFeatureApplicationScope, ApplicationChangeScope, ApplicationDeclaration, Applications,
@@ -103,7 +104,7 @@ export type {
   AuthoredRepositoryConfig, AuthoredServerArchitecture,
 } from "#src/features/architecture/domain/owner-architecture-config.js";
 export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
-export { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
+export { packageBoundaryRuleIds, packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
 export { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
 export {
   isPackageFeatureName, layerPathForValidation, matchPackageLayer, packageFeatureAt, packageFeatureEntries, packageFeatureIssue, packageFeaturePolicy, packageFeatureRoot, packageLayersOverlap, packagePortsEnabled,
@@ -170,7 +171,7 @@ export {
 } from "#src/features/architecture/domain/server-seed.js";
 export { evaluateServerStorage, serverStorageRuleIds } from "#src/features/architecture/domain/server-storage-contract.js";
 export {
-  globalStateDependencyConflicts, stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts,
+  globalStateDependencyConflicts, stateApiDefinitions, stateEngineApiConflicts, stateRuntimeConflicts, workflowBindingConflict,
 } from "#src/features/architecture/domain/state-engine-contract.js";
 export {
   evaluateStateDependency, evaluateStateSelector, evaluateStateSelectorUse, evaluateStateSubscription,
@@ -267,3 +268,10 @@ export type {
 export type {
   SystemSeedDesign,
 } from "#src/features/architecture/domain/system-seed.js";
+export {
+  createPortableArchitecture, portableArchitectureIssue, portableArchitectureSchema, portableScopeNodes, portableScopes, portableSeedDirectories, portableServerScopes,
+} from "#src/features/architecture/domain/portable-architecture.js";
+export type { PortableArchitecture, PortableScope } from "#src/features/architecture/domain/portable-architecture.js";
+export { getPortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
+export type { PortableArchitectureOptions, PortableArchitectureOption } from "#src/features/architecture/domain/portable-options.js";
+export { browserValueClosure } from "#src/features/architecture/domain/package-contract-graph.js";

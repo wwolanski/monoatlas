@@ -1,4 +1,7 @@
-import { packageFeatureEntries, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import { forwardedBindings, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import { packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import { packageApiPaths, packagePrivacyRuleIds } from "#src/features/architecture/domain/package-public-api.js";
+import { packageSharedPaths, packageSharedRuleIds } from "#src/features/architecture/domain/package-shared-boundaries.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
 
 const required = "STRUCTURE-011";
@@ -11,21 +14,14 @@ const named = "API-020";
 const forwarding = "API-021";
 export const packageFeatureRuleIds: readonly string[] = Object.freeze([required, placement, declared, deep, ownEntry, facade, named, forwarding]);
 
+export const packageBoundaryRuleIds: readonly string[] = Object.freeze([...packageFeatureRuleIds, ...packagePrivacyRuleIds, ...packageSharedRuleIds]);
+
 interface PackageNode {
   root: string;
+  observedRoles?: Readonly<Record<string, string>>;
   packagePolicy?: RepositoryPackage["policy"] | null;
   packageContract?: { entries?: Readonly<Record<string, { source?: string }>> } | null;
 }
-interface ImportEdge {
-  path: string;
-  line?: number;
-  column?: number;
-  sourceTarget?: string | null;
-  target?: string | null;
-  status: string;
-  form?: string;
-}
-
 function boundaries(node: PackageNode) {
   const policy = node.packagePolicy;
   if (!policy?.enabled || policy.layout !== "feature-layered") return null;
@@ -34,19 +30,25 @@ function boundaries(node: PackageNode) {
   const join = (file: string) => node.root === "." ? file : `${node.root}/${file}`;
   const prefix = join(parent) + "/";
   const names = new Set(Object.keys(policy.features ?? {}));
-  const entries = new Set([...names].flatMap(name => packageFeatureEntries(policy, name).map(join)));
+  const { entries, facades } = packageApiPaths(node);
   const layers = [...names].flatMap(name => Object.values(policy.layers)
     .map(layer => join(layer.replace("{feature}", () => name)) + "/"));
-  const facades = new Set((policy.sourceEntrypoints ?? []).map(join));
-  for (const entry of Object.values(node.packageContract?.entries ?? {})) {
-    if (entry.source) facades.add(join(entry.source));
-  }
   const feature = (file: string) => file.startsWith(prefix) ? file.slice(prefix.length).split("/", 1)[0] : undefined;
   return { prefix, names, entries, facades, feature, layers };
 }
 
 /** Missing files use their expected location for control matching and evidence. */
 export function packageFeatureRulePaths(node: PackageNode, ruleId: string, files: readonly string[]): string[] {
+  if (packageSharedRuleIds.includes(ruleId)) return packageSharedPaths(node, ruleId, files);
+  if (ruleId === "API-001" || ruleId === "BOUNDARY-073") {
+    const { entries, facades } = packageApiPaths(node);
+    return files.filter(file => (ruleId === "API-001" ? entries : facades).has(file));
+  }
+  if (ruleId === "BOUNDARY-008") {
+    const parent = node.packagePolicy && packageFeatureRoot(node.packagePolicy.layers);
+    const prefix = node.root === "." ? parent : `${node.root}/${parent}`;
+    return parent ? files.filter(file => file.startsWith(prefix + "/")) : [];
+  }
   const layout = boundaries(node);
   if (!layout) return [];
   if (ruleId === required) return [...layout.entries];
@@ -59,7 +61,7 @@ interface FeatureFinding { ruleId: string; path: string; details: string; line?:
 interface SourceFact { path: string; hasNamedExport?: boolean }
 
 /** Use syntax and resolved local edges. No symbol inference or transitive export expansion. */
-export function evaluatePackageFeatureBoundaries(node: PackageNode, files: readonly SourceFact[] | undefined, edges: readonly ImportEdge[]): FeatureFinding[] {
+export function evaluatePackageFeatureBoundaries(node: PackageNode, files: readonly SourceFact[] | undefined, edges: readonly ExportEdge[]): FeatureFinding[] {
   const layout = boundaries(node);
   const findings: FeatureFinding[] = [];
   if (!layout) return findings;
@@ -89,7 +91,7 @@ export function evaluatePackageFeatureBoundaries(node: PackageNode, files: reado
     const sourceName = feature(edge.path);
     const targetName = feature(target);
     const { path, line, column } = edge;
-    if (edge.form === "re-export" && entries.has(path) && sourceName !== targetName) {
+    if (forwardedBindings(edge).length && entries.has(path) && sourceName !== targetName) {
       findings.push({ ruleId: forwarding, path, line, column, details: `Feature entry "${path}" forwards a dependency on "${target}" outside its owner.` });
     }
     if (targetName && names.has(targetName) && sourceName !== targetName && !entries.has(target)) {
@@ -100,5 +102,5 @@ export function evaluatePackageFeatureBoundaries(node: PackageNode, files: reado
       findings.push({ ruleId: facade, path, line, column, details: `Feature "${sourceName}" depends on package entry "${target}".` });
     }
   }
-  return findings;
+  return [...new Map(findings.map(item => [JSON.stringify(item), item])).values()];
 }

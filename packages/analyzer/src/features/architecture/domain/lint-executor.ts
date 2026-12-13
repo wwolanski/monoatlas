@@ -16,10 +16,14 @@ export function lintToolForRuleExecutor(executor: { integration: string } | null
 
 // These are the ESLint config blocks shared by client and package source globs.
 // Keep the browser-safe keys here so planning can inspect the same registrations.
-export const featureEntryRules = {
+export const moduleEntryRules = {
   "local/no-pass-through-public-api": "error",
   "local/no-public-api-export-alias": "error",
   "local/no-public-api-wildcard-export": "error",
+} as const;
+
+export const moduleSourceRules = {
+  "local/no-internal-reexports": "error",
 } as const;
 
 export const productionTypeRules = {
@@ -29,7 +33,6 @@ export const productionTypeRules = {
 } as const;
 
 export const moduleRules = {
-  "local/no-internal-reexports": "error",
   "local/no-private-package-imports": "error",
   "local/allowed-package-dependencies": "error",
 } as const;
@@ -56,11 +59,14 @@ function local(element: ArchitectureElement, rules: string[]): Integration {
 // The registered adapter groups supply both their execution identities and inspected elements.
 export const lintIntegrations: readonly Integration[] = Object.freeze([
   local("source", [aliasExecutor]),
+  local("typeContract", Object.keys(productionTypeRules)),
+  local("importSpecifier", [extensionExecutor]),
+  local("moduleEntry", Object.keys(moduleEntryRules)),
+  local("moduleSource", Object.keys(moduleSourceRules)),
   local("feature", [
-    ...Object.keys(productionTypeRules), ...Object.keys(featureEntryRules), ...Object.keys(moduleRules),
+    ...Object.keys(moduleRules),
     ...packageLayerRuleIds.map((id) => "local/" + id.toLowerCase()),
-    ...Object.keys(libraryImportChecks).map((name) => "local/" + name),
-    extensionExecutor,
+
     "local/package-domain-presentation-boundary",
     "local/package-domain-infrastructure-boundary",
     "local/application-presentation-boundary",
@@ -68,6 +74,11 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     "local/core-direct-io",
     "local/application-direct-io",
   ]),
+  local("moduleLayer", [
+    "local/domain-process-environment",
+    "local/application-process-environment",
+  ]),
+  local("integrationOwner", Object.keys(libraryImportChecks).map((name) => "local/" + name)),
   local("clientModule", [
     "local/public-entrypoint-only",
     "local/explicit-port-dependencies",
@@ -84,14 +95,30 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     "local/port-filename",
     "local/adapter-filename",
     "local/no-self-public-entrypoint-import",
+    "local/boundary-026",
+    "local/test-module-boundary",
+  ]),
+  local("workflowModule", [
+    "local/portable-domain-state-boundary",
     "local/state-001",
+    "local/state-005",
+    "local/boundary-027",
+    "local/boundary-028",
+    "local/boundary-032",
+    "monoatlas-xstate/initial-state",
+    "monoatlas-xstate/transition-target",
+    "monoatlas-xstate/unique-state-id",
+    "monoatlas-xstate/valid-state-config",
+    "monoatlas-xstate/synchronous-guard",
+    "monoatlas-xstate/v5-config",
+    "monoatlas-xstate/no-discarded-action",
+    "monoatlas-xstate/no-eventless-loop",
+  ]),
+  local("browserModule", [
+    "local/portable-domain-store-boundary",
     "local/state-002",
     "local/state-003",
     "local/state-004",
-    "local/state-005",
-    "local/boundary-026",
-    "local/boundary-027",
-    "local/boundary-028",
     "local/boundary-029",
     "local/boundary-030",
     "local/selector-runtime-dependencies",
@@ -102,7 +129,6 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     "local/state-008",
     "local/state-009",
     "local/state-010",
-    "local/boundary-032",
     "local/ui-hook-placement",
     "local/state-011",
     "local/state-012",
@@ -112,18 +138,9 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     "local/ui-model-runtime-boundary",
     "local/ui-formatter-mapper-boundary",
     "local/ui-model-placement",
-    "local/test-module-boundary",
     "local/zustand-selected",
     "local/zustand-stable-selector",
     "local/zustand-atomic-selector",
-    "monoatlas-xstate/initial-state",
-    "monoatlas-xstate/transition-target",
-    "monoatlas-xstate/unique-state-id",
-    "monoatlas-xstate/valid-state-config",
-    "monoatlas-xstate/synchronous-guard",
-    "monoatlas-xstate/v5-config",
-    "monoatlas-xstate/no-discarded-action",
-    "monoatlas-xstate/no-eventless-loop",
   ]),
   {
     provider: "eslint-plugin-boundaries", integration: "eslint-plugin", element: "clientModule",
@@ -132,7 +149,7 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     ],
   },
   {
-    provider: "@tanstack/eslint-plugin-query", integration: "eslint-plugin", element: "clientModule",
+    provider: "@tanstack/eslint-plugin-query", integration: "eslint-plugin", element: "browserModule",
     rules: [
       "@tanstack/query/exhaustive-deps",
       "@tanstack/query/no-rest-destructuring",
@@ -144,7 +161,7 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     ],
   },
   {
-    provider: "eslint-plugin-react-hooks", integration: "eslint-plugin", element: "clientModule",
+    provider: "eslint-plugin-react-hooks", integration: "eslint-plugin", element: "browserModule",
     rules: [
       "monoatlas-react-hooks/rules-of-hooks",
       "monoatlas-react-hooks/exhaustive-deps",
@@ -168,11 +185,14 @@ export const lintIntegrations: readonly Integration[] = Object.freeze([
     provider: "eslint", integration: "core-rule", element: "source",
     rules: [
       "no-control-regex",
-      "no-restricted-syntax",
     ],
   },
   {
-    provider: "typescript-eslint", integration: "eslint-plugin", element: "feature",
+    provider: "eslint", integration: "core-rule", element: "typeScriptSource",
+    rules: ["no-restricted-syntax"],
+  },
+  {
+    provider: "typescript-eslint", integration: "eslint-plugin", element: "typedExpression",
     rules: [
       "@typescript-eslint/no-floating-promises",
       "@typescript-eslint/no-misused-promises",

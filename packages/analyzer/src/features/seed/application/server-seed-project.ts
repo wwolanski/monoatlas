@@ -1,6 +1,6 @@
 import { fastifySeedRoutes } from "#src/features/architecture/contracts.js";
 import {
-  createServerHttp, normalizeServerSeedDesign, projectServerSeedDesign, serverArchitectureSchema,
+  createServerHttp, normalizeServerSeedDesign, portableSeedDirectories, portableServerScopes, projectServerSeedDesign, serverArchitectureSchema,
   serverModuleBoundaryPaths, validateDeclarations, validateServerArchitecture,
   validateServerSeedRuntimePaths,
 } from "#src/features/architecture/index.js";
@@ -142,6 +142,9 @@ export function createServerSeedProject(
       technical: true,
       contentFingerprint: seedContentFingerprint(entry.content),
     });
+  }
+  for (const path of portableSeedDirectories(portableServerScopes(architecture, design.root))) {
+    if (!byPath.has(path)) byPath.set(path, directoryEntry(path));
   }
   if (design.starters) for (const unit of design.units) {
     const modulePath = `${design.root}/${architecture.directories.units}/${unit}`;

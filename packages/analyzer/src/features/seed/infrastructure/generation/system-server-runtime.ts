@@ -1,5 +1,5 @@
 import { serverRuntimeCatalog, systemIntegrationCatalog } from "#src/features/architecture/catalogs.js";
-import { createServerArchitecture, type ServerArchitectureConfig } from "#src/features/architecture/index.js";
+import { collectPortableDependencies, createServerArchitecture, portableServerScopes, type ServerArchitectureConfig } from "#src/features/architecture/index.js";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/primitives.js";
 import { projectFastifyOptions } from "#src/features/seed/infrastructure/generation/fastify-option-projection.js";
 import type { RuntimeExports, SystemDesign, SystemSelection } from "#src/features/seed/infrastructure/generation/generation-model.js";
@@ -664,6 +664,7 @@ export function createSystemServerRuntime(
   const { ports, adapters } = layout;
   const selection = resolveDesign(design);
   const dependencies = dependencyContributions(selection);
+  Object.assign(dependencies.dependencies, collectPortableDependencies(portableServerScopes(architecture, ".")));
   const notesRuntime = backgroundModuleExports(architecture, "notes");
   const main = "src/app/bootstrap/main.ts";
   const entries = [

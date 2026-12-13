@@ -64,6 +64,7 @@ export const repositoryModelConfigSchema = {
   }),
 };
 repositoryModelConfigSchema.properties.system = repositorySystemSchema;
+repositoryModelConfigSchema.properties.applications.additionalProperties.properties.namedExports = { type: "boolean" };
 repositoryModelConfigSchema.properties.applications.additionalProperties.properties.transport = object({ api: id, mode: { enum: ["proxy", "cors"] } });
 // Technical owners use the same workspace boundaries without inventing npm manifests.
 repositoryModelConfigSchema.properties.technical = record(object({ workspaceId: id, language: text, reason: text }));

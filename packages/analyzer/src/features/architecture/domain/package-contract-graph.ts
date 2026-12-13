@@ -62,7 +62,7 @@ export interface ContractGraph {
 }
 interface Walk {
   root: string; workspaceId: string; owner?: Owner | null; host: string; graph: ContractGraph;
-  nodes: Map<string, ContractNode>; edgesByHost: ReturnType<typeof runtimeEdgesByHost>; testOnlyPaths: Set<string>;
+  nodes: Map<string, ContractNode>; edgesByHost: ReturnType<typeof runtimeEdgesByHost<ContractEdge>>; testOnlyPaths: Set<string>;
   stopAt: (edge: ContractEdge, target: ContractNode) => boolean | string; ruleId: string;
 }
 const RULES = Object.freeze({
@@ -201,17 +201,48 @@ function entryForTarget(node: ContractNode, edge: ContractEdge, graph: ContractG
   return candidates.length === 1 ? candidates[0] : null;
 }
 
-function runtimeEdgesByHost(edges: readonly ContractEdge[]) {
-  const byHost = new Map<string | undefined, Map<string, ContractEdge[]>>();
+interface RuntimeLink {
+  path?: string | null;
+  host?: string | null;
+  runtime?: string;
+  testOnly?: boolean;
+  toolingConfig?: boolean;
+  sourceTarget?: string | null;
+  target?: string | null;
+  status: string;
+  asset?: boolean;
+}
+
+function runtimeEdgesByHost<T extends RuntimeLink>(edges: readonly T[]) {
+  const byHost = new Map<string | undefined, Map<string, T[]>>();
   for (const edge of edges) {
-    if (!object(edge) || edge.testOnly === true || edge.runtime !== "value") continue;
-    const bySource = byHost.get(edge.host) ?? new Map<string, ContractEdge[]>();
-    byHost.set(edge.host, bySource);
+    if (!object(edge) || !edge.path || edge.testOnly === true || edge.runtime !== "value") continue;
+    const bySource = byHost.get(edge.host ?? undefined) ?? new Map<string, T[]>();
+    byHost.set(edge.host ?? undefined, bySource);
     const links = bySource.get(edge.path) ?? [];
     links.push(edge);
     bySource.set(edge.path, links);
   }
   return byHost;
+}
+
+/** Index browser value edges once, then follow each application's own roots.
+ * An erased import cannot bring a package into a browser environment. */
+export function browserValueClosure(edges: readonly RuntimeLink[]) {
+  const links = runtimeEdgesByHost(edges).get("browser");
+  return (roots: readonly string[], packages: ReadonlySet<string>): { paths: Set<string>; gaps: Set<string> } => {
+    const paths = new Set(roots);
+    const gaps = new Set<string>();
+    for (const source of paths) {
+      for (const edge of links?.get(source) ?? []) {
+        if (edge.asset || edge.toolingConfig) continue;
+        const target = edge.sourceTarget ?? edge.target;
+        if (edge.status === "resolved" && target && packages.has(target)) paths.add(target);
+        if (["unknown", "unresolved", "blocked", "missing-artifact"].includes(edge.status)) gaps.add(source);
+      }
+    }
+    return { paths, gaps };
+  };
 }
 
 function graphWalk({ root, workspaceId, owner, host, graph, nodes, edgesByHost, testOnlyPaths, stopAt, ruleId }: Walk) {

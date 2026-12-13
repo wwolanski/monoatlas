@@ -3,9 +3,9 @@ import path from "node:path";
 import ts from "typescript";
 
 import type { PortAdapterGraph, PortAdapterLocation, PortAdapterSymbol, PortAdapterRelation, PortAdapterBinding } from "#src/features/architecture/index.js";
+import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { normalizeRepositoryTarget } from "#src/features/repository/infrastructure/observation/inspect-path.js";
 import {
-  type Settings,
   isConfiguredAliasSpecifier,
   resolveModuleSpecifier,
 } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";

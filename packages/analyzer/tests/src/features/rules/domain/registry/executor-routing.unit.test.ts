@@ -17,14 +17,15 @@ it("uses the union of executor routes even for a new ID with no category or tags
   const client = getRuleInspection("REACT-003").rule.executors;
   const code = "EXAMPLE-001";
   expect(ruleWorkspaces({ code, executors: server })).toEqual(["server"]);
-  expect(ruleWorkspaces({ code, executors: [...server, ...client, ...server] })).toEqual(["client", "server"]);
+  expect(ruleWorkspaces({ code, executors: [...server, ...client, ...server] })).toEqual(["client", "server", "package"]);
 });
 
 it("uses the operation, consumer, environment and artifact owner checks for system contracts", () => {
   const scopes = new Map(getRuleGuide().map(({ code, possibleWorkspaces }) => [code, possibleWorkspaces]));
   expect(scopes.get("API-008")).toEqual(["server"]);
-  expect(scopes.get("API-009")).toEqual(["client", "server"]);
+  expect(scopes.get("API-009")).toEqual(["client", "server", "package"]);
   expect(scopes.get("ENV-001")).toEqual(["client"]);
+  expect(scopes.get("ENV-002")).toEqual(["client", "package"]);
   expect(scopes.get("ARTIFACT-001")).toEqual(["client", "server", "package"]);
 });
 
@@ -41,5 +42,33 @@ it("inherits HTTP operation ownership for every facet, including conditional aut
   const guide = getRuleGuide();
   for (const id of ["API-008", "AUTH-001", "AUTH-002"]) {
     expect(guide.find(({ code }) => code === id)?.possibleWorkspaces, id).toEqual(["server"]);
+  }
+});
+
+it("exposes a supported producer and recognition limit for every advertised profile", () => {
+  const profiles = { client: "react-client", server: "node-server", package: "package", repository: "repository" } as const;
+  const guide = getRuleGuide();
+  const ids = new Set(guide.map(({ code }) => code));
+  const related = new Map(guide.map(({ code, relatedRules }) => [code, relatedRules]));
+  for (const [left, right] of [["API-001", "BOUNDARY-042"], ["API-003", "API-020"],
+    ["BOUNDARY-007", "BOUNDARY-070"], ["BOUNDARY-024", "BOUNDARY-025"], ["TYPESCRIPT-004", "TYPESCRIPT-007"]]) {
+    expect(related.get(left), left).toContain(right);
+    expect(related.get(right), right).toContain(left);
+  }
+  for (const { code, targets, possibleWorkspaces, relatedRules } of guide) {
+    expect(targets.length, code).toBeGreaterThan(0);
+    for (const target of targets) {
+      expect(target.recognition, code).toBeTruthy();
+      expect(target.profiles.length, code).toBeGreaterThan(0);
+      for (const profile of target.profiles) {
+        expect(executorProducer(code, target, profiles[profile]), code + " " + profile).toBeDefined();
+      }
+    }
+    for (const profile of possibleWorkspaces) {
+      expect(targets.some((target) => target.profiles.includes(profile)), code).toBe(true);
+    }
+    expect(possibleWorkspaces.length > 0 || targets.every((target) =>
+      target.profiles.length === 1 && target.profiles[0] === "repository"), code).toBe(true);
+    expect(relatedRules.every((id) => id !== code && ids.has(id)), code).toBe(true);
   }
 });

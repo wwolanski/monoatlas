@@ -4,12 +4,12 @@ export const publicApiExportAlias = defineMessage({
   code: "API-004",
   subject: "export-declaration",
   summary:
-    "Module public APIs must preserve each symbol's original name.",
+    "Selected module entries and package facades must preserve each symbol's original name.",
   diagnosticSummary:
     'Module public API must not rename "{{localName}}" to "{{exportedName}}".',
   reason:
-    "Public symbols should preserve the name assigned by their actual owner so one symbol has one stable identity throughout the repository.",
-  fix: 'Export "{{localName}}" under its original name. If the public name should be different, rename the symbol at its actual owner instead of aliasing it in the module public API.',
+    "Module entries preserve the name assigned by the symbol's owner. Package facades may opt into stable names when that is part of their distribution contract.",
+  fix: 'Export "{{localName}}" under its original name. If a package facade has an intentional external name, declare the package facade naming policy instead of applying the module-entry rule.',
   executors: [
     {
       provider: "monoatlas",

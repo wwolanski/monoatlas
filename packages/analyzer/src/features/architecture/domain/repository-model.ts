@@ -2,10 +2,13 @@ import { validateDeclarations } from "#src/features/architecture/domain/declarat
 import { validateExplicitArchitecture } from "#src/features/architecture/domain/explicit-architecture.js";
 import { validateExternalPackageContracts } from "#src/features/architecture/domain/external-package-contract.js";
 import type { ArchitectureJsonSchema, ExplicitArchitecture, ClientTestingOptions, DecisionReferenceArchitecture, ArchitecturePolicyModel, ArchitectureNodeInspection, ArchitectureOptions, ArchitectureReferenceNode, ArchitecturePolicyInspection, ControlCoverage, PortAdapterGraph, ImportBoundaryPolicy } from "#src/features/architecture/domain/model.js";
-import { authoredConfigurationPath, hasAuthoredArchitecture, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
+import { authoredConfigurationPath, hasAuthoredArchitecture, migrateAuthoredRepositoryConfiguration, projectRepositoryArchitecture, validateAuthoredArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import type { AuthoredRepositoryConfig } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
 import { layerPathForValidation, matchPackageLayer, packageFeatureAt, packageFeatureIssue, packageFeatureRoot, packageLayersOverlap } from "#src/features/architecture/domain/package-layers.js";
+import { portableArchitectureIssue } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
+import type { PortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
 import catalog from "#src/features/architecture/domain/repository-model-catalog.json" with { type: "json" };
 import { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
 import { type ValidatedTooling, validateRepositoryToolingValues } from "#src/features/architecture/domain/repository-tooling-validation.js";
@@ -20,7 +23,8 @@ export interface ServerArchitectureConfig {
   readonly directories: Readonly<Record<"source" | "units" | "tests" | "shared" | "bootstrap" | "assembly" | "plugins", string>>;
   readonly layers: Readonly<Record<"domain" | "application" | "infrastructure" | "composition" | "presentation", string>>;
   readonly modules: Readonly<Record<string, { readonly portsAndAdapters: boolean;
-    readonly portsAndAdaptersLayout?: "flat" | "directional"; readonly storage?: "memory" | "postgres" }>>;
+    readonly portsAndAdaptersLayout?: "flat" | "directional"; readonly storage?: "memory" | "postgres";
+    readonly portable?: PortableArchitecture | null }>>;
   readonly entries: Readonly<Record<"public", string>>;
   readonly fastify?: FastifyArchitectureConfig;
   readonly logging?: { readonly requests: boolean; readonly redact: readonly string[]; readonly bootstrap?: string };
@@ -111,6 +115,7 @@ export interface RepositoryApplication {
   readonly profile: { readonly id: "react-client" | "node-server"; readonly version: 1 };
   readonly units: readonly string[];
   readonly architecture: ExplicitArchitecture | ServerArchitectureConfig | null;
+  readonly namedExports?: boolean;
   readonly transport?: { readonly api: string; readonly mode: "proxy" | "cors" };
   readonly testing: Required<ClientTestingOptions> | ServerTestingConfig | null;
   readonly scaffolding: Readonly<Record<string, unknown>> | null;
@@ -138,9 +143,16 @@ export interface RepositoryPackage {
     readonly sourceEntrypoints: readonly string[]; readonly allowedDependencies: readonly string[] | null;
     readonly enforcePublicImports: boolean; readonly typeLocality: boolean;
     readonly portsAndAdapters?: boolean; readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
+    readonly sourceLint?: boolean;
+    readonly facade?: { readonly explicitExports: boolean; readonly stableNames: boolean; readonly directEntries: boolean } | null;
+    readonly publicProducts?: readonly { readonly path: string; readonly symbol: string }[] | null;
+    readonly portable?: PortableArchitecture | null;
+    readonly sharedLayers?: { readonly shared: string | null; readonly ui: string | null;
+      readonly transport: string | null; readonly composition: string | null } | null;
     readonly features?: Readonly<Record<string, {
       readonly publicEntries?: readonly string[];
       readonly portsAndAdapters: boolean; readonly portsAndAdaptersLayout: "flat" | "directional" | null;
+      readonly portable?: PortableArchitecture | null;
     }>>;
   };
 }
@@ -160,7 +172,7 @@ export interface RepositorySystemConfig {
     readonly path: string; readonly source: string; readonly routeExport: string;
     readonly contract: { readonly id: string; readonly responseStatuses: readonly number[];
       readonly schemas: Partial<Readonly<Record<"body" | "response", string>>> } }>>;
-  readonly consumers: Readonly<Record<string, { readonly owner: string; readonly contract: string; readonly publicEntry: string; readonly version: string }>>;
+  readonly consumers: Readonly<Record<string, { readonly owner: string; readonly ownerKind?: "package"; readonly contract: string; readonly publicEntry: string; readonly version: string }>>;
   readonly artifacts: Readonly<Record<string, { readonly owner: { readonly kind: "application" | "package"; readonly id: string };
     readonly path: string; readonly sources: readonly string[]; readonly sourceFingerprint: string }>>;
   readonly environment: { readonly keys: Readonly<Record<string, { readonly classification: "public" | "private" | "secret";
@@ -342,6 +354,7 @@ export interface RepositoryModelInspection extends RepositoryLocation {
     | Omit<ArchitectureReferenceNode, "contentKind" | "coverage" | "required"> | null;
   readonly module: string | null;
   readonly context: ArchitectureNodeInspection | null; readonly options: ArchitectureOptions | ServerArchitectureOptions | PackageArchitectureOptions | null;
+  readonly portableOptions?: PortableArchitectureOptions | null;
   readonly ruleApplications: readonly RepositoryRuleApplication[];
   readonly ownerChoices: OwnerArchitectureChoiceProjection | null;
   readonly policy?: ArchitecturePolicyInspection | null;
@@ -391,11 +404,22 @@ export class RepositoryModelError extends TypeError {
   }
 }
 
+function missingClientProfile(field: string): RepositoryModelIssue {
+  return { field, code: "missing-profile", message: "React client must explicitly declare its complete feature-layered architecture.",
+    hint: "Declare the complete architecture contract for this client.", relatedFields: [] };
+}
+
 export function validateRepositoryModelConfig(config: unknown): readonly RepositoryModelIssue[] {
   if (!hasAuthoredArchitecture(config)) return validateProfileConfig(config);
   const issues = validateAuthoredArchitecture(config);
-  if (issues.length) return issues;
-  return validateProfileConfig(projectRepositoryArchitecture(config)).map(({ field, relatedFields, ...issue }) => ({
+  if (issues.length) {
+    // The base and conditional schemas both require an object at this path.
+    const missing = new Set(Object.entries(config.applications ?? {})
+      .filter(([, app]) => app?.profile?.id === "react-client" && app.architecture === null)
+      .map(([id]) => `applications.${id}.architecture`));
+    return [...issues.filter(({ field }) => !missing.has(field)), ...Array.from(missing, missingClientProfile)];
+  }
+  return validateProfileConfig(projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config))).map(({ field, relatedFields, ...issue }) => ({
     ...issue, field: authoredConfigurationPath(field.split(".")).join("."),
     ...(relatedFields === undefined ? {} : { relatedFields: relatedFields.map((related) => authoredConfigurationPath(related.split(".")).join(".")) }),
   }));
@@ -405,7 +429,8 @@ export function validateRepositoryModelConfig(config: unknown): readonly Reposit
 export function readRepositoryConfiguration(config: unknown): RepositoryModelConfig {
   const issues = validateRepositoryModelConfig(config);
   if (issues.length) throw new RepositoryModelError(issues);
-  return structuredClone(hasAuthoredArchitecture(config) ? projectRepositoryArchitecture(config) : config as RepositoryModelConfig);
+  return structuredClone(hasAuthoredArchitecture(config)
+    ? projectRepositoryArchitecture(migrateAuthoredRepositoryConfiguration(config)) : config as RepositoryModelConfig);
 }
 
 /** Pure validation. No defaults, discovery, filesystem access or writes. */
@@ -492,7 +517,7 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
       }
     } else {
       if (app.testing?.runner === "node-test") issue(`${field}.testing`, "incompatible-testing", "React client requires the client testing contract.");
-      if (app.architecture === null) issue(`${field}.architecture`, "missing-profile", "React client must explicitly declare its complete feature-layered architecture.");
+      if (app.architecture === null) issues.push(missingClientProfile(`${field}.architecture`));
       else if (app.architecture.profile !== "feature-layered") issue(`${field}.architecture.profile`, "incompatible-profile", "React client requires the feature-layered profile.");
       else {
         issues.push(...validateExplicitArchitecture(app.architecture, { featureNames: app.units }).map((entry) => ({ ...entry, field: `${field}.${entry.field}` })));
@@ -507,6 +532,46 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
     names.set(pkg.name, `${field}.name`);
     const featureIssue = packageFeatureIssue(pkg.policy);
     if (featureIssue) issue(`${field}.policy.features`, "invalid-package-features", featureIssue);
+    if (pkg.policy.portable) {
+      const problem = portableArchitectureIssue(pkg.policy.portable, "package", pkg.policy.layout);
+      if (problem) issue(`${field}.policy.portable`, "invalid-portable-architecture", problem);
+      if (!pkg.policy.enabled) issue(`${field}.policy.portable`, "disabled-portable-scope",
+        "Enable package policy before declaring portable architecture choices.");
+      if (packageFeatureRoot(pkg.policy.layers)) issue(`${field}.policy.portable`, "conflicting-portable-scope",
+        "Feature-layered packages must declare portable choices on each feature that owns the repeated layers.");
+    }
+    for (const [featureName, feature] of Object.entries(pkg.policy.features ?? {})) {
+      if (!feature.portable) continue;
+      if (!pkg.policy.enabled) issue(`${field}.policy.features.${featureName}.portable`, "disabled-portable-scope",
+        "Enable package policy before declaring portable architecture choices.");
+      if (!packageFeatureRoot(pkg.policy.layers)) issue(`${field}.policy.features.${featureName}.portable`, "conflicting-portable-scope",
+        "Declare portable choices at package scope when the package has one shared layer set.");
+      const problem = portableArchitectureIssue(feature.portable, "package", "feature-layered");
+      if (problem) issue(`${field}.policy.features.${featureName}.portable`, "invalid-portable-architecture", problem);
+    }
+    const validateProducts = (products: RepositoryPackage["policy"]["publicProducts"], path: string) => {
+      for (const [index, product] of (products ?? []).entries()) {
+        if (!normalizedPath(product.path)) issue(`${path}.${index}.path`, "invalid-path", "Public product paths must remain inside their package workspace.");
+        if (!/^(?:[$A-Z_a-z][$\w]*|default)$/.test(product.symbol)) issue(`${path}.${index}.symbol`, "invalid-export-name", "Use a named exported symbol or default.");
+      }
+    };
+    validateProducts(pkg.policy.publicProducts, `${field}.policy.publicProducts`);
+    const sharedLayers = pkg.policy.sharedLayers;
+    if (sharedLayers) {
+      const entries = Object.entries(sharedLayers).filter((entry): entry is [string, string] => typeof entry[1] === "string");
+      for (const [role, path] of entries) {
+        if (!normalizedPath(path)) issue(`${field}.policy.sharedLayers.${role}`, "invalid-path", "Shared layer paths must remain inside their package workspace.");
+        for (const [otherRole, layerPath] of Object.entries(pkg.policy.layers)) {
+          if (packageLayersOverlap(path, layerPath)) issue(`${field}.policy.sharedLayers.${role}`, "overlapping-roles",
+            `Shared role ${role} overlaps package role ${otherRole}.`, [`${field}.policy.layers.${otherRole}`]);
+        }
+      }
+      for (let index = 0; index < entries.length; index += 1) for (const [otherRole, otherPath] of entries.slice(index + 1)) {
+        const [role, path] = entries[index];
+        if (packageLayersOverlap(path, otherPath)) issue(`${field}.policy.sharedLayers.${role}`, "overlapping-roles",
+          `Shared roles ${role} and ${otherRole} overlap.`, [`${field}.policy.sharedLayers.${otherRole}`]);
+      }
+    }
     const layers = Object.entries(pkg.policy.layers);
     for (const [role, path] of layers) if (!normalizedPath(layerPathForValidation(path, pkg.policy.layout))) issue(`${field}.policy.layers.${role}`, "invalid-path", "Layer paths must remain inside their package workspace.");
     for (let index = 0; index < layers.length; index += 1) for (const [otherRole, otherPath] of layers.slice(index + 1)) {
@@ -563,9 +628,12 @@ function validateProfileConfig(input: unknown): readonly RepositoryModelIssue[] 
 
 /** Identity is independent of root; catalog module is never a business unit ID. */
 export function resolveRepositoryModel(declaration: unknown): RepositoryModel {
-  const issues = validateRepositoryModelConfig(declaration);
-  if (issues.length) throw new RepositoryModelError(issues);
-  const config = hasAuthoredArchitecture(declaration) ? projectRepositoryArchitecture(declaration) : declaration as RepositoryModelConfig;
+  const input = readRepositoryConfiguration(declaration);
+  // Preserve the effective source-lint choice and model fingerprint through a
+  // legacy profile → authored configuration → resolved model round trip.
+  const config = { ...input, packages: Object.fromEntries(Object.entries(input.packages).map(([id, pkg]) => [
+    id, { ...pkg, policy: { ...pkg.policy, sourceLint: pkg.policy.sourceLint ?? pkg.policy.enabled } },
+  ])) };
   const applications = Object.entries(config.applications).map(([applicationId, app]) => {
     const workspace = config.workspaces[app.workspaceId];
     const profile = repositoryModelCatalog.profiles[app.profile.id];

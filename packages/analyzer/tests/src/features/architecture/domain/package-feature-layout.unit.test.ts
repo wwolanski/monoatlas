@@ -6,11 +6,12 @@ import { authorRepositoryConfiguration, authoredConfigurationPath, authoredRepos
 import { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
 import { packageArchitecturePaths } from "#src/features/architecture/domain/package-layers.js";
 import { packagePortReferences } from "#src/features/architecture/domain/package-ports.js";
+import { createPortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import { materializeRepositoryConfig } from "#src/features/architecture/domain/repository-configuration.js";
 import { repositoryModelConfigSchema } from "#src/features/architecture/domain/repository-model-schema.js";
 import {
-  readRepositoryConfiguration, resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig,
-  type RepositoryModelConfig, type RepositoryPackage,
+  resolveRepositoryModel, resolveRepositoryOwner, validateRepositoryModelConfig,
+  readRepositoryConfiguration, type RepositoryModelConfig, type RepositoryPackage,
 } from "#src/features/architecture/domain/repository-model.js";
 
 const orders = { portsAndAdapters: true, portsAndAdaptersLayout: "directional", publicEntries: ["browser.ts"] } as const;
@@ -36,15 +37,35 @@ function blueprintSources(examples: boolean): Map<string, string> {
 }
 
 describe("feature-layered package declarations", () => {
+  it("preserves complete portable choices in generated package policy without adding inactive module files", () => {
+    const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" }, ["src/workflows"]);
+    const generated = renderPackageBlueprint({ name: "@example/workflows", blueprint: "pure", distribution: "source", examples: false,
+      policy: { enabled: true, layout: "flat", layers: packageLayerDefaults(), sourceEntrypoints: ["src/index.ts"],
+        allowedDependencies: null, enforcePublicImports: true, typeLocality: false, portsAndAdapters: false,
+        portsAndAdaptersLayout: null, portable } });
+    expect(generated.policy.portable).toEqual(portable);
+    const manifest = JSON.parse(generated.files.find(({ path }) => path === "package.json")!.contents) as { dependencies?: Record<string, string> };
+    expect(manifest.dependencies).toEqual({ xstate: expect.any(String) });
+    expect(generated.files.map(({ path }) => path)).toEqual(["package.json", "tsconfig.json", "src/index.ts", "tests/src/public-entry.unit.test.mjs", "README.md"]);
+  });
+
   it("round trips both forms and scopes directional ports to the declared feature", () => {
     const config = repository();
+    Object.assign(config.packages.shop.policy, { sharedLayers: { shared: "src/shared", ui: "src/shared-ui",
+      transport: "src/shared-transport", composition: "src/shared-composition" } });
     const authored = authorRepositoryConfiguration(config);
     const architecture = authored.packages.shop.architecture;
     expect(architecture.decisions.layout).toBe("feature-layered");
     expect(architecture.features?.orders.decisions["public-entries"]).toEqual(["browser.ts"]);
+    expect(architecture.decisions["shared-layers"]).toEqual(config.packages.shop.policy.sharedLayers);
     expect(authoredConfigurationPath(["packages", "shop", "policy", "features", "orders", "publicEntries"]))
       .toEqual(["packages", "shop", "architecture", "features", "orders", "decisions", "public-entries"]);
-    expect(readRepositoryConfiguration(authored)).toEqual(config);
+    expect(authoredConfigurationPath(["packages", "shop", "policy", "sharedLayers", "transport"]))
+      .toEqual(["packages", "shop", "architecture", "decisions", "shared-layers", "transport"]);
+    expect(new Ajv({ strict: false }).compile(authoredRepositoryConfigSchema)(authored)).toBe(true);
+    const projected = structuredClone(config);
+    Object.assign(projected.packages.shop.policy, { sourceLint: true });
+    expect(readRepositoryConfiguration(authored)).toEqual(projected);
     const model = resolveRepositoryModel(authored);
     const choices = projectOwnerArchitectureChoices({ packages: model.packages, config: authored }).packages[0].choices;
     expect(choices.find(({ id }) => id === "public-entries")).toMatchObject({

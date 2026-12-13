@@ -2,17 +2,13 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
-import type { Project } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
+import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { typeScriptProjectMembership } from "#src/features/repository/infrastructure/observation/typescript-project-membership.js";
 
 interface PathCache {
   directories: Map<string, string | null>;
   configs: Map<string, { options: ts.CompilerOptions; configPath: string }>;
 }
-
-
-
 
 const noProjects = Object.freeze([]);
 

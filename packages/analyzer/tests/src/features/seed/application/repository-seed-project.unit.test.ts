@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CONSUMER_TYPESCRIPT_PACKAGE, CONSUMER_TYPESCRIPT_SPECIFIER } from "#src/features/architecture/domain/consumer-typescript.js";
 import { authorOwnerArchitecture, projectRepositoryArchitecture } from "#src/features/architecture/domain/owner-architecture-config.js";
 import { renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
+import { createPortableArchitecture } from "#src/features/architecture/domain/portable-architecture.js";
 import { createRepositoryDesign } from "#src/features/architecture/domain/repository-design.js";
 import { createServerHttp, createServerSchedule, createServerWorkers } from "#src/features/architecture/domain/server-runtime-config.js";
 import { createSystemSeedDesign, projectSystemSeedDesign } from "#src/features/architecture/domain/system-seed.js";
@@ -28,6 +29,56 @@ function workspace(config: Pick<FixtureConfig<never, never>, "workspaces">, id: 
 }
 
 describe("repository design seed project", () => {
+  it.each([false, true])("seeds only the declared server workflow with starters=%s", (starters) => {
+    const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" });
+    const project = createServerSeedProject(createServerSeedDesign({ units: ["orders", "billing"], starters,
+      modules: { orders: { portsAndAdapters: true, portable }, billing: { portsAndAdapters: false } } }));
+    const entries = new Map(project.entries.map((entry) => [entry.path, entry]));
+    expect(entries.get("server/src/modules/orders/application/state/workflows")?.kind).toBe("directory");
+    expect(entries.has("server/src/modules/billing/application/state/workflows")).toBe(false);
+    const dependencies = seedJson(entries.get("server/package.json")!.content, "dependencies");
+    expect(dependencies).toHaveProperty("xstate");
+    expect(dependencies).not.toHaveProperty("@xstate/react");
+    expect(project.architecture.modules.orders.portable).toEqual(portable);
+  });
+
+  it("retains a portable workflow in the full system server", () => {
+    const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" });
+    const project = createSystemSeedProject(createSystemSeedDesign({
+      modules: { notes: { storage: "memory", portsAndAdapters: true, portable } },
+    }));
+    const entries = new Map(project.entries.map((entry) => [entry.path, entry]));
+    expect(entries.get("apps/api/src/modules/notes/application/state/workflows")?.kind).toBe("directory");
+    expect(seedJson(entries.get("apps/api/package.json")!.content, "dependencies")).toHaveProperty("xstate");
+  });
+
+  it("declares React as a package peer only for explicitly selected React sources", () => {
+    const portable = createPortableArchitecture({ react: true }, {}, ["src/widgets"]);
+    const generated = renderPackageBlueprint({ name: "@example/widgets", blueprint: "browser", distribution: "source", examples: false,
+      policy: { enabled: true, layout: "flat", portable } });
+    const manifest = generated.files.find(({ path }) => path === "package.json")!.contents;
+    expect(seedJson(manifest, "peerDependencies")).toEqual({ react: expect.any(String) });
+  });
+
+  it("round trips a complete portable package choice without emitting inactive layer directories", () => {
+    const config = repositoryModelConfig({ apps: [], servers: [], packages: [
+      { id: "workflows", workspaceId: "workflows", root: "packages/workflows", name: "@example/workflows", capabilities: ["browser", "node"] },
+    ], unmanaged: [] });
+    const portable = createPortableArchitecture({ "workflow-state": true }, { "workflow-engine": "xstate" }, ["src/workflows"]);
+    const generated = renderPackageBlueprint({ name: "@example/workflows", blueprint: "pure", distribution: "source", examples: false,
+      policy: { ...config.packages.workflows.policy, sourceEntrypoints: ["src/index.ts"], portable } });
+    config.packages.workflows.contract = editable(generated.contract);
+    config.packages.workflows.capabilities = generated.capabilities;
+    config.packages.workflows.policy = editable(generated.policy);
+    const project = createRepositorySeedProject(createRepositoryDesign(config));
+    const entries = new Map(project.entries.map((entry) => [entry.path, entry]));
+    expect(project.config.packages.workflows.architecture.decisions.portable).toEqual(portable);
+    expect(seedJson(entries.get(".monoatlas/config.yaml")!.content, "packages", "workflows", "architecture", "decisions", "portable")).toEqual(portable);
+    expect(seedJson(entries.get("packages/workflows/package.json")!.content, "dependencies")).toEqual({ xstate: expect.any(String) });
+    expect(seedJson(entries.get("packages/workflows/package.json")!.content, "dependencies")).not.toHaveProperty("@xstate/react");
+    expect([...entries.keys()].some((path) => path.includes("src/workflows"))).toBe(false);
+  });
+
   it("renders opt-in package example modules from persisted scaffolding choices", () => {
     const config = repositoryModelConfig({ apps: [], servers: [], packages: [
       { id: "contracts", workspaceId: "contracts", root: "packages/contracts", name: "@example/contracts", capabilities: ["browser", "node"] },

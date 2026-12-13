@@ -1,13 +1,7 @@
 import path from "node:path";
 
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
+import type { Project, ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 
-import type ts from "typescript";
-
-
-export interface Project {
-  path: string; workspaceId?: string; options?: ts.CompilerOptions; fileNames?: readonly string[];
-}
 export interface Membership<T> {
   applicableProjects(filename: string): T[];
   projectsForFile(this: void, filename: string): T[];

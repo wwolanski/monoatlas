@@ -1,4 +1,4 @@
-import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
+import { packageIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { exhaustiveDeps } from "#src/features/rules/domain/registry/query/exhaustive-deps.js";
 import { infiniteQueryPropertyOrder } from "#src/features/rules/domain/registry/query/infinite-query-property-order.js";
 import { mutationPropertyOrder } from "#src/features/rules/domain/registry/query/mutation-property-order.js";
@@ -8,6 +8,7 @@ import { noVoidQueryFn } from "#src/features/rules/domain/registry/query/no-void
 import { stableQueryClient } from "#src/features/rules/domain/registry/query/stable-query-client.js";
 
 const queryInputs = [
+  ...packageIntegrationInputs,
   { path: "architecture.features.<feature>.decisions.server-cache-library", role: "integration-selection", description: "Selects the supported server cache library for the owning feature; TanStack Query rules are available only when this integration is selected." },
   { path: "package.json#dependencies.@tanstack/react-query", role: "integration-package", description: "Declares the supported Query integration in the owning workspace package." },
   { path: "node_modules/@tanstack/react-query", role: "installed-integration", description: "Resolves the installed Query package recognized by the checker." },

@@ -31,18 +31,19 @@ const testInputs = [
   },
 ];
 
-const clientTestInputs = [
-  { path: "paths.source", role: "source-root", description: "Client source tree whose tests and responsibilities are inspected." },
-  { path: "paths.features", role: "feature-root", description: "Existing feature responsibilities mirrored beneath the client test root." },
-  { path: "paths.tests", role: "test-root", description: "Repository test root containing client tests and browser journeys." },
+const ownerTestInputs = [
+  { path: "testingSystem", role: "test-contract", description: "Test suites supply explicit runner configurations, test roots, and coverage plans." },
+  { path: "paths.source", role: "source-root", description: "The owner's source tree inspected for misplaced tests." },
+  { path: "paths.features", role: "feature-root", description: "Existing feature responsibilities mirrored beneath the owner's test root." },
+  { path: "paths.tests", role: "test-root", description: "The owner's test root for local tests and scenarios." },
   { path: "testing", role: "test-plan", description: "Selects required test files, packages, environment, and coverage." },
-  { path: "package.json", role: "test-dependencies", description: "Declares supported client testing packages in the owning package." },
+  { path: "package.json", role: "test-dependencies", description: "Declares the testing packages required by the runner." },
   { path: "node_modules", role: "installed-dependencies", description: "Resolves installed versions for the selected test plan." },
   { path: "ignores", role: "scan-scope", description: "Repository-relative ignore patterns skip matching test paths." },
 ];
 
 const clientMessages = Object.fromEntries(Object.entries(clientTestRules).map(([name, definition]) => [
-  name, withConfigurationInputs(definition, clientTestInputs),
+  name, withConfigurationInputs(definition, ownerTestInputs),
 ]));
 
 const testMessages = {
@@ -67,9 +68,11 @@ const testMessages = {
 
 export const testsMessages = Object.fromEntries(Object.entries(testMessages).map(([name, definition]) => [name,
   withProjectionLimitation(definition,
-      definition.configuration.inputs.some(({ path }) => path === "testingSystem")
+      definition.code === "TEST-002"
+      ? "Only internal entrypoints with a complete repository consumer graph are checked. Published package surfaces and unresolved consumers cannot establish exclusive test use."
+      : definition.configuration.inputs.some(({ path }) => path === "testingSystem")
       ? "This requirement uses the shared testing-system ownership, scenario, runner, and evidence model. The spatial client architecture projection does not render testing-system contracts; inspect testing-system facts and execution separately."
       :
       definition.code.startsWith("TEST-") || definition.code.startsWith("DEPS-014")
-      ? "This control uses the client testing plan and test roots to determine layout or required tooling. These are scope and provider inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
+      ? "This control uses the owner testing plan and test roots to determine layout or required tooling. These are scope and provider inputs, not spatial architecture effects, so the rule remains explicitly unmapped."
       : "This control uses test roots, ownership patterns, or the shared BOUNDARY-007 entrypoint contract to classify test code and imports. The shared policy projection does not render test ownership or import edges, so the rule remains explicitly unmapped.")]));

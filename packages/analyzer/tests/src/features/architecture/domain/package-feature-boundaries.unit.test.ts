@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { checkWorkspaceGraph } from "#src/features/analysis/infrastructure/checks/workspace-graph.js";
 import { packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
-import { evaluateWorkspaceGraph } from "#src/features/architecture/domain/workspace-graph.js";
+import { evaluateWorkspaceGraph, evaluateWorkspaceGraphResult } from "#src/features/architecture/domain/workspace-graph.js";
 import { getRuleInspection } from "#src/features/rules/index.js";
 
 const prefix = "packages/core/src/units/";
@@ -79,4 +79,99 @@ describe("feature-layered package workspace requirements", () => {
     expect(inspection.configuration.inputs).toContainEqual(expect.objectContaining({ path: "packages.<id>.architecture.decisions.layout" }));
     expect(inspection.rule.executors).toContainEqual(expect.objectContaining({ rule: "workspace-graph" }));
   });
+});
+
+describe("module privacy and distribution facades", () => {
+  const entry = payments + "index.ts";
+  const db = payments + "infra/db.ts";
+  const peer = "packages/core/src/sdk.ts";
+  const policy = { ...node.packagePolicy, layers: { ...node.packagePolicy.layers, infrastructure: "src/units/{feature}/infra" },
+    sourceEntrypoints: ["src/index.ts", "src/sdk.ts"], facade: { directEntries: true, explicitExports: false, stableNames: false } };
+  const expose = (path: string, target: string, name = "db") => ({
+    ...imported(path, target), form: "re-export", importedNames: [name],
+  });
+  const input = (edges: ReturnType<typeof imported>[], overrides: object = {}) => ({
+    ...graph([...source, db, peer], edges), nodes: [{ ...node, packagePolicy: { ...policy, ...overrides } }],
+  });
+
+  it.each([
+    { id: "API-001", path: entry, bad: expose(entry, db), good: expose(entry, implementation) },
+    { id: "BOUNDARY-008", path: client, bad: imported(client, db), good: imported(client, entry) },
+    { id: "BOUNDARY-073", path: facade, bad: expose(facade, peer), good: expose(facade, entry) },
+  ])("$id checks its own path, controls and documented graph executor", ({ id, path, bad, good }) => {
+    const check = (control: boolean | object) => checkWorkspaceGraph({ graph: input([bad]), rules: { [id]: control } })
+      .filter(item => item.ruleId === id);
+    expect(check({ severity: "warning", exceptions: [peer] })).toMatchObject([{ severity: "warning", location: { file: path, line: 2 } }]);
+    expect(check(false)).toEqual([]);
+    expect(check({ exceptions: [path] })).toEqual([]);
+    expect(evaluateWorkspaceGraph(input([good]))).toEqual([]);
+    expect(getRuleInspection(id).rule.executors).toContainEqual(expect.objectContaining({ rule: "workspace-graph" }));
+  });
+
+  it("exposes the actual entry selectors and independent facade decisions in public inspection", () => {
+    const paths = (id: string) => getRuleInspection(id).configuration.inputs.map(input => input.path);
+    for (const id of ["API-001", "API-002", "API-003", "API-004", "API-005", "API-020"]) {
+      expect(paths(id), id).toEqual(expect.arrayContaining([
+        "rules.BOUNDARY-007.options.entrypoints", "applications.<id>.architecture.entries.public",
+        "packages.<id>.architecture.features.<name>.decisions.public-entries",
+      ]));
+    }
+    const decisionPrefix = "packages.<id>.architecture.decisions.facade.";
+    expect(paths("API-003")).toContain(decisionPrefix + "explicitExports");
+    expect(paths("API-004")).toContain(decisionPrefix + "stableNames");
+    expect(paths("API-020")).toContain("applications.<id>.architecture.decisions.named-exports");
+    expect(paths("BOUNDARY-073")).toContain(decisionPrefix + "directEntries");
+    expect(paths("BOUNDARY-073")).not.toContain("packages.<id>.architecture.decisions.layout");
+  });
+
+  it("keeps distribution bypass, module exposure and selected peer-facade policy independent", () => {
+    expect(evaluateWorkspaceGraph(input([expose(facade, db)])).map(item => item.ruleId)).toEqual(["BOUNDARY-070"]);
+    expect(evaluateWorkspaceGraph(input([expose(facade, peer)], { facade: null }))).toEqual([]);
+    const publicProducts = [{ path: "src/units/payments/infra/db.ts", symbol: "db" }];
+    expect(evaluateWorkspaceGraph(input([expose(entry, db)], { publicProducts }))).toEqual([]);
+    expect(evaluateWorkspaceGraph(input([expose(entry, db, "cache")], { publicProducts }))).toMatchObject([
+      { ruleId: "API-001", details: expect.stringContaining("cache") },
+    ]);
+  });
+
+  it("uses only declared package sources as single-module layered entries", () => {
+    const edges = [expose(facade, db), expose(entry, db)];
+    expect(evaluateWorkspaceGraph(input(edges, { layout: "layered" }))).toMatchObject([{ ruleId: "API-001", path: facade }]);
+    expect(evaluateWorkspaceGraph(input(edges, { layout: "flat" }))).toEqual([]);
+  });
+});
+
+it("requires resolved auto layers and keeps wildcard ambiguity separate from a known export", () => {
+  const infrastructure = "packages/core/src/impl";
+  const policy = { ...node.packagePolicy, layout: "auto", layers: { application: "src/logic", infrastructure: "src/impl" } };
+  const declared = { ...node, packagePolicy: policy };
+  const transfer = (path: string, target: string, name: string) => ({
+    ...imported(path, target), form: "re-export", importedNames: [name],
+  });
+  const direct = transfer(facade, infrastructure + "/db.ts", "db");
+  const observed = { ...declared, observedRoles: policy.layers };
+  expect(evaluateWorkspaceGraph({ nodes: [declared], edges: [direct] })).toEqual([]);
+  expect(evaluateWorkspaceGraph({ nodes: [observed], edges: [direct] })).toMatchObject([{ ruleId: "API-001" }]);
+  const pass = "packages/core/src/logic/pass.ts";
+  const ambiguous = [transfer(facade, pass, "db"), transfer(pass, infrastructure + "/db.ts", "*"),
+    transfer(pass, "packages/core/src/logic/other.ts", "*")];
+  const result = evaluateWorkspaceGraphResult({ nodes: [observed], edges: [...ambiguous, direct] });
+  expect(result.unknown).toMatchObject([{ rule: "API-001", path: facade, reason: expect.stringContaining("wildcard") }]);
+  expect(result.findings).toMatchObject([{ ruleId: "API-001", path: facade }]);
+});
+
+it("checks application named entries and supplements direct client policies with indirect origins", () => {
+  const entry = orders + "custom.ts";
+  const target = orders + "infra/db.ts";
+  const pass = orders + "logic/relay.ts";
+  const owner = { kind: "application", applicationId: "web", workspaceId: "core" };
+  const app = { id: "core", root: "packages/core", owner, managed: true };
+  const featureFiles = [{ workspaceId: "core", path: entry, hasNamedExport: false },
+    { workspaceId: "core", path: target, infrastructureOwner: "orders" }];
+  const transfer = (path: string, to: string) => ({ ...imported(path, to), form: "re-export", importedNames: ["db"] });
+  expect(evaluateWorkspaceGraph({ nodes: [app], featureFiles, edges: [transfer(entry, target)] }))
+    .toMatchObject([{ ruleId: "API-020", path: entry }]);
+  expect(evaluateWorkspaceGraph({ nodes: [app], featureFiles, edges: [transfer(entry, pass), transfer(pass, target),
+    { ...imported(payments + "logic/client.ts", entry), fromOwner: { ...owner, kind: "business-unit", unitId: "payments" },
+      importedNames: ["db"] }] }).map(item => item.ruleId).sort()).toEqual(["API-001", "API-020", "BOUNDARY-008"]);
 });

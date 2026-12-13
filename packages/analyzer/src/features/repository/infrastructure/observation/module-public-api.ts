@@ -4,25 +4,47 @@ import path from "node:path";
 import ts from "typescript";
 
 import { packageFeatureAt, packageFeatureEntries } from "#src/features/architecture/index.js";
-import type { Settings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import {
-  publicEntrypointsForSettings,
-} from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
-import { packageForFile } from "#src/features/repository/infrastructure/observation/package-context.js";
+import type { ResolverContext, Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
+import { publicEntrypointsForSettings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import { activePackageLayers, packageForFile } from "#src/features/repository/infrastructure/observation/package-context.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 
-type Policy = {enabled?: boolean; packages?: Record<string, { enabled?: boolean; sourceEntrypoints?: readonly string[] }>};
-type Options = Settings & Parameters<typeof packageForFile>[1] & { packagePolicy?: Policy };
+type PackageFacadePolicy = {explicitExports?: boolean; stableNames?: boolean; directEntries?: boolean};
+type PackageApiPolicy = {
+  enabled?: boolean;
+  layout?: string;
+  sourceEntrypoints?: readonly string[];
+  facade?: PackageFacadePolicy;
+  layers?: Partial<Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>>;
+  features?: Record<string, {publicEntries?: readonly string[]}>;
+};
+type Policy = {enabled?: boolean; packages?: Record<string, PackageApiPolicy>};
+type Options = Settings & Parameters<typeof packageForFile>[1] & {
+  packagePolicy?: Policy;
+  packageContract?: {entries?: Record<string, {source?: string | null}>};
+  packageRoot?: string | null;
+};
 type Cached = Options & { resolverContext: ResolverContext };
 type Compiler = ReturnType<typeof packageCompilerOptions>;
 type OptionalPolicy = Policy | undefined;
 
-
-
-
 const MAX_CACHE_ENTRIES = 100_000;
+
+function packagePolicyForFile(filename: string, options: Options) {
+  const repositoryRoot = path.resolve(options.root ?? process.cwd());
+  if (typeof options.packageRoot === "string" && options.packageRoot.trim()) {
+    const packageRoot = path.resolve(repositoryRoot, options.packageRoot);
+    if (isOutsideDirectory(packageRoot, path.resolve(filename))) return null;
+    const relativeRoot = normalizeRelativePath(path.relative(repositoryRoot, packageRoot));
+    const policy = options.packagePolicy?.packages?.[relativeRoot];
+    const owner = packageForFile(path.resolve(filename), options, repositoryRoot);
+    return policy ? { root: packageRoot, policy, ...(owner ? { owner } : {}) } : null;
+  }
+  if (!options.paths?.packages || options.packagePolicy?.enabled === false) return null;
+  const owner = packageForFile(path.resolve(filename), options, repositoryRoot);
+  return owner ? { root: owner.root, policy: owner.policy, owner } : null;
+}
 
 function isOutsideDirectory(directory: string, candidate: string) {
   const relative = path.relative(directory, candidate);
@@ -87,13 +109,26 @@ function publicApiCaches(options: Cached) {
 export function moduleRootForPublicApi(filename: string, options?: Options): string | null {
   const normalized = path.resolve(filename);
   if (options?.paths?.packages && options.packagePolicy?.enabled !== false) {
-    const owner = packageForFile(normalized, options);
-    if (owner?.policy.layout === "feature-layered") {
-      if (!owner.policy.enabled) return null;
-      const relative = normalizeRelativePath(path.relative(owner.root, normalized));
-      const feature = packageFeatureAt(owner.policy, relative);
-      return feature && packageFeatureEntries(owner.policy, feature).includes(relative)
-        ? path.dirname(normalized) : null;
+    const selected = packagePolicyForFile(normalized, options);
+    if (selected) {
+      const { root: packageRoot, policy } = selected;
+      if (!policy.enabled) return null;
+      const relative = normalizeRelativePath(path.relative(packageRoot, normalized));
+      if (policy.layout === "feature-layered") {
+        const feature = packageFeatureAt(policy as Parameters<typeof packageFeatureAt>[0], relative);
+        return feature && packageFeatureEntries(policy as Parameters<typeof packageFeatureEntries>[0], feature).includes(relative)
+          ? path.dirname(normalized) : null;
+      }
+      const autoLayered = policy.layout === "auto" && selected.owner && activePackageLayers(selected.owner).length > 0;
+      if (policy.layout === "layered" || autoLayered) {
+        const contractEntries = Object.values(options.packageContract?.entries ?? {})
+          .flatMap((entry) => typeof entry?.source === "string" ? [normalizeRelativePath(entry.source)] : []);
+        const entries = new Set([...(policy.sourceEntrypoints ?? []), ...contractEntries]);
+        return entries.has(relative) ? packageRoot : null;
+      }
+      // Package files require declared module entries; do not reinterpret a
+      // package index as a repository feature entry when its policy is flat or unresolved.
+      return null;
     }
   }
   let featuresRoot = null;
@@ -135,6 +170,33 @@ export function moduleRootForPublicApi(filename: string, options?: Options): str
     return null;
   }
   return moduleRoot;
+}
+
+function packageFacadeRequirements(filename: string, options?: Options) {
+  if (!options?.paths?.packages || options.packagePolicy?.enabled === false) return null;
+  const selected = packagePolicyForFile(path.resolve(filename), options);
+  if (!selected?.policy.enabled) return null;
+  // A named feature entry keeps its module obligations even if it is also shipped.
+  if (selected.policy.layout === "feature-layered" && moduleRootForPublicApi(filename, options)) return null;
+  return selected.owner?.policy.facade ?? selected.policy.facade ?? null;
+}
+
+/** Whether a file is a declared distribution facade with the selected API requirements. */
+export function packageFacadeForPublicApi(filename: string, cwd = process.cwd(), options: Options = {}): PackageFacadePolicy | null {
+  if (!isDeclaredPackageApiEntry(filename, options) &&
+      !isPackageEntrypoint(filename, options.root ?? cwd, { ...options, resolverContext: options.resolverContext ?? createResolverContext() })) return null;
+  return packageFacadeRequirements(filename, options);
+}
+
+function isDeclaredPackageApiEntry(filename: string, options: Options) {
+  if (!options.paths?.packages || options.packagePolicy?.enabled === false) return false;
+  const selected = packagePolicyForFile(path.resolve(filename), options);
+  if (!selected?.policy.enabled) return false;
+  const relative = normalizeRelativePath(path.relative(selected.root, path.resolve(filename)));
+  if (selected.policy.sourceEntrypoints?.includes(relative)) return true;
+  const entries = Object.values(options.packageContract?.entries ?? {})
+    .flatMap((entry) => typeof entry?.source === "string" ? [normalizeRelativePath(entry.source)] : []);
+  return entries.includes(relative);
 }
 
 function collectManifestEntrypoints(value: unknown, result: string[] = []) {
@@ -487,8 +549,6 @@ export function isDesignatedPublicApi(
   if (!filename || filename === "<input>" || filename === "<text>") {
     return false;
   }
-  return (
-    Boolean(moduleRootForPublicApi(filename, options)) ||
-    isPackageEntrypoint(filename, cwd, resolved)
-  );
+  return Boolean(moduleRootForPublicApi(filename, options)) || isDeclaredPackageApiEntry(filename, options) ||
+    isPackageEntrypoint(filename, options.root ?? cwd, resolved);
 }

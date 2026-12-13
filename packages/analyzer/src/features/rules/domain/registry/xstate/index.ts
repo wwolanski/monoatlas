@@ -1,4 +1,4 @@
-import { withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
+import { workflowIntegrationInputs, withProjectionLimitation } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 
 function rule(code: string, name: string, summary: string, reason: string, fix: string, messageIds?: readonly string[]) {
@@ -13,6 +13,7 @@ function rule(code: string, name: string, summary: string, reason: string, fix: 
 }
 
 const xstateInputs = [
+  ...workflowIntegrationInputs,
   { path: "architecture.features.<feature>.decisions.workflow-engine", role: "integration-selection", description: "Selects the workflow engine for the owning feature; XState checks are available for the XState integration." },
   { path: "package.json#dependencies.xstate", role: "integration-package", description: "Declares XState in the owning workspace package." },
   { path: "node_modules/xstate", role: "installed-integration", description: "Resolves the installed XState package recognized by the checker." },

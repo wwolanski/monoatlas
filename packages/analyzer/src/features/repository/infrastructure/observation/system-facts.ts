@@ -3,7 +3,7 @@ import path from "node:path";
 
 import ts from "typescript";
 
-import type { RepositorySystemConfig as System } from "#src/features/architecture/index.js";
+import { browserValueClosure, type RepositorySystemConfig as System } from "#src/features/architecture/index.js";
 import { seedContentFingerprint } from "#src/features/architecture/primitives.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
 import { resolvePackageTarget } from "#src/features/repository/infrastructure/observation/package-target.js";
@@ -11,13 +11,14 @@ import { resolvePackageTarget } from "#src/features/repository/infrastructure/ob
 type Operation = System["operations"][string];
 interface Model {
   applications: readonly { id: string; root: string; profile: { id: string } }[];
-  packages: readonly { id: string; root: string; name: string; contract?: { entries: Readonly<Record<string, { source: string }>> } | null }[];
+  packages: readonly { id: string; root: string; name: string; capabilities?: readonly ("browser" | "node" | "tooling")[];
+    contract?: { entries: Readonly<Record<string, { source: string }>> } | null }[];
   system?: System;
 }
-interface Inventory { files: readonly { path: string; testOnly?: boolean; owner?: { kind?: string; applicationId?: string; packageId?: string } | null }[] }
+interface Inventory { files: readonly { path: string; testOnly?: boolean; toolingConfig?: boolean; owner?: { kind?: string; applicationId?: string; packageId?: string } | null }[] }
 type ShouldRead = (rule: string, id: string, owner: string, path: string) => boolean;
 type Scope = "operations" | "authenticationOperations" | "artifacts" | "consumers" | "environmentApplications";
-type Scopes = Partial<Record<Scope, ReadonlySet<string>>> & { shouldReadPath?: ShouldRead };
+type Scopes = Partial<Record<Scope, ReadonlySet<string>>> & { shouldReadPath?: ShouldRead; browserEdges?: Parameters<typeof browserValueClosure>[0] };
 interface Context { root: string; observedPaths: Set<string>; model: Model }
 interface SourceContext extends Context { inventory: Inventory; shouldReadPath: ShouldRead }
 type Schema = { status: "unknown" } | { status: "absent" } | { status: "found"; value: ts.Expression };
@@ -535,20 +536,29 @@ function authenticationFacts({ root, model, inventory, operations, observedPaths
 function consumerFacts({ root, model, inventory, consumerId, consumer, observedPaths, shouldReadPath }: SourceContext & { consumerId: string; consumer: System["consumers"][string] }) {
   const contract = model.system!.contracts[consumer.contract];
   const pkg = model.packages.find(({ id }) => id === contract?.owner);
-  const app = model.applications.find(({ id }) => id === consumer.owner);
-  const host = app?.profile.id === "node-server" ? "node" : "browser";
+  const packageConsumer = consumer.ownerKind === "package";
+  const app = packageConsumer ? undefined : model.applications.find(({ id }) => id === consumer.owner);
+  const consumerPackage = packageConsumer ? model.packages.find(({ id }) => id === consumer.owner) : undefined;
+  const hosts = packageConsumer
+    ? [...new Set((consumerPackage?.capabilities ?? []).flatMap((capability) => capability === "tooling" ? ["node"] :
+      capability === "browser" || capability === "node" ? [capability] : []))]
+    : [app?.profile.id === "node-server" ? "node" : "browser"];
   const reasons = [];
   const unknown = [];
   const manifestPath = pkg ? `${pkg.root}/package.json` : null;
-  const consumerManifestPath = app ? `${app.root}/package.json` : null;
+  const consumerRoot = app?.root ?? consumerPackage?.root;
+  const consumerManifestPath = consumerRoot ? `${consumerRoot}/package.json` : null;
   const contractManifest = manifestPath && shouldReadPath("API-009", consumerId, consumer.owner, manifestPath)
     ? readJson(root, manifestPath, observedPaths) : { status: "excluded" as const };
   const appManifest = consumerManifestPath && shouldReadPath("API-009", consumerId, consumer.owner, consumerManifestPath)
     ? readJson(root, consumerManifestPath, observedPaths) : { status: "excluded" as const };
   if (contractManifest.status === "parsed") {
-    const exportStatus = manifestExports(contractManifest.value, contract.publicEntry, host);
-    if (exportStatus === false) reasons.push(`Contract package manifest does not publish a usable ${host} and types target for ${contract.publicEntry}.`);
-    else if (exportStatus === null) unknown.push(`Contract package manifest targets for ${contract.publicEntry} use unsupported export conditions.`);
+    if (!hosts.length) unknown.push("Consumer package does not declare a browser, Node, or tooling host for export resolution.");
+    for (const host of hosts) {
+      const exportStatus = manifestExports(contractManifest.value, contract.publicEntry, host);
+      if (exportStatus === false) reasons.push(`Contract package manifest does not publish a usable ${host} and types target for ${contract.publicEntry}.`);
+      else if (exportStatus === null) unknown.push(`Contract package manifest targets for ${contract.publicEntry} use unsupported export conditions for ${host}.`);
+    }
   } else if (contractManifest.status === "missing") reasons.push(`Contract package manifest ${manifestPath} is missing.`);
   else unknown.push(`Contract package manifest ${manifestPath} is excepted from this check.`);
   if (appManifest.status === "parsed") {
@@ -559,14 +569,14 @@ function consumerFacts({ root, model, inventory, consumerId, consumer, observedP
   if (consumer.publicEntry !== contract.publicEntry) reasons.push(`Consumer declares public entry ${consumer.publicEntry}; the supported entry is ${contract.publicEntry}.`);
   const expectedSpecifier = pkg ? canonicalEntrySpecifier(pkg, contract.publicEntry) : null;
   const allowedSpecifiers = new Set(Object.values(model.system!.consumers)
-    .filter((entry) => entry.owner === consumer.owner)
+    .filter((entry) => entry.owner === consumer.owner && (entry.ownerKind === "package") === packageConsumer)
     .map((entry) => model.system!.contracts[entry.contract])
     .filter((entry) => entry?.owner === contract?.owner)
     .map((entry) => canonicalEntrySpecifier(pkg!, entry.publicEntry)));
   const observedSpecifiers = [];
   let hasComputedDynamicImport = false;
-  const consumerSources = inventory.files.filter((entry) => app && inside(app.root, entry.path) &&
-    (!entry.owner || entry.owner.applicationId === app.id) &&
+  const consumerSources = inventory.files.filter((entry) => consumerRoot && inside(consumerRoot, entry.path) &&
+    (!entry.owner || (packageConsumer ? entry.owner.packageId === consumer.owner : entry.owner.applicationId === consumer.owner)) &&
     SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
   const eligibleSources = consumerSources.filter((entry) => shouldReadPath("API-009", consumerId, consumer.owner, entry.path));
   for (const file of eligibleSources) {
@@ -582,7 +592,9 @@ function consumerFacts({ root, model, inventory, consumerId, consumer, observedP
   } else if ((!expectedSpecifier || !observedSpecifiers.includes(expectedSpecifier)) && !hasComputedDynamicImport && eligibleSources.length) {
     reasons.push(`Consumer source must reference the contract through ${expectedSpecifier}.`);
   }
-  if (!eligibleSources.length && consumerSources.length) unknown.push("All consumer source files are excepted from this check.");
+  if (!eligibleSources.length) unknown.push(consumerSources.length
+    ? "All consumer source files are excepted from this check."
+    : "No consumer source files were observed under the declared owner.");
   if (hasComputedDynamicImport) unknown.push("Consumer source contains a computed dynamic import whose package target cannot be checked statically.");
   return { status: reasons.length ? "violation" : unknown.length ? "unknown" : "passed", reasons, unknown,
     expectedSpecifier, observedSpecifiers: [...new Set(observedSpecifiers)], consumerId };
@@ -631,40 +643,58 @@ function isImportMetaEnv(node: ts.Node) {
     node.expression.keywordToken === ts.SyntaxKind.ImportKeyword && node.expression.name.text === "meta";
 }
 
-function environmentFacts({ root, model, inventory, observedPaths, environmentApplications, shouldReadPath }: SourceContext & { environmentApplications?: ReadonlySet<string> }) {
-  const applications: Record<string, FactFailure | { uses: EnvironmentUse[]; unknown: EnvironmentUnknown[] }> = {};
+function browserEnvironmentReads(root: string, filename: string, observedPaths: Set<string>) {
+  const uses: EnvironmentUse[] = [];
+  const unknown: EnvironmentUnknown[] = [];
+  const loaded = readText(root, filename, observedPaths);
+  if (loaded.status !== "read") throw factError("input-missing", filename, `Browser source ${filename} disappeared during system analysis.`);
+  const parsed = parseSource(loaded.text, filename);
+  forEachNode(parsed.source, (node) => {
+    if (ts.isPropertyAccessExpression(node) && isImportMetaEnv(node.expression)) {
+      uses.push({ key: node.name.text, builtIn: VITE_BUILT_INS.has(node.name.text), path: filename, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+    } else if (ts.isElementAccessExpression(node) && isImportMetaEnv(node.expression)) {
+      const key = node.argumentExpression && textArgument(node.argumentExpression);
+      if (key) uses.push({ key, builtIn: VITE_BUILT_INS.has(key), path: filename, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+      else unknown.push({ path: filename, reason: "Computed import.meta.env access has no statically known key.", line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+    } else if (isImportMetaEnv(node)) {
+      const parent = node.parent;
+      const directAccess = ts.isPropertyAccessExpression(parent) && parent.expression === node ||
+        ts.isElementAccessExpression(parent) && parent.expression === node;
+      if (!directAccess) unknown.push({ path: filename,
+        reason: "import.meta.env is used through an alias or object-level operation outside direct member access.",
+        line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
+    }
+  });
+  return { uses: [...new Map(uses.map((use) => [`${use.key}:${use.line}`, use])).values()], unknown };
+}
+
+function environmentFacts({ root, model, inventory, observedPaths, environmentApplications, browserEdges, shouldReadPath }: SourceContext & Scopes) {
+  const applications: Record<string, FactFailure | { uses: EnvironmentUse[]; unknown: EnvironmentUnknown[]; paths: string[] }> = {};
+  if (environmentApplications?.size === 0) return applications;
+  const bySource = new Map<string, ReturnType<typeof browserEnvironmentReads>>();
+  const closure = browserValueClosure(browserEdges ?? []);
+  const production = inventory.files.filter((entry) => SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) &&
+    !entry.testOnly && !entry.toolingConfig && !isTestSource(entry.path));
+  const packages = new Set(production.filter((entry) => entry.owner?.packageId).map((entry) => entry.path));
   for (const app of model.applications.filter(({ id, profile }) => profile.id === "react-client" &&
       (!environmentApplications || environmentApplications.has(id)))) {
     applications[app.id] = captureFact(() => {
-    const uses: EnvironmentUse[] = [];
-    const unknown: EnvironmentUnknown[] = [];
-    const sources = inventory.files.filter((entry) => inside(app.root, entry.path) &&
-      SOURCE_EXTENSIONS.has(path.extname(entry.path).toLowerCase()) && !entry.testOnly && !isTestSource(entry.path));
-    const eligibleSources = sources.filter((entry) => shouldReadPath("ENV-002", app.id, app.id, entry.path));
-    for (const file of eligibleSources) {
-      const loaded = readText(root, file.path, observedPaths);
-      if (loaded.status !== "read") throw factError("input-missing", file.path, `Browser source ${file.path} disappeared during system analysis.`);
-      const parsed = parseSource(loaded.text, file.path);
-      forEachNode(parsed.source, (node) => {
-        if (ts.isPropertyAccessExpression(node) && isImportMetaEnv(node.expression)) {
-          uses.push({ key: node.name.text, builtIn: VITE_BUILT_INS.has(node.name.text), path: file.path, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
-        } else if (ts.isElementAccessExpression(node) && isImportMetaEnv(node.expression)) {
-          const key = node.argumentExpression && textArgument(node.argumentExpression);
-          if (key) uses.push({ key, builtIn: VITE_BUILT_INS.has(key), path: file.path, line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
-          else unknown.push({ path: file.path, reason: "Computed import.meta.env access has no statically known key.", line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
-        } else if (isImportMetaEnv(node)) {
-          const parent = node.parent;
-          const directAccess = ts.isPropertyAccessExpression(parent) && parent.expression === node ||
-            ts.isElementAccessExpression(parent) && parent.expression === node;
-          if (!directAccess) unknown.push({ path: file.path,
-            reason: "import.meta.env is used through an alias or object-level operation outside direct member access.",
-            line: parsed.source.getLineAndCharacterOfPosition(node.getStart(parsed.source)).line + 1 });
-        }
-      });
-    }
-    if (!eligibleSources.length && sources.length) unknown.push({ path: app.root,
-      reason: "All browser source files are excepted from this check." });
-    return { uses: [...new Map(uses.map((use) => [`${use.path}:${use.key}`, use])).values()], unknown };
+      const uses: EnvironmentUse[] = [];
+      const unknown: EnvironmentUnknown[] = [];
+      const roots = production.filter((entry) => entry.owner ? entry.owner.applicationId === app.id : inside(app.root, entry.path));
+      const { paths, gaps } = closure(roots.map((entry) => entry.path), packages);
+      const eligible = [...paths].filter((file) => shouldReadPath("ENV-002", app.id, app.id, file)).sort();
+      for (const file of eligible) {
+        if (gaps.has(file)) unknown.push({ path: file, reason: "An unresolved browser value dependency may hide environment reads." });
+        // Hosts share syntax facts, while reachability and controls remain host-specific.
+        const reads = bySource.get(file) ?? browserEnvironmentReads(root, file, observedPaths);
+        bySource.set(file, reads);
+        uses.push(...reads.uses);
+        unknown.push(...reads.unknown);
+      }
+      if (!eligible.length) unknown.push({ path: app.root,
+        reason: paths.size ? "All browser source files are excepted from this check." : "No browser sources were observed." });
+      return { uses, unknown, paths: eligible };
     });
   }
   return applications;
@@ -699,6 +729,6 @@ export function collectRepositorySystemFacts({ root, model, inventory, scopes }:
   const artifacts = Object.fromEntries(Object.entries(model.system.artifacts).filter(([id]) => includes("artifacts", id)).map(([id, artifact]) => [id,
     captureFact(() => artifactFacts({ root, artifact, artifactId: id, observedPaths, shouldReadPath }))]));
   return { apiVersion: "monoatlas.system-facts/v1", operations, authentication, consumers, artifacts,
-    environment: environmentFacts({ root, model, inventory, observedPaths, environmentApplications: scopes?.environmentApplications, shouldReadPath }),
+    environment: environmentFacts({ root, model, inventory, observedPaths, environmentApplications: scopes?.environmentApplications, browserEdges: scopes?.browserEdges, shouldReadPath }),
     unknown: [], errors: [], observedPaths: [...observedPaths].sort() };
 }

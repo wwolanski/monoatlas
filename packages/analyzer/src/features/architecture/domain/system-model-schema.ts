@@ -41,7 +41,8 @@ const operationSchema = object({
   }),
 });
 
-const consumerSchema = object({ owner: id, contract: id, publicEntry: text, version: semver });
+const consumerSchema = object({ owner: id, ownerKind: { enum: ["package"] }, contract: id, publicEntry: text, version: semver });
+consumerSchema.required = consumerSchema.required.filter((key) => key !== "ownerKind");
 const artifactSchema = object({
   owner: object({ kind: { enum: ["application", "package"] }, id }),
   path: repoPath,

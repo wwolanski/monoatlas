@@ -28,8 +28,8 @@ export interface OwnerHttpRuntimeOptionPreview {
 
 export const previewRepositoryHttpRuntimeOptions = implementPreviewRepositoryHttpRuntimeOptions as (config: RepositoryModelConfig | AuthoredRepositoryConfig, applicationId: string, proposed: unknown) => OwnerHttpRuntimeOptionPreview;
 
-export const publicGetRepositoryModelReference: (config: unknown, options?: { readonly ownerConfigurationVersion?: 2 }) => RepositoryModelReference = implementGetRepositoryModelReference;
+export const publicGetRepositoryModelReference: (config: unknown, options?: { readonly ownerConfigurationVersion?: 2 | 3 }) => RepositoryModelReference = implementGetRepositoryModelReference;
 
-export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 }) => RepositoryModelInspection = implementInspectRepositoryModelPath;
+export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: { readonly directories?: readonly string[] | null; readonly ownerConfigurationVersion?: 2 | 3 }) => RepositoryModelInspection = implementInspectRepositoryModelPath;
 
 export const publicInspectRepositoryModelReference: (reference: RepositoryModelReference, path: string, observation?: { readonly directories?: readonly string[] | null }) => RepositoryModelInspection = implementInspectRepositoryModelReference;

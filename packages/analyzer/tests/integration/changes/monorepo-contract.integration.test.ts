@@ -109,7 +109,7 @@ describe("monorepo contract changes", () => {
 
     expect(plan.status).toBe("requires-work");
     expect(plan.preconditions).toContainEqual(expect.objectContaining({ path: ".monoatlas/config/packages.yaml", kind: "file" }));
-    expect((plan.targetContract as AuthoredRepositoryConfig).architectureVersion).toBe(2);
+    expect((plan.targetContract as AuthoredRepositoryConfig).architectureVersion).toBe(3);
     expect((plan.targetContract as AuthoredRepositoryConfig).packages.contracts.architecture.decisions.contract!.entries["./http"])
       .toEqual({ source: "src/http.ts", capabilities: ["browser", "node"], kind: "runtime" });
     expect(plan.monorepoChange!.configurationPaths).toContainEqual([

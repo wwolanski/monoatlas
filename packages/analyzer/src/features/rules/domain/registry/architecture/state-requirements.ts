@@ -1,3 +1,4 @@
+import { packageIntegrationInputs, workflowIntegrationInputs } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import type { RuleDefinition } from "#src/features/rules/domain/registry/model.js";
 import { decisionParameters } from "#src/features/rules/domain/registry/parameter-schemas.js";
@@ -74,7 +75,10 @@ const definitions = Object.fromEntries<RuleDefinition>(requirements.map(([code, 
     fix,
     configuration: {
       architecture: { status: "declared", effects, reason: "This requirement applies only to the resolved owner, role, operation and activation conditions declared by its architecture effect." },
-      inputs: [...commonInputs, ...(decisionPaths[code] ?? []).map((path) => ({
+      inputs: [...commonInputs,
+        ...(code === "BOUNDARY-026" ? [] : ["STATE-001", "STATE-005", "BOUNDARY-027", "BOUNDARY-028", "BOUNDARY-032"].includes(code)
+          ? workflowIntegrationInputs : packageIntegrationInputs),
+        ...(decisionPaths[code] ?? []).map((path) => ({
         path,
         role: "activation-context",
         description: `Provides the selected state contract relevant to ${code}; it does not change the requirement's fixed meaning.`,

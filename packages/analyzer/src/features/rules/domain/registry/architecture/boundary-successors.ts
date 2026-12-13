@@ -42,7 +42,10 @@ export const domainStateFramework = boundary({
   summary: "Domain and pure shared code must not depend on state or workflow libraries.",
   reason: "State and workflow runtimes belong to application-facing modules; importing them into domain or pure shared code couples core logic to execution frameworks.",
   fix: "Keep domain and pure shared modules framework-independent. Pass required behavior through a small contract and use state or workflow libraries in the owning application or composition layer.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
+  executors: [
+    { provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/portable-domain-state-boundary", file: "src/features/analysis/infrastructure/eslint/rules/architecture/portable-domain-boundaries.js" },
+  ],
 });
 
 export const domainApplicationStore = boundary({
@@ -50,7 +53,10 @@ export const domainApplicationStore = boundary({
   summary: "Domain and pure shared code must not depend on an application store.",
   reason: "An application store owns application state and must not become a dependency of reusable domain or pure shared logic.",
   fix: "Pass the needed value or operation into the domain code through a framework-independent contract. Keep store access in application, UI, or composition code.",
-  executors: [{ provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" }],
+  executors: [
+    { provider: "eslint-plugin-boundaries", integration: "eslint-plugin", rule: "boundaries/dependencies", file: "src/features/analysis/infrastructure/eslint/create-config.js" },
+    { provider: "monoatlas", integration: "custom-eslint-rule", rule: "local/portable-domain-store-boundary", file: "src/features/analysis/infrastructure/eslint/rules/architecture/portable-domain-boundaries.js" },
+  ],
 });
 
 export const featureAppComposition = boundary({

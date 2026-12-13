@@ -40,6 +40,8 @@ function clientChoices(app: ResolvedRepositoryApplication & { architecture: Expl
   const choices: OwnerArchitectureChoice[] = [];
   const owner = app.owner;
   const base = ["applications", app.id, "architecture"];
+  if (app.namedExports !== undefined) addChoice(choices, { kind: "decision", id: "named-exports", value: app.namedExports,
+    owner, keys: ["applications", app.id, "namedExports"], authored, sourceConfig });
   const decisions = { ...(app.architecture.decisions ?? {}), transport: app.transport ?? app.architecture.decisions?.transport ?? null };
   for (const [id, value] of Object.entries(decisions)) {
     const keys = id === "transport" && app.transport !== undefined
@@ -69,6 +71,8 @@ function serverChoices(app: ResolvedRepositoryApplication & { architecture: Serv
   const choices: OwnerArchitectureChoice[] = [];
   const owner = app.owner;
   const base = ["applications", app.id, "architecture"];
+  if (app.namedExports !== undefined) addChoice(choices, { kind: "decision", id: "named-exports", value: app.namedExports,
+    owner, keys: ["applications", app.id, "namedExports"], authored, sourceConfig });
   for (const [id, legacyId] of Object.entries(serverExtensionKeys)) {
     const value = legacyId === "fastify"
       ? app.architecture[legacyId] ? authoredHttpArchitecture(app.architecture[legacyId]) : null
@@ -96,6 +100,8 @@ function serverChoices(app: ResolvedRepositoryApplication & { architecture: Serv
     addChoice(choices, { kind: "decision", id: "ports-and-adapters-layout", value: module.portsAndAdaptersLayout ?? null,
       owner: unit.owner, keys: [...base, "modules", unit.id, "portsAndAdaptersLayout"], authored, sourceConfig,
       declared: Object.hasOwn(module, "portsAndAdaptersLayout") });
+    if (module.portable) addChoice(choices, { kind: "decision", id: "portable", value: module.portable,
+      owner: unit.owner, keys: [...base, "modules", unit.id, "portable"], authored, sourceConfig });
     addChoice(choices, { kind: "decision", id: "storage", value: module.storage ?? null,
       owner: unit.owner, keys: [...base, "modules", unit.id, "storage"], authored, sourceConfig,
       declared: Object.hasOwn(module, "storage") });
@@ -120,12 +126,18 @@ function packageChoices(pkg: RepositoryModel["packages"][number], authored: bool
     addChoice(choices, { kind: "decision", id, value, owner, keys: [...base, "policy", legacyId], authored, sourceConfig,
       declared: Object.hasOwn(pkg.policy, legacyId) });
   }
+  for (const [id, field] of [["facade", "facade"], ["public-products", "publicProducts"], ["portable", "portable"]] as const) {
+    if (pkg.policy[field] != null) addChoice(choices, { kind: "decision", id, value: pkg.policy[field],
+      owner, keys: [...base, "policy", field], authored, sourceConfig });
+  }
   for (const [feature, item] of Object.entries(pkg.policy.features ?? {})) {
     const keys = [...base, "policy", "features", feature];
     addChoice(choices, { kind: "extension", id: "ports-and-adapters", value: item.portsAndAdapters,
       owner: { ...owner, feature }, keys: [...keys, "portsAndAdapters"], authored, sourceConfig });
     addChoice(choices, { kind: "decision", id: "ports-and-adapters-layout", value: item.portsAndAdaptersLayout,
       owner: { ...owner, feature }, keys: [...keys, "portsAndAdaptersLayout"], authored, sourceConfig });
+    if (item.portable) addChoice(choices, { kind: "decision", id: "portable", value: item.portable,
+      owner: { ...owner, feature }, keys: [...keys, "portable"], authored, sourceConfig });
     if (item.publicEntries) addChoice(choices, { kind: "decision", id: "public-entries", value: item.publicEntries,
       owner: { ...owner, feature }, keys: [...keys, "publicEntries"], authored, sourceConfig });
   }

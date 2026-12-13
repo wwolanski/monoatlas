@@ -1,0 +1,89 @@
+import { exportOrigins, forwardedBindings, infrastructureExposure, type ExportEdge } from "#src/features/architecture/domain/export-origin.js";
+import { matchPackageLayer, packageFeatureEntries, packageFeatureRoot } from "#src/features/architecture/domain/package-layers.js";
+import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
+
+interface PackageNode {
+  root: string;
+  packagePolicy?: RepositoryPackage["policy"] | null;
+  observedRoles?: Readonly<Record<string, string>>;
+  packageContract?: { entries?: Readonly<Record<string, { source?: string }>> } | null;
+}
+interface Finding { ruleId: string; path: string; details: string; line?: number; column?: number }
+interface Uncertain { path: string; rule: string; reason: string; host?: string }
+
+export const packagePrivacyRuleIds: readonly string[] = ["API-001", "BOUNDARY-008", "BOUNDARY-073"];
+
+export function packagePrivacyRules(policy?: PackageNode["packagePolicy"], observedRoles?: Readonly<Record<string, string>>): string[] {
+  if (!policy?.enabled) return [];
+  const rules = policy.facade?.directEntries ? ["BOUNDARY-073"] : [];
+  if (policy.layout === "layered" || policy.layout === "feature-layered" || policy.layout === "auto" && observedRoles?.infrastructure) {
+    rules.push("API-001");
+    if (packageFeatureRoot(policy.layers)) rules.push("BOUNDARY-008");
+  }
+  return rules;
+}
+
+export function packageApiPaths(node: PackageNode): { entries: Set<string>; facades: Set<string> } {
+  const policy = node.packagePolicy;
+  const join = (file: string) => node.root === "." ? file : `${node.root}/${file}`;
+  const facades = new Set((policy?.sourceEntrypoints ?? []).map(join));
+  for (const entry of Object.values(node.packageContract?.entries ?? {})) {
+    if (entry.source) facades.add(join(entry.source));
+  }
+  const entries = policy?.layout === "feature-layered"
+    ? new Set(Object.keys(policy.features ?? {}).flatMap(name => packageFeatureEntries(policy, name).map(join)))
+    : facades;
+  return { entries, facades };
+}
+
+export function evaluatePackagePrivacy(node: PackageNode, edges: readonly ExportEdge[], uncertain: (fact: Uncertain) => void): Finding[] {
+  const policy = node.packagePolicy;
+  const active = packagePrivacyRules(policy, node.observedRoles);
+  if (!policy || !active.length) return [];
+  const { entries, facades } = packageApiPaths(node);
+  const relative = (file: string) => node.root === "." ? file : file.slice(node.root.length + 1);
+  const root = packageFeatureRoot(policy.layers);
+  const feature = (file: string) => root && relative(file).startsWith(root + "/")
+    ? relative(file).slice(root.length + 1).split("/", 1)[0] : null;
+  const privateSource = (file: string, name: string) => {
+    if (node.root !== "." && !file.startsWith(node.root + "/")) return false;
+    const path = relative(file);
+    if (matchPackageLayer(Object.entries(policy.layers), path)?.role !== "infrastructure") return false;
+    return !(policy.publicProducts ?? []).some(item => item.path === path && item.symbol === name);
+  };
+  const origins = exportOrigins(edges);
+  const findings = new Map<string, Finding>();
+  for (const edge of edges) {
+    const target = edge.sourceTarget ?? edge.target;
+    if (!target || edge.status !== "resolved") continue;
+    const { path, line, column, host } = edge;
+    const bindings = forwardedBindings(edge);
+    const add = (ruleId: string, details: string, site?: { line?: number; column?: number }) => {
+      const row = { path, ruleId, details, line: site?.line ?? line, column: site?.column ?? column };
+      findings.set(JSON.stringify(row), row);
+    };
+    if (active.includes("BOUNDARY-073") && facades.has(path) && facades.has(target) && path !== target && bindings.length) {
+      add("BOUNDARY-073", `Package facade "${path}" forwards a peer facade "${target}".`, bindings[0]);
+    }
+    if (active.includes("API-001") && entries.has(path)) {
+      for (const binding of bindings) {
+        const sources = origins(edge, binding.imported, reason => uncertain({ path, host, rule: "API-001", reason }));
+        for (const source of sources) if (privateSource(source.path, source.symbol)) {
+          add("API-001", infrastructureExposure(path, binding.exported, source.path), binding);
+        }
+      }
+    }
+    const importer = feature(path);
+    if (!active.includes("BOUNDARY-008") || !importer) continue;
+    for (const name of edge.importedNames ?? ["*"]) {
+      const sources = origins(edge, name, reason => uncertain({ path, host, rule: "BOUNDARY-008", reason }));
+      for (const source of sources) {
+        const owner = feature(source.path);
+        if (owner && owner !== importer && privateSource(source.path, source.symbol)) {
+          add("BOUNDARY-008", `"${path}" depends on "${source.symbol}" from the private infrastructure of "${owner}" in "${source.path}".`);
+        }
+      }
+    }
+  }
+  return [...findings.values()];
+}

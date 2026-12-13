@@ -1,8 +1,7 @@
-import type { Settings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 interface ResolverHost { physicalFilename?: string; filename: string; cwd?: string; settings?: Readonly<Record<string, unknown>> }
-
 
 interface ModuleResolver {
   resolve(specifier: string, filename: string): { found?: boolean; path?: string } | null;

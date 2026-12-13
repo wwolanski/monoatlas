@@ -10,6 +10,7 @@ export interface ImportFact {
   globPatterns?: string[];
   globMode?: "module" | "asset";
   globQuery?: string | null;
+  forwarded?: { imported: string; exported: string; line?: number; column?: number; except?: string[] }[];
   importedNames?: string[] | null;
   unknown?: string;
   code?: string;
@@ -18,7 +19,7 @@ export interface ImportFact {
 
 function validFact(fact: Partial<ImportFact>) {
   if (!fact || typeof fact !== "object" || Array.isArray(fact)) return false;
-  if (Object.keys(fact).some((key) => !["specifier", "form", "kind", "line", "column", "inlineTypes", "globPatterns", "globMode", "globQuery", "importedNames", "unknown", "code"].includes(key))) return false;
+  if (Object.keys(fact).some((key) => !["specifier", "form", "kind", "line", "column", "inlineTypes", "globPatterns", "globMode", "globQuery", "forwarded", "importedNames", "unknown", "code"].includes(key))) return false;
   const glob = fact.form === "vite-glob";
   const dynamicLoad = fact.form === "dynamic-import" || fact.form === "require";
   const hasGlobMetadata = fact.globPatterns !== undefined || fact.globMode !== undefined || fact.globQuery !== undefined;
@@ -33,6 +34,11 @@ function validFact(fact: Partial<ImportFact>) {
         ["import", "re-export", "dynamic-import", "require"].includes(fact.form ?? "")) &&
     ["value", "type"].includes(fact.kind ?? "") && Number.isInteger(fact.line) && (fact.line ?? 0) > 0 &&
     Number.isInteger(fact.column) && (fact.column ?? 0) > 0 &&
+    (fact.forwarded === undefined || Array.isArray(fact.forwarded) && fact.forwarded.every(binding =>
+      binding && typeof binding.imported === "string" && typeof binding.exported === "string" &&
+      (binding.line === undefined || Number.isInteger(binding.line) && binding.line > 0) &&
+      (binding.column === undefined || Number.isInteger(binding.column) && binding.column > 0) &&
+      (binding.except === undefined || Array.isArray(binding.except) && binding.except.every(name => typeof name === "string")))) &&
     (fact.importedNames === undefined || fact.importedNames === null ||
       Array.isArray(fact.importedNames) && fact.importedNames.every((name) => typeof name === "string")) &&
     (fact.inlineTypes === undefined || fact.inlineTypes === true && fact.kind === "type") &&

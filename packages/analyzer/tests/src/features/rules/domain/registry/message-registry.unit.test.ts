@@ -64,7 +64,7 @@ describe("lint message registry", () => {
     expect(lintMessageRegistry.architecture.internalReExport).toMatchObject({
       code: "API-005",
       message: expect.stringContaining(
-        'Non-public-API file re-exports "{{symbol}}" from another module.',
+        'Non-public-API file re-exports "{{symbol}}" from another source file.',
       ),
     });
     expect(
@@ -182,7 +182,7 @@ describe("lint message registry", () => {
       "API-013", "API-014", "API-016", "API-017", "API-018", "API-019",
       "API-021",
       "BOUNDARY-064", "BOUNDARY-065", "BOUNDARY-066", "BOUNDARY-067", "BOUNDARY-068", "BOUNDARY-069",
-      "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072",
+      "BOUNDARY-070", "BOUNDARY-071", "BOUNDARY-072", "BOUNDARY-073",
       "PLACEMENT-002", "PLACEMENT-004", "PLACEMENT-005",
       "QUALITY-001",
       "TYPESCRIPT-001",

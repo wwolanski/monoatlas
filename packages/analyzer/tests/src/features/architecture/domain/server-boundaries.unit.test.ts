@@ -28,6 +28,16 @@ const evaluate = (edges: Edge[], ports = true, options: Record<string, unknown> 
 const codes = (edges: Edge[], ports = true, options: Record<string, unknown> = {}) => evaluate(edges, ports, options).findings.map(({ ruleId }) => ruleId);
 
 describe("server role boundary contract", () => {
+  it("merges graph and specifier evidence while preserving separate exports and adapter privacy", () => {
+    const edges = ["infrastructure/adapters/db-adapter", "infrastructure/db"].map((source, index) =>
+      edge("orders/index", "orders/" + source, { form: "re-export", importedNames: ["db"], line: index + 1 }));
+    const effects = edges.map((item, index) => ({ path: item.path, dependencyForm: "re-export", line: index + 1,
+      column: 20, dependencyPath: item.sourceTarget, dependencySpecifier: item.specifier }));
+    const { findings } = evaluate(edges, true, { effects });
+    expect(findings.filter(item => item.ruleId === "API-001").map(item => item.line)).toEqual([1, 2]);
+    expect(findings.filter(item => item.ruleId === "BOUNDARY-042")).toHaveLength(1);
+    expect(codes(edges, false, { effects })).toEqual(["API-001", "API-001"]);
+  });
   it("does not require artificial port or adapter declarations for pure modules", () => {
     expect(evaluate([])).toEqual({ findings: [], unknown: [] });
     expect(codes([edge("orders/application/run", "orders/domain/order")])).toEqual([]);

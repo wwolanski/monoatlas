@@ -2,8 +2,10 @@ import type { OwnerHttpRuntimeOptionPreview } from "#src/features/architecture/c
 import { projectHttpRuntimeOptionValues, projectHttpRuntimeOptionsDefinition, projectOwnerArchitectureChoices } from "#src/features/architecture/composition/owner-architecture-choices.js";
 import { packagePortApplications, packagePortOptions } from "#src/features/architecture/composition/package-port-applications.js";
 import { resolveArchitecturePolicyModel } from "#src/features/architecture/composition/policy-effects.js";
+import { portableRuleApplications } from "#src/features/architecture/composition/portable-rule-applications.js";
 import { httpDecisionIdByField, httpDecisionKeys } from "#src/features/architecture/domain/architecture-choice-ids.js";
 import { getArchitectureOptions } from "#src/features/architecture/domain/decision-options.js";
+import { featurePublicEntryPaths } from "#src/features/architecture/domain/feature-public-entrypoints.js";
 import { httpRuntimeOptionRuleIds, previewHttpRuntimeOptions } from "#src/features/architecture/domain/http-runtime-options.js";
 import { importRuleScopesForPath } from "#src/features/architecture/domain/import-model.js";
 import type { ArchitectureNodeInspection, ArchitectureInput, ArchitecturePolicyModel, ControlCoverage, DecisionReferenceArchitecture } from "#src/features/architecture/domain/model.js";
@@ -15,8 +17,11 @@ import { inspectPackageContract, resolvePackageRoleSelection } from "#src/featur
 import { packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
 import { matchPackageLayer, packageFeaturePolicy } from "#src/features/architecture/domain/package-layers.js";
 import { declaredPackagePorts, packagePortReference } from "#src/features/architecture/domain/package-ports.js";
+import { packageApiPaths, packagePrivacyRules } from "#src/features/architecture/domain/package-public-api.js";
+import { packageSharedRoots, packageSharedRules } from "#src/features/architecture/domain/package-shared-boundaries.js";
 import { getArchitecturePolicyInspection } from "#src/features/architecture/domain/policy-projection.js";
 import { createPortAdapterGraph, getDeclaredPortAdapterRelations } from "#src/features/architecture/domain/port-adapter-relations.js";
+import { getPortableArchitectureOptions } from "#src/features/architecture/domain/portable-options.js";
 import { createReferenceArchitecture } from "#src/features/architecture/domain/reference.js";
 import type { OwnerHttpRuntimeOptionId, ServerArchitectureOptions, OwnerArchitectureChoiceProjection, RepositoryModel, RepositoryModelConfig, RepositoryModelInspection,
   RepositoryOwner, RepositoryScope, RepositoryModelReference, RepositoryRuleApplication, ResolvedRepositoryApplication, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
@@ -65,9 +70,10 @@ const definitions = () => Object.values(lintMessageRegistry).flatMap((category) 
 function serverReference(model: RepositoryModel, app: ServerApp) {
   const requirements = composeServerRuleApplications(model, app);
   const activations = serverRuleApplications(app);
-  return { ...app, references: [], policy: null, ruleApplications: requirements,
+  const ruleApplications = [...requirements, ...moduleApplications(model, app), ...portableRuleApplications(model, { application: app })];
+  return { ...app, references: [], policy: null, ruleApplications,
     server: { profile: app.architecture.profile, version: app.architecture.version, architecture: app.architecture,
-      roles: app.roles, activations, requirements,
+      roles: app.roles, activations, requirements: ruleApplications,
       effects: requirements.map((requirement) => ({
         id: JSON.stringify(["server-effect", requirement.id]),
         definitionId: `server:${requirement.ruleId}`,
@@ -274,6 +280,29 @@ function serverOptions(app: ServerApp, location: ReturnType<typeof resolveServer
   };
 }
 
+const entryLintRules = ["API-002", "API-003", "API-004"];
+function moduleApplications(model: RepositoryModel, app: ResolvedRepositoryApplication, policy: readonly RuleApplication[] = []) {
+  const rules = { ...model.tooling.rules as Rules, ...app.rules as Rules };
+  const names = app.architecture?.profile === "module-layered" ? [app.architecture.entries.public] :
+    getRuleControl(rules, "BOUNDARY-007").options.entrypoints as string[] | undefined;
+  return app.units.flatMap(unit => {
+    const paths = featurePublicEntryPaths(unit.path, names);
+    const privacy = app.profile.id === "react-client" ? ["API-001"] : [];
+    const sources: Source[] = [...privacy, ...entryLintRules, "API-005", ...(app.namedExports ? ["API-020"] : [])].map(ruleId => ({
+      ruleId, scope: "feature", owner: unit.id, applicability: "applicable",
+      target: { id: `module:${app.id}:${unit.id}:exports`, owner: unit.id,
+        ...(ruleId === "API-005" ? { paths: [unit.path], excludedPaths: paths } : { paths }) },
+      origins: [{ kind: "module-entries", applicationId: app.id, unitId: unit.id },
+        ...policy.filter(item => item.ruleId === ruleId && item.owner === unit.id && item.applicability === "applicable")
+          .flatMap(item => item.origins)],
+    }));
+    return composeRuleApplications({ definitions: definitions(), sources, rules }).applications.map(application => ({
+      ...application, id: `${app.id}:${application.id}`, repositoryOwner: unit.owner,
+      repositoryScope: { kind: "business-unit" as const, applicationId: app.id, unitId: unit.id },
+    }));
+  });
+}
+
 function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packages"][number]) {
   const sources: Source[] = (pkg.policy.enabled ? packageContractRuleIds(pkg) : []).map((ruleId) => ({
     ruleId, scope: "repository", owner: "repository", applicability: "applicable",
@@ -281,12 +310,29 @@ function packageApplications(model: RepositoryModel, pkg: RepositoryModel["packa
       paths: [ruleId === "API-015" ? model.workspaces[pkg.workspaceId].manifest! : pkg.root] },
     origins: [{ kind: "package-contract", packageId: pkg.id }],
   }));
-  if (pkg.policy.enabled && pkg.policy.layout === "feature-layered") {
-    for (const ruleId of packageFeatureRuleIds) sources.push({
-      ruleId, scope: "repository", owner: "repository", applicability: "applicable",
-      target: { id: `package:${pkg.id}:features`, owner: pkg.name, paths: [pkg.root] },
-      origins: [{ kind: "package-features", packageId: pkg.id }],
-    });
+  if (pkg.policy.enabled) {
+    const { entries, facades } = packageApiPaths({ root: pkg.root, packagePolicy: pkg.policy, packageContract: pkg.contract });
+    const featureLayout = pkg.policy.layout === "feature-layered";
+    const moduleLayout = featureLayout || pkg.policy.layout === "layered" || pkg.policy.layout === "auto" && Boolean(pkg.observedRoles?.infrastructure);
+    const add = (ruleId: string, paths: string[], excludedPaths?: string[]) => {
+      if (!paths.length) return;
+      sources.push({ ruleId, scope: "repository", owner: "repository", applicability: "applicable",
+        target: { id: `package:${pkg.id}:features`, owner: pkg.name, paths, ...(excludedPaths ? { excludedPaths } : {}) },
+        origins: [{ kind: "package-features", packageId: pkg.id }] });
+    };
+    for (const ruleId of [...(featureLayout ? packageFeatureRuleIds : []), ...packagePrivacyRules(pkg.policy, pkg.observedRoles)]) {
+      if (["API-001", "API-020", "API-021", "STRUCTURE-011"].includes(ruleId)) add(ruleId, [...entries]);
+      else if (ruleId === "BOUNDARY-073") add(ruleId, [...facades]);
+      else add(ruleId, [pkg.root]);
+    }
+    for (const ruleId of packageSharedRules(pkg.policy, pkg.observedRoles)) add(ruleId, packageSharedRoots({ root: pkg.root, packagePolicy: pkg.policy, observedRoles: pkg.observedRoles }, ruleId));
+    for (const ruleId of entryLintRules) {
+      const facade = ruleId === "API-003" ? pkg.policy.facade?.explicitExports :
+        ruleId === "API-004" ? pkg.policy.facade?.stableNames : undefined;
+      const moduleEntries = featureLayout || moduleLayout && facade !== false;
+      add(ruleId, [...new Set([...(moduleEntries ? entries : []), ...(facade ? facades : [])])]);
+    }
+    add("API-005", [pkg.root], [...new Set([...entries, ...facades])]);
   }
   return composeRuleApplications({ definitions: Object.values(lintMessageRegistry).flatMap((category) => Object.values(category)),
     sources, rules: model.tooling.rules as Rules }).applications.map((application) => ({ ...application,
@@ -318,7 +364,7 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
 export function projectModelReference(config: unknown, model: RepositoryModel, ownerConfigurationVersion?: number, targetPath?: string): RepositoryModel {
   const target = targetPath === undefined ? null : resolveRepositoryOwner(model, targetPath);
   const choices = projectOwnerArchitectureChoices({ applications: model.applications, packages: model.packages,
-    config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 });
+    config, authored: hasAuthoredArchitecture(config) || ownerConfigurationVersion === 2 || ownerConfigurationVersion === 3 });
   const choicesByApplication = new Map(model.applications.map((app, index) => [app.id, choices.applications[index]]));
   const choicesByPackage = new Map(model.packages.map((pkg, index) => [pkg.id, choices.packages[index]]));
   const systemRuleApplications = composeSystemRuleApplications(model);
@@ -339,7 +385,7 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
   const rootOperations = operationApplications.filter(({ repositoryOwner }) => !("applicationId" in repositoryOwner) && !("packageId" in repositoryOwner));
   const projection = { ...model, ...(rootOperations.length ? { operationApplications: rootOperations } : {}), ...(model.system ? { system: { ...model.system, ruleApplications: systemRuleApplications } } : {}),
     packages: model.packages.map((pkg) => target && target.packageId !== pkg.id ? pkg : withSystemApplications({ ...pkg, ownerChoices: choicesByPackage.get(pkg.id),
-      ruleApplications: [...packageApplications(model, pkg), ...packagePortApplications(pkg, model.tooling.rules as Rules)] }, pkg.id)),
+      ruleApplications: [...packageApplications(model, pkg), ...portableRuleApplications(model, { pkg }), ...packagePortApplications(pkg, model.tooling.rules as Rules)] }, pkg.id)),
     applications: model.applications.map((app) => {
     const selected = !target || target.applicationId === app.id;
     // Packages inherit review bindings from client blueprints. Keep those
@@ -375,8 +421,8 @@ export function projectModelReference(config: unknown, model: RepositoryModel, o
       policy.effects = policy.effects.map((effect) => ({ ...effect, locations: effect.locations.filter(({ path }) => declaredPaths.has(path)) }));
     }
     return withSystemApplications({ ...app, ownerChoices: choicesByApplication.get(app.id), references, policy,
-      ruleApplications: ruleApplications.filter(({ owner, ruleId }) =>
-        !["API-007", "DEPS-016", ...systemRuleIds].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner))) }, app.id);
+      ruleApplications: [...moduleApplications(model, app, ruleApplications), ...ruleApplications.filter(({ owner, ruleId }) =>
+        !["API-007", "DEPS-016", "API-001", "API-005", ...entryLintRules, ...systemRuleIds].includes(ruleId) && (owner === "repository" || app.units.some(({ id }) => id === owner)))] }, app.id);
   }) };
   return projection;
 }
@@ -430,7 +476,11 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
   const inspectionReference = { ...reference,
     packages: reference.packages.map((pkg) => {
       const roleResolution = resolvePackageRoleSelection(pkg, directories);
-      return { ...pkg, roleResolution, observedRoles: roleResolution.roles };
+      const observed = { ...pkg, roleResolution, observedRoles: roleResolution.roles };
+      if (!pkg.ruleApplications || pkg.policy.layout !== "auto" || !roleResolution.roles.infrastructure) return observed;
+      const resolved = packageApplications(reference, observed);
+      const updated = new Set(resolved.map(item => item.id));
+      return { ...observed, ruleApplications: [...pkg.ruleApplications.filter(item => !updated.has(item.id)), ...resolved] };
     }) };
   const location = resolveRepositoryOwner(inspectionReference, path);
   const pkg = inspectionReference.packages.find(({ id }) => id === location.packageId);
@@ -442,8 +492,9 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
   const inputs = inputApplications(inspectionReference, path, location, app);
   if (app?.profile.id === "node-server") {
     const serverApp = app as typeof app & ServerApp;
-    const ruleApplications = [...app.ruleApplications, ...inputs].filter((application) => application.target.paths.some((target) =>
-      target === "." || path === target || path.startsWith(`${target}/`)));
+    const ruleApplications = [...app.ruleApplications, ...inputs].filter((application) =>
+      application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`)) &&
+      !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)));
     const serverLocation = resolveServerLocation(serverApp, path);
     const role = serverLocation.entryRole ?? serverLocation.role;
     const boundary = serverLocation.entryRole ? path : serverLocation.path;
@@ -455,10 +506,14 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     } : null;
     const effects = app.server!.effects.filter((effect) => effect.paths.some((target) =>
       target === "." || path === target || path.startsWith(`${target}/`)));
+    const portableOptions = location.unitId
+      ? getPortableArchitectureOptions(serverApp.architecture.modules[location.unitId]?.portable ?? null, "node-server", "layered")
+      : null;
     return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint,
       ...location, path, role, guideRole: serverGuideRole(serverApp, path, serverLocation), boundaryPath: serverLocation.entryRole ? path : location.path, profile: app.profile, node, module: node?.module ?? null,
       context: node ? getNodeInspection({ ...node, role: node.role ?? node.module }, [], [], [], []) : null,
       options: serverOptions(serverApp, { ...serverLocation, role, path: boundary }, ruleApplications, inspectionReference),
+      portableOptions,
       ownerChoices: ownerChoicesFor(app.ownerChoices, location.unitId),
       ruleApplications, server: { ...app.server!, effects }, analysis: { status: "not-run" }, coverage: null },
     { reference: inspectionReference, app, pkg, resolveCoverage, relatedRules: rules });
@@ -489,7 +544,8 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     .flatMap((boundary) => boundary.rules ?? [])])];
   const importScopes = importRuleScopesForPath(unitReference ?? null, node, path);
   const ruleApplications = [...(app?.ruleApplications ?? []), ...(pkg?.ruleApplications ?? []), ...(reference.operationApplications ?? []), ...inputs].filter((application) =>
-    (application.ruleId === "API-001" || application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
+    (!pkg && application.ruleId === "API-001" && application.owner === location.unitId ||
+      application.target.paths.some((target) => target === "." || path === target || path.startsWith(`${target}/`))) &&
     !application.target.excludedPaths?.some((target) => path === target || path.startsWith(`${target}/`)) &&
     // Registry fallbacks describe unresolved catalogue activation. They are
     // relevant here only when this boundary names the requirement; they must
@@ -497,8 +553,11 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     (application.applicability !== "unknown" ||
       !application.origins.every((origin) => isRegistryOrigin(origin)) || relatedRules.includes(application.ruleId)))
     .map((application) => {
+      if (app && application.ruleId === "API-001" && !application.target.paths.includes(path)) {
+        return { ...application, applicability: "out-of-scope" as const };
+      }
       const scope = importScopes?.get(application.ruleId);
-      if (!scope || application.applicability !== "unknown" || !application.origins.every((origin) => isRegistryOrigin(origin))) return application;
+      if (!scope || !application.origins.every((origin) => isRegistryOrigin(origin))) return application;
       return { ...application, applicability: scope.policies.length ? "applicable" as const : "out-of-scope" as const,
         unresolvedInputs: [], importSource: scope };
     });
@@ -512,9 +571,12 @@ export function inspectRepositoryModelReference(input: RepositoryModel, path: st
     if (applicationNode) options = getArchitectureOptions(unitReference, applicationNode);
   }
   const policy = app?.policy ? getArchitecturePolicyInspection(app.policy, { path, coverage }) : null;
+  const portable = pkg ? selectedPolicy?.portable ?? null : null;
+  const portableOptions = pkg && (pkg.policy.layout !== "feature-layered" || feature)
+    ? getPortableArchitectureOptions(portable, "package", pkg.policy.layout) : null;
   return projectWorkspaceRuleInspection({ apiVersion: "monoatlas.repository-path-inspection/v1", fingerprint: reference.fingerprint, ...location, path, boundaryPath: location.path,
     profile: app?.profile ?? null, node: node ?? packageInspection?.node ?? null, module: node?.module ?? null,
-    context, options, policy,
+    context, options, policy, portableOptions,
     ownerChoices: pkg ? ownerChoicesFor(pkg.ownerChoices, null, feature) : ownerChoicesFor(app?.ownerChoices, location.unitId),
     portsAndAdapters: packagePorts ? declaredPackagePorts(packagePorts) : location.unitId && unitReference ? getDeclaredPortAdapterRelations(unitReference) : createPortAdapterGraph(),
     ruleApplications, ...(pkg ? { package: { ...inspectPackageContract(pkg), layout: pkg.policy.layout,
@@ -536,5 +598,5 @@ export function getRepositoryDesignCoverage(config: RepositoryModelConfig, inspe
   const configured = { ...config.tooling.rules as Rules, ...(applicationId ? config.applications[applicationId]?.rules : {}) };
   const controls = Object.fromEntries(ids.map((id) => [id, getRuleControl(configured, id)]));
   return getControlCoverage({ path, rules: ids, reviews: reviews ?? context?.reviews ?? [], definitions: definitions(),
-    controls, exceptedRules: ids.filter((id) => isRuleExcepted(controls, id, path)), ruleApplications: { applications: ruleApplications } });
+    controls, exceptedRules: ids.filter((id) => isRuleExcepted(controls, id, path)), ruleApplications: { applications: ruleApplications as readonly InspectedRule[] } });
 }

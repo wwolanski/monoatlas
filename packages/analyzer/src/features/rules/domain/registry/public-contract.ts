@@ -22,4 +22,10 @@ export const publicGetRuleInspection: (code: string) => {
   };
 } = implementGetRuleInspection;
 
-export const getRuleGuide: () => { possibleWorkspaces: readonly ("client" | "server" | "package")[]; code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[] = implementGetRuleGuide;
+export const getRuleGuide: () => {
+  targets: readonly {
+    provider: string; integration: string; rule: string; element: string; recognition: string;
+    profiles: readonly ("client" | "server" | "package" | "repository")[];
+  }[];
+  relatedRules: readonly string[];
+  possibleWorkspaces: readonly ("client" | "server" | "package")[]; code: string; category: string; categoryLabel: string; groupOrder: number; groupId: string; family: string; kind: "rule" | "project-validation"; summary: string; reason: string; fix: string; severity: string; group: string }[] = implementGetRuleGuide;

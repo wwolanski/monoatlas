@@ -15,3 +15,16 @@ export function withProjectionLimitation(definition: RuleCandidate, reason: stri
     },
   }, [...existingInputs, ...inputs]);
 }
+
+export const packageIntegrationInputs: readonly RuleInput[] = [
+  { path: "packages.<id>.architecture.decisions.portable", role: "integration-selection",
+    description: "Declares the package modules and library decisions. Flat and automatic layouts also declare the selected source roots." },
+  { path: "packages.<id>.architecture.features.<feature>.decisions.portable", role: "integration-selection",
+    description: "Declares modules and library decisions for this package feature independently of its siblings." },
+];
+
+export const workflowIntegrationInputs: readonly RuleInput[] = [
+  ...packageIntegrationInputs,
+  { path: "applications.<id>.architecture.modules.<module>.decisions.portable", role: "integration-selection",
+    description: "Selects a server module's workflow engine independently of any browser or host lifecycle." },
+];

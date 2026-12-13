@@ -70,7 +70,7 @@ describe("full system seed", () => {
     expect(objectAt(apiManifest, "dependencies")["@fastify/jwt"]).toBeUndefined();
     expect(project.design.apiVersion).toBe("monoatlas.system-seed-design/v3");
     expect(project.design.applications.api.architecture.modules.notes).toEqual({
-      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory", "ports-and-adapters-layout": "flat" },
+      extensions: { "ports-and-adapters": true }, decisions: { storage: "memory", "ports-and-adapters-layout": "flat", portable: null },
     });
     expect(project.design.applications.client.architecture.features).toHaveProperty("notes");
     expect(project.design.applications.api).not.toHaveProperty("units");

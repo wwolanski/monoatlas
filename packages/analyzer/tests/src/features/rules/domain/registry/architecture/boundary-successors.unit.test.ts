@@ -9,7 +9,6 @@ import {
   selectedIntegration,
   integrationRole,
 } from "#src/features/rules/domain/registry/architecture/boundary-successors.js";
-import { expectRegistryRule } from "#tests/support/registry-rule.js";
 
 describe("architecture boundary successors", () => {
   it.each([
@@ -23,9 +22,13 @@ describe("architecture boundary successors", () => {
   ])("publishes %s as a stable boundary requirement", (definition, code) => {
     const provider = code === "BOUNDARY-024" || code === "BOUNDARY-025" ? "monoatlas" : "eslint-plugin-boundaries";
     const integration = provider === "monoatlas" ? "custom-eslint-rule" : "eslint-plugin";
-    expectRegistryRule(definition, {
-      code, provider, certainty: "deterministic", defaultSeverity: "error",
-      executors: [expect.objectContaining({ provider, integration })],
+    const portable = code === "BOUNDARY-014" ? "local/portable-domain-state-boundary"
+      : code === "BOUNDARY-015" ? "local/portable-domain-store-boundary" : null;
+    const primary = { provider, integration };
+    const extra = { provider: "monoatlas", integration: "custom-eslint-rule", rule: portable };
+    expect(definition).toMatchObject({
+      code, provider: portable ? null : provider, certainty: "deterministic", defaultSeverity: "error",
+      executors: portable ? [primary, extra] : [primary],
     });
     expect(definition.executors[0]?.rule).toEqual(expect.any(String));
     expect(definition.subject).toBe("dependency-edge");

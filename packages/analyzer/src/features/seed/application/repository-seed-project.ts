@@ -1,6 +1,6 @@
 import {
   authorOwnerArchitecture, authorRepositoryConfiguration, authoredConfigurationPath,
-  configureInventoryReservationExample, createRepositoryDesign, normalizeScaffolding,
+  configureInventoryReservationExample, createRepositoryDesign, normalizeScaffolding, portableScopes, portableSeedDirectories,
   projectRepositoryArchitecture, readRepositoryDesign, validateServerSeedRuntimePaths,
 } from "#src/features/architecture/index.js";
 import type {
@@ -283,7 +283,8 @@ function validatePackage(owner: PackageOwner, operations: RepositorySeedOperatio
     unsupported(`packages.${id}.capabilities`, "capabilities differ from the selected package blueprint.",
       "Use the capabilities returned by renderPackageBlueprint for the declared kind.");
   }
-  const fields = ["layout", "layers", "sourceEntrypoints", "portsAndAdapters", "portsAndAdaptersLayout", "features"] as const;
+  const fields = ["layout", "layers", "sourceEntrypoints", "portsAndAdapters", "portsAndAdaptersLayout", "features",
+    "sourceLint", "facade", "publicProducts", "portable"] as const;
   for (const field of fields) {
     if (!Object.hasOwn(pkg.policy, field)) continue;
     if (!same(generated.policy[field], pkg.policy[field])) {
@@ -291,15 +292,19 @@ function validatePackage(owner: PackageOwner, operations: RepositorySeedOperatio
         `Use the rendered ${field} declaration or add a renderer for the declared source layout.`);
     }
   }
+  const directories = portableSeedDirectories(portableScopes({ pkg: { ...pkg, root, id } }));
   return {
-    entries: generated.files.map((entry) => ({
+    entries: [...directories.map((path): SeedProjectEntry => ({
+      kind: "directory", path, contentKind: "structural", technical: false,
+      reason: { code: "package-blueprint", message: "Required by the package's selected portable module." },
+    })), ...generated.files.map((entry): SeedProjectEntry => ({
       kind: "file",
       path: `${root}/${entry.path}`,
       content: entry.contents,
       contentKind: entry.contentKind,
       technical: false,
       reason: { code: "package-blueprint", message: `Generated package entry from the explicit ${contract.kind} contract.` },
-    })),
+    }))],
   };
 }
 

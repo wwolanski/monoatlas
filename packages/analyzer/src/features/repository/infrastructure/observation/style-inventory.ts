@@ -3,16 +3,17 @@ import path from "node:path";
 
 import { seedRuntimeCatalog as runtimeCatalog } from "#src/features/architecture/catalogs.js";
 import { createReferenceArchitecture } from "#src/features/architecture/index.js";
+import type { ArchitectureInput, PortableScope } from "#src/features/architecture/index.js";
 import { assertFeatureName } from "#src/features/architecture/primitives.js";
 import { isIgnoredPath } from "#src/features/configuration/index.js";
-import type { Settings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 import { classifyTestFile } from "#src/features/repository/infrastructure/observation/test-policy.js";
 
 type StyleConfig = NonNullable<Parameters<typeof classifyTestFile>[1]> &
-  Required<Pick<NonNullable<Parameters<typeof createReferenceArchitecture>[0]>, "architecture">> &
-  { applications?: Record<string, { root?: string }>; ignores?: readonly string[] };
+  { architecture?: ArchitectureInput;
+    portableScopes?: readonly PortableScope[]; applications?: Record<string, { root?: string }>; ignores?: readonly string[] };
 
 export const isStylesheet = (file: string): boolean => /\.(?:css|scss|sass|less|styl)$/i.test(file);
 const isScript = (file: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(file) && !file.endsWith(".d.ts");
@@ -33,13 +34,22 @@ interface StyleInventory {
 /** Observe real entries once per run. Output/dependency directories and links are never traversed. */
 export function observeStyleInventory(config: StyleConfig): StyleInventory {
   const root = path.resolve(config.root ?? process.cwd());
-  const reference = createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName: "reference" });
-  const source = reference.nodes.find((node) => node.role === "source")!.path;
-  const featureRoot = reference.nodes.find((node) => node.role === "features")!.path;
+  const reference = config.architecture
+    ? createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName: "reference" }) : null;
+  if (!reference && !config.portableScopes?.some((scope) => scope.portable?.extensions.ui && scope.reference)) {
+    throw new TypeError("Style inventory requires a repository architecture or an enabled portable UI scope.");
+  }
+  const source = reference?.nodes.find((node) => node.role === "source")?.path ?? ".";
+  const featureRoot = reference?.nodes.find((node) => node.role === "features")?.path ?? ".";
   const applicationRoot = Object.values(config.applications ?? {})[0]?.root ?? path.posix.dirname(source);
   const files = new Map<string, string>();
   const unknown: string[] = [];
-  const featureNames = new Set(Object.keys(config.architecture.features ?? {}));
+  const featureNames = new Set(Object.keys(config.architecture?.features ?? {}));
+  const portableScopes = (config.portableScopes ?? []).filter((scope) => scope.portable?.extensions.ui && scope.reference);
+  const portableRoots = [...new Set([
+    ...portableScopes.map((scope) => scope.root),
+    ...portableScopes.flatMap((scope) => (scope.publicStyles ?? []).map((file) => path.posix.dirname(file))),
+  ])];
   const omitted = new Set(["node_modules", ".git", ".monoatlas", "dist", "coverage", "playwright-report", "test-results"]);
   const walk = (file: string) => {
     const name = relative(root, file);
@@ -50,7 +60,8 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
       if (config.paths?.tests && within(name, config.paths.tests)) return;
       if (path.posix.dirname(name) === featureRoot) featureNames.add(path.posix.basename(name));
       for (const entry of fs.readdirSync(file)) walk(path.join(file, entry));
-    } else if (stats.isFile() && (isStylesheet(name) || name.endsWith(".html") || within(name, source) && isScript(name))) {
+    } else if (stats.isFile() && (isStylesheet(name) || name.endsWith(".html") ||
+      (within(name, source) || portableRoots.some((portableRoot) => within(name, portableRoot))) && isScript(name))) {
       if (!classifyTestFile(file, config, root)) files.set(name, file);
     }
   };
@@ -62,13 +73,24 @@ export function observeStyleInventory(config: StyleConfig): StyleInventory {
     if (!fs.existsSync(current)) { exists = false; break; }
     if (fs.lstatSync(current).isSymbolicLink()) { unknown.push(relative(root, current)); exists = false; break; }
   }
-  if (exists) walk(path.resolve(root, applicationRoot));
-  const references = [reference];
+  if (exists && reference) walk(path.resolve(root, applicationRoot));
+  for (const portableRoot of portableRoots) {
+    let trusted = true;
+    let ancestor = root;
+    for (const segment of portableRoot.split("/").filter((part) => part && part !== ".")) {
+      ancestor = path.join(ancestor, segment);
+      if (!fs.existsSync(ancestor)) { trusted = false; break; }
+      if (fs.lstatSync(ancestor).isSymbolicLink()) { unknown.push(relative(root, ancestor)); trusted = false; break; }
+    }
+    if (trusted) walk(path.resolve(root, portableRoot));
+  }
+  const references = reference ? [reference] : [];
+  references.push(...(config.portableScopes ?? []).flatMap((scope) => scope.portable?.extensions.ui && scope.reference ? [scope.reference] : []));
   for (const featureName of featureNames) {
     try { assertFeatureName(featureName, "Invalid feature name"); } catch { continue; } // STRUCTURE-007 owns invalid feature names.
     if (featureName !== "reference") references.push(createReferenceArchitecture({ architecture: config.architecture, paths: config.paths, featureName }));
   }
-  const bootstrap = reference.nodes.find((node) => node.requirement === "application-entrypoint");
+  const bootstrap = reference?.nodes.find((node) => node.requirement === "application-entrypoint");
   const bootstraps = bootstrap ? runtimeCatalog["react-vite"].applicationEntrypoints
     .map((name) => `${path.posix.dirname(bootstrap.path)}/${name}`).filter((name) => files.has(name)) : [];
   return { root, source, applicationRoot, references, files, unknown, bootstraps, resolverContext: createResolverContext() };

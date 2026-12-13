@@ -11,5 +11,6 @@ export { systemRuleApplicationSources, systemRuleIds, systemRuleElement } from "
 export { packageLayerBoundaries, packageLayerRuleIds } from "#src/features/architecture/domain/package-layers.js";
 export { graphRuleElement, graphRuleIds, workspaceGraphRuleIds } from "#src/features/architecture/domain/workspace-graph.js";
 export {
-  aliasExecutor, extensionExecutor, featureEntryRules, libraryImportChecks, lintElement, lintIntegrations, moduleRules, productionTypeRules,
+  aliasExecutor, extensionExecutor, libraryImportChecks, lintElement, lintIntegrations,
+  moduleEntryRules, moduleRules, moduleSourceRules, productionTypeRules,
 } from "#src/features/architecture/domain/lint-executor.js";

@@ -14,7 +14,7 @@ const checks = {
   operationSchema: operationRequirement("API-008", "operation"),
   consumerVersion: consumerRequirement("API-009", "consumer"),
   artifactFingerprint: artifactRequirement("ARTIFACT-001", "artifact"),
-  environmentExport: environmentRequirement("ENV-001", "environment-export"),
+  environmentExport: requirementsFor("browserExport")("ENV-001", "environment-export"),
   browserEnvironment: environmentRequirement("ENV-002", "browser-environment"),
   operationAccess: operationRequirement("AUTH-001", "operation-access"),
   operationAuthentication: operationRequirement("AUTH-002", "operation-authentication"),
@@ -60,11 +60,14 @@ export function systemRuleApplicationSources(model: RepositoryModel): ReturnType
     }
   }
   for (const [id, consumer] of Object.entries(system.consumers)) {
-    const owner = model.applications.find(({ id: appId }) => appId === consumer.owner);
+    const ownerKind = consumer.ownerKind === "package" ? "package" : "application";
+    const owner = ownerKind === "application"
+      ? model.applications.find(({ id: appId }) => appId === consumer.owner)
+      : model.packages.find(({ id: packageId }) => packageId === consumer.owner);
     const contract = system.contracts[consumer.contract];
     const contractPackage = model.packages.find(({ id: packageId }) => packageId === contract?.owner);
     add(checks.consumerVersion, id, consumer.owner,
-      [owner?.root, contractPackage?.root]);
+      [owner?.root, contractPackage?.root], ownerKind);
   }
   for (const [id, artifact] of Object.entries(system.artifacts)) {
     const ownerKind = artifact.owner.kind;

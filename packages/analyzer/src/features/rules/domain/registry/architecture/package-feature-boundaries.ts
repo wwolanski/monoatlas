@@ -16,16 +16,28 @@ function requirement(code: string, subject: "source-code" | "file-presence" | "d
       : "Checks inventory source paths and declared entry locations. Empty directories, non-source files and export contents are outside this check."],
     executors: [{ provider: "monoatlas", integration: "native", rule: "workspace-graph",
       file: "src/features/analysis/infrastructure/checks/workspace-graph.js" }],
-  }), "The enabled feature-layered package layout activates this workspace requirement independently of application policies.", [
+  }), code === "API-020" ? "The declared entries of an application module or package feature require an explicit named API."
+    : code === "BOUNDARY-073" ? "A package activates this check by requiring direct facade entries."
+    : "The enabled feature-layered package layout activates this workspace requirement independently of application policies.", [
+    ...(code === "API-020" ? [
+      { path: "applications.<id>.architecture.decisions.named-exports", role: "requirement-activation", description: "Require named exports from client or server module entries when true." },
+      { path: "applications.<id>.architecture.entries.public", role: "public-api", description: "Public business entry relative to each server module." },
+      { path: "rules.BOUNDARY-007.options.entrypoints", role: "public-api", description: "Client entry paths relative to each feature." },
+    ] : []),
+    ...(code === "BOUNDARY-073" ? [
+      { path: "packages.<id>.architecture.decisions.facade.directEntries", role: "requirement-activation", description: "Disallow re-exports from peer distribution facades." },
+    ] : []),
     { path: "packages.<id>.architecture.extensions.package-policy", role: "requirement-activation", description: "Enables package policy checks." },
-    { path: "packages.<id>.architecture.decisions.layout", role: "requirement-activation", description: "Select feature-layered to activate package feature boundaries." },
-    { path: "packages.<id>.architecture.decisions.layers", role: "layout", description: "The shared {feature} parent locates feature directories." },
-    { path: "packages.<id>.architecture.features", role: "ownership", description: "Each key declares one feature with a required index.ts entry." },
-    { path: "packages.<id>.architecture.features.<name>.decisions.public-entries", role: "public-api", description: "Additional feature-relative public entries isolate runtime or layer dependencies." },
+    ...(code === "BOUNDARY-073" ? [] : [
+      { path: "packages.<id>.architecture.decisions.layout", role: "requirement-activation", description: "Select feature-layered to activate package feature boundaries." },
+      { path: "packages.<id>.architecture.decisions.layers", role: "layout", description: "The shared {feature} parent locates feature directories." },
+      { path: "packages.<id>.architecture.features", role: "ownership", description: "Each key declares one feature with a required index.ts entry." },
+      { path: "packages.<id>.architecture.features.<name>.decisions.public-entries", role: "public-api", description: "Additional feature-relative public entries isolate runtime or layer dependencies." },
+    ]),
     edge
       ? { path: "workspaceGraph.edges[]", role: "dependency-edge", description: "Resolved local imports and re-exports from production source files." }
-      : { path: "workspaceGraph.featureFiles[]", role: "checker-facts", description: "Source inventory and observed named exports for declared package feature entries." },
-    ...(code === "BOUNDARY-072" ? [
+      : { path: "workspaceGraph.featureFiles[]", role: "checker-facts", description: "Source inventory and observed named exports for declared module entries." },
+    ...(["BOUNDARY-072", "BOUNDARY-073"].includes(code) ? [
       { path: "packages.<id>.architecture.decisions.source-entrypoints", role: "public-api", description: "Explicit package facades." },
       { path: "packages.<id>.architecture.decisions.contract.entries", role: "public-api", description: "Sources exposed through the package contract." },
     ] : []),
@@ -67,3 +79,8 @@ export const packageFeatureMessages = {
     "Depending on the package export surface from inside a feature reverses ownership and risks cycles.",
     "Use the defining module in this feature or a declared entry of the owning feature."),
 };
+
+export const directPackageFacade = requirement("BOUNDARY-073", "dependency-edge",
+  "A package distribution facade must not re-export a peer facade.",
+  "Chaining distribution facades couples otherwise independent entry contracts and can load unrelated code.",
+  "Export the symbol through its owning feature entry, or from the owning public module in a package without feature boundaries.");

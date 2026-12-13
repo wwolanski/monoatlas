@@ -692,6 +692,7 @@ export interface ControlCoverage {
   readonly apiVersion: "monoatlas.control-coverage/v1";
   readonly scope: { readonly kind: "repository" | "path"; readonly path?: string };
   readonly analysis: { readonly status: "recorded" | "not-run" };
+  readonly assessmentRun?: { readonly runId: string; readonly planDigest: string; readonly freshness: "current" | "stale" | "unknown" };
   readonly rules: readonly {
     readonly ruleId: string; readonly capability: string | null; readonly certainty: string | null;
     readonly configuration: { readonly enabled: boolean | null; readonly severity: string | null; readonly exceptions: readonly string[]; readonly excepted: boolean | null };
@@ -700,8 +701,68 @@ export interface ControlCoverage {
       readonly provider: { readonly enabled?: boolean; readonly selected?: boolean }; readonly status: ControlStatus;
       readonly evidence: ExecutionEvidence["records"]; readonly error?: string }[];
     readonly findings: readonly { readonly ruleId: string; readonly location?: { readonly file?: string } }[];
+    readonly applications?: readonly ControlApplicationCoverage[];
   }[];
   readonly reviews: readonly { readonly id: string; readonly label: string; readonly description: string; readonly status: "review" }[];
+}
+
+interface ControlApplicationCoverage {
+  readonly id: string;
+  readonly ruleId: string;
+  readonly owner: string;
+  readonly scope: "repository" | "feature";
+  readonly applicability: "applicable" | "out-of-scope" | "unknown";
+  readonly target: { readonly id: string; readonly owner: string; readonly module?: string; readonly paths: readonly string[];
+    readonly excludedPaths?: readonly string[]; readonly selector?: Readonly<Record<string, readonly string[]>> };
+  readonly parameters: Readonly<Record<string, unknown>>;
+  readonly conditions: readonly unknown[];
+  readonly origins: readonly unknown[];
+  readonly controls: { readonly enabled: boolean; readonly severity: "error" | "warning" | "info";
+    readonly exceptions: readonly string[]; readonly options: Readonly<Record<string, unknown>> };
+  /** Null means no full run record was supplied to this inspection. */
+  readonly assessmentStatus: "not-run" | "not-in-run" | "recorded" | "incomplete";
+  readonly obligations: readonly {
+    readonly obligationId: string;
+    readonly workspaceId: string | null;
+    readonly workspaceRoot: string | null;
+    readonly workspaceOwner: { readonly kind: string; readonly workspaceId?: string; readonly applicationId?: string;
+      readonly technicalId?: string; readonly packageId?: string } | null;
+    readonly kind: "project" | "paths" | "repository" | "empty";
+    readonly paths: readonly string[];
+    readonly selection: string | null;
+    readonly controls: { readonly enabled: boolean; readonly severity: "error" | "warning" | "info";
+      readonly exceptions: readonly string[]; readonly options: Readonly<Record<string, unknown>> };
+    readonly assessment: { readonly verdict: "passed" | "violated" | "inconclusive" | null;
+      readonly gaps: readonly string[]; readonly reason: string } | null;
+    readonly missingEvidenceIds: readonly string[];
+    readonly bindings: readonly {
+      readonly bindingId: string;
+      readonly executor: ControlExecutor;
+      readonly element: string | null;
+      readonly profile: string;
+      readonly supportsOwner: boolean | null;
+      readonly command: string;
+      readonly flags: readonly string[];
+      readonly workId: string | null;
+      readonly selected: boolean | null;
+      readonly enabled: boolean;
+      readonly available: boolean | null;
+      readonly reason: string | null;
+      readonly evidence: readonly {
+        readonly evidenceId: string;
+        readonly status: string;
+        readonly freshness: "current" | "stale" | "unknown";
+        readonly recognized: readonly string[];
+        readonly covered: readonly string[];
+        readonly coverage: string;
+        readonly severity: string;
+        readonly limitation?: string;
+        readonly findings: readonly { readonly diagnosticIndex: number | null; readonly sourceIndex: number;
+          readonly exception: string | null; readonly location?: { readonly file?: string; readonly line?: number; readonly column?: number };
+          readonly severity: string; readonly effective: boolean }[];
+      }[];
+    }[];
+  }[] | null;
 }
 
 export type ArchitecturePathResolution =

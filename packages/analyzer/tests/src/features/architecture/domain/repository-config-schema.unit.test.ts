@@ -72,7 +72,7 @@ describe("repository configuration JSON schema", () => {
     expect(seed.files).toContain(".monoatlas/config.yaml");
     const parsed: unknown = parse(fs.readFileSync(configPath, "utf8"));
     expect(valid(parsed), JSON.stringify(validate.errors)).toBe(true);
-    expect(parsed).toHaveProperty("architectureVersion", 2);
+    expect(parsed).toHaveProperty("architectureVersion", 3);
     expect(parsed).not.toHaveProperty("configVersion");
   });
 

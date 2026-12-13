@@ -4,9 +4,9 @@ import path from "node:path";
 import type { RepositoryPackage } from "#src/features/architecture/index.js";
 import { isPackageFeatureName, matchPackageLayer } from "#src/features/architecture/index.js";
 import { normalizePackagePolicy, resolvePackageLayers } from "#src/features/configuration/index.js";
+import type { ResolverContext } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import type { Manifest } from "#src/features/repository/infrastructure/observation/package-inventory.js";
 import { readPackageManifest, scanPackageInventory } from "#src/features/repository/infrastructure/observation/package-inventory.js";
-import type { ResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 import { createResolverContext } from "#src/features/repository/infrastructure/observation/resolver-context.js";
 
 interface PackageSettings {
@@ -21,7 +21,6 @@ interface PackageEntry {
   policy: ReturnType<typeof normalizePackagePolicy>["packages"][string] & {resolvedLayers: ReturnType<typeof resolvePackageLayers>};
 }
 
-
 const INVENTORY_CACHE_LIMIT = 64;
 
 function inside(parent: string, candidate: string) {
@@ -29,7 +28,7 @@ function inside(parent: string, candidate: string) {
   return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
-function activePackageLayers(packageEntry: PackageEntry) {
+export function activePackageLayers(packageEntry: PackageEntry): [string, string][] {
   if (!packageEntry?.policy.enabled || packageEntry.policy.layout === "flat") return [];
   const layers = Object.entries(packageEntry.policy.resolvedLayers);
   if (packageEntry.policy.layout === "auto" &&

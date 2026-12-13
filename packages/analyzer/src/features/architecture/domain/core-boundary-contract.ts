@@ -12,6 +12,7 @@ interface CoreTarget {
   dependency?: "presentation" | "transport";
   shared?: boolean;
   io?: boolean;
+  processEnvironment?: boolean;
 }
 interface PackageRole {
   role: string;
@@ -26,6 +27,7 @@ interface CoreFacts {
   directIo?: boolean;
   api?: string;
   kind?: string;
+  processEnvironment?: boolean;
 }
 type CoreEffect = Pick<PolicyEffectInstance, "definitionId" | "owner" | "applicability">;
 interface CoreInput {
@@ -135,6 +137,8 @@ const applications: Readonly<Record<string, CoreTarget>> = Object.freeze({
   "core-domain-direct-io": { boundaryNodeId: "feature.domain", roles: ["domain"], packageRoles: ["domain"], io: true },
   "core-shared-direct-io": { shared: true, boundaryNodeIds: ["repository.shared-domain-dir", "repository.shared-lib"], roles: ["domain", "shared"], io: true },
   "application-direct-io": { boundaryNodeId: "feature.application", roles: ["application", "state"], packageRoles: ["application"], io: true },
+  "domain-process-environment": { boundaryNodeId: "feature.domain", roles: ["domain"], packageRoles: ["domain"], processEnvironment: true },
+  "application-process-environment": { boundaryNodeId: "feature.application", roles: ["application", "state"], packageRoles: ["application"], processEnvironment: true },
 });
 
 const packageRuleDefinitions: Readonly<Record<string, string>> = Object.freeze({
@@ -144,11 +148,13 @@ const packageRuleDefinitions: Readonly<Record<string, string>> = Object.freeze({
   "BOUNDARY-036": "application-transport-boundary",
   "BOUNDARY-037": "core-domain-direct-io",
   "BOUNDARY-038": "application-direct-io",
+  "BOUNDARY-049": "domain-process-environment",
+  "BOUNDARY-050": "application-process-environment",
 });
 
 const packageRulesByRole: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  domain: Object.freeze(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]),
-  application: Object.freeze(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]),
+  domain: Object.freeze(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037", "BOUNDARY-049"]),
+  application: Object.freeze(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038", "BOUNDARY-050"]),
 });
 
 /** Public core rules supported by the resolved package layer role. */
@@ -252,6 +258,16 @@ export function evaluateCorePolicyEffect(effect: CoreEffect, { reference, node, 
   }
 
   const target = applications[effect.definitionId];
+  if (target.processEnvironment) {
+    if (typeof facts.processEnvironment !== "boolean") return result("conditional", "The adapter must identify a recognized process environment access.", [
+      condition("recognized-process-environment", "Only statically recognized process.env accesses and supported aliases are assessed."),
+    ]);
+    return facts.processEnvironment
+      ? result("forbidden", "Read and validate process environment in application bootstrap, then pass the required value explicitly.", [
+        condition("recognized-process-environment", "Only statically recognized process.env accesses and supported aliases are assessed."),
+      ])
+      : result("allowed", "No recognized process environment access was reported.");
+  }
   if (target.dependencyPatterns) {
     if (!Object.hasOwn(facts, "dependencySpecifier")) {
       return result("conditional", "A recognized dependency specifier is required to assess this package boundary.", [

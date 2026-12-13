@@ -126,6 +126,18 @@ describe("fixed core boundary contract", () => {
     expect(evaluateCorePolicyEffect(appIo, { reference, node: featureNode("ui"), facts: directIo }).permission).toBe("out-of-scope");
   });
 
+  it("applies process environment boundaries to package domain and application roles", () => {
+    const domain = { role: "domain", layout: "layered", owner: "package-x", path: "src/domain", packagePath: "src" };
+    const application = { ...domain, role: "application", path: "src/application" };
+    expect(packageCoreBoundaryRuleIds("domain")).toContain("BOUNDARY-049");
+    expect(packageCoreBoundaryRuleIds("application")).toContain("BOUNDARY-050");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-049", domain).permission).toBe("conditional");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-049", domain, { processEnvironment: true }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-049", domain, { processEnvironment: false }).permission).toBe("allowed");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-050", application, { processEnvironment: true }).permission).toBe("forbidden");
+    expect(evaluatePackageCoreBoundary("BOUNDARY-049", application, { processEnvironment: true }).permission).toBe("out-of-scope");
+  });
+
   it("applies core boundaries inside a feature-layered package", () => {
     const pkg = { owner: "@example/shop", packagePath: "packages/shop", layout: "feature-layered" };
     const feature = "packages/shop/src/features/orders";
@@ -150,8 +162,8 @@ describe("fixed core boundary contract", () => {
       layout: "layered",
     };
     const application = { ...domain, role: "application", path: "packages/domain/src/application" };
-    expect(packageCoreBoundaryRuleIds("domain")).toEqual(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]);
-    expect(packageCoreBoundaryRuleIds("application")).toEqual(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038"]);
+    expect(packageCoreBoundaryRuleIds("domain")).toEqual(["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037", "BOUNDARY-049"]);
+    expect(packageCoreBoundaryRuleIds("application")).toEqual(["BOUNDARY-035", "BOUNDARY-036", "BOUNDARY-038", "BOUNDARY-050"]);
     expect(packageCoreBoundaryRuleIds("infrastructure")).toEqual([]);
 
     expect(evaluatePackageCoreBoundary("BOUNDARY-011", domain,

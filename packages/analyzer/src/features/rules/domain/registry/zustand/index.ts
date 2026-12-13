@@ -1,3 +1,4 @@
+import { packageIntegrationInputs } from "#src/features/rules/domain/registry/architecture-metadata.js";
 import { defineMessage } from "#src/features/rules/domain/registry/define-message.js";
 import { withConfigurationInputs } from "#src/features/rules/domain/registry/define-message.js";
 import { decisionParameters } from "#src/features/rules/domain/registry/parameter-schemas.js";
@@ -51,6 +52,7 @@ export const zustandMessages = {
       },
     },
   }, [
+    ...packageIntegrationInputs,
     { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
     { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
     { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },
@@ -72,6 +74,7 @@ export const zustandMessages = {
       },
     },
   }, [
+    ...packageIntegrationInputs,
     { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
     { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
     { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },
@@ -83,6 +86,7 @@ export const zustandMessages = {
     { path: "architecture.decisions.global-state-subscriptions", role: "subscription-strategy", description: "Selects the global store subscription strategy resolved into the global state contract." },
   ]),
   zustandAtomicSelector: withConfigurationInputs(zustandAtomicSelector, [
+    ...packageIntegrationInputs,
     { path: "architecture", role: "architecture-profile", description: "Provides the resolved state owner, decisions, and architecture roles used by stateContext." },
     { path: "paths.source", role: "analysis-scope", description: "Locates analyzed production files for state context resolution." },
     { path: "paths.features", role: "ownership-scope", description: "Resolves feature owners for imported store targets and consumers." },

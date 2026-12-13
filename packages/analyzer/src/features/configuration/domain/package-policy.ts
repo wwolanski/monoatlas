@@ -1,7 +1,8 @@
 import {
-  layerPathForValidation, packageFeatureIssue, packageFeaturesSchema, packageLayersOverlap,
+  layerPathForValidation, packageFeatureIssue, packageFeatureRoot, packageFeaturesSchema, packageLayersOverlap, portableArchitectureIssue,
   validateDeclarations,
 } from "#src/features/architecture/index.js";
+import type { PortableArchitecture } from "#src/features/architecture/index.js";
 import { normalizePath } from "#src/features/configuration/domain/paths.js";
 
 export const DEFAULT_PACKAGE_POLICY = Object.freeze({
@@ -14,7 +15,11 @@ export const DEFAULT_PACKAGE_POLICY = Object.freeze({
 type DefaultLayout = "auto" | "flat" | "layered";
 type Layout = DefaultLayout | "feature-layered";
 type PortsLayout = "flat" | "directional";
-type FeaturePolicies = Record<string, { publicEntries?: string[]; portsAndAdapters: boolean; portsAndAdaptersLayout: PortsLayout | null }>;
+type FacadePolicy = { explicitExports: boolean; stableNames: boolean; directEntries: boolean } | null;
+type PublicProduct = { path: string; symbol: string };
+type SharedLayers = { shared: string | null; ui: string | null; transport: string | null; composition: string | null } | null;
+type FeaturePolicies = Record<string, { publicEntries?: string[]; portsAndAdapters: boolean; portsAndAdaptersLayout: PortsLayout | null;
+  portable?: PortableArchitecture | null }>;
 type Layers = Record<"domain" | "application" | "infrastructure" | "ui" | "composition", string>;
 interface PackagePolicyEntry {
   enabled: boolean;
@@ -26,6 +31,11 @@ interface PackagePolicyEntry {
   layers: Partial<Layers>;
   portsAndAdapters?: boolean;
   portsAndAdaptersLayout?: PortsLayout | null;
+  sourceLint?: boolean;
+  facade?: FacadePolicy;
+  publicProducts?: PublicProduct[] | null;
+  portable?: PortableArchitecture | null;
+  sharedLayers?: SharedLayers;
   features?: FeaturePolicies;
 }
 
@@ -77,6 +87,7 @@ const ENTRY_KEYS = new Set([
   "portsAndAdapters",
   "portsAndAdaptersLayout",
   "features",
+  "sourceLint", "facade", "publicProducts", "portable", "sharedLayers",
 ]);
 
 function mapping(value: unknown, field: string): asserts value is Record<string, unknown> {
@@ -121,6 +132,52 @@ function dependencyName(value: unknown, field: string): string {
     throw new TypeError(`${field} must be a package name`);
   }
   return value;
+}
+
+function products(value: unknown, field: string): PublicProduct[] | null {
+  if (value === null) return null;
+  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array or null`);
+  const seen = new Set<string>();
+  return value.map((entry, index) => {
+    const itemField = `${field}[${index}]`;
+    mapping(entry, itemField);
+    for (const key of Object.keys(entry)) if (key !== "path" && key !== "symbol") throw new TypeError(`${itemField} has unknown key "${key}"`);
+    const path = relativePath(entry.path, `${itemField}.path`);
+    const symbol = entry.symbol;
+    if (typeof symbol !== "string" || !/^(?:[$A-Z_a-z][$\w]*|default)$/.test(symbol)) {
+      throw new TypeError(`${itemField}.symbol must be an exported JavaScript identifier`);
+    }
+    const identity = `${path}\0${symbol}`;
+    if (seen.has(identity)) throw new TypeError(`${field} must not contain duplicate path and symbol pairs`);
+    seen.add(identity);
+    return { path, symbol };
+  });
+}
+
+function facadePolicy(value: unknown, field: string): FacadePolicy {
+  if (value === null) return null;
+  mapping(value, field);
+  for (const key of Object.keys(value)) if (!["explicitExports", "stableNames", "directEntries"].includes(key)) throw new TypeError(`${field} has unknown key "${key}"`);
+  const keys = ["explicitExports", "stableNames", "directEntries"] as const;
+  for (const key of keys) if (typeof value[key] !== "boolean") throw new TypeError(`${field}.${key} must be boolean`);
+  return { explicitExports: value.explicitExports as boolean, stableNames: value.stableNames as boolean,
+    directEntries: value.directEntries as boolean };
+}
+
+function sharedLayerPolicy(value: unknown, field: string, layout: Layout): SharedLayers {
+  if (value === null) return null;
+  mapping(value, field);
+  const keys = ["shared", "ui", "transport", "composition"] as const;
+  for (const key of Object.keys(value)) if (!keys.includes(key as typeof keys[number])) throw new TypeError(`${field} has unknown key "${key}"`);
+  const result = Object.fromEntries(keys.map((key) => {
+    if (!Object.hasOwn(value, key)) throw new TypeError(`${field}.${key} is required`);
+    return [key, value[key] === null ? null : relativePath(value[key], `${field}.${key}`, layout)];
+  })) as Exclude<SharedLayers, null>;
+  const paths = Object.values(result).filter((path): path is string => path !== null);
+  for (let index = 0; index < paths.length; index += 1) for (const other of paths.slice(index + 1)) {
+    if (packageLayersOverlap(paths[index], other)) throw new TypeError(`${field} paths must not overlap`);
+  }
+  return result;
 }
 
 /** Validate and normalize the optional policy for package workspaces. */
@@ -174,6 +231,22 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
     if (!layout(options.layout)) throw new TypeError(`${prefix}.layout must be auto, flat, layered, or feature-layered`);
     const item: PackagePolicyEntry = { ...options, enabled: options.enabled, layout: options.layout,
       enforcePublicImports: options.enforcePublicImports, typeLocality: options.typeLocality };
+    if (entry.sourceLint !== undefined && typeof entry.sourceLint !== "boolean") throw new TypeError(`${prefix}.sourceLint must be boolean`);
+    item.sourceLint = entry.sourceLint ?? options.enabled;
+    if (entry.facade !== undefined) item.facade = facadePolicy(entry.facade, `${prefix}.facade`);
+    if (entry.publicProducts !== undefined) item.publicProducts = products(entry.publicProducts, `${prefix}.publicProducts`);
+    if (entry.sharedLayers !== undefined) item.sharedLayers = sharedLayerPolicy(entry.sharedLayers, `${prefix}.sharedLayers`, item.layout);
+    if (entry.portable !== undefined) {
+      if (entry.portable !== null && (!entry.portable || typeof entry.portable !== "object" || Array.isArray(entry.portable))) {
+        throw new TypeError(`${prefix}.portable must be an object or null`);
+      }
+      if (entry.portable) {
+        if (!item.enabled) throw new TypeError(`${prefix}.portable requires enabled package policy`);
+        const problem = portableArchitectureIssue(entry.portable as PortableArchitecture, "package", item.layout);
+        if (problem) throw new TypeError(`${prefix}.portable: ${problem}`);
+      }
+      item.portable = entry.portable as PortableArchitecture | null;
+    }
     if (entry.portsAndAdapters !== undefined && typeof entry.portsAndAdapters !== "boolean") {
       throw new TypeError(`${prefix}.portsAndAdapters must be boolean`);
     }
@@ -196,11 +269,25 @@ export function normalizePackagePolicy(value: unknown = {}, packagesRoot: string
         item.layers[layer] = relativePath(layerPath, `${prefix}.layers.${layer}`, item.layout);
       }
     }
+    const layers = resolvePackageLayers(item.layers);
+    if (item.sharedLayers && !Object.values(item.sharedLayers).every((sharedPath) => sharedPath === null ||
+        Object.values(layers).every((layerPath) => !packageLayersOverlap(sharedPath, layerPath)))) {
+      throw new TypeError(`${prefix}.sharedLayers paths must not overlap package layers`);
+    }
+    const repeated = packageFeatureRoot(layers) !== null;
+    if (item.portable && repeated) throw new TypeError(`${prefix}.portable must be declared per feature when layers repeat`);
     if (entry.features !== undefined) {
       validateFeatures(entry.features, `${prefix}.features`);
       item.features = structuredClone(entry.features);
+      for (const [featureName, feature] of Object.entries(item.features)) {
+        if (feature.portable) {
+          if (!repeated) throw new TypeError(`${prefix}.features.${featureName}.portable requires repeated feature layers`);
+          if (!item.enabled) throw new TypeError(`${prefix}.features.${featureName}.portable requires enabled package policy`);
+          const problem = portableArchitectureIssue(feature.portable, "package", "feature-layered");
+          if (problem) throw new TypeError(`${prefix}.features.${featureName}.portable: ${problem}`);
+        }
+      }
     }
-    const layers = resolvePackageLayers(item.layers);
     const featureIssue = packageFeatureIssue({ ...item, layers });
     if (featureIssue) throw new TypeError(`${prefix}.features: ${featureIssue}`);
     const layerPaths = Object.values(layers);

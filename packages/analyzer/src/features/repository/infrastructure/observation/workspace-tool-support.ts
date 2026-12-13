@@ -3,28 +3,15 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS } from "#src/features/repository/domain/workspace-tool-contract.js";
+
 interface Workspace { root?: string; managed?: boolean }
 
-export const DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS = 120_000;
 export const relativeWorkspacePath = (root: string, file: string): string => path.relative(root, file).split(path.sep).join("/");
 const isInside = (parent: string, child: string) => parent === child || child.startsWith(`${parent}${path.sep}`);
 
-export function workspaceToolErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export function workspaceToolConfig<T>(config: {tooling: T}): T;
-export function workspaceToolConfig<T>(config: T): NonNullable<T>;
-export function workspaceToolConfig(config: {tooling?: unknown} | null | undefined): unknown {
-  return config?.tooling ?? config ?? {};
-}
-
 export function workspaceToolRequireFrom(filename: string): NodeJS.Require {
   return createRequire(filename);
-}
-
-export function normalizeWorkspaceOwner<T extends object>(node: {owner?: T | null}): T | { kind: "repository"; } {
-  return node.owner && typeof node.owner === "object" ? structuredClone(node.owner) : { kind: "repository" as const };
 }
 
 export function absoluteWorkspaceNodeRoot(root: string, node: Workspace): string {
@@ -50,24 +37,6 @@ export function walkWorkspaceSourceFiles(directory: string, extensions: Readonly
     }
   }
   return output;
-}
-
-interface WorkspaceToolStatus<E, O, Failure> {
-  executor: E;
-  owner: O;
-  status: string;
-  scope: { kind: string; paths: string[]; projects: string[]; coverage: string; description: string };
-  error?: Failure;
-}
-
-export function workspaceToolStatusRecord<E, O, Failure = { kind: string; message: string }>({ executor, owner, status, kind, paths = [], projects = [], coverage = status === "completed" ? "observed" : "unknown", description, error }: { executor: E; owner: O; status: string; kind: string; paths?: readonly string[]; projects?: readonly string[]; coverage?: string; description: string; error?: Failure }): WorkspaceToolStatus<E, O, Failure> {
-  return {
-    executor,
-    owner: structuredClone(owner),
-    status,
-    scope: { kind, paths: [...new Set(paths)].sort(), projects: [...new Set(projects)].sort(), coverage, description },
-    ...(error ? { error } : {}),
-  };
 }
 
 export function invokeWorkspaceTool(executable: string, args: readonly string[], { root, timeoutMs = DEFAULT_WORKSPACE_TOOL_TIMEOUT_MS, env = process.env, maxBuffer = 32 * 1024 * 1024, input }: { root?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv; maxBuffer?: number; input?: string | Uint8Array } = {}): SpawnSyncReturns<string> & { timedOut?: boolean } {

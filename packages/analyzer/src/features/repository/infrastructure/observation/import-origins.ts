@@ -2,12 +2,10 @@ import fs from "node:fs";
 
 import ts from "typescript";
 
-import type { Settings } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
+import type { Settings } from "#src/features/repository/application/ports/in/module-resolution-settings-port.js";
 import { resolveModuleSpecifier } from "#src/features/repository/infrastructure/observation/module-specifier-resolver.js";
 
 interface Origin { file?: string; package?: string; name: string; transparentReexport?: boolean }
-
-
 
 function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];

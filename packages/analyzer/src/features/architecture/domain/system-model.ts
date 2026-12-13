@@ -82,8 +82,12 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
 
   for (const [id, consumer] of Object.entries(system.consumers)) {
     const field = `system.consumers.${id}`;
-    const profile = applicationProfile(config, consumer.owner);
-    if (!profile || !elementSupportsOwner("apiConsumer", profile)) add(`${field}.owner`, "unknown-consumer-application", `Consumer owner ${consumer.owner} must name a declared application.`);
+    if (consumer.ownerKind === "package") {
+      if (!config.packages[consumer.owner]) add(`${field}.owner`, "unknown-consumer-package", `Consumer owner ${consumer.owner} must name a declared package.`);
+    } else {
+      const profile = applicationProfile(config, consumer.owner);
+      if (!profile || !elementSupportsOwner("apiConsumer", profile)) add(`${field}.owner`, "unknown-consumer-application", `Consumer owner ${consumer.owner} must name a declared application.`);
+    }
     if (!system.contracts[consumer.contract]) add(`${field}.contract`, "unknown-consumer-contract", `Consumer references undeclared contract ${consumer.contract}.`);
   }
 
