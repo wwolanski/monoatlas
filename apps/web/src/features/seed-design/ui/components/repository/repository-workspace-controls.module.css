@@ -7,6 +7,15 @@
 .scopeRow { position: relative; display: flex; align-items: center; gap: 10px; }
 .scopeRow > select { flex: 1; appearance: none; height: 50px; border-radius: 9px; background: #fafafc; padding: 17px 34px 3px 38px; color: var(--ink); font-size: 13px; font-weight: 570; cursor: pointer; text-overflow: ellipsis; }
 .scopeRow > select:hover { border-color: #bfbaee; }
+@supports (appearance: base-select) {
+  .scopeRow > select, .scopeRow > select::picker(select) { appearance: base-select; }
+  .scopeRow > select::picker-icon { display: none; }
+  .scopeRow > select::picker(select) { padding: 4px; border: 1px solid var(--border); border-radius: 9px; box-shadow: 0 6px 20px #18213a1a; }
+  .scopeRow option { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 5px; color: var(--ink); font: 13px var(--font-sans); }
+  .scopeRow option svg { flex: none; }
+  .scopeRow option::checkmark { order: 1; margin-left: auto; }
+  .scopeRow option:is(:hover, :focus-visible) { background: var(--gray-3); }
+}
 .scopeActions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
 .scopeActions .exportLink { display: grid; width: 28px; height: 28px; place-items: center; color: var(--gray-11); border-radius: 5px; }
 .scopeActions .exportLink:hover { background: var(--gray-a3); color: var(--text); }

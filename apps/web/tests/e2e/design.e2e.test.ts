@@ -49,6 +49,15 @@ test("edit the starter, create a client and add server and package workspaces", 
     await dialog.getByRole("button", { name: /^Add (client|server|package)$/ }).click();
     await expect(page.getByLabel("Active owner")).toHaveValue((unit ? "apps/" : "packages/") + name);
   }
+  const ownerMenu = page.getByLabel("Active owner");
+  await ownerMenu.click();
+  for (const [value, icon] of [["apps/shop", "monitor"], ["apps/api", "server"], ["packages/core", "package"]]) {
+    const option = ownerMenu.locator(`option[value="${value}"]`);
+    const mark = option.locator(`.lucide-${icon}`);
+    await expect(mark).toBeVisible();
+    await expect(mark).toHaveCSS("stroke", await option.evaluate((entry) => getComputedStyle(entry).color));
+  }
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Current project: Store" }).click();
   await page.getByRole("menuitem", { name: "Orders" }).click();
   await expect(page.locator('[data-tree-path="client/src/features/billing"]')).toBeVisible();

@@ -1,9 +1,10 @@
 import { CheckIcon, ChevronDownIcon, Cross2Icon, DownloadIcon, GearIcon, MagnifyingGlassIcon, PlusIcon, UploadIcon } from "@radix-ui/react-icons";
 import { Button, Dialog, DropdownMenu, IconButton, TextArea, TextField, Tooltip } from "@radix-ui/themes";
-import { ChevronsUpDown, LayoutGrid } from "lucide-react";
+import { ChevronsUpDown, LayoutGrid, Settings2 } from "lucide-react";
 import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 
 import { workspaceKindLabels } from "@web/shared/ui/architecture/model/workspace-owners.js";
+import { workspacePresentation } from "@web/shared/ui/architecture/model/workspace-presentation.js";
 import { Entity } from "@web/shared/ui/components/entity.js";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
@@ -113,8 +114,11 @@ export function RepositoryWorkspaceControls({ persistence, owners, activeOwnerRo
     <div className={styles.scopeRow}>
       <label className={styles.scopeLabel} htmlFor={ownerSelectId}><Entity size={32} kind={owners.get(activeOwnerRoot ?? "")?.kind ?? "repository"} /><span>Workspace</span><ChevronsUpDown size={14} /></label>
       <select ref={ownerSelect} id={ownerSelectId} aria-label="Active owner" className={styles.nativeSelect} value={activeOwnerRoot ?? repositoryOption} disabled={Boolean(error)} onChange={(event) => event.target.value === repositoryOption ? onSelectRepository() : onSelectPath(event.target.value)}>
-        <option value={repositoryOption}>Repository settings</option>
-        {[...owners.values()].map((owner) => <option key={owner.root} value={owner.root}>{owner.id} · {workspaceKindLabels[owner.kind]}</option>)}
+        <option value={repositoryOption}><Settings2 size={16} aria-hidden="true" />Repository settings</option>
+        {[...owners.values()].map((owner) => {
+          const Icon = workspacePresentation[owner.kind].icon;
+          return <option key={owner.root} value={owner.root}><Icon size={16} aria-hidden="true" />{owner.id} · {workspaceKindLabels[owner.kind]}</option>;
+        })}
       </select>
       <div className={styles.scopeActions}>
         <Tooltip content="Add workspace"><IconButton variant="surface" color="gray" aria-label="Add application or package" disabled={Boolean(error)} onClick={(event) => {
