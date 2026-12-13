@@ -67,7 +67,7 @@ export function repositoryNavigation(reference: RepositoryModelReference): Repos
     for (const { role, path, feature } of packageArchitecturePaths(pkg.policy)) {
       const isFeature = role === "feature";
       entries.push({ path: repositoryPath(pkg.root, path), label: isFeature ? feature ?? role : role,
-        kind: isFeature ? "feature" : "role", depth: feature && !isFeature ? 3 : 2 });
+        kind: isFeature ? "feature" : role === "public-entry" ? "file" : "role", depth: feature && !isFeature ? 3 : 2 });
     }
   }
   for (const owner of reference.technical) entries.push({ path: owner.root, label: owner.id, kind: "technical", depth: 1 });

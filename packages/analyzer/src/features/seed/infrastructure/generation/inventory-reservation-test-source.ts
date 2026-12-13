@@ -17,7 +17,7 @@ interface InventoryTestEntry {
 }
 
 /** Generate Fastify.inject coverage for the memory-backed stock reservation routes. */
-function createInventoryReservationTestSource() {
+function createInventoryReservationTestSource(publicEntry: string) {
   return `/*
  * @scenario-id inventory-stock-api
  * @targets application:api
@@ -29,6 +29,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildApp } from "../../src/app/assembly/build-app.ts";
+import { createStockReservationUseCase, type StockReservationPort } from ${JSON.stringify("../../" + publicEntry)};
+
+test("a missing SKU never triggers a stock update", () => {
+  const missingStock: StockReservationPort = {
+    getAvailableStock() { return undefined; },
+    saveAvailableStock() { assert.fail("Unexpected stock update"); },
+  };
+  const reserve = createStockReservationUseCase(missingStock);
+  assert.equal(reserve("UNKNOWN", 1), undefined);
+});
 
 test("reads the seeded stock quantity", async () => {
   const app = buildApp();
@@ -87,7 +97,7 @@ test("rejects invalid quantities and unknown SKUs", async () => {
 }
 
 /** Generate the API-owned integration file used by the stock example. */
-export function createInventoryReservationTestEntry({ root }: { root: string }): InventoryTestEntry {
+export function createInventoryReservationTestEntry({ root, publicEntry = "src/modules/inventory/index.ts" }: { root: string; publicEntry?: string }): InventoryTestEntry {
   return {
     kind: "file",
     path: `${root}/tests/integration/stock-reservation.integration.test.ts`,
@@ -97,7 +107,7 @@ export function createInventoryReservationTestEntry({ root }: { root: string }):
     role: "tests",
     contentKind: "example",
     technical: false,
-    content: createInventoryReservationTestSource(),
+    content: createInventoryReservationTestSource(publicEntry),
     reason: { code: "inventory-api-test", message: "Checks the declared inventory API operations." },
     description: "Fastify.inject checks for the stock availability and reservation routes.",
   };

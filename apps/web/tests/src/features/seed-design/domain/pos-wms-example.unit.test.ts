@@ -1,8 +1,8 @@
-import { createRepositoryDesign, createRepositorySeedProject, createSeedDesign, createSeedProject, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
+import { createRepositoryDesign, createRepositorySeedProject, createSeedDesign, createSeedProject, getRepositoryModelReference, inspectRepositoryModelPath, readRepositoryDesign, resolveRepositoryModel } from "@monoatlas/analyzer/architecture";
 import { describe, expect, it } from "vitest";
 
 import { createPosWmsExample } from "@web/features/seed-design/domain/pos-wms-example.js";
-import { updateRepositoryChoice, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
+import { repositoryNavigation, updateRepositoryChoice, updateRepositoryUnits } from "@web/features/seed-design/domain/repository-draft.js";
 
 const seed = (config: ReturnType<typeof createPosWmsExample>) => createRepositorySeedProject(createRepositoryDesign(config));
 
@@ -14,6 +14,7 @@ describe("POS and WMS repository example", () => {
       "apps/client/tsconfig.json",
       "packages/contracts/tsconfig.json",
       "packages/core/tsconfig.json",
+      "packages/warehouse/tsconfig.json",
     ];
 
     expect(config.tooling.typescript).toMatchObject({ projects, lintProject: ".monoatlas/tsconfig.eslint.json" });
@@ -31,7 +32,7 @@ describe("POS and WMS repository example", () => {
     const api = config.applications.api;
     expect(client.units).toEqual(expect.arrayContaining(["checkout", "inventory"]));
     expect(api.units).toEqual(["inventory"]);
-    expect(model.packages.map(({ id }) => id)).toEqual(["contracts", "core"]);
+    expect(model.packages.map(({ id }) => id)).toEqual(["contracts", "core", "warehouse"]);
     expect(client.architecture).toMatchObject({ features: { inventory: { extensions: { "backend-integration": true } } } });
     const operations = Object.values(config.system!.operations);
     expect(operations.map((operation) => operation.method).sort()).toEqual(["GET", "POST"]);
@@ -48,14 +49,43 @@ describe("POS and WMS repository example", () => {
       expect(manifest).toMatchObject({ dependencies: { "@example/contracts": expect.any(String) } });
     }
     const apiManifest: unknown = JSON.parse(files.get("apps/api/package.json")!.content!);
-    expect(apiManifest).toMatchObject({ dependencies: { "@example/core": expect.any(String) } });
+    expect(apiManifest).toMatchObject({ dependencies: { "@example/core": expect.any(String), "@example/warehouse": expect.any(String) } });
     expect(files.get("packages/contracts/src/contracts/product.ts")?.contentKind).toBe("example");
-    expect(files.get("packages/core/src/money/line-total.ts")?.contentKind).toBe("example");
+    expect(files.get("packages/core/src/domain/money/line-total.ts")?.contentKind).toBe("example");
     expect([...files.keys()].filter((path) => path.endsWith("README.md"))).toEqual(["README.md"]);
     expect(seed(config).fingerprint).toBe(project.fingerprint);
   });
 
-  it("includes executable tests and a gate covering both applications and both shared packages", () => {
+  it("preserves three layouts and follows the warehouse public entries through inspection and generation", () => {
+    const config = readRepositoryDesign(createRepositoryDesign(createPosWmsExample()));
+    expect(config.packages.contracts.policy.layout).toBe("flat");
+    expect(config.packages.core.policy.layout).toBe("layered");
+    expect(config.packages.warehouse.policy).toMatchObject({
+      layout: "feature-layered",
+      features: {
+        stock: { portsAndAdapters: true, portsAndAdaptersLayout: "directional" },
+        movements: { portsAndAdapters: false, portsAndAdaptersLayout: null },
+      },
+    });
+    const files = new Map(seed(config).entries.map(({ path, content }) => [path, content]));
+    const root = "packages/warehouse/src/features";
+    const port = `${root}/stock/application/ports/out/stock-store-port.ts`;
+    const adapter = `${root}/stock/infrastructure/adapters/out/memory-stock-adapter.ts`;
+    expect(files.get("packages/core/src/index.ts")).toContain("./application/money/format-money.js");
+    expect(files.get("packages/warehouse/src/index.ts")).toContain("./features/stock/index.js");
+    expect(files.get(`${root}/stock/application/stock-ledger.ts`)).toContain("../../movements/index.js");
+    expect(files.get(`${root}/movements/index.ts`)).toContain("./domain/issued-quantity.js");
+    expect(files.get(adapter)).toContain("StockStorePort");
+    expect([...files.values()].some(content => content?.includes('import { createStockLedger } from "@example/warehouse"'))).toBe(true);
+    expect(repositoryNavigation(getRepositoryModelReference(config))).toContainEqual(
+      expect.objectContaining({ path: `${root}/stock/index.ts`, kind: "file" }));
+    const checks = (path: string) => inspectRepositoryModelPath(config, path).ruleApplications.map(({ ruleId }) => ruleId);
+    expect(checks(port)).toContain("STRUCTURE-009");
+    expect(checks(adapter)).toContain("STRUCTURE-010");
+    expect(checks(`${root}/movements/domain/issued-quantity.ts`)).not.toContain("STRUCTURE-009");
+  });
+
+  it("includes executable tests and a gate covering both applications and all three shared packages", () => {
     const config = createPosWmsExample();
     const project = seed(config);
     expect(config.applications.client.testing?.runner).toBe("vitest");
@@ -63,9 +93,9 @@ describe("POS and WMS repository example", () => {
     const testing = config.testingSystem!;
     expect(testing.suites.map(({ kind }) => kind)).toEqual(expect.arrayContaining(["e2e", "unit", "integration"]));
     const gate = testing.gates.find(({ id }) => id === "pos-wms-primary")!;
-    expect([...gate.scopeOwners].sort()).toEqual(["application:api", "application:client", "package:contracts", "package:core"]);
+    expect([...gate.scopeOwners].sort()).toEqual(["application:api", "application:client", "package:contracts", "package:core", "package:warehouse"]);
     expect(gate.requiredSuites.map(({ suite }) => suite).sort()).toEqual(testing.suites.map(({ id }) => id).sort());
-    for (const root of ["apps/client", "apps/api", "packages/core", "packages/contracts"]) {
+    for (const root of ["apps/client", "apps/api", "packages/core", "packages/contracts", "packages/warehouse"]) {
       expect(project.entries.some(({ path, kind }) => kind === "file" && path.startsWith(`${root}/tests/`) && /\.test\./.test(path))).toBe(true);
     }
   });

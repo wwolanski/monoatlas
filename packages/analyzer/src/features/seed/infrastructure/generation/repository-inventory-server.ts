@@ -115,7 +115,14 @@ export function createStockReservationUseCase(stock: StockReservationPort): (sku
 `;
 }
 
-function adapterSource(portSpecifier: string | null) {
+function adapterSource(portSpecifier: string | null, warehousePackage?: string) {
+  if (warehousePackage) return `import { createStockLedger } from ${JSON.stringify(warehousePackage)};
+import type { StockReservationPort } from ${JSON.stringify(portSpecifier)};
+
+export function createInMemoryStockAdapter(initial: Readonly<Record<string, number>>): StockReservationPort {
+  return createStockLedger(initial);
+}
+`;
   return `import type { StockReservationPort } from ${JSON.stringify(portSpecifier)};
 
 export function createInMemoryStockAdapter(initial: Readonly<Record<string, number>>): StockReservationPort {
@@ -163,7 +170,7 @@ ${registrations}
 
 /** Render the explicitly declared inventory API operations for the POS repository seed. */
 export function createInventoryServerEntries(
-  { root, architecture, operations, contractsPackage = "@example/contracts", corePackage = "@example/core" }: { root: string; architecture: ServerArchitectureConfig; operations: Operations; contractsPackage?: string; corePackage?: string },
+  { root, architecture, operations, contractsPackage = "@example/contracts", corePackage = "@example/core", warehousePackage }: { root: string; architecture: ServerArchitectureConfig; operations: Operations; contractsPackage?: string; corePackage?: string; warehousePackage?: string },
 ): InventoryServerEntry[] {
   if (!operationIds.some((id) => Object.hasOwn(operations ?? {}, id))) return [];
   if (operationIds.some((id) => !operations?.[id])) throw new TypeError("Inventory server example requires both stock availability and reservation operations.");
@@ -217,7 +224,7 @@ export function createInventoryServerEntries(
   const generated = [
     [portPath, portSource(), "application"],
     [useCasePath, useCaseSource(corePackage, contractsPackage, relativeSeedPath(useCasePath, portPath)), "application"],
-    [adapterPath, adapterSource(relativeSeedPath(adapterPath, portPath)), "infrastructure"],
+    [adapterPath, adapterSource(relativeSeedPath(adapterPath, portPath), warehousePackage), "infrastructure"],
     [compositionPath, compositionSource(moduleId, architecture, relativeSeedPath(compositionPath, adapterPath)), "composition"],
     [publicPath, [
       `export { createStockReservationUseCase } from "${relativeSeedPath(publicPath, useCasePath)}";`,

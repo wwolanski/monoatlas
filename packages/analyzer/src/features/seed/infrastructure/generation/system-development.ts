@@ -92,6 +92,19 @@ export function repositorySystemDevelopment(
       "```sh", "npm install", "npm run dev", "```", "",
       "Open http://127.0.0.1:5173. Vite forwards requests to the API on port 3000. Set CLIENT_PORT and PORT to use different ports.",
       "A reservation changes the stock seen by every client. Restart the API to restore the example inventory.", "",
+      "## Package layouts", "",
+      ...packages.map(({ id, root }) => {
+        const { layout, features } = config.packages[id].policy;
+        const description = layout === "feature-layered"
+          ? "Each feature exposes its own index.ts. Features in this package include " + Object.keys(features ?? {}).sort().join(", ") + "."
+          : layout === "layered" ? "One set of layers serves the whole package."
+          : layout === "flat" ? "Source files can be grouped by topic without a layer hierarchy." : "Layers are detected from the source tree.";
+        return "- `" + root + "` (" + layout + "). " + description;
+      }), "",
+      ...(server.packageDependencies?.includes(config.packages.warehouse?.name) ? [
+        "To trace a reservation, follow the API stock adapter into the warehouse package. The stock use case calls movements through its public index and saves the balance in memory.", "",
+      ] : []),
+      "## Verification", "",
       "Run `npm test` for the unit and integration tests.",
       ...(browserTests ? ["Install Chromium once with `npx playwright install chromium`, then run `npm run test:e2e` for the browser test."] : []),
       "Use `npm run build` to build the packages and applications, then `npm start` to serve the compiled API.", "",

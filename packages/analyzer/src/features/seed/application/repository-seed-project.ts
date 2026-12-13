@@ -36,6 +36,7 @@ interface InventoryIntegration {
   readonly operations: NonNullable<RepositoryModelConfig["system"]>["operations"];
   readonly contractsPackage: string;
   readonly corePackage: string;
+  readonly warehousePackage?: string;
   readonly transport?: RepositoryApplication["transport"];
   readonly apiOptions?: NonNullable<ServerArchitectureConfig["fastify"]>["options"];
 }
@@ -202,7 +203,7 @@ function validateClient(owner: ApplicationOwner, operations: RepositorySeedOpera
 
 function validateServer(owner: ApplicationOwner, operations: RepositorySeedOperations,
   systemOperations: NonNullable<RepositoryModelConfig["system"]>["operations"] | null = null,
-  packageNames: Partial<{ readonly contracts: string; readonly core: string }> = {}): { readonly entries: readonly SeedProjectEntry[] } {
+  packageNames: Partial<{ readonly contracts: string; readonly core: string; readonly warehouse?: string }> = {}): { readonly entries: readonly SeedProjectEntry[] } {
   const { id, app, root } = owner;
   if (app.profile.id !== "node-server" || !app.architecture || app.architecture.profile !== "module-layered") {
     unsupported(`applications.${id}.architecture`, "the server renderer requires a node-server architecture.",
@@ -245,14 +246,17 @@ function validateServer(owner: ApplicationOwner, operations: RepositorySeedOpera
     operations: systemOperations,
     ...(packageNames.contracts ? { contractsPackage: packageNames.contracts } : {}),
     ...(packageNames.core ? { corePackage: packageNames.core } : {}),
+    ...(packageNames.warehouse ? { warehousePackage: packageNames.warehouse } : {}),
   }));
-  const testEntry = projectEntries([operations.createInventoryReservationTestEntry({ root })]);
+  const testEntry = projectEntries([operations.createInventoryReservationTestEntry({
+    root, publicEntry: `${serverConfiguration.directories.units}/inventory/${serverConfiguration.entries.public}`,
+  })]);
   const generatedEntries = [...inventoryEntries, ...testEntry];
   const replaced = new Set(generatedEntries.map(({ path }) => path));
   return { ...project, entries: [...project.entries.filter(({ path }) => !replaced.has(path)), ...generatedEntries] };
 }
 
-function validatePackage(owner: PackageOwner, operations: RepositorySeedOperations): { readonly entries: readonly SeedProjectEntry[] } {
+function validatePackage(owner: PackageOwner, operations: RepositorySeedOperations, inventoryWarehouse: boolean): { readonly entries: readonly SeedProjectEntry[] } {
   const { id, pkg, root } = owner;
   const contract = pkg.contract;
   if (!contract) unsupported(`packages.${id}.architecture.decisions.contract`, "a package without an explicit contract has no safe generator selection.",
@@ -267,6 +271,7 @@ function validatePackage(owner: PackageOwner, operations: RepositorySeedOperatio
     blueprint: contract.kind,
     distribution: contract.distribution,
     examples: pkg.scaffolding?.examples ?? false,
+    ...(inventoryWarehouse ? { inventoryWarehouse } : {}),
     policy: pkg.policy,
   };
   const generated = operations.renderPackageBlueprint(input);
@@ -471,7 +476,14 @@ export function createRepositorySeedProject(input: RepositoryDesign, operations:
     const apiId = systemOperations["stock-reservation"].owner;
     const api = config.applications[apiId];
     const apiOptions = api?.architecture?.profile === "module-layered" ? api.architecture.fastify?.options : undefined;
+    // A standalone inventory example keeps its local adapter. Connect the optional
+    // warehouse only when the design declares the example and both feature APIs.
+    const warehouse = config.packages.warehouse;
+    const ledger = warehouse?.scaffolding?.examples && warehouse.contract?.kind === "node" &&
+      warehouse.contract.distribution === "publishable" && warehouse.policy.layout === "feature-layered" &&
+      warehouse.policy.features?.stock && warehouse.policy.features.movements;
     stock = {
+      ...(ledger ? { warehousePackage: warehouse.name } : {}),
       operations: systemOperations,
       contractsPackage: contracts.name,
       corePackage: core.name,
@@ -480,7 +492,7 @@ export function createRepositorySeedProject(input: RepositoryDesign, operations:
     };
   }
   const owners = ownerRecords(config).map((owner) => {
-    if (owner.kind === "package") return { ...owner, entries: validatePackage(owner, operations).entries };
+    if (owner.kind === "package") return { ...owner, entries: validatePackage(owner, operations, owner.id === "warehouse" && Boolean(stock?.warehousePackage)).entries };
     if (owner.kind === "application") {
       const connected = stock && Object.values(config.system?.consumers ?? {}).some(({ owner: id, contract }) =>
         id === owner.id && contract === "inventory");
@@ -489,8 +501,8 @@ export function createRepositorySeedProject(input: RepositoryDesign, operations:
     }
     const provider = stock?.operations["stock-reservation"].owner === owner.id ? stock : null;
     const project = validateServer(owner, operations, provider ? provider.operations : null,
-      provider ? { contracts: provider.contractsPackage, core: provider.corePackage } : {});
-    return { ...owner, entries: project.entries, packageDependencies: provider ? [provider.corePackage] : [] };
+      provider ? { contracts: provider.contractsPackage, core: provider.corePackage, warehouse: provider.warehousePackage } : {});
+    return { ...owner, entries: project.entries, packageDependencies: provider ? [provider.corePackage, ...(provider.warehousePackage ? [provider.warehousePackage] : [])] : [] };
   });
   const projection = operations.composeRepositorySeed({ config, owners });
   return {

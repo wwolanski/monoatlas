@@ -129,7 +129,10 @@ export function RepositoryPackageEditor({ value, section, onSave }: RepositoryPa
         }}>
         {legacyFeatures && <option value="legacy-features">Layered with feature templates (legacy)</option>}
         <option value="flat">Flat</option><option value="layered">Layered</option><option value="feature-layered">Feature layered</option><option value="auto">Automatic</option>
-      </select><small>Layered packages organize code by domain, application, infrastructure and composition.</small></label>}
+      </select><small>{packageLayout === "flat" ? "Organize files without enforced layer boundaries."
+        : featureLayered ? "Each feature has its own layers. Other features import its index.ts or another declared public entry."
+        : packageLayout === "layered" ? "One set of layers serves the whole package."
+        : "Detect layers from the directories present in the repository."}</small></label>}
       {section === "project" && <label className={styles.check}><input type="checkbox" aria-label="Enable package policy" checked={policyEnabled}
         onChange={(event) => setPolicyEnabled(event.target.checked)} />Enable package policy</label>}
       {section === "project" && featureLayered && <fieldset className={styles.checks}><legend>Package features</legend>

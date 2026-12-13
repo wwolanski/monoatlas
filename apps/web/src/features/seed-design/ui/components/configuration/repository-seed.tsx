@@ -59,7 +59,7 @@ export function RepositorySeed({ config, activeClient, seedProject, seedError, a
     });
     const rows = [
       ...Object.entries(config.applications).map(([id, app]) => row(id, app.workspaceId, app.profile.id === "react-client" ? "React client" : "Node server", app.profile.id)),
-      ...Object.entries(config.packages).map(([id, pkg]) => row(id, pkg.workspaceId, pkg.contract ? `Package · ${pkg.contract.kind}` : "Package", "package")),
+      ...Object.entries(config.packages).map(([id, pkg]) => row(id, pkg.workspaceId, `Package · ${pkg.policy.layout}${pkg.contract ? " · " + pkg.contract.kind : ""}`, "package")),
     ];
     return { rows, total, rootFiles: counts.get("@root") ?? 0 };
   }, [config, seedProject]);

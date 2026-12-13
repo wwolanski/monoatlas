@@ -169,7 +169,7 @@ export function ProjectStart({ name, controls, onAddOwner, onPractice, onLoadExa
           </button>
           <button type="button" className={styles.choice} onClick={() => runChoice(onLoadExample)}>
             <Entity kind="system" size={38} />
-            <span><strong>POS/WMS full-system example</strong><small>Connect a React client, Node API and shared packages for a store.</small></span>
+            <span><strong>POS/WMS full-system example</strong><small>Connect a React checkout and Node API. Compare flat contracts, layered core and feature-layered warehouse packages.</small></span>
             <ArrowRight size={16} aria-hidden />
           </button>
           <button type="button" className={styles.choice} onClick={() => input.current?.click()}>

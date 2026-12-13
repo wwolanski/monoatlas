@@ -6,7 +6,7 @@
  * @expect Projects persist independently and exports follow the selected design.
  */
 import { expect, test, type Page } from "@playwright/test";
-import { unzipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 
 async function createProject(page: Page, name: string) {
@@ -63,13 +63,31 @@ test("cancel replacement then download the complete POS/WMS example in another p
   await expect(page.getByLabel("Active owner")).toHaveValue("client");
   await createProject(page, "Warehouse");
   await page.getByRole("button", { name: /POS\/WMS full-system example/ }).click();
+  const owner = page.getByLabel("Active owner");
+  const openPackage = async (id: string, layout: string) => {
+    await owner.selectOption("packages/" + id);
+    await page.getByRole("button", { name: "Configure Package contract" }).click();
+    await expect(page.getByLabel("Package architecture layout")).toHaveValue(layout);
+  };
+  await openPackage("contracts", "flat");
+  await page.keyboard.press("Escape");
+  await openPackage("core", "layered");
+  await page.keyboard.press("Escape");
+  await openPackage("warehouse", "feature-layered");
+  await expect(page.getByLabel("Ports and adapters for stock")).toHaveValue("directional");
+  await expect(page.getByLabel("Ports and adapters for movements")).toHaveValue("off");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Preview seed" }).click();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download seed ZIP" }).click();
   const archive = unzipSync(await readFile(await (await download).path()));
-  for (const path of ["apps/client/src/features/inventory/", "apps/client/src/features/checkout/", "apps/api/", "packages/contracts/", "packages/core/", ".monoatlas/config.yaml"]) {
+  for (const path of ["apps/client/src/features/inventory/", "apps/client/src/features/checkout/", "apps/api/", "packages/contracts/", "packages/core/src/domain/money/line-total.ts",
+    "packages/warehouse/src/features/stock/application/ports/out/stock-store-port.ts",
+    "packages/warehouse/src/features/stock/infrastructure/adapters/out/memory-stock-adapter.ts",
+    "packages/warehouse/src/features/movements/index.ts", ".monoatlas/config.yaml"]) {
     expect(Object.keys(archive)).toContain(path);
   }
+  expect(strFromU8(archive["packages/warehouse/src/features/stock/application/stock-ledger.ts"])).toContain("../../movements/index.js");
 });
 
 test("return to seed settings from preview, then follow a decision into checks and the contract history", async ({ page }) => {

@@ -22,7 +22,7 @@ export function TreeGuide(): ReactElement {
           <p>A workspace has its own folder and dependencies. A feature groups one user need inside a client. A server groups its work into modules.</p>
         </details>
         <details><summary>Try the POS/WMS example</summary>
-          <p>Choose <strong>New project</strong>, enter a name and select <strong>POS/WMS full-system example</strong>. Use Workspace to switch between the checkout client, the inventory API and their packages.</p>
+          <p>Choose <strong>New project</strong>, enter a name and select <strong>POS/WMS full-system example</strong>. Switch workspaces to compare <strong>contracts</strong> (flat), <strong>core</strong> (layered) and <strong>warehouse</strong> (feature-layered). In warehouse, follow the stock adapter through its port and the public entry of movements.</p>
         </details>
         <details><summary>See what a setting changes</summary>
           <p>Select the gear beside an extension. Open <strong>Policy effects</strong> under a choice to find affected locations and linked checks. The history icon opens the session’s <strong>Contract changes</strong>.</p>

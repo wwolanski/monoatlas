@@ -21,6 +21,7 @@ export interface PackageBlueprintInput {
   readonly blueprint: PackageContract["kind"];
   readonly distribution: PackageContract["distribution"];
   readonly examples: boolean;
+  readonly inventoryWarehouse?: boolean;
   readonly policy: RepositoryPackage["policy"];
 }
 
@@ -57,8 +58,9 @@ export interface RepositorySeedOperations {
     readonly operations: NonNullable<RepositoryModelConfig["system"]>["operations"];
     readonly contractsPackage?: string;
     readonly corePackage?: string;
+    readonly warehousePackage?: string;
   }) => readonly unknown[];
-  readonly createInventoryReservationTestEntry: (input: { readonly root: string }) => unknown;
+  readonly createInventoryReservationTestEntry: (input: { readonly root: string; readonly publicEntry: string }) => unknown;
   readonly createInventoryReservationE2EEntries: (input: {
     readonly root: string;
     readonly manifestEntry: { readonly path: string; readonly content?: string } | undefined;

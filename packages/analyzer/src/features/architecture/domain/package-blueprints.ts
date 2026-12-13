@@ -15,6 +15,7 @@ interface BlueprintInput {
   distribution: PackageContract["distribution"];
   examples: boolean;
   policy?: Partial<Policy>;
+  inventoryWarehouse?: boolean;
 }
 const blueprintCapabilities: Readonly<Record<Blueprint, PackageCapability[]>> = Object.freeze({
   pure: ["browser", "node"],
@@ -185,7 +186,7 @@ function relativeImport(from: string, to: string) {
   return `${"../".repeat(fromParts.length)}${toParts.join("/").replace(/\.ts$/, ".js")}`;
 }
 
-function testFor(name: string, blueprint: Blueprint, distribution: string, examples: boolean) {
+function testFor(name: string, blueprint: Blueprint, distribution: string, examples: boolean, warehouse = false) {
   const packageName = JSON.stringify(name);
   const ownerId = name.split("/").at(-1);
   const scenario = `/*
@@ -213,7 +214,14 @@ function testFor(name: string, blueprint: Blueprint, distribution: string, examp
     tooling: "  assert.equal(entry.normalizePackageName(\" Money Tool \"), \"money-tool\");\n",
   };
   const moduleLoad = `  return import(${packageName});`;
-  const exportAssertion = examples ? assertions[blueprint] : "  assert.deepEqual(Object.keys(entry), []);\n";
+  const exportAssertion = warehouse ? `  const stock = entry.createStockLedger({ "SKU-001": 24 });
+  assert.equal(stock.getAvailableStock("SKU-001"), 24);
+  stock.saveAvailableStock("SKU-001", 19);
+  assert.equal(stock.getAvailableStock("SKU-001"), 19);
+  assert.throws(() => stock.saveAvailableStock("SKU-001", 25), RangeError);
+  assert.equal(stock.getAvailableStock("SKU-001"), 19);
+  assert.equal(stock.getAvailableStock("unknown"), undefined);
+` : examples ? assertions[blueprint] : "  assert.deepEqual(Object.keys(entry), []);\n";
   return `${scenario}import assert from "node:assert/strict";\nimport { test } from "node:test";\n\nasync function loadPublicEntry() {\n${moduleLoad}\n}\n\ntest("${name} exposes its declared public entry", async () => {\n  const entry = await loadPublicEntry();\n${exportAssertion}});\n`;
 }
 
@@ -291,13 +299,96 @@ function featureSources(policy: Policy, name: string, blueprint: Blueprint, exam
   return { entrypoint: entrypoint || "export {};\n", files };
 }
 
+/** The POS API writes through stock. Movements owns the rule for an outgoing quantity. */
+function warehouseSources(policy: Policy) {
+  const stock = packageFeaturePolicy(policy, "stock");
+  const movements = packageFeaturePolicy(policy, "movements");
+  const [stockEntry] = packageFeatureEntries(policy, "stock");
+  const [movementEntry] = packageFeatureEntries(policy, "movements");
+  const direction = stock.portsAndAdaptersLayout === "directional" ? "out/" : "";
+  const port = stock.portsAndAdapters ? `${stock.layers.application}/ports/${direction}stock-store-port.ts`
+    : `${stock.layers.application}/stock-store.ts`;
+  const adapter = stock.portsAndAdapters ? `${stock.layers.infrastructure}/adapters/${direction}memory-stock-adapter.ts`
+    : `${stock.layers.infrastructure}/memory-stock.ts`;
+  const useCase = `${stock.layers.application}/stock-ledger.ts`;
+  const composition = `${stock.layers.composition}/create-stock-ledger.ts`;
+  const issue = `${movements.layers.domain}/issued-quantity.ts`;
+  const files: SourceFile[] = [];
+  const add = (path: string, contents: string) => files.push({ path, contents, contentKind: "example" });
+  add(issue, `export function issuedQuantity(before: number, after: number): number {
+  if (!Number.isSafeInteger(after) || after < 0 || after > before) throw new RangeError("Invalid outgoing stock movement");
+  return before - after;
+}
+`);
+  add(movementEntry, `export { issuedQuantity } from "./${relativeImport(movementEntry, issue)}";\n`);
+  add(port, `export interface StockStorePort {
+  read(sku: string): number | undefined;
+  write(sku: string, quantity: number): void;
+}
+`);
+  add(adapter, `import type { StockStorePort } from "${relativeImport(adapter, port)}";
+
+export function createMemoryStockAdapter(initial: Readonly<Record<string, number>>): StockStorePort {
+  const stock = new Map(Object.entries(initial));
+  return {
+    read(sku) { return stock.get(sku); },
+    write(sku, quantity) { stock.set(sku, quantity); },
+  };
+}
+`);
+  add(useCase, `import { issuedQuantity } from "${relativeImport(useCase, movementEntry)}";
+
+import type { StockStorePort } from "./${relativeImport(useCase, port)}";
+
+export interface StockLedger {
+  getAvailableStock(sku: string): number | undefined;
+  saveAvailableStock(sku: string, available: number): void;
+}
+
+export function stockLedger(store: StockStorePort): StockLedger {
+  return {
+    getAvailableStock(sku: string) { return store.read(sku); },
+    saveAvailableStock(sku: string, available: number) {
+      const before = store.read(sku);
+      if (before === undefined) throw new RangeError("Unknown SKU");
+      const issued = issuedQuantity(before, available);
+      if (issued > 0) store.write(sku, available);
+    },
+  };
+}
+`);
+  add(composition, `import { stockLedger, type StockLedger } from "${relativeImport(composition, useCase)}";
+import { createMemoryStockAdapter } from "${relativeImport(composition, adapter)}";
+
+export function createStockLedger(initial: Readonly<Record<string, number>>): StockLedger {
+  return stockLedger(createMemoryStockAdapter(initial));
+}
+`);
+  add(stockEntry, `export { createStockLedger } from "./${relativeImport(stockEntry, composition)}";\n`);
+  for (const feature of Object.keys(policy.features ?? {})) {
+    for (const path of packageFeatureEntries(policy, feature)) {
+      if (path !== stockEntry && path !== movementEntry) {
+        files.push({ path, contents: `export type FeatureName = ${JSON.stringify(feature)};\n`, contentKind: "base" });
+      }
+    }
+  }
+  return { entrypoint: `export { createStockLedger } from "./${relativeImport("src/index.ts", stockEntry)}";\n`, files };
+}
+
 function blueprintSources(policy: Policy, name: string, blueprint: Blueprint, examples: boolean) {
   const features = Object.keys(policy.features ?? {}).sort();
   if (policy.layout === "feature-layered") return featureSources(policy, name, blueprint, examples, features);
   const files = examples ? exampleFiles(blueprint, name) : [];
   let entrypoint = sourceFor(name, blueprint, examples);
   if (!examples) return { entrypoint, files };
-  if (features.length) {
+  if (policy.layout === "layered" && !features.length && blueprint === "pure") {
+    for (const file of files) {
+      const layer = file.path.endsWith("/format-money.ts") ? policy.layers.application : policy.layers.domain;
+      const target = layer + file.path.slice(3);
+      entrypoint = entrypoint.replace("./" + file.path.slice(4, -3) + ".js", () => "./" + relativeImport("src/index.ts", target));
+      file.path = target;
+    }
+  } else if (features.length) {
     const { domain } = packageFeaturePolicy(policy, features[0]).layers;
     if (files.length) {
       for (const file of files) file.path = domain + file.path.slice(3);
@@ -319,7 +410,7 @@ function blueprintSources(policy: Policy, name: string, blueprint: Blueprint, ex
 }
 
 /** Render an explicit package contract and portable starter files without filesystem access. */
-export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy }: BlueprintInput): {
+export function renderPackageBlueprint({ name, blueprint, distribution, examples, policy, inventoryWarehouse }: BlueprintInput): {
   capabilities: PackageCapability[]; contract: PackageContract; policy: Policy; files: SourceFile[];
 } {
   if (typeof name !== "string" || !packageNamePattern.test(name)) throw new TypeError("Package name must be a valid npm package name.");
@@ -328,7 +419,11 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
   if (typeof examples !== "boolean") throw new TypeError("Package examples must be a boolean.");
 
   const generatedPolicy = blueprintPolicy(policy);
-  const sources = blueprintSources(generatedPolicy, name, blueprint, examples);
+  if (inventoryWarehouse && (!examples || blueprint !== "node" || distribution !== "publishable" ||
+      generatedPolicy.layout !== "feature-layered" || !generatedPolicy.features?.stock || !generatedPolicy.features.movements)) {
+    throw new TypeError("The warehouse example requires a built Node package with stock and movements features.");
+  }
+  const sources = inventoryWarehouse ? warehouseSources(generatedPolicy) : blueprintSources(generatedPolicy, name, blueprint, examples);
   const capabilities = [...blueprintCapabilities[blueprint]];
   const runtimeKind = blueprint === "tooling" ? "tooling" : "runtime";
   const importTarget = distribution === "source" ? "./src/index.ts" : "./dist/index.js";
@@ -373,7 +468,7 @@ export function renderPackageBlueprint({ name, blueprint, distribution, examples
     { path: "tsconfig.json", contents: `${JSON.stringify(tsconfig, null, 2)}\n`, contentKind: "structural" },
     { path: "src/index.ts", contents: sources.entrypoint, contentKind: "base" },
     ...sources.files,
-    { path: "tests/src/public-entry.unit.test.mjs", contents: testFor(name, blueprint, distribution, examples), contentKind: "starter" },
+    { path: "tests/src/public-entry.unit.test.mjs", contents: testFor(name, blueprint, distribution, examples, inventoryWarehouse), contentKind: "starter" },
     { path: "README.md", contents: readme, contentKind: "starter" },
   ];
   return {

@@ -156,7 +156,7 @@ describe("package blueprint matrix", () => {
     expect(files.get("src/index.ts")).toContain(blueprint === "pure" ? "formatMoney" : "moneyContractVersion");
     expect(files.get("src/index.ts")).toContain("createGreetingService");
     expect(files.has("src/application/use-cases/greeting-service.ts")).toBe(true);
-    expect(files.has("src/money/format-money.ts")).toBe(blueprint === "pure");
+    expect(files.has("src/application/money/format-money.ts")).toBe(blueprint === "pure");
     expect(files.has("src/contracts/money.ts")).toBe(blueprint === "contracts");
     const packageRoot = fs.mkdtempSync(path.join(os.tmpdir(), "monoatlas-package-ports-legacy-"));
     roots.push(packageRoot);
