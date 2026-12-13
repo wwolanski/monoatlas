@@ -77,6 +77,7 @@ export async function runWatchCommand({ root, repositoryRoot, watchCheck = false
 
   const queue = createWatchQueue({
     write,
+    supersede: () => { if (!watchCheck) activeWorker?.kill("SIGTERM"); },
     refresh() {
       activeWorkerDone = runWorker(absoluteRoot, watchCheck, write, (child) => { activeWorker = child; }, supervisor);
       return activeWorkerDone;
@@ -241,9 +242,17 @@ async function runWatchWorker() {
   process.once("SIGTERM", stop);
   try {
     const { analyzeRepository, getAgentContext } = await import("@monoatlas/analyzer");
-    const context = await getAgentContext({ root, target: ".", requireIndex: true });
+    const ready = (status: string) => console.log(`[watch] context index refreshed (${status}).`);
+    const context = await getAgentContext({ root, target: ".", requireIndex: true,
+      warmAnalysis: runCheck ? undefined : {
+        signal: controller.signal, onContextReady: ready,
+        onComplete(published) {
+          if (!controller.signal.aborted) console.log(published ? "[watch] dependency graph and type consumers ready."
+            : "[watch] analysis index unavailable or stale. The next check will refresh it.");
+        },
+      } });
     if (context.status === "error") throw new Error(contextFailure(context));
-    console.log(`[watch] context index refreshed (${context.status}).`);
+    if (runCheck) ready(context.status);
 
     if (runCheck && !controller.signal.aborted) {
       const result = await analyzeRepository({ root, command: "check", signal: controller.signal, supervisor });

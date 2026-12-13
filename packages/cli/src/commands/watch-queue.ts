@@ -1,5 +1,5 @@
 /** At most one refresh runs. Changes arriving during it share one trailing refresh. */
-export function createWatchQueue({ refresh, write }: { refresh: () => Promise<unknown>; write: (message: string) => void }): { start(): void; change(path: string): void; stop(): void } {
+export function createWatchQueue({ refresh, write, supersede }: { supersede?: () => void; refresh: () => Promise<unknown>; write: (message: string) => void }): { start(): void; change(path: string): void; stop(): void } {
   const changed = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
   let ready = false;
@@ -21,6 +21,7 @@ export function createWatchQueue({ refresh, write }: { refresh: () => Promise<un
 
   function flush() {
     timer = undefined;
+    if (running) supersede?.();
     const count = changed.size;
     changed.clear();
     ready = true;

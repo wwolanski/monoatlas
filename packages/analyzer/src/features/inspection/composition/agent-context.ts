@@ -1,4 +1,4 @@
-import { discoverWorkspaceProjects } from "#src/features/analysis/projects.js";
+import { discoverWorkspaceProjects, warmWorkspaceIndex } from "#src/features/analysis/projects.js";
 import type { RepositoryModelInspection as Inspection, RepositoryScope, ServerArchitectureConfig, TestingOwnerReference } from "#src/features/architecture/index.js";
 import {
   createReferenceArchitecture, packageFeatureEntries, packagePortReference, resolveRepositoryOwner, resolveTestingSystem,
@@ -29,6 +29,7 @@ interface AgentRequest {
   target?: string;
   symbol?: string;
   requireIndex?: boolean;
+  warmAnalysis?: { signal: AbortSignal; onContextReady: (status: string) => void; onComplete: (published: boolean) => void };
 }
 
 const inside = (parent: string, child: string) => child === parent || child.startsWith(`${parent}/`);
@@ -172,7 +173,7 @@ interface MissingPath {
 }
 
 /** Resolve ownership and observe source relationships for an agent's next change. */
-export async function getAgentContext({ root = process.cwd(), target, symbol, requireIndex = false }: AgentRequest = {}): Promise<ReturnType<typeof queryAgentContext> | MissingPath> {
+export async function getAgentContext({ root = process.cwd(), target, symbol, requireIndex = false, warmAnalysis }: AgentRequest = {}): Promise<ReturnType<typeof queryAgentContext> | MissingPath> {
   if (target === undefined && typeof symbol !== "string") {
     throw new TypeError("Agent context requires a target path or symbol name.");
   }
@@ -198,6 +199,11 @@ export async function getAgentContext({ root = process.cwd(), target, symbol, re
       if (cache && !cache.commit()) continue;
       if (requireIndex && cache && !cache.stats.hits["context-index"] && !cache.stats.writes["context-index"]) {
         throw new Error("Could not publish a complete context index.");
+      }
+      if (requireIndex && cache && warmAnalysis && result.status !== "error") {
+        warmAnalysis.onContextReady(result.status);
+        const published = await warmWorkspaceIndex(repositoryRoot, config, cache.inventorySnapshot, warmAnalysis.signal);
+        warmAnalysis.onComplete(published);
       }
       return Promise.resolve(result);
     } finally { cache?.close(); }

@@ -49,6 +49,24 @@ describe("watch refresh queue", () => {
     queue.stop();
   });
 
+  it("supersedes background indexing once per settled burst and waits for cleanup", async () => {
+    vi.useFakeTimers();
+    const first = Promise.withResolvers<void>();
+    const refresh = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    const supersede = vi.fn();
+    const queue = createWatchQueue({ refresh, supersede, write: vi.fn() });
+    queue.start();
+    queue.change("a.ts");
+    queue.change("b.ts");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(supersede).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
+    first.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    queue.stop();
+  });
+
   it("merges multiple queued bursts and stops without starting another worker", async () => {
     vi.useFakeTimers();
     const first = Promise.withResolvers<void>();
