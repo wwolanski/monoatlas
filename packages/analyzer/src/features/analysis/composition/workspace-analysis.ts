@@ -9,9 +9,11 @@ import { explainAnalysisEvidence } from "#src/features/analysis/composition/anal
 import { describeAnalysisToolchain } from "#src/features/analysis/composition/analysis-toolchain.js";
 import type { WorkspaceRuntime } from "#src/features/analysis/composition/analysis.types.js";
 import { compileAnalysisEvidence } from "#src/features/analysis/composition/evidence-obligations.js";
+import { planIncrementalInputs } from "#src/features/analysis/composition/incremental-inputs.js";
 import { discoverWorkspaceProjects } from "#src/features/analysis/composition/operations/projects.js";
 import { runCachedProviders } from "#src/features/analysis/composition/provider-cache.js";
 import type { CachedOutput, ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
+import { matchesProviderObservations, recordProviderObservations } from "#src/features/analysis/composition/provider-observations.js";
 import { scheduleProviderWork } from "#src/features/analysis/composition/workflow-state/work-scheduler.js";
 import { workspaceCache } from "#src/features/analysis/composition/workspace-cache.js";
 import { runWorkspaceClientAnalysis } from "#src/features/analysis/composition/workspace-client-analysis.js";
@@ -68,7 +70,7 @@ function ownerJobs(task: ScheduledTask | undefined, owners: Owners, count: numbe
   const ownerIds = owners.map((owner) => owner.workspaceId ?? owner.owner?.workspaceId)
     .filter((id) => !selected || selected.has(id));
   const batches = Math.min(ownerIds.length, count);
-  if (batches < 2) return [task];
+  if (!batches) return [task];
 
   const weights = ownerIds.map((id) => Math.max(1, fileCounts.get(id) ?? 0));
   let remainingWeight = weights.reduce((sum, size) => sum + size, 0);
@@ -148,6 +150,10 @@ const runProvider = createRunProvider<LocalContext, unknown>({
 });
 
 function expectedRecordsMatch(plan: EvidencePlan, task: ScheduledTask, output: CachedOutput) {
+  if (!task.workId) return false;
+  // Sparse producers commit their exact scopes. Project replies and providers
+  // without a scope manifest must establish every planned subject directly.
+  if (output.observation !== undefined) return matchesProviderObservations(task, output);
   let records = output?.execution ?? output?.records ?? (output?.record ? [output.record] : []);
   if (task.id === "typecheck-project") {
     const record = output?.record;
@@ -155,7 +161,7 @@ function expectedRecordsMatch(plan: EvidencePlan, task: ScheduledTask, output: C
         record.ruleId !== undefined && record.ruleId !== "TYPECHECK-001") return false;
     records = [{ ...record, ruleId: "TYPECHECK-001" }];
   }
-  return !!task.workId && matchesExpectedRecords(plan, task.workId, records);
+  return matchesExpectedRecords(plan, task.workId, records);
 }
 
 function localHandle({ task, signal, timeoutMs }: ProviderLaunch, invoke: typeof runProvider): ProviderHandle {
@@ -167,7 +173,7 @@ function localHandle({ task, signal, timeoutMs }: ProviderLaunch, invoke: typeof
     if (invoke === runProvider && !isProviderOutput(task.id, task.context, output)) {
       return { id: task.id, error: { code: "PROVIDER_PROTOCOL", message: "Invalid provider response." } };
     }
-    return { id: task.id, output, performance: { ...stages[0], startedAtMs } };
+    return { id: task.id, output: recordProviderObservations(task.id, (task as ScheduledTask).context ?? {}, output), performance: { ...stages[0], startedAtMs } };
   }).catch((error: unknown) => ({ id: task.id, error: { code: "provider-error", message: error instanceof Error ? error.message : String(error) } }));
   return { promise, cleanup: promise.then(() => undefined), cancel() {} };
 }
@@ -176,6 +182,16 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
   const { execution, tasks, identity, scope, inventory, projects, toolchain, before, dependencies, inputUnchanged } = input;
   const settings = executionSettings(execution);
   const { queue, collect, projectRecords } = partitionProviders(tasks, execution, resources);
+  const capacity = admittedWorkerCount(settings);
+  let refresh: ReturnType<typeof planIncrementalInputs>;
+  if (cache) {
+    try { refresh = planIncrementalInputs(cache, input, context, queue, capacity > 1); }
+    catch {
+      // Failed compiler observations must fall back to regular provider execution.
+      for (const task of queue) { delete task.cacheInput; delete task.context.consumerProjectsIndex; delete task.context.previousLint; delete task.lintSnapshot; }
+      cache.stats.bypassed.incremental = "unavailable-project-inputs";
+    }
+  }
   const work = [{ id: "repository", context: {} }, { id: "extensions", context: {} }, ...queue] as Scheduled[];
   const { config, command, eslintArgs = [] } = context;
   const toolchainDigest = toolchain ? cacheDigest(JSON.stringify(toolchain)) : null;
@@ -207,7 +223,6 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
   }
   const provenance = new Map();
   const attempts: AnalysisRunRecord["attempts"][number][] = [];
-  const capacity = admittedWorkerCount(settings);
   let leaseNumber = 0;
   const schedule = async (pending: ProviderTask[], launch: WorkOptions["launch"], slots: number) => {
     const results = await scheduleProviderWork({ tasks: pending, launch, capacity: slots, timeoutMs: settings.timeoutMs,
@@ -230,18 +245,45 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
       const collected = await schedule(work.slice(0, 2), (lease) => localHandle(lease, collector), 1);
       const failures = collected.filter(({ error }) => error);
       if (runtime.cleanupFailures.length) return failures as WorkspaceReply[];
-      const responses = await runCachedProviders({ tasks: queue, cache, identity, context,
+      let scheduled = 0;
+      const batch = (tasks: ScheduledTask[], slots: number, validated?: Promise<boolean>) => runCachedProviders({
+        tasks, cache, identity, context,
         validateExpectedRecords: (task, output) => expectedRecordsMatch(plan, task, output),
-        run: (dispatch) => {
+        run: async (dispatch) => {
           const pending = dispatch.filter((task) => !task.cached);
-          if (resources) Object.assign(resources, { capacity, tasks: queue.length, scheduled: pending.length });
+          scheduled += pending.length;
+          if (resources) Object.assign(resources, { capacity, tasks: queue.length, scheduled });
           if (identity) for (const { workId, bindingIds } of pending) emit({ type: "CACHE_MISS", workId, bindingIds });
-          return schedule(dispatch, (lease) => runtime.isolated || execution !== undefined
-            ? startWorker({ ...lease, settings, workerURL, supervisor }) : localHandle(lease, runProvider), capacity);
+          const replies = await schedule(dispatch, (lease) => runtime.isolated || execution !== undefined
+            ? startWorker({ ...lease, settings, workerURL, supervisor }) : localHandle(lease, runProvider), slots);
+          // The provisional keys used the previous compiler file lists. If
+          // membership changed, never publish new results under those keys.
+          if (validated && !await validated) for (const task of tasks) task.skipWrite = true;
+          return replies;
         } });
+      let responses: ProviderReply[];
+      if (refresh) {
+        const validated = refresh().catch(() => {
+          if (cache) cache.stats.bypassed.incremental = "unavailable-project-inputs";
+          for (const task of queue) if (task.context.toolPart === "packages") {
+            delete task.cacheInput;
+            delete task.context.consumerProjectsIndex;
+          }
+          return false;
+        });
+        const packages = queue.filter((task) => task.context.toolPart === "packages");
+        const other = queue.filter((task) => task.context.toolPart !== "packages");
+        const first = await batch(other, capacity - 1, validated);
+        await validated;
+        const second = await batch(packages, capacity);
+        const results = new Map([...first, ...second].map((reply) => [reply.workId, reply]));
+        responses = queue.map((task) => results.get(task.workId)!);
+      } else responses = await batch(queue, capacity);
       return [...failures, ...collect(responses as Response[])] as WorkspaceReply[];
     },
     record(report, rawDiagnostics) {
+      // The public report is already complete. Only observers consume the per-binding reduction.
+      if (!runtime.observed && !runtime.record) return;
       const dispositions = new Map(attempts.map(({ workId, disposition }) => [workId, disposition]));
       const record = reduceAnalysisEvidence(plan, report, provenance, rawDiagnostics, dispositions);
       if (runtime.observed) {
@@ -252,7 +294,7 @@ function prepareProviders(input: Preparation, cache: AnalysisCache, context: Wor
           else if (event.bindingIds?.length) eventIds.assessments[event.bindingIds[0]] = eventId;
         }
       }
-      runtime.record({ ...record, runId, jobs, attempts, planDigest, eventIds });
+      runtime.record?.({ ...record, runId, jobs, attempts, planDigest, eventIds });
     },
   };
 }
@@ -295,12 +337,14 @@ function partitionProviders(input: WorkspaceTask[], execution: AnalysisOptions["
   // Stable owner groups let a warm check reuse work even when free RAM fluctuates.
   const batchCapacity = resources?.automatic.includes("concurrency")
     ? Math.max(1, Math.min(resources.processors - 1, 12)) : capacity;
-  if (context.command === "check" && batchCapacity > 1) {
+  if (context.command === "check") {
     const packageFiles = selectedFileCount(packages, fileCounts, analysisScope);
     const applicationFiles = selectedFileCount(applications, fileCounts, analysisScope);
     const packageDominated = packageFiles >= MIN_FILES_FOR_SECOND_PACKAGE_BATCH && packageFiles > applicationFiles;
     const packageBatches = packageDominated ? batchCapacity : Math.ceil(batchCapacity / 2);
-    packageJobs = ownerJobs(packageJobs[0], packages, packageBatches, fileCounts, analysisScope);
+    // Every batch builds a TypeScript consumer index over the same projects.
+    // Bound replication on large hosts while preserving parallel lint work.
+    packageJobs = ownerJobs(packageJobs[0], packages, projects.length ? Math.min(packageBatches, 4) : packageBatches, fileCounts, analysisScope);
   }
   const bySize = (a: ScheduledTask, b: ScheduledTask) => (b.weight ?? 0) - (a.weight ?? 0) ||
     Number(b.context.clientPart === "lint") - Number(a.context.clientPart === "lint");

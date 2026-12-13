@@ -13,10 +13,15 @@ export interface ScheduledTask extends ProviderTask {
     job?: { projectId: string };
     inputDigest?: string;
   };
+  cacheInput?: string;
+  skipWrite?: boolean;
+  lintSnapshot?: { key: string; inputs: Map<string, string>; isolated: Set<string> };
   weight?: number;
 }
 
 export interface CachedOutput {
+  observation?: string;
+  lintGroups?: unknown;
   errors?: unknown[];
   execution?: WorkspaceRecord[];
   records?: WorkspaceRecord[];

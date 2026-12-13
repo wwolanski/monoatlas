@@ -431,7 +431,7 @@ export async function planWorkspace(operations: WorkspaceOperations, context: Wo
   let prepared: PreparedProviders | undefined;
   if (operations.prepareProviders) {
     try {
-      prepared = operations.prepareProviders({ ...request, scope, inventory: workspace,
+      prepared = operations.prepareProviders({ ...request, scope, graph, inventory: workspace,
         projects: discovered.projects, toolchain: executionToolchain, dependencies: observedBefore, before,
         inputUnchanged: () => Boolean(observedBefore) && operations.fingerprint(root) === before &&
           operations.fingerprint(root, observedPaths) === observedBefore &&

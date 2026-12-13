@@ -10,7 +10,7 @@ export interface WorkspaceRuntime {
   observed: boolean;
   isolated: boolean;
   emit: (event: RunObservation) => string | undefined;
-  record(record: AnalysisRunRecord): void;
+  record?(record: AnalysisRunRecord): void;
   cleanupFailures: { code: string; message: string }[];
   close?: () => void;
 }

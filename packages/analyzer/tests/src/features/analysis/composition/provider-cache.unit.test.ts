@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import type { ScheduledTask } from "#src/features/analysis/composition/provider-cache.types.js";
+import { matchesProviderObservations, recordProviderObservations } from "#src/features/analysis/composition/provider-observations.js";
 import { resolveRepositoryConfig } from "#src/features/configuration/domain/resolve-config.js";
 
 import { repositoryModelConfig } from "../../../../../../../scripts/acceptance/fixtures/repository-model.mjs";
@@ -141,4 +142,40 @@ it("bypasses cache reads when the planned record set is absent", async () => {
   await runCachedProviders({ tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords });
   expect(cache.stats.bypassed["tools:knip"]).toBe("missing-expected-records");
   expect(cache.get).not.toHaveBeenCalled();
+});
+
+it("replays the exact observed scope without converting limited coverage into a rule pass", async () => {
+  const { task, cache, context } = fixture();
+  const output = toolOutput({ execution: [{ executor: { provider: "knip", integration: "cli", rule: "knip" },
+    owner: { kind: "repository" }, status: "completed", scope: { kind: "repository", paths: [], coverage: "unknown" } }] });
+  const run = vi.fn((tasks: ProviderTask[]) => Promise.resolve(tasks.map((job) =>
+    job.cached?.result ?? { id: job.id, output: recordProviderObservations(job.id, job.context, output) })));
+  const request = { tasks: [task], cache, identity: "identity", context, run, validateExpectedRecords: matchesProviderObservations };
+  await runCachedProviders(request);
+  const [hit] = await runCachedProviders(request);
+  expect(hit.cacheHit).toBeDefined();
+  expect(hit.output).toMatchObject({ execution: [{ scope: { coverage: "unknown", paths: [] } }] });
+  const stored = cache.put.mock.calls[0][2];
+  stored.output.execution = [{ ...output.execution![0], scope: { kind: "repository", paths: [], coverage: "observed" } }];
+  const [changed] = await runCachedProviders(request);
+  expect(changed.cacheHit).toBeUndefined();
+});
+
+it("does not certify a package batch missing an owner", () => {
+  const output = toolOutput({ execution: [{ executor: { provider: "eslint", integration: "command", rule: "eslint" },
+    owner: { kind: "package", workspaceId: "a" }, status: "completed", scope: { kind: "paths", paths: ["a.ts"], coverage: "observed" } }] });
+  expect(recordProviderObservations("tools", { toolPart: "packages", expectedRecordIds: ["a", "b"],
+    ownerWorkspaceIds: ["a", "b"] }, output)).not.toHaveProperty("observation");
+});
+
+it("reuses a scoped task across checkout changes until its own inputs change", async () => {
+  const { cache, task, context, validateExpectedRecords } = fixture();
+  const run = vi.fn((tasks: ProviderTask[]) => Promise.resolve(tasks.map(({ cached, id }) =>
+    cached?.result ?? { id, output: toolOutput() })));
+  const check = (identity: string, cacheInput: string) => runCachedProviders({
+    tasks: [{ ...task, inputDigest: identity, cacheInput }], cache, identity, context, run, validateExpectedRecords,
+  });
+  expect((await check("checkout-a", "owner-a"))[0].cacheHit).toBeUndefined();
+  expect((await check("checkout-b", "owner-a"))[0].cacheHit).toBeDefined();
+  expect((await check("checkout-c", "owner-b"))[0].cacheHit).toBeUndefined();
 });

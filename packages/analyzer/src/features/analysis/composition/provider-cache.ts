@@ -61,7 +61,11 @@ function complete(value: unknown, task: ScheduledTask, validateExpectedRecords?:
     !validateExpectedRecords(task, output)) return false;
   const records = output.execution ?? output.records ?? (output.record && [output.record]);
   if (!Array.isArray(records) || !records.every((record) =>
-    record && typeof record === "object" && cacheableStatuses.has(record.status))) return false;
+    record && typeof record === "object" && (cacheableStatuses.has(record.status) ||
+      output.observation && record.status === "unknown" && !record.error && record.scope.coverage === "unknown" &&
+      (task.id === "servers" && record.executor.rule === "server-architecture" ||
+        task.id === "testing-static" && record.executor.rule === "testing-system" ||
+        task.context.toolPart === "packages" && record.executor.rule === "eslint" && record.scope.paths.length > 0)))) return false;
   if (records.length === 0 && !emptyGroupDeclared(task)) return false;
   return true;
 }
@@ -89,11 +93,13 @@ export async function runCachedProviders({ tasks, cache, identity, context, run,
   for (const [index, task] of tasks.entries()) {
     const kind = taskKind(task);
     const dynamic = requiresDeclaration(kind, context);
-    const inputDigest = task.inputDigest ?? task.context.inputDigest;
+    const executionDigest = task.inputDigest ?? task.context.inputDigest;
+    const local = !dynamic && task.cacheInput;
+    const inputDigest = local || executionDigest;
     const expectedRecords = Array.isArray(task.context.expectedRecordIds);
     const key = typeof inputDigest !== "string" || !inputDigest || !expectedRecords ||
       typeof validateExpectedRecords !== "function" || dynamic && !cache.dynamicInputs
-      ? null : cacheDigest(JSON.stringify([identity, kind, inputDigest, task.context.expectedRecordIds,
+      ? null : cacheDigest(JSON.stringify([local ? "incremental-v1" : identity, kind, inputDigest, task.context.expectedRecordIds,
         dynamic ? cache.dynamicInputs : null]));
     const producerId = key ? cacheDigest(JSON.stringify([CACHE_SCHEMA, kind, key])) : null;
     const entry = key ? cache.get(kind, key) as Record<string, unknown> | null : null;
@@ -107,17 +113,20 @@ export async function runCachedProviders({ tasks, cache, identity, context, run,
     else {
       if (!key) cache.stats.bypassed[kind] = dynamic && !cache.dynamicInputs ? "undeclared-dynamic-inputs"
         : !expectedRecords || typeof validateExpectedRecords !== "function" ? "missing-expected-records" : "missing-input-digest";
-      missing.push({ task, index, key, kind, inputDigest, producerId });
+      missing.push({ task, index, key, kind, inputDigest, executionDigest, producerId });
     }
   }
   // The scheduler settles hits without leasing a worker or creating an attempt.
   const responses = await run(dispatch);
-  for (const { index, key, kind, inputDigest, producerId, task } of missing) {
+  for (const { index, key, kind, inputDigest, executionDigest, producerId, task } of missing) {
     const response = responses[index];
-    if (!key || !response || response.id !== task.id || response.error || !complete(response.output, task, validateExpectedRecords)) continue;
+    if (task.skipWrite || !key || !response || response.id !== task.id || response.error || !complete(response.output, task, validateExpectedRecords)) continue;
     if (response.workId && task.workId && response.workId !== task.workId) continue;
-    if (response.inputDigest && response.inputDigest !== inputDigest) continue;
-    const { performance, syntaxCache, ...rest } = response.output;
+    if (response.inputDigest && response.inputDigest !== executionDigest) continue;
+    const { performance, syntaxCache, lintGroups, ...rest } = response.output;
+    if (task.lintSnapshot && lintGroups) {
+      cache.put("client-lint-groups", task.lintSnapshot.key, { ...task.lintSnapshot, lintGroups });
+    }
     const output: CachedOutput = rest;
     void syntaxCache;
     if (performance) output.performance = { stages: [] };

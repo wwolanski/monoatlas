@@ -56,6 +56,7 @@ export interface WorkspaceProject {
   fileNames: string[];
   files?: string[];
   options?: object;
+  references?: string[];
   owner?: Owner;
 }
 
@@ -343,7 +344,7 @@ export interface WorkspaceOperations {
   evidenceFingerprint?(report: WorkspaceReport): string;
   describeToolchain?: (context: ProjectContext) => Toolchain;
   providerIdentity?(input: ProviderIdentity): string | null;
-  prepareProviders?: (input: Dispatch & ProviderIdentity & { inventory: WorkspaceInventory; projects: WorkspaceProject[];
+  prepareProviders?: (input: Dispatch & ProviderIdentity & { graph: WorkspaceGraph; inventory: WorkspaceInventory; projects: WorkspaceProject[];
     before: string; inputUnchanged: () => boolean }) => PreparedProviders;
   runProviders?: (input: Dispatch) => Promise<WorkspaceReply[]>;
   runTesting?: ProviderOperation<TestingContext, TestingOutput>;

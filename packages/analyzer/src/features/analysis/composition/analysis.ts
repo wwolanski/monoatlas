@@ -53,7 +53,7 @@ export async function analyzeRepository(options: AnalysisOptions = {}): Promise<
     runId: emitter.runId, signal: controller.signal, deadlineMs, supervisor: options.supervisor, observed,
     isolated: Boolean(signal || deadlineMs !== undefined || options.supervisor),
     emit: (event) => observed ? emitter.emit(event) : undefined,
-    record: (record) => { if (!fixes && options.onRunRecord) observeRecord(options.onRunRecord, record); },
+    record: !fixes && options.onRunRecord ? (record) => observeRecord(options.onRunRecord, record) : undefined,
     cleanupFailures: [],
   };
   let context: WorkspaceContext | undefined;

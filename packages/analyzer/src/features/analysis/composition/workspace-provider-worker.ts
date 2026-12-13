@@ -1,10 +1,12 @@
 import type { WorkspaceContext, WorkspaceGraph, WorkspaceInventory, WorkspaceProject, WorkspaceScope } from "#src/features/analysis/application/ports/out/types/workspace-operations-port.js";
 import type { ProviderOperation } from "#src/features/analysis/application/ports/out/workspace-providers-port.types.js";
 import { createRunProvider } from "#src/features/analysis/application/run-provider.js";
+import { recordProviderObservations } from "#src/features/analysis/composition/provider-observations.js";
 import { listenForProviderTasks } from "#src/features/analysis/infrastructure/adapters/in/provider-worker-adapter.js";
 import type { runWorkspaceTypecheckProject as runProject } from "#src/features/analysis/infrastructure/typescript/typecheck-project.js";
 
 interface WorkerContext extends WorkspaceContext {
+  expectedRecordIds?: string[];
   inventory: WorkspaceInventory;
   projects: WorkspaceProject[];
   graph: WorkspaceGraph;
@@ -54,7 +56,7 @@ function withResolver(load: LoadOperation): ProviderOperation<WorkerContext, Wor
   };
 }
 
-listenForProviderTasks(createRunProvider<WorkerContext, WorkerResult>({
+const runProvider = createRunProvider<WorkerContext, WorkerResult>({
   runTools: withResolver(async () => (await import("#src/features/analysis/composition/workspace-tools.js")).runWorkspaceTools),
   runClients: withResolver(async () => (await import("#src/features/analysis/composition/workspace-client-analysis.js")).runWorkspaceClientAnalysis),
   runServers: withResolver(async () => (await import("#src/features/analysis/composition/workspace-server-analysis.js")).runWorkspaceServerAnalysis),
@@ -70,4 +72,7 @@ listenForProviderTasks(createRunProvider<WorkerContext, WorkerResult>({
     }
     return runWorkspaceTypecheckProject({ root, job, timeoutMs, compiler, cold });
   },
-}));
+});
+
+listenForProviderTasks<WorkerContext>(async (id, context) =>
+  recordProviderObservations(id, context, await runProvider(id, context)));

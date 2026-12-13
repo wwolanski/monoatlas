@@ -42,6 +42,7 @@ export default {
         "src/public/*.ts",
         "src/features/analysis/infrastructure/extensions/run-extension-check.mts",
         // Passed to Node as worker entrypoints and runner reporter arguments.
+        "src/features/analysis/composition/consumer-worker.ts",
         "src/features/analysis/composition/workspace-provider-worker.ts",
         "src/features/analysis/infrastructure/eslint/{workspace-client-lint-worker,workspace-lint-worker}.ts",
         "src/features/testing/infrastructure/runner/{node-reporter,vitest-attempt-reporter}.ts",
