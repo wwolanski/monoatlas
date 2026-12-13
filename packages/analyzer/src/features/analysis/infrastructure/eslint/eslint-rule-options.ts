@@ -3,6 +3,7 @@ import path from "node:path";
 import tseslint from "typescript-eslint";
 
 import noRelativeInternalImports from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/no-relative-internal-imports.js";
+import { aliasExecutor } from "#src/features/architecture/contracts.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
 
 const NO_RELATIVE_INTERNAL_IMPORTS_RULE_ID = "IMPORT-002";
@@ -105,7 +106,7 @@ export function noRelativeInternalImportsConfig({ alias, sourceFiles, ruleContro
       },
     },
     rules: {
-      "internal-import-alias/no-relative-imports": [
+      [aliasExecutor]: [
         "error",
         { canonicalAlias: normalizedAlias, relativePolicy },
       ],

@@ -3,6 +3,7 @@ import { stageExecutorState } from "#src/features/analysis/application/stages.js
 import type { EvidenceConfig, Inventory } from "#src/features/analysis/composition/evidence-applications.js";
 import { executorKey, identity } from "#src/features/analysis/domain/evidence-plan.js";
 import type { Binding, Executor, Obligation, Workspace } from "#src/features/analysis/domain/evidence-plan.js";
+import { executorProducer } from "#src/features/rules/index.js";
 import type { RuleApplication } from "#src/features/rules/index.js";
 
 interface Work {
@@ -23,26 +24,23 @@ export interface PlanningInput {
 }
 
 function producer(input: PlanningInput, executor: Executor, obligation: Obligation, node?: Workspace) {
-  const { provider, rule } = executor;
-  const project = obligation.kind === "project" ? obligation.keys[0] : undefined;
+  const { provider } = executor;
   const lint = workspaceToolForExecutor(executor);
-  const profile = input.config.model.applications.find((app) => app.workspaceId === node?.id)?.profile?.id;
-  const client = profile === "react-client";
   const isPackage = node?.owner?.kind === "package";
-  if (provider === "@vitest/eslint-plugin") {
-    const testing = input.work.find((task) => task.id === "testing-static");
-    if (testing) return testing;
+  const profile = isPackage ? "package" : input.config.model.applications.find((app) => app.workspaceId === node?.id)?.profile?.id ?? "repository";
+  // A system job collects evidence for the entire contract even when its
+  // subjects belong to individual applications or packages.
+  if (!node && obligation.kind === "repository" && executor.rule === "system-contract") {
+    return input.work.find((task) => task.id === "system");
   }
-  if (provider === "typescript") {
-    return input.work.find((task) => task.id === "typecheck-project" && task.context?.job?.projectId === project)
+  const id = executorProducer(obligation.ruleId, executor, profile,
+    provider === "@vitest/eslint-plugin" && input.work.some((task) => task.id === "testing-static"));
+  if (!id) return null;
+  if (id === "typecheck-project") {
+    const project = obligation.kind === "project" ? obligation.keys[0] : undefined;
+    return input.work.find((task) => task.id === id && task.context?.job?.projectId === project)
       ?? input.work.find((task) => task.id === "tools" && !task.context?.toolPart);
   }
-  const id = ["workspace-graph", "operation-contracts", "package-ports-and-adapters", "codegraph-source-index", "configuration-anchors"].includes(rule) ? "repository"
-    : rule.startsWith("testing-") || ["test-async-assertions", "playwright-async-operations"].includes(rule) ? "testing-static"
-    : rule === "system-contract" ? "system" : rule === "server-architecture" ? "servers"
-    : provider === "knip" ? "tools" : executor.integration === "repository-check" && rule !== "type-locality" ? "extensions"
-    : profile === "node-server" && rule === "type-locality" ? "servers"
-    : client ? "clients" : lint || isPackage && rule === "type-locality" ? "tools" : undefined;
   const part = provider === "knip" ? "knip" : isPackage ? "packages" : "lint";
   return input.work.find((task) => task.id === id &&
     (!task.context?.clientPart || task.context.clientPart === (lint ? "lint" : "native")) &&
@@ -69,7 +67,7 @@ export function bindExecutor(input: PlanningInput, application: RuleApplication,
   const job = producer(input, executor, obligation, node);
   const prerequisiteMissing = provider === "typescript" && obligation.kind === "project" &&
     input.projectRecords?.some((record) => record.executor.project === obligation.keys[0] && record.status === "prerequisite-missing");
-  const reason = obligation.selection ?? (selected === null ? "UNKNOWN_EXECUTOR" : !selected ? "NOT_SELECTED"
+  const reason = obligation.selection ?? (job === null ? "OUT_OF_SCOPE" : selected === null ? "UNKNOWN_EXECUTOR" : !selected ? "NOT_SELECTED"
     : !state.enabled ? "TOOL_DISABLED" : available === false ? "UNAVAILABLE_PROVIDER"
     : prerequisiteMissing ? "PREREQUISITE_MISSING" : !job ? "MISSING_PRODUCER" : null);
   const workId = reason ? null : job?.workId ?? null;

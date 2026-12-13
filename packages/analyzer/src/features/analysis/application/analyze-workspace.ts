@@ -11,8 +11,9 @@ import { analysisStages } from "#src/features/analysis/application/stages.js";
 import { analysisEvidenceData } from "#src/features/analysis/domain/analysis-evidence.js";
 import { resolveWorkspaceAnalysisScope, scopedGraphUnknown } from "#src/features/analysis/domain/analysis-scope.js";
 import type { Owner } from "#src/features/analysis/domain/evidence-plan.js";
+import { workspaceGraphRuleIds } from "#src/features/architecture/contracts.js";
 import {
-  packageContractRuleIds, packageFeatureRuleIds, packageFeatureRulePaths, packagePortsEnabled, repositorySystemInputPaths, resolveRepositoryOwner,
+  packageFeatureRuleIds, packageFeatureRulePaths, packagePortsEnabled, repositorySystemInputPaths, resolveRepositoryOwner,
 } from "#src/features/architecture/index.js";
 import type { RepositoryModel } from "#src/features/architecture/index.js";
 import { CODEGRAPH_GITIGNORE_PATH, seedDataFingerprint } from "#src/features/architecture/primitives.js";
@@ -72,28 +73,16 @@ function errorBelongsToWorkspace(error: WorkspaceError, node: WorkspaceNode, mod
   }
 }
 
-const ownerRules = (node: WorkspaceNode, graph: WorkspaceGraph) => nativeRules.filter((id) => {
-  if (["DEPS-003", "DEPS-005"].includes(id)) return true;
-  if (id === "DEPS-015") return node.owner?.kind !== "repository";
-  if (id === "BOUNDARY-017") return true;
-  if (id === "BOUNDARY-018") return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.allowedDependencies !== null;
-  if (id === "BOUNDARY-043") return node.owner?.kind === "application";
-  if (packageFeatureRuleIds.includes(id)) return node.owner?.kind === "package" && node.packagePolicy?.enabled && node.packagePolicy.layout === "feature-layered";
-  if (["BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016"].includes(id)) {
-    if (id === "BOUNDARY-045" && node.owner?.kind !== "package") {
-      return graph.packageContractFacts?.browserRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
-    }
-    if (["BOUNDARY-010", "BOUNDARY-046"].includes(id) && node.owner?.kind !== "package") {
-      return graph.packageContractFacts?.productionRoots?.some((entry) => entry.workspaceId === node.id) ?? false;
-    }
-    return packageContractRuleIds(node).includes(id);
-  }
-  return node.owner?.kind === "package";
-});
+function ownerRules(node: WorkspaceNode, graph: WorkspaceGraph, model: RepositoryModel) {
+  const profile = node.owner?.kind === "package" ? "package"
+    : model.applications.find((app) => app.workspaceId === node.id)?.profile.id ?? "repository";
+  const ids = workspaceGraphRuleIds(profile, { node, ...graph.packageContractFacts });
+  return nativeRules.filter((id) => ids.includes(id));
+}
 
 function nativeRecords(inventory: WorkspaceInventory, graph: WorkspaceGraph, rulesForPath: RulesForPath,
   commandSelected: boolean, scope: WorkspaceScope, configModel: RepositoryModel): WorkspaceRecord[] {
-  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph).map((ruleId) => {
+  return inventory.nodes.filter((node) => node.managed).flatMap((node) => ownerRules(node, graph, configModel).map((ruleId) => {
     const selected = commandSelected && scope.selectedWorkspaceIds.includes(node.id);
     if (ruleId === "API-015") {
       const manifestPath = node.manifestPath ?? configModel.workspaces?.[node.id]?.manifest;

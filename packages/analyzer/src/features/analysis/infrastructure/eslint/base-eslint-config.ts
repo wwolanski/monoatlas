@@ -36,6 +36,7 @@ import noRelativeInternalImportsRule from "#src/features/analysis/infrastructure
 import relativeImportExtensionRule from "#src/features/analysis/infrastructure/eslint/rules/relative-imports/relative-import-extension.js";
 import { adaptTypeScriptRuleConfig } from "#src/features/analysis/infrastructure/eslint/typescript-rule-adapter.js";
 import { createVitestEslintConfigs } from "#src/features/analysis/infrastructure/eslint/vitest-eslint-config.js";
+import { extensionExecutor, featureEntryRules, moduleRules, productionTypeRules } from "#src/features/architecture/contracts.js";
 import {
   DEFAULT_PUBLIC_ENTRYPOINTS, corePresentationDependencyPatterns, createReferenceArchitecture,
   domainInfrastructureDependencyPatterns, legacyPresentationDependencyPatterns, normalizeArchitecture,
@@ -251,11 +252,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
           },
         },
         plugins: { local: localArchitectureRules },
-        rules: {
-          "local/no-pass-through-public-api": "error",
-          "local/no-public-api-export-alias": "error",
-          "local/no-public-api-wildcard-export": "error",
-        },
+        rules: { ...featureEntryRules },
       }
     : null;
   const dedicatedTestBoundaryConfig = testOnlyFilePatterns.length
@@ -405,9 +402,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     },
     rules: {
       "import-x/no-unresolved": "error",
-      "local/no-internal-reexports": "error",
-      "local/no-private-package-imports": "error",
-      "local/allowed-package-dependencies": "error",
+      ...moduleRules,
       ...Object.fromEntries(Object.keys(packageLayerBoundaryRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(libraryBoundaryRules).map((name) => [`local/${name}`, "error"])),
       ...Object.fromEntries(Object.keys(engineRules).map((name) => [`local/${name}`, "error"])),
@@ -486,7 +481,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
           "newlines-between": "always",
         },
       ],
-      "relative-import-extension/require-extension": [
+      [extensionExecutor]: [
         "error",
         explicitExtensionOptions(effectiveConfig.rules),
       ],
@@ -660,9 +655,7 @@ export function createBaseEslintConfig({ effectiveConfig, resolverContext, clien
     rules: {
       "no-restricted-syntax": doubleAssertionRule,
       "@typescript-eslint/explicit-module-boundary-types": "error",
-      "local/no-types-types-file": "error",
-      "local/type-file-requires-export": "error",
-      "local/type-files-only": "error",
+      ...productionTypeRules,
     },
   },
   ...(testSupportConfig ? [testSupportConfig] : []),

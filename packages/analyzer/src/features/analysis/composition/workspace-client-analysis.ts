@@ -34,7 +34,7 @@ import { classifyTestFile, ruleApplicationReferences } from "#src/features/repos
 import { createResolverContext } from "#src/features/repository/resolver.js";
 import { collectPortAdapterFacts } from "#src/features/repository/typescript.js";
 import { getRuleControl } from "#src/features/rules/controls.js";
-import { lintMessageRegistry } from "#src/features/rules/index.js";
+import { executorProducer, lintMessageRegistry } from "#src/features/rules/index.js";
 import { collectRuleDefinitions } from "#src/features/rules/validation.js";
 
 type Application = ResolvedRepositoryApplication;
@@ -427,8 +427,8 @@ export async function runWorkspaceClientAnalysis({
     const nativeSelected = runsNative && isClientNativeCheckSelected(command, eslintArgs);
     const typeLocalitySelected = runsNative && isRepositoryNativeCheckSelected(command, eslintArgs);
     const eslintSelected = runsLint && selectWorkspaceTools(command, eslintArgs).has("eslint");
-    const stages = analysisStages.filter((stage) => ["client-testing", "react-platform", "reference-structure", "type-locality", "port-adapter-bindings", "style-policy",
-      "source-directory", "file-lines", "test-public-api", "library-dependencies"].includes(stage.id));
+    const stages = analysisStages.filter((stage) => stage.executors.some((executor) =>
+      executor.ruleId && executorProducer(executor.ruleId, executor, "react-client") === "clients"));
 
     if (nativeSelected || typeLocalitySelected) {
       for (const stage of stages) {

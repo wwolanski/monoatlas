@@ -1,6 +1,7 @@
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { type Context, type Listeners, type Node, type Rule, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { packageLayerBoundaries, packageLayerRuleIds } from "#src/features/architecture/contracts.js";
 import {
   packageExportAllows, packageForFile, packageForSpecifier,
   packageLayerForFile,
@@ -88,23 +89,12 @@ export const allowedPackageDependencies: Rule = {
   },
 };
 
-const layerRules: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  domain: {
-    application: "BOUNDARY-001", infrastructure: "BOUNDARY-002", ui: "BOUNDARY-003", composition: "BOUNDARY-013",
-  },
-  application: { infrastructure: "BOUNDARY-004", ui: "BOUNDARY-005", composition: "BOUNDARY-013" },
-  ui: { infrastructure: "BOUNDARY-006", composition: "BOUNDARY-013" },
-  infrastructure: { ui: "BOUNDARY-009", composition: "BOUNDARY-013" },
-};
-
-const packageLayerRuleIds = [...new Set(Object.values(layerRules).flatMap((rules) => Object.values(rules)))].sort();
-
 function createLayerListeners(context: Context, dispatch: (id: string, node: Node) => void) {
   return inspect(context, ({ node, sourcePackage, targetPackage, target, filename }) => {
     if (!sourcePackage || sourcePackage.root !== targetPackage.root || !target) return;
     const fromLayer = packageLayerForFile(filename, sourcePackage);
     const toLayer = packageLayerForFile(target, targetPackage);
-    const ruleId = fromLayer && toLayer ? layerRules[fromLayer]?.[toLayer] : null;
+    const ruleId = fromLayer && toLayer ? packageLayerBoundaries[fromLayer]?.[toLayer] : null;
     if (ruleId) dispatch(ruleId, node);
   });
 }

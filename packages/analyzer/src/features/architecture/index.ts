@@ -103,7 +103,6 @@ export type {
   AuthoredRepositoryConfig, AuthoredServerArchitecture,
 } from "#src/features/architecture/domain/owner-architecture-config.js";
 export { packageLayerDefaults, renderPackageBlueprint } from "#src/features/architecture/domain/package-blueprints.js";
-export { packageContractRuleIds } from "#src/features/architecture/domain/package-contract-graph.js";
 export { packageFeatureRuleIds, packageFeatureRulePaths } from "#src/features/architecture/domain/package-feature-boundaries.js";
 export { resolvePackageRoles } from "#src/features/architecture/domain/package-contract.js";
 export {

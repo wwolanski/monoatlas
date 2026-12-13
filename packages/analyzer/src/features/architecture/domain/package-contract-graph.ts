@@ -1,3 +1,4 @@
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.js";
 import { resolveExternalPackageContract } from "#src/features/architecture/domain/external-package-contract.js";
 import { recognizedContractTypeProviders } from "#src/features/architecture/domain/package-contract.js";
 import type { RepositoryModelConfig } from "#src/features/architecture/domain/repository-model.js";
@@ -84,13 +85,34 @@ export function packageContractRuleIds(pkg?: ContractOwner | null): string[] {
   if ((pkg?.packagePolicy ?? pkg?.policy)?.enabled === false) return [];
   const entries = object(contract) ? Object.values(contract.entries ?? {}) : [];
   const runtimeEntries = entries.filter((entry) => entry?.kind === "runtime");
-  return [
-    ...(entries.length ? [RULES.publicExportContract] : []),
-    ...(runtimeEntries.some((entry) => entry?.capabilities?.includes("browser")) ? [RULES.browserNode] : []),
-    ...(runtimeEntries.length ? ["BOUNDARY-010", RULES.productionTooling] : []),
-    ...(contract?.kind === "contracts" && entries.some((entry) => ["types", "runtime"].includes(entry?.kind)) ? [RULES.contractTypeLeak] : []),
-    ...(contract?.distribution === "publishable" && entries.some((entry) => ["types", "runtime"].includes(entry?.kind)) ? [RULES.publishedTypesDependency] : []),
-  ];
+  return contractChecks({
+    exported: entries.length > 0,
+    browser: runtimeEntries.some((entry) => entry?.capabilities?.includes("browser")),
+    production: runtimeEntries.length > 0,
+    publicTypes: contract?.kind === "contracts" && entries.some((entry) => ["types", "runtime"].includes(entry?.kind)),
+    published: contract?.distribution === "publishable" && entries.some((entry) => ["types", "runtime"].includes(entry?.kind)),
+  }).map(({ ruleId }) => ruleId);
+}
+
+interface ContractFacts {
+  exported: boolean;
+  browser: boolean;
+  production: boolean;
+  publicTypes: boolean;
+  published: boolean;
+}
+
+/** All possible subjects when no observations have been supplied. */
+export function contractChecks(facts?: ContractFacts): { ruleId: string; element: ArchitectureElement }[] {
+  const checks = [
+    { ruleId: RULES.publicExportContract, element: "packageContract", active: facts?.exported },
+    { ruleId: RULES.browserNode, element: "browserEntry", active: facts?.browser },
+    { ruleId: "BOUNDARY-010", element: "workspace", active: facts?.production },
+    { ruleId: RULES.productionTooling, element: "workspace", active: facts?.production },
+    { ruleId: RULES.contractTypeLeak, element: "packageContract", active: facts?.publicTypes },
+    { ruleId: RULES.publishedTypesDependency, element: "packageContract", active: facts?.published },
+  ] as const satisfies readonly { ruleId: string; element: ArchitectureElement; active: boolean | undefined }[];
+  return checks.filter(({ active }) => active !== false);
 }
 
 function finding(ruleId: string, edge: Site, details: string, chain: Step[] = []): Finding {

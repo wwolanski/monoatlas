@@ -1,3 +1,4 @@
+export { type ArchitectureElement, elementSupportsOwner, workspaceProfiles } from "#src/features/architecture/domain/architecture-elements.js";
 export {
   authoredFastifyDeclaration, fastifySeedRoutes, responseContentTypeSchema,
 } from "#src/features/architecture/domain/fastify-config.js";
@@ -6,4 +7,9 @@ export {
   directionalPortAdapterDependencyIds, directionalPortAdapterRules, evaluatePortAdapterEffect,
   portAdapterFilenameRules, portAdapterRuleIds, portAdapterSourceFile,
 } from "#src/features/architecture/domain/port-adapter-contract.js";
-export { systemRuleApplicationSources, systemRuleIds } from "#src/features/architecture/domain/system-rule-applications.js";
+export { systemRuleApplicationSources, systemRuleIds, systemRuleElement } from "#src/features/architecture/domain/system-rule-applications.js";
+export { packageLayerBoundaries, packageLayerRuleIds } from "#src/features/architecture/domain/package-layers.js";
+export { graphRuleElement, graphRuleIds, workspaceGraphRuleIds } from "#src/features/architecture/domain/workspace-graph.js";
+export {
+  aliasExecutor, extensionExecutor, featureEntryRules, libraryImportChecks, lintElement, lintIntegrations, moduleRules, productionTypeRules,
+} from "#src/features/architecture/domain/lint-executor.js";

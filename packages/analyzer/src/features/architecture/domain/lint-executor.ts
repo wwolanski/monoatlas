@@ -1,3 +1,6 @@
+import type { ArchitectureElement } from "#src/features/architecture/domain/architecture-elements.js";
+import { packageLayerRuleIds } from "#src/features/architecture/domain/package-layers.js";
+
 const ruleHosts = new Map<string, "eslint">([
   ["core-rule", "eslint"],
   ["eslint-plugin", "eslint"],
@@ -9,4 +12,199 @@ export const LINT_RULE_EXECUTOR_INTEGRATIONS = Object.freeze([...ruleHosts.keys(
 /** Return the command tool that hosts a rule executor, when one is known. */
 export function lintToolForRuleExecutor(executor: { integration: string } | null | undefined): "eslint" | null {
   return executor ? ruleHosts.get(executor.integration) ?? null : null;
+}
+
+// These are the ESLint config blocks shared by client and package source globs.
+// Keep the browser-safe keys here so planning can inspect the same registrations.
+export const featureEntryRules = {
+  "local/no-pass-through-public-api": "error",
+  "local/no-public-api-export-alias": "error",
+  "local/no-public-api-wildcard-export": "error",
+} as const;
+
+export const productionTypeRules = {
+  "local/no-types-types-file": "error",
+  "local/type-file-requires-export": "error",
+  "local/type-files-only": "error",
+} as const;
+
+export const moduleRules = {
+  "local/no-internal-reexports": "error",
+  "local/no-private-package-imports": "error",
+  "local/allowed-package-dependencies": "error",
+} as const;
+
+export const libraryImportChecks = {
+  "library-integration-selected": "BOUNDARY-024",
+  "library-integration-role": "BOUNDARY-025",
+} as const;
+
+export const extensionExecutor = "relative-import-extension/require-extension";
+export const aliasExecutor = "internal-import-alias/no-relative-imports";
+
+interface Integration {
+  provider: string;
+  integration: string;
+  element: ArchitectureElement;
+  rules: readonly string[];
+}
+
+function local(element: ArchitectureElement, rules: string[]): Integration {
+  return { provider: "monoatlas", integration: "custom-eslint-rule", element, rules };
+}
+
+// The registered adapter groups supply both their execution identities and inspected elements.
+export const lintIntegrations: readonly Integration[] = Object.freeze([
+  local("source", [aliasExecutor]),
+  local("feature", [
+    ...Object.keys(productionTypeRules), ...Object.keys(featureEntryRules), ...Object.keys(moduleRules),
+    ...packageLayerRuleIds.map((id) => "local/" + id.toLowerCase()),
+    ...Object.keys(libraryImportChecks).map((name) => "local/" + name),
+    extensionExecutor,
+    "local/package-domain-presentation-boundary",
+    "local/package-domain-infrastructure-boundary",
+    "local/application-presentation-boundary",
+    "local/application-transport-boundary",
+    "local/core-direct-io",
+    "local/application-direct-io",
+  ]),
+  local("clientModule", [
+    "local/public-entrypoint-only",
+    "local/explicit-port-dependencies",
+    "local/port-application-dependencies",
+    "local/technical-application-dependencies",
+    "local/adapter-privacy",
+    "local/adapter-port-declaration",
+    "local/adapter-port-direction",
+    "local/adapter-direction-isolation",
+    "local/inbound-port-application-dependencies",
+    "local/port-direction-isolation",
+    "local/port-adapter-direction-placement",
+    "local/inbound-adapter-port-declaration",
+    "local/port-filename",
+    "local/adapter-filename",
+    "local/no-self-public-entrypoint-import",
+    "local/state-001",
+    "local/state-002",
+    "local/state-003",
+    "local/state-004",
+    "local/state-005",
+    "local/boundary-026",
+    "local/boundary-027",
+    "local/boundary-028",
+    "local/boundary-029",
+    "local/boundary-030",
+    "local/selector-runtime-dependencies",
+    "local/selector-external-effects",
+    "local/selector-input-mutation",
+    "local/state-006",
+    "local/state-007",
+    "local/state-008",
+    "local/state-009",
+    "local/state-010",
+    "local/boundary-032",
+    "local/ui-hook-placement",
+    "local/state-011",
+    "local/state-012",
+    "local/state-013",
+    "local/ui-model-input-mutation",
+    "local/ui-model-external-effects",
+    "local/ui-model-runtime-boundary",
+    "local/ui-formatter-mapper-boundary",
+    "local/ui-model-placement",
+    "local/test-module-boundary",
+    "local/zustand-selected",
+    "local/zustand-stable-selector",
+    "local/zustand-atomic-selector",
+    "monoatlas-xstate/initial-state",
+    "monoatlas-xstate/transition-target",
+    "monoatlas-xstate/unique-state-id",
+    "monoatlas-xstate/valid-state-config",
+    "monoatlas-xstate/synchronous-guard",
+    "monoatlas-xstate/v5-config",
+    "monoatlas-xstate/no-discarded-action",
+    "monoatlas-xstate/no-eventless-loop",
+  ]),
+  {
+    provider: "eslint-plugin-boundaries", integration: "eslint-plugin", element: "clientModule",
+    rules: [
+      "boundaries/dependencies",
+    ],
+  },
+  {
+    provider: "@tanstack/eslint-plugin-query", integration: "eslint-plugin", element: "clientModule",
+    rules: [
+      "@tanstack/query/exhaustive-deps",
+      "@tanstack/query/no-rest-destructuring",
+      "@tanstack/query/stable-query-client",
+      "@tanstack/query/no-unstable-deps",
+      "@tanstack/query/infinite-query-property-order",
+      "@tanstack/query/no-void-query-fn",
+      "@tanstack/query/mutation-property-order",
+    ],
+  },
+  {
+    provider: "eslint-plugin-react-hooks", integration: "eslint-plugin", element: "clientModule",
+    rules: [
+      "monoatlas-react-hooks/rules-of-hooks",
+      "monoatlas-react-hooks/exhaustive-deps",
+      "monoatlas-react-hooks/static-components",
+      "monoatlas-react-hooks/use-memo",
+      "monoatlas-react-hooks/preserve-manual-memoization",
+      "monoatlas-react-hooks/incompatible-library",
+      "monoatlas-react-hooks/immutability",
+      "monoatlas-react-hooks/globals",
+      "monoatlas-react-hooks/refs",
+      "monoatlas-react-hooks/set-state-in-effect",
+      "monoatlas-react-hooks/error-boundaries",
+      "monoatlas-react-hooks/purity",
+      "monoatlas-react-hooks/set-state-in-render",
+      "monoatlas-react-hooks/unsupported-syntax",
+      "monoatlas-react-hooks/config",
+      "monoatlas-react-hooks/gating",
+    ],
+  },
+  {
+    provider: "eslint", integration: "core-rule", element: "source",
+    rules: [
+      "no-control-regex",
+      "no-restricted-syntax",
+    ],
+  },
+  {
+    provider: "typescript-eslint", integration: "eslint-plugin", element: "feature",
+    rules: [
+      "@typescript-eslint/no-floating-promises",
+      "@typescript-eslint/no-misused-promises",
+    ],
+  },
+  {
+    provider: "@vitest/eslint-plugin", integration: "eslint-plugin", element: "testSuite",
+    rules: [
+      "vitest/expect-expect",
+      "vitest/no-commented-out-tests",
+      "vitest/no-conditional-expect",
+      "vitest/no-disabled-tests",
+      "vitest/no-focused-tests",
+      "vitest/no-identical-title",
+      "vitest/no-import-node-test",
+      "vitest/no-interpolation-in-snapshots",
+      "vitest/no-mocks-import",
+      "vitest/no-standalone-expect",
+      "vitest/no-unneeded-async-expect-function",
+      "vitest/prefer-called-exactly-once-with",
+      "vitest/require-local-test-context-for-concurrent-snapshots",
+      "vitest/valid-describe-callback",
+      "vitest/valid-expect",
+      "vitest/valid-expect-in-promise",
+      "vitest/valid-title",
+    ],
+  },
+]);
+
+const elements = new Map(lintIntegrations.flatMap(({ provider, integration, element, rules }) =>
+  rules.map((rule) => [provider + ":" + integration + ":" + rule, element] as const)));
+
+export function lintElement(executor: { provider: string; integration: string; rule: string }): ArchitectureElement | undefined {
+  return elements.get(executor.provider + ":" + executor.integration + ":" + executor.rule);
 }

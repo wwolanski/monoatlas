@@ -1,5 +1,6 @@
-import { evaluatePackageContractGraph, type ContractEdge, type ContractGraph, type ContractNode } from "#src/features/architecture/domain/package-contract-graph.js";
-import { evaluatePackageFeatureBoundaries } from "#src/features/architecture/domain/package-feature-boundaries.js";
+import { type ArchitectureElement, elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
+import { contractChecks, evaluatePackageContractGraph, packageContractRuleIds, type ContractEdge, type ContractGraph, type ContractNode } from "#src/features/architecture/domain/package-contract-graph.js";
+import { evaluatePackageFeatureBoundaries, packageFeatureRuleIds } from "#src/features/architecture/domain/package-feature-boundaries.js";
 import type { RepositoryPackage } from "#src/features/architecture/domain/repository-model.js";
 import { typeDeclarationPackageName } from "#src/features/architecture/domain/type-declaration-package.js";
 
@@ -41,6 +42,48 @@ const RULE = Object.freeze({
   applicationDependency: "BOUNDARY-043",
   packageApplicationDependency: "BOUNDARY-044",
 });
+
+interface GraphOwnerFacts {
+  node: Pick<Node, "id" | "owner" | "packagePolicy" | "packageContract" | "contract">;
+  browserRoots?: readonly { workspaceId: string }[];
+  productionRoots?: readonly { workspaceId: string }[];
+}
+
+function graphChecks(facts?: GraphOwnerFacts) {
+  const checks: { ruleId: string; element: ArchitectureElement }[] = [];
+  function include(element: ArchitectureElement, ...ids: string[]) {
+    for (const ruleId of ids) checks.push({ ruleId, element });
+  }
+  const policy = facts?.node.packagePolicy;
+  include("source", RULE.unlisted, RULE.cycles, RULE.privatePackageImport);
+  include("workspace", RULE.productionDependency);
+  if (!facts || (policy?.enabled && policy.allowedDependencies !== null)) include("packageContract", RULE.forbiddenPackageDependency);
+  include("application", RULE.applicationDependency);
+  include("packageContract", RULE.packageApplicationDependency);
+  if (!facts) checks.push(...contractChecks());
+  else if (facts.node.owner?.kind === "package") {
+    const active = packageContractRuleIds(facts.node);
+    checks.push(...contractChecks().filter(({ ruleId }) => active.includes(ruleId)));
+  } else {
+    checks.push(...contractChecks({
+      exported: false, publicTypes: false, published: false,
+      browser: !!facts.browserRoots?.some(({ workspaceId }) => workspaceId === facts.node.id),
+      production: !!facts.productionRoots?.some(({ workspaceId }) => workspaceId === facts.node.id),
+    }));
+  }
+  if (!facts || (policy?.enabled && policy.layout === "feature-layered")) include("packageFeature", ...packageFeatureRuleIds);
+  return checks;
+}
+
+const graphElements = new Map(graphChecks().map(({ ruleId, element }) => [ruleId, element]));
+export const graphRuleIds = Object.freeze([...graphElements.keys()]);
+export function graphRuleElement(id: string): ArchitectureElement | undefined {
+  return graphElements.get(id);
+}
+
+export function workspaceGraphRuleIds(profile: string, facts: GraphOwnerFacts): string[] {
+  return graphChecks(facts).filter(({ element }) => elementSupportsOwner(element, profile)).map(({ ruleId }) => ruleId);
+}
 
 const dependencySections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const productionSections = ["dependencies", "peerDependencies", "optionalDependencies"];

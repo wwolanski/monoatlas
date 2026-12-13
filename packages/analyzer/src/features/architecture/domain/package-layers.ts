@@ -138,3 +138,14 @@ export function packageArchitecturePaths(policy: Policy): ArchitecturePath[] {
   }
   return paths;
 }
+
+export const packageLayerBoundaries: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  domain: {
+    application: "BOUNDARY-001", infrastructure: "BOUNDARY-002", ui: "BOUNDARY-003", composition: "BOUNDARY-013",
+  },
+  application: { infrastructure: "BOUNDARY-004", ui: "BOUNDARY-005", composition: "BOUNDARY-013" },
+  ui: { infrastructure: "BOUNDARY-006", composition: "BOUNDARY-013" },
+  infrastructure: { ui: "BOUNDARY-009", composition: "BOUNDARY-013" },
+};
+
+export const packageLayerRuleIds = [...new Set(Object.values(packageLayerBoundaries).flatMap((rules) => Object.values(rules)))].sort();

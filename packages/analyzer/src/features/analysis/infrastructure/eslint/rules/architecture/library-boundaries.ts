@@ -3,6 +3,7 @@ import path from "node:path";
 import { moduleDependencyVisitors } from "#src/features/analysis/infrastructure/eslint/module-dependency-visitors.js";
 import { sharedRulePass } from "#src/features/analysis/infrastructure/eslint/rules/architecture/shared-rule-pass.js";
 import { type Context, type Node, type Rule, type Settings, ruleSettings } from "#src/features/analysis/infrastructure/eslint/rules/rule-context.js";
+import { libraryImportChecks } from "#src/features/architecture/contracts.js";
 import { type ResolvedLibraryIntegration, resolveLibraryIntegrationNode } from "#src/features/architecture/index.js";
 import { classifyTestFile } from "#src/features/repository/observations.js";
 import { featureForFile, staticModuleSpecifier } from "#src/features/repository/typescript.js";
@@ -109,9 +110,8 @@ function rule(ruleId: string | null = null): Rule {
   };
 }
 
-export const libraryBoundaryRules = Object.freeze({
-  "library-integration-selected": rule("BOUNDARY-024"),
-  "library-integration-role": rule("BOUNDARY-025"),
-});
+export const libraryBoundaryRules = Object.freeze(Object.fromEntries(
+  Object.entries(libraryImportChecks).map(([name, id]) => [name, rule(id)]),
+));
 
 export default rule();

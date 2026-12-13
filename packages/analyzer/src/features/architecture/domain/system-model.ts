@@ -1,3 +1,4 @@
+import { elementSupportsOwner } from "#src/features/architecture/domain/architecture-elements.js";
 import type { RepositoryModelConfig, RepositoryModelIssue, RepositorySystemConfig, ServerArchitectureConfig } from "#src/features/architecture/domain/repository-model.js";
 
 const issueRecord = (field: string, code: string, message: string, relatedFields: string[] = []) => ({ field, code, message, relatedFields,
@@ -46,7 +47,7 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
     const field = `system.operations.${id}`;
     const profile = applicationProfile(config, operation.owner);
     if (!profile) add(`${field}.owner`, "unknown-operation-application", `Operation owner ${operation.owner} must name a declared application.`);
-    else if (profile !== "node-server") add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
+    else if (!elementSupportsOwner("httpOperation", profile)) add(`${field}.owner`, "operation-owner-not-server", `Operation owner ${operation.owner} must use the node-server profile.`);
     else if (!(config.applications[operation.owner].architecture as ServerArchitectureConfig | null)?.fastify) {
       const ownerField = `applications.${operation.owner}.architecture.fastify`;
       add(ownerField, "system-http-required", `Enable HTTP to serve declared operation ${id}.`, [`${field}.owner`]);
@@ -82,7 +83,7 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
   for (const [id, consumer] of Object.entries(system.consumers)) {
     const field = `system.consumers.${id}`;
     const profile = applicationProfile(config, consumer.owner);
-    if (!profile) add(`${field}.owner`, "unknown-consumer-application", `Consumer owner ${consumer.owner} must name a declared application.`);
+    if (!profile || !elementSupportsOwner("apiConsumer", profile)) add(`${field}.owner`, "unknown-consumer-application", `Consumer owner ${consumer.owner} must name a declared application.`);
     if (!system.contracts[consumer.contract]) add(`${field}.contract`, "unknown-consumer-contract", `Consumer references undeclared contract ${consumer.contract}.`);
   }
 
@@ -90,7 +91,8 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
     const field = `system.artifacts.${id}`;
     const ownerCollection = artifact.owner.kind === "application" ? "applications" : "packages";
     const root = ownerRoot(config, ownerCollection, artifact.owner.id);
-    if (!root) add(`${field}.owner`, "unknown-artifact-owner", `Artifact owner ${artifact.owner.kind} ${artifact.owner.id} must name a declared owner.`);
+    const profile = artifact.owner.kind === "application" ? applicationProfile(config, artifact.owner.id) : "package";
+    if (!root || !profile || !elementSupportsOwner("generatedArtifact", profile)) add(`${field}.owner`, "unknown-artifact-owner", `Artifact owner ${artifact.owner.kind} ${artifact.owner.id} must name a declared owner.`);
     pathIssue(`${field}.path`, artifact.path, root);
     for (const [index, source] of artifact.sources.entries()) pathIssue(`${field}.sources.${index}`, source, root);
   }
@@ -101,14 +103,14 @@ export function validateRepositorySystemConfig(config: RepositoryModelConfig): R
         const field = `system.environment.keys.${name}.${fieldName}.${index}`;
         const profile = applicationProfile(config, applicationId);
         if (!profile) add(field, "unknown-environment-application", `Browser application ${applicationId} is not declared.`);
-        else if (profile !== "react-client") add(field, "environment-owner-not-client", `Browser environment declarations must name a react-client application.`);
+        else if (!elementSupportsOwner("browserEnvironment", profile)) add(field, "environment-owner-not-client", `Browser environment declarations must name a react-client application.`);
       }
     }
   }
 
   for (const [applicationId, integration] of Object.entries(system.authentication.applications)) {
     if (!config.applications[applicationId]) add(`system.authentication.applications.${applicationId}`, "unknown-authentication-application", `Authentication integration names undeclared application ${applicationId}.`);
-    else if (config.applications[applicationId].profile.id !== "node-server") add(`system.authentication.applications.${applicationId}`, "authentication-owner-not-server", "Authentication integration must belong to a node-server application.");
+    else if (!elementSupportsOwner("httpOperation", config.applications[applicationId].profile.id)) add(`system.authentication.applications.${applicationId}`, "authentication-owner-not-server", "Authentication integration must belong to a node-server application.");
     void integration;
   }
   for (const [operationId, access] of Object.entries(system.authentication.routes)) {

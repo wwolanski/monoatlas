@@ -1,8 +1,9 @@
 import { isStageExecutorSelected, workspaceToolForExecutor } from "#src/features/analysis/application/command-selection.js";
 import type { Executor } from "#src/features/analysis/domain/evidence-plan.js";
-import { operationRequirements, portAdapterRuleIds, systemRuleIds } from "#src/features/architecture/contracts.js";
-import { packageFeatureRuleIds, packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
+import { graphRuleIds, operationRequirements, portAdapterRuleIds, systemRuleIds } from "#src/features/architecture/contracts.js";
+import { packagePortsEnabled, serverRuleIds } from "#src/features/architecture/index.js";
 import { CODEGRAPH_SOURCE_INDEX_REQUIREMENTS } from "#src/features/architecture/primitives.js";
+import { clientStageExecutors } from "#src/features/rules/index.js";
 
 interface StageConfig {
   tools: Record<string, { enabled: boolean }>;
@@ -43,8 +44,7 @@ const definitions: AnalysisStage[] = [
   { id: "type-locality", commands: ["check", "lint", "repo"],
     executors: ["TYPE-001", "TYPE-003", "TYPE-004"].map((ruleId) => executor("monoatlas", "repository-check", "type-locality", ruleId)) },
   { id: "workspace-graph", commands: ["check", "lint", "repo"],
-    executors: ["DEPS-003", "DEPS-005", "DEPS-015", "BOUNDARY-017", "BOUNDARY-018", "BOUNDARY-043", "BOUNDARY-044",
-      "BOUNDARY-010", "BOUNDARY-045", "BOUNDARY-046", "API-007", "API-015", "DEPS-016", ...packageFeatureRuleIds].map((ruleId) => native("workspace-graph", ruleId)) },
+    executors: graphRuleIds.map((ruleId) => native("workspace-graph", ruleId)) },
   { id: "operation-contracts", commands: ["check", "lint", "repo"],
     executors: Object.keys(operationRequirements).map((ruleId) => native("operation-contracts", ruleId)) },
   { id: "configuration-anchors", commands: ["check", "lint", "repo"],
@@ -53,9 +53,7 @@ const definitions: AnalysisStage[] = [
     when: ({ config }) => (config.model?.applications ?? []).some((app) => app.profile?.id === "node-server"),
     executors: serverRuleIds.map((ruleId) => native("server-architecture", ruleId)) },
   { id: "port-adapter-bindings", commands: ["check", "lint", "repo"],
-    executors: [native("port-adapter-bindings", "BOUNDARY-063"),
-      native("inbound-port-application-implementation", "API-011"),
-      native("provider-public-operation-signature", "API-012")] },
+    executors: clientStageExecutors["port-adapter-bindings"] },
   { id: "package-ports-and-adapters", commands: ["check", "lint", "repo"],
     when: ({ config }) => (config.model?.packages ?? []).some(({ policy }) => packagePortsEnabled(policy)),
     executors: portAdapterRuleIds.map((ruleId) => native("package-ports-and-adapters", ruleId)) },
@@ -64,12 +62,7 @@ const definitions: AnalysisStage[] = [
     executors: systemRuleIds.map((ruleId) => native("system-contract", ruleId)) },
   { id: "client-testing", commands: repositoryCommands,
     when: ({ config }) => Object.hasOwn(config.testing ?? {}, "client") || (config.testing?.packages?.length ?? 0) > 0,
-    executors: [
-      ...["TEST-005", "TEST-008"].map((ruleId) => native("client-test-layout", ruleId)),
-      native("client-test-required-files", "TEST-007"), native("repository-symlink", "STRUCTURE-003"),
-      ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"].map((ruleId) => native("client-test-tooling", ruleId)),
-      native("client-test-tooling", "DEPS-014"),
-    ] },
+    executors: clientStageExecutors["client-testing"] },
   { id: "testing-system", commands: ["check", "repo", "lint"],
     when: ({ config }) => Boolean(config.testingSystem ?? config.model?.testingSystem),
     executors: ["TEST-001", "TEST-005", "TEST-037", ...Array.from({ length: 20 }, (_, index) => `TEST-${String(index + 8).padStart(3, "0")}`)]
@@ -79,25 +72,13 @@ const definitions: AnalysisStage[] = [
         ]),
         native("test-async-assertions", "TEST-035"), native("playwright-async-operations", "TEST-036")),
   },
-  { id: "react-platform", commands: repositoryCommands, executors: [
-    ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012", "DEPS-013"].map((ruleId) => native("react-platform", ruleId)),
-  ] },
-  { id: "reference-structure", commands: repositoryCommands, executors: [
-    ...["STRUCTURE-003", "STRUCTURE-004", "STRUCTURE-005", "STRUCTURE-006", "STRUCTURE-007"].map((ruleId) => native("reference-structure", ruleId)),
-    native("reference-structure", "PLACEMENT-003"),
-  ] },
-  { id: "style-policy", commands: repositoryCommands, executors: [
-    ...["STYLE-001", "STYLE-002", "STYLE-003", "STYLE-004", "STYLE-005", "STYLE-006",
-      "BOUNDARY-003", "BOUNDARY-005", "BOUNDARY-007", "BOUNDARY-009",
-      "BOUNDARY-019", "BOUNDARY-020", "BOUNDARY-021", "BOUNDARY-022", "BOUNDARY-023"]
-      .map((ruleId) => native("style-policy", ruleId)),
-  ] },
-  { id: "source-directory", commands: repositoryCommands, executors: [native("source-directory", "STRUCTURE-001")] },
-  { id: "file-lines", commands: repositoryCommands, executors: [native("file-lines", "QUALITY-001")] },
-  { id: "test-public-api", commands: repositoryCommands, executors: [native("test-only-public-export", "TEST-002")] },
-  { id: "library-dependencies", commands: repositoryCommands, executors: [
-    ...["DEPS-008", "DEPS-009", "DEPS-010", "DEPS-011", "DEPS-012"].map((ruleId) => native("library-dependencies", ruleId)),
-  ] },
+  { id: "react-platform", commands: repositoryCommands, executors: clientStageExecutors["react-platform"] },
+  { id: "reference-structure", commands: repositoryCommands, executors: clientStageExecutors["reference-structure"] },
+  { id: "style-policy", commands: repositoryCommands, executors: clientStageExecutors["style-policy"] },
+  { id: "source-directory", commands: repositoryCommands, executors: clientStageExecutors["source-directory"] },
+  { id: "file-lines", commands: repositoryCommands, executors: clientStageExecutors["file-lines"] },
+  { id: "test-public-api", commands: repositoryCommands, executors: clientStageExecutors["test-public-api"] },
+  { id: "library-dependencies", commands: repositoryCommands, executors: clientStageExecutors["library-dependencies"] },
   { id: "codegraph-source-index", commands: repositoryCommands,
     executors: CODEGRAPH_SOURCE_INDEX_REQUIREMENTS.map(({ ruleId }) => native("codegraph-source-index", ruleId)) },
   { id: "typecheck", commands: ["check", "typecheck"], tool: "typecheck", executors: [executor("typescript", "cli", "tsc", "TYPECHECK-001")] },
