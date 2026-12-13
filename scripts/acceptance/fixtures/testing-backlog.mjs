@@ -355,7 +355,7 @@ test("marks a todo", { todo: true }, () => assert.equal(1, 1));\n`,
     packages: { demo: { workspaceId: "demo", name: "@fixture/demo", capabilities: ["node"],
       policy: { enabled: true, layout: arch.repositoryConfigurationCatalog.defaults.packagePolicy.defaultLayout,
         layers: structuredClone(arch.repositoryConfigurationCatalog.packageLayers), sourceEntrypoints: [],
-        allowedDependencies: null, enforcePublicImports: true, typeLocality: arch.repositoryConfigurationCatalog.defaults.packagePolicy.typeLocality } } },
+        allowedDependencies: null, enforcePublicImports: true } } },
   });
   legacyScopeConfig.tooling.typescript.projects = [];
   legacyScopeConfig.tooling.typescript.lintProject = null;

@@ -19,7 +19,6 @@ const packagePolicy = {
   sourceEntrypoints: [],
   allowedDependencies: null,
   enforcePublicImports: true,
-  typeLocality: repositoryConfigurationCatalog.defaults.packagePolicy.typeLocality,
 };
 
 const clientArchitecture = (units = ["orders"]) =>

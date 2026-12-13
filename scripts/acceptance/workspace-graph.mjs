@@ -62,7 +62,6 @@ function packagePolicy() {
     sourceEntrypoints: ["src/index.ts"],
     allowedDependencies: null,
     enforcePublicImports: true,
-    typeLocality: false,
   };
 }
 

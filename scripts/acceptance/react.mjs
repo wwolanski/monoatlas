@@ -90,7 +90,6 @@ try {
   const renderedPackage = architectureApi.renderPackageBlueprint({
     name: packageName, blueprint: "pure", distribution: "source", examples: false,
   });
-  renderedPackage.policy.typeLocality = true;
   typeConfig.workspaces[packageId] = { root: packageRoot, manifest: `${packageRoot}/package.json` };
   typeConfig.packages[packageId] = {
     workspaceId: packageId,
@@ -101,10 +100,9 @@ try {
         "package-policy": renderedPackage.policy.enabled,
         "source-lint": renderedPackage.policy.sourceLint ?? renderedPackage.policy.enabled,
         "public-imports": renderedPackage.policy.enforcePublicImports,
-        "type-locality": true,
       },
       decisions: {
-        facade: null, "public-products": null, portable: null,
+        facade: null, portable: null,
         layout: renderedPackage.policy.layout,
         layers: renderedPackage.policy.layers,
         "source-entrypoints": renderedPackage.policy.sourceEntrypoints,
@@ -149,26 +147,61 @@ try {
     "export interface PublicTypesRequest { value: string; }\n");
   fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/internal-types.ts"),
     "export interface UnusedInternalPackageType { marker: string; }\n");
+  fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/private-value.types.ts"),
+    "export interface SingleConsumerValue { amount: number; }\n");
+  fs.writeFileSync(path.join(typeProbeRoot, packageRoot, "src/read-total.ts"),
+    'import type { SingleConsumerValue } from "./private-value.types.js";\nexport function readTotal(value: SingleConsumerValue) { return value.amount; }\n');
   const previousConsumer = consumer;
   consumer = typeProbeRoot;
-  const packageTypeAnalysis = command(["check", "--owner", packageId, "--checks-only"], [0, 1]);
-  consumer = previousConsumer;
-  assert.deepEqual(packageTypeAnalysis.errors, [],
-    `the selected package's public analysis must execute without provider failures: ${JSON.stringify(packageTypeAnalysis.errors)}`);
+  const packageTypeCheck = () => analyze(["check", "--owner", packageId, "--checks-only"], [0, 1]);
+  const packageTypeAnalysis = packageTypeCheck();
   const packageTypeDiagnostics = packageTypeAnalysis.diagnostics.filter(({ location }) =>
     location?.file?.startsWith(`${packageRoot}/`));
-  assert.ok(packageTypeDiagnostics.some(({ ruleId, location, message }) => ruleId === "TYPE-001" &&
-    location.file === `${packageRoot}/src/index.ts` && /PublicPackageRequest/.test(message)),
-  `a public non-dedicated package interface must report TYPE-001: ${JSON.stringify(packageTypeDiagnostics)}`);
-  assert.ok(packageTypeDiagnostics.some(({ ruleId, location, message }) => ruleId === "TYPE-003" &&
-    location.file === `${packageRoot}/src/internal-types.ts` && /UnusedInternalPackageType/.test(message)),
-  `an unrelated unused private type must retain TYPE-003: ${JSON.stringify(packageTypeDiagnostics)}`);
   assert.equal(packageTypeDiagnostics.some(({ ruleId, location }) =>
     ["TYPE-003", "TYPE-004"].includes(ruleId) && location.file === `${packageRoot}/src/public.types.ts`), false,
   `a dedicated type re-exported from the declared entry must not be classified as private or single-use: ${JSON.stringify(packageTypeDiagnostics)}`);
   assert.deepEqual(packageTypeAnalysis.unknown ?? [], [],
     "the explicitly declared source contract must resolve without fabricated capability metadata");
-  console.log("PASS installed package type-locality: declared pure source contract preserves public and private type semantics");
+  const requirements = [
+    { id: "TYPE-001", file: "index.ts", name: "PublicPackageRequest" },
+    { id: "TYPE-003", file: "internal-types.ts", name: "UnusedInternalPackageType" },
+    { id: "TYPE-004", file: "private-value.types.ts", name: "SingleConsumerValue" },
+  ];
+  const packageRecord = (analysis, id) => analysis.execution.records.find((record) =>
+    record.owner?.packageId === packageId && record.ruleId === id && record.executor.rule === "type-locality");
+  const packageFindings = (analysis, { id, file, name }) => analysis.diagnostics.filter(({ ruleId, location, message }) =>
+    ruleId === id && location.file === `${packageRoot}/src/${file}` && message.includes(name));
+  const baselineRules = structuredClone(typeConfig.tooling.rules);
+  for (const [index, requirement] of requirements.entries()) {
+    const { id, file } = requirement;
+    const inspection = command(["inspect-rule", id]);
+    assert.equal(inspection.rule.id, id);
+    assert.equal(inspection.configuration.defaults.enabled, true);
+    assert.ok(inspection.rule.executors.some(({ rule }) => rule === "type-locality"), id);
+    const record = packageRecord(packageTypeAnalysis, id);
+    assert.equal(record?.status, "completed", id);
+    assert.equal(record.scope.coverage, "observed", id);
+    assert.ok(record.scope.paths.includes(`${packageRoot}/src/${file}`), id);
+    assert.equal(packageFindings(packageTypeAnalysis, requirement).length, 1, `${id} must apply by default`);
+
+    // Rotate all three controls to verify each requirement independently.
+    const excepted = requirements[(index + 1) % requirements.length];
+    const active = requirements[(index + 2) % requirements.length];
+    typeConfig.tooling.rules = {
+      ...baselineRules,
+      [id]: { enabled: false, severity: null, options: {}, exceptions: [] },
+      [excepted.id]: { enabled: true, severity: null, options: {}, exceptions: [`${packageRoot}/src/${excepted.file}`] },
+      [active.id]: { enabled: true, severity: "warning", options: {}, exceptions: [] },
+    };
+    fs.writeFileSync(typeConfigPath, yaml.stringify(typeConfig));
+    const controlled = packageTypeCheck();
+    assert.equal(packageRecord(controlled, id)?.status, "disabled", id);
+    assert.deepEqual(packageFindings(controlled, requirement), [], id);
+    assert.deepEqual(packageFindings(controlled, excepted), [], excepted.id);
+    assert.deepEqual(packageFindings(controlled, active).map(({ severity }) => severity), ["warning"], active.id);
+  }
+  consumer = previousConsumer;
+  console.log("PASS installed package type locality preserves public contracts and independently controls TYPE-001, TYPE-003 and TYPE-004");
 
   const extensionDirectory = path.join(consumer, ".monoatlas");
   const extensionPath = path.join(extensionDirectory, "index.js");

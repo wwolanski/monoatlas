@@ -61,7 +61,6 @@ function configFor({ ports = false, apiException = null, selectReactQuery = fals
     decisions: { "api-operations": "flat", "api-contracts": "colocated", "cache-invalidation": "colocated", "server-cache-library": "tanstack-query", "ui-hooks": "directory", "ui-model": "colocated", "ui-model-mappers": "colocated", "ui-model-formatters": "colocated", "ui-local-state": "components" },
     sourceRoots: [],
   };
-  pkg.typeLocality = false;
   config.externalPackages = { "@tanstack/react-query": { version: "5.0.0", entries: { ".": { capabilities: ["browser", "node"], kind: "runtime" } } } };
   config.tooling.tools.knip.enabled = false;
   config.tooling.typescript.projects = Object.values(workspaces).map(({ root }) => `${root}/tsconfig.json`);

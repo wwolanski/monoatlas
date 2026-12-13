@@ -253,18 +253,24 @@ try {
     exports: { ".": { types: "./dist/index.d.ts", default: "./dist/index.js" } },
   });
   write(`${contract}/dist/index.d.ts`, 'import type Assets from "../assets/game-languages.json";\nexport type Language = keyof typeof Assets;\n');
-  write(`${contract}/src/index.ts`, "export type Language = string;\n");
+  json(`${contract}/tsconfig.json`, {
+    compilerOptions: { strict: true, noEmit: true, module: "NodeNext", moduleResolution: "NodeNext", types: [] },
+    include: ["src/**/*.ts", "tests/**/*.ts"],
+  });
+  write(`${contract}/src/index.ts`, 'export type { Language } from "./language.types.js";\n');
+  write(`${contract}/src/language.types.ts`, "export type Language = string;\n");
   write(`${contract}/assets/game-languages.json`, '{"en":{"name":"English"}}\n');
   saveConfig((config) => {
+    config.tooling.typescript.projects.push(`${contract}/tsconfig.json`);
     config.workspaces.contracts = { root: contract, manifest: `${contract}/package.json` };
     config.packages.contracts = {
       workspaceId: "contracts",
       name: "@example/contracts",
       capabilities: ["browser", "node"],
       architecture: {
-        extensions: { "package-policy": true, "source-lint": true, "public-imports": true, "type-locality": false },
+        extensions: { "package-policy": true, "source-lint": true, "public-imports": true },
         decisions: {
-          facade: null, "public-products": null, portable: null,
+          facade: null, portable: null,
           layout: "flat",
           layers: { domain: "src/domain", application: "src/application", infrastructure: "src/infrastructure",
             ui: "src/ui", composition: "src/composition" },
@@ -285,6 +291,7 @@ try {
   const { analyzeRepository } = await import(pathToFileURL(analyzerEntry).href);
   const analysis = await analyzeRepository({ root: consumer, command: "check" });
   assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "configuration"), []);
+  assert.deepEqual(analysis.errors.filter(({ stage, owner }) => stage === "type-locality" && owner?.packageId === "contracts"), []);
   assert.deepEqual(analysis.errors.filter(({ stage }) => stage === "package-contract-declarations"), [],
     "the declaration provider must finish without parse, read or resolution errors");
   assert.deepEqual(analysis.errors.filter(({ code }) => code === "missing-type-dependency"), [],

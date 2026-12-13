@@ -141,12 +141,12 @@ function createWorkspace() {
           ? "import { domainValue } from '@scale/domain';\nexport const serviceValue = domainValue + '-service';\n"
           : "export const independentValue = 'independent-v1';\n");
     write(fixture, `${entry.root}/src/index.ts`, entry.id === "base"
-      ? "export interface BaseValue { readonly id: string }\nexport const typedBase: BaseValue = { id: 'base' };\n"
+      ? "export const typedBase: { readonly id: string } = { id: 'base' };\n"
       : entry.id === "domain"
-        ? "import type { BaseValue } from '@scale/base';\nexport interface DomainValue extends BaseValue { readonly label: string }\n"
+        ? "import type { typedBase } from '@scale/base';\nexport declare const typedDomain: typeof typedBase & { readonly label: string };\n"
         : entry.id === "service"
-          ? "import type { DomainValue } from '@scale/domain';\nexport const typedService: DomainValue = { id: 'service', label: 'ok' };\n"
-          : "export type IndependentValue = { readonly ready: true };\n");
+          ? "import type { typedDomain } from '@scale/domain';\nexport const typedService: typeof typedDomain = { id: 'service', label: 'ok' };\n"
+          : "export const typedIndependent = { ready: true } as const;\n");
   }
   write(fixture, ".monoatlas/empty.ts", "export {};\n");
   jsonFile(fixture, ".monoatlas/tsconfig.json", { compilerOptions: { noEmit: true }, include: ["empty.ts"] });
@@ -372,7 +372,7 @@ try {
   assert.notEqual(reportOf(afterSource).evidenceFingerprint, beforeSource, "source update must be observed freshly");
   const afterConfig = await observeFreshChange("config", () => {
     const config = JSON.parse(fs.readFileSync(path.join(fixture, ".monoatlas/config.yaml"), "utf8"));
-    config.packages.independent.policy.typeLocality = !config.packages.independent.policy.typeLocality;
+    config.tooling.rules["TYPE-004"] = { enabled: false, severity: null, options: {}, exceptions: [] };
     jsonFile(fixture, ".monoatlas/config.yaml", config);
   });
   assert.notEqual(reportOf(afterConfig).evidenceFingerprint, reportOf(afterSource).evidenceFingerprint, "config update must be observed freshly");
@@ -477,7 +477,7 @@ try {
   assertNoProviderErrors(cleanTypes, "transitive typecheck");
   assert.deepEqual(cleanTypes.diagnostics, []);
   assert.ok((await typecheck()).performance.cache.hits["typecheck-project"] > 0);
-  write(fixture, "packages/base/src/index.ts", "export interface BaseValue { readonly id: number }\n");
+  write(fixture, "packages/base/src/index.ts", "export const typedBase: { readonly id: number } = { id: 1 };\n");
   const changedTypes = await typecheck();
   assertNoProviderErrors(changedTypes, "transitive typecheck after change");
   assert.ok(changedTypes.diagnostics.some((item) => item.ruleId === "TYPECHECK-001" &&

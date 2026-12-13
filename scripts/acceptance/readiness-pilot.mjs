@@ -264,7 +264,6 @@ try {
         sourceEntrypoints: [],
         allowedDependencies: null,
         enforcePublicImports: true,
-        typeLocality: false,
     },
   };
   config.testingSystem.owners.push({

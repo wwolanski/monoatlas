@@ -59,10 +59,10 @@ function diagnosticsFor(result, relativePath) {
   return result.diagnostics.filter(({ location }) => location?.file === relativePath);
 }
 
-function assertOneRule(result, relativePath, ruleId) {
+function assertRules(result, relativePath, ...expected) {
   const diagnostics = diagnosticsFor(result, relativePath);
-  assert.deepEqual(diagnostics.map(({ ruleId: actual }) => actual), [ruleId],
-    `expected only ${ruleId} at ${relativePath}; received ${JSON.stringify(diagnostics)}`);
+  assert.deepEqual(diagnostics.map(({ ruleId: actual }) => actual).sort(), expected.sort(),
+    `expected only ${expected.join(", ")} at ${relativePath}; received ${JSON.stringify(diagnostics)}`);
 }
 
 function assertHasRule(result, relativePath, ruleId) {
@@ -120,11 +120,10 @@ function configurePackage(config, relativePath, entry) {
         "package-policy": entry.enabled,
         "source-lint": entry.sourceLint ?? entry.enabled,
         "public-imports": entry.enforcePublicImports,
-        "type-locality": entry.typeLocality,
         "ports-and-adapters": entry.portsAndAdapters,
       },
       decisions: {
-        facade: null, "public-products": null, portable: null,
+        facade: null, portable: null,
         layout: entry.layout,
         layers: entry.layers,
         "ports-and-adapters-layout": entry.portsAndAdaptersLayout,
@@ -175,7 +174,6 @@ const packageEntry = (layout, overrides = {}) => ({
   sourceEntrypoints: [],
   allowedDependencies: null,
   enforcePublicImports: true,
-  typeLocality: false,
   portsAndAdapters: false,
   portsAndAdaptersLayout: null,
   ...overrides,
@@ -320,14 +318,15 @@ export function nextAction(event) {
   const flatResult = lint(1);
   assert.deepEqual(diagnosticsFor(flatResult, flatGuess).filter(({ ruleId }) => ids.includes(ruleId)), [],
     "flat packages must not have inferred domain/application roles from folder names");
-  assertOneRule(flatResult, customLayerViolation, "BOUNDARY-011");
-  assertOneRule(flatResult, autoLayerViolation, "BOUNDARY-011");
+  assertRules(flatResult, customLayerViolation, "BOUNDARY-011");
+  assertRules(flatResult, autoLayerViolation, "BOUNDARY-011");
   assert.deepEqual(diagnosticsFor(flatResult, publicConsumer).filter(({ ruleId }) => ruleId === "BOUNDARY-017"), [],
     "manifest root and declared subpath exports are valid cross-package imports");
 
   // Package ports-and-adapters settings are package scoped. They stay inactive
   // unless the feature is enabled on a layered package, and both requested
   // ports-and-adapters layouts use the same public rule identifiers.
+  // Unconsumed port declarations independently trigger TYPE-003 even with the port layout disabled.
   const packagePort = `${packagePaths.layered}/src/use/ports/order-port.ts`;
   const packageUseCase = `${packagePaths.layered}/src/use/use-cases/order.ts`;
   const packageDomainContract = `${packagePaths.layered}/src/core/order-contract.ts`;
@@ -351,7 +350,7 @@ export function nextAction(event) {
       layers: { domain: "src/core", application: "src/use", infrastructure: "src/adapters", ui: "src/ui", composition: "src/wire" },
     })));
   const flatPackagePortViolation = portsLint(1);
-  assertOneRule(flatPackagePortViolation, packagePort, "BOUNDARY-040");
+  assertRules(flatPackagePortViolation, packagePort, "BOUNDARY-040", "TYPE-003");
   assert.deepEqual(executionFor(flatPackagePortViolation, packagePort, "BOUNDARY-040").scope.coverage, "observed");
   write(packagePort, portToDomain);
   assert.deepEqual(diagnosticsFor(portsLint(1), packagePort).filter(({ ruleId }) => ruleId === "BOUNDARY-040"), [],
@@ -368,8 +367,8 @@ export function nextAction(event) {
   const directionalViolationPort = `${packagePaths.layered}/src/use/ports/out/order-port.ts`;
   write(directionalViolationPort, directionalPortToUseCase);
   const directionalPortViolation = portsLint(1);
-  assertOneRule(directionalPortViolation, directionalViolationPort, "BOUNDARY-040");
-  assertOneRule(directionalPortViolation, directionalPort, "STRUCTURE-009");
+  assertRules(directionalPortViolation, directionalViolationPort, "BOUNDARY-040", "TYPE-003");
+  assertRules(directionalPortViolation, directionalPort, "STRUCTURE-009", "TYPE-003");
   const directionalPortName = `${packagePaths.layered}/src/use/ports/out/nested/order-port.ts`;
   fs.renameSync(path.join(consumer, directionalPort), path.join(consumer, directionalPortName));
   assert.deepEqual(diagnosticsFor(portsLint(1), directionalPortName).filter(({ ruleId }) => ruleId === "STRUCTURE-009"), [],
@@ -422,9 +421,9 @@ export function nextAction(event) {
     owner.features = { orders: choice("directional"), payments: choice("flat"), pricing: choice(null) };
   });
   const featureResult = portsLint(1);
-  assertOneRule(featureResult, featurePort, "STRUCTURE-009");
-  assertOneRule(featureResult, flatPort, "STRUCTURE-009");
-  assert.deepEqual(diagnosticsFor(featureResult, offPort), []);
+  assertRules(featureResult, featurePort, "STRUCTURE-009", "TYPE-003");
+  assertRules(featureResult, flatPort, "STRUCTURE-009", "TYPE-003");
+  assertRules(featureResult, offPort, "TYPE-003");
   const featureInspection = command(["inspect", featurePort]);
   assert.equal(featureInspection.scope.feature, "orders");
   assert.equal(featureInspection.package.portsAndAdaptersLayout, "directional");
@@ -472,15 +471,15 @@ export function nextAction(event) {
   const coreViolations = lint(1);
   // Core dependency checks permit pure transitions. Using XState still requires
   // a separate owner decision to select the workflow engine.
-  assertOneRule(coreViolations, domainMachine, "BOUNDARY-024");
+  assertRules(coreViolations, domainMachine, "BOUNDARY-024");
   for (const ruleId of ["BOUNDARY-011", "BOUNDARY-012", "BOUNDARY-037"]) {
     assert.equal(executionFor(coreViolations, domainMachine, ruleId).scope.coverage, "observed");
   }
-  assertOneRule(coreViolations, domainInfra, "BOUNDARY-012");
-  assertOneRule(coreViolations, domainIo, "BOUNDARY-037");
-  assertOneRule(coreViolations, applicationReact, "BOUNDARY-035");
-  assertOneRule(coreViolations, applicationTransport, "BOUNDARY-036");
-  assertOneRule(coreViolations, applicationIo, "BOUNDARY-038");
+  assertRules(coreViolations, domainInfra, "BOUNDARY-012");
+  assertRules(coreViolations, domainIo, "BOUNDARY-037");
+  assertRules(coreViolations, applicationReact, "BOUNDARY-035");
+  assertRules(coreViolations, applicationTransport, "BOUNDARY-036");
+  assertRules(coreViolations, applicationIo, "BOUNDARY-038");
   const diagnosticText = textCommand(["lint", "--eslint-only"], 1);
   assert.match(diagnosticText, /BOUNDARY-011/);
   assert.match(diagnosticText, /packages\/layered\/src\/core\/ui\.mjs/);
@@ -574,7 +573,7 @@ export function nextAction(event) {
   }));
   const disabledResult = lint(1);
   assert.deepEqual(diagnosticsFor(disabledResult, customLayerViolation), []);
-  assertOneRule(disabledResult, domainIo, "BOUNDARY-037");
+  assertRules(disabledResult, domainIo, "BOUNDARY-037");
   saveConfig((config) => ruleControl(config, "BOUNDARY-011", {
     enabled: true,
     severity: "warning",
