@@ -1771,7 +1771,9 @@ export interface ArchitectureValueChange<T> {
 // @public (undocumented)
 export interface AuthoredClientArchitecture extends Omit<ExplicitArchitecture, "decisions"> {
     // (undocumented)
-    readonly decisions: Readonly<Record<string, string | null | RepositoryApplication["transport"]>> & Pick<RepositoryApplication, "transport">;
+    readonly decisions: Readonly<Record<string, string | boolean | null | RepositoryApplication["transport"]>> & {
+        readonly "named-exports"?: boolean;
+    } & Pick<RepositoryApplication, "transport">;
 }
 
 // Warning: (ae-missing-release-tag) "AuthoredHttpArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -1798,6 +1800,10 @@ export interface AuthoredPackageArchitecture {
         readonly "source-entrypoints": readonly string[];
         readonly "allowed-dependencies": readonly string[] | null;
         readonly "ports-and-adapters-layout"?: "flat" | "directional" | null;
+        readonly facade: RepositoryPackage["policy"]["facade"];
+        readonly "public-products": RepositoryPackage["policy"]["publicProducts"];
+        readonly portable: PortableArchitecture | null;
+        readonly "shared-layers"?: NonNullable<RepositoryPackage["policy"]["sharedLayers"]> | null;
         readonly contract: PackageContract | null;
     };
     // (undocumented)
@@ -1806,6 +1812,7 @@ export interface AuthoredPackageArchitecture {
         readonly "public-imports": boolean;
         readonly "type-locality": boolean;
         readonly "ports-and-adapters"?: boolean;
+        readonly "source-lint": boolean;
     };
     // (undocumented)
     readonly features?: Readonly<Record<string, {
@@ -1815,6 +1822,7 @@ export interface AuthoredPackageArchitecture {
         readonly decisions: {
             readonly "ports-and-adapters-layout": "flat" | "directional" | null;
             readonly "public-entries"?: readonly string[];
+            readonly portable: PortableArchitecture | null;
         };
     }>>;
 }
@@ -1824,11 +1832,11 @@ export interface AuthoredPackageArchitecture {
 // @public (undocumented)
 export interface AuthoredRepositoryConfig extends Omit<RepositoryModelConfig, "applications" | "packages"> {
     // (undocumented)
-    readonly applications: Readonly<Record<string, Omit<RepositoryApplication, "architecture" | "transport" | "units"> & {
+    readonly applications: Readonly<Record<string, Omit<RepositoryApplication, "architecture" | "transport" | "units" | "namedExports"> & {
         readonly architecture: AuthoredClientArchitecture | AuthoredServerArchitecture;
     }>>;
     // (undocumented)
-    readonly architectureVersion: 2;
+    readonly architectureVersion: 3;
     // (undocumented)
     readonly packages: Readonly<Record<string, Omit<RepositoryPackage, "policy" | "contract"> & {
         readonly architecture: AuthoredPackageArchitecture;
@@ -1869,6 +1877,7 @@ export const authoredRepositoryConfigSchema: {
                                         additionalProperties: false;
                                         properties: {
                                             transport: object;
+                                            "named-exports": object;
                                         } & Record<string, object>;
                                         required: readonly string[];
                                         if?: object;
@@ -1985,7 +1994,9 @@ export const authoredRepositoryConfigSchema: {
                                     decisions: {
                                         type: string;
                                         additionalProperties: false;
-                                        properties: Record<string, object>;
+                                        properties: {
+                                            "named-exports": object;
+                                        } & Record<string, object>;
                                         required: readonly string[];
                                         if?: object;
                                         then?: object;
@@ -2017,6 +2028,9 @@ export const authoredRepositoryConfigSchema: {
                                                     properties: {
                                                         storage: object;
                                                         "ports-and-adapters-layout": object;
+                                                        portable: {
+                                                            anyOf: unknown[];
+                                                        };
                                                     } & Record<string, object>;
                                                     required: readonly string[];
                                                     if?: object;
@@ -2116,6 +2130,9 @@ export const authoredRepositoryConfigSchema: {
                                                         };
                                                     };
                                                 };
+                                                portable: {
+                                                    anyOf: unknown[];
+                                                };
                                             } & Record<string, object>;
                                             required: readonly string[];
                                             if?: object;
@@ -2164,6 +2181,134 @@ export const authoredRepositoryConfigSchema: {
                                             enum?: undefined;
                                         })[];
                                     } | {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                explicitExports: {
+                                                    type: string;
+                                                };
+                                                stableNames: {
+                                                    type: string;
+                                                };
+                                                directEntries: {
+                                                    type: string;
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    } | {
+                                        anyOf: ({
+                                            type: string;
+                                            uniqueItems: boolean;
+                                            items: {
+                                                type: string;
+                                                additionalProperties: boolean;
+                                                required: string[];
+                                                properties: {
+                                                    path: {
+                                                        type: string;
+                                                        minLength: number;
+                                                    };
+                                                    symbol: {
+                                                        type: string;
+                                                        minLength: number;
+                                                    };
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    } | {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                extensions: {
+                                                    type: string;
+                                                    required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                                    additionalProperties: boolean;
+                                                    properties: {
+                                                        [k: string]: {
+                                                            type: string;
+                                                        };
+                                                    };
+                                                };
+                                                decisions: {
+                                                    type: string;
+                                                    additionalProperties: boolean;
+                                                    properties: {
+                                                        [k: string]: {
+                                                            enum: string[];
+                                                        };
+                                                    };
+                                                };
+                                                assets: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                                sourceRoots: {
+                                                    type: string;
+                                                    uniqueItems: boolean;
+                                                    items: {
+                                                        type: string;
+                                                        pattern: string;
+                                                    };
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    } | {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                shared: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                ui: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                transport: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                composition: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    } | {
                                         type: string;
                                         propertyNames: {
                                             pattern: string;
@@ -2183,6 +2328,48 @@ export const authoredRepositoryConfigSchema: {
                                                             pattern: string;
                                                         };
                                                     };
+                                                };
+                                                portable: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        additionalProperties: boolean;
+                                                        required: string[];
+                                                        properties: {
+                                                            extensions: {
+                                                                type: string;
+                                                                required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                                                additionalProperties: boolean;
+                                                                properties: {
+                                                                    [k: string]: {
+                                                                        type: string;
+                                                                    };
+                                                                };
+                                                            };
+                                                            decisions: {
+                                                                type: string;
+                                                                additionalProperties: boolean;
+                                                                properties: {
+                                                                    [k: string]: {
+                                                                        enum: string[];
+                                                                    };
+                                                                };
+                                                            };
+                                                            assets: {
+                                                                type: string;
+                                                                pattern: string;
+                                                            };
+                                                            sourceRoots: {
+                                                                type: string;
+                                                                uniqueItems: boolean;
+                                                                items: {
+                                                                    type: string;
+                                                                    pattern: string;
+                                                                };
+                                                            };
+                                                        };
+                                                    } | {
+                                                        type: string;
+                                                    })[];
                                                 };
                                                 portsAndAdapters: {
                                                     type: string;
@@ -2239,6 +2426,8 @@ export const authoredRepositoryConfigSchema: {
                                         type: string;
                                     } | {
                                         type: string;
+                                    } | {
+                                        type: string;
                                     };
                                 } & Record<string, object>;
                                 required: readonly string[];
@@ -2251,6 +2440,18 @@ export const authoredRepositoryConfigSchema: {
                                 type: string;
                                 additionalProperties: false;
                                 properties: {
+                                    facade: {
+                                        anyOf: unknown[];
+                                    };
+                                    "public-products": {
+                                        anyOf: unknown[];
+                                    };
+                                    portable: {
+                                        anyOf: unknown[];
+                                    };
+                                    "shared-layers": {
+                                        anyOf: unknown[];
+                                    };
                                     contract: {
                                         anyOf: unknown[];
                                     };
@@ -2554,6 +2755,141 @@ export const authoredRepositoryConfigSchema: {
                                             enum?: undefined;
                                         })[];
                                     };
+                                    sourceLint: {
+                                        type: string;
+                                    };
+                                    facade: {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                explicitExports: {
+                                                    type: string;
+                                                };
+                                                stableNames: {
+                                                    type: string;
+                                                };
+                                                directEntries: {
+                                                    type: string;
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    };
+                                    publicProducts: {
+                                        anyOf: ({
+                                            type: string;
+                                            uniqueItems: boolean;
+                                            items: {
+                                                type: string;
+                                                additionalProperties: boolean;
+                                                required: string[];
+                                                properties: {
+                                                    path: {
+                                                        type: string;
+                                                        minLength: number;
+                                                    };
+                                                    symbol: {
+                                                        type: string;
+                                                        minLength: number;
+                                                    };
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    };
+                                    portable: {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                extensions: {
+                                                    type: string;
+                                                    required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                                    additionalProperties: boolean;
+                                                    properties: {
+                                                        [k: string]: {
+                                                            type: string;
+                                                        };
+                                                    };
+                                                };
+                                                decisions: {
+                                                    type: string;
+                                                    additionalProperties: boolean;
+                                                    properties: {
+                                                        [k: string]: {
+                                                            enum: string[];
+                                                        };
+                                                    };
+                                                };
+                                                assets: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                                sourceRoots: {
+                                                    type: string;
+                                                    uniqueItems: boolean;
+                                                    items: {
+                                                        type: string;
+                                                        pattern: string;
+                                                    };
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    };
+                                    sharedLayers: {
+                                        anyOf: ({
+                                            type: string;
+                                            additionalProperties: boolean;
+                                            required: string[];
+                                            properties: {
+                                                shared: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                ui: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                transport: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                                composition: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        minLength: number;
+                                                    } | {
+                                                        type: string;
+                                                        minLength?: undefined;
+                                                    })[];
+                                                };
+                                            };
+                                        } | {
+                                            type: string;
+                                        })[];
+                                    };
                                     features: {
                                         type: string;
                                         propertyNames: {
@@ -2574,6 +2910,48 @@ export const authoredRepositoryConfigSchema: {
                                                             pattern: string;
                                                         };
                                                     };
+                                                };
+                                                portable: {
+                                                    anyOf: ({
+                                                        type: string;
+                                                        additionalProperties: boolean;
+                                                        required: string[];
+                                                        properties: {
+                                                            extensions: {
+                                                                type: string;
+                                                                required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                                                additionalProperties: boolean;
+                                                                properties: {
+                                                                    [k: string]: {
+                                                                        type: string;
+                                                                    };
+                                                                };
+                                                            };
+                                                            decisions: {
+                                                                type: string;
+                                                                additionalProperties: boolean;
+                                                                properties: {
+                                                                    [k: string]: {
+                                                                        enum: string[];
+                                                                    };
+                                                                };
+                                                            };
+                                                            assets: {
+                                                                type: string;
+                                                                pattern: string;
+                                                            };
+                                                            sourceRoots: {
+                                                                type: string;
+                                                                uniqueItems: boolean;
+                                                                items: {
+                                                                    type: string;
+                                                                    pattern: string;
+                                                                };
+                                                            };
+                                                        };
+                                                    } | {
+                                                        type: string;
+                                                    })[];
                                                 };
                                                 portsAndAdapters: {
                                                     type: string;
@@ -2992,7 +3370,9 @@ export const authoredRepositoryConfigSchema: {
 // @public (undocumented)
 export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfig, "directories" | "modules" | "fastify" | "logging" | "schedule" | "workers"> {
     // (undocumented)
-    readonly decisions: Readonly<Record<string, never>>;
+    readonly decisions: {
+        readonly "named-exports"?: boolean;
+    };
     // (undocumented)
     readonly directories: Omit<ServerArchitectureConfig["directories"], "units"> & {
         readonly modules: string;
@@ -3012,6 +3392,7 @@ export interface AuthoredServerArchitecture extends Omit<ServerArchitectureConfi
         readonly decisions: {
             readonly storage?: "memory" | "postgres";
             readonly "ports-and-adapters-layout"?: "flat" | "directional";
+            readonly portable: PortableArchitecture | null;
         };
     }>>;
 }
@@ -3272,6 +3653,12 @@ export interface ControlCoverage {
     // (undocumented)
     readonly apiVersion: "monoatlas.control-coverage/v1";
     // (undocumented)
+    readonly assessmentRun?: {
+        readonly runId: string;
+        readonly planDigest: string;
+        readonly freshness: "current" | "stale" | "unknown";
+    };
+    // (undocumented)
     readonly reviews: readonly {
         readonly id: string;
         readonly label: string;
@@ -3307,6 +3694,7 @@ export interface ControlCoverage {
                 readonly file?: string;
             };
         }[];
+        readonly applications?: readonly ControlApplicationCoverage[];
     }[];
     // (undocumented)
     readonly scope: {
@@ -3358,6 +3746,11 @@ export function createGeneratedTestingSuite(input: {
     readonly environmentVariables?: TestingSystemDeclaration["suites"][number]["environmentVariables"];
     readonly coverage?: boolean;
 }): TestingSystemDeclaration["suites"][number];
+
+// Warning: (ae-missing-release-tag) "createPortableArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function createPortableArchitecture(enabled: Partial<PortableArchitecture["extensions"]>, decisions?: Record<string, string>, sourceRoots?: readonly string[]): PortableArchitecture;
 
 // Warning: (ae-missing-release-tag) "publicCreateReferenceArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -4090,6 +4483,7 @@ export const getControlCoverage: (options?: {
     execution?: ExecutionEvidence | null;
     diagnostics?: ControlCoverage["rules"][number]["findings"];
     ruleApplications?: RuleApplicationModel | null;
+    assessmentEvidence?: CoverageAssessmentEvidence | null;
 }) => ControlCoverage;
 
 // Warning: (ae-missing-release-tag) "publicGetDeclaredPortAdapterRelations" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4122,6 +4516,12 @@ export const getNodeInspection: (node: ArchitectureReferenceNode, decisions?: re
 // @public (undocumented)
 export const getPolicyEffectMetadata: (references?: readonly DecisionReferenceArchitecture[]) => PolicyEffectMetadata;
 
+// Warning: (ae-forgotten-export) The symbol "PortableProfile" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "getPortableArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function getPortableArchitectureOptions(current: PortableArchitecture | null, profile: PortableProfile, layout: string): PortableArchitectureOptions;
+
 // Warning: (ae-missing-release-tag) "getRepositoryDesignCoverage" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public
@@ -4136,7 +4536,7 @@ export function getRepositoryDesignGraphs(config: RepositoryModelConfig): Reposi
 //
 // @public (undocumented)
 export const getRepositoryModelReference: (config: unknown, options?: {
-    readonly ownerConfigurationVersion?: 2;
+    readonly ownerConfigurationVersion?: 2 | 3;
 }) => RepositoryModelReference;
 
 // Warning: (ae-forgotten-export) The symbol "RuleLocationReference" needs to be exported by the entry point architecture.d.ts
@@ -4164,6 +4564,16 @@ export const getRuleArchitectureMetadata: (ruleId: string) => RuleArchitectureMe
 //
 // @public (undocumented)
 export const getRuleGuide: () => {
+    targets: readonly {
+        provider: string;
+        integration: string;
+        rule: string;
+        element: string;
+        recognition: string;
+        profiles: readonly ("client" | "server" | "package" | "repository")[];
+    }[];
+    relatedRules: readonly string[];
+    possibleWorkspaces: readonly ("client" | "server" | "package")[];
     code: string;
     category: string;
     categoryLabel: string;
@@ -4391,7 +4801,7 @@ export const importBoundaryPolicyCatalog: ImportBoundaryCatalog;
 // @public (undocumented)
 export const inspectRepositoryModelPath: (config: unknown, path: string, observation?: {
     readonly directories?: readonly string[] | null;
-    readonly ownerConfigurationVersion?: 2;
+    readonly ownerConfigurationVersion?: 2 | 3;
 }) => RepositoryModelInspection;
 
 // Warning: (ae-missing-release-tag) "publicInspectRepositoryModelReference" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -4635,6 +5045,7 @@ export const ownerArchitectureSchemas: Readonly<{
                 additionalProperties: false;
                 properties: {
                     transport: object;
+                    "named-exports": object;
                 } & Record<string, object>;
                 required: readonly string[];
                 if?: object;
@@ -4752,7 +5163,9 @@ export const ownerArchitectureSchemas: Readonly<{
             decisions: {
                 type: string;
                 additionalProperties: false;
-                properties: Record<string, object>;
+                properties: {
+                    "named-exports": object;
+                } & Record<string, object>;
                 required: readonly string[];
                 if?: object;
                 then?: object;
@@ -4784,6 +5197,9 @@ export const ownerArchitectureSchemas: Readonly<{
                             properties: {
                                 storage: object;
                                 "ports-and-adapters-layout": object;
+                                portable: {
+                                    anyOf: unknown[];
+                                };
                             } & Record<string, object>;
                             required: readonly string[];
                             if?: object;
@@ -4854,6 +5270,9 @@ export const ownerArchitectureSchemas: Readonly<{
                                         };
                                     };
                                 };
+                                portable: {
+                                    anyOf: unknown[];
+                                };
                             } & Record<string, object>;
                             required: readonly string[];
                             if?: object;
@@ -4902,6 +5321,134 @@ export const ownerArchitectureSchemas: Readonly<{
                             enum?: undefined;
                         })[];
                     } | {
+                        anyOf: ({
+                            type: string;
+                            additionalProperties: boolean;
+                            required: string[];
+                            properties: {
+                                explicitExports: {
+                                    type: string;
+                                };
+                                stableNames: {
+                                    type: string;
+                                };
+                                directEntries: {
+                                    type: string;
+                                };
+                            };
+                        } | {
+                            type: string;
+                        })[];
+                    } | {
+                        anyOf: ({
+                            type: string;
+                            uniqueItems: boolean;
+                            items: {
+                                type: string;
+                                additionalProperties: boolean;
+                                required: string[];
+                                properties: {
+                                    path: {
+                                        type: string;
+                                        minLength: number;
+                                    };
+                                    symbol: {
+                                        type: string;
+                                        minLength: number;
+                                    };
+                                };
+                            };
+                        } | {
+                            type: string;
+                        })[];
+                    } | {
+                        anyOf: ({
+                            type: string;
+                            additionalProperties: boolean;
+                            required: string[];
+                            properties: {
+                                extensions: {
+                                    type: string;
+                                    required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                    additionalProperties: boolean;
+                                    properties: {
+                                        [k: string]: {
+                                            type: string;
+                                        };
+                                    };
+                                };
+                                decisions: {
+                                    type: string;
+                                    additionalProperties: boolean;
+                                    properties: {
+                                        [k: string]: {
+                                            enum: string[];
+                                        };
+                                    };
+                                };
+                                assets: {
+                                    type: string;
+                                    pattern: string;
+                                };
+                                sourceRoots: {
+                                    type: string;
+                                    uniqueItems: boolean;
+                                    items: {
+                                        type: string;
+                                        pattern: string;
+                                    };
+                                };
+                            };
+                        } | {
+                            type: string;
+                        })[];
+                    } | {
+                        anyOf: ({
+                            type: string;
+                            additionalProperties: boolean;
+                            required: string[];
+                            properties: {
+                                shared: {
+                                    anyOf: ({
+                                        type: string;
+                                        minLength: number;
+                                    } | {
+                                        type: string;
+                                        minLength?: undefined;
+                                    })[];
+                                };
+                                ui: {
+                                    anyOf: ({
+                                        type: string;
+                                        minLength: number;
+                                    } | {
+                                        type: string;
+                                        minLength?: undefined;
+                                    })[];
+                                };
+                                transport: {
+                                    anyOf: ({
+                                        type: string;
+                                        minLength: number;
+                                    } | {
+                                        type: string;
+                                        minLength?: undefined;
+                                    })[];
+                                };
+                                composition: {
+                                    anyOf: ({
+                                        type: string;
+                                        minLength: number;
+                                    } | {
+                                        type: string;
+                                        minLength?: undefined;
+                                    })[];
+                                };
+                            };
+                        } | {
+                            type: string;
+                        })[];
+                    } | {
                         type: string;
                         propertyNames: {
                             pattern: string;
@@ -4921,6 +5468,48 @@ export const ownerArchitectureSchemas: Readonly<{
                                             pattern: string;
                                         };
                                     };
+                                };
+                                portable: {
+                                    anyOf: ({
+                                        type: string;
+                                        additionalProperties: boolean;
+                                        required: string[];
+                                        properties: {
+                                            extensions: {
+                                                type: string;
+                                                required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+                                                additionalProperties: boolean;
+                                                properties: {
+                                                    [k: string]: {
+                                                        type: string;
+                                                    };
+                                                };
+                                            };
+                                            decisions: {
+                                                type: string;
+                                                additionalProperties: boolean;
+                                                properties: {
+                                                    [k: string]: {
+                                                        enum: string[];
+                                                    };
+                                                };
+                                            };
+                                            assets: {
+                                                type: string;
+                                                pattern: string;
+                                            };
+                                            sourceRoots: {
+                                                type: string;
+                                                uniqueItems: boolean;
+                                                items: {
+                                                    type: string;
+                                                    pattern: string;
+                                                };
+                                            };
+                                        };
+                                    } | {
+                                        type: string;
+                                    })[];
                                 };
                                 portsAndAdapters: {
                                     type: string;
@@ -4977,6 +5566,8 @@ export const ownerArchitectureSchemas: Readonly<{
                         type: string;
                     } | {
                         type: string;
+                    } | {
+                        type: string;
                     };
                 } & Record<string, object>;
                 required: readonly string[];
@@ -4989,6 +5580,18 @@ export const ownerArchitectureSchemas: Readonly<{
                 type: string;
                 additionalProperties: false;
                 properties: {
+                    facade: {
+                        anyOf: unknown[];
+                    };
+                    "public-products": {
+                        anyOf: unknown[];
+                    };
+                    portable: {
+                        anyOf: unknown[];
+                    };
+                    "shared-layers": {
+                        anyOf: unknown[];
+                    };
                     contract: {
                         anyOf: unknown[];
                     };
@@ -5149,6 +5752,12 @@ export interface PackageContract {
     // (undocumented)
     readonly kind: "contracts" | "pure" | "browser" | "node" | "tooling";
 }
+
+// Warning: (ae-forgotten-export) The symbol "LayerPolicy" needs to be exported by the entry point architecture.d.ts
+// Warning: (ae-missing-release-tag) "packageFeatureRoot" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public
+export function packageFeatureRoot(layers: LayerPolicy["layers"]): string | null;
 
 // Warning: (ae-missing-release-tag) "publicPackageLayerDefaults" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
@@ -5502,6 +6111,136 @@ export interface PolicyEffectSelector {
 // @public (undocumented)
 export type PolicyModelBoundary = Pick<ArchitectureReferenceNode, "path" | "kind" | "nodeId" | "owner" | "role" | "module" | "uiRole" | "stateRole" | "statePolicy" | "presence" | "open" | "allowFiles" | "provenance">;
 
+// Warning: (ae-missing-release-tag) "PortableArchitecture" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PortableArchitecture {
+    readonly assets?: string;
+    // (undocumented)
+    readonly decisions: Readonly<Record<string, string>>;
+    // Warning: (ae-forgotten-export) The symbol "Extension" needs to be exported by the entry point architecture.d.ts
+    //
+    // (undocumented)
+    readonly extensions: Readonly<Record<Extension, boolean>>;
+    readonly sourceRoots: readonly string[];
+}
+
+// Warning: (ae-missing-release-tag) "PortableArchitectureOption" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PortableArchitectureOption<T extends string | boolean> {
+    // (undocumented)
+    readonly available: boolean;
+    // (undocumented)
+    readonly reasons: readonly {
+        readonly code: "invalid-portable-architecture";
+        readonly message: string;
+    }[];
+    // (undocumented)
+    readonly value: T;
+}
+
+// Warning: (ae-missing-release-tag) "PortableArchitectureOptions" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PortableArchitectureOptions {
+    // (undocumented)
+    readonly apiVersion: "monoatlas.portable-architecture-options/v1";
+    // (undocumented)
+    readonly current: PortableArchitecture | null;
+    // (undocumented)
+    readonly decisions: readonly {
+        readonly id: string;
+        readonly label: string;
+        readonly description: string;
+        readonly module: string;
+        readonly current: string;
+        readonly options: readonly (PortableArchitectureOption<string> & {
+            readonly label: string;
+            readonly description: string;
+        })[];
+    }[];
+    // (undocumented)
+    readonly extensions: readonly {
+        readonly id: PortableExtension;
+        readonly label: string;
+        readonly description: string;
+        readonly current: boolean;
+        readonly options: readonly PortableArchitectureOption<boolean>[];
+    }[];
+    // (undocumented)
+    readonly issue: string | null;
+    // (undocumented)
+    readonly layout: string;
+    // (undocumented)
+    readonly profile: PortableProfile;
+    // (undocumented)
+    readonly sourceRoots: {
+        readonly required: boolean;
+        readonly current: readonly string[];
+        readonly reason: string | null;
+    };
+}
+
+// Warning: (ae-missing-release-tag) "portableArchitectureSchema" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export const portableArchitectureSchema: {
+    type: string;
+    additionalProperties: boolean;
+    required: string[];
+    properties: {
+        extensions: {
+            type: string;
+            required: readonly ["backend-integration", "client-state", "server-cache", "ui-state", "workflow-state", "ui", "react"];
+            additionalProperties: boolean;
+            properties: {
+                [k: string]: {
+                    type: string;
+                };
+            };
+        };
+        decisions: {
+            type: string;
+            additionalProperties: boolean;
+            properties: {
+                [k: string]: {
+                    enum: string[];
+                };
+            };
+        };
+        assets: {
+            type: string;
+            pattern: string;
+        };
+        sourceRoots: {
+            type: string;
+            uniqueItems: boolean;
+            items: {
+                type: string;
+                pattern: string;
+            };
+        };
+    };
+};
+
+// Warning: (ae-missing-release-tag) "PortableScope" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
+//
+// @public (undocumented)
+export interface PortableScope {
+    // (undocumented)
+    readonly layers: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly portable: PortableArchitecture | null;
+    readonly publicStyles?: readonly string[];
+    // (undocumented)
+    readonly reference: ReferenceArchitecture | null;
+    // (undocumented)
+    readonly root: string;
+}
+
 // Warning: (ae-missing-release-tag) "PortAdapterBinding" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
 // @public (undocumented)
@@ -5671,12 +6410,14 @@ export const previewRepositoryHttpRuntimeOptions: (config: RepositoryModelConfig
 // @public (undocumented)
 export function projectOwnerArchitecture(profile: "react-client", architecture: AuthoredClientArchitecture): {
     readonly architecture: ExplicitArchitecture;
+    readonly namedExports?: boolean;
     readonly transport?: RepositoryApplication["transport"];
 };
 
 // @public (undocumented)
 export function projectOwnerArchitecture(profile: "node-server", architecture: AuthoredServerArchitecture): {
     readonly architecture: ServerArchitectureConfig;
+    readonly namedExports?: boolean;
 };
 
 // Warning: (ae-forgotten-export) The symbol "OwnerInventory" needs to be exported by the entry point architecture.d.ts
@@ -5766,6 +6507,8 @@ export const renderPackageBlueprint: (input: Pick<AddPackageChangeRequest, "name
 export interface RepositoryApplication {
     // (undocumented)
     readonly architecture: ExplicitArchitecture | ServerArchitectureConfig | null;
+    // (undocumented)
+    readonly namedExports?: boolean;
     // (undocumented)
     readonly profile: {
         readonly id: "react-client" | "node-server";
@@ -6128,6 +6871,8 @@ export interface RepositoryModelInspection extends RepositoryLocation {
     // (undocumented)
     readonly policy?: ArchitecturePolicyInspection | null;
     // (undocumented)
+    readonly portableOptions?: PortableArchitectureOptions | null;
+    // (undocumented)
     readonly portsAndAdapters?: PortAdapterGraph;
     // (undocumented)
     readonly profile: RepositoryApplication["profile"] | null;
@@ -6222,10 +6967,28 @@ export interface RepositoryPackage {
         readonly typeLocality: boolean;
         readonly portsAndAdapters?: boolean;
         readonly portsAndAdaptersLayout?: "flat" | "directional" | null;
+        readonly sourceLint?: boolean;
+        readonly facade?: {
+            readonly explicitExports: boolean;
+            readonly stableNames: boolean;
+            readonly directEntries: boolean;
+        } | null;
+        readonly publicProducts?: readonly {
+            readonly path: string;
+            readonly symbol: string;
+        }[] | null;
+        readonly portable?: PortableArchitecture | null;
+        readonly sharedLayers?: {
+            readonly shared: string | null;
+            readonly ui: string | null;
+            readonly transport: string | null;
+            readonly composition: string | null;
+        } | null;
         readonly features?: Readonly<Record<string, {
             readonly publicEntries?: readonly string[];
             readonly portsAndAdapters: boolean;
             readonly portsAndAdaptersLayout: "flat" | "directional" | null;
+            readonly portable?: PortableArchitecture | null;
         }>>;
     };
     // (undocumented)
@@ -6348,6 +7111,7 @@ export interface RepositorySystemConfig {
     // (undocumented)
     readonly consumers: Readonly<Record<string, {
         readonly owner: string;
+        readonly ownerKind?: "package";
         readonly contract: string;
         readonly publicEntry: string;
         readonly version: string;
@@ -6887,6 +7651,7 @@ export interface ServerArchitectureConfig {
         readonly portsAndAdapters: boolean;
         readonly portsAndAdaptersLayout?: "flat" | "directional";
         readonly storage?: "memory" | "postgres";
+        readonly portable?: PortableArchitecture | null;
     }>>;
     // (undocumented)
     readonly profile: "module-layered";
@@ -7973,9 +8738,12 @@ export function validateTestingSystemConfig(value: TestingSystemDeclaration, mod
 // Warnings were encountered during analysis:
 //
 // dist/features/architecture/domain/model.d.ts:380:13 - (ae-forgotten-export) The symbol "PolicyProjectionEvaluation" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/model.d.ts:802:9 - (ae-forgotten-export) The symbol "ControlApplicationCoverage" needs to be exported by the entry point architecture.d.ts
+// dist/features/architecture/domain/portable-options.d.ts:19:9 - (ae-forgotten-export) The symbol "PortableExtension" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:21:5 - (ae-forgotten-export) The symbol "TestingRuleRunnerStatus" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:229:9 - (ae-forgotten-export) The symbol "TestingReadiness" needs to be exported by the entry point architecture.d.ts
 // dist/features/architecture/domain/testing-system.d.ts:381:9 - (ae-forgotten-export) The symbol "TestingHeaderFacts" needs to be exported by the entry point architecture.d.ts
+// dist/features/inspection/composition/review-public-contract.d.ts:32:5 - (ae-forgotten-export) The symbol "CoverageAssessmentEvidence" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:4:5 - (ae-forgotten-export) The symbol "RuleInspectionRule" needs to be exported by the entry point architecture.d.ts
 // dist/features/rules/domain/registry/public-contract.d.ts:37:9 - (ae-forgotten-export) The symbol "RuleArchitectureMapping" needs to be exported by the entry point architecture.d.ts
 // dist/features/testing/domain/test-evidence.d.ts:240:5 - (ae-forgotten-export) The symbol "QuarantineRecord" needs to be exported by the entry point architecture.d.ts

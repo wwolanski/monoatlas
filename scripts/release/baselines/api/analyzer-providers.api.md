@@ -22,6 +22,9 @@ export function checkFileLines(input?: {
     root?: string;
     ignores?: readonly string[];
     ruleControls?: object;
+    repositoryRoot?: string;
+    files?: readonly string[];
+    onEvidence?: (paths: string[]) => void;
 }): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-forgotten-export) The symbol "Config_2" needs to be exported by the entry point providers.d.ts
@@ -63,6 +66,7 @@ export function checkSourceDirectory(input?: {
 export function checkTestOnlyPublicExports(input?: Settings_2 & {
     ignores?: readonly string[];
     ruleControls?: object;
+    graph?: ObservedConsumers;
 }): ReturnType<typeof createDiagnostic>[];
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_FILES_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -72,7 +76,7 @@ export const CLIENT_TEST_FILES_RULE_ID = "TEST-007";
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_LAYOUT_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
 //
-// @public (undocumented)
+// @public
 export const CLIENT_TEST_LAYOUT_RULE_ID = "TEST-005";
 
 // Warning: (ae-missing-release-tag) "CLIENT_TEST_MIRROR_RULE_ID" is part of the package's API, but it is missing a release tag (@alpha, @beta, @public, or @internal)
@@ -203,7 +207,8 @@ export const TYPECHECK_RULE_ID = "TYPECHECK-001";
 
 // Warnings were encountered during analysis:
 //
-// dist/features/analysis/infrastructure/typescript/typecheck.d.ts:17:5 - (ae-forgotten-export) The symbol "Execute_2" needs to be exported by the entry point providers.d.ts
+// dist/features/analysis/infrastructure/checks/test-only-public-exports.d.ts:27:5 - (ae-forgotten-export) The symbol "ObservedConsumers" needs to be exported by the entry point providers.d.ts
+// dist/features/analysis/infrastructure/typescript/typecheck.d.ts:16:5 - (ae-forgotten-export) The symbol "Execute_2" needs to be exported by the entry point providers.d.ts
 
 // (No @packageDocumentation comment for this package)
 

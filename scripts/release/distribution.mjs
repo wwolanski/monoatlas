@@ -239,7 +239,10 @@ function checkConsumers() {
   // The browser has no ambient Node declarations. A Node application supplies its
   // own pinned runtime types for signatures that expose fs, path, or child_process.
   run([...install, "--save-dev", "--save-exact", "@types/node@" + nodeTypes]);
-  tool("typescript/bin/tsc", ...flags, "--module", "NodeNext", "node.ts");
+  fs.copyFileSync(path.join(root, "scripts/acceptance/fixtures/installed-rule-controls.ts"), path.join(consumer, "rule-controls.ts"));
+  tool("typescript/bin/tsc", ...flags, "--module", "NodeNext", "node.ts", "rule-controls.ts");
+  write("owners.json", JSON.stringify(repositoryModelConfig()));
+  run(["rule-controls.ts"]);
 }
 
 try {
