@@ -44,6 +44,7 @@ interface InventoryOptions {
   };
   visiblePath?: WalkOptions["visiblePath"];
   cacheDirectory?: string;
+  scriptDependencies?: Parameters<typeof collectTestingInventory>[0]["scriptDependencies"];
   observeScript?: (filename: string, fingerprint: string) => void;
 }
 
@@ -155,7 +156,7 @@ export function workspaceNodeForPath<T extends {root: string}>(inventory: { node
 }
 
 /** Manifest ownership is independent of architecture roles and install hoisting. */
-export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeof collectTestingInventory, { root, config, visiblePath, cacheDirectory, observeScript }: InventoryOptions): WorkspaceInventory {
+export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeof collectTestingInventory, { root, config, visiblePath, cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): WorkspaceInventory {
   const issues: Issue[] = [];
   const directories: string[] = [];
   const declaredRoots = Object.values(config.workspaces).map((workspace) => workspace.root);
@@ -269,7 +270,7 @@ export function discoverWorkspaceInventoryWith(useCollectTestingInventory: typeo
   const resolvedTesting: TestingSystemModel | null = config.testingSystem ? resolveTestingSystem(model, config.testingSystem) : null;
   const testingInventory = resolvedTesting ? useCollectTestingInventory({ root,
     owners: resolvedTesting.owners, suites: resolvedTesting.suites, filePaths: sourceFiles,
-    ignorePatterns: config.tooling.ignores, cacheDirectory, observeScript,
+    ignorePatterns: config.tooling.ignores, cacheDirectory, observeScript, scriptDependencies,
   }) : null;
   const testingFiles: WorkspaceInventory["testingFiles"] | null = testingInventory ? new Map(testingInventory.files.map((file: TestFile) => [file.path, file])) : null;
   if (testingFiles) Object.defineProperty(inventory, "testingFiles", { value: testingFiles });

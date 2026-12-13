@@ -21,6 +21,11 @@ interface Options extends ResolverOptions {
   projectErrors?: readonly { workspaceId?: string; project?: string }[];
   cacheDirectory?: string;
   resolver?: ReturnType<typeof createWorkspaceResolver>;
+  previous?: {
+    edges: Map<string, Edge[]>;
+    features: Map<string, WorkspaceGraph["featureFiles"][number]>;
+    contracts?: ContractFacts;
+  };
 }
 interface Edge extends ImportFact, Resolution {
   path: string; host: string; fromWorkspaceId: string; fromOwner: RepositoryOwner | null;
@@ -246,7 +251,7 @@ interface WorkspaceGraph {
 }
 
 /** Adapter facts retain unknown candidates instead of inventing resolved edges. */
-export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof createImportFactsCache, { root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver }: Options): WorkspaceGraph {
+export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof createImportFactsCache, { root, config, inventory, projects, projectErrors = [], resolverContext, cacheDirectory, resolver: suppliedResolver, previous }: Options): WorkspaceGraph {
   const resolver = suppliedResolver ?? createWorkspaceResolver({ root, config, inventory, projects, resolverContext });
   const dynamicLoadReviews = reviewedDynamicLoadIndex(config);
   const clientWorkspaces = new Set((config?.model?.applications ?? [])
@@ -283,6 +288,13 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
   const assetPaths = inventory.assetFiles ?? [];
   const modulePaths = [...inventory.files.map(({ path: filename }) => filename), ...assetPaths];
   for (const file of inventory.files) {
+    const unchanged = previous?.edges.get(file.path);
+    if (unchanged) {
+      for (const edge of unchanged) edges.push(edge);
+      const feature = previous?.features.get(file.path);
+      if (feature) featureFiles.push(feature);
+      continue;
+    }
     let parsed;
     try {
       const source = fs.readFileSync(path.resolve(root, file.path), "utf8");
@@ -333,7 +345,7 @@ export function observeWorkspaceImportsWith(useCreateImportFactsCache: typeof cr
     Object.entries(node.manifest[kind] ?? {}).map(([name, range]) => ({ fromWorkspaceId: node.id,
       toWorkspaceId: inventory.nodes.find((target) => target.manifest.name === name)?.id ?? null,
       name, range, kind, manifest: node.manifestPath }))));
-  const packageContractFacts = collectPackageContractFacts({ root, inventory, resolver });
+  const packageContractFacts = previous?.contracts ?? collectPackageContractFacts({ root, inventory, resolver });
   return { apiVersion: "monoatlas.workspace-graph/v1", featureFiles, adapterVersion: 1,
     nodes: inventory.nodes, edges, manifests: manifestEdges, errors: [...errors, ...packageContractFacts.errors], packageContractFacts,
     ...(config?.model?.externalPackages === undefined ? {} : { externalPackages: structuredClone(config.model.externalPackages) }),

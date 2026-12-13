@@ -291,6 +291,7 @@ it("replays full check evidence including unknowns and invalidates on policy and
   write("entry.js", "import './helper.js';\nexport const run = () => 1;");
   const edited = await run();
   expect(edited.performance).toHaveProperty("cache.hits.resolutions", 1);
+  expect(edited.performance).toHaveProperty("cache.hits.graph-parts", 1);
   expect(edited.unknown).toEqual([]);
   vi.stubEnv("MONOATLAS_ANALYSIS_CACHE", "off");
   expect((await run()).evidenceFingerprint).toBe(edited.evidenceFingerprint);

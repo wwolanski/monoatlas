@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { discoverWorkspaceInventory } from "#src/features/repository/composition/operations/workspace.js";
 import type { AnalysisCache } from "#src/features/repository/infrastructure/observation/analysis-cache.types.js";
 import type { WorkspaceInventory } from "#src/features/repository/infrastructure/observation/workspace-inventory.types.js";
@@ -12,7 +14,20 @@ export function discoverCachedInventory(context: Parameters<typeof discoverWorks
     if (testingFiles) Object.defineProperty(inventory, "testingFiles", { value: testingFiles });
     return inventory;
   }
-  const inventory = discoverWorkspaceInventory({ ...context, observeScript: cache.observeScript });
+  // Local script resolution depends on the directory layout. Keep direct
+  // links for unchanged files and recompute transitive fingerprints on every edit.
+  type Dependencies = NonNullable<Parameters<typeof discoverWorkspaceInventory>[0]["scriptDependencies"]>;
+  const prior = cache.get<{ modules: Map<string, string>; links: Dependencies }>("script-links", cache.layout);
+  const scriptDependencies: Dependencies = new Map();
+  if (prior) for (const [filename, facts] of prior.links) {
+    const file = path.relative(context.root, filename).split(path.sep).join("/");
+    const hash = cache.modules.get(file);
+    if (hash && prior.modules.get(file) === hash) scriptDependencies.set(filename, facts);
+  }
+  const inventory = discoverWorkspaceInventory({ ...context, observeScript: cache.observeScript, scriptDependencies });
+  if (!inventory.issues.length && scriptDependencies.size) {
+    cache.put("script-links", cache.layout, { modules: cache.modules, links: scriptDependencies });
+  }
   if (!inventory.issues.length) cache.put("inventory", cache.inventorySnapshot, {
     inventory, assetFiles: inventory.assetFiles, testingFiles: inventory.testingFiles,
   });

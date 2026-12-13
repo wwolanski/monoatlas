@@ -39,17 +39,38 @@ function hashFile(hash: Hash, filename: string, buffer: Buffer) {
   } finally { fs.closeSync(descriptor); }
 }
 
+// Binary assets and installed packages dominate full-check I/O. Only use
+// nanosecond change times on Linux. An mtime restored by an editor is not enough.
+function hashAsset(hash: Hash, filename: string, buffer: Buffer, memo?: Map<string, string>) {
+  const stat = process.platform === "linux" && memo ? fs.statSync(filename, { bigint: true }) : undefined;
+  const stamp = stat && stat.isFile() && stat.ctimeNs % 1000000n !== 0n
+    ? JSON.stringify([filename, String(stat.dev), String(stat.ino), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]) : null;
+  let digest = stamp ? memo?.get(stamp) : undefined;
+  if (!digest) {
+    const content = createHash("sha256");
+    hashFile(content, filename, buffer);
+    digest = content.digest("hex");
+    if (stamp) memo?.set(stamp, digest);
+  }
+  hash.update(digest);
+}
+
 /**
  * Include generated declarations, untracked paths, empty directories, lockfiles
  * and ignored sources. Only analysis needs the bytes of the whole installation.
  * Context validates the resolver's actual positive and negative probes instead.
  */
-export function analysisSnapshot({ root, config, providers }: {root: string; config: SnapshotConfig; providers?: boolean}): { namespace: string; layout: string; inventorySnapshot: string; snapshot: string; installation: string; } {
+export function analysisSnapshot({ root, config, providers, memo }: {root: string; config: SnapshotConfig; providers?: boolean; memo?: Map<string, string>}): {
+  namespace: string; layout: string; inventorySnapshot: string; snapshot: string; installation: string;
+  common: string; modules: Map<string, string>;
+} {
   const physical = fs.realpathSync(root);
   const namespace = cacheDigest(JSON.stringify([1, root, physical, process.versions.node,
     process.platform, process.arch, computeAnalyzerSourceFingerprint()]));
   const sources = createHash("sha256").update(namespace).update(JSON.stringify(config.model.fingerprint ?? config));
   const layout = sources.copy();
+  const common = sources.copy();
+  const modules = new Map<string, string>();
   const excluded = path.join(physical, ".monoatlas", ".cache");
   const ignored = config.tooling?.ignores ?? [];
   const manifests = new Set(Object.values(config.workspaces ?? {}).flatMap(({ manifest }) =>
@@ -83,12 +104,19 @@ export function analysisSnapshot({ root, config, providers }: {root: string; con
         visit(filename, dependency);
       } else if (entry.isFile()) {
         hash.update("file\0");
-        if (dependency || indexFile.test(entry.name) || manifests.has(filename)) {
-          hashFile(hash, filename, buffer);
+        if (dependency) hashAsset(hash, filename, buffer, memo);
+        else if (indexFile.test(entry.name) || manifests.has(filename)) {
+          const content = createHash("sha256");
+          hashFile(content, filename, buffer);
+          const digest = content.digest("hex");
+          hash.update(digest);
+          if (/\.[cm]?[jt]sx?$/i.test(entry.name) && !/\.d\.[cm]?ts$/i.test(entry.name)) {
+            modules.set(path.relative(physical, filename).split(path.sep).join("/"), digest);
+          } else common.update(filename).update("\0").update(digest);
           if (!dependency && entry.name === "package.json") hashFile(layout, filename, buffer);
         } else if (providers) {
           assets.update(filename).update("\0");
-          hashFile(assets, filename, buffer);
+          hashAsset(assets, filename, buffer, memo);
         }
       } else if (entry.isSymbolicLink()) {
         hash.update("symlink\0").update(fs.readlinkSync(filename)).update("\0");
@@ -107,8 +135,10 @@ export function analysisSnapshot({ root, config, providers }: {root: string; con
   }
   visit(physical, false);
   const inventorySnapshot = sources.digest("hex");
+  common.update(assets.copy().digest());
   const snapshot = providers ? assets.update(inventorySnapshot).digest("hex") : inventorySnapshot;
-  return { namespace, layout: layout.digest("hex"), inventorySnapshot, snapshot, installation: dependencies.digest("hex") };
+  return { namespace, layout: layout.digest("hex"), inventorySnapshot, snapshot, installation: dependencies.digest("hex"),
+    common: common.digest("hex"), modules };
 }
 
 function probe(filename: string, exists = fs.statSync(filename, { throwIfNoEntry: false })?.isFile() ?? false) {

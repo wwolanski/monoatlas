@@ -36,6 +36,7 @@ interface WalkOptions {
 interface InventoryOptions {
   root: string; owners?: Owners; suites?: Suites; discoveredFiles?: readonly string[]; assignedTestFiles?: readonly string[];
   filePaths?: readonly string[] | null; ignorePatterns?: readonly string[]; cacheDirectory?: string;
+  scriptDependencies?: DependencyCache;
   observeScript?: (filename: string, fingerprint: string) => void;
 }
 interface Issue {
@@ -1115,7 +1116,7 @@ interface TestingInventory {
 }
 
 /** Inventory the working tree, including untracked files, inside one shared test boundary. */
-export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript }: InventoryOptions): TestingInventory {
+export function collectTestingInventoryWith(useCreateFileFactsCache: typeof createFileFactsCache, { root, owners = [], suites = [], discoveredFiles = [], assignedTestFiles = [], filePaths = null, ignorePatterns = [], cacheDirectory, observeScript, scriptDependencies }: InventoryOptions): TestingInventory {
   if (!root) throw new TypeError("collectTestingInventory requires a repository root.");
   const absoluteRoot = path.resolve(root);
   const records: InventoryRecord[] = [];
@@ -1123,7 +1124,7 @@ export function collectTestingInventoryWith(useCreateFileFactsCache: typeof crea
   const cache = useCreateFileFactsCache<SyntaxFacts>({ root: absoluteRoot, ...(cacheDirectory ? { cacheDirectory } : {}), kind: "test-syntax",
     recognizerDigest, typescriptVersion: ts.version, validateFacts: validTestSyntaxFacts });
   const moduleCache: ModuleCache = new Map();
-  const dependencyCache: DependencyCache = new Map();
+  const dependencyCache: DependencyCache = scriptDependencies ?? new Map();
   // A context belongs to this inventory call: repeated suites and files reuse
   // compiled Minimatch instances without retaining repository state globally.
   const globCache = new Map<string, Minimatch>();

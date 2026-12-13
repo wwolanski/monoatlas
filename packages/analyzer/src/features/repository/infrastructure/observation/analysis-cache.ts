@@ -72,18 +72,23 @@ function close(db?: DatabaseSync) {
   try { db?.close(); } catch { /* Optional cache. */ }
 }
 
-function publish(db: DatabaseSync, pending: Pending) {
+function publish(db: DatabaseSync, pending: Pending, used: Set<string>) {
   if (!pending.size) return true;
   try {
     db.exec("BEGIN IMMEDIATE");
     const insert = db.prepare("INSERT OR REPLACE INTO entries(kind, key, digest, payload) VALUES(?, ?, ?, ?)");
     for (const [key, { kind, digest, payload }] of pending) insert.run(kind, key, digest, payload);
-    // Keep recent generations within a shared byte budget. Reclaimed pages
-    // are reused by SQLite without a blocking VACUUM on the read path.
+    // Touch only the small directory, never rewrite a large provider result
+    // just because another edit reused it. Pure reads still take no write lock.
+    const touch = db.prepare("INSERT OR REPLACE INTO recent(key) VALUES(?)");
+    for (const key of used) touch.run(key);
+    for (const key of pending.keys()) touch.run(key);
     db.prepare(`DELETE FROM entries WHERE rowid IN (
-      SELECT id FROM (SELECT rowid AS id, sum(length(payload) + 128)
-        OVER (ORDER BY rowid DESC) AS bytes FROM entries) WHERE bytes > ?
+      SELECT id FROM (SELECT entries.rowid AS id, sum(length(payload) + 128)
+        OVER (ORDER BY recent.rowid DESC, entries.rowid DESC) AS bytes
+        FROM entries LEFT JOIN recent USING(key)) WHERE bytes > ?
     )`).run(MAX_CACHE);
+    db.exec("DELETE FROM recent WHERE NOT EXISTS (SELECT 1 FROM entries WHERE entries.key = recent.key)");
     db.exec("COMMIT");
     return true;
   } catch {
@@ -106,7 +111,8 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
       PRAGMA synchronous = NORMAL;
       CREATE TABLE IF NOT EXISTS entries (
         kind TEXT NOT NULL, key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL, payload BLOB NOT NULL
-      ) STRICT`);
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS recent (key TEXT UNIQUE NOT NULL) STRICT`);
     const read = db.prepare("SELECT digest, payload FROM entries WHERE key = ? AND kind = ? AND length(payload) <= ?");
     const database = fs.statSync(filename, { bigint: true });
     function sameDatabase() {
@@ -115,7 +121,26 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
         return current.isFile() && current.ino === database.ino && current.dev === database.dev && current.nlink === 1n;
       } catch { return false; }
     }
-    const snapshotOptions = { root, config, providers };
+    const integrity = (key: string, payload: Uint8Array) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
+    const memoKey = cacheDigest(JSON.stringify(["asset-digests-v1", root]));
+    const memo = new Map<string, string>();
+    if (providers) {
+      try {
+        const row = read.get(memoKey, "asset-digests", MAX_ENTRY + 1);
+        if (row?.payload instanceof Uint8Array && integrity(memoKey, row.payload) === row.digest) {
+          const stored = unpack(row.payload).value;
+          if (stored instanceof Map && stored.size <= 100000) {
+            for (const [key, value] of stored) {
+              if (typeof key === "string" && typeof value === "string" && /^[a-f0-9]{64}$/.test(value)) memo.set(key, value);
+            }
+          }
+        }
+      } catch { /* Missing or corrupt digests are rebuilt from bytes. */ }
+    }
+    const used = new Set<string>();
+    if (memo.size) used.add(memoKey);
+    const previousSize = memo.size;
+    const snapshotOptions = { root, config, providers, memo: providers ? memo : undefined };
     const before = useAnalysisSnapshot(snapshotOptions);
     const observations = resolutionObservations(root);
     const declaredDynamicInputs = providers ? dynamicInputs(root) : null;
@@ -124,7 +149,6 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
     const stats: Stats = { hits: {}, misses: {}, writes: {}, bypassed: {}, invalid: 0 };
     const count = (group: Record<string, number>, kind: string) => { group[kind] = (group[kind] ?? 0) + 1; };
     const entryKey = (kind: string, key: string) => cacheDigest(JSON.stringify([before.namespace, kind, key]));
-    const integrity = (key: string, payload: Uint8Array) => cacheDigest(Buffer.concat([Buffer.from(key), payload]));
     return {
       ...before, generation, stats, dynamicInputs: declaredDynamicInputs, observeFile: observations.observeFile,
       observeScript: observations.observeScript,
@@ -143,6 +167,7 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
           if (row && row.payload instanceof Uint8Array && integrity(key, row.payload) === row.digest) {
             const entry = unpack(row.payload);
             if (!entry.probes || observations.current(entry.probes)) {
+              used.add(key);
               count(stats.hits, kind);
               return entry.value as T;
             }
@@ -155,7 +180,7 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
       put(kind: string, id: string, value: unknown) {
         try {
           const key = entryKey(kind, id);
-          const payload = pack({ value, probes: ["inventory", "context-index", "graph", "resolutions"].includes(kind) ? observations.files : undefined });
+          const payload = pack({ value, probes: ["inventory", "context-index", "context-parts", "graph", "graph-parts", "resolutions"].includes(kind) ? observations.files : undefined });
           if (payload) pending.set(key, { kind, payload, digest: integrity(key, payload) });
         } catch { stats.invalid++; }
       },
@@ -173,7 +198,16 @@ export function openAnalysisCacheWith(useAnalysisSnapshot: typeof analysisSnapsh
           }
           if (allowWrite) {
             const kinds = Array.from(pending.values(), ({ kind }) => kind);
-            if (publish(db!, pending)) for (const kind of kinds) count(stats.writes, kind);
+            if (memo.size > previousSize) {
+              // Bound old inode stamps even across repeated installations.
+              for (const key of memo.keys()) {
+                if (memo.size <= 100000) break;
+                memo.delete(key);
+              }
+              const payload = pack({ value: memo });
+              if (payload) pending.set(memoKey, { kind: "asset-digests", payload, digest: integrity(memoKey, payload) });
+            }
+            if (publish(db!, pending, used)) for (const kind of kinds) count(stats.writes, kind);
             else stats.invalid++;
           }
           return true;
